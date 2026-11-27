@@ -583,9 +583,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
                 {
                     const QPoint scenePos(pCamera->mX * pTab->GetModel().CameraGridWidth(), pCamera->mY * pTab->GetModel().CameraGridHeight());
                     CameraManager cameraManager(this, pTab, &scenePos);
-                    pTab->SetCameraManagerDialog(&cameraManager);
                     cameraManager.exec();
-                    pTab->SetCameraManagerDialog(nullptr);
                 });
                 menu.addAction(pEditCameraAction);
             }

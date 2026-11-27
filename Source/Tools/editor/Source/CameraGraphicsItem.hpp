@@ -21,9 +21,6 @@ public:
         return mCamera;
     }
 
-    void SetImage(QPixmap image);
-    QPixmap GetImage();
-
     void Load(QString basePath);
 
 private:

@@ -141,10 +141,9 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         pEditCameraAction->setObjectName("actionEditCamera");
         connect(pEditCameraAction, &QAction::triggered, this, [&]()
                 {
-                    CameraManager cameraManager(this, mEditorTab, &scenePos);
-                    mEditorTab->SetCameraManagerDialog(&cameraManager);
-                    cameraManager.exec();
-                    mEditorTab->SetCameraManagerDialog(nullptr); });
+                    // Child of the main window, not of this view: the dialog must not die with the tab.
+                    CameraManager cameraManager(window(), mEditorTab, &scenePos);
+                    cameraManager.exec(); });
         menu.addAction(pEditCameraAction);
     }
 
@@ -198,7 +197,7 @@ void EditorGraphicsView::dropEvent(QDropEvent* pEvent)
 
     // Image is valid, continue
     const QPoint scenePos = mapToScene(pEvent->pos()).toPoint();
-    CameraManager cameraManager(this, mEditorTab, &scenePos);
+    CameraManager cameraManager(window(), mEditorTab, &scenePos);
     cameraManager.CreateCamera(true, img);
     pEvent->acceptProposedAction();
 }

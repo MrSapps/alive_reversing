@@ -32,6 +32,9 @@ struct CameraState final
     std::string mName;
     EditorCamera::CameraImageAndLayers mImages;
 
+    // What the camera holds now.
+    static CameraState From(const EditorCamera& camera);
+
     bool operator==(const CameraState& rhs) const;
     bool operator!=(const CameraState& rhs) const
     {

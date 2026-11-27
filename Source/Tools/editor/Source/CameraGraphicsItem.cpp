@@ -64,16 +64,6 @@ static QByteArray ReadAll(QString fileName)
     return f.readAll();
 }
 
-void CameraGraphicsItem::SetImage(QPixmap image)
-{
-     mCamera->mCameraImageandLayers.mCameraImage = image;
-}
-
-QPixmap CameraGraphicsItem::GetImage()
-{
-    return mCamera->mCameraImageandLayers.mCameraImage;
-}
-
 void CameraGraphicsItem::Load(QString basePath)
 {
     if (mCamera->mName.empty())

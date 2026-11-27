@@ -56,16 +56,10 @@ public:
     void CancelGeometryEdit();
     bool IsGeometryEditOpen() const;
 
-    // For code that takes an object out of the model without telling the observers (the camera
-    // delete and map size commands): the object is about to die, so its item can go.
+    // The object is about to die (the edit that owned it is going), so its item can go.
     void DiscardItemFor(MapObjectBase* pObject);
     // The same for a command that put items back/took them out of the scene itself.
     ResizeableRectItem* ItemForObject(const MapObjectBase* pObject) const;
-    // Makes the line's item take its geometry from the model, for commands that wrote the line's
-    // fields directly.
-    void SyncLineItem(const CollisionObject* pLine);
-
-    QList<ResizeableRectItem*> MapObjectsForCamera(CameraGraphicsItem* pCameraGraphicsItem);
 
     void UpdateSceneRect();
 
@@ -114,6 +108,9 @@ private:
 private:
     friend class SceneModelObserver;
 
+    // Makes the camera item of a cell match the model: created for a cell that has a camera,
+    // deleted for one that has not (the map got smaller), repainted either way.
+    void SyncCameraItem(int x, int y);
     void AddItemForObject(MapObjectBase* pObject);
     void RemoveItemForObject(MapObjectBase* pObject);
     void AddItemForLine(CollisionObject* pLine);
@@ -125,6 +122,8 @@ private:
     // for when the entity comes back (item->scene() is null then).
     std::map<const MapObjectBase*, ResizeableRectItem*> mRectItems;
     std::map<const CollisionObject*, ResizeableArrowItem*> mLineItems;
+    // The camera item of each cell of the grid.
+    std::map<std::pair<int, int>, CameraGraphicsItem*> mCameraItems;
     QList<QGraphicsItem*> mOldSelection;
 
     // What a drag changes, from its first move to the release.

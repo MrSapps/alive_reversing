@@ -25,7 +25,6 @@
 #include <QFileInfo>
 #include "BasicTypeProperty.hpp"
 #include "EnumProperty.hpp"
-#include "CameraManager.hpp"
 #include "ChangeMapSizeDialog.hpp"
 #include "MessageEditorDialog.hpp"
 #include "PathDataEditorDialog.hpp"
@@ -480,8 +479,58 @@ bool EditorTab::SaveAsPath(QString jsonSaveFileName)
     return true;
 }
 
+// Writes the "<camName>.json" sidecar that tells the engine which optional FG1 layers (fg,
+// fg_well, bg, bg_well - never the main image) exist for a camera, listing the exact filenames
+// CameraManager::SaveCameraImage wrote them under. CameraGraphicsItem::Load is the reader.
+static void SaveCameraLayersJson(const QString& pathDirectory, const std::string& camName, const EditorCamera::CameraImageAndLayers& layers)
+{
+    nlohmann::json layerNames = nlohmann::json::array();
+    if (!layers.mForegroundLayer.isNull())
+    {
+        layerNames.push_back(camName + "fg.png");
+    }
+    if (!layers.mForegroundWellLayer.isNull())
+    {
+        layerNames.push_back(camName + "fg_well.png");
+    }
+    if (!layers.mBackgroundLayer.isNull())
+    {
+        layerNames.push_back(camName + "bg.png");
+    }
+    if (!layers.mBackgroundWellLayer.isNull())
+    {
+        layerNames.push_back(camName + "bg_well.png");
+    }
+
+    nlohmann::json j;
+    j["layers"] = layerNames;
+
+    const QString savePath = pathDirectory + QString("/%1.json").arg(QString::fromStdString(camName));
+    QFile f(savePath);
+    if (f.open(QFile::WriteOnly | QFile::Text))
+    {
+        QTextStream out(&f);
+        out << QString::fromStdString(j.dump(4));
+    }
+}
+
+void EditorTab::MarkLayersFileDirty(int camX, int camY)
+{
+    mLayersFileDirty.insert({camX, camY});
+}
+
 bool EditorTab::DoSave(QString fileName)
 {
+    // The layers files of the cameras whose layers were edited, as they are now.
+    for (const auto& [camX, camY] : mLayersFileDirty)
+    {
+        const EditorCamera* pCamera = mModel->CameraAt(camX, camY);
+        if (pCamera && !pCamera->mName.empty())
+        {
+            SaveCameraLayersJson(mPathDirectory, pCamera->mName, pCamera->mCameraImageandLayers);
+        }
+    }
+
     if (ExecASync<bool>("Saving... " + fileName, [&]()
         {
             std::string json = mModel->ToJson();

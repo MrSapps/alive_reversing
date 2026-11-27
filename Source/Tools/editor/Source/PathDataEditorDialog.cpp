@@ -1,57 +1,6 @@
 #include "PathDataEditorDialog.hpp"
 #include "ui_PathDataEditorDialog.h"
 #include "EditorTab.hpp"
-#include <QUndoCommand>
-
-struct UndoRedoPathData final
-{
-    int mudsInLvl;
-    int abeXPos;
-    int abeYPos;
-    int badEndingMuds;
-    int goodEndingMuds;
-    int totalMuds;
-};
-
-class EditPathDataCommand final : public QUndoCommand
-{
-public:
-    EditPathDataCommand(Model& model, const UndoRedoPathData& oldPd, const UndoRedoPathData& newPd)
-        : mModel(model),
-        mOldPd(oldPd),
-        mNewPd(newPd)
-    {
-        setText("Edit path data");
-    }
-
-    void undo() override
-    {
-       // MapInfo& info = mModel.GetMapInfo();
-      //  SetPd(info, mOldPd);
-    }
-
-    void redo() override
-    {
-       // MapInfo& info = mModel.GetMapInfo();
-       // SetPd(info, mNewPd);
-    }
-
-private:
-    /*
-    void SetPd(MapInfo& info, const UndoRedoPathData& pd)
-    {
-        info.mAbeStartXPos = pd.abeXPos;
-        info.mAbeStartYPos = pd.abeYPos;
-        info.mBadEndingMuds = pd.badEndingMuds;
-        info.mGoodEndingMuds = pd.goodEndingMuds;
-        info.mTotalMuds = pd.totalMuds;
-        info.mNumMudsInPath = pd.mudsInLvl;
-    }*/
-
-    [[maybe_unused]] Model& mModel;
-    [[maybe_unused]] const UndoRedoPathData mOldPd;
-    [[maybe_unused]] const UndoRedoPathData mNewPd;
-};
 
 PathDataEditorDialog::PathDataEditorDialog(QWidget *parent, EditorTab* pTab) :
     QDialog(parent, Qt::WindowMaximizeButtonHint | Qt::WindowCloseButtonHint),
@@ -79,37 +28,8 @@ PathDataEditorDialog::~PathDataEditorDialog()
 
 void PathDataEditorDialog::on_buttonBox_accepted()
 {
-    /*
-    UndoRedoPathData pd = {};
-    pd.mudsInLvl = ui->spnNumMudsInLvl->value();
-    pd.abeXPos = ui->spnAbeStartXPos->value();
-    pd.abeYPos = ui->spnAbeStartYPos->value();
-    pd.badEndingMuds = ui->spnBadEndingMuds->value();
-    pd.goodEndingMuds = ui->spnGoodEndingMuds->value();
-    pd.totalMuds = ui->spnTotalMudsInGame->value();
-    */
-
-    /*
-    MapInfo& info = mTab->GetModel().GetMapInfo();
-
-    if (info.mNumMudsInPath != pd.mudsInLvl ||
-        info.mAbeStartXPos != pd.abeXPos ||
-        info.mAbeStartYPos != pd.abeYPos ||
-        info.mBadEndingMuds != pd.badEndingMuds ||
-        info.mGoodEndingMuds != pd.goodEndingMuds ||
-        info.mTotalMuds != pd.totalMuds)
-    {
-        UndoRedoPathData oldPd = {};
-        oldPd.mudsInLvl = info.mNumMudsInPath;
-        oldPd.abeXPos = info.mAbeStartXPos;
-        oldPd.abeYPos = info.mAbeStartYPos;
-        oldPd.badEndingMuds = info.mBadEndingMuds;
-        oldPd.goodEndingMuds = info.mGoodEndingMuds;
-        oldPd.totalMuds = info.mTotalMuds;
-
-        mTab->AddCommand(new EditPathDataCommand(mTab->GetModel(), oldPd, pd));
-    }
-    */
+    // The path data is not stored in the model yet, so there is nothing to change and no undo step
+    // to record (the old command here had empty undo/redo bodies, and still marked the path modified).
 }
 
 

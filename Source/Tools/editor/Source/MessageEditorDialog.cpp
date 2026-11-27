@@ -2,58 +2,7 @@
 #include "ui_MessageEditorDialog.h"
 #include "Model.hpp"
 #include "EditorTab.hpp"
-#include <QUndoCommand>
 #include <QMessageBox>
-
-class ChangeMessagesCommand final : public QUndoCommand
-{
-public:
-    ChangeMessagesCommand(Model& model, const std::vector<std::string>& oldMsgs, const std::vector<std::string>& newMsgs, bool isLCDScreenMsgs)
-        : mModel(model),
-        mOldMsgs(oldMsgs),
-        mNewMsgs(newMsgs),
-        mIsLCDScreenMsgs(isLCDScreenMsgs)
-    {
-        if (mIsLCDScreenMsgs)
-        {
-            setText("Change LCDScreen messages");
-        }
-        else
-        {
-            setText("Change HintFly messages");
-        }
-    }
-
-    void undo() override
-    {
-        if (mIsLCDScreenMsgs)
-        {
-            //mModel.GetMapInfo().mLCDScreenMessages = mOldMsgs;
-        }
-        else
-        {
-            //mModel.GetMapInfo().mHintFlyMessages = mOldMsgs;
-        }
-    }
-
-    void redo() override
-    {
-        if (mIsLCDScreenMsgs)
-        {
-           // mModel.GetMapInfo().mLCDScreenMessages = mNewMsgs;
-        }
-        else
-        {
-          //  mModel.GetMapInfo().mHintFlyMessages = mNewMsgs;
-        }
-    }
-
-private:
-    [[maybe_unused]] Model& mModel;
-    const std::vector<std::string> mOldMsgs;
-    const std::vector<std::string> mNewMsgs;
-    bool mIsLCDScreenMsgs = false;
-};
 
 MessageEditorDialog::MessageEditorDialog(QWidget *parent, EditorTab* pTab, Model& model, bool isLCDScreenMsgs) :
     QDialog(parent, Qt::WindowMaximizeButtonHint | Qt::WindowCloseButtonHint),
@@ -151,18 +100,8 @@ void MessageEditorDialog::on_btnAdd_clicked()
 
 void MessageEditorDialog::on_buttonBox_accepted()
 {
-    const auto& oldMsgs = GetMsgs();
-    std::vector<std::string> newMsgs;
-    for (int i = 0; i < ui->listWidget->count(); i++)
-    {
-        newMsgs.emplace_back(ui->listWidget->item(i)->text().toStdString());
-    }
-
-    if (oldMsgs != newMsgs)
-    {
-        auto cmd = new ChangeMessagesCommand(mModel, oldMsgs, newMsgs, mIsLCDScreenMsgs);
-        mTab->AddCommand(cmd);
-    }
+    // The messages are not stored in the model yet, so there is nothing to change and no undo step
+    // to record (the old command here had empty undo/redo bodies, and still marked the path modified).
 }
 
 

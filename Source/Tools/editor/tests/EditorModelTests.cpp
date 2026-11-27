@@ -885,6 +885,23 @@ TEST(ModelEdits, SetMapSizeShrinkRemovesCamerasAndTheirObjectsAndClampsTheRest)
                   }));
 }
 
+// Shrinking one axis while the other grows: only the cells of the new map exist afterwards (the
+// old GridPlacement::CalcMapChanges listed cells outside the new map as added).
+TEST(ModelEdits, SetMapSizeShrinkingOneAxisAndGrowingTheOther)
+{
+    Harness h(2, 2);
+    auto edit = h.Do("Change map size from 2x2 to 1x3", [&](Model& m)
+        {
+            m.SetMapSize(1, 3);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().GetCameras().size(), 3u);
+    for (const auto& camera : h.M().GetCameras())
+    {
+        EXPECT_EQ(camera->mX, 0);
+    }
+}
+
 TEST(ModelEdits, EmptyTransactionReturnsNoEditAndRollbackRestoresTheModel)
 {
     Harness h;

@@ -63,6 +63,14 @@ public:
             it->second->SyncFromModel();
         }
     }
+    void OnCameraChanged(int x, int y) override
+    {
+        mScene.SyncCameraItem(x, y);
+    }
+    void OnMapSizeChanged() override
+    {
+        mScene.UpdateSceneRect();
+    }
     void OnCollisionDestroyed(CollisionObject* pLine) override
     {
         auto it = mScene.mLineItems.find(pLine);
@@ -123,6 +131,7 @@ void EditorGraphicsScene::BuildFromModel(const QString& pathDirectory)
             auto pCameraGraphicsItem = mTab->MakeCameraGraphicsItem(pCam, model.CameraGridWidth() * x, y * model.CameraGridHeight(), model.CameraGridWidth(), model.CameraGridHeight());
             pCameraGraphicsItem->Load(pathDirectory);
             addItem(pCameraGraphicsItem);
+            mCameraItems[{static_cast<int>(x), static_cast<int>(y)}] = pCameraGraphicsItem;
 
             if (pCam)
             {
@@ -212,15 +221,6 @@ void EditorGraphicsScene::DiscardItemFor(MapObjectBase* pObject)
     }
 }
 
-void EditorGraphicsScene::SyncLineItem(const CollisionObject* pLine)
-{
-    auto it = mLineItems.find(pLine);
-    if (it != mLineItems.end())
-    {
-        it->second->SyncFromModel();
-    }
-}
-
 ResizeableRectItem* EditorGraphicsScene::ItemForObject(const MapObjectBase* pObject) const
 {
     auto it = mRectItems.find(pObject);
@@ -293,30 +293,6 @@ void EditorGraphicsScene::AddToSelection(const std::vector<SelectionHandle>& han
     }
 }
 
-QList<ResizeableRectItem*> EditorGraphicsScene::MapObjectsForCamera(CameraGraphicsItem* pCameraGraphicsItem)
-{
-    const auto& modelMapObjects = pCameraGraphicsItem->GetCamera()->mMapObjects;
-
-    QList<ResizeableRectItem*> graphicsItemMapObjects;
-    QList<QGraphicsItem*> allItems = items();
-    for (QGraphicsItem* item : allItems)
-    {
-        ResizeableRectItem* pCastedGraphicsItemMapObject = qgraphicsitem_cast<ResizeableRectItem*>(item);
-        if (pCastedGraphicsItemMapObject)
-        {
-            for (auto& mapModelObj : modelMapObjects)
-            {
-                if (mapModelObj.get() == pCastedGraphicsItemMapObject->GetMapObject())
-                {
-                    graphicsItemMapObjects.append(pCastedGraphicsItemMapObject);
-                    break;
-                }
-            }
-        }
-    }
-    return graphicsItemMapObjects;
-}
-
 void EditorGraphicsScene::UpdateSceneRect()
 {
     const int kXMargin = 100;
@@ -327,21 +303,34 @@ void EditorGraphicsScene::UpdateSceneRect()
 
 CameraGraphicsItem* EditorGraphicsScene::CameraAt(int x, int y)
 {
-    
-    QList<QGraphicsItem*> allItems = items();
-    for (QGraphicsItem* item : allItems)
+    auto it = mCameraItems.find({x, y});
+    return it != mCameraItems.end() ? it->second : nullptr;
+}
+
+void EditorGraphicsScene::SyncCameraItem(int x, int y)
+{
+    const Model& model = mTab->GetModel();
+    EditorCamera* pCamera = model.CameraAt(x, y);
+
+    auto it = mCameraItems.find({x, y});
+    if (it != mCameraItems.end() && it->second->GetCamera() != pCamera)
     {
-        CameraGraphicsItem* pCameraItem = qgraphicsitem_cast<CameraGraphicsItem*>(item);
-        if (pCameraItem)
-        {
-            if (pCameraItem->GetCamera()->mX == x && pCameraItem->GetCamera()->mY == y)
-            {
-                return pCameraItem;
-            }
-        }
+        // The cell has no camera any more, or another one (the map size changed and changed back).
+        delete it->second;
+        mCameraItems.erase(it);
+        it = mCameraItems.end();
     }
-    
-    return nullptr;
+
+    if (pCamera && it == mCameraItems.end())
+    {
+        CameraGraphicsItem* pItem = mTab->MakeCameraGraphicsItem(pCamera, model.CameraGridWidth() * x, y * model.CameraGridHeight(), model.CameraGridWidth(), model.CameraGridHeight());
+        mCameraItems[{x, y}] = pItem;
+        addItem(pItem);
+    }
+    else if (it != mCameraItems.end())
+    {
+        it->second->update();
+    }
 }
 
 TransparencySettings& EditorGraphicsScene::GetTransparencySettings()

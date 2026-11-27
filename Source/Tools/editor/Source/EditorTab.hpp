@@ -14,6 +14,7 @@
 #include "PropertyChange.hpp"
 #include "EditCommand.hpp"
 #include <string>
+#include <set>
 #include <vector>
 
 namespace Ui
@@ -27,7 +28,6 @@ class ResizeableRectItem;
 class CameraGraphicsItem;
 class MapObjectBase;
 class CollisionObject;
-class CameraManager;
 class ClipBoard;
 class GridSnapSettings;
 struct EditorCamera;
@@ -111,15 +111,10 @@ public:
     ResizeableArrowItem* MakeResizeableArrowItem(CollisionObject* pCollisionObject);
     CameraGraphicsItem* MakeCameraGraphicsItem(EditorCamera* pCamera, int x, int y, int w, int h);
 
-    CameraManager* GetCameraManagerDialog()
-    {
-        return mCameraManager;
-    }
-
-    void SetCameraManagerDialog(CameraManager* pDlg)
-    {
-        mCameraManager = pDlg;
-    }
+    // A layer image (not the main one) of the camera in this cell of the grid was changed: its
+    // layers file ("<camera>.json", which lists what layers it has) is written when the path is
+    // saved, not on every undo and redo.
+    void MarkLayersFileDirty(int camX, int camY);
 
     void SyncPropertyEditor();
 
@@ -172,10 +167,10 @@ private:
     QTabWidget* mParent = nullptr;
     bool mIsTempFile = false;
 
-    CameraManager* mCameraManager = nullptr;
-
     QStatusBar* mStatusBar = nullptr;
 
     GridSnapSettings& mSnapSettings;
     QString mPathDirectory;
+    // Cells of the grid whose camera had a layer changed since the path was opened.
+    std::set<std::pair<int, int>> mLayersFileDirty;
 };

@@ -44,13 +44,18 @@ bool CameraState::operator==(const CameraState& rhs) const
         && SamePixmap(mImages.mBackgroundWellLayer, rhs.mImages.mBackgroundWellLayer);
 }
 
-static CameraState StateOf(const EditorCamera& camera)
+CameraState CameraState::From(const EditorCamera& camera)
 {
     CameraState state;
     state.mId = camera.mId;
     state.mName = camera.mName;
     state.mImages = camera.mCameraImageandLayers;
     return state;
+}
+
+static CameraState StateOf(const EditorCamera& camera)
+{
+    return CameraState::From(camera);
 }
 
 static void AssignState(EditorCamera& camera, const CameraState& state)
@@ -1364,8 +1369,7 @@ void Model::SetMapSize(u32 xSize, u32 ySize)
     }
     TouchSize();
 
-    // The cells that go and the cells that come. (GridPlacement::CalcMapChanges is not used: when
-    // one axis shrinks while the other grows it also lists cells outside the new map as added.)
+    // The cells that go and the cells that come.
     struct CellChange final
     {
         int x;
@@ -1465,7 +1469,20 @@ void Model::SetMapSize(u32 xSize, u32 ySize)
         // Touch first so the edit remembers the state from before the clamp.
         TouchObject(pObject);
         const ModelEdit::ObjectState before = SnapshotObject(pObject);
-        NormalizeObject(pObject);
+        const int x = pObject->XPos();
+        const int y = pObject->YPos();
+        const int width = ObjectWidth(*pObject);
+        const int height = ObjectHeight(*pObject);
+
+        // Only the rectangle is clamped; the camera is only worked out again for an object whose
+        // rectangle had to change (an object a file has in a camera other than the one holding its
+        // middle stays there).
+        ClampObjectGeometry(pObject);
+        if (x != pObject->XPos() || y != pObject->YPos() || width != ObjectWidth(*pObject) || height != ObjectHeight(*pObject))
+        {
+            PlaceObjectInCamera(pObject);
+        }
+
         const ModelEdit::ObjectState after = SnapshotObject(pObject);
         if (before.mCamX != after.mCamX || before.mCamY != after.mCamY || !SameObjectValues(*before.mValues, *after.mValues))
         {

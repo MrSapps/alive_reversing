@@ -356,9 +356,9 @@ TEST(EditorUndoRoundTrip, DeleteCamera)
     ExpectRoundTrip(s.client, [&] { return DeleteCameraViaContextMenu(s.client, SceneToView(s.client, 10, 10)); });
 }
 
-// Two cameras, delete the first: undo re-adds it at the end of the camera list so the saved
-// camera order differs. Fixed in stage 5 (Model keeps cameras by cell).
-TEST(EditorUndoRoundTrip, DISABLED_DeleteFirstOfTwoCameras)
+// Two cameras, delete the first: the cameras stay in their cells (a deleted camera is an empty
+// cell, not a removed object), so the saved camera order does not change.
+TEST(EditorUndoRoundTrip, DeleteFirstOfTwoCameras)
 {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());

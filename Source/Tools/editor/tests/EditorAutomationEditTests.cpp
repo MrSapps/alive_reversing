@@ -57,6 +57,14 @@ TEST(EditorAutomation, CameraAddSaveAndFg1LayerRoundTrip)
     }
 
     ASSERT_TRUE(QFile::exists(pathDir + "/0fg.png")) << "camera foreground layer image was not saved to disk";
+
+    // The layers sidecar json is written when the path is saved, not on every layer change.
+    ASSERT_FALSE(QFile::exists(pathDir + "/0.json")) << "the layers file was written before the path was saved";
+    {
+        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", savePath.toStdString()}});
+        ASSERT_TRUE(resp.value("ok", false));
+        ASSERT_TRUE(resp.at("result").value("saved", false));
+    }
     ASSERT_TRUE(QFile::exists(pathDir + "/0.json")) << "FG1 layers sidecar json was not saved to disk";
 
     // The sidecar must actually list the foreground layer - this is what the engine reads to

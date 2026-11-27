@@ -44,6 +44,10 @@ public:
     // The camera cell's id, name, images or existence changed.
     virtual void OnCameraChanged(int /*x*/, int /*y*/) {}
     virtual void OnMapSizeChanged() {}
+
+    // The model is being destroyed: forget it (do not call RemoveObserver, the model is going).
+    // A view that outlives the tab it was opened for (a dialog, the mod tree) must stop using it.
+    virtual void OnModelDestroyed() {}
 };
 
 // An open transaction on a Model, from Model::Begin(). Every change to the model goes through a
@@ -87,8 +91,14 @@ public:
     Model& operator=(const Model&) = delete;
     ~Model()
     {
-        // Edits can outlive the model: they must not call observers that are gone by then.
+        // Whoever still watches us lets go; edits can outlive the model and must not call
+        // observers that are gone by then.
+        const std::vector<IModelObserver*> observers = *mObservers;
         mObservers->clear();
+        for (IModelObserver* pObserver : observers)
+        {
+            pObserver->OnModelDestroyed();
+        }
     }
 
     class ModelException
