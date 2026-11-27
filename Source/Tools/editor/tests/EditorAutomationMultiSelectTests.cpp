@@ -7,7 +7,7 @@ using namespace AutomationTest;
 
 TEST(EditorAutomation, MultiSelectDragKeepsWholeSelectionInBounds)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -85,7 +85,7 @@ TEST(EditorAutomation, MultiSelectDragKeepsWholeSelectionInBounds)
 // released.
 TEST(EditorAutomation, MultiSelectDragClampsLiveNotJustOnRelease)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -149,7 +149,7 @@ TEST(EditorAutomation, MultiSelectDragClampsLiveNotJustOnRelease)
 // correction to the rest of the selection (ItemPositionData::TranslateOtherSelectedItems).
 TEST(EditorAutomation, MultiSelectDragWithSnapKeepsRowAligned)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -239,7 +239,7 @@ TEST(EditorAutomation, MultiSelectDragWithSnapKeepsRowAligned)
 // same way a real mouse drag at a non-100% zoom would.
 TEST(EditorAutomation, MultiSelectDragWithoutSnapKeepsRowAligned)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -313,7 +313,7 @@ TEST(EditorAutomation, MultiSelectDragWithoutSnapKeepsRowAligned)
 // above already cover.
 TEST(EditorAutomation, MultiSelectDragWithSnapKeepsMixedRectAndLineSelectionAligned)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -418,7 +418,7 @@ TEST(EditorAutomation, MultiSelectDragWithSnapKeepsMixedRectAndLineSelectionAlig
 // shrunk to fit.
 TEST(EditorAutomation, ChangeMapSizeForcesObjectsInsideBoundsWithUndoRedo)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -514,7 +514,7 @@ TEST(EditorAutomation, ChangeMapSizeForcesObjectsInsideBoundsWithUndoRedo)
 // shrunk one.
 TEST(EditorAutomation, ChangeMapSizeForcesCollisionLineInsideBoundsWithUndoRedo)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

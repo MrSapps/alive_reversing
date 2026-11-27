@@ -11,7 +11,7 @@ TEST(EditorAutomation, PropertyPanelEditIsClampedToMapBoundsWithUndoAndSaveReloa
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -126,7 +126,7 @@ TEST(EditorAutomation, PropertyPanelEditIsClampedToMapBoundsWithUndoAndSaveReloa
 // a wrong, ever-decreasing negative number instead.
 TEST(EditorAutomation, PropertyPanelSpinBoxArrowsStayInSyncAtMinRectSize)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -209,7 +209,7 @@ TEST(EditorAutomation, CreateModWritesModInfoAndShowsEmptyTree)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -247,7 +247,7 @@ TEST(EditorAutomation, NewModBasedOnExistingModCopiesItsLevels)
     const QString sourceModDir = tempDir.filePath("SourceMod");
     const QString newModDir = tempDir.filePath("NewMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -311,7 +311,7 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -388,7 +388,7 @@ TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicat
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -446,7 +446,7 @@ TEST(EditorAutomation, ModTreeStaysInSyncWithAddAndUndoInOpenPath)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -490,7 +490,7 @@ TEST(EditorAutomation, EmptyCameraListedInTreeAndEditCameraOpensCameraManager)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -561,7 +561,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
         ASSERT_TRUE(main.save(mainImagePath)) << "failed to write the sample main camera image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

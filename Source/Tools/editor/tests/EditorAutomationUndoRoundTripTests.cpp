@@ -85,7 +85,7 @@ static bool ClickPropertyRow(AutomationClient& client, const std::string& row)
 // Launches the editor with a fresh 1x1 path.
 struct EditorSession final
 {
-    QProcess editor;
+    EditorProcess editor;
     AutomationClient client;
     QString socketName;
 
@@ -363,7 +363,7 @@ TEST(EditorUndoRoundTrip, DeleteFirstOfTwoCameras)
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -431,7 +431,7 @@ TEST(EditorUndoRoundTrip, ChangeMapSizeGrow)
 
 TEST(EditorUndoRoundTrip, ChangeMapSizeShrinkWithObjectsAndLines)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -676,7 +676,7 @@ TEST(EditorUndoRoundTrip, ClosingTheLastTabOfAModPathLeavesTheModTreeWorking)
 {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

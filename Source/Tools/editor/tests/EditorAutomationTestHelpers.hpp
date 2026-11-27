@@ -160,6 +160,23 @@ namespace AutomationTest {
         int mNextId = 1;
     };
 
+    // The editor process of a test. A test must have stopped its editor (StopEditor and wait, or a
+    // quit it waited for) before it ends: one that is still running at teardown fails the test
+    // (and is killed so it cannot outlive the run).
+    class EditorProcess final : public QProcess
+    {
+    public:
+        ~EditorProcess() override
+        {
+            if (state() != QProcess::NotRunning)
+            {
+                ADD_FAILURE() << "the editor was still running when the test ended";
+                kill();
+                waitForFinished(5000);
+            }
+        }
+    };
+
     // Stops an editor a test is finished with, without going through its unsaved-changes
     // prompt. terminate() is SIGTERM on Unix, but on Windows it posts WM_CLOSE to the process's
     // windows, and under QT_QPA_PLATFORM=offscreen the editor has no native windows to receive

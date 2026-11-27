@@ -23,7 +23,7 @@ TEST(EditorAutomation, CameraAddSaveAndFg1LayerRoundTrip)
         ASSERT_TRUE(fg.save(fgImagePath)) << "failed to write the sample FG1 layer image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -127,7 +127,7 @@ TEST(EditorAutomation, PasteClampsBoundsAndPreservesSizeThroughEditAndReload)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -275,7 +275,7 @@ TEST(EditorAutomation, PasteClampsBoundsAndPreservesSizeThroughEditAndReload)
 // calls for every pasted line, same as it always has for every loaded one.
 TEST(EditorAutomation, PasteOfOversizedCollisionLineIntoSmallerPathShrinksToFit)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -346,7 +346,7 @@ TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineClampsOnLoadNonUnd
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_oob_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -427,7 +427,7 @@ TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineClampsOnLoadNonUnd
 // midpoint, and links mNext/mPrevious accordingly - fully undoable/redoable.
 TEST(EditorAutomation, ConnectCollisionsSnapsNearestEndsAndLinksNextPrevious)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -550,7 +550,7 @@ TEST(EditorAutomation, ConnectCollisionsSnapsNearestEndsAndLinksNextPrevious)
 // show a clear error instead of silently doing nothing or connecting an arbitrary subset.
 TEST(EditorAutomation, ConnectCollisionsRequiresExactlyTwoSelected)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -594,7 +594,7 @@ TEST(EditorAutomation, ConnectCollisionsRequiresExactlyTwoSelected)
 // click commits the real collision line at the two clicked points.
 TEST(EditorAutomation, AddCollisionClickToPlaceShowsGhostAndCreatesLine)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -688,7 +688,7 @@ TEST(EditorAutomation, AddCollisionClickToPlaceShowsGhostAndCreatesLine)
 // leave the tool usable again afterward (not "stuck" half-placed).
 TEST(EditorAutomation, AddCollisionClickToPlaceCancelledByEscape)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -734,7 +734,7 @@ TEST(EditorAutomation, AddCollisionClickToPlaceCancelledByEscape)
 // for as long as placement is active, like the grid-snap toggle actions.
 TEST(EditorAutomation, AddCollisionClickToPlaceSuppressesRubberBandAndTogglesButton)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -812,7 +812,7 @@ TEST(EditorAutomation, DeleteObjectUndoRedoAndSaveRemovesIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -902,7 +902,7 @@ TEST(EditorAutomation, DeleteCameraUndoRedoAndSaveRemovesCameraAndItsObjects)
         ASSERT_TRUE(main.save(mainImagePath)) << "failed to write the sample main camera image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

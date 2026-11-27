@@ -11,7 +11,7 @@ TEST(EditorAutomation, SceneSelectionSyncsToTreeSelection)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -52,7 +52,7 @@ TEST(EditorAutomation, TreeSelectionSyncsToSceneSelection)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -111,7 +111,7 @@ TEST(EditorAutomation, TreeSelectionIsUndoable)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -165,7 +165,7 @@ TEST(EditorAutomation, TreeExpansionSurvivesAddingMapObject)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -237,7 +237,7 @@ TEST(EditorAutomation, AddingFirstMapObjectAutoExpandsTreeToRevealIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -280,7 +280,7 @@ TEST(EditorAutomation, AddingFirstCollisionLineAutoExpandsTreeToRevealIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -313,7 +313,7 @@ TEST(EditorAutomation, DoubleClickCameraRowCentersView)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -391,7 +391,7 @@ TEST(EditorAutomation, DoubleClickCameraRowMakesItsTabCurrent)
         ASSERT_TRUE(main.save(mainImagePath)) << "failed to write the sample main camera image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -456,7 +456,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -515,7 +515,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeCentersView)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -589,7 +589,7 @@ TEST(EditorAutomation, ExitWhileModPathOpenWithUndoHistoryDoesNotCrash)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -622,7 +622,7 @@ TEST(EditorAutomation, ModTreeDockHiddenUntilModOpen)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -657,7 +657,7 @@ TEST(EditorAutomation, RestartReopensLastMod)
     const QString modDir = tempDir.filePath("MyMod");
 
     {
-        QProcess editor;
+        AutomationTest::EditorProcess editor;
         AutomationClient client;
         QString socketName;
         ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -667,7 +667,7 @@ TEST(EditorAutomation, RestartReopensLastMod)
     }
 
     {
-        QProcess editor;
+        AutomationTest::EditorProcess editor;
         AutomationClient client;
         QString socketName;
         ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
