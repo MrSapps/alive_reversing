@@ -39,6 +39,25 @@ li.checked::marker { content: &quot;\2612&quot;; }
     </message>
 </context>
 <context>
+    <name>AutosaveSettingsDialog</name>
+    <message>
+        <source>Autosave</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep a recovery copy of unsaved work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Write it this long after the last change</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CameraManager</name>
     <message>
         <source>Camera editor</source>
@@ -697,6 +716,18 @@ Do you want to overwrite it?</source>
         <source>Height (cameras)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Autosave...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The recovery copy could not be read. It is kept, so it can be looked at or discarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is gone or was changed after the recovery copy; saving asks where to put the recovered path.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -758,6 +789,17 @@ Do you want to overwrite it?</source>
     </message>
     <message>
         <source>Select exactly two collision lines to connect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overwrite camera files?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>These camera files already exist where the path is saved:
+%1
+
+Overwrite them with the ones of this path?</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1942,6 +1984,37 @@ Do you want to overwrite it?</source>
     <message>
         <source>Unrecoverable error</source>
         <translation>Unbehebbarer Fehler</translation>
+    </message>
+</context>
+<context>
+    <name>RecoveryDialog</name>
+    <message>
+        <source>Recover unsaved work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The editor did not close these documents cleanly (it may have crashed). Recovering opens a document with its changes, still unsaved: nothing is written to its file until you save. The undo history and the selection are not recovered.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 (never saved)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 - last change kept %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recover</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Decide later</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
