@@ -82,11 +82,43 @@ loaded back when an undo or redo makes them current. Closing a tab removes its s
 quitting the whole temporary directory. A camera's PNGs are written when the image is set; its
 layers file (`<camera>.json`) is written when the path is saved.
 
+## Autosave and crash recovery
+
+`Source/RecoveryStore.*`, `Source/RecoveryManager.hpp`, `Source/RecoveryDialogs.*`, `EditorTab::WriteRecoveryCopy`.
+
+- **Where:** `<AppDataLocation>/recovery/<document id>/` (`--recovery-dir=<dir>` overrides it, read once
+  at startup; the automation tests use it). Each document has `info.json` (original path or "never
+  saved", game, time, the writing process's id and start time, cameras whose layers were edited),
+  `model.json` (what a save writes) and, for a path that was never saved, `images/`.
+- **When it is written:** any model notification restarts the tab's timer (default 5 s, settings
+  `autosave/enabled` and `autosave/delay_seconds` in `relive-editor.ini`, Options > Autosave...;
+  `--autosave-delay-ms=<n>` and `--autosave=off` for tests). When it fires `WriteRecoveryCopy` writes
+  `model.json` then `info.json`, each to `<name>.tmp` and then `rename`d over the old one, on the GUI
+  thread. If the document is clean again (undo back to the saved state) the copy is removed.
+- **When it is removed:** a successful save, closing the document however it was decided, a clean
+  quit (the tab's destructor). A copy that exists at startup was left by an editor that did not close
+  the document cleanly.
+- **At startup** (`EditorMainWindow::OfferRecovery`, a non-modal `RecoveryDialog` opened from the
+  event loop): copies whose process is gone, or whose process id is now another process (the start
+  time differs: `/proc/<pid>/stat` field 22 on Linux, `GetProcessTimes` on Windows), are offered, per
+  document: Recover or Discard. A live editor's copy is never offered or deleted. Recovering opens the
+  document from the recovery json as modified and unsaved; the tab adopts the copy (and writes it with
+  its own process id at once). The undo history and the selection are not recovered (the dialog says so).
+- **A recovered document whose path file is gone, or was changed after the copy was written,** opens as
+  an unsaved document (Save asks where), so recovering can never overwrite someone else's file.
+- **Never-saved paths** keep their camera images (written at change time, as always, with the overwrite
+  question) and layers files in their recovery directory, never in the working directory; the first
+  save moves them next to the saved path (asking before overwriting files that are already there).
+  Camera images of a *saved* path are still written beside it at change time.
+
 ## Tests
 
 - `EditorModelTests` (`tests/EditorModelTests.cpp`): the model and `EditCommand` merging, the
   `ImageStore`, `Selection`, without starting the editor (a mirror observer, invariant checks and a
   seeded random test of thousands of operations with undo/redo).
+- `EditorRecovery.*` in `EditorAutomationRecoveryTests.cpp` crash the editor (`EditorProcess::Crash`) and
+  start another on the same recovery directory; `RecoveryStoreTests` in `EditorModelTests` cover the
+  atomic write and which copies are stale.
 - `GridPlacementTests`: the placement maths.
 - `EditorAutomationTests` (`tests/EditorAutomation*.cpp`): start the real editor and drive it over a
   socket; `EditorAutomationUndoRoundTripTests.cpp` compares the whole model json before an action,

@@ -8,6 +8,7 @@
 #include "ClipBoard.hpp"
 #include "GridSnapSettings.hpp"
 #include "ImageStore.hpp"
+#include "RecoveryManager.hpp"
 #include "../../relive_lib/GameType.hpp"
 
 namespace Ui
@@ -127,7 +128,12 @@ private:
     void readSettings();
     void setMenuActionsEnabled(bool enable);
     bool onOpenPath(QString fileName);
-    EditorTab* AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile);
+    EditorTab* AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery = TabRecovery());
+
+    // Autosave: at startup, offers the recovery copies earlier editors left; recovers one.
+    void OfferRecovery();
+    bool RecoverDocument(const RecoveryInfo& info);
+    void ShowAutosaveSettings();
     void UpdateWindowTitle();
     void DisconnectTabSignals();
     void closeEvent(QCloseEvent* pEvent) override;
@@ -157,6 +163,8 @@ private:
     // is only deleted with its parent).
     QTemporaryDir mImageTempDir;
     std::shared_ptr<ImageStore> mImageStore;
+    std::shared_ptr<RecoveryManager> mRecovery;
+    QAction* mAutosaveSettingsAction = nullptr;
     QString mUnthemedStyle;
     std::unique_ptr<AutomationServer> mAutomationServer;
     std::unique_ptr<EditorMod> mCurrentMod;

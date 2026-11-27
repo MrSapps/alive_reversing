@@ -166,6 +166,21 @@ namespace AutomationTest {
     class EditorProcess final : public QProcess
     {
     public:
+        // Where this editor keeps its recovery copies (autosave), so a test never touches the real
+        // user's application data. A test that starts the editor again to recover can pass this
+        // directory to the second launch.
+        QString RecoveryDirectory() const
+        {
+            return mRecoveryDir.path();
+        }
+
+        // Stops the editor the way a crash does (no clean quit, no destructors, nothing removed).
+        void Crash()
+        {
+            kill();
+            waitForFinished(10000);
+        }
+
         ~EditorProcess() override
         {
             if (state() != QProcess::NotRunning)
@@ -175,6 +190,9 @@ namespace AutomationTest {
                 waitForFinished(5000);
             }
         }
+
+    private:
+        QTemporaryDir mRecoveryDir;
     };
 
     // Stops an editor a test is finished with, without going through its unsaved-changes
@@ -199,7 +217,10 @@ namespace AutomationTest {
 
     // Launches relive-editor with a fresh, PID-qualified automation socket name and connects
     // to it. ASSERTs (via the returned bool) that both steps succeed.
-    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName);
+    // recoveryDirectory is where the editor keeps its recovery copies; by default a directory of its own
+    // (an EditorProcess has one) so that a test never touches the user's real application data. The
+    // autosave delay is short so that tests do not wait long for a copy.
+    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory = QString(), int autosaveDelayMs = 150);
 
     // Recursively searches a get_state tree (see AutomationCommands.cpp's DescribeObject) for
     // a node with the given className.

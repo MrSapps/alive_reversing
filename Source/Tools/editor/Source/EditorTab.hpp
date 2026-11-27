@@ -15,6 +15,8 @@
 #include "PropertyChange.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
+#include "RecoveryManager.hpp"
+#include <QTimer>
 #include <string>
 #include <set>
 #include <vector>
@@ -36,11 +38,13 @@ struct EditorCamera;
 class Model;
 struct PendingEdit;
 
+class AutosaveObserver;
+
 class EditorTab final : public QMainWindow, public IGridPointSnapper, private ISelectionObserver
 {
     Q_OBJECT
 public:
-    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore);
+    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, const TabRecovery& tabRecovery = TabRecovery());
     ~EditorTab();
     void ZoomIn();
     void ZoomOut();
@@ -98,8 +102,20 @@ public:
 
     bool IsClean() const
     {
-        return !mIsTempFile && mUndoStack.isClean();
+        return !mIsTempFile && mUndoStack.isClean() && !mStartsModified;
     }
+
+    // The recovery document of this tab (see RecoveryStore).
+    QString RecoveryDocumentId() const
+    {
+        return mRecoveryId;
+    }
+
+    // Starts (or restarts) the timer that writes the recovery copy; called when the model changed.
+    void ScheduleAutosave();
+
+    // Writes the recovery copy now (what the autosave timer does once edits stop for a while).
+    void WriteRecoveryCopy();
 
     void UpdateCleanState();
     void UpdateTabTitle(bool clean);
@@ -169,6 +185,17 @@ private:
     std::shared_ptr<ImageStore> mImageStore;
     int mImageTabId = 0;
     QString mPathDirectory;
+
+    // Autosave: the recovery copy is written a short while after the last change to the model.
+    std::shared_ptr<RecoveryManager> mRecovery;
+    QString mRecoveryId;
+    QTimer mAutosaveTimer;
+    std::unique_ptr<AutosaveObserver> mAutosaveObserver;
+    // Opened from a recovery copy and not saved since: modified although the undo stack is clean.
+    bool mStartsModified = false;
+    // The camera images are in the recovery document's images directory (a path never saved).
+    bool mImagesInRecovery = false;
+    void MoveRecoveredImagesTo(const QString& directory);
     // Cells of the grid whose camera had a layer changed since the path was opened.
     std::set<std::pair<int, int>> mLayersFileDirty;
 };

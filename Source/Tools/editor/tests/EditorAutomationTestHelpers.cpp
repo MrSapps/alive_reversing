@@ -11,7 +11,7 @@
 
 namespace AutomationTest {
 
-    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName)
+    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory, int autosaveDelayMs)
     {
         outSocketName = QStringLiteral("relive-editor-automation-test-%1-%2")
                             .arg(QCoreApplication::applicationPid())
@@ -45,7 +45,19 @@ namespace AutomationTest {
         // Show the editor's own output (including its relive.automation trace) in the test log.
         editor.setProcessChannelMode(QProcess::ForwardedChannels);
 
-        editor.start(QString::fromUtf8(RELIVE_EDITOR_PATH), {QStringLiteral("--automation-socket=%1").arg(outSocketName)});
+        QString recoveryDir = recoveryDirectory;
+        if (recoveryDir.isEmpty())
+        {
+            auto* pEditorProcess = dynamic_cast<EditorProcess*>(&editor);
+            if (!pEditorProcess)
+            {
+                ADD_FAILURE() << "the test's editor must be an EditorProcess (it has the recovery directory)";
+                return false;
+            }
+            recoveryDir = pEditorProcess->RecoveryDirectory();
+        }
+
+        editor.start(QString::fromUtf8(RELIVE_EDITOR_PATH), {QStringLiteral("--automation-socket=%1").arg(outSocketName), QStringLiteral("--recovery-dir=%1").arg(recoveryDir), QStringLiteral("--autosave-delay-ms=%1").arg(autosaveDelayMs)});
         if (!editor.waitForStarted(5000))
         {
             ADD_FAILURE() << "editor failed to start: " << editor.errorString().toStdString();

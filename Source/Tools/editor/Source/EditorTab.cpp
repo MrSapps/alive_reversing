@@ -13,6 +13,8 @@
 #include <QMenu>
 #include <QStatusBar>
 #include <QFileDialog>
+#include <QDateTime>
+#include <QDir>
 #include "ResizeableArrowItem.hpp"
 #include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
@@ -43,6 +45,28 @@
 
 #include "../../../relive_lib/Ipc/Ipc.hpp"
 
+// Tells the tab when the model changes, so it can autosave.
+class AutosaveObserver final : public IModelObserver
+{
+public:
+    explicit AutosaveObserver(EditorTab& tab)
+        : mTab(tab)
+    {
+    }
+
+    void OnObjectAdded(MapObjectBase*) override { mTab.ScheduleAutosave(); }
+    void OnObjectRemoved(MapObjectBase*) override { mTab.ScheduleAutosave(); }
+    void OnObjectChanged(MapObjectBase*) override { mTab.ScheduleAutosave(); }
+    void OnCollisionAdded(CollisionObject*) override { mTab.ScheduleAutosave(); }
+    void OnCollisionRemoved(CollisionObject*) override { mTab.ScheduleAutosave(); }
+    void OnCollisionChanged(CollisionObject*) override { mTab.ScheduleAutosave(); }
+    void OnCameraChanged(int, int) override { mTab.ScheduleAutosave(); }
+    void OnMapSizeChanged() override { mTab.ScheduleAutosave(); }
+
+private:
+    EditorTab& mTab;
+};
+
 // Zoom by 10% each time.
 const float KZoomFactor = 0.10f;
 const float KMaxZoomOutLevels = 6.0f;
@@ -50,7 +74,7 @@ const float KMaxZoomInLevels = 14.0f;
 
 //INITIALIZE_EASYLOGGINGPP
 
-EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore)
+EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, const TabRecovery& tabRecovery)
     : QMainWindow(aParent),
     ui(new Ui::EditorTab),
     mModel(std::move(model)),
@@ -60,9 +84,27 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mStatusBar(pStatusBar),
     mSnapSettings(snapSettings),
     mImageStore(std::move(imageStore)),
-    mPathDirectory(QFileInfo(jsonFileName).path())
+    mPathDirectory(QFileInfo(jsonFileName).path()),
+    mRecovery(std::move(recovery)),
+    mRecoveryId(tabRecovery.mDocumentId.isEmpty() ? RecoveryStore::NewDocumentId() : tabRecovery.mDocumentId),
+    mStartsModified(tabRecovery.mStartsModified)
 {
     ui->setupUi(this);
+
+    // Where the camera images of this document are. Next to the path file, as always, for a path
+    // that has one. A path that was never saved has no such place: its images live in its recovery
+    // directory until the first save moves them (nothing unsaved goes into the working directory or
+    // beside anything).
+    if (!tabRecovery.mImageDirectory.isEmpty())
+    {
+        mPathDirectory = tabRecovery.mImageDirectory;
+    }
+    else if (isTempFile)
+    {
+        mPathDirectory = mRecovery->mStore.ImagesDirectory(mRecoveryId);
+        QDir().mkpath(mPathDirectory);
+        mImagesInRecovery = true;
+    }
 
     // This tab's model is what counts as "shown" for the images of its cameras.
     mImageTabId = mImageStore->RegisterTab(mModel.get());
@@ -114,9 +156,37 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     ui->propertyDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
     ui->undoHistoryDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
 
-    QFileInfo fi(jsonFileName);
+    mScene->BuildFromModel(QDir(mPathDirectory).absolutePath());
 
-    mScene->BuildFromModel(fi.dir().absolutePath());
+    // Layer images added since the last save are on disk, but the layers file that lists them is only
+    // written at a save: put back the ones a recovered document had.
+    for (const auto& [camX, camY] : tabRecovery.mLayerCells)
+    {
+        EditorCamera* pCamera = mModel->CameraAt(camX, camY);
+        if (!pCamera || pCamera->mName.empty())
+        {
+            continue;
+        }
+        const QString base = mPathDirectory + "/" + QString::fromStdString(pCamera->mName);
+        const auto restore = [&](ImageRef& layer, const char* suffix)
+        {
+            if (layer.IsNull() && QFile::exists(base + suffix + ".png"))
+            {
+                layer = CreateImage(QPixmap(base + suffix + ".png"));
+            }
+        };
+        restore(pCamera->mCameraImageandLayers.mForegroundLayer, "fg");
+        restore(pCamera->mCameraImageandLayers.mForegroundWellLayer, "fg_well");
+        restore(pCamera->mCameraImageandLayers.mBackgroundLayer, "bg");
+        restore(pCamera->mCameraImageandLayers.mBackgroundWellLayer, "bg_well");
+        mLayersFileDirty.insert({camX, camY});
+    }
+
+    // Autosave: any change to the model (an edit, an undo, a redo) starts or restarts the timer.
+    mAutosaveTimer.setSingleShot(true);
+    connect(&mAutosaveTimer, &QTimer::timeout, this, &EditorTab::WriteRecoveryCopy);
+    mAutosaveObserver = std::make_unique<AutosaveObserver>(*this);
+    mModel->AddObserver(mAutosaveObserver.get());
 
     mScene->UpdateSceneRect();
 
@@ -357,6 +427,13 @@ EditorTab::~EditorTab()
 
     mSelection.RemoveObserver(this);
 
+    // Closing the document, however the user decided to close it (saved, discarded, the editor
+    // quitting) means there is nothing to recover: a recovery copy that is still there at the next
+    // start is one that a crash left.
+    mAutosaveTimer.stop();
+    mModel->RemoveObserver(mAutosaveObserver.get());
+    mRecovery->mStore.RemoveDocument(mRecoveryId);
+
     // The property tree is a child widget and goes after the model does.
     static_cast<PropertyTreeWidget*>(ui->treeWidget)->StopFollowingModel();
 
@@ -453,7 +530,15 @@ bool EditorTab::SaveAsPath(QString jsonSaveFileName)
     // this tab was first constructed from (e.g. "." for a brand new, not-yet-saved path), so
     // "Save As" to a real location wouldn't actually redirect where camera images go, and a
     // freshly added camera's files would end up somewhere other than next to the saved json.
-    mPathDirectory = QFileInfo(jsonSaveFileName).path();
+    const QString newDirectory = QFileInfo(jsonSaveFileName).path();
+    if (mImagesInRecovery)
+    {
+        // The first save of a path that was never saved: its camera files go where it is saved.
+        MoveRecoveredImagesTo(newDirectory);
+        mImagesInRecovery = false;
+        mRecovery->mStore.RemoveDocument(mRecoveryId);
+    }
+    mPathDirectory = newDirectory;
 
     // No longer a temp file so don't force SaveAs next time
     if (mIsTempFile)
@@ -506,6 +591,113 @@ void EditorTab::MarkLayersFileDirty(int camX, int camY)
     mLayersFileDirty.insert({camX, camY});
 }
 
+void EditorTab::ScheduleAutosave()
+{
+    if (mRecovery->mEnabled)
+    {
+        mAutosaveTimer.start(mRecovery->mDelayMs);
+    }
+}
+
+void EditorTab::WriteRecoveryCopy()
+{
+    mAutosaveTimer.stop();
+    if (!mRecovery->mEnabled)
+    {
+        return;
+    }
+
+    if (IsClean())
+    {
+        // Back to what is in the path file (an undo to the saved state): nothing to recover.
+        mRecovery->mStore.RemoveDocument(mRecoveryId);
+        return;
+    }
+
+    RecoveryInfo info;
+    info.mDocumentId = mRecoveryId;
+    info.mNeverSaved = mIsTempFile;
+    info.mOriginalPath = mIsTempFile ? QString() : mJsonFileName;
+    info.mName = QFileInfo(mJsonFileName).fileName();
+    info.mGame = mModel->Game() == GameType::eAo ? "AO" : "AE";
+    info.mTimeMs = QDateTime::currentMSecsSinceEpoch();
+    info.mPid = RecoveryStore::OwnPid();
+    info.mStartToken = RecoveryStore::StartTokenOf(info.mPid);
+    info.mLayerCells.assign(mLayersFileDirty.begin(), mLayersFileDirty.end());
+
+    // The layers files of a path that was never saved go in its recovery directory too, so that its
+    // images can be told what layers they are (a saved path's are written at its save).
+    if (mImagesInRecovery)
+    {
+        for (const auto& [camX, camY] : mLayersFileDirty)
+        {
+            const EditorCamera* pCamera = mModel->CameraAt(camX, camY);
+            if (pCamera && !pCamera->mName.empty())
+            {
+                SaveCameraLayersJson(mPathDirectory, pCamera->mName, pCamera->mCameraImageandLayers);
+            }
+        }
+    }
+
+    if (!mRecovery->mStore.WriteDocument(info, mModel->ToJson()))
+    {
+        qWarning() << "Could not write the recovery copy to" << mRecovery->mStore.DocumentDirectory(mRecoveryId);
+    }
+}
+
+// Moves a file, copying it if the two places are on different drives. False if it could not.
+static bool MoveFile(const QString& from, const QString& to)
+{
+    if (QFile::exists(to))
+    {
+        QFile::remove(to);
+    }
+    if (QFile::rename(from, to))
+    {
+        return true;
+    }
+    if (QFile::copy(from, to))
+    {
+        QFile::remove(from);
+        return true;
+    }
+    return false;
+}
+
+void EditorTab::MoveRecoveredImagesTo(const QString& directory)
+{
+    QDir().mkpath(directory);
+    const QDir from(mPathDirectory);
+    const QStringList files = from.entryList(QDir::Files);
+
+    QStringList conflicts;
+    for (const QString& file : files)
+    {
+        if (QFile::exists(directory + "/" + file))
+        {
+            conflicts.append(file);
+        }
+    }
+
+    // Camera files that are already where the path is saved are not overwritten without asking.
+    bool overwrite = true;
+    if (!conflicts.isEmpty())
+    {
+        overwrite = QMessageBox::question(this, tr("Overwrite camera files?"),
+                        tr("These camera files already exist where the path is saved:\n%1\n\nOverwrite them with the ones of this path?").arg(conflicts.join("\n"))) == QMessageBox::Yes;
+    }
+
+    for (const QString& file : files)
+    {
+        if (conflicts.contains(file) && !overwrite)
+        {
+            QFile::remove(mPathDirectory + "/" + file);
+            continue;
+        }
+        MoveFile(mPathDirectory + "/" + file, directory + "/" + file);
+    }
+}
+
 bool EditorTab::DoSave(QString fileName)
 {
     // The layers files of the cameras whose layers were edited, as they are now.
@@ -536,6 +728,15 @@ bool EditorTab::DoSave(QString fileName)
         reliveIpc->SendLevelChanged(QDir::toNativeSeparators(fileName).toStdString());
 
         mUndoStack.setClean();
+        mStartsModified = false;
+
+        // What the recovery copy had is in the path file now. (A path that was never saved still has its
+        // camera images in the copy: SaveAsPath moves them and then removes it.)
+        mAutosaveTimer.stop();
+        if (!mImagesInRecovery)
+        {
+            mRecovery->mStore.RemoveDocument(mRecoveryId);
+        }
         mStatusBar->showMessage(tr("Saved"), 2000);
         return true;
     }

@@ -20,6 +20,9 @@
 #include "ModTreeWidget.hpp"
 #include "NewModDialog.hpp"
 #include "ProgressDialog.hpp"
+#include "RecoveryDialogs.hpp"
+#include <QTimer>
+#include <QDateTime>
 #include <QCoreApplication>
 #include <QDir>
 #include <cstdarg>
@@ -138,6 +141,38 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
 
     QPixmapCache::setCacheLimit(1024 * 50);
 
+    // Autosave. The recovery directory and the delay can be given on the command line (read once
+    // here and passed down; the tests use them so they never touch the user's application data):
+    //   --recovery-dir=<dir>   --autosave-delay-ms=<n>   --autosave=off
+    {
+        bool forceOff = false;
+        QString recoveryDir = RecoveryStore::DefaultRoot();
+        int delayMs = m_Settings.value("autosave/delay_seconds", 5).toInt() * 1000;
+        const QStringList args = QCoreApplication::arguments();
+        for (const QString& arg : args)
+        {
+            if (arg.startsWith("--recovery-dir="))
+            {
+                recoveryDir = arg.mid(QStringLiteral("--recovery-dir=").size());
+            }
+            else if (arg == "--autosave=off")
+            {
+                forceOff = true;
+            }
+            else if (arg.startsWith("--autosave-delay-ms="))
+            {
+                delayMs = arg.mid(QStringLiteral("--autosave-delay-ms=").size()).toInt();
+            }
+        }
+        mRecovery = std::make_shared<RecoveryManager>(recoveryDir);
+        mRecovery->mEnabled = m_Settings.value("autosave/enabled", true).toBool() && !forceOff;
+        mRecovery->mDelayMs = std::max(delayMs, 1);
+    }
+
+    mAutosaveSettingsAction = m_ui->menuOptions->addAction(tr("Autosave..."));
+    mAutosaveSettingsAction->setObjectName("actionAutosaveSettings");
+    connect(mAutosaveSettingsAction, &QAction::triggered, this, &EditorMainWindow::ShowAutosaveSettings);
+
     QStringList files;
     files.append("C:/GitHub/relive-editor/build/Debug/level/OutputAE_ba.lvl_4.json");
     files.append("C:/GitHub/relive-editor/build/Debug/level/OutputAO_f1.lvl_2.json");
@@ -201,6 +236,104 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     }
 
     statusBar()->showMessage(tr("Ready"));
+
+    // Offer what an editor that did not close cleanly left, once the window is up and the event loop
+    // runs (the offer is a window that is opened, not waited for).
+    QTimer::singleShot(0, this, &EditorMainWindow::OfferRecovery);
+}
+
+void EditorMainWindow::ShowAutosaveSettings()
+{
+    AutosaveSettingsDialog dlg(this, mRecovery->mEnabled, m_Settings.value("autosave/delay_seconds", 5).toInt());
+    if (dlg.exec() == QDialog::Accepted)
+    {
+        m_Settings.setValue("autosave/enabled", dlg.Enabled());
+        m_Settings.setValue("autosave/delay_seconds", dlg.DelaySeconds());
+        mRecovery->mEnabled = dlg.Enabled();
+        mRecovery->mDelayMs = dlg.DelaySeconds() * 1000;
+    }
+}
+
+void EditorMainWindow::OfferRecovery()
+{
+    std::vector<RecoveryInfo> stale = mRecovery->mStore.FindStale();
+    if (stale.empty())
+    {
+        return;
+    }
+
+    auto* pDlg = new RecoveryDialog(this, std::move(stale),
+        [this](const RecoveryInfo& info)
+        {
+            return RecoverDocument(info);
+        },
+        [this](const RecoveryInfo& info)
+        {
+            mRecovery->mStore.RemoveDocument(info.mDocumentId);
+        });
+    pDlg->setAttribute(Qt::WA_DeleteOnClose);
+    // open(), not exec(): the dialog is shown and the main loop carries on.
+    pDlg->open();
+}
+
+bool EditorMainWindow::RecoverDocument(const RecoveryInfo& info)
+{
+    std::string json;
+    auto model = std::make_unique<Model>();
+    try
+    {
+        if (!mRecovery->mStore.ReadModelJson(info.mDocumentId, json))
+        {
+            throw Model::IOReadException(info.mDocumentId.toStdString());
+        }
+        model->LoadJsonFromString(json);
+    }
+    catch (const Model::ModelException&)
+    {
+        QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+        return false;
+    }
+    catch (const std::exception&)
+    {
+        QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+        return false;
+    }
+
+    TabRecovery tabRecovery;
+    tabRecovery.mDocumentId = info.mDocumentId;
+    tabRecovery.mStartsModified = true;
+    tabRecovery.mLayerCells = info.mLayerCells;
+
+    EditorTab* pTab = nullptr;
+    if (info.mNeverSaved)
+    {
+        pTab = AddModelTab(std::move(model), info.mName, true, tabRecovery);
+    }
+    else
+    {
+        const QFileInfo original(info.mOriginalPath);
+        if (original.exists() && original.lastModified().toMSecsSinceEpoch() <= info.mTimeMs)
+        {
+            // The path file is as the editor left it: Save writes to it.
+            pTab = AddModelTab(std::move(model), info.mOriginalPath, false, tabRecovery);
+        }
+        else
+        {
+            // The path file is gone or was changed after this copy was written: saving over it would
+            // lose that, so the document is opened as unsaved and Save asks where to put it.
+            if (original.dir().exists())
+            {
+                tabRecovery.mImageDirectory = original.path();
+            }
+            pTab = AddModelTab(std::move(model), original.fileName(), true, tabRecovery);
+            statusBar()->showMessage(tr("%1 is gone or was changed after the recovery copy; saving asks where to put the recovered path.").arg(info.mOriginalPath), 10000);
+        }
+    }
+
+    // From now on this editor owns the copy: write it with this process's id straight away, so that
+    // another editor starting before the first autosave does not offer it again.
+    pTab->WriteRecoveryCopy();
+    return true;
 }
 
 EditorMainWindow::~EditorMainWindow()
@@ -244,7 +377,8 @@ void EditorMainWindow::setMenuActionsEnabled(bool enable)
         menu->setEnabled(enable);
         for (auto& action : menu->actions())
         {
-            action->setEnabled(enable);
+            // The autosave settings do not depend on a path being open.
+            action->setEnabled(enable || action == mAutosaveSettingsAction);
         }
     }
 }
@@ -324,9 +458,9 @@ void EditorMainWindow::on_actionOpenMod_triggered()
     SwitchToMod(std::move(mod));
 }
 
-EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile)
+EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery)
 {
-    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore);
+    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore, mRecovery, tabRecovery);
 
     connect(
         view, &EditorTab::CleanChanged,

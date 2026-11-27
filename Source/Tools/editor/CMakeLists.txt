@@ -83,6 +83,9 @@ set(PROJECT_SOURCES
         Source/ClipBoard.hpp
         Source/SetSelectionCommand.cpp
         Source/RecoveryStore.cpp
+        Source/RecoveryDialogs.cpp
+        Source/RecoveryDialogs.hpp
+        Source/RecoveryManager.hpp
         Source/RecoveryStore.hpp
         Source/EditCommand.cpp
         Source/EditCommand.hpp
@@ -234,6 +237,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationPropertyAndModTests.cpp
     tests/EditorAutomationTreeTests.cpp
     tests/EditorAutomationUndoRoundTripTests.cpp
+    tests/EditorAutomationRecoveryTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
