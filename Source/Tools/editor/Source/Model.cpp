@@ -327,8 +327,13 @@ std::string Model::ToJson() const
     nlohmann::json collisionsArray = nlohmann::json::array();
     for (auto& collision : mCollisions)
     {
+        // The model links lines by id (CollisionObject::mId), the saved data by index in this
+        // list: ids stop matching indices as soon as a line has been deleted.
+        PathLine line = collision->mLine;
+        line.mNext = static_cast<s16>(IndexOfCollisionId(line.mNext));
+        line.mPrevious = static_cast<s16>(IndexOfCollisionId(line.mPrevious));
         nlohmann::json collisionObj = nlohmann::json::object();
-        to_json(collisionObj, collision->mLine);
+        to_json(collisionObj, line);
         collisionsArray.push_back(collisionObj);
     }
 

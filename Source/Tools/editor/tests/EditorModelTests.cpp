@@ -1,9 +1,11 @@
 // Unit tests for Model: no widgets, no editor process. See REFACTOR_PLAN.md.
 
 #include "Model.hpp"
+#include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <QGuiApplication>
+#include <cmath>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
 #include <cstdio>
@@ -56,6 +58,1001 @@ TEST(Model, LoadSaveKeepsObjectsCollisionsAndCameras)
     EXPECT_EQ(withCamera.CameraAt(0, 0)->mName, "1");
     EXPECT_EQ(withCamera.CameraAt(0, 0)->mId, 101);
     EXPECT_EQ(withCamera.ToJson(), root.dump(4));
+}
+
+
+#include <map>
+#include <random>
+#include <set>
+
+// ---- Helpers --------------------------------------------------------------------------------
+
+static std::string ValuesOf(const MapObjectBase& object)
+{
+    return object.Clone()->SerializeObject().dump();
+}
+
+static std::vector<ReliveTypes> RegisteredTypes()
+{
+    std::vector<ReliveTypes> types;
+    for (const auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
+    {
+        // Path_Elum has no json (de)serialization at all, so SerializeObject() throws for an
+        // Elum map object (an existing editor bug: adding one makes saving fail). See the
+        // disabled test below.
+        if (funcs.mNewFunc && type != ReliveTypes::eElum)
+        {
+            types.push_back(type);
+        }
+    }
+    return types;
+}
+
+static std::unique_ptr<MapObjectBase> NewObject(ReliveTypes type, int x, int y, int w, int h)
+{
+    auto object = MapObjectBase::GetEditorFactoryRegistry().at(type).mNewFunc();
+    object->SetXPos(x);
+    object->SetYPos(y);
+    object->mBaseTlv->mBottomRightX = static_cast<s16>(w);
+    object->mBaseTlv->mBottomRightY = static_cast<s16>(h);
+    return object;
+}
+
+static std::vector<MapObjectBase*> AllObjects(const Model& model)
+{
+    std::vector<MapObjectBase*> ret;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            ret.push_back(object.get());
+        }
+    }
+    return ret;
+}
+
+static std::vector<CollisionObject*> AllLines(Model& model)
+{
+    std::vector<CollisionObject*> ret;
+    for (const auto& line : model.CollisionItems())
+    {
+        ret.push_back(line.get());
+    }
+    return ret;
+}
+
+// Rebuilds what the model contains from notifications only, like a view would, so that a
+// missing notification shows up as a difference to the model.
+class MirrorObserver final : public IModelObserver
+{
+public:
+    explicit MirrorObserver(Model& model)
+        : mModel(model)
+    {
+        model.AddObserver(this);
+        for (MapObjectBase* p : AllObjects(model))
+        {
+            ReadObject(p);
+        }
+        for (CollisionObject* p : AllLines(model))
+        {
+            ReadLine(p);
+        }
+        for (const auto& camera : model.GetCameras())
+        {
+            ReadCamera(camera->mX, camera->mY);
+        }
+        mXSize = model.XSize();
+        mYSize = model.YSize();
+    }
+
+    ~MirrorObserver()
+    {
+        mModel.RemoveObserver(this);
+    }
+
+    void OnObjectAdded(MapObjectBase* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mObjects.count(p), 0u) << "object added twice";
+        ReadObject(p);
+    }
+    void OnObjectRemoved(MapObjectBase* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mObjects.erase(p), 1u) << "unknown object removed (" << mContext << ")";
+    }
+    void OnObjectChanged(MapObjectBase* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mObjects.count(p), 1u) << "unknown object changed";
+        ReadObject(p);
+    }
+    void OnCollisionAdded(CollisionObject* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mLines.count(p), 0u) << "line added twice";
+        ReadLine(p);
+    }
+    void OnCollisionRemoved(CollisionObject* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mLines.erase(p), 1u) << "unknown line removed";
+    }
+    void OnCollisionChanged(CollisionObject* p) override
+    {
+        mEvents++;
+        EXPECT_EQ(mLines.count(p), 1u) << "unknown line changed";
+        ReadLine(p);
+    }
+    void OnCameraChanged(int x, int y) override
+    {
+        mEvents++;
+        ReadCamera(x, y);
+    }
+    void OnMapSizeChanged() override
+    {
+        mEvents++;
+        mXSize = mModel.XSize();
+        mYSize = mModel.YSize();
+    }
+
+    int Events() const
+    {
+        return mEvents;
+    }
+
+    // Shown with every failure the mirror reports.
+    void SetContext(const std::string& context)
+    {
+        mContext = context;
+    }
+
+    // Compares everything the mirror knows with the model right now.
+    void ExpectMatches(const std::string& when)
+    {
+        SCOPED_TRACE(when);
+        std::set<MapObjectBase*> live;
+        for (MapObjectBase* p : AllObjects(mModel))
+        {
+            live.insert(p);
+            auto it = mObjects.find(p);
+            ASSERT_NE(it, mObjects.end()) << "the view never heard of an object the model has";
+            EXPECT_EQ(it->second.first, ValuesOf(*p)) << "the view shows stale values";
+            EXPECT_EQ(it->second.second, mModel.GetContainingCamera(p)) << "the view has the object in the wrong camera";
+        }
+        EXPECT_EQ(mObjects.size(), live.size()) << "the view keeps an object the model no longer has";
+
+        std::set<CollisionObject*> liveLines;
+        for (CollisionObject* p : AllLines(mModel))
+        {
+            liveLines.insert(p);
+            auto it = mLines.find(p);
+            ASSERT_NE(it, mLines.end()) << "the view never heard of a line the model has";
+            EXPECT_EQ(it->second, LineText(*p)) << "the view shows a stale line";
+        }
+        EXPECT_EQ(mLines.size(), liveLines.size()) << "the view keeps a line the model no longer has";
+
+        EXPECT_EQ(mCameras.size(), mModel.GetCameras().size());
+        for (const auto& camera : mModel.GetCameras())
+        {
+            auto it = mCameras.find({camera->mX, camera->mY});
+            ASSERT_NE(it, mCameras.end()) << "the view never heard of a camera cell";
+            EXPECT_EQ(it->second, CameraText(*camera));
+        }
+        EXPECT_EQ(mXSize, mModel.XSize());
+        EXPECT_EQ(mYSize, mModel.YSize());
+    }
+
+private:
+    static std::string LineText(const CollisionObject& line)
+    {
+        return std::to_string(line.mId) + ":" + std::to_string(line.X1()) + "," + std::to_string(line.Y1()) + "," + std::to_string(line.X2()) + "," + std::to_string(line.Y2())
+            + ":" + std::to_string(static_cast<int>(line.mLine.mLineType)) + ":" + std::to_string(line.Next()) + "," + std::to_string(line.Previous()) + ":" + std::to_string(line.mLine.mLineLength);
+    }
+    static std::string CameraText(const EditorCamera& camera)
+    {
+        return std::to_string(camera.mId) + ":" + camera.mName + ":" + std::to_string(camera.mCameraImageandLayers.mCameraImage.cacheKey());
+    }
+    void ReadObject(MapObjectBase* p)
+    {
+        mObjects[p] = {ValuesOf(*p), mModel.GetContainingCamera(p)};
+    }
+    void ReadLine(CollisionObject* p)
+    {
+        mLines[p] = LineText(*p);
+    }
+    void ReadCamera(int x, int y)
+    {
+        EditorCamera* pCamera = mModel.CameraAt(x, y);
+        if (pCamera)
+        {
+            mCameras[{x, y}] = CameraText(*pCamera);
+        }
+        else
+        {
+            mCameras.erase({x, y});
+        }
+    }
+
+    Model& mModel;
+    int mEvents = 0;
+    std::string mContext;
+    std::map<MapObjectBase*, std::pair<std::string, EditorCamera*>> mObjects;
+    std::map<CollisionObject*, std::string> mLines;
+    std::map<std::pair<int, int>, std::string> mCameras;
+    u32 mXSize = 0;
+    u32 mYSize = 0;
+};
+
+// The rules every model must satisfy after every operation.
+static void ExpectInvariants(Model& model, const std::string& when)
+{
+    SCOPED_TRACE(when);
+    const int mapW = static_cast<int>(model.MapWidthPixels());
+    const int mapH = static_cast<int>(model.MapHeightPixels());
+
+    // One camera per cell of the grid, no more.
+    EXPECT_EQ(model.GetCameras().size(), static_cast<size_t>(model.XSize()) * model.YSize());
+    std::set<std::pair<int, int>> cells;
+    for (const auto& camera : model.GetCameras())
+    {
+        EXPECT_LT(camera->mX, static_cast<int>(model.XSize()));
+        EXPECT_LT(camera->mY, static_cast<int>(model.YSize()));
+        EXPECT_TRUE(cells.insert({camera->mX, camera->mY}).second) << "two cameras in one cell";
+    }
+
+    std::set<const MapObjectBase*> seen;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            EXPECT_TRUE(seen.insert(object.get()).second) << "object in two cameras";
+            const int x = object->XPos();
+            const int y = object->YPos();
+            const int w = Model::ObjectWidth(*object);
+            const int h = Model::ObjectHeight(*object);
+            EXPECT_GE(w, Model::kMinObjectSize);
+            EXPECT_GE(h, Model::kMinObjectSize);
+            EXPECT_GE(x, 0);
+            EXPECT_GE(y, 0);
+            EXPECT_LE(x + w, mapW);
+            EXPECT_LE(y + h, mapH);
+
+            // The camera that holds the middle of it.
+            const int midX = static_cast<int>(std::lround(x + w / 2.0));
+            const int midY = static_cast<int>(std::lround(y + h / 2.0));
+            const int camX = std::min(midX / static_cast<int>(model.CameraGridWidth()), static_cast<int>(model.XSize()) - 1);
+            const int camY = std::min(midY / static_cast<int>(model.CameraGridHeight()), static_cast<int>(model.YSize()) - 1);
+            EXPECT_EQ(camera->mX, camX) << "object is in the wrong camera";
+            EXPECT_EQ(camera->mY, camY) << "object is in the wrong camera";
+        }
+    }
+
+    std::set<int> ids;
+    for (const auto& line : model.CollisionItems())
+    {
+        EXPECT_TRUE(ids.insert(line->mId).second) << "two lines with one id";
+        for (int v : {line->X1(), line->X2()})
+        {
+            EXPECT_GE(v, 0);
+            EXPECT_LE(v, mapW);
+        }
+        for (int v : {line->Y1(), line->Y2()})
+        {
+            EXPECT_GE(v, 0);
+            EXPECT_LE(v, mapH);
+        }
+        EXPECT_EQ(line->mLine.mLineLength, std::abs(line->X2() - line->X1() + line->Y2() - line->Y1())) << "length not recalculated";
+        for (int link : {line->Next(), line->Previous()})
+        {
+            if (link != -1)
+            {
+                EXPECT_NE(model.CollisionById(link), nullptr) << "link to a line that does not exist";
+                EXPECT_NE(link, line->mId) << "line linked to itself";
+            }
+        }
+    }
+}
+
+// Owns a model, its mirror and the history, and checks everything after every step.
+class Harness final
+{
+public:
+    explicit Harness(u32 xSize = 2, u32 ySize = 2, GameType game = GameType::eAo)
+    {
+        mModel.CreateAsNewPath(1, game, xSize, ySize);
+        mMirror = std::make_unique<MirrorObserver>(mModel);
+    }
+
+    Model& M()
+    {
+        return mModel;
+    }
+
+    MirrorObserver& Mirror()
+    {
+        return *mMirror;
+    }
+
+    void Check(const std::string& when)
+    {
+        ExpectInvariants(mModel, when);
+        mMirror->ExpectMatches(when);
+    }
+
+    // Runs fn in a transaction. The edit is checked in both directions: Backward gives the
+    // starting json exactly, Forward the json after, and applying a side twice tells nobody.
+    // Leaves the model at the end state, returns the edit (nullptr if nothing changed).
+    std::unique_ptr<ModelEdit> Do(const std::string& text, const std::function<void(Model&)>& fn, const std::string& commitText = std::string())
+    {
+        const std::string before = mModel.ToJson();
+        ModelTransaction tx = mModel.Begin(text);
+        fn(mModel);
+        std::unique_ptr<ModelEdit> edit = tx.Commit(commitText);
+        const std::string after = mModel.ToJson();
+        Check(text);
+        if (!edit)
+        {
+            EXPECT_EQ(before, after) << "no edit, but the model changed";
+            return nullptr;
+        }
+        EXPECT_FALSE(edit->Empty());
+        EXPECT_EQ(edit->Text(), commitText.empty() ? text : commitText);
+
+        mModel.Apply(*edit, EditSide::Backward);
+        EXPECT_EQ(mModel.ToJson(), before) << "undo does not give the starting model";
+        Check(text + " (undone)");
+        const int events = mMirror->Events();
+        mModel.Apply(*edit, EditSide::Backward);
+        EXPECT_EQ(mMirror->Events(), events) << "applying the same side twice told the views";
+
+        mModel.Apply(*edit, EditSide::Forward);
+        EXPECT_EQ(mModel.ToJson(), after) << "redo does not give the model after the edit";
+        Check(text + " (redone)");
+        const int events2 = mMirror->Events();
+        mModel.Apply(*edit, EditSide::Forward);
+        EXPECT_EQ(mMirror->Events(), events2) << "applying the same side twice told the views";
+        return edit;
+    }
+
+private:
+    Model mModel;
+    std::unique_ptr<MirrorObserver> mMirror;
+};
+
+static MapObjectBase* AddObj(Harness& h, ReliveTypes type, int x, int y, int w, int h2)
+{
+    MapObjectBase* p = nullptr;
+    auto edit = h.Do("Add object", [&](Model& m)
+        {
+            p = m.AddObject(NewObject(type, x, y, w, h2));
+        });
+    EXPECT_NE(edit, nullptr);
+    // Do() leaves the model at the end state, with the edit gone: keep the edit's objects alive
+    // by leaking it into the model instead - the edit only owns what is NOT in the model, and
+    // here everything is in the model.
+    return p;
+}
+
+#define EXPECT_NO_EDIT(...) EXPECT_TRUE((__VA_ARGS__) == nullptr)
+
+// Path_Elum has no to_json/from_json, so saving a path that contains an Elum object throws. Not
+// part of this refactor; enable once the type is given a serialization.
+TEST(ModelObjects, DISABLED_ElumSerializes)
+{
+    auto elum = MapObjectBase::GetEditorFactoryRegistry().at(ReliveTypes::eElum).mNewFunc();
+    EXPECT_NO_THROW(elum->SerializeObject());
+}
+
+TEST(ModelObjects, EveryRegisteredTypeSerializesAndCopiesItsValues)
+{
+    for (ReliveTypes type : RegisteredTypes())
+    {
+        SCOPED_TRACE(nlohmann::json(type).dump());
+        auto a = NewObject(type, 10, 20, 30, 40);
+        auto b = NewObject(type, 1, 2, 3, 4);
+        nlohmann::json json;
+        try
+        {
+            json = a->SerializeObject();
+        }
+        catch (const std::exception& e)
+        {
+            ADD_FAILURE() << "SerializeObject threw: " << e.what();
+            continue;
+        }
+        b->AssignFrom(*a);
+        EXPECT_EQ(b->XPos(), 10);
+        EXPECT_EQ(b->XPos(), 10) << "values copied";
+        EXPECT_EQ(ValuesOf(*a), ValuesOf(*b));
+    }
+}
+
+// ---- Tests ----------------------------------------------------------------------------------
+
+TEST(ModelEdits, AddObjectClampsAndPutsItInTheCameraHoldingItsMiddle)
+{
+    Harness h;
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* pInside = AddObj(h, type, 100, 100, 50, 50);
+    EXPECT_EQ(pInside->XPos(), 100);
+    EXPECT_EQ(h.M().GetContainingCamera(pInside), h.M().CameraAt(0, 0));
+
+    // Too small, and sticking out of the bottom right: shrunk to the minimum and pulled back in.
+    MapObjectBase* pCorner = AddObj(h, type, 5000, 5000, 2, 3);
+    EXPECT_EQ(Model::ObjectWidth(*pCorner), 10);
+    EXPECT_LE(pCorner->XPos() + 10, static_cast<int>(h.M().MapWidthPixels()));
+    EXPECT_EQ(h.M().GetContainingCamera(pCorner), h.M().CameraAt(1, 1));
+
+    // The middle decides which camera, not the corner.
+    MapObjectBase* pStraddling = AddObj(h, type, 1000, 100, 100, 50);
+    EXPECT_EQ(h.M().GetContainingCamera(pStraddling), h.M().CameraAt(1, 0));
+}
+
+TEST(ModelEdits, RemoveObjectUndoPutsItBackWhereItWas)
+{
+    Harness h;
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* a = AddObj(h, type, 10, 10, 20, 20);
+    MapObjectBase* b = AddObj(h, type, 50, 10, 20, 20);
+    MapObjectBase* c = AddObj(h, type, 90, 10, 20, 20);
+
+    // Removing the first and last together; undo must restore the exact order.
+    auto edit = h.Do("Delete 2 item(s)", [&](Model& m)
+        {
+            m.RemoveObject(a);
+            m.RemoveObject(c);
+        });
+    ASSERT_NE(edit, nullptr);
+    ASSERT_EQ(AllObjects(h.M()).size(), 1u);
+    EXPECT_EQ(AllObjects(h.M())[0], b);
+
+    // The same handles come back, not copies.
+    h.M().Apply(*edit, EditSide::Backward);
+    const auto objects = AllObjects(h.M());
+    ASSERT_EQ(objects.size(), 3u);
+    EXPECT_EQ(objects[0], a);
+    EXPECT_EQ(objects[1], b);
+    EXPECT_EQ(objects[2], c);
+    h.M().Apply(*edit, EditSide::Forward);
+}
+
+TEST(ModelEdits, SetObjectRectMovesBetweenCamerasAndClamps)
+{
+    Harness h;
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 10, 10, 20, 20);
+    auto edit = h.Do("Move and resize map object", [&](Model& m)
+        {
+            m.SetObjectRect(p, 1500, 600, 100, 100);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().GetContainingCamera(p), h.M().CameraAt(1, 1));
+
+    edit = h.Do("Move and resize map object", [&](Model& m)
+        {
+            m.SetObjectRect(p, -300, 5000, 1, 1);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(p->XPos(), 0);
+    EXPECT_EQ(Model::ObjectWidth(*p), 10);
+    EXPECT_EQ(h.M().GetContainingCamera(p), h.M().CameraAt(0, 1));
+
+    // Setting what it already is changes nothing.
+    EXPECT_NO_EDIT(h.Do("Move and resize map object", [&](Model& m)
+                  {
+                      m.SetObjectRect(p, p->XPos(), p->YPos(), Model::ObjectWidth(*p), Model::ObjectHeight(*p));
+                  }));
+}
+
+TEST(ModelEdits, EditObjectPropertyIsClampedAndTextCanDependOnTheResult)
+{
+    Harness h;
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 10, 10, 20, 20);
+    auto edit = h.Do("Change property xpos", [&](Model& m)
+        {
+            m.EditObject(p, [](MapObjectBase& o)
+                {
+                    o.SetXPos(999999 % 30000);
+                });
+        },
+        "Change property xpos from 10 to 2027");
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(p->XPos() + 20, static_cast<int>(h.M().MapWidthPixels()) - 1) << "value was not clamped";
+    EXPECT_EQ(edit->Text(), "Change property xpos from 10 to 2027");
+}
+
+TEST(ModelEdits, MoveItemsClampsTheGroupAsOneUnit)
+{
+    Harness h;
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* a = AddObj(h, type, 100, 100, 20, 20);
+    MapObjectBase* b = AddObj(h, type, 300, 150, 40, 40);
+    CollisionObject* line = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            line = m.AddCollision(120, 400, 500, 420, eLineTypes::eFloor_0);
+        });
+
+    // Far past the left/top edge: the whole group stops where its union box meets the edge.
+    auto edit = h.Do("Move 3 item(s)", [&](Model& m)
+        {
+            m.MoveItems({a, b}, {line}, -5000, -5000);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(a->XPos(), 0) << "the leftmost member sits on the edge";
+    EXPECT_EQ(b->XPos() - a->XPos(), 200) << "members keep their offsets";
+    EXPECT_EQ(b->YPos() - a->YPos(), 50);
+    EXPECT_EQ(line->X1() - a->XPos(), 20) << "the line moved with the group";
+    EXPECT_EQ(std::min(a->YPos(), std::min(b->YPos(), std::min(line->Y1(), line->Y2()))), 0);
+
+    // Far past the right/bottom edge.
+    edit = h.Do("Move 3 item(s)", [&](Model& m)
+        {
+            m.MoveItems({a, b}, {line}, 99999, 99999);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(b->XPos() - a->XPos(), 200);
+    EXPECT_EQ(std::max(b->XPos() + 40, std::max(line->X1(), line->X2())), static_cast<int>(h.M().MapWidthPixels()) - 1);
+
+    // Pushing a group that already sits on the edge into it is a no-op.
+    EXPECT_NO_EDIT(h.Do("Move 3 item(s)", [&](Model& m)
+                  {
+                      m.MoveItems({a, b}, {line}, 99999, 99999);
+                  }));
+}
+
+TEST(ModelEdits, CollisionAddRemoveLinksAndLines)
+{
+    Harness h;
+    CollisionObject* l1 = nullptr;
+    CollisionObject* l2 = nullptr;
+    CollisionObject* l3 = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            l1 = m.AddCollision(10, 10, 100, 10, eLineTypes::eFloor_0);
+        });
+    h.Do("Add collision line", [&](Model& m)
+        {
+            l2 = m.AddCollision(100, 10, 200, 10, eLineTypes::eFloor_0);
+        });
+    h.Do("Add collision line", [&](Model& m)
+        {
+            l3 = m.AddCollision(-50, 5000, 99999, 30, eLineTypes::eWallLeft_1);
+        });
+    EXPECT_NE(l1->mId, l2->mId);
+    EXPECT_NE(l2->mId, l3->mId);
+    EXPECT_EQ(l1->mLine.mLineLength, 90);
+    EXPECT_GE(l3->X1(), 0);
+    EXPECT_LE(l3->X2(), static_cast<int>(h.M().MapWidthPixels()));
+
+    auto edit = h.Do("Connected collisions", [&](Model& m)
+        {
+            m.SetCollisionLinks(l1, l2->mId, -1);
+            m.SetCollisionLinks(l2, -1, l1->mId);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(l1->Next(), l2->mId);
+
+    // A link to a line that does not exist becomes -1 rather than a dangling link.
+    edit = h.Do("Connected collisions", [&](Model& m)
+        {
+            m.SetCollisionLinks(l3, 4242, l3->mId);
+        });
+    EXPECT_EQ(edit, nullptr) << "invalid links normalise to what the line already had";
+    EXPECT_EQ(l3->Next(), -1);
+
+    // Removing a linked line clears the links that pointed at it, and undo gives them back.
+    edit = h.Do("Delete 1 item(s)", [&](Model& m)
+        {
+            m.RemoveCollision(l2);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(l1->Next(), -1);
+    h.M().Apply(*edit, EditSide::Backward);
+    EXPECT_EQ(l1->Next(), l2->mId);
+    EXPECT_EQ(h.M().CollisionItems()[1].get(), l2) << "line is back at its index";
+    h.M().Apply(*edit, EditSide::Forward);
+
+    edit = h.Do("Move and resize collision line", [&](Model& m)
+        {
+            m.SetCollisionLine(l1, 5, 5, 700, 300);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(l1->mLine.mLineLength, std::abs(700 - 5 + 300 - 5));
+}
+
+TEST(ModelEdits, SetCameraChangesIdNameAndImages)
+{
+    Harness h;
+    CameraState state;
+    state.mId = 105;
+    state.mName = "5";
+    state.mImages.mCameraImage = QPixmap(64, 24);
+    auto edit = h.Do("Create new camera at 1,0", [&](Model& m)
+        {
+            EXPECT_TRUE(m.SetCamera(1, 0, state));
+            EXPECT_FALSE(m.SetCamera(9, 9, state));
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().CameraAt(1, 0)->mName, "5");
+    EXPECT_EQ(h.M().CameraAt(1, 0)->mCameraImageandLayers.mCameraImage.cacheKey(), state.mImages.mCameraImage.cacheKey());
+
+    EXPECT_NO_EDIT(h.Do("Create new camera at 1,0", [&](Model& m)
+                  {
+                      m.SetCamera(1, 0, state);
+                  })) << "setting the same state changes nothing";
+}
+
+TEST(ModelEdits, SetMapSizeShrinkRemovesCamerasAndTheirObjectsAndClampsTheRest)
+{
+    Harness h(3, 2);
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* keep = AddObj(h, type, 100, 100, 50, 50);
+    MapObjectBase* big = AddObj(h, type, 100, 100, 1500, 100); // wider than one camera
+    MapObjectBase* gone = AddObj(h, type, 2500, 600, 30, 30);   // camera (2,1)
+    CollisionObject* farLine = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            farLine = m.AddCollision(2000, 700, 2900, 900, eLineTypes::eFloor_0);
+        });
+    CameraState state;
+    state.mId = 101;
+    state.mName = "1";
+    h.Do("Create new camera at 2,1", [&](Model& m)
+        {
+            m.SetCamera(2, 1, state);
+        });
+
+    auto edit = h.Do("Change map size from 3x2 to 1x1", [&](Model& m)
+        {
+            m.SetMapSize(1, 1);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().XSize(), 1u);
+    EXPECT_EQ(h.M().GetCameras().size(), 1u);
+    EXPECT_TRUE(h.M().HasObject(keep));
+    EXPECT_TRUE(h.M().HasObject(big));
+    EXPECT_FALSE(h.M().HasObject(gone)) << "an object of a removed camera goes with it";
+    EXPECT_LE(big->XPos() + Model::ObjectWidth(*big), 1024);
+    EXPECT_LE(farLine->X2(), 1024);
+
+    // Back to a bigger map than before: new empty cameras, nothing else.
+    edit = h.Do("Change map size from 1x1 to 2x3", [&](Model& m)
+        {
+            m.SetMapSize(2, 3);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().GetCameras().size(), 6u);
+
+    EXPECT_NO_EDIT(h.Do("Change map size from 2x3 to 2x3", [&](Model& m)
+                  {
+                      m.SetMapSize(2, 3);
+                  }));
+}
+
+TEST(ModelEdits, EmptyTransactionReturnsNoEditAndRollbackRestoresTheModel)
+{
+    Harness h;
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* p = AddObj(h, type, 100, 100, 50, 50);
+    CollisionObject* line = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            line = m.AddCollision(10, 10, 100, 10, eLineTypes::eFloor_0);
+        });
+
+    {
+        ModelTransaction tx = h.M().Begin("Nothing");
+        EXPECT_EQ(tx.Commit(), nullptr);
+    }
+
+    // Changed and changed back: no edit.
+    EXPECT_NO_EDIT(h.Do("There and back", [&](Model& m)
+                  {
+                      m.SetObjectRect(p, 200, 200, 60, 60);
+                      m.SetObjectRect(p, 100, 100, 50, 50);
+                      m.SetCollisionLine(line, 20, 20, 30, 30);
+                      m.SetCollisionLine(line, 10, 10, 100, 10);
+                  }));
+
+    // Rollback of a bit of everything.
+    const std::string before = h.M().ToJson();
+    {
+        ModelTransaction tx = h.M().Begin("Rolled back");
+        MapObjectBase* extra = h.M().AddObject(NewObject(type, 5, 5, 20, 20));
+        h.M().SetObjectRect(p, 700, 300, 40, 40);
+        h.M().RemoveObject(p);
+        h.M().AddCollision(1, 2, 3, 4, eLineTypes::eFloor_0);
+        h.M().RemoveCollision(line);
+        h.M().SetMapSize(1, 1);
+        (void) extra;
+        tx.Rollback();
+    }
+    EXPECT_EQ(h.M().ToJson(), before);
+    h.Check("after rollback");
+    EXPECT_TRUE(h.M().HasObject(p)) << "the same handle is back";
+    EXPECT_TRUE(h.M().HasCollision(line));
+
+    // A transaction that is dropped rolls back too.
+    {
+        ModelTransaction tx = h.M().Begin("Dropped");
+        h.M().RemoveObject(p);
+    }
+    EXPECT_EQ(h.M().ToJson(), before);
+    h.Check("after dropped transaction");
+}
+
+TEST(ModelEdits, MergeKeepsFirstBeforeAndLastAfter)
+{
+    Harness h;
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 10, 10, 20, 20);
+    const std::string start = h.M().ToJson();
+
+    ModelTransaction tx1 = h.M().Begin("Change property xpos from 10 to 20");
+    tx1.SetMergeKey(7);
+    h.M().SetObjectRect(p, 20, 10, 20, 20);
+    auto first = tx1.Commit();
+    ModelTransaction tx2 = h.M().Begin("Change property xpos from 20 to 30");
+    tx2.SetMergeKey(7);
+    h.M().SetObjectRect(p, 30, 10, 20, 20);
+    auto second = tx2.Commit();
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    EXPECT_EQ(first->MergeKey(), 7);
+    ASSERT_TRUE(first->CanMergeWith(*second));
+    const std::string end = h.M().ToJson();
+    first->MergeWith(std::move(*second));
+
+    h.M().Apply(*first, EditSide::Backward);
+    EXPECT_EQ(h.M().ToJson(), start);
+    h.M().Apply(*first, EditSide::Forward);
+    EXPECT_EQ(h.M().ToJson(), end);
+}
+
+// Plan section 1 item 8. The model links lines by id and saved data links them by index in the
+// list; after a line has been deleted the two no longer match. This is the old direct way of
+// deleting (what DeleteItemsCommand does), which is still used until stage 2.
+TEST(ModelSave, CollisionLinksAreSavedAsIndicesAfterALineWasDeleted)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAo, 1, 1);
+    nlohmann::json root = nlohmann::json::parse(model.ToJson());
+    auto line = [](int x, int prev, int next)
+    {
+        return nlohmann::json{{"x", x}, {"y", 10}, {"w", x + 10}, {"h", 10}, {"line_type", 0}, {"previous", prev}, {"next", next}, {"line_length", 10}};
+    };
+    // 0 -> 1 -> 2
+    root["map"]["collisions"] = nlohmann::json::array({line(10, -1, 1), line(20, 0, 2), line(30, 1, -1)});
+
+    Model loaded;
+    loaded.LoadJsonFromString(root.dump(4));
+    ASSERT_EQ(loaded.CollisionItems().size(), 3u);
+    {
+        const nlohmann::json untouched = nlohmann::json::parse(loaded.ToJson());
+        EXPECT_EQ(untouched["map"]["collisions"][0]["next"].get<int>(), 1) << "an untouched path saves its links as loaded";
+        EXPECT_EQ(untouched["map"]["collisions"][1]["next"].get<int>(), 2);
+    }
+
+    // Delete the first line directly: the other two are now at indices 0 and 1 but keep ids 1, 2.
+    loaded.RemoveCollisionItem(loaded.CollisionItems()[0].get());
+    const nlohmann::json saved = nlohmann::json::parse(loaded.ToJson());
+    const auto& lines = saved["map"]["collisions"];
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0]["next"].get<int>(), 1) << "the old second line is now index 0 and links to the old third line, now index 1";
+    EXPECT_EQ(lines[1]["previous"].get<int>(), 0);
+    EXPECT_EQ(lines[1]["next"].get<int>(), -1);
+    // The link from the deleted line's neighbour to it is gone, not a stale index.
+    EXPECT_EQ(lines[0]["previous"].get<int>(), -1);
+}
+
+// ---- Random test ----------------------------------------------------------------------------
+
+TEST(ModelRandom, ThousandsOfOperationsWithUndoAndRedoKeepTheInvariantsAndTheViewsInSync)
+{
+    // Fixed seed so a failure repeats; EDITOR_MODEL_TEST_SEED=n tries another.
+    const QByteArray seedText = qgetenv("EDITOR_MODEL_TEST_SEED");
+    std::mt19937 rng(seedText.isEmpty() ? 20261127u : seedText.toUInt());
+    const auto rnd = [&](int lo, int hi)
+    {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+
+    Harness h(3, 2, GameType::eAe);
+    const std::vector<ReliveTypes> types = RegisteredTypes();
+    const std::string startJson = h.M().ToJson();
+
+    std::vector<std::unique_ptr<ModelEdit>> history;
+    size_t position = 0; // edits [0, position) are applied
+
+    std::vector<std::string> trace;
+    const auto randomOp = [&](Model& m)
+    {
+        const int w = static_cast<int>(m.MapWidthPixels());
+        const int ht = static_cast<int>(m.MapHeightPixels());
+        std::vector<MapObjectBase*> objects = AllObjects(m);
+        std::vector<CollisionObject*> lines = AllLines(m);
+        const int kind = rnd(0, 11);
+        trace.push_back("op " + std::to_string(kind) + " (objects " + std::to_string(objects.size()) + ", lines " + std::to_string(lines.size()) + ", map " + std::to_string(m.XSize()) + "x" + std::to_string(m.YSize()) + ")");
+        switch (kind)
+        {
+            case 0:
+            case 1:
+                m.AddObject(NewObject(types[static_cast<size_t>(rnd(0, static_cast<int>(types.size()) - 1))], rnd(-200, w + 200), rnd(-200, ht + 200), rnd(-5, 500), rnd(-5, 300)));
+                break;
+            case 2:
+                if (!objects.empty())
+                {
+                    m.RemoveObject(objects[static_cast<size_t>(rnd(0, static_cast<int>(objects.size()) - 1))]);
+                }
+                break;
+            case 3:
+                if (!objects.empty())
+                {
+                    m.SetObjectRect(objects[static_cast<size_t>(rnd(0, static_cast<int>(objects.size()) - 1))], rnd(-300, w + 300), rnd(-300, ht + 300), rnd(-50, 1500), rnd(-50, 800));
+                }
+                break;
+            case 4:
+                if (!objects.empty())
+                {
+                    const int newX = rnd(-100, w + 100);
+                    m.EditObject(objects[static_cast<size_t>(rnd(0, static_cast<int>(objects.size()) - 1))], [&](MapObjectBase& o)
+                        {
+                            o.SetXPos(newX);
+                        });
+                }
+                break;
+            case 5:
+            {
+                std::vector<MapObjectBase*> pickedObjects;
+                std::vector<CollisionObject*> pickedLines;
+                for (auto* o : objects)
+                {
+                    if (rnd(0, 3) == 0)
+                    {
+                        pickedObjects.push_back(o);
+                    }
+                }
+                for (auto* l : lines)
+                {
+                    if (rnd(0, 3) == 0)
+                    {
+                        pickedLines.push_back(l);
+                    }
+                }
+                m.MoveItems(pickedObjects, pickedLines, rnd(-3000, 3000), rnd(-1500, 1500));
+                break;
+            }
+            case 6:
+                m.AddCollision(rnd(-100, w + 100), rnd(-100, ht + 100), rnd(-100, w + 100), rnd(-100, ht + 100), eLineTypes::eFloor_0);
+                break;
+            case 7:
+                if (!lines.empty())
+                {
+                    m.RemoveCollision(lines[static_cast<size_t>(rnd(0, static_cast<int>(lines.size()) - 1))]);
+                }
+                break;
+            case 8:
+                if (!lines.empty())
+                {
+                    m.SetCollisionLine(lines[static_cast<size_t>(rnd(0, static_cast<int>(lines.size()) - 1))], rnd(-100, w + 100), rnd(-100, ht + 100), rnd(-100, w + 100), rnd(-100, ht + 100));
+                }
+                break;
+            case 9:
+                if (!lines.empty())
+                {
+                    CollisionObject* pLine = lines[static_cast<size_t>(rnd(0, static_cast<int>(lines.size()) - 1))];
+                    const int next = rnd(0, 2) == 0 ? rnd(-1, 20) : lines[static_cast<size_t>(rnd(0, static_cast<int>(lines.size()) - 1))]->mId;
+                    const int previous = rnd(0, 2) == 0 ? rnd(-1, 20) : lines[static_cast<size_t>(rnd(0, static_cast<int>(lines.size()) - 1))]->mId;
+                    m.SetCollisionLinks(pLine, next, previous);
+                }
+                break;
+            case 10:
+            {
+                CameraState state;
+                state.mId = rnd(0, 5);
+                state.mName = rnd(0, 3) == 0 ? "" : std::to_string(rnd(0, 99));
+                m.SetCamera(rnd(0, static_cast<int>(m.XSize()) - 1), rnd(0, static_cast<int>(m.YSize()) - 1), state);
+                break;
+            }
+            default:
+                m.SetMapSize(static_cast<u32>(rnd(1, 4)), static_cast<u32>(rnd(1, 3)));
+                break;
+        }
+    };
+
+    int committed = 0;
+    int rolledBack = 0;
+    const auto dumpTrace = [&]()
+    {
+        for (size_t i = trace.size() > 14 ? trace.size() - 14 : 0; i < trace.size(); i++)
+        {
+            ADD_FAILURE() << trace[i];
+        }
+    };
+    for (int step = 0; step < 3000 && !::testing::Test::HasFailure(); step++)
+    {
+        try
+        {
+        const int what = rnd(0, 9);
+        const std::string when = "step " + std::to_string(step);
+        h.Mirror().SetContext(when);
+        trace.push_back(when + " what=" + std::to_string(what) + " position=" + std::to_string(position) + "/" + std::to_string(history.size()));
+        if (what < 6)
+        {
+            // A transaction of one to three operations; one in ten is rolled back.
+            const std::string before = h.M().ToJson();
+            ModelTransaction tx = h.M().Begin("random");
+            const int count = rnd(1, 3);
+            for (int i = 0; i < count; i++)
+            {
+                randomOp(h.M());
+            }
+            if (rnd(0, 9) == 0)
+            {
+                trace.push_back("rollback");
+                tx.Rollback();
+                rolledBack++;
+                ASSERT_EQ(h.M().ToJson(), before) << when;
+            }
+            else
+            {
+                trace.push_back("commit");
+                std::unique_ptr<ModelEdit> edit = tx.Commit();
+                if (edit)
+                {
+                    history.resize(position); // a new edit throws away what could be redone
+                    history.push_back(std::move(edit));
+                    position++;
+                    committed++;
+                }
+            }
+        }
+        else if (what < 8)
+        {
+            if (position > 0)
+            {
+                h.M().Apply(*history[position - 1], EditSide::Backward);
+                position--;
+            }
+        }
+        else
+        {
+            if (position < history.size())
+            {
+                h.M().Apply(*history[position], EditSide::Forward);
+                position++;
+            }
+        }
+        h.Check(when);
+        }
+        catch (...)
+        {
+            dumpTrace();
+            throw;
+        }
+    }
+    if (::testing::Test::HasFailure())
+    {
+        dumpTrace();
+    }
+    EXPECT_GT(committed, 500);
+    EXPECT_GT(rolledBack, 20);
+
+    // Redo to the end, then undo everything: back to exactly the start.
+    while (position < history.size())
+    {
+        h.M().Apply(*history[position], EditSide::Forward);
+        position++;
+    }
+    h.Check("redone everything");
+    while (position > 0)
+    {
+        h.M().Apply(*history[position - 1], EditSide::Backward);
+        position--;
+    }
+    h.Check("undone everything");
+    EXPECT_EQ(h.M().ToJson(), startJson);
 }
 
 int main(int argc, char** argv)

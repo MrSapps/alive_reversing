@@ -148,6 +148,8 @@ set(PROJECT_SOURCES
         Source/AboutDialog.hpp
         Source/Model.cpp
         Source/Model.hpp
+        Source/ModelEdit.hpp
+        Source/ModelMutations.cpp
         Source/EditorCamera.hpp
         Source/CollisionObject.cpp
         Source/CollisionObject.hpp
@@ -280,6 +282,8 @@ add_executable(EditorModelTests
     tests/EditorModelTests.cpp
     Source/Model.cpp
     Source/Model.hpp
+    Source/ModelEdit.hpp
+    Source/ModelMutations.cpp
     Source/CollisionObject.cpp
     Source/CollisionObject.hpp
     Source/EditorCamera.hpp)

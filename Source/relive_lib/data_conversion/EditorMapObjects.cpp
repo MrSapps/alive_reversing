@@ -80,6 +80,12 @@ struct MapObjectBaseInterface : public MapObjectBase
         return clone;
     }
 
+    void AssignFrom(const MapObjectBase& rhs) final
+    {
+        // Only the tlv is copied: mBaseTlv keeps pointing at our own mTlv.
+        static_cast<DerivedType&>(*this).mTlv = static_cast<const DerivedType&>(rhs).mTlv;
+    }
+
     static std::unique_ptr<MapObjectBase> EditorNewFunc()
     {
         return std::make_unique<DerivedType>();

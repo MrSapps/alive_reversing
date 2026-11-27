@@ -2,6 +2,7 @@
 
 #include <string>
 #include <vector>
+#include <functional>
 #include <memory>
 #include "../../relive_lib/Collisions.hpp"
 #include "../../relive_lib/GameType.hpp"
@@ -10,6 +11,67 @@
 
 #include "EditorCamera.hpp"
 #include "CollisionObject.hpp"
+#include "ModelEdit.hpp"
+
+class Model;
+
+// Told about every change to a Model, whether it came from an edit, a rollback or an undo/redo:
+// a view cannot tell them apart. Plain C++ (no Qt signals) so model tests need no event loop.
+// Every function has an empty default body, override the ones you need.
+//
+// Removed handles are still valid pointers while the notification runs (the edit that removed
+// them owns them), but must not be kept afterwards unless the object is added again.
+class IModelObserver
+{
+public:
+    virtual ~IModelObserver() = default;
+
+    virtual void OnObjectAdded(MapObjectBase* /*pObject*/) {}
+    virtual void OnObjectRemoved(MapObjectBase* /*pObject*/) {}
+    // Values, rectangle or containing camera changed.
+    virtual void OnObjectChanged(MapObjectBase* /*pObject*/) {}
+
+    virtual void OnCollisionAdded(CollisionObject* /*pLine*/) {}
+    virtual void OnCollisionRemoved(CollisionObject* /*pLine*/) {}
+    virtual void OnCollisionChanged(CollisionObject* /*pLine*/) {}
+
+    // The camera cell's id, name, images or existence changed.
+    virtual void OnCameraChanged(int /*x*/, int /*y*/) {}
+    virtual void OnMapSizeChanged() {}
+};
+
+// An open transaction on a Model, from Model::Begin(). Every change to the model goes through a
+// Model method while one is open; Commit() turns what changed into a ModelEdit, Rollback() puts
+// everything back. Dropping it without either rolls back.
+class ModelTransaction final
+{
+public:
+    ModelTransaction(ModelTransaction&& rhs) noexcept;
+    ModelTransaction& operator=(ModelTransaction&&) = delete;
+    ModelTransaction(const ModelTransaction&) = delete;
+    ModelTransaction& operator=(const ModelTransaction&) = delete;
+    ~ModelTransaction();
+
+    // Ends the transaction. Returns what changed, or nullptr if nothing did (an entity that
+    // ends up as it started is not part of the edit). A non-empty text replaces the one given to
+    // Begin(): some texts depend on the result (e.g. a value after clamping).
+    std::unique_ptr<ModelEdit> Commit(const std::string& text = std::string());
+
+    // Ends the transaction and undoes everything it did.
+    void Rollback();
+
+    // Edits with the same non-zero key made in quick succession can be merged by the caller.
+    void SetMergeKey(int key);
+
+private:
+    friend class Model;
+    explicit ModelTransaction(Model* pModel)
+        : mModel(pModel)
+    {
+    }
+
+    Model* mModel = nullptr;
+};
 
 class Model final
 {
@@ -199,7 +261,118 @@ public:
         return mPathId;
     }
 
+    // ---- Mutation API ------------------------------------------------------------------
+    //
+    // Everything below must be called with a transaction open (Begin() .. Commit()/Rollback());
+    // calling it without one is a bug. Each method keeps the model's invariants itself (see
+    // Normalize*): objects are at least kMinObjectSize and inside the map, an object lives in the
+    // camera that holds the middle of its rectangle, collision lines are inside the map with
+    // their length recalculated and links that are -1 or the id of a line that exists. Observers
+    // are told straight away.
+
+    static constexpr int kMinObjectSize = 10;
+
+    // The text must not be empty.
+    ModelTransaction Begin(const std::string& text);
+    bool InTransaction() const
+    {
+        return mOpenEdit != nullptr;
+    }
+
+    // Replays an edit. Applying the side that is already current does nothing and tells
+    // nobody. Edits must be applied in the order they were made, like a undo stack does.
+    void Apply(ModelEdit& edit, EditSide side);
+
+    void AddObserver(IModelObserver* pObserver);
+    void RemoveObserver(IModelObserver* pObserver);
+
+    // Takes the object, clamps its rectangle and puts it in its camera. Returns its handle.
+    MapObjectBase* AddObject(std::unique_ptr<MapObjectBase> pObject);
+    void RemoveObject(MapObjectBase* pObject);
+    // The rectangle is x, y, width, height.
+    void SetObjectRect(MapObjectBase* pObject, int x, int y, int width, int height);
+    // Runs fn on the object (a property write) and then restores the invariants.
+    void EditObject(MapObjectBase* pObject, const std::function<void(MapObjectBase&)>& fn);
+
+    // Moves the objects and lines by (dx, dy), then clamps the union of their boxes to the map
+    // as one unit, so a group never changes shape against the edge.
+    void MoveItems(const std::vector<MapObjectBase*>& objects, const std::vector<CollisionObject*>& lines, int dx, int dy);
+
+    // Takes the line, gives it a new id and no links. Returns its handle.
+    CollisionObject* AddCollision(std::unique_ptr<CollisionObject> pLine);
+    CollisionObject* AddCollision(int x1, int y1, int x2, int y2, eLineTypes type);
+    // Also clears the links of other lines that pointed at it.
+    void RemoveCollision(CollisionObject* pLine);
+    void SetCollisionLine(CollisionObject* pLine, int x1, int y1, int x2, int y2);
+    void EditCollision(CollisionObject* pLine, const std::function<void(CollisionObject&)>& fn);
+    // next/previous are collision ids (CollisionObject::mId), -1 for none. An id that no line has
+    // becomes -1.
+    void SetCollisionLinks(CollisionObject* pLine, int next, int previous);
+
+    // Sets the id, name and images of the camera cell. False if there is no such cell.
+    bool SetCamera(int x, int y, const CameraState& state);
+
+    // Adds or removes whole camera cells at the edge. Objects in a removed camera are removed
+    // with it; everything that is left is clamped into the new bounds.
+    void SetMapSize(u32 xSize, u32 ySize);
+
+    // ---- Queries -------------------------------------------------------------------------
+    bool HasObject(const MapObjectBase* pObject) const;
+    bool HasCollision(const CollisionObject* pLine) const;
+    CollisionObject* CollisionById(int id) const;
+    u32 MapWidthPixels() const
+    {
+        return mXSize * CameraGridWidth();
+    }
+    u32 MapHeightPixels() const
+    {
+        return mYSize * CameraGridHeight();
+    }
+    // The width and height of a map object as the editor stores them (the TLV's bottom right
+    // fields hold the size, not a corner).
+    static int ObjectWidth(const MapObjectBase& object)
+    {
+        return object.mBaseTlv->mBottomRightX;
+    }
+    static int ObjectHeight(const MapObjectBase& object)
+    {
+        return object.mBaseTlv->mBottomRightY;
+    }
+
 private:
+    friend class ModelTransaction;
+
+    std::unique_ptr<ModelEdit> CommitOpenEdit(const std::string& text);
+    void RollbackOpenEdit();
+    void SetOpenEditMergeKey(int key);
+
+    // Tx bookkeeping: remember an entity's state the first time a transaction touches it.
+    ModelEdit::ObjectEntry& TouchObject(MapObjectBase* pObject);
+    ModelEdit::CollisionEntry& TouchCollision(CollisionObject* pLine);
+    ModelEdit::CameraEntry& TouchCamera(EditorCamera* pCamera);
+    void TouchSize();
+
+    ModelEdit::ObjectState SnapshotObject(const MapObjectBase* pObject) const;
+    ModelEdit::CollisionState SnapshotCollision(const CollisionObject* pLine) const;
+    ModelEdit::CameraEntryState SnapshotCamera(const EditorCamera* pCamera) const;
+
+    // Invariants.
+    void NormalizeObject(MapObjectBase* pObject);
+    void NormalizeCollision(CollisionObject* pLine);
+    EditorCamera* CameraForObject(const MapObjectBase& object) const;
+    void PlaceObjectInCamera(MapObjectBase* pObject);
+
+    bool ApplySide(ModelEdit& edit, EditSide side);
+
+    template <typename F>
+    void Notify(F&& f)
+    {
+        for (IModelObserver* pObserver : mObservers)
+        {
+            f(*pObserver);
+        }
+    }
+
     void CreateEmptyCameras();
     void CalculateMapSize();
 
@@ -211,9 +384,13 @@ private:
     u32 mYSize = 0;
 
     GameType mGame = GameType::eAo;
-    s32 mPathId;
-    s32 mPathVersion;
+    s32 mPathId = 0;
+    s32 mPathVersion = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
+
+    std::vector<IModelObserver*> mObservers;
+    // The transaction that is open, if any.
+    std::unique_ptr<ModelEdit> mOpenEdit;
 };
 using UP_Model = std::unique_ptr<Model>;

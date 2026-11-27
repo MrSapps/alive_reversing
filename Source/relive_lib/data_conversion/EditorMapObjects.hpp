@@ -180,5 +180,10 @@ public:
     }
 
     virtual std::unique_ptr<MapObjectBase> Clone() const = 0;
+
+    // Copies the values of rhs (which must be the same concrete type) into this object, keeping
+    // this object's identity and its mBaseTlv pointer. Restoring an old state this way keeps
+    // every pointer to the object (its handle) valid.
+    virtual void AssignFrom(const MapObjectBase& rhs) = 0;
     virtual nlohmann::json SerializeObject() = 0;
 };
