@@ -11,10 +11,13 @@
 #include "ImageStore.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
+#include "RecoveryStore.hpp"
+#include <QProcess>
 #include <cmath>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
 #include <cstdio>
+#include <QElapsedTimer>
 #include <stdexcept>
 
 // The relive_lib code the editor compiles in needs this; a test that hits it should fail, not
@@ -1834,6 +1837,138 @@ TEST(SelectionTests, ChangesAreAnnouncedOnlyWhenTheSetChanges)
         EXPECT_EQ(observer.changes, 3);
     }
     EXPECT_EQ(observer.destroyed, 1) << "an observer that outlives the selection is told";
+}
+
+// ---- RecoveryStore ---------------------------------------------------------------------------
+
+TEST(RecoveryStoreTests, AWriteThatStopsBeforeTheRenameLeavesThePreviousCopyIntact)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("model.json");
+    ASSERT_TRUE(RecoveryStore::WriteFileAtomically(file, "old"));
+
+    // The editor dies after the temporary file was written and before the rename.
+    ASSERT_TRUE(RecoveryStore::WriteTemporary(file, "new but not committed"));
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll().toStdString(), "old");
+    f.close();
+
+    // And the half written copy does not count as a recovery copy; the next write replaces it.
+    ASSERT_TRUE(RecoveryStore::WriteFileAtomically(file, "newer"));
+    QFile g(file);
+    ASSERT_TRUE(g.open(QIODevice::ReadOnly));
+    EXPECT_EQ(g.readAll().toStdString(), "newer");
+}
+
+static RecoveryInfo MakeInfo(const std::string& id, qint64 pid, const QString& token)
+{
+    RecoveryInfo info;
+    info.mDocumentId = QString::fromStdString(id);
+    info.mOriginalPath = "/some/path.json";
+    info.mName = "path.json";
+    info.mGame = "AO";
+    info.mTimeMs = 1000;
+    info.mPid = pid;
+    info.mStartToken = token;
+    info.mLayerCells = {{0, 1}, {2, 3}};
+    return info;
+}
+
+TEST(RecoveryStoreTests, ACopyRoundTripsAndOnlyCopiesOfProcessesThatAreGoneAreStale)
+{
+    QTemporaryDir dir;
+    RecoveryStore store(dir.path());
+
+    // Our own copy: live. One of a process that is gone (a pid no process has: above the kernel's limit).
+    const qint64 ownPid = RecoveryStore::OwnPid();
+    const QString ownToken = RecoveryStore::StartTokenOf(ownPid);
+    ASSERT_TRUE(store.WriteDocument(MakeInfo("own", ownPid, ownToken), "{\"own\":1}"));
+    ASSERT_TRUE(store.WriteDocument(MakeInfo("dead", 4000000000LL, "1"), "{\"dead\":1}"));
+    // The id of a live process (ours) with another start token: the id was reused, so the copy is stale.
+    ASSERT_TRUE(store.WriteDocument(MakeInfo("reused", ownPid, ownToken + "0"), "{\"reused\":1}"));
+
+    EXPECT_EQ(store.FindAll().size(), 3u);
+    const auto stale = store.FindStale();
+    ASSERT_EQ(stale.size(), 2u);
+    std::set<QString> ids = {stale[0].mDocumentId, stale[1].mDocumentId};
+    EXPECT_TRUE(ids.count("dead"));
+    EXPECT_TRUE(ids.count("reused"));
+    EXPECT_FALSE(ids.count("own")) << "a running editor's copy is never offered";
+
+    const RecoveryInfo& any = stale[0];
+    EXPECT_EQ(any.mOriginalPath, "/some/path.json");
+    EXPECT_EQ(any.mGame, "AO");
+    ASSERT_EQ(any.mLayerCells.size(), 2u);
+    EXPECT_EQ(any.mLayerCells[1], std::make_pair(2, 3));
+
+    std::string model;
+    ASSERT_TRUE(store.ReadModelJson("dead", model));
+    EXPECT_EQ(model, "{\"dead\":1}");
+
+    store.RemoveDocument("dead");
+    EXPECT_FALSE(QDir(store.DocumentDirectory("dead")).exists());
+    EXPECT_EQ(store.FindAll().size(), 2u);
+}
+
+TEST(RecoveryStoreTests, ADirectoryWithoutBothFilesIsNotACopy)
+{
+    QTemporaryDir dir;
+    RecoveryStore store(dir.path());
+    QDir().mkpath(store.ImagesDirectory("crashedBeforeTheFirstWrite"));
+    QDir().mkpath(store.DocumentDirectory("onlyInfo"));
+    ASSERT_TRUE(RecoveryStore::WriteFileAtomically(store.DocumentDirectory("onlyInfo") + "/info.json", "{}"));
+    EXPECT_TRUE(store.FindAll().empty());
+}
+
+TEST(RecoveryStoreTests, ARecoveryJsonLoadsBackToAnIdenticalModel)
+{
+    Harness h;
+    AddObj(h, RegisteredTypes().front(), 100, 100, 50, 50);
+    h.Do("Add collision line", [&](Model& m)
+        {
+            m.AddCollision(10, 10, 100, 10, eLineTypes::eFloor_0);
+        });
+    const std::string json = h.M().ToJson();
+
+    QTemporaryDir dir;
+    RecoveryStore store(dir.path());
+    ASSERT_TRUE(store.WriteDocument(MakeInfo("doc", 4000000000LL, "1"), json));
+    std::string back;
+    ASSERT_TRUE(store.ReadModelJson("doc", back));
+    Model loaded;
+    loaded.LoadJsonFromString(back);
+    EXPECT_EQ(loaded.ToJson(), json);
+}
+
+// How long writing a recovery copy takes on a big path: the plan says to write on the GUI thread
+// unless this shows a stall. Prints the numbers.
+TEST(RecoveryStoreTests, MeasureTheWriteOfALargePath)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAe, 10, 10);
+    const std::vector<ReliveTypes> types = RegisteredTypes();
+    {
+        ModelTransaction tx = model.Begin("Add");
+        for (int i = 0; i < 5000; i++)
+        {
+            model.AddObject(NewObject(types[static_cast<size_t>(i) % types.size()], (i * 7) % 3500, (i * 13) % 2500, 30, 30));
+        }
+        for (int i = 0; i < 2000; i++)
+        {
+            model.AddCollision((i * 11) % 3000, (i * 5) % 2000, (i * 11) % 3000 + 50, (i * 5) % 2000, eLineTypes::eFloor_0);
+        }
+        tx.Commit();
+    }
+    QTemporaryDir dir;
+    RecoveryStore store(dir.path());
+    QElapsedTimer timer;
+    timer.start();
+    const std::string json = model.ToJson();
+    const qint64 toJsonMs = timer.elapsed();
+    timer.restart();
+    ASSERT_TRUE(store.WriteDocument(MakeInfo("big", 4000000000LL, "1"), json));
+    std::printf("RECOVERY 5000 objects + 2000 lines: ToJson %lld ms (%.1f MiB), write %lld ms\n", static_cast<long long>(toJsonMs), json.size() / 1048576.0, static_cast<long long>(timer.elapsed()));
 }
 
 int main(int argc, char** argv)

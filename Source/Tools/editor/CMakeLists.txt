@@ -82,6 +82,8 @@ set(PROJECT_SOURCES
         Source/ClipBoard.cpp
         Source/ClipBoard.hpp
         Source/SetSelectionCommand.cpp
+        Source/RecoveryStore.cpp
+        Source/RecoveryStore.hpp
         Source/EditCommand.cpp
         Source/EditCommand.hpp
         Source/PendingEdit.hpp
@@ -266,6 +268,8 @@ add_executable(EditorModelTests
     Source/ModelMutations.cpp
     Source/CollisionObject.cpp
     Source/CollisionObject.hpp
+    Source/RecoveryStore.cpp
+    Source/RecoveryStore.hpp
     Source/EditCommand.cpp
     Source/EditCommand.hpp
     Source/ImageStore.cpp
