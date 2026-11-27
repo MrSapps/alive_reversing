@@ -131,7 +131,7 @@ namespace GridPlacement
     // (start, length) -> start for the two range-start clamps - so both a caller with the raw
     // map size on hand (FitLineToMapBounds below, which just plugs ClampLengthToMapBounds/
     // ClampRangeStartToMapBounds straight in) and one that only has an IGridPointSnapper-style
-    // interface to clamp against (ResizeableArrowItem::SyncFromCollisionItem, which clamps
+    // interface to clamp against (code that clamps
     // against whichever tab it belongs to without ever needing to know that tab's raw pixel
     // size) share this one composition instead of each repeating it by hand.
     template <typename ClampLengthX, typename ClampLengthY, typename ClampRangeStartX, typename ClampRangeStartY>

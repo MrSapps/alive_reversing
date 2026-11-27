@@ -1,10 +1,9 @@
 #include "Model.hpp"
-#include "../../relive_lib/data_conversion/file_system.hpp"
 #include "../../relive_lib/data_conversion/PathJsonVersion.hpp"
 #include <optional>
 #include "../../relive_lib/data_conversion/relive_tlvs_serialization.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
-#include <QDebug>
+#include <QFile>
 
 Model::ModelException::~ModelException()
 {
@@ -34,15 +33,13 @@ Model::JsonKeyNotFoundException::JsonKeyNotFoundException(const std::string& key
 
 static std::optional<std::string> LoadFileToString(const std::string& fileName)
 {
-    FileSystem fs;
-    AutoFILE file = fs.OpenFile(fileName.c_str(), "rb");
-    if (!file.GetFile())
+    QFile file(QString::fromStdString(fileName));
+    if (!file.open(QIODevice::ReadOnly))
     {
         return {};
     }
-    std::string s;
-    file.ReadInto(s);
-    return { s };
+    const QByteArray bytes = file.readAll();
+    return std::string(bytes.constData(), static_cast<size_t>(bytes.size()));
 }
 
 static nlohmann::json ReadArray(nlohmann::json& o, const std::string& key)
@@ -298,7 +295,7 @@ std::string Model::ToJson() const
         // mId == 0 is not a reliable "no camera here" sentinel: it's also the valid id of a
         // real, freshly-created first camera in a path whose path id is 0, so that condition
         // silently dropped it (and any other still-empty-of-objects camera with id 0) from the
-        // saved JSON. mName is only ever set once a camera is actually created (NewCameraCommand)
+        // saved JSON. mName is only ever set once a camera is actually created (SetCamera when a camera gets its image)
         // - CameraGraphicsItem::Load uses the same mName.empty() check to mean "no camera here".
         //
         // But mName.empty() alone isn't a reliable "nothing to save here" check either: a map

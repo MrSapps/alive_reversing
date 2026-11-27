@@ -662,33 +662,3 @@ int EditorTab::SnapY(bool enabled, int y)
     }
     return y;
 }
-
-int EditorTab::ClampX(int x)
-{
-    return GridPlacement::ClampPixelToMapBounds(x, mModel->XSize() * mModel->CameraGridWidth());
-}
-
-int EditorTab::ClampY(int y)
-{
-    return GridPlacement::ClampPixelToMapBounds(y, mModel->YSize() * mModel->CameraGridHeight());
-}
-
-int EditorTab::ClampRangeStartX(int start, int length)
-{
-    return GridPlacement::ClampRangeStartToMapBounds(start, length, mModel->XSize() * mModel->CameraGridWidth());
-}
-
-int EditorTab::ClampRangeStartY(int start, int length)
-{
-    return GridPlacement::ClampRangeStartToMapBounds(start, length, mModel->YSize() * mModel->CameraGridHeight());
-}
-
-int EditorTab::ClampLengthX(int length)
-{
-    return GridPlacement::ClampLengthToMapBounds(length, mModel->XSize() * mModel->CameraGridWidth());
-}
-
-int EditorTab::ClampLengthY(int length)
-{
-    return GridPlacement::ClampLengthToMapBounds(length, mModel->YSize() * mModel->CameraGridHeight());
-}

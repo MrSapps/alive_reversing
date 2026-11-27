@@ -766,8 +766,8 @@ void EditorGraphicsScene::BeginPlaceCollisionLine()
     // has already ended (HandlePlaceCollisionLineClick resets it synchronously as part of
     // handling that press), so it falls through to mouseReleaseEvent's normal, non-placing
     // path - which compares against mOldSelection/mOldPositions to decide whether to push a
-    // SetSelectionCommand/MoveItemsCommand. Left stale from whatever they were before placement
-    // started, that comparison would spuriously "detect" the selection change AddCollisionCommand
+    // SetSelectionCommand/geometry edit. Left stale from whatever they were before placement
+    // started, that comparison would spuriously "detect" the selection change the add collision edit
     // just made (selecting the new line) and push an extra, wrong undo entry on top of it.
     // Resetting them now, and again right when a line is actually committed below, keeps that
     // comparison honest.

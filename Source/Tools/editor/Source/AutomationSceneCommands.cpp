@@ -58,12 +58,9 @@ namespace Automation
             }
             else if (auto* rect = dynamic_cast<ResizeableRectItem*>(item))
             {
-                // ResizeableRectItem reads/writes mBaseTlv->mBottomRightX/Y directly as a raw
-                // width/height (see SyncFromMapObject/SyncToMapObject) - MapObjectBase::Width()/
-                // Height() instead compute mBottomRightX - mTopLeftX, treating the same field as
-                // a coordinate. The two are inconsistent; CurrentRect() is the item's own
-                // authoritative, always-synced state (same principle as ResizeableArrowItem's
-                // X1()/Y1()/X2()/Y2() above), so use that rather than MapObjectBase's accessors.
+                // CurrentRect() is the item's geometry, which it takes from the model (the TLV stores the
+                // object's size in its bottom right fields, so MapObjectBase::Width()/Height() would be
+                // wrong here).
                 const QRectF r = rect->CurrentRect();
                 MapObjectBase* obj = rect->GetMapObject();
                 j["kind"] = "map_object";

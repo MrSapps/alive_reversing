@@ -528,7 +528,7 @@ namespace Automation
             {
                 // The property panel's integer editor (BasicTypeProperty). setValue(v, true)
                 // emits valueChanged(v, false) - same signal BasicTypeProperty::GetEditorWidget
-                // connects to push a ChangeBasicTypePropertyCommand a real "type a value, press
+                // connects to make a property edit a real "type a value, press
                 // Enter" would via BigSpinBox::OnEditComplete (which only differs in emitting
                 // closeEditor=true, cosmetic - whether the transient editor widget is removed).
                 bigSpin->setValue(value.get<qint64>(), true);
