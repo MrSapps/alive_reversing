@@ -612,3 +612,90 @@ TEST(EditorUndoRoundTrip, EscapeDuringDragRollsItBack)
     EXPECT_EQ(ModelJson(s.client), before);
     EXPECT_EQ(UndoCount(s.client), countBefore);
 }
+
+// ---- Views that outlive the tab they were opened for -----------------------------------------
+
+// Opens CameraManager on the camera at the scene position the way a user does (right-click, Edit
+// camera). Both the menu and the dialog run their own event loops, so the two requests are only
+// answered once those end; the caller gets the two ids.
+struct OpenedCameraManager final
+{
+    int mContextMenuId = 0;
+    int mEditCameraId = 0;
+};
+
+static bool OpenCameraManager(AutomationClient& client, OpenedCameraManager& out)
+{
+    const QPoint viewPos = SceneToView(client, 10, 10);
+    out.mContextMenuId = client.SendCommand({{"cmd", "context_menu"}, {"target", "graphicsView"}, {"x", viewPos.x()}, {"y", viewPos.y()}});
+    out.mEditCameraId = client.SendCommand({{"cmd", "click"}, {"target", "actionEditCamera"}});
+    return client.Call({{"cmd", "get_state"}, {"target", "CameraManager"}}).value("ok", false);
+}
+
+TEST(EditorUndoRoundTrip, ClosingTheTabWhileTheCameraManagerIsOpenIsSafe)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    OpenedCameraManager opened;
+    ASSERT_TRUE(OpenCameraManager(s.client, opened)) << "CameraManager did not open";
+
+    // Close the path (it has unsaved changes, so it asks) while the dialog is up.
+    const int closeId = s.client.SendCommand({{"cmd", "click"}, {"target", "action_close_path"}});
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "@active_modal_button:Yes"}}).value("ok", false)) << "no close prompt";
+    EXPECT_TRUE(s.client.WaitForResponse(closeId, 5000).value("ok", false));
+
+    // The dialog went with its tab: the click that opened it returns.
+    EXPECT_TRUE(s.client.WaitForResponse(opened.mEditCameraId, 5000).value("ok", false));
+    EXPECT_FALSE(s.client.Call({{"cmd", "get_state"}, {"target", "CameraManager"}}).value("ok", false)) << "the dialog is still there";
+    DismissMenuIfStillOpen(s.client, "graphicsViewContextMenu");
+    s.client.WaitForResponse(opened.mContextMenuId, 5000);
+
+    EXPECT_TRUE(s.client.Call({{"cmd", "ping"}}).value("ok", false)) << "the editor is not answering any more";
+    EXPECT_EQ(s.editor.state(), QProcess::Running);
+}
+
+TEST(EditorUndoRoundTrip, QuittingWhileTheCameraManagerIsOpenIsSafe)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    OpenedCameraManager opened;
+    ASSERT_TRUE(OpenCameraManager(s.client, opened)) << "CameraManager did not open";
+
+    const int exitId = s.client.SendCommand({{"cmd", "click"}, {"target", "action_exit_application"}});
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "@active_modal_button:Discard"}}).value("ok", false)) << "no unsaved-changes prompt";
+    s.client.WaitForResponseUnlessDisconnected(exitId, 5000);
+
+    ASSERT_TRUE(WaitForEditorExit(s.editor, 10000)) << "editor did not exit";
+    EXPECT_EQ(s.editor.exitStatus(), QProcess::NormalExit);
+    EXPECT_EQ(s.editor.exitCode(), 0);
+}
+
+TEST(EditorUndoRoundTrip, ClosingTheLastTabOfAModPathLeavesTheModTreeWorking)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    QProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, tempDir.filePath("MyMod")));
+    ASSERT_TRUE(AddMapObject(client));
+    ASSERT_TRUE(AddCollisionLine(client));
+
+    const int closeId = client.SendCommand({{"cmd", "click"}, {"target", "action_close_path"}});
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "@active_modal_button:Yes"}}).value("ok", false)) << "no close prompt";
+    EXPECT_TRUE(client.WaitForResponse(closeId, 5000).value("ok", false));
+
+    // The tree no longer lists cameras under the closed path, and still answers.
+    EXPECT_TRUE(client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}}).value("ok", false));
+    EXPECT_TRUE(client.Call({{"cmd", "ping"}}).value("ok", false));
+
+    // Quit with the mod open and no tab left.
+    const int exitId = client.SendCommand({{"cmd", "click"}, {"target", "action_exit_application"}});
+    client.WaitForResponseUnlessDisconnected(exitId, 5000);
+    ASSERT_TRUE(WaitForEditorExit(editor, 10000));
+    EXPECT_EQ(editor.exitStatus(), QProcess::NormalExit);
+    EXPECT_EQ(editor.exitCode(), 0);
+}

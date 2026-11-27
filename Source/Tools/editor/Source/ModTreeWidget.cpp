@@ -77,13 +77,15 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
     // same mod are open in tabs). NotifyTabOpened is a no-op for a tab that doesn't belong to
     // the mod the tree ends up showing (e.g. genuinely switching to a different mod, where every
     // other tab should already have been closed by then anyway), so this is safe either way.
-    const QList<EditorTab*> stillOpenTabs = mUndoStackConnections.keys();
-
-    for (auto it = mUndoStackConnections.begin(); it != mUndoStackConnections.end(); ++it)
+    std::vector<EditorTab*> stillOpenTabs;
+    for (const auto& link : mTabLinks)
     {
-        disconnect(it.value());
+        stillOpenTabs.push_back(link.first);
     }
-    mUndoStackConnections.clear();
+    for (EditorTab* pTab : stillOpenTabs)
+    {
+        UnlinkTab(pTab);
+    }
 
     clear();
     mMod = pMod;
@@ -150,6 +152,52 @@ PathTreeItem* ModTreeWidget::FindPathItemByTab(EditorTab* pTab) const
     return nullptr;
 }
 
+// Tells the tree when the model of one tab changes.
+class ModTreeTabObserver final : public IModelObserver
+{
+public:
+    ModTreeTabObserver(ModTreeWidget& tree, EditorTab& tab)
+        : mTree(tree), mTab(tab), mModel(&tab.GetModel())
+    {
+    }
+
+    ~ModTreeTabObserver()
+    {
+        if (mModel)
+        {
+            mModel->RemoveObserver(this);
+        }
+    }
+
+    void Detach()
+    {
+        if (mModel)
+        {
+            mModel->RemoveObserver(this);
+            mModel = nullptr;
+        }
+    }
+
+    void OnObjectAdded(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnObjectRemoved(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnObjectChanged(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionAdded(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionRemoved(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionChanged(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCameraChanged(int, int) override { mTree.QueueRefresh(&mTab); }
+    void OnMapSizeChanged() override { mTree.QueueRefresh(&mTab); }
+    void OnModelDestroyed() override
+    {
+        mModel = nullptr;
+        mTree.TabModelGone(&mTab);
+    }
+
+private:
+    ModTreeWidget& mTree;
+    EditorTab& mTab;
+    Model* mModel = nullptr;
+};
+
 void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName)
 {
     PathTreeItem* pPathItem = FindPathItem(jsonFileName);
@@ -164,47 +212,108 @@ void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName
     RefreshPathSubtree(pPathItem);
     pPathItem->setExpanded(true);
 
-    mUndoStackConnections[pTab] = connect(&pTab->GetUndoStack(), &QUndoStack::indexChanged, this, [this, pTab](int newIndex)
+    // Follow the model (any change to it rebuilds the subtree) and the scene's selection (which
+    // only re-highlights).
+    TabLink& link = mTabLinks[pTab];
+    link.mObserver = std::make_unique<ModTreeTabObserver>(*this, *pTab);
+    pTab->GetModel().AddObserver(link.mObserver.get());
+    link.mSelectionConnection = connect(&pTab->GetScene(), &QGraphicsScene::selectionChanged, this, [this, pTab]()
+    {
+        QueueSelectionSync(pTab);
+    });
+}
+
+ModTreeWidget::~ModTreeWidget() = default;
+
+void ModTreeWidget::QueueRefresh(EditorTab* pTab)
+{
+    mPendingRefresh.insert(pTab);
+    ScheduleFlush();
+}
+
+void ModTreeWidget::QueueSelectionSync(EditorTab* pTab)
+{
+    mPendingSelectionSync.insert(pTab);
+    ScheduleFlush();
+}
+
+void ModTreeWidget::ScheduleFlush()
+{
+    if (!mFlushScheduled)
+    {
+        mFlushScheduled = true;
+        QMetaObject::invokeMethod(this, "FlushTabUpdates", Qt::QueuedConnection);
+    }
+}
+
+void ModTreeWidget::FlushTabUpdates()
+{
+    mFlushScheduled = false;
+    const std::set<EditorTab*> refresh = std::move(mPendingRefresh);
+    const std::set<EditorTab*> select = std::move(mPendingSelectionSync);
+    mPendingRefresh.clear();
+    mPendingSelectionSync.clear();
+
+    std::set<EditorTab*> tabs = refresh;
+    tabs.insert(select.begin(), select.end());
+    for (EditorTab* pTab : tabs)
     {
         PathTreeItem* pStillOpen = FindPathItemByTab(pTab);
-        if (!pStillOpen)
+        if (!pStillOpen || mTabLinks.find(pTab) == mTabLinks.end())
         {
-            return;
+            continue;
         }
 
-        // EditorTab pushes a SetSelectionCommand for every plain scene selection change (see
-        // its SelectionChanged connection), same as any other undoable edit - so a full
-        // RefreshPathSubtree used to run on every single click in the scene, tearing down and
-        // rebuilding the whole subtree (losing manually-expanded nodes, scroll position, ...)
-        // just to reflect a selection that changed, nothing structural. Recognise that case (the
-        // command that was just applied going forward - command(newIndex-1) - or, if this
-        // transition was an undo, the one about to be redone - command(newIndex) - is a
-        // SetSelectionCommand either way) and only re-sync the tree's own highlighted rows
-        // instead of rebuilding.
-        QUndoStack& stack = pTab->GetUndoStack();
-        const bool selectionOnly = pStillOpen->SubtreePopulated() &&
-            ((newIndex > 0 && dynamic_cast<const SetSelectionCommand*>(stack.command(newIndex - 1))) ||
-             (newIndex < stack.count() && dynamic_cast<const SetSelectionCommand*>(stack.command(newIndex))));
-
-        if (selectionOnly)
-        {
-            SyncTreeSelectionFromScene(pStillOpen);
-        }
-        else
+        if (refresh.count(pTab) || !pStillOpen->SubtreePopulated())
         {
             RefreshPathSubtree(pStillOpen);
         }
-    });
+        else
+        {
+            SyncTreeSelectionFromScene(pStillOpen);
+        }
+    }
+}
+
+void ModTreeWidget::UnlinkTab(EditorTab* pTab)
+{
+    auto it = mTabLinks.find(pTab);
+    if (it != mTabLinks.end())
+    {
+        disconnect(it->second.mSelectionConnection);
+        it->second.mObserver->Detach();
+        mTabLinks.erase(it);
+    }
+    mPendingRefresh.erase(pTab);
+    mPendingSelectionSync.erase(pTab);
+}
+
+void ModTreeWidget::TabModelGone(EditorTab* pTab)
+{
+    // The tab is being destroyed: its model and scene are not there to look at any more.
+    auto it = mTabLinks.find(pTab);
+    if (it != mTabLinks.end())
+    {
+        disconnect(it->second.mSelectionConnection);
+        mTabLinks.erase(it);
+    }
+    mPendingRefresh.erase(pTab);
+    mPendingSelectionSync.erase(pTab);
+
+    if (PathTreeItem* pPathItem = FindPathItemByTab(pTab))
+    {
+        pPathItem->SetTab(nullptr);
+        while (pPathItem->childCount() > 0)
+        {
+            delete pPathItem->takeChild(0);
+        }
+        pPathItem->SetSubtreePopulated(false);
+    }
 }
 
 void ModTreeWidget::NotifyTabClosed(EditorTab* pTab)
 {
-    auto it = mUndoStackConnections.find(pTab);
-    if (it != mUndoStackConnections.end())
-    {
-        disconnect(it.value());
-        mUndoStackConnections.erase(it);
-    }
+    UnlinkTab(pTab);
 
     if (PathTreeItem* pPathItem = FindPathItemByTab(pTab))
     {

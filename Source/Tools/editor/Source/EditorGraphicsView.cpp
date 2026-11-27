@@ -113,7 +113,9 @@ void EditorGraphicsView::leaveEvent(QEvent* pEvent)
 
 void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
 {
-    QMenu menu(this);
+    // Child of the main window, not of this view: the menu runs its own event loop, in which the tab
+    // (and with it this view) can be closed.
+    QMenu menu(window());
     // Named so automation can dismiss it (Escape) after driving one of its actions directly via
     // the "click" command - that bypasses QMenu's own click handling (which would otherwise
     // close the menu itself once an action is chosen), so the automation-driven test flow has to
