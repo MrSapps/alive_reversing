@@ -24,7 +24,7 @@ namespace
             return pos + " @ empty";
         }
         QString label = QString::fromStdString(pCamera->mName) + " @ " + pos;
-        if (pCamera->mCameraImageandLayers.mCameraImage.isNull())
+        if (pCamera->mCameraImageandLayers.mCameraImage.IsNull())
         {
             label += " (no image)";
         }

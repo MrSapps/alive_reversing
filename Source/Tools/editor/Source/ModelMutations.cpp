@@ -29,19 +29,14 @@ static bool SameLine(const PathLine& a, const PathLine& b)
         && a.mLineType == b.mLineType && a.mPrevious == b.mPrevious && a.mNext == b.mNext && a.mLineLength == b.mLineLength;
 }
 
-static bool SamePixmap(const QPixmap& a, const QPixmap& b)
-{
-    return a.cacheKey() == b.cacheKey();
-}
-
 bool CameraState::operator==(const CameraState& rhs) const
 {
     return mId == rhs.mId && mName == rhs.mName
-        && SamePixmap(mImages.mCameraImage, rhs.mImages.mCameraImage)
-        && SamePixmap(mImages.mForegroundLayer, rhs.mImages.mForegroundLayer)
-        && SamePixmap(mImages.mBackgroundLayer, rhs.mImages.mBackgroundLayer)
-        && SamePixmap(mImages.mForegroundWellLayer, rhs.mImages.mForegroundWellLayer)
-        && SamePixmap(mImages.mBackgroundWellLayer, rhs.mImages.mBackgroundWellLayer);
+        && mImages.mCameraImage == rhs.mImages.mCameraImage
+        && mImages.mForegroundLayer == rhs.mImages.mForegroundLayer
+        && mImages.mBackgroundLayer == rhs.mImages.mBackgroundLayer
+        && mImages.mForegroundWellLayer == rhs.mImages.mForegroundWellLayer
+        && mImages.mBackgroundWellLayer == rhs.mImages.mBackgroundWellLayer;
 }
 
 CameraState CameraState::From(const EditorCamera& camera)
@@ -298,6 +293,19 @@ void Model::AddObserver(IModelObserver* pObserver)
 void Model::RemoveObserver(IModelObserver* pObserver)
 {
     mObservers->erase(std::remove(mObservers->begin(), mObservers->end(), pObserver), mObservers->end());
+}
+
+void Model::ForEachShownImage(const std::function<void(const ImageRef&)>& fn) const
+{
+    for (const auto& camera : mCameras)
+    {
+        const EditorCamera::CameraImageAndLayers& layers = camera->mCameraImageandLayers;
+        fn(layers.mCameraImage);
+        fn(layers.mForegroundLayer);
+        fn(layers.mBackgroundLayer);
+        fn(layers.mForegroundWellLayer);
+        fn(layers.mBackgroundWellLayer);
+    }
 }
 
 // ---- Snapshots and touching -----------------------------------------------------------------

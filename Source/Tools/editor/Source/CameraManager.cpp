@@ -26,7 +26,7 @@ static int CamIdFromCamName(const std::string camName)
     return QString(camName.c_str()).toInt();
 }
 
-static QPixmap& LayerOf(EditorCamera::CameraImageAndLayers& layers, TabImageIdx index)
+static ImageRef& LayerOf(EditorCamera::CameraImageAndLayers& layers, TabImageIdx index)
 {
     switch (index)
     {
@@ -222,7 +222,7 @@ void CameraManager::ChangeImage(EditorCamera& camera, TabImageIdx index, const Q
     }
 
     CameraState state = CameraState::From(camera);
-    LayerOf(state.mImages, index) = img;
+    LayerOf(state.mImages, index) = mTab->CreateImage(img);
 
     PendingEdit pending = mTab->BeginEdit(text.toStdString());
     mModel->SetCamera(camera.mX, camera.mY, state);
@@ -300,7 +300,7 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
         CameraState state = CameraState::From(*pCamera);
         state.mId = camId + mModel->GetPathId() * 100;
         state.mName = newCamName;
-        state.mImages.mCameraImage = img;
+        state.mImages.mCameraImage = mTab->CreateImage(img);
 
         const QString posStr = QString::number(pCamera->mX) + "," + QString::number(pCamera->mY);
         PendingEdit pending = mTab->BeginEdit(("Create new camera at " + posStr).toStdString());
@@ -403,11 +403,11 @@ void CameraManager::SetTabImage(int idx, QPixmap img)
 
 void CameraManager::UpdateTabImages(const EditorCamera& camera)
 {
-    SetTabImage(TabImageIdx::Main, camera.mCameraImageandLayers.mCameraImage);
-    SetTabImage(TabImageIdx::Foreground, camera.mCameraImageandLayers.mForegroundLayer);
-    SetTabImage(TabImageIdx::Background, camera.mCameraImageandLayers.mBackgroundLayer);
-    SetTabImage(TabImageIdx::ForegroundWell, camera.mCameraImageandLayers.mForegroundWellLayer);
-    SetTabImage(TabImageIdx::BackgroundWell, camera.mCameraImageandLayers.mBackgroundWellLayer);
+    SetTabImage(TabImageIdx::Main, camera.mCameraImageandLayers.mCameraImage.Pixmap());
+    SetTabImage(TabImageIdx::Foreground, camera.mCameraImageandLayers.mForegroundLayer.Pixmap());
+    SetTabImage(TabImageIdx::Background, camera.mCameraImageandLayers.mBackgroundLayer.Pixmap());
+    SetTabImage(TabImageIdx::ForegroundWell, camera.mCameraImageandLayers.mForegroundWellLayer.Pixmap());
+    SetTabImage(TabImageIdx::BackgroundWell, camera.mCameraImageandLayers.mBackgroundWellLayer.Pixmap());
 }
 
 void CameraManager::on_btnDeleteCamera_clicked()
@@ -489,7 +489,7 @@ bool CameraManager::SaveCameraImage(const QPixmap& camImage, const QString& path
     return false;
 }
 
-static QPixmap CameraLayerPixmap(EditorCamera* pCamera, TabImageIdx index)
+static ImageRef CameraLayerImage(EditorCamera* pCamera, TabImageIdx index)
 {
     return LayerOf(pCamera->mCameraImageandLayers, index);
 }
@@ -517,8 +517,8 @@ bool CameraManager::SetCameraImageForAutomation(EditorTab* pTab, int camX, int c
 
     // CreateCamera reports failure via QMessageBox rather than a return value - since nothing
     // here drives one, a failure (bad image, no free camera ids, ...) surfaces as this returning
-    // false (the layer's cache key is unchanged) rather than a dialog appearing.
-    const qint64 beforeKey = CameraLayerPixmap(camModel, index).cacheKey();
+    // false (the layer's image is unchanged) rather than a dialog appearing.
+    const ImageRef before = CameraLayerImage(camModel, index);
     cameraManager.CreateCamera(false, img);
-    return CameraLayerPixmap(camModel, index).cacheKey() != beforeKey;
+    return CameraLayerImage(camModel, index) != before;
 }

@@ -38,10 +38,15 @@
     exit(EXIT_FAILURE);
 }
 
+// How much memory images that only the undo histories hold may use, in all tabs together, before
+// the least recently used are written to disk (see ImageStore).
+static constexpr qint64 kImageHistoryBudgetBytes = 32 * 1024 * 1024;
+
 EditorMainWindow::EditorMainWindow(QWidget* aParent)
     : QMainWindow(aParent),
     m_ui(new Ui::EditorMainWindow),
     m_Settings("relive-editor.ini", QSettings::IniFormat),
+    mImageStore(std::make_shared<ImageStore>(mImageTempDir.path(), kImageHistoryBudgetBytes)),
     mUnthemedStyle(QApplication::style()->objectName())
 {
     //auto p = new AudioOutputPrimer();
@@ -321,7 +326,7 @@ void EditorMainWindow::on_actionOpenMod_triggered()
 
 EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile)
 {
-    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings);
+    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore);
 
     connect(
         view, &EditorTab::CleanChanged,

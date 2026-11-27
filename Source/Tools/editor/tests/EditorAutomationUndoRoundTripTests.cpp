@@ -699,3 +699,55 @@ TEST(EditorUndoRoundTrip, ClosingTheLastTabOfAModPathLeavesTheModTreeWorking)
     EXPECT_EQ(editor.exitStatus(), QProcess::NormalExit);
     EXPECT_EQ(editor.exitCode(), 0);
 }
+
+// Which files a camera's images leave on disk, and when. The PNGs are written when the image is
+// set (as they always were); the layers file ("<camera>.json", the list of layers the camera has) is
+// written when the path is saved, from what the camera has then - not on every undo and redo - and
+// only for cameras whose layers were edited.
+TEST(EditorUndoRoundTrip, LayersFileIsWrittenWhenThePathIsSaved)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
+    ASSERT_TRUE(WriteImage(dir.filePath("fg.png"), QColor(40, 200, 40)));
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+
+    const auto layers = [&]() -> std::vector<std::string>
+    {
+        QFile f(dir.filePath("0.json"));
+        EXPECT_TRUE(f.open(QFile::ReadOnly | QFile::Text));
+        std::vector<std::string> names;
+        const nlohmann::json json = nlohmann::json::parse(f.readAll().toStdString());
+        for (const auto& name : json.at("layers"))
+        {
+            names.push_back(name.get<std::string>());
+        }
+        return names;
+    };
+
+    ASSERT_TRUE(SetCameraImage(s.client, dir.filePath("main.png"), "main"));
+    EXPECT_TRUE(QFile::exists(dir.filePath("0.png"))) << "the main image is written when it is set";
+    EXPECT_FALSE(QFile::exists(dir.filePath("0.json"))) << "a camera with no layer edits has no layers file";
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    EXPECT_FALSE(QFile::exists(dir.filePath("0.json"))) << "and still has none after a save";
+
+    ASSERT_TRUE(SetCameraImage(s.client, dir.filePath("fg.png"), "foreground"));
+    EXPECT_TRUE(QFile::exists(dir.filePath("0fg.png"))) << "a layer image is written when it is set";
+    EXPECT_FALSE(QFile::exists(dir.filePath("0.json"))) << "the layers file waits for the save";
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    ASSERT_TRUE(QFile::exists(dir.filePath("0.json")));
+    EXPECT_EQ(layers(), std::vector<std::string>({"0fg.png"}));
+
+    // Undo the layer and save: the file follows the camera (the png of the undone layer stays, as it
+    // always did).
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    EXPECT_TRUE(layers().empty());
+    EXPECT_TRUE(QFile::exists(dir.filePath("0fg.png")));
+
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    EXPECT_EQ(layers(), std::vector<std::string>({"0fg.png"}));
+}

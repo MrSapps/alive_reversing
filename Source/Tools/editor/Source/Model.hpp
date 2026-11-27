@@ -13,6 +13,7 @@
 #include "EditorCamera.hpp"
 #include "CollisionObject.hpp"
 #include "ModelEdit.hpp"
+#include "ImageStore.hpp"
 
 class Model;
 
@@ -83,7 +84,7 @@ private:
     Model* mModel = nullptr;
 };
 
-class Model final
+class Model final : public IShownImages
 {
 public:
     Model() = default;
@@ -362,6 +363,9 @@ public:
     // path gets, and what the map size command (not a transaction yet, stage 5) uses after it
     // changed the size.
     void ClampEverythingToMapBounds();
+
+    // The images the cameras of this model show right now: the ImageStore keeps these in memory.
+    void ForEachShownImage(const std::function<void(const ImageRef&)>& fn) const override;
 
     // ---- Queries -------------------------------------------------------------------------
     bool HasObject(const MapObjectBase* pObject) const;

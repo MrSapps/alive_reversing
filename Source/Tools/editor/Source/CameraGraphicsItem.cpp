@@ -21,7 +21,7 @@ CameraGraphicsItem::CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos
 void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget)
 {
     // Draw the camera image if we have one
-    if (!mCamera->mCameraImageandLayers.mCameraImage.isNull())
+    if (!mCamera->mCameraImageandLayers.mCameraImage.IsNull())
     {
         // Account for AOs whacky camera offset, should probably be part of the json schema
         int offX = 0;
@@ -34,7 +34,7 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
 
         QRect camImgRect = QRect(static_cast<int>(rect().x()) + offX, static_cast<int>(rect().y()) + offY, 368, 240);
 
-        aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage);
+        aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage.Pixmap());
     }
 
     // Draw the rect outline of the camera
@@ -64,7 +64,14 @@ static QByteArray ReadAll(QString fileName)
     return f.readAll();
 }
 
-void CameraGraphicsItem::Load(QString basePath)
+static ImageRef LoadImage(const QString& fileName, const std::function<ImageRef(const QPixmap&)>& makeImage)
+{
+    QPixmap pixmap;
+    pixmap.loadFromData(ReadAll(fileName));
+    return makeImage(pixmap);
+}
+
+void CameraGraphicsItem::Load(QString basePath, const std::function<ImageRef(const QPixmap&)>& makeImage)
 {
     if (mCamera->mName.empty())
     {
@@ -74,7 +81,7 @@ void CameraGraphicsItem::Load(QString basePath)
     QString baseCameraName = basePath + "/" + mCamera->mName.c_str(); // e.g barracks/1/P01C04
     qDebug() << baseCameraName;
 
-    mCamera->mCameraImageandLayers.mCameraImage.loadFromData(ReadAll(baseCameraName + ".png"));
+    mCamera->mCameraImageandLayers.mCameraImage = LoadImage(baseCameraName + ".png", makeImage);
 
     QString fileName = baseCameraName + ".json";
     QFile f(fileName);
@@ -98,19 +105,19 @@ void CameraGraphicsItem::Load(QString basePath)
             std::string s = fg1File;
             if (s.find("fg_well") != std::string::npos)
             {
-                mCamera->mCameraImageandLayers.mForegroundWellLayer.loadFromData(ReadAll(baseCameraName + "fg_well.png"));
+                mCamera->mCameraImageandLayers.mForegroundWellLayer = LoadImage(baseCameraName + "fg_well.png", makeImage);
             }
             else if (s.find("bg_well") != std::string::npos)
             {
-                mCamera->mCameraImageandLayers.mBackgroundWellLayer.loadFromData(ReadAll(baseCameraName + "bg_well.png"));
+                mCamera->mCameraImageandLayers.mBackgroundWellLayer = LoadImage(baseCameraName + "bg_well.png", makeImage);
             }
             else if (s.find("fg") != std::string::npos)
             {
-                mCamera->mCameraImageandLayers.mForegroundLayer.loadFromData(ReadAll(baseCameraName + "fg.png"));
+                mCamera->mCameraImageandLayers.mForegroundLayer = LoadImage(baseCameraName + "fg.png", makeImage);
             }
             else if (s.find("bg") != std::string::npos)
             {
-                mCamera->mCameraImageandLayers.mBackgroundLayer.loadFromData(ReadAll(baseCameraName + "bg.png"));
+                mCamera->mCameraImageandLayers.mBackgroundLayer = LoadImage(baseCameraName + "bg.png", makeImage);
             }
         }
     }

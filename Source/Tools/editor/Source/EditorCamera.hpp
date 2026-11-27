@@ -4,7 +4,7 @@
 #include <vector>
 #include <memory>
 
-#include <QPixmap> // TODO: Not sure if we wanted any Qt stuff in the model
+#include "ImageStore.hpp"
 
 class MapObjectBase;
 using UP_MapObjectBase = std::unique_ptr<MapObjectBase>;
@@ -20,11 +20,12 @@ struct EditorCamera final
     class CameraImageAndLayers final
     {
     public:
-        QPixmap mCameraImage;
-        QPixmap mForegroundLayer;
-        QPixmap mBackgroundLayer;
-        QPixmap mForegroundWellLayer;
-        QPixmap mBackgroundWellLayer;
+        // Refs into the editor's ImageStore: the pixels are not held here.
+        ImageRef mCameraImage;
+        ImageRef mForegroundLayer;
+        ImageRef mBackgroundLayer;
+        ImageRef mForegroundWellLayer;
+        ImageRef mBackgroundWellLayer;
     };
     CameraImageAndLayers mCameraImageandLayers;
 

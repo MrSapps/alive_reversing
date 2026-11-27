@@ -6,6 +6,9 @@
 #include <nlohmann/json.hpp>
 #include <QGuiApplication>
 #include <QUndoStack>
+#include <QTemporaryDir>
+#include <QImage>
+#include "ImageStore.hpp"
 #include "EditCommand.hpp"
 #include <cmath>
 #include "../../relive_lib/FatalError.hpp"
@@ -66,6 +69,8 @@ TEST(Model, LoadSaveKeepsObjectsCollisionsAndCameras)
 #include <map>
 #include <random>
 #include <set>
+#include <stack>
+#include <cstdio>
 
 // ---- Helpers --------------------------------------------------------------------------------
 
@@ -254,7 +259,7 @@ private:
     }
     static std::string CameraText(const EditorCamera& camera)
     {
-        return std::to_string(camera.mId) + ":" + camera.mName + ":" + std::to_string(camera.mCameraImageandLayers.mCameraImage.cacheKey());
+        return std::to_string(camera.mId) + ":" + camera.mName + ":" + std::to_string(camera.mCameraImageandLayers.mCameraImage.Identity());
     }
     void ReadObject(MapObjectBase* p)
     {
@@ -362,9 +367,28 @@ class Harness final
 {
 public:
     explicit Harness(u32 xSize = 2, u32 ySize = 2, GameType game = GameType::eAo)
+        : mStore(mStoreDir.path(), 1024 * 1024)
     {
         mModel.CreateAsNewPath(1, game, xSize, ySize);
         mMirror = std::make_unique<MirrorObserver>(mModel);
+        mTabId = mStore.RegisterTab(&mModel);
+    }
+
+    ~Harness()
+    {
+        // The mirror watches the model: it goes first.
+        mMirror.reset();
+        mStore.UnregisterTab(mTabId);
+    }
+
+    ImageStore& Store()
+    {
+        return mStore;
+    }
+
+    int TabId() const
+    {
+        return mTabId;
     }
 
     Model& M()
@@ -419,6 +443,9 @@ public:
     }
 
 private:
+    QTemporaryDir mStoreDir;
+    ImageStore mStore;
+    int mTabId = 0;
     Model mModel;
     std::unique_ptr<MirrorObserver> mMirror;
 };
@@ -822,7 +849,7 @@ TEST(ModelEdits, SetCameraChangesIdNameAndImages)
     CameraState state;
     state.mId = 105;
     state.mName = "5";
-    state.mImages.mCameraImage = QPixmap(64, 24);
+    state.mImages.mCameraImage = h.Store().Create(h.TabId(), QPixmap(64, 24));
     auto edit = h.Do("Create new camera at 1,0", [&](Model& m)
         {
             EXPECT_TRUE(m.SetCamera(1, 0, state));
@@ -830,7 +857,7 @@ TEST(ModelEdits, SetCameraChangesIdNameAndImages)
         });
     ASSERT_NE(edit, nullptr);
     EXPECT_EQ(h.M().CameraAt(1, 0)->mName, "5");
-    EXPECT_EQ(h.M().CameraAt(1, 0)->mCameraImageandLayers.mCameraImage.cacheKey(), state.mImages.mCameraImage.cacheKey());
+    EXPECT_EQ(h.M().CameraAt(1, 0)->mCameraImageandLayers.mCameraImage, state.mImages.mCameraImage);
 
     EXPECT_NO_EDIT(h.Do("Create new camera at 1,0", [&](Model& m)
                   {
@@ -1526,6 +1553,246 @@ TEST(EditCommandMerge, DoesNotMergeOutsideTheWindowOrAcrossFieldsOrObjects)
         f.SetX(f.a, 110, 0, "xpos", 0);
         f.SetX(f.a, 120, 0, "xpos", 100);
         EXPECT_EQ(f.stack.count(), 2) << "no merge key, no merge";
+    }
+}
+
+// ---- ImageStore ------------------------------------------------------------------------------
+
+// A "tab" that shows whatever images it is given.
+class ShownSet final : public IShownImages
+{
+public:
+    void ForEachShownImage(const std::function<void(const ImageRef&)>& fn) const override
+    {
+        for (const ImageRef& ref : mShown)
+        {
+            fn(ref);
+        }
+    }
+    std::vector<ImageRef> mShown;
+};
+
+static QPixmap PatternPixmap(int w, int h, int seed)
+{
+    QImage image(w, h, QImage::Format_RGB32);
+    for (int y = 0; y < h; y++)
+    {
+        for (int x = 0; x < w; x++)
+        {
+            image.setPixel(x, y, qRgb((x * 3 + seed) & 255, (y * 5 + seed * 7) & 255, (x + y + seed * 13) & 255));
+        }
+    }
+    return QPixmap::fromImage(image);
+}
+
+static constexpr qint64 kTestImageBytes = 100 * 100 * 4;
+
+TEST(ImageStore, OverTheBudgetOnlyImagesNothingShowsAreSpilled)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 2 * kTestImageBytes);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+
+    shown.mShown.push_back(store.Create(tab, PatternPixmap(100, 100, 1)));
+    std::vector<ImageRef> history;
+    for (int i = 0; i < 5; i++)
+    {
+        history.push_back(store.Create(tab, PatternPixmap(100, 100, 10 + i)));
+    }
+    EXPECT_EQ(store.HistoryOnlyBytes(), 5 * kTestImageBytes);
+
+    store.Enforce();
+    EXPECT_LE(store.HistoryOnlyBytes(), 2 * kTestImageBytes);
+    EXPECT_EQ(store.SpilledCount(), 3);
+    EXPECT_TRUE(shown.mShown[0].InMemory()) << "what a model shows is never spilled";
+    // The least recently made ones went; the newest stay.
+    EXPECT_FALSE(history[0].InMemory());
+    EXPECT_FALSE(history[1].InMemory());
+    EXPECT_FALSE(history[2].InMemory());
+    EXPECT_TRUE(history[3].InMemory());
+    EXPECT_TRUE(history[4].InMemory());
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStore, TheBudgetIsSharedByAllTabsAndTheLeastRecentlyUsedGoesFirst)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 2 * kTestImageBytes);
+    ShownSet shown1;
+    ShownSet shown2;
+    const int tab1 = store.RegisterTab(&shown1);
+    const int tab2 = store.RegisterTab(&shown2);
+
+    // Each tab is within the budget on its own, together they are not.
+    ImageRef a1 = store.Create(tab1, PatternPixmap(100, 100, 1));
+    ImageRef a2 = store.Create(tab1, PatternPixmap(100, 100, 2));
+    ImageRef b1 = store.Create(tab2, PatternPixmap(100, 100, 3));
+    ImageRef b2 = store.Create(tab2, PatternPixmap(100, 100, 4));
+    store.Enforce();
+    EXPECT_FALSE(a1.InMemory());
+    EXPECT_FALSE(a2.InMemory());
+    EXPECT_TRUE(b1.InMemory());
+    EXPECT_TRUE(b2.InMemory());
+
+    // Using an image makes it the most recent: the next one to go is then in the other tab.
+    a1.Pixmap();
+    store.Enforce();
+    EXPECT_TRUE(a1.InMemory());
+    EXPECT_FALSE(b1.InMemory()) << "the least recently used was in tab 2";
+    EXPECT_TRUE(b2.InMemory());
+    store.UnregisterTab(tab1);
+    store.UnregisterTab(tab2);
+}
+
+TEST(ImageStore, ASpilledImageComesBackWithIdenticalPixels)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+
+    const QPixmap original = PatternPixmap(160, 90, 5);
+    ImageRef ref = store.Create(tab, original);
+    store.Enforce();
+    ASSERT_FALSE(ref.InMemory());
+    EXPECT_TRUE(QFile::exists(store.TabDirectory(tab)));
+
+    const QPixmap back = ref.Pixmap();
+    EXPECT_TRUE(ref.InMemory());
+    EXPECT_EQ(back.toImage().convertToFormat(QImage::Format_ARGB32), original.toImage().convertToFormat(QImage::Format_ARGB32));
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStore, ClosingATabRemovesOnlyItsOwnDirectory)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 0);
+    ShownSet shown1;
+    ShownSet shown2;
+    const int tab1 = store.RegisterTab(&shown1);
+    const int tab2 = store.RegisterTab(&shown2);
+    ImageRef a = store.Create(tab1, PatternPixmap(50, 50, 1));
+    ImageRef b = store.Create(tab2, PatternPixmap(50, 50, 2));
+    store.Enforce();
+    ASSERT_TRUE(QDir(store.TabDirectory(tab1)).exists());
+    ASSERT_TRUE(QDir(store.TabDirectory(tab2)).exists());
+
+    store.UnregisterTab(tab1);
+    EXPECT_FALSE(QDir(store.TabDirectory(tab1)).exists());
+    EXPECT_TRUE(QDir(store.TabDirectory(tab2)).exists());
+    EXPECT_EQ(b.Pixmap().size(), QSize(50, 50)) << "the other tab's images are untouched";
+    store.UnregisterTab(tab2);
+}
+
+TEST(ImageStore, AnImageStaysInMemoryForAsLongAsAModelShowsIt)
+{
+    Harness h(1, 1);
+    // Budget of nothing: everything not shown goes.
+    h.Store().SetBudget(0);
+    CameraState state;
+    state.mId = 101;
+    state.mName = "1";
+    state.mImages.mCameraImage = h.Store().Create(h.TabId(), PatternPixmap(100, 100, 1));
+    h.Do("Create new camera at 0,0", [&](Model& m)
+        {
+            m.SetCamera(0, 0, state);
+        });
+    ImageRef first = state.mImages.mCameraImage;
+
+    // Replace it: the old one is now only in the history; the new one is shown.
+    CameraState replaced = state;
+    replaced.mImages.mCameraImage = h.Store().Create(h.TabId(), PatternPixmap(100, 100, 2));
+    h.Do("Change camera image at 0,0", [&](Model& m)
+        {
+            m.SetCamera(0, 0, replaced);
+        });
+    h.Store().Enforce();
+    EXPECT_TRUE(replaced.mImages.mCameraImage.InMemory());
+    EXPECT_FALSE(first.InMemory()) << "no model shows it and the budget is 0";
+}
+
+// What the store holds after a lot of image changes, for sizing the budget. Prints the numbers.
+TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
+{
+    for (const qint64 budget : {qint64(1) << 40, qint64(32) * 1024 * 1024})
+    {
+        QTemporaryDir dir;
+        ImageStore store(dir.path(), budget);
+        Model model;
+        model.CreateAsNewPath(1, GameType::eAo, 4, 4);
+        const int tab = store.RegisterTab(&model);
+        FakeEditHost host(model);
+        QUndoStack stack;
+        stack.setUndoLimit(100);
+
+        // 100 image changes on one camera, 640x240 like the editor's own camera images.
+        qint64 peakHistoryOnly = 0;
+        CameraState state;
+        state.mId = 101;
+        state.mName = "1";
+        for (int i = 0; i < 100; i++)
+        {
+            state.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, i));
+            ModelTransaction tx = model.Begin("Change camera image at 0,0");
+            model.SetCamera(0, 0, state);
+            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            store.Enforce();
+            peakHistoryOnly = std::max(peakHistoryOnly, store.HistoryOnlyBytes());
+        }
+        std::printf("IMAGESTORE budget=%lld MiB: after 100 image changes on one camera: history-only %.1f MiB in memory, %d of 100 spilled, total in memory %.1f MiB\n",
+            static_cast<long long>(budget >> 20), store.HistoryOnlyBytes() / 1048576.0, store.SpilledCount(), store.MemoryBytes() / 1048576.0);
+
+        // 16 cameras with an image each, all deleted, then the map shrunk.
+        std::stack<int> unused;
+        for (int cell = 0; cell < 16; cell++)
+        {
+            CameraState cam;
+            cam.mId = 100 + cell;
+            cam.mName = std::to_string(cell);
+            cam.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, 200 + cell));
+            ModelTransaction tx = model.Begin("Create new camera");
+            model.SetCamera(cell / 4, cell % 4, cam);
+            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+        }
+        store.Enforce();
+        const qint64 shownBefore = store.MemoryBytes() - store.HistoryOnlyBytes();
+        for (int cell = 0; cell < 16; cell++)
+        {
+            ModelTransaction tx = model.Begin("Delete camera");
+            model.SetCamera(cell / 4, cell % 4, CameraState());
+            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            store.Enforce();
+        }
+        std::printf("IMAGESTORE budget=%lld MiB: 16 cameras with an image shown %.1f MiB; after deleting all 16: history-only %.1f MiB in memory, %d images spilled in total, total in memory %.1f MiB\n",
+            static_cast<long long>(budget >> 20), shownBefore / 1048576.0, store.HistoryOnlyBytes() / 1048576.0, store.SpilledCount(), store.MemoryBytes() / 1048576.0);
+
+        // Shrinking the map drops cameras that show images too.
+        for (int cell = 0; cell < 16; cell++)
+        {
+            CameraState cam;
+            cam.mId = 100 + cell;
+            cam.mName = std::to_string(cell);
+            cam.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, 300 + cell));
+            ModelTransaction tx = model.Begin("Create new camera");
+            model.SetCamera(cell / 4, cell % 4, cam);
+            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+        }
+        {
+            ModelTransaction tx = model.Begin("Change map size from 4x4 to 1x1");
+            model.SetMapSize(1, 1);
+            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+        }
+        store.Enforce();
+        std::printf("IMAGESTORE budget=%lld MiB: after shrinking 4x4 (all with images) to 1x1: shown %.1f MiB, history-only %.1f MiB in memory, %d spilled, total in memory %.1f MiB\n",
+            static_cast<long long>(budget >> 20), (store.MemoryBytes() - store.HistoryOnlyBytes()) / 1048576.0, store.HistoryOnlyBytes() / 1048576.0, store.SpilledCount(), store.MemoryBytes() / 1048576.0);
+
+        if (budget < (qint64(1) << 30))
+        {
+            EXPECT_LE(store.HistoryOnlyBytes(), budget);
+        }
+        stack.clear();
+        store.UnregisterTab(tab);
     }
 }
 

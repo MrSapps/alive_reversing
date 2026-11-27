@@ -2,10 +2,12 @@
 
 #include <QMainWindow>
 #include <QSettings>
+#include <QTemporaryDir>
 #include <memory>
 #include "EditorTab.hpp"
 #include "ClipBoard.hpp"
 #include "GridSnapSettings.hpp"
+#include "ImageStore.hpp"
 #include "../../relive_lib/GameType.hpp"
 
 namespace Ui
@@ -148,6 +150,13 @@ private:
     ClipBoard mClipBoard;
     // Global to all tabs
     GridSnapSettings mSnapSettings;
+
+    // The one place camera images live, for every tab (see ImageStore). Its files go in a
+    // temporary directory that is removed on quitting. The tabs share ownership of the store: they
+    // can be destroyed after the window's own members (a tab that was removed from the tab widget
+    // is only deleted with its parent).
+    QTemporaryDir mImageTempDir;
+    std::shared_ptr<ImageStore> mImageStore;
     QString mUnthemedStyle;
     std::unique_ptr<AutomationServer> mAutomationServer;
     std::unique_ptr<EditorMod> mCurrentMod;

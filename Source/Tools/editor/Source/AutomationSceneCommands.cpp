@@ -87,9 +87,9 @@ namespace Automation
                 j["sceneY"] = camera->rect().y();
                 j["width"] = camera->rect().width();
                 j["height"] = camera->rect().height();
-                j["hasMainImage"] = !camera->GetCamera()->mCameraImageandLayers.mCameraImage.isNull();
-                j["hasForegroundLayer"] = !camera->GetCamera()->mCameraImageandLayers.mForegroundLayer.isNull();
-                j["hasBackgroundLayer"] = !camera->GetCamera()->mCameraImageandLayers.mBackgroundLayer.isNull();
+                j["hasMainImage"] = !camera->GetCamera()->mCameraImageandLayers.mCameraImage.IsNull();
+                j["hasForegroundLayer"] = !camera->GetCamera()->mCameraImageandLayers.mForegroundLayer.IsNull();
+                j["hasBackgroundLayer"] = !camera->GetCamera()->mCameraImageandLayers.mBackgroundLayer.IsNull();
             }
             else if (auto* plainLine = dynamic_cast<QGraphicsLineItem*>(item))
             {

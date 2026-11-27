@@ -52,7 +52,7 @@ const float KMaxZoomInLevels = 14.0f;
 
 //INITIALIZE_EASYLOGGINGPP
 
-EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings)
+EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore)
     : QMainWindow(aParent),
     ui(new Ui::EditorTab),
     mModel(std::move(model)),
@@ -61,9 +61,13 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mIsTempFile(isTempFile),
     mStatusBar(pStatusBar),
     mSnapSettings(snapSettings),
+    mImageStore(std::move(imageStore)),
     mPathDirectory(QFileInfo(jsonFileName).path())
 {
     ui->setupUi(this);
+
+    // This tab's model is what counts as "shown" for the images of its cameras.
+    mImageTabId = mImageStore->RegisterTab(mModel.get());
 
     // TODO: Set as a promoted type
     delete ui->graphicsView;
@@ -226,6 +230,9 @@ void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHand
             pCommand->SetPropertyChange(*pPropertyChange);
         }
         mUndoStack.push(pCommand);
+
+        // The edit may hold images that nothing shows any more.
+        mImageStore->Enforce();
     }
 }
 
@@ -376,6 +383,9 @@ EditorTab::~EditorTab()
     // The property tree is a child widget and goes after the model does.
     static_cast<PropertyTreeWidget*>(ui->treeWidget)->StopFollowingModel();
 
+    // The images of this tab: its history is gone, its cameras go with the model.
+    mImageStore->UnregisterTab(mImageTabId);
+
     // mUndoStack is destroyed implicitly after this body runs (it's a plain member), and its own
     // destructor can itself still emit signals (e.g. clearing its commands changes its index) -
     // still well before QObject's own destructor gets a chance to sever mUndoStack's connections
@@ -485,19 +495,19 @@ bool EditorTab::SaveAsPath(QString jsonSaveFileName)
 static void SaveCameraLayersJson(const QString& pathDirectory, const std::string& camName, const EditorCamera::CameraImageAndLayers& layers)
 {
     nlohmann::json layerNames = nlohmann::json::array();
-    if (!layers.mForegroundLayer.isNull())
+    if (!layers.mForegroundLayer.IsNull())
     {
         layerNames.push_back(camName + "fg.png");
     }
-    if (!layers.mForegroundWellLayer.isNull())
+    if (!layers.mForegroundWellLayer.IsNull())
     {
         layerNames.push_back(camName + "fg_well.png");
     }
-    if (!layers.mBackgroundLayer.isNull())
+    if (!layers.mBackgroundLayer.IsNull())
     {
         layerNames.push_back(camName + "bg.png");
     }
-    if (!layers.mBackgroundWellLayer.isNull())
+    if (!layers.mBackgroundWellLayer.IsNull())
     {
         layerNames.push_back(camName + "bg_well.png");
     }

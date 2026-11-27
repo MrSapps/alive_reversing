@@ -22,10 +22,9 @@ enum class EditSide
     Backward,
 };
 
-// What an edit can set on a camera cell. The images are QPixmaps for now; they are the one
-// large thing an edit can hold, so they are the part that is meant to move behind an ImageRef
-// (see REFACTOR_PLAN.md 2.4) - everything that reads or writes them goes through CameraState, so
-// that change stays inside this struct.
+// What an edit can set on a camera cell. The images are ImageRefs into the editor's ImageStore: they
+// are the one large thing an edit can hold, so an edit keeps handles and the store decides whether
+// the pixels are in memory or on disk.
 struct CameraState final
 {
     int mId = 0;

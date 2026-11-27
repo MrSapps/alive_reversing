@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <memory>
 #include "GridSnapSettings.hpp"
+#include "ImageStore.hpp"
 #include "SelectionHandle.hpp"
 #include "PropertyChange.hpp"
 #include "EditCommand.hpp"
@@ -38,7 +39,7 @@ class EditorTab final : public QMainWindow, public IGridPointSnapper, public IEd
 {
     Q_OBJECT
 public:
-    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings);
+    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore);
     ~EditorTab();
     void ZoomIn();
     void ZoomOut();
@@ -118,6 +119,12 @@ public:
 
     void SyncPropertyEditor();
 
+    // Puts pixels in the editor's ImageStore as an image of this tab (a null ref for a null pixmap).
+    ImageRef CreateImage(const QPixmap& pixmap)
+    {
+        return mImageStore->Create(mImageTabId, pixmap);
+    }
+
     void EditTransparency();
 
     void Cut(ClipBoard& clipBoard);
@@ -162,6 +169,8 @@ private:
     QStatusBar* mStatusBar = nullptr;
 
     GridSnapSettings& mSnapSettings;
+    std::shared_ptr<ImageStore> mImageStore;
+    int mImageTabId = 0;
     QString mPathDirectory;
     // Cells of the grid whose camera had a layer changed since the path was opened.
     std::set<std::pair<int, int>> mLayersFileDirty;

@@ -153,6 +153,8 @@ set(PROJECT_SOURCES
         Source/ResizeableArrowItem.hpp
         Source/ResizeableRectItem.cpp
         Source/ResizeableRectItem.hpp
+        Source/ImageStore.cpp
+        Source/ImageStore.hpp
         Source/CameraGraphicsItem.cpp
         Source/CameraGraphicsItem.hpp
         Source/EditorGraphicsScene.cpp
@@ -266,6 +268,8 @@ add_executable(EditorModelTests
     Source/CollisionObject.hpp
     Source/EditCommand.cpp
     Source/EditCommand.hpp
+    Source/ImageStore.cpp
+    Source/ImageStore.hpp
     Source/EditorCamera.hpp)
 target_include_directories(EditorModelTests PRIVATE Source)
 # QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
