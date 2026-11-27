@@ -95,49 +95,6 @@ EditorCamera* Model::GetContainingCamera(MapObjectBase* pMapObject)
     return pContainingCamera;
 }
 
-UP_MapObjectBase Model::TakeFromContainingCamera(MapObjectBase* pMapObject)
-{
-    for (auto& camera : mCameras)
-    {
-        for (auto it = camera->mMapObjects.begin(); it != camera->mMapObjects.end(); )
-        {
-            if ((*it).get() == pMapObject)
-            {
-                UP_MapObjectBase takenObj((*it).release());
-                camera->mMapObjects.erase(it);
-                return takenObj;
-            }
-            it++;
-        }
-    }
-    return nullptr;
-}
-
-std::unique_ptr<EditorCamera> Model::RemoveCamera(EditorCamera* pCamera)
-{
-    for (auto it = mCameras.begin(); it != mCameras.end(); )
-    {
-        if ((*it).get() == pCamera)
-        {
-            auto ret = std::move(*it);
-            mCameras.erase(it);
-            return ret;
-        }
-        it++;
-    }
-    return nullptr;
-}
-
-void Model::AddCamera(UP_Camera pCamera)
-{
-    mCameras.push_back(std::move(pCamera));
-}
-
-void Model::SwapContainingCamera(MapObjectBase* pMapObject, EditorCamera* pTargetCamera)
-{
-    pTargetCamera->mMapObjects.push_back(TakeFromContainingCamera(pMapObject));
-}
-
 void Model::LoadJsonFromString(const std::string& json)
 {
     // TODO: Handle exception on bad data
@@ -341,21 +298,6 @@ std::string Model::ToJson() const
     root["map"] = map;
 
     return root.dump(4);
-}
-
-std::unique_ptr<CollisionObject> Model::RemoveCollisionItem(CollisionObject* pItem)
-{
-    for (auto it = mCollisions.begin(); it != mCollisions.end(); )
-    {
-        if ((*it).get() == pItem)
-        {
-            auto ret = std::move(*it);
-            mCollisions.erase(it);
-            return ret;
-        }
-        it++;
-    }
-    return nullptr;
 }
 
 void Model::CreateEmptyCameras()

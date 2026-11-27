@@ -185,13 +185,6 @@ public:
 
     EditorCamera* GetContainingCamera(MapObjectBase* pMapObject);
 
-    std::unique_ptr<MapObjectBase> TakeFromContainingCamera(MapObjectBase* pMapObject);
-
-    std::unique_ptr<EditorCamera> RemoveCamera(EditorCamera* pCamera);
-    void AddCamera(UP_Camera pCamera);
-
-    void SwapContainingCamera(MapObjectBase* pMapObject, EditorCamera* pTargetCamera);
-
     const std::vector<UP_Camera>& GetCameras() const 
     {
         return mCameras; 
@@ -213,8 +206,6 @@ public:
     {
         return mCollisions;
     }
-
-    UP_CollisionObject RemoveCollisionItem(CollisionObject* pItem);
 
     int NextCollisionId() const
     {
@@ -246,16 +237,6 @@ public:
 
         // Id wasn't found, bad input json ?
         return -1;
-    }
-
-    void SetXSize(u32 xsize)
-    {
-        mXSize = xsize;
-    }
-
-    void SetYSize(u32 ysize)
-    {
-        mYSize = ysize;
     }
 
     u32 XSize() const

@@ -1010,8 +1010,7 @@ TEST(ModelEdits, MergeKeepsFirstBeforeAndLastAfter)
 }
 
 // Plan section 1 item 8. The model links lines by id and saved data links them by index in the
-// list; after a line has been deleted the two no longer match. This is the old direct way of
-// deleting (what DeleteItemsCommand used to do).
+// list; after a line has been deleted the two no longer match.
 TEST(ModelSave, CollisionLinksAreSavedAsIndicesAfterALineWasDeleted)
 {
     Model model;
@@ -1033,8 +1032,12 @@ TEST(ModelSave, CollisionLinksAreSavedAsIndicesAfterALineWasDeleted)
         EXPECT_EQ(untouched["map"]["collisions"][1]["next"].get<int>(), 2);
     }
 
-    // Delete the first line directly: the other two are now at indices 0 and 1 but keep ids 1, 2.
-    loaded.RemoveCollisionItem(loaded.CollisionItems()[0].get());
+    // Delete the first line: the other two are now at indices 0 and 1 but keep ids 1, 2.
+    {
+        ModelTransaction tx = loaded.Begin("Delete 1 item(s)");
+        loaded.RemoveCollision(loaded.CollisionItems()[0].get());
+        tx.Commit();
+    }
     const nlohmann::json saved = nlohmann::json::parse(loaded.ToJson());
     const auto& lines = saved["map"]["collisions"];
     ASSERT_EQ(lines.size(), 2u);
