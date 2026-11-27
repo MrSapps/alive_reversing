@@ -30,10 +30,15 @@ public:
     virtual void OnObjectRemoved(MapObjectBase* /*pObject*/) {}
     // Values, rectangle or containing camera changed.
     virtual void OnObjectChanged(MapObjectBase* /*pObject*/) {}
+    // The object is about to be destroyed (the edit or transaction that owned it is going away).
+    // Always comes after an OnObjectRemoved for it. Not sent for objects the model itself still
+    // holds when it is destroyed.
+    virtual void OnObjectDestroyed(MapObjectBase* /*pObject*/) {}
 
     virtual void OnCollisionAdded(CollisionObject* /*pLine*/) {}
     virtual void OnCollisionRemoved(CollisionObject* /*pLine*/) {}
     virtual void OnCollisionChanged(CollisionObject* /*pLine*/) {}
+    virtual void OnCollisionDestroyed(CollisionObject* /*pLine*/) {}
 
     // The camera cell's id, name, images or existence changed.
     virtual void OnCameraChanged(int /*x*/, int /*y*/) {}
@@ -76,6 +81,15 @@ private:
 class Model final
 {
 public:
+    Model() = default;
+    Model(const Model&) = delete;
+    Model& operator=(const Model&) = delete;
+    ~Model()
+    {
+        // Edits can outlive the model: they must not call observers that are gone by then.
+        mObservers->clear();
+    }
+
     class ModelException
     {
     public:
@@ -367,7 +381,9 @@ private:
     template <typename F>
     void Notify(F&& f)
     {
-        for (IModelObserver* pObserver : mObservers)
+        // Copy: an observer may add or remove observers while it is told.
+        const std::vector<IModelObserver*> observers = *mObservers;
+        for (IModelObserver* pObserver : observers)
         {
             f(*pObserver);
         }
@@ -389,7 +405,7 @@ private:
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
 
-    std::vector<IModelObserver*> mObservers;
+    std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();
     // The transaction that is open, if any.
     std::unique_ptr<ModelEdit> mOpenEdit;
 };

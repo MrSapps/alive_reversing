@@ -115,9 +115,9 @@ TEST(EditorUndoRoundTrip, AddCollision)
     ExpectRoundTrip(s.client, [&] { return AddCollisionLine(s.client); });
 }
 
-// Three objects, delete the first one: undo puts it back at the END of the camera's list, so the
-// saved order differs. Plan section 1 item 8; fixed in stage 2.
-TEST(EditorUndoRoundTrip, DISABLED_DeleteObject)
+// Three objects, delete the first one: undo must put it back where it was in the camera's list
+// (it used to go to the end, so the saved order changed - plan section 1 item 8).
+TEST(EditorUndoRoundTrip, DeleteObject)
 {
     EditorSession s;
     ASSERT_TRUE(s.Start());
@@ -146,8 +146,8 @@ TEST(EditorUndoRoundTrip, DeleteCollision)
     ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false); });
 }
 
-// Cut is a delete: same order loss as DISABLED_DeleteObject.
-TEST(EditorUndoRoundTrip, DISABLED_CutObject)
+// Cut is a delete: same order check as DeleteObject.
+TEST(EditorUndoRoundTrip, CutObject)
 {
     EditorSession s;
     ASSERT_TRUE(s.Start());
@@ -445,4 +445,110 @@ TEST(EditorUndoRoundTrip, ChangeMapSizeShrinkWithObjectsAndLines)
     ExpectRoundTrip(client, [&] { return SetMapSize(client, 1, 1); });
     StopEditor(editor);
     editor.waitForFinished(5000);
+}
+
+// The old pointer based commands (move, property edit, delete camera, map size) have not been
+// converted yet and share the undo stack with the edit commands. They hold scene items, so the
+// scene has to keep the same item for an object across a delete and its undo. Run under ASan, a
+// stale item pointer shows up as a crash here.
+struct Step final
+{
+    size_t mUndoCount;
+    std::string mJson;
+};
+
+static Step Snapshot(AutomationClient& client)
+{
+    return Step{UndoCount(client), ModelJson(client)};
+}
+
+// Undoes back to each recorded step in turn (newest first), then redoes forward again.
+static void WalkHistory(AutomationClient& client, const std::vector<Step>& steps)
+{
+    size_t current = steps.back().mUndoCount;
+    for (size_t i = steps.size() - 1; i-- > 0;)
+    {
+        for (; current > steps[i].mUndoCount; current--)
+        {
+            ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+        }
+        EXPECT_EQ(ModelJson(client), steps[i].mJson) << "undo to step " << i;
+    }
+    for (size_t i = 1; i < steps.size(); i++)
+    {
+        for (; current < steps[i].mUndoCount; current++)
+        {
+            ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
+        }
+        EXPECT_EQ(ModelJson(client), steps[i].mJson) << "redo to step " << i;
+    }
+}
+
+TEST(EditorUndoRoundTrip, MoveThenDeleteThenUndoAndRedoAll)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    std::vector<Step> steps;
+    steps.push_back(Snapshot(s.client));
+
+    ASSERT_TRUE(AddMapObject(s.client));
+    steps.push_back(Snapshot(s.client));
+
+    const auto obj = FindKind(GetSceneItems(s.client), "map_object");
+    const double x = obj.at("xpos").get<double>();
+    const double y = obj.at("ypos").get<double>();
+    DragView(s.client, SceneToView(s.client, x + 10, y + 10), SceneToView(s.client, x + 70, y + 50));
+    steps.push_back(Snapshot(s.client));
+
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    ASSERT_TRUE(s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+    EXPECT_EQ(CountKind(GetSceneItems(s.client), "map_object"), 0);
+
+    WalkHistory(s.client, steps);
+    EXPECT_EQ(CountKind(GetSceneItems(s.client), "map_object"), 0) << "redo of the delete";
+}
+
+TEST(EditorUndoRoundTrip, PropertyEditThenDeleteThenUndoAndRedoAll)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObjectOfType(s.client, "Lift Point"));
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    std::vector<Step> steps;
+    steps.push_back(Snapshot(s.client));
+
+    ASSERT_TRUE(s.client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Start Point"}, {"value", true}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+    ASSERT_TRUE(ClickPropertyRow(s.client, "xpos") && s.client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_xpos"}, {"value", 300}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+
+    ASSERT_TRUE(s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+
+    WalkHistory(s.client, steps);
+}
+
+TEST(EditorUndoRoundTrip, PasteThenDeleteThenUndoAndRedoAll)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    std::vector<Step> steps;
+    steps.push_back(Snapshot(s.client));
+
+    SelectRect(s.client, 0, 0, 1000, 450);
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "actionCopy"}}).value("ok", false));
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "actionPaste"}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+    EXPECT_EQ(CountKind(GetSceneItems(s.client), "map_object"), 2);
+    EXPECT_EQ(CountKind(GetSceneItems(s.client), "collision_line"), 2);
+
+    // The paste left its items selected: delete them again.
+    ASSERT_TRUE(s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false));
+    steps.push_back(Snapshot(s.client));
+    EXPECT_EQ(CountKind(GetSceneItems(s.client), "map_object"), 1);
+
+    WalkHistory(s.client, steps);
 }

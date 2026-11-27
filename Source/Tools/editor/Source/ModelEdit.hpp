@@ -10,6 +10,7 @@
 #include "EditorCamera.hpp"
 
 class Model;
+class IModelObserver;
 
 // Which end of an edit to put the model in.
 enum class EditSide
@@ -81,6 +82,11 @@ public:
     // Handles of everything the edit touched, whether or not it is in the model right now.
     std::vector<MapObjectBase*> TouchedObjects() const;
     std::vector<CollisionObject*> TouchedCollisions() const;
+
+    // Handles of the entities this edit owns right now (they are not in the model on the side
+    // that is applied). They die with the edit.
+    std::vector<MapObjectBase*> OwnedObjects() const;
+    std::vector<CollisionObject*> OwnedCollisions() const;
 
     // True when every entity of `later` is also in this edit and neither changes the map size,
     // so `later` can be folded into this one.
@@ -167,6 +173,10 @@ private:
         std::vector<const CollisionObject*> mCollisions;
         std::vector<const EditorCamera*> mCameras;
     };
+
+    // Tells the observers of the model that made this edit when an entity it owns is destroyed.
+    // Shared with the model, which empties it when it goes first.
+    std::shared_ptr<std::vector<IModelObserver*>> mObservers;
 
     std::string mText;
     int mMergeKey = 0;

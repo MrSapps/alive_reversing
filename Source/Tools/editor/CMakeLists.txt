@@ -81,16 +81,14 @@ set(PROJECT_SOURCES
         Source/IGridPointSnapper.hpp
         Source/ClipBoard.cpp
         Source/ClipBoard.hpp
-        Source/PasteItemsCommand.cpp
-        Source/PasteItemsCommand.hpp
-        Source/DeleteItemsCommand.cpp
-        Source/DeleteItemsCommand.hpp
         Source/SetSelectionCommand.cpp
+        Source/EditCommand.cpp
+        Source/EditCommand.hpp
+        Source/PendingEdit.hpp
+        Source/SelectionHandle.hpp
         Source/SetSelectionCommand.hpp
         Source/MoveItemsCommand.cpp
         Source/MoveItemsCommand.hpp
-        Source/AddCollisionCommand.cpp
-        Source/AddCollisionCommand.hpp
         Source/ProgressDialog.hpp
         Source/ProgressDialog.cpp
         Source/ProgressDialog.ui

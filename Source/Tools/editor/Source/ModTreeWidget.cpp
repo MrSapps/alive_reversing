@@ -343,7 +343,7 @@ void ModTreeWidget::SyncTreeSelectionFromScene(PathTreeItem* pPathItem)
             if (isSelected)
             {
                 // A row being selected is exactly the case worth surfacing - e.g. the object
-                // AddNewObjectCommand just created and selected inside a camera that had nothing
+                // the add object edit just created and selected inside a camera that had nothing
                 // in it before, which otherwise stayed collapsed (a still-empty camera/group row
                 // has no reason to auto-expand on its own - RefreshPathSubtree only preserves
                 // expansion that was already there, see its own comment - so a brand new object's

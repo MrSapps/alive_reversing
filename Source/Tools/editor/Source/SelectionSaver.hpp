@@ -1,26 +1,25 @@
 #pragma once
 
-#include <QList>
-#include <QGraphicsItem>
+#include <vector>
 #include "EditorGraphicsScene.hpp"
 #include "EditorTab.hpp"
+#include "SelectionHandle.hpp"
 
+// Remembers what was selected when it was made and selects it again on undo. Holds handles, not
+// items, and skips the ones that no longer exist.
 class SelectionSaver final
 {
 public:
     explicit SelectionSaver(EditorTab* pTab)
         : mTab(pTab)
     {
-        mOldSelection = mTab->GetScene().selectedItems();
+        mOldSelection = mTab->GetScene().SelectedHandles();
     }
 
     void undo()
     {
         // Select whatever was selected previously
-        for (auto& item : mOldSelection)
-        {
-            item->setSelected(true);
-        }
+        mTab->GetScene().AddToSelection(mOldSelection);
 
         // Redraw
         mTab->GetScene().update();
@@ -37,5 +36,5 @@ public:
 
 private:
     EditorTab* mTab = nullptr;
-    QList<QGraphicsItem*> mOldSelection;
+    std::vector<SelectionHandle> mOldSelection;
 };

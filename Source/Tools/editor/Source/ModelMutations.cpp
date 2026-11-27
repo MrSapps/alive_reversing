@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 
 // ---- Helpers --------------------------------------------------------------------------------
 
@@ -68,13 +69,64 @@ static int ClampS16(int value)
 // ---- ModelEdit ------------------------------------------------------------------------------
 
 ModelEdit::ModelEdit() = default;
-ModelEdit::~ModelEdit() = default;
+
+ModelEdit::~ModelEdit()
+{
+    // Whatever the edit still owns is about to be destroyed, tell the views.
+    if (mObservers)
+    {
+        const std::vector<IModelObserver*> observers = *mObservers;
+        for (IModelObserver* pObserver : observers)
+        {
+            for (const auto& e : mObjects)
+            {
+                if (e.mOwned)
+                {
+                    pObserver->OnObjectDestroyed(e.mHandle);
+                }
+            }
+            for (const auto& e : mCollisions)
+            {
+                if (e.mOwned)
+                {
+                    pObserver->OnCollisionDestroyed(e.mHandle);
+                }
+            }
+        }
+    }
+}
 ModelEdit::ModelEdit(ModelEdit&&) noexcept = default;
 ModelEdit& ModelEdit::operator=(ModelEdit&&) noexcept = default;
 
 bool ModelEdit::Empty() const
 {
     return mObjects.empty() && mCollisions.empty() && mCameras.empty() && !mSize.has_value();
+}
+
+std::vector<MapObjectBase*> ModelEdit::OwnedObjects() const
+{
+    std::vector<MapObjectBase*> ret;
+    for (const auto& e : mObjects)
+    {
+        if (e.mOwned)
+        {
+            ret.push_back(e.mHandle);
+        }
+    }
+    return ret;
+}
+
+std::vector<CollisionObject*> ModelEdit::OwnedCollisions() const
+{
+    std::vector<CollisionObject*> ret;
+    for (const auto& e : mCollisions)
+    {
+        if (e.mOwned)
+        {
+            ret.push_back(e.mHandle);
+        }
+    }
+    return ret;
 }
 
 std::vector<MapObjectBase*> ModelEdit::TouchedObjects() const
@@ -207,6 +259,7 @@ ModelTransaction Model::Begin(const std::string& text)
     assert(!mOpenEdit && "a transaction is already open");
     mOpenEdit = std::make_unique<ModelEdit>();
     mOpenEdit->mText = text;
+    mOpenEdit->mObservers = mObservers;
 
     ModelEdit::StartOrder& order = mOpenEdit->mStartOrder;
     for (const auto& camera : mCameras)
@@ -234,12 +287,12 @@ void Model::SetOpenEditMergeKey(int key)
 
 void Model::AddObserver(IModelObserver* pObserver)
 {
-    mObservers.push_back(pObserver);
+    mObservers->push_back(pObserver);
 }
 
 void Model::RemoveObserver(IModelObserver* pObserver)
 {
-    mObservers.erase(std::remove(mObservers.begin(), mObservers.end(), pObserver), mObservers.end());
+    mObservers->erase(std::remove(mObservers->begin(), mObservers->end(), pObserver), mObservers->end());
 }
 
 // ---- Snapshots and touching -----------------------------------------------------------------
@@ -389,40 +442,50 @@ std::unique_ptr<ModelEdit> Model::CommitOpenEdit(const std::string& text)
     // Take the after state of everything touched and drop whatever ended up as it started.
     // (The index is not part of the comparison: it moves when other entities are added or
     // removed, and Apply() puts each entity back where it was relative to the others anyway.)
+    // Entities that ended up as they started are not part of the edit. Those it owns (added and
+    // removed again within the transaction) die here, so they go to a throwaway edit that tells
+    // the views when it is destroyed.
+    ModelEdit dropped;
+    dropped.mObservers = mObservers;
+
     auto& objects = edit->mObjects;
     for (auto& e : objects)
     {
         e.mAfter = SnapshotObject(e.mHandle);
     }
-    objects.erase(std::remove_if(objects.begin(), objects.end(), [](const ModelEdit::ObjectEntry& e)
-                      {
-                          if (e.mBefore.mPresent != e.mAfter.mPresent)
-                          {
-                              return false;
-                          }
-                          if (!e.mBefore.mPresent)
-                          {
-                              return true;
-                          }
-                          return e.mBefore.mCamX == e.mAfter.mCamX && e.mBefore.mCamY == e.mAfter.mCamY
-                              && SameObjectValues(*e.mBefore.mValues, *e.mAfter.mValues);
-                      }),
-        objects.end());
+    const auto objectChanged = [](const ModelEdit::ObjectEntry& e)
+    {
+        if (e.mBefore.mPresent != e.mAfter.mPresent)
+        {
+            return true;
+        }
+        if (!e.mBefore.mPresent)
+        {
+            return false;
+        }
+        return e.mBefore.mCamX != e.mAfter.mCamX || e.mBefore.mCamY != e.mAfter.mCamY
+            || !SameObjectValues(*e.mBefore.mValues, *e.mAfter.mValues);
+    };
+    const auto firstUnchangedObject = std::stable_partition(objects.begin(), objects.end(), objectChanged);
+    std::move(firstUnchangedObject, objects.end(), std::back_inserter(dropped.mObjects));
+    objects.erase(firstUnchangedObject, objects.end());
 
     auto& collisions = edit->mCollisions;
     for (auto& e : collisions)
     {
         e.mAfter = SnapshotCollision(e.mHandle);
     }
-    collisions.erase(std::remove_if(collisions.begin(), collisions.end(), [](const ModelEdit::CollisionEntry& e)
-                         {
-                             if (e.mBefore.mPresent != e.mAfter.mPresent)
-                             {
-                                 return false;
-                             }
-                             return !e.mBefore.mPresent || (e.mBefore.mId == e.mAfter.mId && SameLine(e.mBefore.mLine, e.mAfter.mLine));
-                         }),
-        collisions.end());
+    const auto collisionChanged = [](const ModelEdit::CollisionEntry& e)
+    {
+        if (e.mBefore.mPresent != e.mAfter.mPresent)
+        {
+            return true;
+        }
+        return e.mBefore.mPresent && (e.mBefore.mId != e.mAfter.mId || !SameLine(e.mBefore.mLine, e.mAfter.mLine));
+    };
+    const auto firstUnchangedLine = std::stable_partition(collisions.begin(), collisions.end(), collisionChanged);
+    std::move(firstUnchangedLine, collisions.end(), std::back_inserter(dropped.mCollisions));
+    collisions.erase(firstUnchangedLine, collisions.end());
 
     auto& cameras = edit->mCameras;
     for (auto& e : cameras)

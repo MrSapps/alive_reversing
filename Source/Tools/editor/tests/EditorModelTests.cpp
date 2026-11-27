@@ -812,7 +812,7 @@ TEST(ModelEdits, MergeKeepsFirstBeforeAndLastAfter)
 
 // Plan section 1 item 8. The model links lines by id and saved data links them by index in the
 // list; after a line has been deleted the two no longer match. This is the old direct way of
-// deleting (what DeleteItemsCommand does), which is still used until stage 2.
+// deleting (what DeleteItemsCommand used to do).
 TEST(ModelSave, CollisionLinksAreSavedAsIndicesAfterALineWasDeleted)
 {
     Model model;
@@ -1053,6 +1053,111 @@ TEST(ModelRandom, ThousandsOfOperationsWithUndoAndRedoKeepTheInvariantsAndTheVie
     }
     h.Check("undone everything");
     EXPECT_EQ(h.M().ToJson(), startJson);
+}
+
+// ---- Entities dying with their edit ---------------------------------------------------------
+
+class DestroyedObserver final : public IModelObserver
+{
+public:
+    void OnObjectRemoved(MapObjectBase* p) override
+    {
+        mLog.push_back("removed " + Name(p));
+    }
+    void OnObjectDestroyed(MapObjectBase* p) override
+    {
+        mLog.push_back("destroyed " + Name(p));
+    }
+    void OnCollisionDestroyed(CollisionObject*) override
+    {
+        mLog.push_back("destroyed line");
+    }
+    std::vector<std::string> mLog;
+
+private:
+    static std::string Name(MapObjectBase* p)
+    {
+        return std::to_string(p->XPos());
+    }
+};
+
+TEST(ModelEdits, EntitiesTheEditOwnsAreAnnouncedWhenTheEditIsDestroyed)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAo, 1, 1);
+    DestroyedObserver observer;
+    model.AddObserver(&observer);
+    const ReliveTypes type = RegisteredTypes().front();
+
+    MapObjectBase* keep = nullptr;
+    {
+        ModelTransaction tx = model.Begin("Add");
+        keep = model.AddObject(NewObject(type, 100, 100, 20, 20));
+        tx.Commit();
+    }
+
+    // Added and removed again in one transaction: gone at commit.
+    {
+        ModelTransaction tx = model.Begin("Add and remove");
+        MapObjectBase* temp = model.AddObject(NewObject(type, 200, 100, 20, 20));
+        model.RemoveObject(temp);
+        EXPECT_EQ(tx.Commit(), nullptr);
+    }
+    ASSERT_EQ(observer.mLog.size(), 2u);
+    EXPECT_EQ(observer.mLog[0], "removed 200");
+    EXPECT_EQ(observer.mLog[1], "destroyed 200");
+    observer.mLog.clear();
+
+    // A rolled back add dies with the transaction.
+    {
+        ModelTransaction tx = model.Begin("Rolled back");
+        model.AddObject(NewObject(type, 300, 100, 20, 20));
+        tx.Rollback();
+    }
+    ASSERT_EQ(observer.mLog.size(), 2u);
+    EXPECT_EQ(observer.mLog[1], "destroyed 300");
+    observer.mLog.clear();
+
+    // A removed object lives as long as its edit, and not longer.
+    std::unique_ptr<ModelEdit> edit;
+    {
+        ModelTransaction tx = model.Begin("Remove");
+        model.RemoveObject(keep);
+        edit = tx.Commit();
+    }
+    EXPECT_EQ(observer.mLog.size(), 1u) << "only the removal so far";
+    model.Apply(*edit, EditSide::Backward);
+    observer.mLog.clear();
+    edit.reset();
+    EXPECT_TRUE(observer.mLog.empty()) << "an edit that does not own anything announces nothing";
+
+    {
+        ModelTransaction tx = model.Begin("Remove");
+        model.RemoveObject(keep);
+        edit = tx.Commit();
+    }
+    observer.mLog.clear();
+    edit.reset();
+    ASSERT_EQ(observer.mLog.size(), 1u);
+    EXPECT_EQ(observer.mLog[0], "destroyed 100");
+
+    // An edit that outlives the model must not call the observers any more.
+    std::unique_ptr<ModelEdit> outlives;
+    {
+        Model shortLived;
+        shortLived.CreateAsNewPath(1, GameType::eAo, 1, 1);
+        shortLived.AddObserver(&observer);
+        ModelTransaction tx = shortLived.Begin("Add");
+        shortLived.AddObject(NewObject(type, 400, 100, 20, 20));
+        tx.Commit();
+        ModelTransaction tx2 = shortLived.Begin("Remove");
+        shortLived.RemoveObject(AllObjects(shortLived)[0]);
+        outlives = tx2.Commit();
+    }
+    observer.mLog.clear();
+    outlives.reset();
+    EXPECT_TRUE(observer.mLog.empty());
+    model.RemoveObserver(&observer);
 }
 
 int main(int argc, char** argv)

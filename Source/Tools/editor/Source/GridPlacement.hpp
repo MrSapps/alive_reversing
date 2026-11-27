@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
-// Small, pure placement-math helpers shared by AddCollisionCommand and AddObjectDialog's
-// AddNewObjectCommand. Deliberately dependency-free (no Qt, EditorTab, or Model types) so
+// Small, pure placement-math helpers shared by the model and AddObjectDialog
+// add object code. Deliberately dependency-free (no Qt, EditorTab, or Model types) so
 // they're directly unit-testable without any GUI/event-loop machinery.
 namespace GridPlacement
 {

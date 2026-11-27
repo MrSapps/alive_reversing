@@ -1,17 +1,17 @@
 #include "SetSelectionCommand.hpp"
 #include "EditorTab.hpp"
-#include <QGraphicsScene>
+#include "EditorGraphicsScene.hpp"
 
-SetSelectionCommand::SetSelectionCommand(EditorTab* pTab, QGraphicsScene* pScene, QList<QGraphicsItem*>& oldSelection, QList<QGraphicsItem*>& newSelection)
+SetSelectionCommand::SetSelectionCommand(EditorTab* pTab, EditorGraphicsScene* pScene, const QList<QGraphicsItem*>& oldSelection, const QList<QGraphicsItem*>& newSelection)
     : mTab(pTab),
     mScene(pScene),
-    mOldSelection(oldSelection),
-    mNewSelection(newSelection)
+    mOldSelection(pScene->HandlesOf(oldSelection)),
+    mNewSelection(pScene->HandlesOf(newSelection))
 {
     mFirst = true;
-    if (mNewSelection.count() > 0)
+    if (mNewSelection.size() > 0)
     {
-        setText(tr("Select %1 item(s)").arg(mNewSelection.count()));
+        setText(tr("Select %1 item(s)").arg(mNewSelection.size()));
     }
     else
     {
@@ -23,11 +23,7 @@ void SetSelectionCommand::redo()
 {
     if (!mFirst)
     {
-        mScene->clearSelection();
-        for (auto& item : mNewSelection)
-        {
-            item->setSelected(true);
-        }
+        mScene->SetSelection(mNewSelection);
         mScene->update();
     }
     mFirst = false;
@@ -36,11 +32,7 @@ void SetSelectionCommand::redo()
 
 void SetSelectionCommand::undo()
 {
-    mScene->clearSelection();
-    for (auto& item : mOldSelection)
-    {
-        item->setSelected(true);
-    }
+    mScene->SetSelection(mOldSelection);
     mScene->update();
     mTab->SyncPropertyEditor();
 }

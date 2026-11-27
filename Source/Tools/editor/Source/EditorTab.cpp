@@ -34,9 +34,9 @@
 #include <QFutureWatcher>
 #include <QFuture>
 #include <QtConcurrent/QtConcurrent>
-#include "DeleteItemsCommand.hpp"
 #include "ClipBoard.hpp"
-#include "PasteItemsCommand.hpp"
+#include "EditCommand.hpp"
+#include "PendingEdit.hpp"
 #include "SetSelectionCommand.hpp"
 #include "MoveItemsCommand.hpp"
 #include "../../../relive_lib/Grid.hpp"
@@ -118,32 +118,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
     QFileInfo fi(jsonFileName);
 
-    for (u32 x = 0; x < mModel->XSize(); x++)
-    {
-        for (u32 y = 0; y < mModel->YSize(); y++)
-        {
-            EditorCamera* pCam = mModel->CameraAt(x, y);
-            auto pCameraGraphicsItem = MakeCameraGraphicsItem(pCam, mModel->CameraGridWidth() * x, y * mModel->CameraGridHeight(), mModel->CameraGridWidth(), mModel->CameraGridHeight());
-            pCameraGraphicsItem->Load(fi.dir().absolutePath());
-            mScene->addItem(pCameraGraphicsItem);
-
-            if (pCam)
-            {
-                for (auto& mapObj : pCam->mMapObjects)
-                {
-                    auto pMapObject = MakeResizeableRectItem(mapObj.get());
-                    mScene->addItem(pMapObject);
-                }
-            }
-        }
-    }
-
-
-    for (auto& collision : mModel->CollisionItems())
-    {
-        auto pLine = MakeResizeableArrowItem(collision.get());
-        mScene->addItem(pLine);
-    }
+    mScene->BuildFromModel(fi.dir().absolutePath());
 
     mScene->UpdateSceneRect();
 
@@ -204,9 +179,72 @@ void EditorTab::Cut(ClipBoard& clipBoard)
     if (!mScene->selectedItems().isEmpty())
     {
         clipBoard.Set(mScene->selectedItems(), *mModel);
-        mUndoStack.push(new DeleteItemsCommand(this, true, mScene->selectedItems()));
+        DeleteItems(mScene->SelectedHandles(), true);
         mStatusBar->showMessage(tr("Selection cut"), 2000);
     }
+}
+
+PendingEdit EditorTab::BeginEdit(const std::string& text)
+{
+    return PendingEdit{mModel->Begin(text), mScene->SelectedHandles()};
+}
+
+void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text)
+{
+    std::unique_ptr<ModelEdit> edit = pending.mTx.Commit(text);
+    if (edit)
+    {
+        mUndoStack.push(new EditCommand(this, std::move(edit), pending.mSelectionBefore, selectionAfter));
+    }
+}
+
+void EditorTab::DeleteItems(const std::vector<SelectionHandle>& items, bool isCut)
+{
+    // The text keeps the translation context the old command had.
+    const QString text = isCut ? QCoreApplication::translate("DeleteItemsCommand", "Cut %1 item(s)") : QCoreApplication::translate("DeleteItemsCommand", "Delete %1 item(s)");
+    PendingEdit pending = BeginEdit(text.arg(static_cast<int>(items.size())).toStdString());
+    for (const SelectionHandle& item : items)
+    {
+        if (item.mObject && mModel->HasObject(item.mObject))
+        {
+            mModel->RemoveObject(item.mObject);
+        }
+        else if (item.mLine && mModel->HasCollision(item.mLine))
+        {
+            mModel->RemoveCollision(item.mLine);
+        }
+    }
+    CommitEdit(pending, {});
+}
+
+void EditorTab::AddCollisionLine(QPoint p1, QPoint p2)
+{
+    PendingEdit pending = BeginEdit("Add collision line");
+    SelectionHandle added;
+    added.mLine = mModel->AddCollision(p1.x(), p1.y(), p2.x(), p2.y(), eLineTypes::eFloor_0);
+    CommitEdit(pending, {added});
+}
+
+void EditorTab::PasteItems(ClipBoard& clipBoard)
+{
+    auto mapObjects = clipBoard.CloneMapObjects(nullptr);
+    auto collisions = clipBoard.CloneCollisions(nullptr);
+
+    PendingEdit pending = BeginEdit("Paste " + std::to_string(collisions.size() + mapObjects.size()) + " item(s)");
+    std::vector<SelectionHandle> pasted;
+    for (auto& collision : collisions)
+    {
+        SelectionHandle handle;
+        handle.mLine = mModel->AddCollision(std::move(collision));
+        pasted.push_back(handle);
+    }
+    for (auto& object : mapObjects)
+    {
+        SelectionHandle handle;
+        handle.mObject = mModel->AddObject(std::move(object));
+        pasted.push_back(handle);
+    }
+    CommitEdit(pending, pasted);
 }
 
 void EditorTab::Copy(ClipBoard& clipBoard)
@@ -222,7 +260,7 @@ void EditorTab::Paste(ClipBoard& clipBoard)
 {
     if (!clipBoard.IsEmpty())
     {
-        mUndoStack.push(new PasteItemsCommand(this, clipBoard));
+        PasteItems(clipBoard);
         mStatusBar->showMessage(tr("Items pasted"), 2000);
     }
 }
@@ -298,6 +336,12 @@ void EditorTab::ResetZoom()
 
 EditorTab::~EditorTab()
 {
+    // Commands go before the scene does: destroying an edit tells the scene (through the model)
+    // that the entities it owns are gone, and old commands that took items out of the scene tell
+    // it the same.
+    mUndoStack.disconnect();
+    mUndoStack.clear();
+
     // mUndoStack is destroyed implicitly after this body runs (it's a plain member), and its own
     // destructor can itself still emit signals (e.g. clearing its commands changes its index) -
     // still well before QObject's own destructor gets a chance to sever mUndoStack's connections
@@ -472,7 +516,7 @@ void EditorTab::AddObject()
 void EditorTab::AddCollision()
 {
     // Starts the click-to-place tool rather than adding a line immediately: the actual
-    // AddCollisionCommand only gets pushed once the user has clicked both endpoints (see
+    // the add collision edit only gets made once the user has clicked both endpoints (see
     // EditorGraphicsScene::HandlePlaceCollisionLineClick). Clicking the (now checkable, so it
     // visibly stays "depressed" while active) action again cancels rather than restarting, the
     // usual behavior for a toggled tool button.

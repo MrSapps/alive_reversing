@@ -9,17 +9,274 @@
 #include "EditorTab.hpp"
 #include "Model.hpp"
 #include <QUndoCommand>
-#include "DeleteItemsCommand.hpp"
-#include "AddCollisionCommand.hpp"
+#include <QFileInfo>
 #include <QGraphicsLineItem>
 #include <QGraphicsView>
 #include <QPen>
 #include <QKeyEvent>
 
+// Lets the scene follow the model without the scene itself being an observer in the header.
+class SceneModelObserver final : public IModelObserver
+{
+public:
+    explicit SceneModelObserver(EditorGraphicsScene& scene)
+        : mScene(scene)
+    {
+    }
+
+    void OnObjectAdded(MapObjectBase* pObject) override
+    {
+        mScene.AddItemForObject(pObject);
+    }
+    void OnObjectRemoved(MapObjectBase* pObject) override
+    {
+        mScene.RemoveItemForObject(pObject);
+    }
+    void OnObjectChanged(MapObjectBase* pObject) override
+    {
+        if (ResizeableRectItem* pItem = mScene.ItemForObject(pObject))
+        {
+            // Takes the geometry from the model.
+            pItem->SyncInternalObject();
+        }
+    }
+    void OnObjectDestroyed(MapObjectBase* pObject) override
+    {
+        mScene.DiscardItemFor(pObject);
+    }
+
+    void OnCollisionAdded(CollisionObject* pLine) override
+    {
+        mScene.AddItemForLine(pLine);
+    }
+    void OnCollisionRemoved(CollisionObject* pLine) override
+    {
+        mScene.RemoveItemForLine(pLine);
+    }
+    void OnCollisionChanged(CollisionObject* pLine) override
+    {
+        auto it = mScene.mLineItems.find(pLine);
+        if (it != mScene.mLineItems.end())
+        {
+            it->second->SyncInternalObject();
+        }
+    }
+    void OnCollisionDestroyed(CollisionObject* pLine) override
+    {
+        auto it = mScene.mLineItems.find(pLine);
+        if (it != mScene.mLineItems.end())
+        {
+            ResizeableArrowItem* pItem = it->second;
+            mScene.mLineItems.erase(it);
+            delete pItem;
+        }
+    }
+
+private:
+    EditorGraphicsScene& mScene;
+};
+
 EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
     : mTab(pTab)
 {
     ToggleGrid();
+}
+
+EditorGraphicsScene::~EditorGraphicsScene()
+{
+    if (mObserver)
+    {
+        mTab->GetModel().RemoveObserver(mObserver.get());
+    }
+
+    // The items that are in the scene go with the scene; the ones kept out of it are ours.
+    for (auto& [pObject, pItem] : mRectItems)
+    {
+        if (!pItem->scene())
+        {
+            delete pItem;
+        }
+    }
+    for (auto& [pLine, pItem] : mLineItems)
+    {
+        if (!pItem->scene())
+        {
+            delete pItem;
+        }
+    }
+}
+
+void EditorGraphicsScene::BuildFromModel(const QString& pathDirectory)
+{
+    Model& model = mTab->GetModel();
+
+    for (u32 x = 0; x < model.XSize(); x++)
+    {
+        for (u32 y = 0; y < model.YSize(); y++)
+        {
+            EditorCamera* pCam = model.CameraAt(x, y);
+            auto pCameraGraphicsItem = mTab->MakeCameraGraphicsItem(pCam, model.CameraGridWidth() * x, y * model.CameraGridHeight(), model.CameraGridWidth(), model.CameraGridHeight());
+            pCameraGraphicsItem->Load(pathDirectory);
+            addItem(pCameraGraphicsItem);
+
+            if (pCam)
+            {
+                for (auto& mapObj : pCam->mMapObjects)
+                {
+                    AddItemForObject(mapObj.get());
+                }
+            }
+        }
+    }
+
+    for (auto& collision : model.CollisionItems())
+    {
+        AddItemForLine(collision.get());
+    }
+
+    UpdateSceneRect();
+
+    mObserver = std::make_unique<SceneModelObserver>(*this);
+    model.AddObserver(mObserver.get());
+}
+
+void EditorGraphicsScene::AddItemForObject(MapObjectBase* pObject)
+{
+    auto it = mRectItems.find(pObject);
+    if (it != mRectItems.end())
+    {
+        // Back again: the same item, taken from the model's values.
+        if (!it->second->scene())
+        {
+            addItem(it->second);
+        }
+        it->second->SyncInternalObject();
+        return;
+    }
+    ResizeableRectItem* pItem = mTab->MakeResizeableRectItem(pObject);
+    mRectItems[pObject] = pItem;
+    addItem(pItem);
+}
+
+void EditorGraphicsScene::RemoveItemForObject(MapObjectBase* pObject)
+{
+    auto it = mRectItems.find(pObject);
+    if (it != mRectItems.end() && it->second->scene())
+    {
+        it->second->setSelected(false);
+        removeItem(it->second);
+    }
+}
+
+void EditorGraphicsScene::AddItemForLine(CollisionObject* pLine)
+{
+    auto it = mLineItems.find(pLine);
+    if (it != mLineItems.end())
+    {
+        if (!it->second->scene())
+        {
+            addItem(it->second);
+        }
+        it->second->SyncInternalObject();
+        return;
+    }
+    ResizeableArrowItem* pItem = mTab->MakeResizeableArrowItem(pLine);
+    mLineItems[pLine] = pItem;
+    addItem(pItem);
+}
+
+void EditorGraphicsScene::RemoveItemForLine(CollisionObject* pLine)
+{
+    auto it = mLineItems.find(pLine);
+    if (it != mLineItems.end() && it->second->scene())
+    {
+        it->second->setSelected(false);
+        removeItem(it->second);
+    }
+}
+
+void EditorGraphicsScene::DiscardItemFor(MapObjectBase* pObject)
+{
+    auto it = mRectItems.find(pObject);
+    if (it != mRectItems.end())
+    {
+        ResizeableRectItem* pItem = it->second;
+        mRectItems.erase(it);
+        // Deleting an item that is in the scene removes it first.
+        delete pItem;
+    }
+}
+
+ResizeableRectItem* EditorGraphicsScene::ItemForObject(const MapObjectBase* pObject) const
+{
+    auto it = mRectItems.find(pObject);
+    return it != mRectItems.end() ? it->second : nullptr;
+}
+
+SelectionHandle EditorGraphicsScene::HandleOf(const QGraphicsItem* pItem) const
+{
+    SelectionHandle handle;
+    if (auto* pRect = qgraphicsitem_cast<const ResizeableRectItem*>(pItem))
+    {
+        handle.mObject = pRect->GetMapObject();
+    }
+    else if (auto* pArrow = qgraphicsitem_cast<const ResizeableArrowItem*>(pItem))
+    {
+        handle.mLine = pArrow->GetCollisionItem();
+    }
+    return handle;
+}
+
+std::vector<SelectionHandle> EditorGraphicsScene::HandlesOf(const QList<QGraphicsItem*>& items) const
+{
+    std::vector<SelectionHandle> handles;
+    for (const QGraphicsItem* pItem : items)
+    {
+        const SelectionHandle handle = HandleOf(pItem);
+        if (handle.mObject || handle.mLine)
+        {
+            handles.push_back(handle);
+        }
+    }
+    return handles;
+}
+
+std::vector<SelectionHandle> EditorGraphicsScene::SelectedHandles() const
+{
+    return HandlesOf(selectedItems());
+}
+
+QGraphicsItem* EditorGraphicsScene::ItemOf(const SelectionHandle& handle) const
+{
+    QGraphicsItem* pItem = nullptr;
+    if (handle.mObject)
+    {
+        pItem = ItemForObject(handle.mObject);
+    }
+    else if (handle.mLine)
+    {
+        auto it = mLineItems.find(handle.mLine);
+        pItem = it != mLineItems.end() ? it->second : nullptr;
+    }
+    // Not in the scene: the entity is out of the model (or a command has taken it out).
+    return (pItem && pItem->scene() == this) ? pItem : nullptr;
+}
+
+void EditorGraphicsScene::SetSelection(const std::vector<SelectionHandle>& handles)
+{
+    clearSelection();
+    AddToSelection(handles);
+}
+
+void EditorGraphicsScene::AddToSelection(const std::vector<SelectionHandle>& handles)
+{
+    for (const SelectionHandle& handle : handles)
+    {
+        if (QGraphicsItem* pItem = ItemOf(handle))
+        {
+            pItem->setSelected(true);
+        }
+    }
 }
 
 QList<ResizeableRectItem*> EditorGraphicsScene::MapObjectsForCamera(CameraGraphicsItem* pCameraGraphicsItem)
@@ -313,10 +570,10 @@ void EditorGraphicsScene::keyPressEvent(QKeyEvent* keyEvent)
 
 void EditorGraphicsScene::DeleteSelectedItems()
 {
-    QList<QGraphicsItem*> selected = selectedItems();
-    if (!selected.isEmpty())
+    const std::vector<SelectionHandle> selected = SelectedHandles();
+    if (!selected.empty())
     {
-        mTab->AddCommand(new DeleteItemsCommand(mTab, false, selected));
+        mTab->DeleteItems(selected, false);
     }
 }
 
@@ -403,13 +660,13 @@ void EditorGraphicsScene::HandlePlaceCollisionLineClick(QPointF scenePos)
         const QPointF firstPoint = mCollisionLineFirstPoint;
         const QPointF secondPoint = scenePos;
 
-        // Clears the ghost and resets placement state before pushing the command - the command's
-        // own construction (MakeResizeableArrowItem etc.) shouldn't run while still "placing".
+        // Clears the ghost and resets placement state before the edit is made - creating the
+        // line's item shouldn't run while still "placing".
         CancelPlaceCollisionLine();
 
-        mTab->AddCommand(new AddCollisionCommand(mTab, firstPoint.toPoint(), secondPoint.toPoint()));
+        mTab->AddCollisionLine(firstPoint.toPoint(), secondPoint.toPoint());
 
-        // AddCollisionCommand::redo() selects the new line - resync mOldSelection to match so
+        // The edit selects the new line - resync mOldSelection to match so
         // the mouseReleaseEvent still to come for this same click (now running the normal,
         // non-placing path - see BeginPlaceCollisionLine's comment) doesn't mistake that for a
         // user-driven selection change and push a spurious SetSelectionCommand on top.

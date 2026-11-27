@@ -4,6 +4,10 @@
 #include <QKeyEvent>
 #include "ItemPositionData.hpp"
 #include "TransparencySettings.hpp"
+#include "SelectionHandle.hpp"
+#include <map>
+#include <memory>
+#include <vector>
 
 class ResizeableArrowItem;
 class ResizeableRectItem;
@@ -12,12 +16,41 @@ class EditorTab;
 struct EditorCamera;
 class Model;
 class QGraphicsLineItem;
+class MapObjectBase;
+class CollisionObject;
+class SceneModelObserver;
 
 class EditorGraphicsScene final : public QGraphicsScene
 {
     Q_OBJECT
 public:
     explicit EditorGraphicsScene(EditorTab* pTab);
+    ~EditorGraphicsScene();
+
+    // Creates the camera, map object and collision line items of the model and from then on keeps
+    // the map object and line items in step with it: an item is created when the model tells it
+    // an entity was added, removed from the scene when it was removed (it is kept, not deleted,
+    // so that undoing the removal shows the very same item again - commands that have not been
+    // converted yet may hold pointers to items), and deleted when the model tells it the entity
+    // itself is gone. The scene owns every map object and line item; nothing else creates them.
+    void BuildFromModel(const QString& pathDirectory);
+
+    // Selection as handles. An item is only found for an entity that is in the model and has an
+    // item in this scene right now.
+    SelectionHandle HandleOf(const QGraphicsItem* pItem) const;
+    std::vector<SelectionHandle> HandlesOf(const QList<QGraphicsItem*>& items) const;
+    std::vector<SelectionHandle> SelectedHandles() const;
+    QGraphicsItem* ItemOf(const SelectionHandle& handle) const;
+    // Makes exactly these the selection (handles that no longer exist are skipped).
+    void SetSelection(const std::vector<SelectionHandle>& handles);
+    // Selects these as well as whatever is selected.
+    void AddToSelection(const std::vector<SelectionHandle>& handles);
+
+    // For code that takes an object out of the model without telling the observers (the camera
+    // delete and map size commands): the object is about to die, so its item can go.
+    void DiscardItemFor(MapObjectBase* pObject);
+    // The same for a command that put items back/took them out of the scene itself.
+    ResizeableRectItem* ItemForObject(const MapObjectBase* pObject) const;
 
     QList<ResizeableRectItem*> MapObjectsForCamera(CameraGraphicsItem* pCameraGraphicsItem);
 
@@ -25,7 +58,7 @@ public:
 
     CameraGraphicsItem* CameraAt(int x, int y);
 
-    // Deletes the current selection via DeleteItemsCommand (undoable). Shared by the Delete
+    // Deletes the current selection (undoable, see EditorTab::DeleteItems). Shared by the Delete
     // key (keyPressEvent) and action_delete_selected_items so both go through the same path.
     // No-op if nothing is selected.
     void DeleteSelectedItems();
@@ -67,7 +100,19 @@ private:
     void HandlePlaceCollisionLineClick(QPointF scenePos);
 
 private:
+    friend class SceneModelObserver;
+
+    void AddItemForObject(MapObjectBase* pObject);
+    void RemoveItemForObject(MapObjectBase* pObject);
+    void AddItemForLine(CollisionObject* pLine);
+    void RemoveItemForLine(CollisionObject* pLine);
+
     EditorTab* mTab = nullptr;
+    std::unique_ptr<SceneModelObserver> mObserver;
+    // Every map object and line item the scene owns: in the scene, or taken out of it and kept
+    // for when the entity comes back (item->scene() is null then).
+    std::map<const MapObjectBase*, ResizeableRectItem*> mRectItems;
+    std::map<const CollisionObject*, ResizeableArrowItem*> mLineItems;
     QList<QGraphicsItem*> mOldSelection;
     ItemPositionData mOldPositions;
     bool mLeftButtonDown = false;

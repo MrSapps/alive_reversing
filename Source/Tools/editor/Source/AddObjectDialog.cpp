@@ -2,10 +2,9 @@
 #include "ui_AddObjectDialog.h"
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
-#include <QUndoCommand>
 #include <QGraphicsItem>
 #include "ResizeableRectItem.hpp"
-#include "SelectionSaver.hpp"
+#include "PendingEdit.hpp"
 #include "Model.hpp"
 #include "EditorTab.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
@@ -30,109 +29,24 @@ private:
     MapObjectBase::TEditorNewFunc mNewFunc = nullptr;
 };
 
-class AddNewObjectCommand : public QUndoCommand
+// Adds a new object of the type at the middle of the view, as one undo step. The model puts it in
+// the camera that holds it and clamps it into the map.
+static void AddNewObject(EditorTab* pTab, const QString& objectName, const MapObjectBase::TEditorNewFunc& newFunc)
 {
-public:
-    AddNewObjectCommand(EditorTab* pTab, QString objectName, MapObjectBase::TEditorNewFunc newFunc)
-      : mSelectionSaver(pTab),
-        mTab(pTab),
-        mNewFunc(newFunc)
-    {
-        MakeNewObject();
+    QGraphicsView* pView = pTab->GetScene().views().at(0);
+    const QPoint viewPos = pView->mapToScene(pView->rect().center()).toPoint();
 
-        setText(QString("Add new object ") + objectName);
-    }
+    auto pNewMapObj = newFunc();
+    pNewMapObj->SetXPos(viewPos.x());
+    pNewMapObj->SetYPos(viewPos.y());
+    pNewMapObj->SetWidth(24);
+    pNewMapObj->SetHeight(24);
 
-    ~AddNewObjectCommand()
-    {
-        if (!mAdded)
-        {
-            delete mNewItem->GetMapObject(); // not owned by the model as its removed during undo
-            delete mNewItem;
-        }
-    }
-
-    void undo() override
-    {
-        // Remove from model
-        for (auto it = mCamera->mMapObjects.begin(); it != mCamera->mMapObjects.end(); it++)
-        {
-            if (it->get() == mNewItem->GetMapObject())
-            {
-                // Do not delete
-                it->release();
-
-                mCamera->mMapObjects.erase(it);
-
-                break;
-            }
-        }
-
-        // Remove from scene
-        mTab->GetScene().removeItem(mNewItem);
-        mAdded = false;
-
-        mSelectionSaver.undo();
-    }
-
-    void redo() override
-    {
-        // Add to model
-        mCamera->mMapObjects.emplace_back(std::unique_ptr<MapObjectBase>(mNewItem->GetMapObject()));
-
-        // Add to scene
-        mTab->GetScene().addItem(mNewItem);
-
-        // Set the new item as the only thing selected
-        mTab->GetScene().clearSelection();
-        mNewItem->setSelected(true);
-
-        mSelectionSaver.redo();
-
-        mAdded = true;
-    }
-
-private:
-    void MakeNewObject()
-    {
-        // Find the camera to add the object to
-        QGraphicsView* pView = mTab->GetScene().views().at(0);
-        QPoint viewPos = pView->mapToScene(pView->rect().center()).toPoint();
-
-        // camX/camY are camera *grid indices* (which column/row of cameras), found by
-        // dividing a pixel position by a single camera's pixel size - so they must be
-        // clamped against the map's actual camera grid dimensions (Model::XSize()/YSize()),
-        // not against CameraGridWidth()/Height(), which are a single camera's pixel size and
-        // bear no relation to how many cameras the map has. Comparing against the pixel size
-        // was effectively a no-op clamp for any normal-sized map (e.g. up to 1024 instead of
-        // up to the real column count), which could produce a camX/camY that names no actual
-        // camera and null-deref CameraAt()'s result in AddNewObjectCommand::redo().
-        int camX = viewPos.x() / mTab->GetModel().CameraGridWidth();
-        camX = GridPlacement::ClampCameraIndex(camX, mTab->GetModel().XSize());
-
-        int camY = viewPos.y() / mTab->GetModel().CameraGridHeight();
-        camY = GridPlacement::ClampCameraIndex(camY, mTab->GetModel().YSize());
-
-        mCamera = mTab->GetModel().CameraAt(camX, camY);
-
-        auto pNewMapObj = mNewFunc();
-        pNewMapObj->SetXPos(viewPos.x());
-        pNewMapObj->SetYPos(viewPos.y());
-        pNewMapObj->SetWidth(24);
-        pNewMapObj->SetHeight(24);
-
-        // NOTE: Inner pNewMapObj deleted in dtor if not given to the model
-        mNewItem = mTab->MakeResizeableRectItem(pNewMapObj.release());
-
-    }
-
-    SelectionSaver mSelectionSaver;
-    EditorCamera* mCamera = nullptr;
-    bool mAdded = false;
-    ResizeableRectItem* mNewItem = nullptr;
-    EditorTab* mTab = nullptr;
-    MapObjectBase::TEditorNewFunc mNewFunc = nullptr;
-};
+    PendingEdit pending = pTab->BeginEdit((QString("Add new object ") + objectName).toStdString());
+    SelectionHandle added;
+    added.mObject = pTab->GetModel().AddObject(std::move(pNewMapObj));
+    pTab->CommitEdit(pending, {added});
+}
 
 AddObjectDialog::AddObjectDialog(QWidget *parent, EditorTab* pTab) :
     QDialog(parent, Qt::WindowMaximizeButtonHint | Qt::WindowCloseButtonHint),
@@ -182,7 +96,7 @@ void AddObjectDialog::on_buttonBox_accepted()
     if (!ui->lstObjects->selectedItems().isEmpty())
     {
         auto pItem = static_cast<ObjectListItem*>(ui->lstObjects->selectedItems().at(0));
-        mTab->AddCommand(new AddNewObjectCommand(mTab, pItem->text(), pItem->NewFunc()));
+        AddNewObject(mTab, pItem->text(), pItem->NewFunc());
     }
 }
 

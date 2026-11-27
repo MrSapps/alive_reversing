@@ -22,8 +22,11 @@ struct RemovedCamera final
     // All of the graphics items for this cameras map object
     QList<ResizeableRectItem*> mGraphicsItemMapObjects;
 
+    // The scene that owns the map object items (see below).
+    EditorGraphicsScene* mScene = nullptr;
+
     RemovedCamera(CameraGraphicsItem* pCameraGraphicsItem, EditorGraphicsScene* pScene)
-        : mCameraGraphicsItem(pCameraGraphicsItem)
+        : mCameraGraphicsItem(pCameraGraphicsItem), mScene(pScene)
     {
         // Collect the map object graphics items for this camera
         mGraphicsItemMapObjects = pScene->MapObjectsForCamera(mCameraGraphicsItem);
@@ -34,9 +37,13 @@ struct RemovedCamera final
         if (mCameraModel)
         {
             delete mCameraGraphicsItem;
+
+            // The camera model (and with it its map objects) dies with this command. The map
+            // object items belong to the scene, which keeps them for as long as the object lives,
+            // so it has to be told the objects are going rather than this deleting the items.
             for (auto& mapObj : mGraphicsItemMapObjects)
             {
-                delete mapObj;
+                mScene->DiscardItemFor(mapObj->GetMapObject());
             }
         }
     }

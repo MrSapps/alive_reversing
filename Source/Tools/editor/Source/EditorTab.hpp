@@ -10,6 +10,9 @@
 #include <QApplication>
 #include <memory>
 #include "GridSnapSettings.hpp"
+#include "SelectionHandle.hpp"
+#include <string>
+#include <vector>
 
 namespace Ui
 {
@@ -27,6 +30,7 @@ class ClipBoard;
 class GridSnapSettings;
 struct EditorCamera;
 class Model;
+struct PendingEdit;
 
 class EditorTab final : public QMainWindow, public IGridPointSnapper
 {
@@ -63,6 +67,17 @@ public:
     void EditLCDScreenMessages();
     void EditPathData();
     void EditMapSize();
+
+    // Starts an edit of the model: changes go through Model methods until CommitEdit(), which
+    // pushes one undo command for them (nothing is pushed if nothing changed). selectionAfter is
+    // what is selected once the edit has been made; undoing it selects what was selected now.
+    PendingEdit BeginEdit(const std::string& text);
+    void CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text = std::string());
+
+    // Deletes (or cuts: the caller has already copied them) the entities, as one undo step.
+    void DeleteItems(const std::vector<SelectionHandle>& items, bool isCut);
+    // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
+    void AddCollisionLine(QPoint p1, QPoint p2);
 
     void AddCommand(QUndoCommand* pCmd)
     {
@@ -125,6 +140,7 @@ private slots:
     void cleanChanged(bool clean);
 
 private:
+    void PasteItems(ClipBoard& clipBoard);
     bool DoSave(QString fileName);
 
     int SnapX(bool enabled, int x) override;

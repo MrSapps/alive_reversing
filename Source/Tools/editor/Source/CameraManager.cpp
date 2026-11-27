@@ -273,10 +273,12 @@ public:
         {
             delete mCameraOriginal;
 
-            // Owned by the scene, not added so we own it
+            // The map objects die with mRemovedMapObjects/mCameraOriginalModel. Their items belong
+            // to the scene (which keeps them for as long as the object lives), so tell it the
+            // objects are going rather than deleting the items here.
             for (auto& item : mGraphicsItemMapObjects)
             {
-                delete item;
+                mTab->GetScene().DiscardItemFor(item->GetMapObject());
             }
         }
     }

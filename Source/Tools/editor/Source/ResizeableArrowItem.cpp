@@ -102,7 +102,7 @@ void ResizeableArrowItem::mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent )
         // Keep the whole line within the map bounds by shifting it back in as a rigid unit,
         // preserving its exact shape - clamping each endpoint independently here could
         // collapse the line to a point if its bounding box straddles a boundary (the same bug
-        // fixed for line creation in AddCollisionCommand). pos() is zero at this point (just
+        // fixed for line creation in Model::AddCollision). pos() is zero at this point (just
         // reset above), so tmp's coordinates are already scene-equivalent. Skipped here while
         // multiple items are selected - see the matching comment in
         // ResizeableRectItem::mouseMoveEvent for why: this item's own base-class move above
