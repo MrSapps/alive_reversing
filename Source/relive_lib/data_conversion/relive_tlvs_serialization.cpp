@@ -1007,6 +1007,20 @@ void from_json(const nlohmann::json& j, Path_ElumStart& p)
     j.at("base").get_to(ToBase(p));
 }
 
+// Path_Elum (no fields of its own, like Path_ElumStart)
+void to_json(nlohmann::json& j, const Path_Elum& p)
+{
+    j = nlohmann::json{
+        {"tlv_type", "elum"},
+        {"base", ToBase(p)}
+    };
+}
+
+void from_json(const nlohmann::json& j, Path_Elum& p)
+{
+    j.at("base").get_to(ToBase(p));
+}
+
 // Path_KillUnsavedMuds
 void to_json(nlohmann::json& j, const Path_KillUnsavedMuds& p)
 {

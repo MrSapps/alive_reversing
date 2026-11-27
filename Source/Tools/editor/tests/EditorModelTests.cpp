@@ -85,10 +85,7 @@ static std::vector<ReliveTypes> RegisteredTypes()
     std::vector<ReliveTypes> types;
     for (const auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
     {
-        // Path_Elum has no json (de)serialization at all, so SerializeObject() throws for an
-        // Elum map object (an existing editor bug: adding one makes saving fail). See the
-        // disabled test below.
-        if (funcs.mNewFunc && type != ReliveTypes::eElum)
+        if (funcs.mNewFunc)
         {
             types.push_back(type);
         }
@@ -467,12 +464,30 @@ static MapObjectBase* AddObj(Harness& h, ReliveTypes type, int x, int y, int w, 
 
 #define EXPECT_NO_EDIT(...) EXPECT_TRUE((__VA_ARGS__) == nullptr)
 
-// Path_Elum has no to_json/from_json, so saving a path that contains an Elum object throws. Not
-// part of this refactor; enable once the type is given a serialization.
-TEST(ModelObjects, DISABLED_ElumSerializes)
+// Every map object type the editor can add must survive a save and a load: one default object of
+// each type, in a path, saved, loaded and saved again.
+TEST(ModelObjects, EveryRegisteredTypeSavesAndLoadsBack)
 {
-    auto elum = MapObjectBase::GetEditorFactoryRegistry().at(ReliveTypes::eElum).mNewFunc();
-    EXPECT_NO_THROW(elum->SerializeObject());
+    for (ReliveTypes type : RegisteredTypes())
+    {
+        SCOPED_TRACE(nlohmann::json(type).dump());
+        Model model;
+        model.CreateAsNewPath(1, GameType::eAo, 1, 1);
+        {
+            ModelTransaction tx = model.Begin("Add");
+            model.AddObject(NewObject(type, 100, 100, 40, 40));
+            tx.Commit();
+        }
+        std::string saved;
+        ASSERT_NO_THROW(saved = model.ToJson());
+
+        Model loaded;
+        ASSERT_NO_THROW(loaded.LoadJsonFromString(saved));
+        const auto objects = AllObjects(loaded);
+        ASSERT_EQ(objects.size(), 1u) << "the object did not come back";
+        EXPECT_EQ(objects[0]->mBaseTlv->mTlvType, type);
+        EXPECT_EQ(loaded.ToJson(), saved);
+    }
 }
 
 TEST(ModelObjects, EveryRegisteredTypeSerializesAndCopiesItsValues)
@@ -493,7 +508,6 @@ TEST(ModelObjects, EveryRegisteredTypeSerializesAndCopiesItsValues)
             continue;
         }
         b->AssignFrom(*a);
-        EXPECT_EQ(b->XPos(), 10);
         EXPECT_EQ(b->XPos(), 10) << "values copied";
         EXPECT_EQ(ValuesOf(*a), ValuesOf(*b));
     }

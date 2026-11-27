@@ -55,6 +55,7 @@ struct Path_BackgroundAnimation;
 struct Path_MainMenuController;
 struct Path_ElumWall;
 struct Path_ElumStart;
+struct Path_Elum;
 struct Path_KillUnsavedMuds;
 struct Path_InvisibleZone;
 struct Path_StartController;
@@ -349,6 +350,11 @@ void from_json(const nlohmann::json& j, Path_ElumWall& p);
 void to_json(nlohmann::json& j, const Path_ElumStart& p);
 
 void from_json(const nlohmann::json& j, Path_ElumStart& p);
+
+// Path_Elum
+void to_json(nlohmann::json& j, const Path_Elum& p);
+
+void from_json(const nlohmann::json& j, Path_Elum& p);
 
 // Path_KillUnsavedMuds
 void to_json(nlohmann::json& j, const Path_KillUnsavedMuds& p);
