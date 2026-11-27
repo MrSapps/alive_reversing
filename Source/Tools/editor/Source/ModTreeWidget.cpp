@@ -541,14 +541,13 @@ void ModTreeWidget::onItemSelectionChanged()
     // Apply the new selection directly first, then record it on the undo stack exactly the way
     // EditorGraphicsScene's own mouse handlers do (see EditorTab's SelectionChanged connection -
     // that's also a "mutate first, push the command after" flow, not push-then-apply -
-    // SetSelectionCommand's own first redo() is a no-op by design, assuming the caller already
+    // SetSelectionCommand's own first redo() changes nothing by design, as the caller already
     // applied it). Earlier this bypassed the undo stack entirely, which "worked" for the tree's
     // own display but left the undo stack's idea of the current selection stale - undoing some
     // unrelated later command could then restore a selection from *before* a tree click that, as
     // far as the undo stack was concerned, never happened. Going through SetSelectionCommand like
     // every other selection change keeps that one source of truth. It also does not reintroduce a
-    // full tree rebuild: NotifyTabOpened's indexChanged handler already special-cases any
-    // SetSelectionCommand (regardless of what triggered it) to just re-sync highlighting instead.
+    // full tree rebuild: a selection change only re-highlights (see ModTreeTabObserver).
     EditorGraphicsScene& scene = pTab->GetScene();
     QList<QGraphicsItem*> oldSelection = scene.selectedItems();
 
@@ -577,7 +576,7 @@ void ModTreeWidget::onItemSelectionChanged()
     QList<QGraphicsItem*> newSelection = scene.selectedItems();
     if (newSelection != oldSelection)
     {
-        pTab->AddCommand(new SetSelectionCommand(pTab, &scene, oldSelection, newSelection));
+        pTab->AddCommand(new SetSelectionCommand(pTab->GetSelection(), scene.HandlesOf(oldSelection), scene.HandlesOf(newSelection)));
     }
 
     // Selecting via the tree might have picked something that's currently scrolled off screen -

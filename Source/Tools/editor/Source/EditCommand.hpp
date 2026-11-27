@@ -9,22 +9,13 @@
 
 class Model;
 class ModelEdit;
-
-// What an EditCommand needs from the editor it works in: the model, and a way to make the selection
-// what the edit leaves behind. EditorTab is the host; a test can use a fake one.
-class IEditHost
-{
-public:
-    virtual ~IEditHost() = default;
-    virtual Model& EditHostModel() = 0;
-    // Called after the edit was applied. Selects what is wanted (skipping what no longer exists)
-    // and brings the property editor up to date if that changed anything.
-    virtual void SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted) = 0;
-};
+class Selection;
 
 // The undo command for a model edit: redo() and undo() play the edit back with Model::Apply and
-// then set the selection the edit leaves behind. It holds no widget, scene item or field pointer,
-// only handles, so a view can recreate its items freely. Applying a side that is already current
+// then set the selection the edit leaves behind. It refers to the model and the tab's selection and
+// to nothing else: no tab, scene, widget, scene item or field pointer, only handles. The views
+// (scene, property editor, mod tree) follow the model and the selection through their
+// notifications. The tab must clear its undo stack before its model and selection are destroyed. Applying a side that is already current
 // does nothing, so there is no "first redo" special case: the edit is made in a transaction first
 // and the push's redo() finds the model already there.
 class EditCommand final : public QUndoCommand
@@ -32,7 +23,7 @@ class EditCommand final : public QUndoCommand
 public:
     // The clock is only used to decide whether two edits with the same merge key were made close
     // enough together to merge (a test can drive it); it returns milliseconds.
-    EditCommand(IEditHost* pHost, std::unique_ptr<ModelEdit> edit, std::vector<SelectionHandle> selectionBefore, std::vector<SelectionHandle> selectionAfter, std::function<qint64()> clock = std::function<qint64()>());
+    EditCommand(Model& model, Selection& selection, std::unique_ptr<ModelEdit> edit, std::vector<SelectionHandle> selectionBefore, std::vector<SelectionHandle> selectionAfter, std::function<qint64()> clock = std::function<qint64()>());
     ~EditCommand() override;
 
     void redo() override;
@@ -53,7 +44,10 @@ public:
     }
 
 private:
-    IEditHost* mHost = nullptr;
+    void SelectAfterApply(const std::vector<SelectionHandle>& wanted);
+
+    Model& mModel;
+    Selection& mSelection;
     std::unique_ptr<ModelEdit> mEdit;
     std::vector<SelectionHandle> mSelectionBefore;
     std::vector<SelectionHandle> mSelectionAfter;

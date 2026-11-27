@@ -36,7 +36,7 @@ struct EditorCamera;
 class Model;
 struct PendingEdit;
 
-class EditorTab final : public QMainWindow, public IGridPointSnapper, public IEditHost, private ISelectionObserver
+class EditorTab final : public QMainWindow, public IGridPointSnapper, private ISelectionObserver
 {
     Q_OBJECT
 public:
@@ -90,12 +90,6 @@ public:
     void DeleteItems(const std::vector<SelectionHandle>& items, bool isCut);
     // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
     void AddCollisionLine(QPoint p1, QPoint p2);
-
-    Model& EditHostModel() override
-    {
-        return *mModel;
-    }
-    void SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted) override;
 
     void AddCommand(QUndoCommand* pCmd)
     {

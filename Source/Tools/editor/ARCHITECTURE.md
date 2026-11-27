@@ -49,7 +49,10 @@ tab or undo stack. Its notifications are plain C++ (no Qt signals), so model tes
 
 There is no undo code to write: `EditCommand` (the only `QUndoCommand` that changes the model) plays
 the `ModelEdit` back with `Model::Apply`. `SetSelectionCommand` is the only other command: selection
-is in the undo history, as a feature.
+is in the undo history, as a feature. A command refers to the things it changes and nothing else:
+`EditCommand` holds the `Model&` and the tab's `Selection&`, `SetSelectionCommand` the `Selection&`
+(no tab, scene or widget; the views follow through notifications). The one rule that goes with this:
+the tab clears its undo stack before its model and selection are destroyed (`~EditorTab`).
 
 A drag is one edit: the first move opens the transaction, every move asks the model, the release
 commits it, Escape or losing focus rolls it back (`EditorGraphicsScene::EnsureGeometryEdit`).

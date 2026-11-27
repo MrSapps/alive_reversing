@@ -1,9 +1,11 @@
 #include "EditCommand.hpp"
 #include "Model.hpp"
+#include "Selection.hpp"
 #include <QDateTime>
 
-EditCommand::EditCommand(IEditHost* pHost, std::unique_ptr<ModelEdit> edit, std::vector<SelectionHandle> selectionBefore, std::vector<SelectionHandle> selectionAfter, std::function<qint64()> clock)
-    : mHost(pHost)
+EditCommand::EditCommand(Model& model, Selection& selection, std::unique_ptr<ModelEdit> edit, std::vector<SelectionHandle> selectionBefore, std::vector<SelectionHandle> selectionAfter, std::function<qint64()> clock)
+    : mModel(model)
+    , mSelection(selection)
     , mEdit(std::move(edit))
     , mSelectionBefore(std::move(selectionBefore))
     , mSelectionAfter(std::move(selectionAfter))
@@ -22,16 +24,31 @@ EditCommand::EditCommand(IEditHost* pHost, std::unique_ptr<ModelEdit> edit, std:
 
 EditCommand::~EditCommand() = default;
 
+// Makes the selection what the edit leaves behind, minus whatever is not in the model (an item that
+// was removed). A selection that already is that changes nothing and tells nobody.
+void EditCommand::SelectAfterApply(const std::vector<SelectionHandle>& wanted)
+{
+    std::vector<SelectionHandle> existing;
+    for (const SelectionHandle& handle : wanted)
+    {
+        if ((handle.mObject && mModel.HasObject(handle.mObject)) || (handle.mLine && mModel.HasCollision(handle.mLine)))
+        {
+            existing.push_back(handle);
+        }
+    }
+    mSelection.Set(existing);
+}
+
 void EditCommand::redo()
 {
-    mHost->EditHostModel().Apply(*mEdit, EditSide::Forward);
-    mHost->SetSelectionAfterEdit(mSelectionAfter);
+    mModel.Apply(*mEdit, EditSide::Forward);
+    SelectAfterApply(mSelectionAfter);
 }
 
 void EditCommand::undo()
 {
-    mHost->EditHostModel().Apply(*mEdit, EditSide::Backward);
-    mHost->SetSelectionAfterEdit(mSelectionBefore);
+    mModel.Apply(*mEdit, EditSide::Backward);
+    SelectAfterApply(mSelectionBefore);
 }
 
 void EditCommand::SetPropertyChange(const PropertyChange& change)

@@ -1,12 +1,10 @@
 #include "SetSelectionCommand.hpp"
-#include "EditorTab.hpp"
-#include "EditorGraphicsScene.hpp"
+#include "Selection.hpp"
 
-SetSelectionCommand::SetSelectionCommand(EditorTab* pTab, EditorGraphicsScene* pScene, const QList<QGraphicsItem*>& oldSelection, const QList<QGraphicsItem*>& newSelection)
-    : mTab(pTab),
-    mScene(pScene),
-    mOldSelection(pScene->HandlesOf(oldSelection)),
-    mNewSelection(pScene->HandlesOf(newSelection))
+SetSelectionCommand::SetSelectionCommand(Selection& selection, std::vector<SelectionHandle> oldSelection, std::vector<SelectionHandle> newSelection)
+    : mSelection(selection),
+    mOldSelection(std::move(oldSelection)),
+    mNewSelection(std::move(newSelection))
 {
     if (mNewSelection.size() > 0)
     {
@@ -22,12 +20,10 @@ void SetSelectionCommand::redo()
 {
     // The selection is made by whoever selected (a click, the tree) before this is pushed, so the
     // push's own redo finds it already is the new one and changes nothing; later redos make it so.
-    mScene->SetSelection(mNewSelection);
-    mScene->update();
+    mSelection.Set(mNewSelection);
 }
 
 void SetSelectionCommand::undo()
 {
-    mScene->SetSelection(mOldSelection);
-    mScene->update();
+    mSelection.Set(mOldSelection);
 }

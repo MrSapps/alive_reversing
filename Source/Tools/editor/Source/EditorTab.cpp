@@ -91,7 +91,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
     connect(mScene.get(), &EditorGraphicsScene::SelectionChanged, this, [&](QList<QGraphicsItem*> oldSelection, QList<QGraphicsItem*> newSelection)
         {
-            mUndoStack.push(new SetSelectionCommand(this, mScene.get(), oldSelection, newSelection));
+            mUndoStack.push(new SetSelectionCommand(mSelection, mScene->HandlesOf(oldSelection), mScene->HandlesOf(newSelection)));
         });
 
     connect(&mUndoStack, &QUndoStack::cleanChanged, this, &EditorTab::cleanChanged);
@@ -152,15 +152,6 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
     return new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
 }
 
-void EditorTab::SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted)
-{
-    // Makes the selection what the edit leaves behind (what no longer exists is skipped). A
-    // selection that already is that changes nothing and tells nobody, so the property editor, and
-    // an editor open in it, are left alone by a move or a property edit.
-    mScene->SetSelection(wanted);
-    mScene->update();
-}
-
 void EditorTab::OnSelectionChanged()
 {
     SyncPropertyEditor();
@@ -208,7 +199,7 @@ void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHand
     std::unique_ptr<ModelEdit> edit = pending.mTx.Commit(text);
     if (edit)
     {
-        auto* pCommand = new EditCommand(this, std::move(edit), pending.mSelectionBefore, selectionAfter);
+        auto* pCommand = new EditCommand(*mModel, mSelection, std::move(edit), pending.mSelectionBefore, selectionAfter);
         if (pPropertyChange)
         {
             pCommand->SetPropertyChange(*pPropertyChange);

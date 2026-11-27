@@ -1467,27 +1467,6 @@ TEST(ModelEdits, AnEditOfOtherFieldsLeavesTheCameraAloneButAMoveWorksItOutAgain)
 
 // ---- EditCommand merging ---------------------------------------------------------------------
 
-class FakeEditHost final : public IEditHost
-{
-public:
-    explicit FakeEditHost(Model& model)
-        : mModel(model)
-    {
-    }
-    Model& EditHostModel() override
-    {
-        return mModel;
-    }
-    void SetSelectionAfterEdit(const std::vector<SelectionHandle>&) override
-    {
-        mSelectionCalls++;
-    }
-    int mSelectionCalls = 0;
-
-private:
-    Model& mModel;
-};
-
 struct MergeFixture final
 {
     MergeFixture()
@@ -1516,13 +1495,13 @@ struct MergeFixture final
         tx.SetMergeKey(key);
         auto edit = tx.Commit();
         ASSERT_NE(edit, nullptr);
-        auto* pCommand = new EditCommand(&host, std::move(edit), {}, {}, clock);
+        auto* pCommand = new EditCommand(model, selection, std::move(edit), {}, {}, clock);
         pCommand->SetPropertyChange(PropertyChange{field, QString::number(from), QString::number(x)});
         stack.push(pCommand);
     }
 
     Model model;
-    FakeEditHost host{model};
+    Selection selection;
     QUndoStack stack;
     MapObjectBase* a = nullptr;
     MapObjectBase* b = nullptr;
@@ -1740,7 +1719,7 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
         Model model;
         model.CreateAsNewPath(1, GameType::eAo, 4, 4);
         const int tab = store.RegisterTab(&model);
-        FakeEditHost host(model);
+        Selection selection;
         QUndoStack stack;
         stack.setUndoLimit(100);
 
@@ -1754,7 +1733,7 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
             state.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, i));
             ModelTransaction tx = model.Begin("Change camera image at 0,0");
             model.SetCamera(0, 0, state);
-            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            stack.push(new EditCommand(model, selection, tx.Commit(), {}, {}));
             store.Enforce();
             peakHistoryOnly = std::max(peakHistoryOnly, store.HistoryOnlyBytes());
         }
@@ -1771,7 +1750,7 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
             cam.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, 200 + cell));
             ModelTransaction tx = model.Begin("Create new camera");
             model.SetCamera(cell / 4, cell % 4, cam);
-            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            stack.push(new EditCommand(model, selection, tx.Commit(), {}, {}));
         }
         store.Enforce();
         const qint64 shownBefore = store.MemoryBytes() - store.HistoryOnlyBytes();
@@ -1779,7 +1758,7 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
         {
             ModelTransaction tx = model.Begin("Delete camera");
             model.SetCamera(cell / 4, cell % 4, CameraState());
-            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            stack.push(new EditCommand(model, selection, tx.Commit(), {}, {}));
             store.Enforce();
         }
         std::printf("IMAGESTORE budget=%lld MiB: 16 cameras with an image shown %.1f MiB; after deleting all 16: history-only %.1f MiB in memory, %d images spilled in total, total in memory %.1f MiB\n",
@@ -1794,12 +1773,12 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
             cam.mImages.mCameraImage = store.Create(tab, PatternPixmap(640, 240, 300 + cell));
             ModelTransaction tx = model.Begin("Create new camera");
             model.SetCamera(cell / 4, cell % 4, cam);
-            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            stack.push(new EditCommand(model, selection, tx.Commit(), {}, {}));
         }
         {
             ModelTransaction tx = model.Begin("Change map size from 4x4 to 1x1");
             model.SetMapSize(1, 1);
-            stack.push(new EditCommand(&host, tx.Commit(), {}, {}));
+            stack.push(new EditCommand(model, selection, tx.Commit(), {}, {}));
         }
         store.Enforce();
         std::printf("IMAGESTORE budget=%lld MiB: after shrinking 4x4 (all with images) to 1x1: shown %.1f MiB, history-only %.1f MiB in memory, %d spilled, total in memory %.1f MiB\n",
