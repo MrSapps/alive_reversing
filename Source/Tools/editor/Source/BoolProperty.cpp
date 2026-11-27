@@ -14,6 +14,7 @@ BoolProperty::BoolProperty(PropertyTreeWidget* pParent, bool& boolProperty, cons
     mOldValue = mBoolValue;
 
     mCheckBox = new QCheckBox(pParent);
+    mCheckBox->setObjectName(QString("propertyEditor_%1").arg(mPropertyName));
     setText(0, mPropertyName);
 
     // Sync checkbox to correct state

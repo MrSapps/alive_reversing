@@ -41,6 +41,7 @@ EnumPropertyBase::EnumPropertyBase(s32 oldIdx, void* pEnumValue, const char* fie
 QWidget* EnumPropertyBase::GetEditorWidget(PropertyTreeWidget* pParent)
 {
     mCombo = new QComboBox(pParent);
+    mCombo->setObjectName(QString("propertyEditor_%1").arg(mFieldName));
     VPopulateEnumCombo(mCombo);
     Refresh();
 

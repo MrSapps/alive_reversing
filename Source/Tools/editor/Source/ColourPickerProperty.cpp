@@ -40,6 +40,7 @@ ColourPickerProperty::ColourPickerProperty(PropertyTreeWidget* pParent, RGB16& p
 QWidget* ColourPickerProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 {
     auto colorDialog = new QColorDialog(pParent);
+    colorDialog->setObjectName(QString("propertyEditor_%1").arg(mPropertyName));
     connect(colorDialog, &QColorDialog::colorSelected, this, [this, pParent](const QColor& color)
     {
         mUndoStack.push(new ChangeColourPickerPropertyCommand(pParent, mProperty, text(0), mPrevValue, QColorToRGB16(color)));

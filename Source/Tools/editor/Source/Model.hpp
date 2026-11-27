@@ -213,6 +213,7 @@ private:
     GameType mGame = GameType::eAo;
     s32 mPathId;
     s32 mPathVersion;
-    nlohmann::json mSoundInfo;
+    // The path's "sound_info" object, kept as dumped json so this header needs no json include
+    std::string mSoundInfo = "{}";
 };
 using UP_Model = std::unique_ptr<Model>;

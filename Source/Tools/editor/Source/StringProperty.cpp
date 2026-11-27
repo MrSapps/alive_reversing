@@ -12,6 +12,7 @@ StringProperty::StringProperty(QUndoStack& undoStack, QTreeWidgetItem* pParent, 
 QWidget* StringProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 {
     auto edit = new QLineEdit(pParent);
+    edit->setObjectName(QString("propertyEditor_%1").arg(text(0)));
     edit->setText(mProperty->c_str());
     edit->setMaxLength(20);
 

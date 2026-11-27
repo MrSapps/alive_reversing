@@ -1,0 +1,448 @@
+// Stage 0 safety net for the editor refactor (see REFACTOR_PLAN.md): one test per undoable
+// action. Each does the action, then checks the whole model (get_model_json, the exact text
+// that would be saved) is back to the starting json after undo and is the "after" json again
+// after redo. Helpers and main() are in EditorAutomationTestHelpers.cpp.
+
+#include "EditorAutomationTestHelpers.hpp"
+#include <functional>
+
+using namespace AutomationTest;
+
+static std::string ModelJson(AutomationClient& client)
+{
+    const auto resp = client.Call({{"cmd", "get_model_json"}});
+    EXPECT_TRUE(resp.value("ok", false));
+    return resp.at("result").value("json", std::string());
+}
+
+static size_t UndoCount(AutomationClient& client)
+{
+    return GetUndoWidgetTextList(client).size();
+}
+
+// Runs action, then undoes every history entry it added and redoes them again, comparing the
+// model json at each step. expectChange is false for actions that do not change the saved json
+// (camera images live in files next to the json, not in it).
+static void ExpectRoundTrip(AutomationClient& client, const std::function<bool()>& action, bool expectChange = true)
+{
+    const std::string base = ModelJson(client);
+    const size_t countBefore = UndoCount(client);
+
+    ASSERT_TRUE(action()) << "the action itself failed";
+
+    const std::string after = ModelJson(client);
+    const size_t added = UndoCount(client) - countBefore;
+    ASSERT_GE(added, 1u) << "the action added no undo history entry";
+    if (expectChange)
+    {
+        ASSERT_NE(base, after) << "the action did not change the model";
+    }
+
+    for (size_t i = 0; i < added; i++)
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    }
+    EXPECT_EQ(ModelJson(client), base) << "undo did not restore the starting model";
+
+    for (size_t i = 0; i < added; i++)
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
+    }
+    EXPECT_EQ(ModelJson(client), after) << "redo did not restore the model after the action";
+}
+
+// Rubber-band selects whatever is inside (and a bit around) the scene rect.
+static void SelectRect(AutomationClient& client, double x, double y, double w, double h)
+{
+    DragView(client, SceneToView(client, x - 20, y - 20), SceneToView(client, x + w + 20, y + h + 20));
+}
+
+static void SelectItem(AutomationClient& client, const nlohmann::json& item)
+{
+    SelectRect(client, item.at("xpos").get<double>(), item.at("ypos").get<double>(), item.at("width").get<double>(), item.at("height").get<double>());
+}
+
+static bool AddMapObjectOfType(AutomationClient& client, const std::string& typeName)
+{
+    const int clickId = client.SendCommand({{"cmd", "click"}, {"target", "actionAdd_object"}});
+    if (!client.Call({{"cmd", "set_value"}, {"target", "lstObjects"}, {"value", typeName}}).value("ok", false))
+    {
+        ADD_FAILURE() << "no object type " << typeName;
+        return false;
+    }
+    if (!client.Call({{"cmd", "send_key"}, {"target", "@active_modal"}, {"key", "Return"}}).value("ok", false))
+    {
+        return false;
+    }
+    return client.WaitForResponse(clickId, 5000).value("ok", false);
+}
+
+static bool ClickPropertyRow(AutomationClient& client, const std::string& row)
+{
+    return client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", row}}).value("ok", false);
+}
+
+// Launches the editor with a fresh 1x1 path.
+struct EditorSession final
+{
+    QProcess editor;
+    AutomationClient client;
+    QString socketName;
+
+    bool Start()
+    {
+        return LaunchEditorAndConnect(editor, client, socketName) && CreateNewPath(client);
+    }
+
+    ~EditorSession()
+    {
+        StopEditor(editor);
+        editor.waitForFinished(5000);
+    }
+};
+
+TEST(EditorUndoRoundTrip, AddObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ExpectRoundTrip(s.client, [&] { return AddMapObject(s.client); });
+}
+
+TEST(EditorUndoRoundTrip, AddCollision)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ExpectRoundTrip(s.client, [&] { return AddCollisionLine(s.client); });
+}
+
+// Three objects, delete the first one: undo puts it back at the END of the camera's list, so the
+// saved order differs. Plan section 1 item 8; fixed in stage 2.
+TEST(EditorUndoRoundTrip, DISABLED_DeleteObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    const auto objs = AddThreeAlignedMapObjects(s.client, 100, 200);
+    ASSERT_EQ(objs.size(), 3u);
+    SelectItem(s.client, objs[0]);
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false); });
+}
+
+// Same as above but with one object: no order to lose, so this half must pass today.
+TEST(EditorUndoRoundTrip, DeleteOnlyObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false); });
+}
+
+TEST(EditorUndoRoundTrip, DeleteCollision)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    SelectRect(s.client, 100, 100, 100, 0);
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false); });
+}
+
+// Cut is a delete: same order loss as DISABLED_DeleteObject.
+TEST(EditorUndoRoundTrip, DISABLED_CutObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    const auto objs = AddThreeAlignedMapObjects(s.client, 100, 200);
+    ASSERT_EQ(objs.size(), 3u);
+    SelectItem(s.client, objs[0]);
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "click"}, {"target", "actionCut"}}).value("ok", false); });
+}
+
+TEST(EditorUndoRoundTrip, CutOnlyObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "click"}, {"target", "actionCut"}}).value("ok", false); });
+}
+
+TEST(EditorUndoRoundTrip, PasteObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "actionCopy"}}).value("ok", false));
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "click"}, {"target", "actionPaste"}}).value("ok", false); });
+}
+
+TEST(EditorUndoRoundTrip, PasteCollision)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    SelectRect(s.client, 100, 100, 100, 0);
+    ASSERT_TRUE(s.client.Call({{"cmd", "click"}, {"target", "actionCopy"}}).value("ok", false));
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "click"}, {"target", "actionPaste"}}).value("ok", false); });
+}
+
+TEST(EditorUndoRoundTrip, MoveObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    const auto obj = FindKind(GetSceneItems(s.client), "map_object");
+    SelectItem(s.client, obj);
+    const double x = obj.at("xpos").get<double>();
+    const double y = obj.at("ypos").get<double>();
+    ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, x + 10, y + 10), SceneToView(s.client, x + 70, y + 50)); return true; });
+}
+
+TEST(EditorUndoRoundTrip, ResizeObject)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    const auto obj = FindKind(GetSceneItems(s.client), "map_object");
+    SelectItem(s.client, obj);
+    const double x = obj.at("xpos").get<double>() + obj.at("width").get<double>();
+    const double y = obj.at("ypos").get<double>() + obj.at("height").get<double>();
+    ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, x, y), SceneToView(s.client, x + 25, y + 10)); return true; });
+}
+
+// Moving three objects as a group: MoveItemsCommand::redo() calls Model::SwapContainingCamera()
+// for every object, which appends the object to the end of its camera's list, so the objects
+// come back in a different order after redo (and the saved order changes). Fixed in stage 3.
+TEST(EditorUndoRoundTrip, DISABLED_MoveMultipleObjects)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    const auto objs = AddThreeAlignedMapObjects(s.client, 100, 100);
+    ASSERT_EQ(objs.size(), 3u);
+    SelectRect(s.client, 100, 100, 200 + objs[2].at("width").get<double>(), objs[2].at("height").get<double>());
+    ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, 110, 110), SceneToView(s.client, 150, 160)); return true; });
+}
+
+TEST(EditorUndoRoundTrip, MoveCollisionLine)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    SelectRect(s.client, 100, 100, 100, 0);
+    ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, 150, 100), SceneToView(s.client, 190, 140)); return true; });
+}
+
+TEST(EditorUndoRoundTrip, ResizeCollisionLineEndpoint)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    SelectRect(s.client, 100, 100, 100, 0);
+    ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, 200, 100), SceneToView(s.client, 260, 160)); return true; });
+}
+
+static void RunPropertyTest(const std::string& typeName, const std::function<bool(AutomationClient&)>& edit)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObjectOfType(s.client, typeName));
+    SelectItem(s.client, FindKind(GetSceneItems(s.client), "map_object"));
+    ExpectRoundTrip(s.client, [&] { return edit(s.client); });
+}
+
+TEST(EditorUndoRoundTrip, PropertyInteger)
+{
+    RunPropertyTest("Lift Point", [](AutomationClient& c)
+        {
+            return ClickPropertyRow(c, "xpos") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_xpos"}, {"value", 300}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, PropertyIntegerOtherField)
+{
+    RunPropertyTest("Lift Point", [](AutomationClient& c)
+        {
+            return ClickPropertyRow(c, "Lift Point ID") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Lift Point ID"}, {"value", 7}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, PropertyBool)
+{
+    RunPropertyTest("Lift Point", [](AutomationClient& c)
+        {
+            return c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Start Point"}, {"value", true}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, PropertyEnum)
+{
+    RunPropertyTest("Shadow Zone", [](AutomationClient& c)
+        {
+            return ClickPropertyRow(c, "Scale") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Scale"}, {"value", 1}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, PropertyString)
+{
+    RunPropertyTest("Movie Hand Stone", [](AutomationClient& c)
+        {
+            return ClickPropertyRow(c, "Movie Name")
+                && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Movie Name"}, {"value", "abc"}}).value("ok", false)
+                && c.Call({{"cmd", "send_key"}, {"target", "propertyEditor_Movie Name"}, {"key", "Return"}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, PropertyColour)
+{
+    RunPropertyTest("Shadow Zone", [](AutomationClient& c)
+        {
+            return ClickPropertyRow(c, "RGB") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_RGB"}, {"value", "#102030"}}).value("ok", false);
+        });
+}
+
+TEST(EditorUndoRoundTrip, ConnectCollisions)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    // Move the most recently added line (still selected) clear of the first.
+    DragView(s.client, SceneToView(s.client, 150, 100), SceneToView(s.client, 270, 105));
+    SelectRect(s.client, 100, 100, 230, 10);
+    ExpectRoundTrip(s.client, [&] { return s.client.Call({{"cmd", "click"}, {"target", "actionConnect_collisions"}}).value("ok", false); });
+}
+
+static bool SaveTo(AutomationClient& client, const QString& path)
+{
+    const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", path.toStdString()}});
+    return resp.value("ok", false) && resp.at("result").value("saved", false);
+}
+
+static bool SetCameraImage(AutomationClient& client, const QString& imagePath, const char* layer)
+{
+    const auto resp = client.Call({{"cmd", "set_camera_image"}, {"x", 0}, {"y", 0}, {"layer", layer}, {"image_path", imagePath.toStdString()}});
+    return resp.value("ok", false) && resp.at("result").value("ok", false);
+}
+
+static bool WriteImage(const QString& path, QColor colour)
+{
+    QImage img(64, 24, QImage::Format_RGB32);
+    img.fill(colour);
+    return img.save(path);
+}
+
+TEST(EditorUndoRoundTrip, NewCamera)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(200, 40, 40)));
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    ExpectRoundTrip(s.client, [&] { return SetCameraImage(s.client, dir.filePath("main.png"), "main"); });
+}
+
+// The camera deletion swaps the camera for a placeholder; with several cameras the saved camera
+// order changes on undo, with one camera it does not. One camera here, so this must pass today.
+TEST(EditorUndoRoundTrip, DeleteCamera)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    ASSERT_TRUE(SetCameraImage(s.client, dir.filePath("main.png"), "main"));
+    ASSERT_TRUE(AddMapObject(s.client));
+    ExpectRoundTrip(s.client, [&] { return DeleteCameraViaContextMenu(s.client, SceneToView(s.client, 10, 10)); });
+}
+
+// Two cameras, delete the first: undo re-adds it at the end of the camera list so the saved
+// camera order differs. Fixed in stage 5 (Model keeps cameras by cell).
+TEST(EditorUndoRoundTrip, DISABLED_DeleteFirstOfTwoCameras)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
+    QProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewPath(client, 2, 1));
+    ASSERT_TRUE(SaveTo(client, dir.filePath("p.json")));
+    for (int x = 0; x < 2; x++)
+    {
+        const auto resp = client.Call({{"cmd", "set_camera_image"}, {"x", x}, {"y", 0}, {"layer", "main"}, {"image_path", dir.filePath("main.png").toStdString()}});
+        ASSERT_TRUE(resp.at("result").value("ok", false));
+    }
+    ExpectRoundTrip(client, [&] { return DeleteCameraViaContextMenu(client, SceneToView(client, 10, 10)); });
+    StopEditor(editor);
+    editor.waitForFinished(5000);
+}
+
+TEST(EditorUndoRoundTrip, ChangeCameraId)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    ASSERT_TRUE(SetCameraImage(s.client, dir.filePath("main.png"), "main"));
+    ExpectRoundTrip(s.client, [&]
+        {
+            AutomationClient& client = s.client;
+            const QPoint viewPos = SceneToView(client, 10, 10);
+            const int contextMenuId = client.SendCommand({{"cmd", "context_menu"}, {"target", "graphicsView"}, {"x", viewPos.x()}, {"y", viewPos.y()}});
+            const int editCameraClickId = client.SendCommand({{"cmd", "click"}, {"target", "actionEditCamera"}});
+            bool ok = client.Call({{"cmd", "get_state"}, {"target", "CameraManager"}}).value("ok", false);
+            ok = ok && client.Call({{"cmd", "set_value"}, {"target", "spnCameraId"}, {"value", 5}}).value("ok", false);
+            ok = ok && client.Call({{"cmd", "click"}, {"target", "btnSetCameraId"}}).value("ok", false);
+            ok = client.Call({{"cmd", "close"}, {"target", "CameraManager"}}).value("ok", false) && ok;
+            ok = client.WaitForResponse(editCameraClickId, 5000).value("ok", false) && ok;
+            if (client.Call({{"cmd", "get_state"}, {"target", "graphicsViewContextMenu"}}).value("ok", false))
+            {
+                client.Call({{"cmd", "send_key"}, {"target", "graphicsViewContextMenu"}, {"key", "Escape"}});
+            }
+            return client.WaitForResponse(contextMenuId, 5000).value("ok", false) && ok;
+        });
+}
+
+TEST(EditorUndoRoundTrip, ChangeCameraImage)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(WriteImage(dir.filePath("main.png"), QColor(80, 80, 200)));
+    ASSERT_TRUE(WriteImage(dir.filePath("fg.png"), QColor(40, 200, 40)));
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(SaveTo(s.client, dir.filePath("p.json")));
+    ASSERT_TRUE(SetCameraImage(s.client, dir.filePath("main.png"), "main"));
+    // Camera images are files next to the json, not in it, so the json does not change.
+    ExpectRoundTrip(s.client, [&] { return SetCameraImage(s.client, dir.filePath("fg.png"), "foreground"); }, false);
+    EXPECT_TRUE(FindKind(GetSceneItems(s.client), "camera").value("hasForegroundLayer", false)) << "redo did not bring the layer back";
+}
+
+TEST(EditorUndoRoundTrip, ChangeMapSizeGrow)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ExpectRoundTrip(s.client, [&] { return SetMapSize(s.client, 2, 2); });
+}
+
+TEST(EditorUndoRoundTrip, ChangeMapSizeShrinkWithObjectsAndLines)
+{
+    QProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewPath(client, 2, 2));
+    ASSERT_TRUE(AddMapObject(client));
+    const auto obj = FindKind(GetSceneItems(client), "map_object");
+    // Park the object in the bottom-right corner (the drag clamps to the map).
+    DragView(client, SceneToView(client, obj.at("xpos").get<double>() + 10, obj.at("ypos").get<double>() + 10), SceneToView(client, 1'000'000, 1'000'000));
+    ASSERT_TRUE(AddCollisionLine(client));
+    ExpectRoundTrip(client, [&] { return SetMapSize(client, 1, 1); });
+    StopEditor(editor);
+    editor.waitForFinished(5000);
+}

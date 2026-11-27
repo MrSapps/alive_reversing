@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
@@ -488,9 +489,23 @@ namespace Automation
             {
                 check->setChecked(value.get<bool>());
             }
+            else if (auto* colourDlg = qobject_cast<QColorDialog*>(widget))
+            {
+                // The property panel's colour editor: value is a colour name like "#102030".
+                // accept() emits colorSelected, the same signal a real "OK" click does.
+                colourDlg->setCurrentColor(QColor(QString::fromStdString(value.get<std::string>())));
+                colourDlg->accept();
+            }
             else if (auto* combo = qobject_cast<QComboBox*>(widget))
             {
-                combo->setCurrentText(QString::fromStdString(value.get<std::string>()));
+                if (value.is_number_integer())
+                {
+                    combo->setCurrentIndex(value.get<int>());
+                }
+                else
+                {
+                    combo->setCurrentText(QString::fromStdString(value.get<std::string>()));
+                }
             }
             else if (auto* listWidget = qobject_cast<QListWidget*>(widget))
             {

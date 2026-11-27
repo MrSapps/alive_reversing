@@ -249,6 +249,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationEditTests.cpp
     tests/EditorAutomationPropertyAndModTests.cpp
     tests/EditorAutomationTreeTests.cpp
+    tests/EditorAutomationUndoRoundTripTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
@@ -271,3 +272,17 @@ add_executable(GridPlacementTests tests/GridPlacementTests.cpp Source/GridPlacem
 target_include_directories(GridPlacementTests PRIVATE Source)
 target_link_libraries(GridPlacementTests PUBLIC googletest_dynamic_crt)
 add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
+
+# Model tests: the editor's Model (and what it needs) without any widgets, scene or editor
+# process. EditorCamera holds QPixmaps, so the tests link Qt5::Gui and create a QGuiApplication
+# (run them with QT_QPA_PLATFORM=offscreen). Only *_dynamic_crt libs, like every editor target.
+add_executable(EditorModelTests
+    tests/EditorModelTests.cpp
+    Source/Model.cpp
+    Source/Model.hpp
+    Source/CollisionObject.cpp
+    Source/CollisionObject.hpp
+    Source/EditorCamera.hpp)
+target_include_directories(EditorModelTests PRIVATE Source)
+target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui)
+add_test(NAME EditorModelTests COMMAND EditorModelTests)

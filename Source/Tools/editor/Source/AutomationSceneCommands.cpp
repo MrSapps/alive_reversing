@@ -10,6 +10,7 @@
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
+#include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
 #include <QGraphicsItem>
@@ -131,6 +132,16 @@ namespace Automation
             return result;
         }
 
+        // Model::ToJson() of the active tab, exactly as it would be saved. Lets a test compare the
+        // whole model before an edit, after undo and after redo.
+        nlohmann::json HandleGetModelJson(EditorMainWindow* mainWindow, const nlohmann::json&)
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json result = nlohmann::json::object();
+            result["json"] = tab->GetModel().ToJson();
+            return result;
+        }
+
         nlohmann::json HandleSceneToView(EditorMainWindow* mainWindow, const nlohmann::json& request)
         {
             EditorTab* tab = RequireCurrentTab(mainWindow);
@@ -223,6 +234,10 @@ namespace Automation
         if (cmd == "get_scene_items")
         {
             return HandleGetSceneItems(mainWindow, request);
+        }
+        if (cmd == "get_model_json")
+        {
+            return HandleGetModelJson(mainWindow, request);
         }
         if (cmd == "scene_to_view")
         {
