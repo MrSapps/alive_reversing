@@ -247,7 +247,7 @@ void ModelTransaction::Rollback()
     pModel->RollbackOpenEdit();
 }
 
-void ModelTransaction::SetMergeKey(int key)
+void ModelTransaction::SetMergeKey(std::uintptr_t key)
 {
     assert(mModel && "transaction already ended");
     mModel->SetOpenEditMergeKey(key);
@@ -279,7 +279,7 @@ ModelTransaction Model::Begin(const std::string& text)
     return ModelTransaction(this);
 }
 
-void Model::SetOpenEditMergeKey(int key)
+void Model::SetOpenEditMergeKey(std::uintptr_t key)
 {
     assert(mOpenEdit);
     mOpenEdit->mMergeKey = key;
@@ -1052,8 +1052,20 @@ void Model::EditObject(MapObjectBase* pObject, const std::function<void(MapObjec
 {
     assert(HasObject(pObject));
     TouchObject(pObject);
+    const int x = pObject->XPos();
+    const int y = pObject->YPos();
+    const int width = ObjectWidth(*pObject);
+    const int height = ObjectHeight(*pObject);
     fn(*pObject);
-    NormalizeObject(pObject);
+
+    // The rectangle is kept inside the map. Which camera holds the object is only worked out
+    // again when the rectangle changed: an edit of some other field does not move an object
+    // that a file has in a camera other than the one holding its middle.
+    ClampObjectGeometry(pObject);
+    if (x != pObject->XPos() || y != pObject->YPos() || width != ObjectWidth(*pObject) || height != ObjectHeight(*pObject))
+    {
+        PlaceObjectInCamera(pObject);
+    }
     Notify([&](IModelObserver& o)
         {
             o.OnObjectChanged(pObject);
@@ -1165,13 +1177,6 @@ void Model::ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges)
         });
 }
 
-void Model::NormalizeWithoutHistory(MapObjectBase* pObject)
-{
-    // Only the rectangle: which camera holds the object is left alone, as it always was for a
-    // value typed into the property panel.
-    ClampObjectGeometry(pObject);
-}
-
 void Model::ClampEverythingToMapBounds()
 {
     for (const auto& camera : mCameras)
@@ -1185,11 +1190,6 @@ void Model::ClampEverythingToMapBounds()
     {
         ClampLineGeometry(line.get());
     }
-}
-
-void Model::NormalizeWithoutHistory(CollisionObject* pLine)
-{
-    ClampLineGeometry(pLine);
 }
 
 void Model::SetCollisionEndpoint(CollisionObject* pLine, int endpoint, int x, int y)
@@ -1303,8 +1303,25 @@ void Model::EditCollision(CollisionObject* pLine, const std::function<void(Colli
 {
     assert(HasCollision(pLine));
     TouchCollision(pLine);
+    const int next = pLine->Next();
+    const int previous = pLine->Previous();
     fn(*pLine);
-    NormalizeCollision(pLine);
+
+    // The ends stay inside the map and the length is recalculated. A link is only checked when this
+    // edit changed it: a line a file left with some odd link keeps it until someone edits the link.
+    ClampLineGeometry(pLine);
+    const auto validLink = [&](int id)
+    {
+        return id == -1 || (id != pLine->mId && CollisionById(id) != nullptr);
+    };
+    if (pLine->Next() != next && !validLink(pLine->Next()))
+    {
+        pLine->SetNext(-1);
+    }
+    if (pLine->Previous() != previous && !validLink(pLine->Previous()))
+    {
+        pLine->SetPrevious(-1);
+    }
     Notify([&](IModelObserver& o)
         {
             o.OnCollisionChanged(pLine);

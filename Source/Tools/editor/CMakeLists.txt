@@ -161,39 +161,23 @@ set(PROJECT_SOURCES
         Source/BigSpinBox.cpp
         Source/BigSpinBox.hpp
         Source/PropertyTreeItemBase.hpp
-        Source/ISyncPropertiesToTree.hpp
         Source/StringProperty.hpp
         Source/StringProperty.cpp
-        Source/ChangeStringPropertyCommand.hpp
-        Source/ChangeStringPropertyCommand.cpp
         Source/ReadOnlyStringProperty.hpp
         Source/ReadOnlyStringProperty.cpp
         Source/PropertyTreeWidget.cpp
         Source/PropertyTreeWidget.hpp
         Source/BasicTypeProperty.hpp
         Source/BasicTypeProperty.cpp
-        Source/ChangeBasicTypePropertyCommand.hpp
-        Source/ChangeBasicTypePropertyCommand.cpp
         Source/IntegerType.hpp
-        Source/BasicTypePropertyChangeData.hpp
-        Source/LinkedBasicTypeProperty.hpp
         Source/BoolProperty.hpp
         Source/BoolProperty.cpp
-        Source/ChangeBoolPropertyCommand.hpp
-        Source/ChangeBoolPropertyCommand.cpp
-        Source/BoolPropertyChangeData.hpp
-        Source/LinkedBoolProperty.hpp
         Source/EnumProperty.cpp
         Source/EnumProperty.hpp
         Source/EnumPropertyBase.hpp
-        Source/EnumPropertyChangeData.hpp
-        Source/LinkedEnumProperty.hpp
-        Source/ChangeEnumPropertyCommand.hpp
         Source/ReflectedEnumProperties.hpp
         Source/ColourPickerProperty.cpp
         Source/ColourPickerProperty.hpp
-        Source/ChangeColourPickerPropertyCommand.hpp
-        Source/ChangeColourPickerPropertyCommand.cpp
         ${TS_FILES}
 )
 
@@ -280,7 +264,10 @@ add_executable(EditorModelTests
     Source/ModelMutations.cpp
     Source/CollisionObject.cpp
     Source/CollisionObject.hpp
+    Source/EditCommand.cpp
+    Source/EditCommand.hpp
     Source/EditorCamera.hpp)
 target_include_directories(EditorModelTests PRIVATE Source)
-target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui)
+# QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
+target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
 add_test(NAME EditorModelTests COMMAND EditorModelTests)

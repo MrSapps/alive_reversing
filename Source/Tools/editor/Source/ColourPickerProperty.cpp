@@ -1,5 +1,5 @@
 #include "ColourPickerProperty.hpp"
-#include "ChangeColourPickerPropertyCommand.hpp"
+#include "PropertyTreeWidget.hpp"
 #include <QColorDialog>
 
 static void UpdateLabelColour(QLabel* l, const RGB16& rgb)
@@ -15,6 +15,11 @@ static QLabel* MakeLabel(QWidget* pParent, const RGB16& rgb)
     return l;
 }
 
+static QString RGB16ToString(const RGB16& rgb)
+{
+    return QString("%1,%2,%3").arg(rgb.r).arg(rgb.g).arg(rgb.b);
+}
+
 static RGB16 QColorToRGB16(const QColor& qcolor)
 {
     RGB16 rgb;
@@ -25,26 +30,34 @@ static RGB16 QColorToRGB16(const QColor& qcolor)
     return rgb;
 }
 
-ColourPickerProperty::ColourPickerProperty(PropertyTreeWidget* pParent, RGB16& pProperty, const char* pPropertyName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
+ColourPickerProperty::ColourPickerProperty(PropertyTreeWidget* pParent, RGB16& pProperty, const char* pPropertyName)
     : PropertyTreeItemBase(pParent)
     , mProperty(pProperty)
     , mPropertyName(pPropertyName)
-    , mUndoStack(undoStack)
-    , mGraphicsItem(pGraphicsItem)
+    , mTree(pParent)
 {
     setText(0, mPropertyName);
     mLabel = MakeLabel(pParent, mProperty);
-    mPrevValue = mProperty;
 }
 
 QWidget* ColourPickerProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 {
     auto colorDialog = new QColorDialog(pParent);
     colorDialog->setObjectName(QString("propertyEditor_%1").arg(mPropertyName));
-    connect(colorDialog, &QColorDialog::colorSelected, this, [this, pParent](const QColor& color)
+    connect(colorDialog, &QColorDialog::colorSelected, this, [this](const QColor& color)
     {
-        mUndoStack.push(new ChangeColourPickerPropertyCommand(pParent, mProperty, text(0), mPrevValue, QColorToRGB16(color)));
-        mPrevValue = mProperty;
+        const RGB16 oldValue = mProperty;
+        const RGB16 newValue = QColorToRGB16(color);
+        mTree->EditShown(
+            [&]()
+            {
+                mProperty = newValue;
+            },
+            [&]()
+            {
+                return PropertyTreeWidget::FieldChange{text(0), RGB16ToString(oldValue), RGB16ToString(mProperty)};
+            });
+        Refresh();
     });
     colorDialog->open(); // This opens a blocking dialog that is auto deleted when the user closes it
 

@@ -11,6 +11,8 @@
 #include <memory>
 #include "GridSnapSettings.hpp"
 #include "SelectionHandle.hpp"
+#include "PropertyChange.hpp"
+#include "EditCommand.hpp"
 #include <string>
 #include <vector>
 
@@ -32,7 +34,7 @@ struct EditorCamera;
 class Model;
 struct PendingEdit;
 
-class EditorTab final : public QMainWindow, public IGridPointSnapper
+class EditorTab final : public QMainWindow, public IGridPointSnapper, public IEditHost
 {
     Q_OBJECT
 public:
@@ -72,12 +74,20 @@ public:
     // pushes one undo command for them (nothing is pushed if nothing changed). selectionAfter is
     // what is selected once the edit has been made; undoing it selects what was selected now.
     PendingEdit BeginEdit(const std::string& text);
-    void CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text = std::string());
+    // A property edit passes what it changed too: the history text is built from it, and a merged
+    // edit builds it again from the first "from" and the last "to".
+    void CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text = std::string(), const PropertyChange* pPropertyChange = nullptr);
 
     // Deletes (or cuts: the caller has already copied them) the entities, as one undo step.
     void DeleteItems(const std::vector<SelectionHandle>& items, bool isCut);
     // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
     void AddCollisionLine(QPoint p1, QPoint p2);
+
+    Model& EditHostModel() override
+    {
+        return *mModel;
+    }
+    void SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted) override;
 
     void AddCommand(QUndoCommand* pCmd)
     {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -65,8 +66,9 @@ public:
         mText = std::move(text);
     }
 
-    // Non-zero for edits that may be merged into the previous one (spin box steps).
-    int MergeKey() const
+    // Non-zero for edits that may be merged into the previous one (spin box steps): two edits
+    // merge only when their keys are the same (e.g. the address of the field that is edited).
+    std::uintptr_t MergeKey() const
     {
         return mMergeKey;
     }
@@ -179,7 +181,7 @@ private:
     std::shared_ptr<std::vector<IModelObserver*>> mObservers;
 
     std::string mText;
-    int mMergeKey = 0;
+    std::uintptr_t mMergeKey = 0;
     StartOrder mStartOrder;
     EditSide mSide = EditSide::Forward;
     std::vector<ObjectEntry> mObjects;

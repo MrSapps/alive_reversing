@@ -5,6 +5,8 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <QGuiApplication>
+#include <QUndoStack>
+#include "EditCommand.hpp"
 #include <cmath>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
@@ -951,7 +953,7 @@ TEST(ModelEdits, MergeKeepsFirstBeforeAndLastAfter)
     auto second = tx2.Commit();
     ASSERT_NE(first, nullptr);
     ASSERT_NE(second, nullptr);
-    EXPECT_EQ(first->MergeKey(), 7);
+    EXPECT_EQ(first->MergeKey(), 7u);
     ASSERT_TRUE(first->CanMergeWith(*second));
     const std::string end = h.M().ToJson();
     first->MergeWith(std::move(*second));
@@ -1310,6 +1312,204 @@ TEST(ModelEdits, EntitiesTheEditOwnsAreAnnouncedWhenTheEditIsDestroyed)
     outlives.reset();
     EXPECT_TRUE(observer.mLog.empty());
     model.RemoveObserver(&observer);
+}
+
+// ---- Property edits --------------------------------------------------------------------------
+
+TEST(ModelEdits, AnEditTheModelFullyTakesBackRecordsNothing)
+{
+    Harness h; // 2048 x 960
+    // An object that sits against the right edge: asking for a position further right is clamped
+    // back to where it is, so nothing changed.
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 5000, 100, 20, 20);
+    const int x = p->XPos();
+    EXPECT_NO_EDIT(h.Do("Change property xpos", [&](Model& m)
+                  {
+                      m.EditObject(p, [](MapObjectBase& o)
+                          {
+                              o.SetXPos(20000);
+                          });
+                  }));
+    EXPECT_EQ(p->XPos(), x);
+}
+
+TEST(ModelEdits, AnEditedValueIsClampedAndTheTextCanShowTheResult)
+{
+    Harness h;
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 100, 100, 20, 20);
+    int shown = 0;
+    auto edit = h.Do("Change property width", [&](Model& m)
+        {
+            m.EditObject(p, [](MapObjectBase& o)
+                {
+                    o.mBaseTlv->mBottomRightX = 30000;
+                });
+            shown = Model::ObjectWidth(*p);
+        },
+        "Change property width from 20 to " + std::to_string(2048));
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(shown, 2048) << "the value as clamped, for the history text";
+    EXPECT_EQ(p->XPos(), 0) << "an object that is as wide as the map starts at its left edge";
+
+    auto small = h.Do("Change property height", [&](Model& m)
+        {
+            m.EditObject(p, [](MapObjectBase& o)
+                {
+                    o.mBaseTlv->mBottomRightY = -500;
+                });
+        });
+    ASSERT_NE(small, nullptr);
+    EXPECT_EQ(Model::ObjectHeight(*p), Model::kMinObjectSize);
+}
+
+TEST(ModelEdits, AnEditOfOtherFieldsLeavesTheCameraAloneButAMoveWorksItOutAgain)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAo, 2, 1);
+    const ReliveTypes type = RegisteredTypes().front();
+    {
+        ModelTransaction tx = model.Begin("Add");
+        model.AddObject(NewObject(type, 100, 100, 50, 50));
+        tx.Commit();
+    }
+    // A file can have an object in a camera that does not hold its middle.
+    nlohmann::json root = nlohmann::json::parse(model.ToJson());
+    auto& object = root["map"]["cameras"][0]["map_objects"][0];
+    object["base"]["top_left_x"] = 1500;
+    object["base"]["bottom_right_x"] = 1500 + 50;
+    Model loaded;
+    loaded.LoadJsonFromString(root.dump(4));
+    MapObjectBase* p = AllObjects(loaded)[0];
+    ASSERT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(0, 0));
+
+    {
+        ModelTransaction tx = loaded.Begin("Change property");
+        loaded.EditObject(p, [](MapObjectBase& o)
+            {
+                o.mBaseTlv->mTlvFlags.Set(relive::TlvFlags::eBit1_Created);
+            });
+        tx.Commit();
+    }
+    EXPECT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(0, 0)) << "not touched by an edit of another field";
+
+    {
+        ModelTransaction tx = loaded.Begin("Change property xpos");
+        loaded.EditObject(p, [](MapObjectBase& o)
+            {
+                o.SetXPos(1600);
+            });
+        tx.Commit();
+    }
+    EXPECT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(1, 0)) << "a change of the rectangle puts it where its middle is";
+}
+
+// ---- EditCommand merging ---------------------------------------------------------------------
+
+class FakeEditHost final : public IEditHost
+{
+public:
+    explicit FakeEditHost(Model& model)
+        : mModel(model)
+    {
+    }
+    Model& EditHostModel() override
+    {
+        return mModel;
+    }
+    void SetSelectionAfterEdit(const std::vector<SelectionHandle>&) override
+    {
+        mSelectionCalls++;
+    }
+    int mSelectionCalls = 0;
+
+private:
+    Model& mModel;
+};
+
+struct MergeFixture final
+{
+    MergeFixture()
+    {
+        model.CreateAsNewPath(1, GameType::eAo, 2, 1);
+        ModelTransaction tx = model.Begin("Add");
+        a = model.AddObject(NewObject(RegisteredTypes().front(), 100, 100, 20, 20));
+        b = model.AddObject(NewObject(RegisteredTypes().front(), 400, 100, 20, 20));
+        tx.Commit();
+        clock = [this]()
+        {
+            return now;
+        };
+    }
+
+    // Sets xpos of the object and pushes it as a property edit with the key given.
+    void SetX(MapObjectBase* p, int x, std::uintptr_t key, const char* field, qint64 at)
+    {
+        now = at;
+        const int from = p->XPos();
+        ModelTransaction tx = model.Begin("Change property");
+        model.EditObject(p, [&](MapObjectBase& o)
+            {
+                o.SetXPos(x);
+            });
+        tx.SetMergeKey(key);
+        auto edit = tx.Commit();
+        ASSERT_NE(edit, nullptr);
+        auto* pCommand = new EditCommand(&host, std::move(edit), {}, {}, clock);
+        pCommand->SetPropertyChange(PropertyChange{field, QString::number(from), QString::number(x)});
+        stack.push(pCommand);
+    }
+
+    Model model;
+    FakeEditHost host{model};
+    QUndoStack stack;
+    MapObjectBase* a = nullptr;
+    MapObjectBase* b = nullptr;
+    qint64 now = 0;
+    std::function<qint64()> clock;
+};
+
+TEST(EditCommandMerge, StepsOfOneFieldWithinASecondOfEachOtherBecomeOneEntry)
+{
+    MergeFixture f;
+    f.SetX(f.a, 110, 1, "xpos", 0);
+    f.SetX(f.a, 120, 1, "xpos", 800);
+    f.SetX(f.a, 130, 1, "xpos", 1600); // within a second of the one before, not of the first
+    ASSERT_EQ(f.stack.count(), 1);
+    EXPECT_EQ(f.stack.text(0).toStdString(), "Change property xpos from 100 to 130") << "first from, last to";
+
+    f.stack.undo();
+    EXPECT_EQ(f.a->XPos(), 100);
+    f.stack.redo();
+    EXPECT_EQ(f.a->XPos(), 130);
+}
+
+TEST(EditCommandMerge, DoesNotMergeOutsideTheWindowOrAcrossFieldsOrObjects)
+{
+    {
+        MergeFixture f;
+        f.SetX(f.a, 110, 1, "xpos", 0);
+        f.SetX(f.a, 120, 1, "xpos", 1001);
+        EXPECT_EQ(f.stack.count(), 2) << "more than a second apart";
+        EXPECT_EQ(f.stack.text(1).toStdString(), "Change property xpos from 110 to 120");
+    }
+    {
+        MergeFixture f;
+        f.SetX(f.a, 110, 1, "xpos", 0);
+        f.SetX(f.a, 120, 2, "ypos", 100);
+        EXPECT_EQ(f.stack.count(), 2) << "another field";
+    }
+    {
+        MergeFixture f;
+        f.SetX(f.a, 110, 1, "xpos", 0);
+        f.SetX(f.b, 420, 1, "xpos", 100);
+        EXPECT_EQ(f.stack.count(), 2) << "the same field of another object";
+    }
+    {
+        MergeFixture f;
+        f.SetX(f.a, 110, 0, "xpos", 0);
+        f.SetX(f.a, 120, 0, "xpos", 100);
+        EXPECT_EQ(f.stack.count(), 2) << "no merge key, no merge";
+    }
 }
 
 int main(int argc, char** argv)

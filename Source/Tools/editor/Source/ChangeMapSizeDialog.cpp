@@ -118,20 +118,21 @@ struct AddedCamera final
 // (already-resized) pixel bounds: shrinks an object/line's own size first if it's now bigger
 // than the whole map (e.g. shrinking the grid down to a single camera), then repositions it -
 // same idea as a drag/resize/paste clamp, just applied to everything in the scene at once
-// rather than one item. The model does the clamping (SyncInternalObject asks it to), and the item
-// then takes the result. Cameras themselves need no such handling: CalcMapChanges only ever
+// rather than one item. The model does the clamping (ClampEverythingToMapBounds), and the items
+// then take the result. Cameras themselves need no such handling: CalcMapChanges only ever
 // removes/adds whole grid cells at the edge, it never repositions a surviving one.
 static void ForceItemsInsideMapBounds(EditorTab* pTab)
 {
+    pTab->GetModel().ClampEverythingToMapBounds();
     for (QGraphicsItem* item : pTab->GetScene().items())
     {
         if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(item))
         {
-            pRect->SyncInternalObject();
+            pRect->SyncFromModel();
         }
         else if (auto* pArrow = qgraphicsitem_cast<ResizeableArrowItem*>(item))
         {
-            pArrow->SyncInternalObject();
+            pArrow->SyncFromModel();
         }
     }
 }

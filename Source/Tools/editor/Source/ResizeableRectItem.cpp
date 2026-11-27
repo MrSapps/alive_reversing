@@ -11,7 +11,6 @@
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QPixmapCache>
-#include "ISyncPropertiesToTree.hpp"
 #include "GridSnapSettings.hpp"
 #include "Model.hpp"
 #include "EditorGraphicsScene.hpp"
@@ -21,8 +20,8 @@
 
 const quint32 ResizeableRectItem::kMinRectSize = 10;
 
-ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
-      : mView(pView), mMapObject(pMapObject), mModel(model), mPropSyncer(propSyncer), mSnapSettings(snapSettings), mPointSnapper(snapper)
+ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
+      : mView(pView), mMapObject(pMapObject), mModel(model), mSnapSettings(snapSettings), mPointSnapper(snapper)
 {
     ReadGeometry();
 
@@ -359,10 +358,6 @@ QRectF ResizeableRectItem::CurrentRect() const
     return QRectF(x(), y(), mWidth, mHeight);
 }
 
-void ResizeableRectItem::Visit(IReflector& f)
-{
-    mMapObject->Visit(f);
-}
 
 void ResizeableRectItem::ReadGeometry()
 {
@@ -375,18 +370,9 @@ void ResizeableRectItem::ReadGeometry()
     UpdateIcon();
 }
 
-void ResizeableRectItem::SyncInternalObject()
-{
-    mModel.NormalizeWithoutHistory(mMapObject);
-    SyncFromModel();
-}
-
 void ResizeableRectItem::SyncFromModel()
 {
     ReadGeometry();
-
-    // Update the property tree view, so it follows a drag live
-    mPropSyncer.Sync(this);
 }
 
 void ResizeableRectItem::UpdateIcon()

@@ -597,6 +597,7 @@ SET(data_conversion_src
     data_conversion/ByteStream.hpp
     data_conversion/RoundUp.hpp
     data_conversion/EditorMapObjects.hpp
+    data_conversion/EditorEnumFieldTypes.hpp
     data_conversion/PathJsonVersion.hpp
 )
 

@@ -1,7 +1,4 @@
 #include "BasicTypeProperty.hpp"
-#include "ChangeBasicTypePropertyCommand.hpp"
-#include "IGraphicsItem.hpp"
-#include <QDateTime>
 #include "BigSpinBox.hpp"
 #include "../../relive_lib/Types.hpp"
 
@@ -25,13 +22,34 @@ static qint64 ReadInt(IntegerType intType, void* intPtr)
     return 0; // rip
 }
 
-BasicTypeProperty::BasicTypeProperty(IntegerType intType, void* pInteger, const char* pPropertyName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
+static void WriteInt(IntegerType intType, void* intPtr, qint64 value)
+{
+    switch (intType)
+    {
+        case IntegerType::Int_S16:
+        *reinterpret_cast<s16*>(intPtr) = static_cast<s16>(value);
+        break;
+
+        case IntegerType::Int_U16:
+        *reinterpret_cast<u16*>(intPtr) = static_cast<u16>(value);
+        break;
+
+        case IntegerType::Int_S32:
+        *reinterpret_cast<s32*>(intPtr) = static_cast<s32>(value);
+        break;
+
+        case IntegerType::Int_U32:
+        *reinterpret_cast<u32*>(intPtr) = static_cast<u32>(value);
+        break;
+    }
+}
+
+BasicTypeProperty::BasicTypeProperty(IntegerType intType, void* pInteger, const char* pPropertyName, PropertyTreeWidget* pTree)
     : PropertyTreeItemBase()
     , mIntType(intType)
     , mIntegerPtr(pInteger)
     , mPropertyName(pPropertyName)
-    , mUndoStack(undoStack)
-    , mGraphicsItem(pGraphicsItem)
+    , mTree(pTree)
 {
     setText(0, mPropertyName); // TODO: Add text indent
     this->Refresh();
@@ -76,19 +94,25 @@ QWidget* BasicTypeProperty::GetEditorWidget(PropertyTreeWidget* pParent)
         {
             if (mOldValue != newValue)
             {
-                // PushIfEffective's redo() (run whether or not it ends up pushing) refreshes
-                // this property via Refresh(), which already resyncs mOldValue to whatever is
-                // actually stored - do not also set it to the raw requested newValue afterward:
-                // that would clobber the corrected value with the pre-correction one whenever
-                // they differ (e.g. clamped), leaving mOldValue stale. The *next* edit would
-                // then compare against that stale number instead of reality - wrongly treating
-                // an actual no-op as a real change (spuriously pushing a "from stale to
-                // corrected" undo entry) while also leaving BigSpinBox's own already-corrected
-                // display with nothing to re-sync it if a later comparison instead wrongly
-                // treats a real change as a no-op and skips the correction entirely.
-                ChangeBasicTypePropertyCommand::PushIfEffective(mUndoStack,
-                    LinkedBasicTypeProperty(this->mPropertyName, this->mIntType, this->mIntegerPtr, pParent, this->mGraphicsItem),
-                    BasicTypePropertyChangeData(this->mIntType, this->mIntegerPtr, this->mOldValue, newValue));
+                // One undo step that writes the value through the model, which keeps it inside the
+                // map and so can change it: the text says what ended up stored. Steps of the same
+                // field made within a second merge (the key is the field). A change the model
+                // takes back completely records nothing.
+                const qint64 oldValue = ReadInt(mIntType, mIntegerPtr);
+                mTree->EditShown(
+                    [&]()
+                    {
+                        WriteInt(mIntType, mIntegerPtr, newValue);
+                    },
+                    [&]()
+                    {
+                        return PropertyTreeWidget::FieldChange{mPropertyName, QString::number(oldValue), QString::number(ReadInt(mIntType, mIntegerPtr))};
+                    },
+                    reinterpret_cast<std::uintptr_t>(mIntegerPtr));
+
+                // Whatever the model did to the value, the row and the open spin box show what is
+                // stored (a notification only comes when something changed).
+                Refresh();
             }
 
             if (closeEditor)
@@ -108,14 +132,8 @@ QWidget* BasicTypeProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 void BasicTypeProperty::Refresh()
 {
     // Also resync mOldValue - not just the displayed text/spin box - to whatever the model
-    // actually holds now. Refresh() runs after ChangeBasicTypePropertyCommand::redo()/undo(),
-    // which may have corrected the raw value it just wrote (e.g. ResizeableRectItem::
-    // SyncFromMapObject clamping an out-of-bounds size/position); mOldValue is what the spin
-    // box's valueChanged lambda compares the *next* edit against to decide whether anything
-    // changed, so leaving it at the pre-correction value would make one subsequent step/edit
-    // that happens to land back on that stale number silently produce no command at all -
-    // letting the displayed value drift out of sync with the model a little further with every
-    // such step, same bug this whole reorder exists to fix.
+    // actually holds now: it is what the next edit is compared against to decide whether anything
+    // changed.
     const qint64 currentValue = ReadInt(mIntType, mIntegerPtr);
     setText(1, QString::number(currentValue));
 

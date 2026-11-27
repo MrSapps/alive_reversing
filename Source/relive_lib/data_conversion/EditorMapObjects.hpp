@@ -1,6 +1,7 @@
 #pragma once
 
 #include "relive_tlvs.hpp"
+#include "EditorEnumFieldTypes.hpp"
 #include "../Collisions.hpp"
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
@@ -18,71 +19,9 @@ public:
     virtual ~IReflector() { }
 
     virtual void Visit(const char* fieldName, ReliveTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveScale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Mudokon::Mud_TLV_Emotion& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BirdPortal::PortalSide& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_FlyingSlig::SpawnDelayStates& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Slig::DeathMode& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Slig::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveXDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveSwitchOp& field) = 0;
-    virtual void Visit(const char* fieldName, eLineTypes& field) = 0;
-    virtual void Visit(const char* fieldName, EReliveLevelIds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveScreenChangeEffects& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ElectricWall::ElectricWallStartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Mudokon::MudJobs& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BirdPortal::PortalType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Door::DoorStates& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Door::DoorTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Lever::LeverSoundType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Lever::LeverSoundDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Hoist::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Hoist::GrabDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BoomMachine::PipeSide& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_EnemyStopper::StopDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_UXB::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Edge::GrabDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ShadowZone::Scale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MusicTrigger::MusicTriggerMusicType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MusicTrigger::TriggeredBy& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_InvisibleSwitch::InvisibleSwitchScale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_GasEmitter::GasColour& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BackgroundAnimation::BgAnimSounds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BackgroundAnimation::Layer& field) = 0;
-    virtual void Visit(const char* fieldName, relive::TBlendModes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftPoint::LiftPointStopType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_PullRingRope::PullRingSwitchSound& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_PullRingRope::PullRingSoundDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ContinuePoint::Scale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ContinuePoint::spawnDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_WheelSyncer::OutputRequirement& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Drill::DrillBehavior& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Drill::DrillDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_TrapDoor::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftMover::YDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MotionDetector::InitialMoveDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_DoorFlame::Colour& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSlig::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSlig::CrawlDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSligButton::ButtonSounds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::GlukkonTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::Facing& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::SpawnType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::Behavior& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_FootSwitch::FootSwitchTriggerBy& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_SlogSpawner::StartDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Scrab::ScrabPatrolType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ScrabSpawner::SpawnDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Paramite::EntranceType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BellsongStone::BellsongTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LightEffect::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_RingMudokon::MustFaceMud& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MeatSaw::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MeatSaw::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftMudokon::Direction& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BeeSwarmHole::MovementType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ZBall::StartPos& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ZBall::Speed& field) = 0;
+#define RELIVE_EDITOR_DECLARE_ENUM_VISIT(enumName) virtual void Visit(const char* fieldName, enumName& field) = 0;
+    RELIVE_EDITOR_ENUM_FIELD_TYPES(RELIVE_EDITOR_DECLARE_ENUM_VISIT)
+#undef RELIVE_EDITOR_DECLARE_ENUM_VISIT
 
     virtual void Visit(const char* fieldName, RGB16& field) = 0;
 

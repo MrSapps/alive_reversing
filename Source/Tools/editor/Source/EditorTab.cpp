@@ -1,4 +1,6 @@
 #include "EditorTab.hpp"
+#include <algorithm>
+#include <utility>
 #include "EditorGraphicsView.hpp"
 #include "ui_EditorTab.h"
 #include <QGraphicsPathItem>
@@ -121,7 +123,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mUndoStack.setUndoLimit(100);
     ui->undoView->setStack(&mUndoStack);
 
-    static_cast<PropertyTreeWidget*>(ui->treeWidget)->Init();
+    static_cast<PropertyTreeWidget*>(ui->treeWidget)->Init(this);
 
     addDockWidget(Qt::RightDockWidgetArea, ui->propertyDockWidget);
     addDockWidget(Qt::RightDockWidgetArea, ui->undoHistoryDockWidget);
@@ -135,17 +137,46 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
 ResizeableRectItem* EditorTab::MakeResizeableRectItem(MapObjectBase* pMapObject)
 {
-    return new ResizeableRectItem(ui->graphicsView, pMapObject, *mModel, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this);
+    return new ResizeableRectItem(ui->graphicsView, pMapObject, *mModel, mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this);
 }
 
 ResizeableArrowItem* EditorTab::MakeResizeableArrowItem(CollisionObject* pCollisionObject)
 {
-    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
 }
 
 CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int x, int y, int w, int h)
 {
     return new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
+}
+
+void EditorTab::SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted)
+{
+    // Makes the selection what the edit leaves behind. When it already is (a move or a property
+    // edit does not change it) the property editor is left alone: it follows the edit itself, row
+    // by row, from the model's notifications, and an editor open in it stays open.
+    std::vector<SelectionHandle> now = mScene->SelectedHandles();
+    std::vector<SelectionHandle> want;
+    for (const SelectionHandle& handle : wanted)
+    {
+        if (mScene->ItemOf(handle))
+        {
+            want.push_back(handle);
+        }
+    }
+    const auto less = [](const SelectionHandle& a, const SelectionHandle& b)
+    {
+        return std::make_pair(a.mObject, a.mLine) < std::make_pair(b.mObject, b.mLine);
+    };
+    std::sort(now.begin(), now.end(), less);
+    std::sort(want.begin(), want.end(), less);
+
+    mScene->update();
+    if (now != want)
+    {
+        mScene->SetSelection(wanted);
+        SyncPropertyEditor();
+    }
 }
 
 void EditorTab::SyncPropertyEditor()
@@ -185,12 +216,17 @@ PendingEdit EditorTab::BeginEdit(const std::string& text)
     return PendingEdit{mModel->Begin(text), mScene->SelectedHandles()};
 }
 
-void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text)
+void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text, const PropertyChange* pPropertyChange)
 {
     std::unique_ptr<ModelEdit> edit = pending.mTx.Commit(text);
     if (edit)
     {
-        mUndoStack.push(new EditCommand(this, std::move(edit), pending.mSelectionBefore, selectionAfter));
+        auto* pCommand = new EditCommand(this, std::move(edit), pending.mSelectionBefore, selectionAfter);
+        if (pPropertyChange)
+        {
+            pCommand->SetPropertyChange(*pPropertyChange);
+        }
+        mUndoStack.push(pCommand);
     }
 }
 
@@ -338,6 +374,9 @@ EditorTab::~EditorTab()
     mUndoStack.disconnect();
     mUndoStack.clear();
 
+    // The property tree is a child widget and goes after the model does.
+    static_cast<PropertyTreeWidget*>(ui->treeWidget)->StopFollowingModel();
+
     // mUndoStack is destroyed implicitly after this body runs (it's a plain member), and its own
     // destructor can itself still emit signals (e.g. clearing its commands changes its index) -
     // still well before QObject's own destructor gets a chance to sever mUndoStack's connections
@@ -367,7 +406,7 @@ void EditorTab::PopulatePropertyEditor(QGraphicsItem* pItem)
     ClearPropertyEditor();
 
     auto pTree = static_cast<PropertyTreeWidget*>(ui->treeWidget);
-    pTree->Populate(mUndoStack, pItem);
+    pTree->Populate(mScene->HandleOf(pItem));
 }
 
 void EditorTab::Undo()

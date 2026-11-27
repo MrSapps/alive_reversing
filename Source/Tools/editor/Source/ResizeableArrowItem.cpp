@@ -5,7 +5,6 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
 #include "Model.hpp"
-#include "ISyncPropertiesToTree.hpp"
 #include "GridSnapSettings.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "GridPlacement.hpp"
@@ -13,11 +12,11 @@
 #include <algorithm>
 #include <cmath>
 
-ResizeableArrowItem::ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, Model& model, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
+ResizeableArrowItem::ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
     : mView(pView)
     , mLine(pLine)
     , mModel(model)
-    , mPropSyncer(propSyncer)
+    
     , mSnapSettings(snapSettings)
     , mSnapper(snapper)
 {
@@ -323,27 +322,5 @@ void ResizeableArrowItem::ReadGeometry()
 void ResizeableArrowItem::SyncFromModel()
 {
     ReadGeometry();
-
-    // Update the property tree view, so it follows a drag live
-    mPropSyncer.Sync(this);
 }
 
-void ResizeableArrowItem::SyncInternalObject()
-{
-    mModel.NormalizeWithoutHistory(mLine);
-    SyncFromModel();
-}
-
-void ResizeableArrowItem::Visit(IReflector& f)
-{
-    f.Visit("Id", mLine->mId);
-    f.Visit("x1", mLine->mLine.mRect.x);
-    f.Visit("y1", mLine->mLine.mRect.y);
-    f.Visit("x2", mLine->mLine.mRect.w);
-    f.Visit("y2", mLine->mLine.mRect.h);
-
-    f.Visit("Type", mLine->mLine.mLineType);
-    f.Visit("Next", mLine->mLine.mNext);
-    f.Visit("Previous", mLine->mLine.mPrevious);
-    f.Visit("Length", mLine->mLine.mLineLength);
-}

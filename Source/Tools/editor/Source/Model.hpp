@@ -67,7 +67,7 @@ public:
     void Rollback();
 
     // Edits with the same non-zero key made in quick succession can be merged by the caller.
-    void SetMergeKey(int key);
+    void SetMergeKey(std::uintptr_t key);
 
 private:
     friend class Model;
@@ -347,12 +347,11 @@ public:
     // with it; everything that is left is clamped into the new bounds.
     void SetMapSize(u32 xSize, u32 ySize);
 
-    // Restores the invariants of one entity right now, outside a transaction and without telling
-    // the observers or recording anything. For the property commands, which write a field straight
-    // into the model and have not been converted to transactions yet (stage 4); nothing else may
-    // use it.
-    void NormalizeWithoutHistory(MapObjectBase* pObject);
-    void NormalizeWithoutHistory(CollisionObject* pLine);
+    // Clamps every rectangle and line into the map right now, outside a transaction, without
+    // telling the observers or recording anything; cameras and links are left alone. What a loaded
+    // path gets, and what the map size command (not a transaction yet, stage 5) uses after it
+    // changed the size.
+    void ClampEverythingToMapBounds();
 
     // ---- Queries -------------------------------------------------------------------------
     bool HasObject(const MapObjectBase* pObject) const;
@@ -382,7 +381,7 @@ private:
 
     std::unique_ptr<ModelEdit> CommitOpenEdit(const std::string& text);
     void RollbackOpenEdit();
-    void SetOpenEditMergeKey(int key);
+    void SetOpenEditMergeKey(std::uintptr_t key);
 
     // Tx bookkeeping: remember an entity's state the first time a transaction touches it.
     ModelEdit::ObjectEntry& TouchObject(MapObjectBase* pObject);
@@ -398,9 +397,6 @@ private:
     void NormalizeObject(MapObjectBase* pObject);
     // Just the rectangle: minimum size, inside the map. Not the camera.
     void ClampObjectGeometry(MapObjectBase* pObject);
-    // What a loaded path gets: every rectangle and line clamped into the map (a path can hold
-    // hand-edited or out-of-date values). Cameras are left as the file has them.
-    void ClampEverythingToMapBounds();
     void NormalizeCollision(CollisionObject* pLine);
     // Just the endpoints (inside the map) and the length. Not the links.
     void ClampLineGeometry(CollisionObject* pLine);
