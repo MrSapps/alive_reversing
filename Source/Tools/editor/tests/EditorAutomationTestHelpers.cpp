@@ -24,7 +24,8 @@ namespace AutomationTest {
         // UI automation and clean shutdown - so leak detection is disabled for the child
         // process only; it stays on for everything else.
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert("ASAN_OPTIONS", "detect_leaks=0");
+        // (RELIVE_EDITOR_TEST_ASAN_OPTIONS=detect_leaks=1 turns it on to check that quitting leaks nothing.)
+        env.insert("ASAN_OPTIONS", qEnvironmentVariable("RELIVE_EDITOR_TEST_ASAN_OPTIONS", "detect_leaks=0"));
         // Qt's "offscreen" platform plugin renders to an in-memory backing store instead of a
         // real window - QWidget::grab() (screenshot) and synthesized mouse/key events both
         // still work exactly the same, but nothing appears on the real display or steals
