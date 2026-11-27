@@ -371,8 +371,38 @@ one-cell rule) and "has exceptions" (list them: the user decides per type whethe
 exceptions are authoring mistakes to normalise or behaviour to keep); runtime only (left
 alone). Put the table in the report. The remaining steps depend on it.
 
-**Step 2: design, once the survey is agreed**
+The survey has been done: `PLACEMENT_SURVEY.md` in this directory. It was produced by an agent
+reading the code; five central claims were spot-checked and held, the other rows were not, and
+it lists its own unverified cells. Re-read the code for any row you rely on. What is still
+missing is the data half (item 4 above and the conversion report in step 3), which needs a
+converter run.
 
+**Step 2: design**
+
+- **What a rectangle means, by kind** (subject to the conversion report in step 3):
+  - **Area** (zones, shadows, Z cover, gas, and the marker types that have no game object and
+    are read by position: Hoist, Edge, HandStone, MovieStone, BellsongStone): the rectangle is
+    the object. No placement. Unchanged.
+  - **Floor-standing thing** (Slig, Mudokon, Scrab, mines, ...): **the bottom centre of the
+    rectangle is where it stands.** The game spawns it there with no raycast. The different
+    spawn raycasts in today's constructors (24, 30, 37, 79 px down; along the rectangle's
+    diagonal for Mudokons and bird portals) are needed once, at conversion, to work out where
+    the original game put each object; after that there is one rule.
+  - **Door: the rectangle is the doorway.** One grid cell wide at the door's scale, bottom
+    edge on the floor. The door's position is the bottom centre less its sprite offset. Abe
+    can use the door when he stands in that cell, lines up on its centre, and exits at the
+    bottom edge. This replaces the raycast to the bottom of the current camera, the "door is
+    floating in the void" fatal, and Abe's own second raycast
+    (`Source/relive_lib/GameObjects/Door.cpp`, `Abe.cpp` door states). Check before relying on
+    it: the per-level Y adjustments (Barracks, Bonewerkz) and the AO hub door rules noted in
+    `Door.cpp`. If they compensate for artwork they become a sprite offset; if they do
+    something else, stop and report.
+  - **Other things used by standing in them** (wells, lever, boom machine, brew machine, work
+    wheel): one grid cell, as for the door. Wells also need Abe's exit point (today the
+    rectangle's mid X and bottom edge), which the one-cell rectangle must still give.
+  - **Things on a track line, things hanging from above, and anything whose floor is a lift
+    or trap door**: no convention chosen yet. Propose one from the survey and the conversion
+    report, per group, and ask the user.
 - **Placement is a model rule.** `Model`'s normalise step (section 2.1) calls the placement
   function for the object's type when the object is added or its position changes. So it runs
   inside the transaction, is undone with the move, and has one caller. A placement function is
@@ -396,9 +426,7 @@ alone). Put the table in the report. The remaining steps depend on it.
   so it spawns at the saved position. It still has to find the line it stands on (a lookup at
   its own position), so the game and the editor agree on "on a floor". **The game must not
   change:** converted original levels must put every object exactly where the old constructor
-  did. Show that per type with a before/after comparison of object positions (the `run-game`
-  skill starts the game headless at a camera and dumps object state as JSON), and ask the user
-  which further no-change check to run.
+  did. Step 3 says how that is shown.
 - **Sprites** come from the converted game data (`animations/`, the files `ResourceManager`
   reads). A mod is always based on converted data, so they are always there: no icon fallback
   mode. A sprite that cannot be loaded is an error shown on that object and logged. The editor
@@ -409,16 +437,56 @@ alone). Put the table in the report. The remaining steps depend on it.
   outside the rectangle, so the item's bounding rectangle must cover both. A View menu toggle
   switches sprites off.
 
+**Step 3: proving the game is still the same**
+
+"It looks right" is not evidence. Four checks, each exhaustive over the original levels of
+both games, each producing a file that can be diffed. Build 1 and 2 **before** changing any
+constructor, on the unchanged game, and keep their output as the baseline.
+
+1. **Spawn dump (the main check).** Add a headless mode to the game (alongside `-convert`,
+   or as an automation script command: see the `run-game` skill for what exists) that, for
+   every level, path and camera, loads the camera from a fresh state, steps one frame, and
+   writes one line per object created from level data: level, path, the TLV's id, type, x, y,
+   scale, facing, starting animation, and whether it is standing on a line. Sort the output so
+   it is stable. Run it on the unchanged game to get the baseline. After each type is
+   converted, run it again: **the diff must be empty.** A non-empty diff is either a bug or an
+   object whose placement depended on something at run time (a lift, a trap door); report it,
+   do not adjust until it matches.
+   - Limits, to state in the report: it covers spawning from a fresh level, not objects
+     recreated from saved state, and not what an object does after its first frame.
+2. **Interaction table (for doors, wells and the other things used by standing in them).**
+   The spawn dump does not show where Abe can use something. In the converter, for every such
+   object in every original level, compute with the old rules and with the new: the set of
+   grid positions Abe can use it from, the X he lines up on, and his exit point. Write both
+   and diff. Every row that differs is listed for the user with level and path; that list is
+   the answer to "is the one-cell rule true for the original data".
+3. **Conversion report.** For every object of a converted type: where the old rule put it
+   (using static lines only), the rectangle written, and any object the old rule could not
+   place without a lift or trap door. Also check placement is stable: running it on an
+   already placed object changes nothing. An original level converted, opened in the editor
+   and saved without edits must produce identical json.
+4. **A played-through run.** Positions matching at spawn does not prove a level still plays.
+   The repo has recorded-input bot runs that are deterministic; a run that passes through
+   doors and wells and still ends in the same state is the end-to-end check. Ask the user
+   which run to use and how to run it without disturbing other work. Do this once per batch,
+   not per type.
+
+Everything in the engine tests and `ctest` must also pass, but those alone do not show this.
+
 **Order of work**
 
-1. The survey (step 1). Stop for the user.
-2. Sprite loader and drawing for objects at their saved position. This is useful on its own
+1. Sprite loader and drawing for objects at their saved position. This is useful on its own
    and changes no data.
+2. The spawn dump and the interaction table on the unchanged game. Commit the tools; keep the
+   baselines out of the source tree (`build-*/`). Send the user the interaction table's
+   differences and the conversion report's unplaceable objects, and wait.
 3. Slig end to end: placement function, model rule, drag feedback, error state, format bump
-   and upgrade, constructor simplified, game shown unchanged. Stop and report before going on.
-4. The remaining position-only types in batches, most used first. One type per commit on the
-   game side.
-5. The "also an area" group, by whatever rule was agreed after the survey.
+   and upgrade, constructor simplified, spawn dump diff empty. Stop and report before going on.
+4. The remaining floor-standing types in batches, most used first. One type per commit on the
+   game side, spawn dump diff empty for each.
+5. Door, then the other things used by standing in them: spawn dump and interaction table
+   both clean, or the differences approved by the user.
+6. The groups with no convention yet, once the user has chosen one.
 
 **Tests**
 
@@ -429,10 +497,61 @@ alone). Put the table in the report. The remaining steps depend on it.
   is one undo step.
 - Upgrade test: an old-version path loads, objects land where expected, and saving then
   loading again changes nothing.
-- Per batch, the before/after game position comparison described above. Report any type that
-  differs; do not adjust numbers until it matches.
+- The four checks in step 3, per type or per batch as stated there.
+- Door unit tests: one cell wide at full and half scale, bottom edge on the floor, no floor
+  below gives the error state and no crash.
 - One automation test: move a floor line away from under a Slig and see the error state
   appear, undo and see it clear.
+
+### Stage 9: autosave and crash recovery (new feature; independent of stage 8)
+
+Goal: if the editor crashes, is force closed, or the machine goes down, the user gets their
+unsaved work back when they next start it, the way a word processor does. It also gives
+unsaved work a proper home: nothing the user has not saved should be written beside the path
+or into the current working directory.
+
+**Design**
+
+- **A recovery directory per user**, in the platform's application data location
+  (`QStandardPaths::AppDataLocation`), not the working directory, not the temp directory (it
+  must survive a reboot) and not beside the path. One subdirectory per open document, holding:
+  a small info file (the path file it belongs to, or "never saved"; the game; the time; the
+  editor's process id), the model as path json, and any camera images that are not yet on disk
+  where the saved path expects them.
+- **When it is written.** After a committed edit, undo or redo, start a short timer (a few
+  seconds, restarted by further edits); when it fires, write the recovery copy. So it is one
+  write after a burst of edits, not one per edit. Write to a temporary name and rename, so a
+  crash mid-write never leaves a half file as the only copy. Writing is `Model::ToJson()`, the
+  same as a save; do it off the GUI thread only if measuring shows a stall on a large path.
+- **When it is removed.** On a successful save, on closing the document after the user chose
+  to save or to discard, and on a clean quit. So a recovery copy that exists at startup means
+  the editor did not close that document cleanly.
+- **At startup.** If recovery copies exist whose process is no longer running, list them (path
+  name, time) and offer per document: recover, or discard. Recovering opens the document from
+  the recovery json as a modified, unsaved document that still knows its original path file,
+  so Save writes to the real location. Nothing is written to the real location until the user
+  saves. A second running editor must not offer or delete the first one's live recovery
+  copies: that is what the process id is for.
+- **Never-saved paths.** Their images and layers have nowhere to live until the first save.
+  They go in the recovery directory until then, and the first save moves them to the chosen
+  location. First find out what is written where today for a never-saved path (camera PNGs,
+  layers json, anything else) and report it; stage 5 already stopped the layers json going to
+  the working directory.
+- **Not recovered:** the undo history and the selection. Say so in the recovery prompt's
+  help text, not as a surprise.
+- **Settings.** On by default, with an option to turn it off and to set the delay. Keep them
+  with the editor's other settings.
+
+**Tests**
+
+- Model-level: the recovery json loads back to an identical model.
+- Automation: edit, wait for the autosave, kill the editor process (not a clean quit), start
+  it again, recover, and compare the model json with the one before the kill. The same for a
+  never-saved path with a camera image. Discard removes the copy. A clean save, a clean close
+  and a clean quit each leave no recovery copy. Two editors running: neither sees the other's
+  live copy.
+- A crash during the recovery write leaves the previous copy intact (test the write-then-rename
+  helper directly).
 
 ## 5. Finished means
 
