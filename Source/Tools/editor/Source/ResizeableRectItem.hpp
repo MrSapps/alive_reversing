@@ -2,17 +2,22 @@
 
 #include <QGraphicsRectItem>
 #include <QGraphicsView>
+#include <QImage>
+#include <QPainterPath>
 #include "IGraphicsItem.hpp"
+#include "SpritePlacement.hpp"
+#include <memory>
 
 class MapObjectBase;
 class Model;
 class GridSnapSettings;
 class IGridPointSnapper;
+class SpriteContext;
 
 class ResizeableRectItem final : public IGraphicsItem, public QGraphicsItem
 {
 public:
-    ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper);
+    ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper, std::shared_ptr<SpriteContext> sprites = nullptr);
     enum { Type = UserType + 1 };
     int type() const override { return Type; }
     QRectF CurrentRect() const;
@@ -21,6 +26,15 @@ public:
     // Takes the geometry from the model. The only way an item's
     // rectangle changes; the scene calls it when the model says the object changed.
     void SyncFromModel();
+
+    // The sprites were switched on or off, or the data they come from changed.
+    void SpritesChanged();
+
+    // What the item shows besides its rectangle: "off" (sprites are switched off), "none" (the type has
+    // no sprite), "shown" or "error" (the sprite could not be loaded; the tooltip says why).
+    const char* SpriteStateName() const;
+    // The sprite's rectangle in the scene (empty unless shown).
+    QRectF SpriteSceneRect() const;
 
 
 private:  // From QGraphicsItem
@@ -31,6 +45,8 @@ private:  // From QGraphicsItem
     void hoverMoveEvent(QGraphicsSceneHoverEvent* aEvent) override;
     void hoverLeaveEvent(QGraphicsSceneHoverEvent* aEvent) override;
     QRectF boundingRect() const override;
+    // Only the rectangle is the item for clicks, drags and resizes; the sprite is drawn on it but is not hit.
+    QPainterPath shape() const override;
 private:
     enum eResize
     {
@@ -73,6 +89,20 @@ private:
 
     QString ObjectNameInTitleCase();
 
+    // The rectangle with its pen: where the item is picked and resized.
+    QRectF RectBounds() const;
+
+    enum class SpriteState
+    {
+        eUnknown, // not looked at yet (it is resolved the first time it is needed)
+        eOff,
+        eNone,
+        eShown,
+        eError
+    };
+    void ResolveSprite() const;
+    void InvalidateSprite();
+
 private:
     eResize m_ResizeMode = eResize_None;
     static const quint32 kMinRectSize;
@@ -91,4 +121,12 @@ private:
 
     QString mNoIconObjectName = "";
     QString mIconPath;
+
+    std::shared_ptr<SpriteContext> mSprites;
+    mutable SpriteState mSpriteState = SpriteState::eUnknown;
+    // In the item's coordinates (shown only).
+    mutable QRectF mSpriteRect;
+    mutable QImage mSpriteImage;
+    mutable bool mSpriteFlipX = false;
+    mutable unsigned mSpriteGeneration = 0;
 };

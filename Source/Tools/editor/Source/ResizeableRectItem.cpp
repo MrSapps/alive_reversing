@@ -14,14 +14,15 @@
 #include "GridSnapSettings.hpp"
 #include "Model.hpp"
 #include "EditorGraphicsScene.hpp"
+#include "SpriteLoader.hpp"
 #include <nlohmann/json.hpp>
 #include "../../relive_lib/Types.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
 const quint32 ResizeableRectItem::kMinRectSize = 10;
 
-ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
-      : mView(pView), mMapObject(pMapObject), mModel(model), mSnapSettings(snapSettings), mPointSnapper(snapper)
+ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper, std::shared_ptr<SpriteContext> sprites)
+      : mView(pView), mMapObject(pMapObject), mModel(model), mSnapSettings(snapSettings), mPointSnapper(snapper), mSprites(std::move(sprites))
 {
     ReadGeometry();
 
@@ -51,7 +52,7 @@ void ResizeableRectItem::mousePressEvent( QGraphicsSceneMouseEvent* aEvent )
 {
     if (aEvent->button() == Qt::LeftButton && QGraphicsItem::isSelected())
     {
-        m_ResizeMode = getResizeLocation(aEvent->pos(), boundingRect());
+        m_ResizeMode = getResizeLocation(aEvent->pos(), RectBounds());
         if (m_ResizeMode == eResize_None)
         {
             SetViewCursor(Qt::ClosedHandCursor);
@@ -108,9 +109,17 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 {
     QRectF cRect(0, 0, mWidth, mHeight);
 
+    ResolveSprite();
+    const bool spriteShown = mSpriteState == SpriteState::eShown;
+
     if ( isSelected() )
     {
         aPainter->setPen( QPen ( Qt::red, 2, Qt::DashLine ) );
+    }
+    else if (mSpriteState == SpriteState::eError)
+    {
+        // The sprite could not be loaded: an outline in another colour (the tooltip says why).
+        aPainter->setPen( QPen( QColor(255, 140, 0), 2, Qt::SolidLine ) );
     }
     else
     {
@@ -131,8 +140,25 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
     // Draw the rect outline.
     aPainter->drawRect(cRect);
 
+    if (spriteShown)
+    {
+        // On top of the rectangle; the outline is drawn again over it so the rectangle stays what is seen as the item.
+        aPainter->save();
+        aPainter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+        if (mSpriteFlipX)
+        {
+            aPainter->translate(mSpriteRect.left() + mSpriteRect.right(), 0);
+            aPainter->scale(-1, 1);
+        }
+        aPainter->drawImage(mSpriteRect, mSpriteImage);
+        aPainter->restore();
+
+        aPainter->setBrush(Qt::NoBrush);
+        aPainter->drawRect(cRect);
+    }
+
     // Draw the object name on the rect if no image is provided
-    if (m_Pixmap.isNull())
+    if (m_Pixmap.isNull() && !spriteShown)
     {
         if (mNoIconObjectName.isEmpty())
         {
@@ -159,10 +185,108 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
     }
 }
 
-QRectF ResizeableRectItem::boundingRect() const
+QRectF ResizeableRectItem::RectBounds() const
 {
     qreal penWidth = 2;
     return QRectF(0 - penWidth / 2, 0 - penWidth / 2, mWidth + penWidth, mHeight + penWidth);
+}
+
+QRectF ResizeableRectItem::boundingRect() const
+{
+    // Covers the sprite too, or Qt would clip it and leave pieces of it behind when it moves.
+    ResolveSprite();
+    if (mSpriteState == SpriteState::eShown)
+    {
+        return RectBounds().united(mSpriteRect.adjusted(-1, -1, 1, 1));
+    }
+    return RectBounds();
+}
+
+QPainterPath ResizeableRectItem::shape() const
+{
+    QPainterPath path;
+    path.addRect(RectBounds());
+    return path;
+}
+
+void ResizeableRectItem::InvalidateSprite()
+{
+    prepareGeometryChange();
+    mSpriteState = SpriteState::eUnknown;
+    mSpriteImage = QImage();
+    mSpriteRect = QRectF();
+    setToolTip(QString());
+}
+
+void ResizeableRectItem::SpritesChanged()
+{
+    InvalidateSprite();
+    update();
+}
+
+void ResizeableRectItem::ResolveSprite() const
+{
+    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()))
+    {
+        return;
+    }
+    mSpriteGeneration = mSprites ? mSprites->Generation() : 0;
+    mSpriteImage = QImage();
+    mSpriteRect = QRectF();
+    const_cast<ResizeableRectItem*>(this)->setToolTip(QString());
+
+    if (!mSprites || !mSprites->Enabled())
+    {
+        mSpriteState = SpriteState::eOff;
+        return;
+    }
+
+    SpriteSpec spec;
+    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec))
+    {
+        mSpriteState = SpriteState::eNone;
+        return;
+    }
+
+    // Loaded here, the first time the item is shown or measured; the loader keeps what it read, so a path
+    // with hundreds of objects reads each animation once.
+    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
+    if (!frame.mOk)
+    {
+        mSpriteState = SpriteState::eError;
+        const_cast<ResizeableRectItem*>(this)->setToolTip(frame.mError);
+        return;
+    }
+
+    mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
+    mSpriteImage = frame.mImage;
+    mSpriteFlipX = spec.mFlipX;
+    mSpriteState = SpriteState::eShown;
+}
+
+const char* ResizeableRectItem::SpriteStateName() const
+{
+    ResolveSprite();
+    switch (mSpriteState)
+    {
+        case SpriteState::eOff:
+            return "off";
+        case SpriteState::eNone:
+            return "none";
+        case SpriteState::eShown:
+            return "shown";
+        case SpriteState::eError:
+            return "error";
+        case SpriteState::eUnknown:
+            break;
+    }
+    return "none";
+}
+
+QRectF ResizeableRectItem::SpriteSceneRect() const
+{
+    ResolveSprite();
+    return mSpriteState == SpriteState::eShown ? mSpriteRect.translated(x(), y()) : QRectF();
 }
 
 void ResizeableRectItem::hoverMoveEvent( QGraphicsSceneHoverEvent* aEvent )
@@ -174,7 +298,7 @@ void ResizeableRectItem::hoverMoveEvent( QGraphicsSceneHoverEvent* aEvent )
         return;
     }
 
-    const eResize resizeLocation = getResizeLocation( aEvent->pos(), boundingRect() );
+    const eResize resizeLocation = getResizeLocation( aEvent->pos(), RectBounds() );
     switch ( resizeLocation )
     {
     case eResize_None:
@@ -368,6 +492,8 @@ void ResizeableRectItem::ReadGeometry()
     setWidth(Model::ObjectWidth(*mMapObject));
     setHeight(Model::ObjectHeight(*mMapObject));
     UpdateIcon();
+    // The sprite's place depends on the rectangle (some types are drawn from its middle or bottom).
+    InvalidateSprite();
 }
 
 void ResizeableRectItem::SyncFromModel()

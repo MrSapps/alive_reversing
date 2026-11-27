@@ -1,4 +1,5 @@
 #include "AutomationSceneCommands.hpp"
+#include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include "AutomationCommands.hpp" // for Automation::CommandError
 
 #include "EditorMainWindow.hpp"
@@ -69,6 +70,15 @@ namespace Automation
                 j["width"] = r.width();
                 j["height"] = r.height();
                 j["tlvType"] = static_cast<int>(obj->mBaseTlv->mTlvType);
+                j["tlvName"] = nlohmann::json(obj->mBaseTlv->mTlvType);
+                // The sprite drawn on the rectangle: "off", "none" (no sprite for the type), "shown" or "error" (could not be loaded).
+                j["sprite"] = rect->SpriteStateName();
+                const QRectF spriteRect = rect->SpriteSceneRect();
+                j["spriteX"] = spriteRect.x();
+                j["spriteY"] = spriteRect.y();
+                j["spriteWidth"] = spriteRect.width();
+                j["spriteHeight"] = spriteRect.height();
+                j["tooltip"] = rect->toolTip().toStdString();
             }
             else if (auto* camera = dynamic_cast<CameraGraphicsItem*>(item))
             {
@@ -137,6 +147,28 @@ namespace Automation
             nlohmann::json result = nlohmann::json::object();
             result["json"] = tab->GetModel().ToJson();
             return result;
+        }
+
+        // Scrolls the active tab so a scene point is in the middle of the view (after "zoom_in" zoom steps,
+        // negative for out), so a screenshot shows a chosen part of the path.
+        nlohmann::json HandleCenterView(EditorMainWindow* mainWindow, const nlohmann::json& request)
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            if (!request.contains("x") || !request.contains("y"))
+            {
+                throw CommandError("'x' and 'y' are required");
+            }
+            int zoom = request.value("zoom_in", 0);
+            for (; zoom > 0; zoom--)
+            {
+                tab->ZoomIn();
+            }
+            for (; zoom < 0; zoom++)
+            {
+                tab->ZoomOut();
+            }
+            tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
+            return nlohmann::json::object();
         }
 
         nlohmann::json HandleSceneToView(EditorMainWindow* mainWindow, const nlohmann::json& request)
@@ -235,6 +267,10 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "center_view")
+        {
+            return HandleCenterView(mainWindow, request);
         }
         if (cmd == "scene_to_view")
         {

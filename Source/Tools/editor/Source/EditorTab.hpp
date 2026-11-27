@@ -39,12 +39,13 @@ class Model;
 struct PendingEdit;
 
 class AutosaveObserver;
+class SpriteContext;
 
 class EditorTab final : public QMainWindow, public IGridPointSnapper, private ISelectionObserver
 {
     Q_OBJECT
 public:
-    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, const TabRecovery& tabRecovery = TabRecovery());
+    EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, std::shared_ptr<SpriteContext> sprites, const TabRecovery& tabRecovery = TabRecovery());
     ~EditorTab();
     void ZoomIn();
     void ZoomOut();
@@ -76,6 +77,9 @@ public:
     // Scrolls the graphics view so scenePos is in the middle of the viewport - e.g. double-
     // clicking a camera's row in ModTreeWidget.
     void CenterViewOn(const QPointF& scenePos);
+
+    // The sprites were switched on or off (or the data they come from changed): every object looks again.
+    void SpritesChanged();
 
     void EditHintFlyMessages();
     void EditLCDScreenMessages();
@@ -188,6 +192,7 @@ private:
 
     // Autosave: the recovery copy is written a short while after the last change to the model.
     std::shared_ptr<RecoveryManager> mRecovery;
+    std::shared_ptr<SpriteContext> mSprites;
     QString mRecoveryId;
     QTimer mAutosaveTimer;
     std::unique_ptr<AutosaveObserver> mAutosaveObserver;

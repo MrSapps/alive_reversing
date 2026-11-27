@@ -1,0 +1,126 @@
+#pragma once
+
+#include <QImage>
+#include <QString>
+#include <QStringList>
+#include <map>
+#include <memory>
+#include "../../relive_lib/GameType.hpp"
+
+// One frame of one converted animation: what the editor draws for a map object.
+//
+// Converted game data keeps every animation as <root>/animations/<group>/<name>.json (the
+// attributes and the frames' offsets and sizes) and <name>.png (a sheet with the frames), the files
+// the engine's ResourceManager reads. The editor reads the first frame only, with Qt, so it needs
+// nothing of the engine's loader (which also keeps it out of the editor's dynamic CRT build).
+struct SpriteFrame final
+{
+    bool mOk = false;
+    // The first frame cropped out of its sheet (empty if it could not be loaded).
+    QImage mImage;
+    // Where the frame's top left is from the object's position, in the units of the animation's
+    // json (what the game adds to the object's position when it draws; see SpritePlacement).
+    int mXOffset = 0;
+    int mYOffset = 0;
+    // The picture size in pixels of the json (the frame's width and height).
+    int mWidth = 0;
+    int mHeight = 0;
+    // What went wrong (if mOk is false), for the item's tooltip and the log.
+    QString mError;
+};
+
+// Finds animations in a list of data roots (a mod's directory first, then the base game's
+// relive_data/<game> directory, then the other game's: the order the engine's ResourceManager
+// searches) and keeps what it loaded, so the same animation is read from disk once however many
+// objects show it. A failure is cached too and logged once.
+class SpriteLoader final
+{
+public:
+    explicit SpriteLoader(QStringList roots);
+
+    // Loads on the first call for a (group, name), cached after. The reference stays valid until the loader is destroyed.
+    const SpriteFrame& Get(const QString& group, const QString& animName);
+
+    const QStringList& Roots() const
+    {
+        return mRoots;
+    }
+
+    // How many animations the loader has read from disk (loaded or failed), for tests and measurements.
+    int LoadAttempts() const
+    {
+        return mLoadAttempts;
+    }
+
+private:
+    SpriteFrame Load(const QString& group, const QString& animName) const;
+
+    QStringList mRoots;
+    std::map<QString, SpriteFrame> mCache;
+    int mLoadAttempts = 0;
+};
+
+// Where an editor finds the converted data its sprites come from.
+class SpriteDataLocator final
+{
+public:
+    // The data roots for a game, in search order. modDir is the open mod (or empty); dataDir is the
+    // directory that has relive_data in it (the game's working directory) or empty to look for it:
+    //   - a mod inside <dir>/relive_data/mods/<name> finds <dir>/relive_data/ above itself,
+    //   - otherwise the editor's working directory.
+    // The mod's own directory comes first (a mod may have animations of its own), then
+    // <dataDir>/relive_data/<game>, then the other game's. Roots that do not exist are left out.
+    static QStringList FindRoots(bool isAe, const QString& modDir, const QString& dataDir);
+};
+
+// What the sprites of one editor share: whether they are shown, where the converted data is and one
+// loader per game (so every tab, and every object in it, reads an animation once).
+class SpriteContext final
+{
+public:
+    bool Enabled() const
+    {
+        return mEnabled;
+    }
+    void SetEnabled(bool enabled)
+    {
+        mEnabled = enabled;
+        ++mGeneration;
+    }
+
+    // Changes every time what the sprites show changes, so an item that was not in a scene at the time
+    // (the scene parks removed items) notices when it comes back.
+    unsigned Generation() const
+    {
+        return mGeneration;
+    }
+
+    // The open mod's directory (or empty) and the directory with relive_data in it (or empty: see
+    // SpriteDataLocator::FindRoots). Forgets what was loaded.
+    void SetLocation(const QString& modDir, const QString& dataDir)
+    {
+        mModDir = modDir;
+        mDataDir = dataDir;
+        mAe.reset();
+        mAo.reset();
+        ++mGeneration;
+    }
+
+    SpriteLoader& LoaderFor(GameType game)
+    {
+        auto& loader = game == GameType::eAe ? mAe : mAo;
+        if (!loader)
+        {
+            loader = std::make_unique<SpriteLoader>(SpriteDataLocator::FindRoots(game == GameType::eAe, mModDir, mDataDir));
+        }
+        return *loader;
+    }
+
+private:
+    bool mEnabled = true;
+    unsigned mGeneration = 0;
+    QString mModDir;
+    QString mDataDir;
+    std::unique_ptr<SpriteLoader> mAe;
+    std::unique_ptr<SpriteLoader> mAo;
+};

@@ -1,4 +1,5 @@
 #include "EditorTab.hpp"
+#include "SpriteLoader.hpp"
 #include "EditorGraphicsView.hpp"
 #include "ui_EditorTab.h"
 #include <QGraphicsPathItem>
@@ -74,7 +75,7 @@ const float KMaxZoomInLevels = 14.0f;
 
 //INITIALIZE_EASYLOGGINGPP
 
-EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, const TabRecovery& tabRecovery)
+EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString jsonFileName, bool isTempFile, QStatusBar* pStatusBar, GridSnapSettings& snapSettings, std::shared_ptr<ImageStore> imageStore, std::shared_ptr<RecoveryManager> recovery, std::shared_ptr<SpriteContext> sprites, const TabRecovery& tabRecovery)
     : QMainWindow(aParent),
     ui(new Ui::EditorTab),
     mModel(std::move(model)),
@@ -86,6 +87,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mImageStore(std::move(imageStore)),
     mPathDirectory(QFileInfo(jsonFileName).path()),
     mRecovery(std::move(recovery)),
+    mSprites(std::move(sprites)),
     mRecoveryId(tabRecovery.mDocumentId.isEmpty() ? RecoveryStore::NewDocumentId() : tabRecovery.mDocumentId),
     mStartsModified(tabRecovery.mStartsModified)
 {
@@ -207,9 +209,20 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
 }
 
+void EditorTab::SpritesChanged()
+{
+    for (QGraphicsItem* item : mScene->items())
+    {
+        if (auto* rectItem = dynamic_cast<ResizeableRectItem*>(item))
+        {
+            rectItem->SpritesChanged();
+        }
+    }
+}
+
 ResizeableRectItem* EditorTab::MakeResizeableRectItem(MapObjectBase* pMapObject)
 {
-    return new ResizeableRectItem(ui->graphicsView, pMapObject, *mModel, mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this);
+    return new ResizeableRectItem(ui->graphicsView, pMapObject, *mModel, mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this, mSprites);
 }
 
 ResizeableArrowItem* EditorTab::MakeResizeableArrowItem(CollisionObject* pCollisionObject)

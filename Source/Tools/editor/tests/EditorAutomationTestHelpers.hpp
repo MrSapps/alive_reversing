@@ -220,7 +220,7 @@ namespace AutomationTest {
     // recoveryDirectory is where the editor keeps its recovery copies; by default a directory of its own
     // (an EditorProcess has one) so that a test never touches the user's real application data. The
     // autosave delay is short so that tests do not wait long for a copy.
-    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory = QString(), int autosaveDelayMs = 150);
+    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory = QString(), int autosaveDelayMs = 150, const QStringList& extraArguments = QStringList());
 
     // Recursively searches a get_state tree (see AutomationCommands.cpp's DescribeObject) for
     // a node with the given className.

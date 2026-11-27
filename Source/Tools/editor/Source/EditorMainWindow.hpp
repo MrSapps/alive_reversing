@@ -9,6 +9,7 @@
 #include "GridSnapSettings.hpp"
 #include "ImageStore.hpp"
 #include "RecoveryManager.hpp"
+#include "SpriteLoader.hpp"
 #include "../../relive_lib/GameType.hpp"
 
 namespace Ui
@@ -164,6 +165,10 @@ private:
     QTemporaryDir mImageTempDir;
     std::shared_ptr<ImageStore> mImageStore;
     std::shared_ptr<RecoveryManager> mRecovery;
+    // What the objects' sprites share: on or off, and where the converted data is (see SpriteLoader.hpp).
+    std::shared_ptr<SpriteContext> mSprites = std::make_shared<SpriteContext>();
+    QAction* mShowSpritesAction = nullptr;
+    QString mGameDataDir;
     QAction* mAutosaveSettingsAction = nullptr;
     QString mUnthemedStyle;
     std::unique_ptr<AutomationServer> mAutomationServer;

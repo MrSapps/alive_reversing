@@ -149,6 +149,10 @@ set(PROJECT_SOURCES
         Source/AboutDialog.hpp
         Source/Model.cpp
         Source/Model.hpp
+        Source/SpriteLoader.cpp
+        Source/SpriteLoader.hpp
+        Source/SpritePlacement.cpp
+        Source/SpritePlacement.hpp
         Source/ModelEdit.hpp
         Source/ModelMutations.cpp
         Source/EditorCamera.hpp
@@ -238,10 +242,11 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationTreeTests.cpp
     tests/EditorAutomationUndoRoundTripTests.cpp
     tests/EditorAutomationRecoveryTests.cpp
+    tests/EditorAutomationSpriteTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
-target_compile_definitions(EditorAutomationTests PRIVATE RELIVE_EDITOR_PATH="$<TARGET_FILE:relive-editor>")
+target_compile_definitions(EditorAutomationTests PRIVATE RELIVE_EDITOR_PATH="$<TARGET_FILE:relive-editor>" RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 # The test files are split up so they build in parallel; the PCH stops each one re-parsing
 # gtest, Qt and json.
 target_precompile_headers(EditorAutomationTests PRIVATE
@@ -266,6 +271,11 @@ add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
 # (run them with QT_QPA_PLATFORM=offscreen). Only *_dynamic_crt libs, like every editor target.
 add_executable(EditorModelTests
     tests/EditorModelTests.cpp
+    tests/SpriteTests.cpp
+    Source/SpriteLoader.cpp
+    Source/SpriteLoader.hpp
+    Source/SpritePlacement.cpp
+    Source/SpritePlacement.hpp
     Source/Model.cpp
     Source/Model.hpp
     Source/ModelEdit.hpp
@@ -280,6 +290,7 @@ add_executable(EditorModelTests
     Source/ImageStore.hpp
     Source/EditorCamera.hpp)
 target_include_directories(EditorModelTests PRIVATE Source)
+target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 # QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
 target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
 add_test(NAME EditorModelTests COMMAND EditorModelTests)

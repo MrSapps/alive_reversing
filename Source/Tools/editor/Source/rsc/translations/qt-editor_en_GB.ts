@@ -731,6 +731,10 @@ Do you want to overwrite it?</source>
         <source>%1 is gone or was changed after the recovery copy; saving asks where to put the recovered path.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show sprites</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -1986,6 +1990,29 @@ Overwrite them with the ones of this path?</source>
     <name>QMessageBox</name>
     <message>
         <source>Unrecoverable error</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Cannot show animation &quot;%1&quot;: no converted game data was found (start the editor with --game-data-dir=&lt;folder that has relive_data in it&gt;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot show animation &quot;%1&quot;: not found under %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot show animation &quot;%1&quot;: cannot read %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot show animation &quot;%1&quot;: %2 has no frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot show animation &quot;%1&quot;: its first frame is outside its picture.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

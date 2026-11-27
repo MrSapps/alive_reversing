@@ -1,0 +1,40 @@
+#pragma once
+
+#include <QRectF>
+#include <QString>
+#include "../../relive_lib/GameType.hpp"
+
+class MapObjectBase;
+struct SpriteFrame;
+
+// What sprite the editor draws for a map object, and where. Display only: nothing here is read
+// back into the level data, and the rectangle stays what the user selects, drags and resizes.
+//
+// The animation and the position come from the game object's constructor (the file and line is
+// next to each type in SpritePlacement.cpp). The position is the one the constructor gives the
+// object from the saved rectangle, before any raycast it does at spawn: a raycast needs the level's
+// collision lines to hit, and the editor does not repeat it, so a thing the game drops onto a line
+// is drawn where the rectangle puts it.
+struct SpriteSpec final
+{
+    // The animation's directory under animations/ and its name (as the converter wrote them).
+    const char* mGroup = nullptr;
+    const char* mAnim = nullptr;
+    // The object's position in the scene (the point the game draws the animation from).
+    double mObjX = 0.0;
+    double mObjY = 0.0;
+    double mScale = 1.0;
+    bool mFlipX = false;
+};
+
+class SpritePlacement final
+{
+public:
+    // False if the type has no sprite (it stays a rectangle with its name).
+    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec);
+
+    // The sprite's rectangle in the scene: the game's drawing code (Animation::VRender) in floats.
+    // The pictures are 640 wide for the 368 of a screen, so widths (and, in AE, offsets) are
+    // multiplied by 23/40 to get the units of the level; heights are 1:1.
+    static QRectF SceneRect(const SpriteSpec& spec, const SpriteFrame& frame, GameType game);
+};

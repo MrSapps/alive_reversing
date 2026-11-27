@@ -1,0 +1,165 @@
+#include "SpritePlacement.hpp"
+#include "SpriteLoader.hpp"
+#include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+
+// Each case reads the object's rectangle the way the game's constructor does. In the editor the
+// TLV's bottom right fields hold the size (Model::ObjectWidth), so the game's bottom right corner is
+// (x + width, y + height) and its "mid X" is x + width / 2.
+//
+// Paths are relative to Source/. AE and AO have their own object classes for most things, so each
+// type notes both where they differ.
+
+static double ScaleOf(relive::reliveScale scale)
+{
+    return scale == relive::reliveScale::eHalf ? 0.5 : 1.0;
+}
+
+static double GridSizeOf(double scale)
+{
+    // ScaleToGridSize (relive_lib/Grid.cpp:3)
+    return scale == 0.5 ? 13.0 : 25.0;
+}
+
+bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec)
+{
+    const relive::Path_TLV& base = *object.mBaseTlv;
+    const bool isAe = game == GameType::eAe;
+    const double x = base.mTopLeftX;
+    const double y = base.mTopLeftY;
+    const double w = base.mBottomRightX;
+    const double h = base.mBottomRightY;
+    const double midX = x + w / 2.0;
+
+    switch (base.mTlvType)
+    {
+        case ReliveTypes::eSlig:
+        {
+            // Animation_Init Slig_Idle: AE AliveLibAE/Slig.cpp:325, AO AliveLibAO/Slig.cpp:220.
+            // Position = top left: AE Slig.cpp:357-358, AO Slig.cpp:244-245 (a 24 unit raycast down follows, AE :392).
+            // Scale: AE Slig.cpp:369-383, AO Slig.cpp:259-265. Faces left when mFacing is left: AE Slig.cpp:4400, AO Slig.cpp:414.
+            const auto& tlv = static_cast<const relive::Path_Slig&>(base);
+            spec = {"slig", "Slig_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eSlog:
+        {
+            // Slog_Idle: AE AliveLibAE/Slog.cpp:2691 (Init), AO AliveLibAO/Slog.cpp:444. Position = top left:
+            // AE Slog.cpp:139-140, AO Slog.cpp:91-92. Scale: != full is half (AE Slog.cpp:142-148). Flip: AE Slog.cpp:162, AO Slog.cpp:111.
+            // (An asleep Slog starts on Slog_Sleeping; the idle frame is shown.)
+            const auto& tlv = static_cast<const relive::Path_Slog&>(base);
+            spec = {"slog", "Slog_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eMudokon:
+        {
+            // Mudokon_Idle: AE AliveLibAE/Mudokon.cpp:448, AO AliveLibAO/Mudokon.cpp:157. X = mid X (AE :585, AO :309).
+            // Y comes from a raycast along the rectangle's diagonal (AE :573-580, AO :296-299), which the editor does not repeat:
+            // the Mudokon is drawn standing on the bottom of the rectangle. Flip: AE :533, AO :265.
+            const auto& tlv = static_cast<const relive::Path_Mudokon&>(base);
+            spec = {"abe", "Mudokon_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eScrab:
+        {
+            // Scrab_Idle: AE AliveLibAE/Scrab.cpp:106, AO AliveLibAO/Scrab.cpp:48. Position = (x + 12, y): AE Scrab.cpp:127-128, AO Scrab.cpp:65-66.
+            // It faces the way the Abe it first sees is, not a saved direction, so it is drawn facing right.
+            const auto& tlv = static_cast<const relive::Path_Scrab&>(base);
+            spec = {"scrab", "Scrab_Idle", x + 12.0, y, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eParamite:
+        {
+            // Paramite_Idle: AE AliveLibAE/Paramite.cpp:100, AO AliveLibAO/Paramite.cpp:77.
+            // Position: AE (x + 12, y) Paramite.cpp:119-120, AO (x, y) Paramite.cpp:90-91.
+            // Faces Abe (AE Paramite.cpp:134, AO :144), no saved direction: drawn facing right.
+            const auto& tlv = static_cast<const relive::Path_Paramite&>(base);
+            spec = {"paramite", "Paramite_Idle", isAe ? x + 12.0 : x, y, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eMine:
+        {
+            // Mine: relive_lib/GameObjects/Mine.cpp:31. AE: (mid X, y) before a 24 unit raycast down, Mine.cpp:51-54;
+            // AO: (x + 12, y + 24), Mine.cpp:75-76.
+            const auto& tlv = static_cast<const relive::Path_Mine&>(base);
+            spec = {"ungrouped", "Mine", isAe ? midX : x + 12.0, isAe ? y : y + 24.0, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eBoomMachine:
+        {
+            // BoomMachine_Button_Off: relive_lib/GameObjects/BoomMachine.cpp:29. Position = (x + gridSize / 2, y): BoomMachine.cpp:43-44.
+            const auto& tlv = static_cast<const relive::Path_BoomMachine&>(base);
+            const double scale = ScaleOf(tlv.mScale);
+            spec = {"boom_machine", "BoomMachine_Button_Off", x + GridSizeOf(scale) / 2.0, y, scale, false};
+            return true;
+        }
+        default:
+            break;
+    }
+
+    if (!isAe)
+    {
+        return false;
+    }
+
+    switch (base.mTlvType)
+    {
+        case ReliveTypes::eGreeter:
+        {
+            // Greeter_Moving: AliveLibAE/Greeter.cpp:42. Position = (mid X, y), Greeter.cpp:76-77. Flip: Greeter.cpp:62-68.
+            const auto& tlv = static_cast<const relive::Path_Greeter&>(base);
+            spec = {"greeter", "Greeter_Moving", midX, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eBoneBag:
+        {
+            // BoneBag_Idle: AliveLibAE/BoneBag.cpp:58. Position = (mid X, bottom): BoneBag.cpp:62-63.
+            const auto& tlv = static_cast<const relive::Path_BoneBag&>(base);
+            spec = {"bone_bag", "BoneBag_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eCrawlingSlig:
+        {
+            // CrawlingSlig_Idle: AliveLibAE/CrawlingSlig.cpp:96. Position = (mid X, y) before a 37 unit raycast down: CrawlingSlig.cpp:117-118,
+            // 150-159. It crawls a random way (:139), drawn facing right.
+            const auto& tlv = static_cast<const relive::Path_CrawlingSlig&>(base);
+            spec = {"crawling_slig", "CrawlingSlig_Idle", midX, y, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eFleech:
+        {
+            // Fleech_Idle: AliveLibAE/Fleech.cpp:1509 (Init, called at :115). Position = (x, y): Fleech.cpp:100-101 (a hanging
+            // Fleech is moved after that, :140-143: not shown). Scale: != full is half, :105-112. Flip: Fleech.cpp:117.
+            const auto& tlv = static_cast<const relive::Path_Fleech&>(base);
+            spec = {"fleech", "Fleech_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eFlyingSlig:
+        {
+            // FlyingSlig_Idle: AliveLibAE/FlyingSlig.cpp:125. Position = (mid X, y), FlyingSlig.cpp:204-205 (a raycast along the
+            // diagonal can move it, :209-222). Flip: FlyingSlig.cpp:185.
+            const auto& tlv = static_cast<const relive::Path_FlyingSlig&>(base);
+            spec = {"flying_slig", "FlyingSlig_Idle", midX, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        default:
+            break;
+    }
+    return false;
+}
+
+QRectF SpritePlacement::SceneRect(const SpriteSpec& spec, const SpriteFrame& frame, GameType game)
+{
+    // relive_lib/Animation.cpp:49-195 (VRender). The picture is PC pixels, the level is PSX units: x * 23 / 40.
+    const double k = 23.0 / 40.0;
+    const double width = frame.mWidth * k * spec.mScale;
+    const double height = frame.mHeight * spec.mScale;
+
+    // AE offsets are in picture pixels (Animation.cpp:100-101, 150-161: added after the object's x is converted),
+    // AO's are already in level units (the whole x is converted at the end, :177-181).
+    const double xOffset = (game == GameType::eAe ? frame.mXOffset * k : frame.mXOffset) * spec.mScale;
+    // A scaled animation is also moved up by one (Animation.cpp:140).
+    const double yOffset = frame.mYOffset * spec.mScale - (spec.mScale != 1.0 ? 1.0 : 0.0);
+
+    const double left = spec.mFlipX ? spec.mObjX - (xOffset + width) : spec.mObjX + xOffset;
+    return QRectF(left, spec.mObjY + yOffset, width, height);
+}

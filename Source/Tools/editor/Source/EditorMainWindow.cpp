@@ -1,4 +1,5 @@
 #include "EditorMainWindow.hpp"
+#include "SpriteLoader.hpp"
 #include <QMessageBox>
 #include <QPixmapCache>
 #include "EditorTab.hpp"
@@ -159,6 +160,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             {
                 forceOff = true;
             }
+            else if (arg.startsWith("--game-data-dir="))
+            {
+                mGameDataDir = arg.mid(QStringLiteral("--game-data-dir=").size());
+            }
             else if (arg.startsWith("--autosave-delay-ms="))
             {
                 delayMs = arg.mid(QStringLiteral("--autosave-delay-ms=").size()).toInt();
@@ -168,6 +173,27 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mRecovery->mEnabled = m_Settings.value("autosave/enabled", true).toBool() && !forceOff;
         mRecovery->mDelayMs = std::max(delayMs, 1);
     }
+
+    // Sprites. --game-data-dir=<dir> says where the converted game data is (the directory with relive_data
+    // in it); without it the editor looks next to the open mod and then in its working directory.
+    mSprites->SetEnabled(m_Settings.value("sprites/show", true).toBool());
+    mSprites->SetLocation(mCurrentMod ? mCurrentMod->mDirectory : QString(), mGameDataDir);
+    mShowSpritesAction = m_ui->menuOptions->addAction(tr("Show sprites"));
+    mShowSpritesAction->setObjectName("actionShowSprites");
+    mShowSpritesAction->setCheckable(true);
+    mShowSpritesAction->setChecked(mSprites->Enabled());
+    connect(mShowSpritesAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetEnabled(checked);
+        m_Settings.setValue("sprites/show", checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
 
     mAutosaveSettingsAction = m_ui->menuOptions->addAction(tr("Autosave..."));
     mAutosaveSettingsAction->setObjectName("actionAutosaveSettings");
@@ -406,6 +432,7 @@ bool EditorMainWindow::SwitchToMod(std::unique_ptr<EditorMod> pMod)
     }
 
     mCurrentMod = std::move(pMod);
+    mSprites->SetLocation(mCurrentMod ? mCurrentMod->mDirectory : QString(), mGameDataDir);
     mModTree->SetMod(mCurrentMod.get());
     // The tree has nothing useful to show (and nothing to right-click - New Level/New Path both
     // require a mod) until a mod is actually open - keep the dock hidden rather than showing an
@@ -460,7 +487,7 @@ void EditorMainWindow::on_actionOpenMod_triggered()
 
 EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery)
 {
-    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore, mRecovery, tabRecovery);
+    EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore, mRecovery, mSprites, tabRecovery);
 
     connect(
         view, &EditorTab::CleanChanged,

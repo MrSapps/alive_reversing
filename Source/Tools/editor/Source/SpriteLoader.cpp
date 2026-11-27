@@ -1,0 +1,137 @@
+#include "SpriteLoader.hpp"
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+SpriteLoader::SpriteLoader(QStringList roots)
+    : mRoots(std::move(roots))
+{
+}
+
+const SpriteFrame& SpriteLoader::Get(const QString& group, const QString& animName)
+{
+    const QString key = group + QLatin1Char('/') + animName;
+    auto it = mCache.find(key);
+    if (it == mCache.end())
+    {
+        ++mLoadAttempts;
+        SpriteFrame frame = Load(group, animName);
+        if (!frame.mOk)
+        {
+            // Once per animation: the cache keeps the failure, so this is the only place it is logged.
+            qWarning().noquote() << "editor sprites:" << frame.mError;
+        }
+        it = mCache.emplace(key, std::move(frame)).first;
+    }
+    return it->second;
+}
+
+SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName) const
+{
+    SpriteFrame frame;
+    const QString relative = QStringLiteral("animations/") + group + QLatin1Char('/') + animName;
+
+    // The first root with the animation's json wins, and its png is read from the same root.
+    QString base;
+    for (const QString& root : mRoots)
+    {
+        if (QFileInfo::exists(root + QLatin1Char('/') + relative + QStringLiteral(".json")))
+        {
+            base = root + QLatin1Char('/') + relative;
+            break;
+        }
+    }
+    if (base.isEmpty())
+    {
+        frame.mError = mRoots.isEmpty() ? QObject::tr("Cannot show animation \"%1\": no converted game data was found (start the editor with --game-data-dir=<folder that has relive_data in it>).").arg(relative)
+                                        : QObject::tr("Cannot show animation \"%1\": not found under %2.").arg(relative, mRoots.join(QStringLiteral(", ")));
+        return frame;
+    }
+
+    QFile jsonFile(base + QStringLiteral(".json"));
+    if (!jsonFile.open(QIODevice::ReadOnly))
+    {
+        frame.mError = QObject::tr("Cannot show animation \"%1\": cannot read %2.").arg(relative, jsonFile.fileName());
+        return frame;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonFile.readAll(), &parseError);
+    const QJsonArray frames = doc.object().value(QStringLiteral("frames")).toArray();
+    if (doc.isNull() || frames.isEmpty() || !frames.at(0).isObject())
+    {
+        frame.mError = QObject::tr("Cannot show animation \"%1\": %2 has no frames.").arg(relative, jsonFile.fileName());
+        return frame;
+    }
+
+    const QJsonObject first = frames.at(0).toObject();
+    const int sheetX = first.value(QStringLiteral("sprite_sheet_x")).toInt();
+    const int sheetY = first.value(QStringLiteral("sprite_sheet_y")).toInt();
+    const int spriteW = first.value(QStringLiteral("sprite_width")).toInt();
+    const int spriteH = first.value(QStringLiteral("sprite_height")).toInt();
+
+    QImage sheet(base + QStringLiteral(".png"));
+    if (sheet.isNull())
+    {
+        frame.mError = QObject::tr("Cannot show animation \"%1\": cannot read %2.").arg(relative, base + QStringLiteral(".png"));
+        return frame;
+    }
+    if (spriteW <= 0 || spriteH <= 0 || sheetX < 0 || sheetY < 0 || sheetX + spriteW > sheet.width() || sheetY + spriteH > sheet.height())
+    {
+        frame.mError = QObject::tr("Cannot show animation \"%1\": its first frame is outside its picture.").arg(relative);
+        return frame;
+    }
+
+    frame.mImage = sheet.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    frame.mXOffset = first.value(QStringLiteral("x_offset")).toInt();
+    frame.mYOffset = first.value(QStringLiteral("y_offset")).toInt();
+    frame.mWidth = first.value(QStringLiteral("width")).toInt(spriteW);
+    frame.mHeight = first.value(QStringLiteral("height")).toInt(spriteH);
+    frame.mOk = true;
+    return frame;
+}
+
+QStringList SpriteDataLocator::FindRoots(bool isAe, const QString& modDir, const QString& dataDir)
+{
+    QStringList roots;
+    if (!modDir.isEmpty() && QDir(modDir).exists())
+    {
+        roots << QDir(modDir).absolutePath();
+    }
+
+    QString reliveData;
+    auto tryDir = [&](const QString& dir)
+    {
+        if (reliveData.isEmpty() && !dir.isEmpty() && QDir(dir + QStringLiteral("/relive_data")).exists())
+        {
+            reliveData = QDir(dir + QStringLiteral("/relive_data")).absolutePath();
+        }
+    };
+    tryDir(dataDir);
+    if (!modDir.isEmpty())
+    {
+        // <dir>/relive_data/mods/<name>
+        QDir up(modDir);
+        if (up.cdUp() && up.dirName() == QStringLiteral("mods") && up.cdUp() && up.dirName() == QStringLiteral("relive_data") && up.cdUp())
+        {
+            tryDir(up.absolutePath());
+        }
+    }
+    tryDir(QDir::currentPath());
+
+    if (!reliveData.isEmpty())
+    {
+        for (const char* game : {isAe ? "ae" : "ao", isAe ? "ao" : "ae"})
+        {
+            const QString dir = reliveData + QLatin1Char('/') + QLatin1String(game);
+            if (QDir(dir).exists())
+            {
+                roots << dir;
+            }
+        }
+    }
+    return roots;
+}

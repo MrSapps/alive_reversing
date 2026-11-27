@@ -111,6 +111,27 @@ layers file (`<camera>.json`) is written when the path is saved.
   save moves them next to the saved path (asking before overwriting files that are already there).
   Camera images of a *saved* path are still written beside it at change time.
 
+## Sprites
+
+A map object's rectangle is the item: what is selected, dragged and resized. On top of it the item can
+draw the object's real sprite (Options > Show sprites, saved in `relive-editor.ini` as `sprites/show`).
+Display only: nothing here is written to the level data.
+
+- `SpriteLoader` reads the first frame of one converted animation (`<root>/animations/<group>/<name>.json`
+  and `.png`) with Qt, and caches it (failures too, logged once). It shares nothing with the engine's
+  `ResourceManager` except the file format, so the editor does not link any engine code for it.
+- Where the data is: `SpriteDataLocator::FindRoots` gives the roots in the engine's search order: the open
+  mod's directory, then `<dir>/relive_data/<game>`, then the other game's. `<dir>` is `--game-data-dir=`
+  if given, else the folder above a mod that sits in `<dir>/relive_data/mods/`, else the working directory.
+  A mod does not copy animations (it only needs its own for the ones it changes), so a mod outside
+  `relive_data/mods/` needs `--game-data-dir=`.
+- `SpritePlacement` says which animation and anchor a type has (with the game code's file and line in the
+  comments) and does the maths of `Animation::VRender`. A type not in it stays a rectangle.
+- The item loads lazily (`ResolveSprite`, the first time it is measured or painted), so opening a path reads
+  each animation once. `shape()` is the rectangle only, `boundingRect()` also covers the sprite. A sprite
+  that cannot be loaded gives the rectangle an orange outline and a tooltip. `SpriteContext::Generation`
+  lets items that were parked out of the scene notice a change.
+
 ## Tests
 
 - `EditorModelTests` (`tests/EditorModelTests.cpp`): the model and `EditCommand` merging, the
