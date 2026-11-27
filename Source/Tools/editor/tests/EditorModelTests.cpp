@@ -10,6 +10,7 @@
 #include <QImage>
 #include "ImageStore.hpp"
 #include "EditCommand.hpp"
+#include "Selection.hpp"
 #include <cmath>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
@@ -1794,6 +1795,49 @@ TEST(ImageStore, MeasureHundredImageChangesAndDeletingCameras)
         stack.clear();
         store.UnregisterTab(tab);
     }
+}
+
+// ---- Selection -------------------------------------------------------------------------------
+
+class CountingSelectionObserver final : public ISelectionObserver
+{
+public:
+    void OnSelectionChanged() override
+    {
+        changes++;
+    }
+    void OnSelectionDestroyed() override
+    {
+        destroyed++;
+    }
+    int changes = 0;
+    int destroyed = 0;
+};
+
+TEST(SelectionTests, ChangesAreAnnouncedOnlyWhenTheSetChanges)
+{
+    CountingSelectionObserver observer;
+    int fakeA = 0;
+    int fakeB = 0;
+    SelectionHandle a;
+    a.mLine = reinterpret_cast<CollisionObject*>(&fakeA);
+    SelectionHandle b;
+    b.mLine = reinterpret_cast<CollisionObject*>(&fakeB);
+    {
+        Selection selection;
+        selection.AddObserver(&observer);
+        selection.Set({a, b});
+        EXPECT_EQ(observer.changes, 1);
+        selection.Set({b, a});
+        EXPECT_EQ(observer.changes, 1) << "the same entities in another order is not a change";
+        selection.Set({a});
+        EXPECT_EQ(observer.changes, 2);
+        selection.Set({});
+        EXPECT_EQ(observer.changes, 3);
+        selection.Set({});
+        EXPECT_EQ(observer.changes, 3);
+    }
+    EXPECT_EQ(observer.destroyed, 1) << "an observer that outlives the selection is told";
 }
 
 int main(int argc, char** argv)

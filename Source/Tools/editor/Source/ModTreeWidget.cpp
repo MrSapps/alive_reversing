@@ -153,20 +153,19 @@ PathTreeItem* ModTreeWidget::FindPathItemByTab(EditorTab* pTab) const
 }
 
 // Tells the tree when the model of one tab changes.
-class ModTreeTabObserver final : public IModelObserver
+class ModTreeTabObserver final : public IModelObserver, public ISelectionObserver
 {
 public:
     ModTreeTabObserver(ModTreeWidget& tree, EditorTab& tab)
-        : mTree(tree), mTab(tab), mModel(&tab.GetModel())
+        : mTree(tree), mTab(tab), mModel(&tab.GetModel()), mSelection(&tab.GetSelection())
     {
+        mModel->AddObserver(this);
+        mSelection->AddObserver(this);
     }
 
     ~ModTreeTabObserver()
     {
-        if (mModel)
-        {
-            mModel->RemoveObserver(this);
-        }
+        Detach();
     }
 
     void Detach()
@@ -176,7 +175,15 @@ public:
             mModel->RemoveObserver(this);
             mModel = nullptr;
         }
+        if (mSelection)
+        {
+            mSelection->RemoveObserver(this);
+            mSelection = nullptr;
+        }
     }
+
+    void OnSelectionChanged() override { mTree.QueueSelectionSync(&mTab); }
+    void OnSelectionDestroyed() override { mSelection = nullptr; }
 
     void OnObjectAdded(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
     void OnObjectRemoved(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
@@ -196,6 +203,7 @@ private:
     ModTreeWidget& mTree;
     EditorTab& mTab;
     Model* mModel = nullptr;
+    Selection* mSelection = nullptr;
 };
 
 void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName)
@@ -216,11 +224,6 @@ void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName
     // only re-highlights).
     TabLink& link = mTabLinks[pTab];
     link.mObserver = std::make_unique<ModTreeTabObserver>(*this, *pTab);
-    pTab->GetModel().AddObserver(link.mObserver.get());
-    link.mSelectionConnection = connect(&pTab->GetScene(), &QGraphicsScene::selectionChanged, this, [this, pTab]()
-    {
-        QueueSelectionSync(pTab);
-    });
 }
 
 ModTreeWidget::~ModTreeWidget() = default;
@@ -280,7 +283,6 @@ void ModTreeWidget::UnlinkTab(EditorTab* pTab)
     auto it = mTabLinks.find(pTab);
     if (it != mTabLinks.end())
     {
-        disconnect(it->second.mSelectionConnection);
         it->second.mObserver->Detach();
         mTabLinks.erase(it);
     }
@@ -294,7 +296,6 @@ void ModTreeWidget::TabModelGone(EditorTab* pTab)
     auto it = mTabLinks.find(pTab);
     if (it != mTabLinks.end())
     {
-        disconnect(it->second.mSelectionConnection);
         mTabLinks.erase(it);
     }
     mPendingRefresh.erase(pTab);

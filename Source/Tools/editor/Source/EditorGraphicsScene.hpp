@@ -4,6 +4,7 @@
 #include <QKeyEvent>
 #include "TransparencySettings.hpp"
 #include "SelectionHandle.hpp"
+#include "Selection.hpp"
 #include <map>
 #include <memory>
 #include <vector>
@@ -18,6 +19,7 @@ class QGraphicsLineItem;
 class MapObjectBase;
 class CollisionObject;
 class SceneModelObserver;
+class SceneSelectionObserver;
 struct PendingEdit;
 
 class EditorGraphicsScene final : public QGraphicsScene
@@ -41,10 +43,9 @@ public:
     std::vector<SelectionHandle> HandlesOf(const QList<QGraphicsItem*>& items) const;
     std::vector<SelectionHandle> SelectedHandles() const;
     QGraphicsItem* ItemOf(const SelectionHandle& handle) const;
-    // Makes exactly these the selection (handles that no longer exist are skipped).
+    // Makes exactly these the selection (handles that no longer exist are skipped). The items
+    // follow the tab's Selection: this sets it.
     void SetSelection(const std::vector<SelectionHandle>& handles);
-    // Selects these as well as whatever is selected.
-    void AddToSelection(const std::vector<SelectionHandle>& handles);
 
     // Dragging and resizing. The first mouse move after a press calls EnsureGeometryEdit(), which
     // opens a model edit (and returns true); every move after that goes into the same edit; the
@@ -107,6 +108,11 @@ private:
 
 private:
     friend class SceneModelObserver;
+    friend class SceneSelectionObserver;
+
+    // The items' selected state to the tab's Selection (a click, a rubber band) and back.
+    void SyncSelectionFromItems();
+    void ApplySelectionToItems();
 
     // Makes the camera item of a cell match the model: created for a cell that has a camera,
     // deleted for one that has not (the map got smaller), repainted either way.
@@ -118,6 +124,8 @@ private:
 
     EditorTab* mTab = nullptr;
     std::unique_ptr<SceneModelObserver> mObserver;
+    std::unique_ptr<SceneSelectionObserver> mSelectionObserver;
+    bool mSyncingSelection = false;
     // Every map object and line item the scene owns: in the scene, or taken out of it and kept
     // for when the entity comes back (item->scene() is null then).
     std::map<const MapObjectBase*, ResizeableRectItem*> mRectItems;

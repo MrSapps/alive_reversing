@@ -73,7 +73,6 @@ private:
     struct TabLink final
     {
         std::unique_ptr<ModTreeTabObserver> mObserver;
-        QMetaObject::Connection mSelectionConnection;
     };
     std::map<EditorTab*, TabLink> mTabLinks;
     std::set<EditorTab*> mPendingRefresh;

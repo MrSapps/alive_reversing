@@ -86,6 +86,7 @@ set(PROJECT_SOURCES
         Source/EditCommand.hpp
         Source/PendingEdit.hpp
         Source/SelectionHandle.hpp
+        Source/Selection.hpp
         Source/SetSelectionCommand.hpp
         Source/ProgressDialog.hpp
         Source/ProgressDialog.cpp
@@ -93,7 +94,6 @@ set(PROJECT_SOURCES
         Source/TransparencyDialog.hpp
         Source/TransparencyDialog.cpp
         Source/TransparencyDialog.ui
-        Source/SelectionSaver.hpp
         Source/AddObjectDialog.hpp
         Source/AddObjectDialog.cpp
         Source/AddObjectDialog.ui

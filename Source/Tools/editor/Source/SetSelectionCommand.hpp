@@ -27,5 +27,4 @@ private:
     EditorGraphicsScene* mScene = nullptr;
     std::vector<SelectionHandle> mOldSelection;
     std::vector<SelectionHandle> mNewSelection;
-    bool mFirst = false;
 };

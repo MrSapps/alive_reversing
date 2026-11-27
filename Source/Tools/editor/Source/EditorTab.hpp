@@ -14,6 +14,7 @@
 #include "SelectionHandle.hpp"
 #include "PropertyChange.hpp"
 #include "EditCommand.hpp"
+#include "Selection.hpp"
 #include <string>
 #include <set>
 #include <vector>
@@ -35,7 +36,7 @@ struct EditorCamera;
 class Model;
 struct PendingEdit;
 
-class EditorTab final : public QMainWindow, public IGridPointSnapper, public IEditHost
+class EditorTab final : public QMainWindow, public IGridPointSnapper, public IEditHost, private ISelectionObserver
 {
     Q_OBJECT
 public:
@@ -53,7 +54,13 @@ public:
     QString GetJsonFileName() const { return mJsonFileName; }
     Model& GetModel() const { return *mModel; }
     void ClearPropertyEditor();
-    void PopulatePropertyEditor(QGraphicsItem* pItem);
+    void PopulatePropertyEditor(const SelectionHandle& handle);
+
+    // What is selected in this tab: the scene, the property editor and the mod tree follow it.
+    Selection& GetSelection()
+    {
+        return mSelection;
+    }
     void Undo();
     void Redo();
     void wheelEvent(QWheelEvent* pEvent) override;
@@ -144,6 +151,7 @@ private slots:
     void cleanChanged(bool clean);
 
 private:
+    void OnSelectionChanged() override;
     void PasteItems(ClipBoard& clipBoard);
     bool DoSave(QString fileName);
 
@@ -159,6 +167,7 @@ private:
     Ui::EditorTab* ui = nullptr;
     float iZoomLevel = 1.0f;
     std::unique_ptr<Model> mModel;
+    Selection mSelection;
     QUndoStack mUndoStack;
     std::unique_ptr<EditorGraphicsScene> mScene;
     QString mJsonFileName;

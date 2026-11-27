@@ -1,6 +1,4 @@
 #include "EditorTab.hpp"
-#include <algorithm>
-#include <utility>
 #include "EditorGraphicsView.hpp"
 #include "ui_EditorTab.h"
 #include <QGraphicsPathItem>
@@ -89,6 +87,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     //pView->setViewport(new QOpenGLWidget()); // Becomes owned by the view
 
     mScene = std::make_unique<EditorGraphicsScene>(this);
+    mSelection.AddObserver(this);
 
     connect(mScene.get(), &EditorGraphicsScene::SelectionChanged, this, [&](QList<QGraphicsItem*> oldSelection, QList<QGraphicsItem*> newSelection)
         {
@@ -155,37 +154,22 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
 
 void EditorTab::SetSelectionAfterEdit(const std::vector<SelectionHandle>& wanted)
 {
-    // Makes the selection what the edit leaves behind. When it already is (a move or a property
-    // edit does not change it) the property editor is left alone: it follows the edit itself, row
-    // by row, from the model's notifications, and an editor open in it stays open.
-    std::vector<SelectionHandle> now = mScene->SelectedHandles();
-    std::vector<SelectionHandle> want;
-    for (const SelectionHandle& handle : wanted)
-    {
-        if (mScene->ItemOf(handle))
-        {
-            want.push_back(handle);
-        }
-    }
-    const auto less = [](const SelectionHandle& a, const SelectionHandle& b)
-    {
-        return std::make_pair(a.mObject, a.mLine) < std::make_pair(b.mObject, b.mLine);
-    };
-    std::sort(now.begin(), now.end(), less);
-    std::sort(want.begin(), want.end(), less);
-
+    // Makes the selection what the edit leaves behind (what no longer exists is skipped). A
+    // selection that already is that changes nothing and tells nobody, so the property editor, and
+    // an editor open in it, are left alone by a move or a property edit.
+    mScene->SetSelection(wanted);
     mScene->update();
-    if (now != want)
-    {
-        mScene->SetSelection(wanted);
-        SyncPropertyEditor();
-    }
+}
+
+void EditorTab::OnSelectionChanged()
+{
+    SyncPropertyEditor();
 }
 
 void EditorTab::SyncPropertyEditor()
 {
-    auto selected = mScene->selectedItems();
-    if (selected.count() == 1)
+    const auto& selected = mSelection.Handles();
+    if (selected.size() == 1)
     {
         PopulatePropertyEditor(selected[0]);
     }
@@ -380,6 +364,8 @@ EditorTab::~EditorTab()
     mUndoStack.disconnect();
     mUndoStack.clear();
 
+    mSelection.RemoveObserver(this);
+
     // The property tree is a child widget and goes after the model does.
     static_cast<PropertyTreeWidget*>(ui->treeWidget)->StopFollowingModel();
 
@@ -410,12 +396,12 @@ void EditorTab::ClearPropertyEditor()
     pTree->DePopulate();
 }
 
-void EditorTab::PopulatePropertyEditor(QGraphicsItem* pItem)
+void EditorTab::PopulatePropertyEditor(const SelectionHandle& handle)
 {
     ClearPropertyEditor();
 
     auto pTree = static_cast<PropertyTreeWidget*>(ui->treeWidget);
-    pTree->Populate(mScene->HandleOf(pItem));
+    pTree->Populate(handle);
 }
 
 void EditorTab::Undo()

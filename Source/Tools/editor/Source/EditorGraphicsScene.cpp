@@ -86,14 +86,52 @@ private:
     EditorGraphicsScene& mScene;
 };
 
+// Lets the scene follow the tab's Selection.
+class SceneSelectionObserver final : public ISelectionObserver
+{
+public:
+    SceneSelectionObserver(EditorGraphicsScene& scene, Selection& selection)
+        : mScene(scene), mSelection(&selection)
+    {
+    }
+
+    ~SceneSelectionObserver()
+    {
+        if (mSelection)
+        {
+            mSelection->RemoveObserver(this);
+        }
+    }
+
+    void OnSelectionChanged() override
+    {
+        mScene.ApplySelectionToItems();
+    }
+
+    void OnSelectionDestroyed() override
+    {
+        mSelection = nullptr;
+    }
+
+private:
+    EditorGraphicsScene& mScene;
+    Selection* mSelection = nullptr;
+};
+
 EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
     : mTab(pTab)
 {
     ToggleGrid();
+
+    mSelectionObserver = std::make_unique<SceneSelectionObserver>(*this, mTab->GetSelection());
+    mTab->GetSelection().AddObserver(mSelectionObserver.get());
+    connect(this, &QGraphicsScene::selectionChanged, this, &EditorGraphicsScene::SyncSelectionFromItems);
 }
 
 EditorGraphicsScene::~EditorGraphicsScene()
 {
+    disconnect(this, &QGraphicsScene::selectionChanged, this, &EditorGraphicsScene::SyncSelectionFromItems);
+
     // A drag still open goes back to how it was (PendingEdit rolls back when it is dropped).
     mGeometryEdit.reset();
 
@@ -260,7 +298,30 @@ std::vector<SelectionHandle> EditorGraphicsScene::HandlesOf(const QList<QGraphic
 
 std::vector<SelectionHandle> EditorGraphicsScene::SelectedHandles() const
 {
-    return HandlesOf(selectedItems());
+    return mTab->GetSelection().Handles();
+}
+
+void EditorGraphicsScene::SyncSelectionFromItems()
+{
+    if (!mSyncingSelection)
+    {
+        mTab->GetSelection().Set(HandlesOf(selectedItems()));
+    }
+}
+
+void EditorGraphicsScene::ApplySelectionToItems()
+{
+    // Items follow the selection; the change of their state is not a new selection.
+    mSyncingSelection = true;
+    clearSelection();
+    for (const SelectionHandle& handle : mTab->GetSelection().Handles())
+    {
+        if (QGraphicsItem* pItem = ItemOf(handle))
+        {
+            pItem->setSelected(true);
+        }
+    }
+    mSyncingSelection = false;
 }
 
 QGraphicsItem* EditorGraphicsScene::ItemOf(const SelectionHandle& handle) const
@@ -281,19 +342,15 @@ QGraphicsItem* EditorGraphicsScene::ItemOf(const SelectionHandle& handle) const
 
 void EditorGraphicsScene::SetSelection(const std::vector<SelectionHandle>& handles)
 {
-    clearSelection();
-    AddToSelection(handles);
-}
-
-void EditorGraphicsScene::AddToSelection(const std::vector<SelectionHandle>& handles)
-{
+    std::vector<SelectionHandle> existing;
     for (const SelectionHandle& handle : handles)
     {
-        if (QGraphicsItem* pItem = ItemOf(handle))
+        if (ItemOf(handle))
         {
-            pItem->setSelected(true);
+            existing.push_back(handle);
         }
     }
+    mTab->GetSelection().Set(existing);
 }
 
 void EditorGraphicsScene::UpdateSceneRect()
