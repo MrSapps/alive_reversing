@@ -1,59 +1,59 @@
 #include "CollisionConnect.hpp"
-#include "ResizeableArrowItem.hpp"
+#include "Model.hpp"
 #include "CollisionObject.hpp"
 #include <algorithm>
 #include <array>
 
-namespace
+static long long DistanceSquared(int x1, int y1, int x2, int y2)
 {
-    long long DistanceSquared(int x1, int y1, int x2, int y2)
-    {
-        const long long dx = x1 - x2;
-        const long long dy = y1 - y2;
-        return dx * dx + dy * dy;
-    }
-
-    int Midpoint(int a, int b)
-    {
-        return (a + b) / 2;
-    }
-
-    // Which endpoint of each line is nearest the other line's - one of 4 possible pairings.
-    struct Candidate final
-    {
-        bool aIsP1;
-        bool bIsP1;
-        long long distSq;
-    };
+    const long long dx = x1 - x2;
+    const long long dy = y1 - y2;
+    return dx * dx + dy * dy;
 }
 
-CollisionConnectCommand::CollisionConnectCommand(ResizeableArrowItem* pLineA, ResizeableArrowItem* pLineB)
-    : mLineA(pLineA)
-    , mLineB(pLineB)
-    , mBeforeA(CaptureState(pLineA))
-    , mBeforeB(CaptureState(pLineB))
+static int Midpoint(int a, int b)
 {
-    setText("Connected collisions");
+    return (a + b) / 2;
+}
+
+// Which endpoint of each line is nearest the other line's - one of 4 possible pairings.
+struct ConnectCandidate final
+{
+    bool aIsP1;
+    bool bIsP1;
+    long long distSq;
+};
+
+void CollisionConnect::Connect(Model& model, CollisionObject* pLineA, CollisionObject* pLineB)
+{
+    int ax1 = pLineA->X1();
+    int ay1 = pLineA->Y1();
+    int ax2 = pLineA->X2();
+    int ay2 = pLineA->Y2();
+    int bx1 = pLineB->X1();
+    int by1 = pLineB->Y1();
+    int bx2 = pLineB->X2();
+    int by2 = pLineB->Y2();
 
     // Of the 4 possible endpoint pairings between the two lines, connect whichever pair is
     // physically closest together - not just endpoints that already happen to coincide exactly
     // (the old behavior; two independently-drawn lines essentially never do, so this almost
     // never actually connected anything in practice).
-    const std::array<Candidate, 4> candidates = {
-        Candidate{true, true, DistanceSquared(mBeforeA.x1, mBeforeA.y1, mBeforeB.x1, mBeforeB.y1)},
-        Candidate{true, false, DistanceSquared(mBeforeA.x1, mBeforeA.y1, mBeforeB.x2, mBeforeB.y2)},
-        Candidate{false, true, DistanceSquared(mBeforeA.x2, mBeforeA.y2, mBeforeB.x1, mBeforeB.y1)},
-        Candidate{false, false, DistanceSquared(mBeforeA.x2, mBeforeA.y2, mBeforeB.x2, mBeforeB.y2)},
+    const std::array<ConnectCandidate, 4> candidates = {
+        ConnectCandidate{true, true, DistanceSquared(ax1, ay1, bx1, by1)},
+        ConnectCandidate{true, false, DistanceSquared(ax1, ay1, bx2, by2)},
+        ConnectCandidate{false, true, DistanceSquared(ax2, ay2, bx1, by1)},
+        ConnectCandidate{false, false, DistanceSquared(ax2, ay2, bx2, by2)},
     };
 
-    const Candidate& nearest = *std::min_element(candidates.begin(), candidates.end(),
-                                                  [](const Candidate& lhs, const Candidate& rhs)
+    const ConnectCandidate& nearest = *std::min_element(candidates.begin(), candidates.end(),
+                                                  [](const ConnectCandidate& lhs, const ConnectCandidate& rhs)
                                                   { return lhs.distSq < rhs.distSq; });
 
-    const int aX = nearest.aIsP1 ? mBeforeA.x1 : mBeforeA.x2;
-    const int aY = nearest.aIsP1 ? mBeforeA.y1 : mBeforeA.y2;
-    const int bX = nearest.bIsP1 ? mBeforeB.x1 : mBeforeB.x2;
-    const int bY = nearest.bIsP1 ? mBeforeB.y1 : mBeforeB.y2;
+    const int aX = nearest.aIsP1 ? ax1 : ax2;
+    const int aY = nearest.aIsP1 ? ay1 : ay2;
+    const int bX = nearest.bIsP1 ? bx1 : bx2;
+    const int bY = nearest.bIsP1 ? by1 : by2;
 
     // Move both nearest endpoints to their shared midpoint, so the two lines' ends physically
     // marry up exactly - rather than just linking mNext/mPrevious while leaving a visible gap
@@ -61,84 +61,56 @@ CollisionConnectCommand::CollisionConnectCommand(ResizeableArrowItem* pLineA, Re
     const int meetX = Midpoint(aX, bX);
     const int meetY = Midpoint(aY, bY);
 
-    mAfterA = mBeforeA;
-    mAfterB = mBeforeB;
-
     if (nearest.aIsP1)
     {
-        mAfterA.x1 = meetX;
-        mAfterA.y1 = meetY;
+        ax1 = meetX;
+        ay1 = meetY;
     }
     else
     {
-        mAfterA.x2 = meetX;
-        mAfterA.y2 = meetY;
+        ax2 = meetX;
+        ay2 = meetY;
     }
 
     if (nearest.bIsP1)
     {
-        mAfterB.x1 = meetX;
-        mAfterB.y1 = meetY;
+        bx1 = meetX;
+        by1 = meetY;
     }
     else
     {
-        mAfterB.x2 = meetX;
-        mAfterB.y2 = meetY;
+        bx2 = meetX;
+        by2 = meetY;
     }
 
     // Next/Previous form a directed chain: a line's Next is whichever line continues on from
     // its P2 endpoint, and its Previous is whichever line precedes its P1 endpoint. Whichever
     // endpoint of each line is the one that just got connected determines which field it (and,
     // symmetrically, the other line) gets linked through.
+    int aNext = pLineA->Next();
+    int aPrevious = pLineA->Previous();
+    int bNext = pLineB->Next();
+    int bPrevious = pLineB->Previous();
     if (nearest.aIsP1)
     {
-        mAfterA.previous = mLineB->GetCollisionItem()->mId;
+        aPrevious = pLineB->mId;
     }
     else
     {
-        mAfterA.next = mLineB->GetCollisionItem()->mId;
+        aNext = pLineB->mId;
     }
 
     if (nearest.bIsP1)
     {
-        mAfterB.previous = mLineA->GetCollisionItem()->mId;
+        bPrevious = pLineA->mId;
     }
     else
     {
-        mAfterB.next = mLineA->GetCollisionItem()->mId;
+        bNext = pLineA->mId;
     }
-}
 
-void CollisionConnectCommand::undo()
-{
-    ApplyState(mLineA, mBeforeA);
-    ApplyState(mLineB, mBeforeB);
-}
-
-void CollisionConnectCommand::redo()
-{
-    ApplyState(mLineA, mAfterA);
-    ApplyState(mLineB, mAfterB);
-}
-
-CollisionConnectCommand::LineState CollisionConnectCommand::CaptureState(ResizeableArrowItem* pLine)
-{
-    CollisionObject* line = pLine->GetCollisionItem();
-    return {line->X1(), line->Y1(), line->X2(), line->Y2(), line->Next(), line->Previous()};
-}
-
-void CollisionConnectCommand::ApplyState(ResizeableArrowItem* pLine, const LineState& state)
-{
-    CollisionObject* line = pLine->GetCollisionItem();
-    line->SetX1(state.x1);
-    line->SetY1(state.y1);
-    line->SetX2(state.x2);
-    line->SetY2(state.y2);
-    line->SetNext(state.next);
-    line->SetPrevious(state.previous);
-    line->CalculateLength();
-
-    // The line's geometry was just changed directly on the model (not via a live drag), so the
-    // graphics item's visual line needs an explicit refresh to match.
-    pLine->SyncInternalObject();
+    model.SetCollisionLine(pLineA, ax1, ay1, ax2, ay2);
+    model.SetCollisionLinks(pLineA, aNext, aPrevious);
+    model.SetCollisionLine(pLineB, bx1, by1, bx2, by2);
+    model.SetCollisionLinks(pLineB, bNext, bPrevious);
 }

@@ -210,10 +210,9 @@ TEST(EditorUndoRoundTrip, ResizeObject)
     ExpectRoundTrip(s.client, [&] { DragView(s.client, SceneToView(s.client, x, y), SceneToView(s.client, x + 25, y + 10)); return true; });
 }
 
-// Moving three objects as a group: MoveItemsCommand::redo() calls Model::SwapContainingCamera()
-// for every object, which appends the object to the end of its camera's list, so the objects
-// come back in a different order after redo (and the saved order changes). Fixed in stage 3.
-TEST(EditorUndoRoundTrip, DISABLED_MoveMultipleObjects)
+// Moving three objects as a group must leave them in the same order in their camera, through
+// undo and redo (the old move command appended each to the end of its camera on redo).
+TEST(EditorUndoRoundTrip, MoveMultipleObjects)
 {
     EditorSession s;
     ASSERT_TRUE(s.Start());
@@ -551,4 +550,65 @@ TEST(EditorUndoRoundTrip, PasteThenDeleteThenUndoAndRedoAll)
     EXPECT_EQ(CountKind(GetSceneItems(s.client), "map_object"), 1);
 
     WalkHistory(s.client, steps);
+}
+
+static bool HasUndoText(AutomationClient& client, const std::string& text)
+{
+    return UndoContains(GetUndoWidgetTextList(client), text);
+}
+
+// The history says what the drag did, chosen when it ends.
+TEST(EditorUndoRoundTrip, DragAndResizeHistoryTexts)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    const auto obj = FindKind(GetSceneItems(s.client), "map_object");
+    SelectItem(s.client, obj);
+    const double x = obj.at("xpos").get<double>();
+    const double y = obj.at("ypos").get<double>();
+    const double w = obj.at("width").get<double>();
+    const double h = obj.at("height").get<double>();
+
+    DragView(s.client, SceneToView(s.client, x + 10, y + 10), SceneToView(s.client, x + 70, y + 50));
+    EXPECT_TRUE(HasUndoText(s.client, "Move map object"));
+    DragView(s.client, SceneToView(s.client, x + 60 + w, y + 40 + h), SceneToView(s.client, x + 80 + w, y + 70 + h));
+    EXPECT_TRUE(HasUndoText(s.client, "Resize map object"));
+
+    ASSERT_TRUE(AddCollisionLine(s.client));
+    SelectRect(s.client, 100, 100, 100, 0);
+    DragView(s.client, SceneToView(s.client, 150, 100), SceneToView(s.client, 190, 140));
+    EXPECT_TRUE(HasUndoText(s.client, "Move collision"));
+    DragView(s.client, SceneToView(s.client, 190 + 50, 140), SceneToView(s.client, 290, 200));
+    EXPECT_TRUE(HasUndoText(s.client, "Move collision point"));
+}
+
+// Escape while dragging puts everything back and leaves no history entry.
+TEST(EditorUndoRoundTrip, EscapeDuringDragRollsItBack)
+{
+    EditorSession s;
+    ASSERT_TRUE(s.Start());
+    ASSERT_TRUE(AddMapObject(s.client));
+    const auto obj = FindKind(GetSceneItems(s.client), "map_object");
+    SelectItem(s.client, obj);
+    const double x = obj.at("xpos").get<double>();
+    const double y = obj.at("ypos").get<double>();
+    const std::string before = ModelJson(s.client);
+    const size_t countBefore = UndoCount(s.client);
+
+    const QPoint start = SceneToView(s.client, x + 10, y + 10);
+    ASSERT_TRUE(SendMouseEvent(s.client, "down", start));
+    ASSERT_TRUE(SendMouseEvent(s.client, "move", SceneToView(s.client, x + 90, y + 60)));
+    EXPECT_NE(ModelJson(s.client), before) << "the drag changes the model live";
+    EXPECT_DOUBLE_EQ(FindKind(GetSceneItems(s.client), "map_object").at("xpos").get<double>(), x + 80) << "and the item follows the model";
+
+    ASSERT_TRUE(s.client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Escape"}}).value("ok", false));
+    EXPECT_EQ(ModelJson(s.client), before);
+    EXPECT_DOUBLE_EQ(FindKind(GetSceneItems(s.client), "map_object").at("xpos").get<double>(), x);
+
+    // The rest of the same drag does nothing.
+    ASSERT_TRUE(SendMouseEvent(s.client, "move", SceneToView(s.client, x + 150, y + 90)));
+    ASSERT_TRUE(SendMouseEvent(s.client, "up", SceneToView(s.client, x + 150, y + 90)));
+    EXPECT_EQ(ModelJson(s.client), before);
+    EXPECT_EQ(UndoCount(s.client), countBefore);
 }

@@ -38,7 +38,6 @@
 #include "EditCommand.hpp"
 #include "PendingEdit.hpp"
 #include "SetSelectionCommand.hpp"
-#include "MoveItemsCommand.hpp"
 #include "../../../relive_lib/Grid.hpp"
 #include "CollisionConnect.hpp"
 #include "Model.hpp"
@@ -91,11 +90,6 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
             mUndoStack.push(new SetSelectionCommand(this, mScene.get(), oldSelection, newSelection));
         });
 
-    connect(mScene.get(), &EditorGraphicsScene::ItemsMoved, this, [&](ItemPositionData oldPositions, ItemPositionData newPositions)
-        {
-            mUndoStack.push(new MoveItemsCommand(mScene.get(), oldPositions, newPositions, *mModel));
-        });
-
     connect(&mUndoStack, &QUndoStack::cleanChanged, this, &EditorTab::cleanChanged);
 
     iZoomLevel = 1.0f;
@@ -141,12 +135,12 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
 ResizeableRectItem* EditorTab::MakeResizeableRectItem(MapObjectBase* pMapObject)
 {
-    return new ResizeableRectItem(ui->graphicsView, pMapObject, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this);
+    return new ResizeableRectItem(ui->graphicsView, pMapObject, *mModel, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().MapObjectTransparency(), mSnapSettings, *this);
 }
 
 ResizeableArrowItem* EditorTab::MakeResizeableArrowItem(CollisionObject* pCollisionObject)
 {
-    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, *static_cast<PropertyTreeWidget*>(ui->treeWidget), mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
 }
 
 CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int x, int y, int w, int h)
@@ -186,6 +180,8 @@ void EditorTab::Cut(ClipBoard& clipBoard)
 
 PendingEdit EditorTab::BeginEdit(const std::string& text)
 {
+    // Only one transaction can be open: whatever drag is going on is abandoned.
+    mScene->CancelGeometryEdit();
     return PendingEdit{mModel->Begin(text), mScene->SelectedHandles()};
 }
 
@@ -376,11 +372,14 @@ void EditorTab::PopulatePropertyEditor(QGraphicsItem* pItem)
 
 void EditorTab::Undo()
 {
+    // A drag in progress is an open transaction: it ends before the history moves.
+    mScene->CancelGeometryEdit();
     mUndoStack.undo();
 }
 
 void EditorTab::Redo()
 {
+    mScene->CancelGeometryEdit();
     mUndoStack.redo();
 }
 
@@ -532,13 +531,13 @@ void EditorTab::AddCollision()
 
 void EditorTab::ConnectCollisions()
 {
-    std::vector<ResizeableArrowItem*> collisions;
+    std::vector<CollisionObject*> collisions;
     for (auto& selectedItem : mScene->selectedItems())
     {
         auto asResizableArrowItem = qgraphicsitem_cast<ResizeableArrowItem*>(selectedItem);
         if (asResizableArrowItem != nullptr)
         {
-            collisions.push_back(asResizableArrowItem);
+            collisions.push_back(asResizableArrowItem->GetCollisionItem());
         }
     }
 
@@ -548,7 +547,9 @@ void EditorTab::ConnectCollisions()
         return;
     }
 
-    mUndoStack.push(new CollisionConnectCommand(collisions[0], collisions[1]));
+    PendingEdit pending = BeginEdit("Connected collisions");
+    CollisionConnect::Connect(*mModel, collisions[0], collisions[1]);
+    CommitEdit(pending, mScene->SelectedHandles());
     mStatusBar->showMessage(tr("Connected collisions"));
 }
 

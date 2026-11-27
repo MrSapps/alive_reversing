@@ -7,7 +7,8 @@
 #include "ResizeableRectItem.hpp"
 #include "ResizeableArrowItem.hpp"
 #include "CameraGraphicsItem.hpp"
-#include "ItemPositionData.hpp"
+#include "CollisionObject.hpp"
+#include <map>
 #include "GridPlacement.hpp"
 #include "Model.hpp"
 
@@ -117,52 +118,88 @@ struct AddedCamera final
 // (already-resized) pixel bounds: shrinks an object/line's own size first if it's now bigger
 // than the whole map (e.g. shrinking the grid down to a single camera), then repositions it -
 // same idea as a drag/resize/paste clamp, just applied to everything in the scene at once
-// rather than one item. Cameras themselves need no such handling: CalcMapChanges only ever
+// rather than one item. The model does the clamping (SyncInternalObject asks it to), and the item
+// then takes the result. Cameras themselves need no such handling: CalcMapChanges only ever
 // removes/adds whole grid cells at the edge, it never repositions a surviving one.
 static void ForceItemsInsideMapBounds(EditorTab* pTab)
 {
-    const Model& model = pTab->GetModel();
-    const unsigned int mapWidth = model.CameraGridWidth() * model.XSize();
-    const unsigned int mapHeight = model.CameraGridHeight() * model.YSize();
-
     for (QGraphicsItem* item : pTab->GetScene().items())
     {
         if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(item))
         {
-            const QRectF rect = pRect->CurrentRect();
-            const int width = GridPlacement::ClampLengthToMapBounds(static_cast<int>(rect.width()), mapWidth);
-            const int height = GridPlacement::ClampLengthToMapBounds(static_cast<int>(rect.height()), mapHeight);
-            const int x = GridPlacement::ClampRangeStartToMapBounds(static_cast<int>(rect.x()), width, mapWidth);
-            const int y = GridPlacement::ClampRangeStartToMapBounds(static_cast<int>(rect.y()), height, mapHeight);
-            if (x != rect.x() || y != rect.y() || width != rect.width() || height != rect.height())
-            {
-                pRect->SetRect(QRectF(x, y, width, height));
-            }
+            pRect->SyncInternalObject();
         }
         else if (auto* pArrow = qgraphicsitem_cast<ResizeableArrowItem*>(item))
         {
-            // Same shrink-then-reposition as the rect branch above, via the same GridPlacement
-            // primitives (FitLineToMapBounds composes them for a line - see its own comment in
-            // GridPlacement.hpp) - a line just has no independent width/height to write the
-            // shrunk extent back to, only two endpoints. ItemPositionData::Save/Restore (used by
-            // mBeforeResizeSnapshot below) captures a line's full local line() shape, not just
-            // its position, so undo restores an oversized line's exact pre-shrink shape even
-            // though this shrinks it here.
-            const QLineF line = pArrow->SaveLine().translated(pArrow->x(), pArrow->y());
-            const int x1 = static_cast<int>(line.x1());
-            const int y1 = static_cast<int>(line.y1());
-            const int x2 = static_cast<int>(line.x2());
-            const int y2 = static_cast<int>(line.y2());
-
-            const GridPlacement::ClampedLine fitted = GridPlacement::FitLineToMapBounds(x1, y1, x2, y2, mapWidth, mapHeight);
-            if (fitted.x1 != x1 || fitted.y1 != y1 || fitted.x2 != x2 || fitted.y2 != y2)
-            {
-                pArrow->setPos(QPointF());
-                pArrow->RestoreLine(QLineF(fitted.x1, fitted.y1, fitted.x2, fitted.y2));
-            }
+            pArrow->SyncInternalObject();
         }
     }
 }
+
+// Where every object and line was, so undo can put anything ForceItemsInsideMapBounds touched
+// back exactly where/how big it was - restoring the old map size alone isn't enough once an
+// oversized object has been shrunk to fit. (This command is still the old, pointer based kind;
+// it goes when map size becomes a transaction in stage 5.)
+class GeometrySnapshot final
+{
+public:
+    void Save(EditorGraphicsScene& scene, Model& model)
+    {
+        mRects.clear();
+        mLines.clear();
+        for (QGraphicsItem* item : scene.items())
+        {
+            if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(item))
+            {
+                MapObjectBase* pObject = pRect->GetMapObject();
+                mRects[pObject] = {pObject->XPos(), pObject->YPos(), Model::ObjectWidth(*pObject), Model::ObjectHeight(*pObject), model.GetContainingCamera(pObject)};
+            }
+            else if (auto* pArrow = qgraphicsitem_cast<ResizeableArrowItem*>(item))
+            {
+                CollisionObject* pLine = pArrow->GetCollisionItem();
+                mLines[pLine] = {pLine->X1(), pLine->Y1(), pLine->X2(), pLine->Y2()};
+            }
+        }
+    }
+
+    void Restore(EditorGraphicsScene& scene, Model& model)
+    {
+        for (auto& [pObject, pos] : mRects)
+        {
+            pObject->SetXPos(pos.x);
+            pObject->SetYPos(pos.y);
+            pObject->mBaseTlv->mBottomRightX = static_cast<s16>(pos.w);
+            pObject->mBaseTlv->mBottomRightY = static_cast<s16>(pos.h);
+            model.SwapContainingCamera(pObject, pos.camera);
+            if (ResizeableRectItem* pItem = scene.ItemForObject(pObject))
+            {
+                pItem->SyncFromModel();
+            }
+        }
+        for (auto& [pLine, pos] : mLines)
+        {
+            pLine->SetX1(pos.x1);
+            pLine->SetY1(pos.y1);
+            pLine->SetX2(pos.x2);
+            pLine->SetY2(pos.y2);
+            pLine->CalculateLength();
+            scene.SyncLineItem(pLine);
+        }
+    }
+
+private:
+    struct RectPos final
+    {
+        int x, y, w, h;
+        EditorCamera* camera;
+    };
+    struct LinePos final
+    {
+        int x1, y1, x2, y2;
+    };
+    std::map<MapObjectBase*, RectPos> mRects;
+    std::map<CollisionObject*, LinePos> mLines;
+};
 
 class ChangeMapSizeCommand final : public QUndoCommand
 {
@@ -200,8 +237,7 @@ public:
         // restoring the old map size alone isn't enough once an oversized object has been
         // shrunk to fit. Capturing everything currently in the scene is simplest; restoring an
         // item that redo() never actually touched is just a harmless no-op.
-        QList<QGraphicsItem*> allItems = mTab->GetScene().items();
-        mBeforeResizeSnapshot.Save(allItems, mTab->GetModel(), false);
+        mBeforeResizeSnapshot.Save(mTab->GetScene(), mTab->GetModel());
     }
 
     void undo() override
@@ -225,7 +261,7 @@ public:
         }
 
         // Put back exactly where/how big everything was before redo()'s bounds enforcement.
-        mBeforeResizeSnapshot.Restore(mTab->GetModel());
+        mBeforeResizeSnapshot.Restore(mTab->GetScene(), mTab->GetModel());
 
         mSelectionSaver.undo();
     }
@@ -272,7 +308,7 @@ private:
 
     std::vector<std::unique_ptr<RemovedCamera>> mRemovedCameras;
     std::vector<std::unique_ptr<AddedCamera>> mAddedCameras;
-    ItemPositionData mBeforeResizeSnapshot;
+    GeometrySnapshot mBeforeResizeSnapshot;
 };
 
 ChangeMapSizeDialog::ChangeMapSizeDialog(QWidget *parent, EditorTab* pTab) :

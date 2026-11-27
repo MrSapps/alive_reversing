@@ -94,8 +94,11 @@ void EditorGraphicsView::focusOutEvent(QFocusEvent* pEvent)
         // Cancel an in-progress "add collision" click-to-place (e.g. alt-tabbing away,
         // switching tabs, minimizing) - nothing is committed to the model/undo stack until the
         // second click, so there's nothing worth preserving through an interruption, unlike an
-        // actual in-progress drag.
+        // actual in-progress drag (which is rolled back below).
         mEditorTab->GetScene().CancelPlaceCollisionLine();
+
+        // A drag or resize that is going on is given up: the object goes back to where it was.
+        mEditorTab->GetScene().CancelGeometryEdit();
     }
     QGraphicsView::focusOutEvent(pEvent);
 }

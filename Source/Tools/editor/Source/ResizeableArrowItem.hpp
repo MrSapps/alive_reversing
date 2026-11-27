@@ -5,6 +5,7 @@
 #include "IGraphicsItem.hpp"
 
 class CollisionObject;
+class Model;
 class ISyncPropertiesToTree;
 class GridSnapSettings;
 class IGridPointSnapper;
@@ -12,29 +13,22 @@ class IGridPointSnapper;
 class ResizeableArrowItem final : public IGraphicsItem, public QGraphicsLineItem
 {
 public:
-    ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper);
+    ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, Model& model, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper);
     enum { Type = UserType + 2 };
     int type() const override { return Type; }
-    QLineF SaveLine() const;
-    void RestoreLine(const QLineF& line);
-
-    // Rigidly shifts the whole line by (dx, dy) without changing its shape, syncing the
-    // underlying CollisionObject/property tree the same way a drag does.
-    void Translate(qreal dx, qreal dy)
-    {
-        setX(x() + dx);
-        setY(y() + dy);
-        PosOrLineChanged();
-    }
     CollisionObject* GetCollisionItem() const
     {
         return mLine;
     }
 
-    void SyncInternalObject() override
-    {
-        SyncFromCollisionItem();
-    }
+    // Takes the geometry from the model (and tells the property tree). The only way an item's
+    // line changes; the scene calls it when the model says the line changed.
+    void SyncFromModel();
+
+    // For the property commands, which write a field into the model directly: restores the
+    // model's invariants for the line (so a typed out-of-range value is clamped) and then takes
+    // the geometry from it. Goes when they become transactions (stage 4).
+    void SyncInternalObject() override;
 
     void Visit(IReflector& f) override;
 
@@ -47,18 +41,11 @@ protected:
     void paint( QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget = nullptr ) override;
     QPainterPath shape() const override;
     QRectF boundingRect() const override;
-    QVariant itemChange(GraphicsItemChange aChange, const QVariant& aValue) override;
 private:
     void Init();
     void CalcWhichEndOfLineClicked( QPointF aPos, Qt::KeyboardModifiers aMods );
     void SetViewCursor(Qt::CursorShape cursor);
-    void SyncFromCollisionItem();
-    void SyncToCollisionItem();
-    void PosOrLineChanged();
-    // pt is in this item's local coordinates; returned point is clamped to the map bounds,
-    // also in local coordinates (accounts for pos() so it's correct regardless of whether
-    // pos() is currently zero).
-    QPoint ClampToMapBounds(QPoint pt) const;
+    void ReadGeometry();
 private:
     // For knowing which end to anchor line if required.
     enum eLinePoints
@@ -73,6 +60,10 @@ private:
     bool m_MouseIsDown = false;
     QGraphicsView* mView = nullptr;
     CollisionObject* mLine = nullptr;
+    Model& mModel;
+    // The bounding box of the line when the button went down.
+    int mPressLeft = 0;
+    int mPressTop = 0;
     ISyncPropertiesToTree& mPropSyncer;
 
     GridSnapSettings& mSnapSettings;

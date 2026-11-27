@@ -7,20 +7,21 @@
 #include "Model.hpp"
 #include "ISyncPropertiesToTree.hpp"
 #include "GridSnapSettings.hpp"
-#include "ItemPositionData.hpp"
+#include "EditorGraphicsScene.hpp"
 #include "GridPlacement.hpp"
 #include <QDebug>
 #include <algorithm>
 #include <cmath>
 
-ResizeableArrowItem::ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
+ResizeableArrowItem::ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, Model& model, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
     : mView(pView)
     , mLine(pLine)
+    , mModel(model)
     , mPropSyncer(propSyncer)
     , mSnapSettings(snapSettings)
     , mSnapper(snapper)
 {
-    SyncFromCollisionItem();
+    ReadGeometry();
 
     Init();
     setZValue(2.0);
@@ -59,85 +60,41 @@ void ResizeableArrowItem::mousePressEvent( QGraphicsSceneMouseEvent* aEvent )
         m_MouseIsDown = true;
         SetViewCursor( Qt::ClosedHandCursor );
         CalcWhichEndOfLineClicked( aEvent->pos(), aEvent->modifiers() );
+
+        // Where the line is now: a body drag puts its bounding box at this plus how far the
+        // mouse has gone.
+        mPressLeft = std::min(mLine->X1(), mLine->X2());
+        mPressTop = std::min(mLine->Y1(), mLine->Y2());
+        m_MouseDownLine = line();
     }
     QGraphicsLineItem::mousePressEvent( aEvent );
 }
 
 void ResizeableArrowItem::mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent )
 {
+    if (!(aEvent->buttons() & Qt::LeftButton))
+    {
+        return;
+    }
+
+    // The first move after the press opens the edit; false once it was cancelled (Escape, focus
+    // loss) until the button is pressed again.
+    auto* pScene = static_cast<EditorGraphicsScene*>(scene());
+    if ( !pScene->EnsureGeometryEdit() )
+    {
+        return;
+    }
+
     if ( m_endOfLineClicked == eLinePoints_None )
     {
-        QGraphicsLineItem::mouseMoveEvent(aEvent);
-
-        QPointF tl = pos();
-        setPos(QPointF());
-
-        QLineF tmp = m_MouseDownLine;
-        tmp.translate(tl);
-
-        // The line's raw position right after Qt's own default move above - the same raw delta
-        // every other selected item was just moved by too (Qt applies one shared delta to the
-        // whole selection). Captured before snap/bounds-clamp below so their combined effect on
-        // just this item can be measured and reapplied to the rest of a multi-selection further
-        // down.
-        const qreal rawLeft = std::min(tmp.x1(), tmp.x2());
-        const qreal rawTop = std::min(tmp.y1(), tmp.y2());
-
-        const bool multiSelect = scene()->selectedItems().count() > 1;
-
         // Snap the whole line's bounding box to the grid as a rigid unit, the same way a single
         // rect's body drag snaps (ResizeableRectItem::mouseMoveEvent) - snapping each endpoint
-        // independently could distort the line's angle if the grid moved each end by a
-        // different sub-grid amount. Previously this only happened for the single-endpoint
-        // resize branch below; a whole-line body drag silently ignored CollisionSnapping
-        // entirely.
-        {
-            const qreal left = std::min(tmp.x1(), tmp.x2());
-            const qreal top = std::min(tmp.y1(), tmp.y2());
-            const int snappedLeft = mSnapper.SnapX(mSnapSettings.CollisionSnapping().mSnapX, static_cast<int>(left));
-            const int snappedTop = mSnapper.SnapY(mSnapSettings.CollisionSnapping().mSnapY, static_cast<int>(top));
-            tmp.translate(snappedLeft - left, snappedTop - top);
-        }
-
-        // Keep the whole line within the map bounds by shifting it back in as a rigid unit,
-        // preserving its exact shape - clamping each endpoint independently here could
-        // collapse the line to a point if its bounding box straddles a boundary (the same bug
-        // fixed for line creation in Model::AddCollision). pos() is zero at this point (just
-        // reset above), so tmp's coordinates are already scene-equivalent. Skipped here while
-        // multiple items are selected - see the matching comment in
-        // ResizeableRectItem::mouseMoveEvent for why: this item's own base-class move above
-        // already translated every other selected item by the same raw delta, unclamped, so
-        // clamping only this one here (to its own bounds) would distort the group's relative
-        // layout instead of preserving it.
-        if (!multiSelect)
-        {
-            const qreal left = std::min(tmp.x1(), tmp.x2());
-            const qreal top = std::min(tmp.y1(), tmp.y2());
-            const qreal width = std::abs(tmp.x2() - tmp.x1());
-            const qreal height = std::abs(tmp.y2() - tmp.y1());
-            const int clampedLeft = mSnapper.ClampRangeStartX(static_cast<int>(left), static_cast<int>(width));
-            const int clampedTop = mSnapper.ClampRangeStartY(static_cast<int>(top), static_cast<int>(height));
-            tmp.translate(clampedLeft - left, clampedTop - top);
-        }
-
-        setLine(tmp);
-
-        PosOrLineChanged();
-
-        if (multiSelect)
-        {
-            // Snap (above) can nudge this grabbed line beyond the raw delta every other
-            // selected item already got from Qt's own default move - apply that same nudge to
-            // the rest of the selection too, same fix as ResizeableRectItem::mouseMoveEvent, or
-            // a previously-aligned group silently drifts apart by it.
-            const qreal finalLeft = std::min(tmp.x1(), tmp.x2());
-            const qreal finalTop = std::min(tmp.y1(), tmp.y2());
-            TranslateOtherSelectedItems(scene(), this, finalLeft - rawLeft, finalTop - rawTop);
-
-            // Then clamp the whole selection's union bounding box as one rigid group, live on
-            // every move (not just once when the drag finishes).
-            ClampSelectedItemsToMapBounds(scene(), mSnapper);
-        }
+        // independently could distort the line's angle. The model moves the whole selection by
+        // what that takes and clamps it as a group.
+        const QPointF total = aEvent->scenePos() - aEvent->buttonDownScenePos(Qt::LeftButton);
+        const int wantedLeft = mSnapper.SnapX(mSnapSettings.CollisionSnapping().mSnapX, static_cast<int>(mPressLeft + total.x()));
+        const int wantedTop = mSnapper.SnapY(mSnapSettings.CollisionSnapping().mSnapY, static_cast<int>(mPressTop + total.y()));
+        pScene->MoveSelectionBy(wantedLeft - std::min(mLine->X1(), mLine->X2()), wantedTop - std::min(mLine->Y1(), mLine->Y2()));
         return;
     }
 
@@ -157,27 +114,12 @@ void ResizeableArrowItem::mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent )
         }
     }
 
-    if (m_endOfLineClicked == eLinePoints_P1)
-    {
-        QPoint tmp = newLine.p1().toPoint();
-        tmp.setX(mSnapper.SnapX(mSnapSettings.CollisionSnapping().mSnapX, tmp.x()));
-        tmp.setY(mSnapper.SnapY(mSnapSettings.CollisionSnapping().mSnapY, tmp.y()));
-        // Only this one endpoint moves (the other end is anchored), so clamping it alone can't
-        // collapse the line the way independently clamping both ends could.
-        tmp = ClampToMapBounds(tmp);
-        newLine.setP1(tmp);
-    }
-    else
-    {
-        QPoint tmp = newLine.p2().toPoint();
-        tmp.setX(mSnapper.SnapX(mSnapSettings.CollisionSnapping().mSnapX, tmp.x()));
-        tmp.setY(mSnapper.SnapY(mSnapSettings.CollisionSnapping().mSnapY, tmp.y()));
-        tmp = ClampToMapBounds(tmp);
-        newLine.setP2(tmp);
-    }
-
-    setLine( newLine );
-    PosOrLineChanged();
+    // Only the dragged end moves (the other end is anchored); snapped here, kept inside the map
+    // by the model. The item's p1 is the model line's end 2 and its p2 is end 1.
+    const QPoint dragged = m_endOfLineClicked == eLinePoints_P1 ? newLine.p1().toPoint() : newLine.p2().toPoint();
+    const int x = mSnapper.SnapX(mSnapSettings.CollisionSnapping().mSnapX, dragged.x());
+    const int y = mSnapper.SnapY(mSnapSettings.CollisionSnapping().mSnapY, dragged.y());
+    mModel.SetCollisionEndpoint(mLine, m_endOfLineClicked == eLinePoints_P1 ? 2 : 1, x, y);
 }
 
 void ResizeableArrowItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
@@ -307,15 +249,6 @@ QRectF ResizeableArrowItem::boundingRect() const
     return adjusted;
 }
 
-QVariant ResizeableArrowItem::itemChange(GraphicsItemChange aChange, const QVariant& aValue)
-{
-    if (aChange == ItemPositionHasChanged)
-    {
-        PosOrLineChanged();
-    }
-    return QGraphicsLineItem::itemChange(aChange, aValue);
-}
-
 void ResizeableArrowItem::Init()
 {
     setToolTip("Click and drag an edge of the line to resize it, or hold shift and click and drag to move the line");
@@ -329,7 +262,9 @@ void ResizeableArrowItem::Init()
     SetViewCursor( Qt::CrossCursor );
 
     // Allow select and move.
-    setFlags( ItemSendsScenePositionChanges | ItemSendsGeometryChanges | ItemIsMovable | ItemIsSelectable );
+    // Not movable: dragging asks the model to move things and the item then takes its geometry from
+    // the model (ReadGeometry), so nothing but the model decides where it is.
+    setFlags( ItemIsSelectable );
 
     prepareGeometryChange();
 
@@ -338,14 +273,6 @@ void ResizeableArrowItem::Init()
 
     // TODO: Use QPixmapCache instead
     setCacheMode( ItemCoordinateCache );
-}
-
-QPoint ResizeableArrowItem::ClampToMapBounds(QPoint pt) const
-{
-    const QPointF scenePos = QPointF(pt) + pos();
-    const int clampedX = mSnapper.ClampX(static_cast<int>(scenePos.x()));
-    const int clampedY = mSnapper.ClampY(static_cast<int>(scenePos.y()));
-    return QPoint(clampedX - static_cast<int>(pos().x()), clampedY - static_cast<int>(pos().y()));
 }
 
 void ResizeableArrowItem::CalcWhichEndOfLineClicked( QPointF aPos, Qt::KeyboardModifiers aMods )
@@ -384,15 +311,27 @@ void ResizeableArrowItem::SetViewCursor(Qt::CursorShape cursor)
     mView->setCursor(cursor);
 }
 
-QLineF ResizeableArrowItem::SaveLine() const
+void ResizeableArrowItem::ReadGeometry()
 {
-    return line();
+    // The model is the only place a line comes from; its invariants hold already, so this just
+    // copies. The item's p1 is the model line's end 2 and its p2 is end 1.
+    setPos(QPointF());
+    setLine(mLine->X2(), mLine->Y2(), mLine->X1(), mLine->Y1());
+    update();
 }
 
-void ResizeableArrowItem::RestoreLine(const QLineF& line)
+void ResizeableArrowItem::SyncFromModel()
 {
-    setLine(line);
-    PosOrLineChanged();
+    ReadGeometry();
+
+    // Update the property tree view, so it follows a drag live
+    mPropSyncer.Sync(this);
+}
+
+void ResizeableArrowItem::SyncInternalObject()
+{
+    mModel.NormalizeWithoutHistory(mLine);
+    SyncFromModel();
 }
 
 void ResizeableArrowItem::Visit(IReflector& f)
@@ -407,58 +346,4 @@ void ResizeableArrowItem::Visit(IReflector& f)
     f.Visit("Next", mLine->mLine.mNext);
     f.Visit("Previous", mLine->mLine.mPrevious);
     f.Visit("Length", mLine->mLine.mLineLength);
-}
-
-void ResizeableArrowItem::SyncFromCollisionItem()
-{
-    // The model can be written to directly with no bounds checking at all - e.g. the properties
-    // panel's spin boxes write straight into mLine, bypassing every mouse-driven resize/drag/paste
-    // path's mSnapper clamp entirely, and a freshly-loaded path can already contain an
-    // out-of-bounds line (e.g. hand-edited JSON, or one that was out of bounds on the map before
-    // it shrank). Apply the same invariants here so any such value can't leave the line outside
-    // the map - same "shrink an oversized extent first, then reposition" idea as
-    // ResizeableRectItem::SyncFromMapObject, via GridPlacement::FitLineToBounds, clamping each
-    // axis through mSnapper (this item doesn't know its tab's raw pixel size, only how to clamp
-    // against it) rather than GridPlacement::FitLineToMapBounds's raw-map-size overload (used by
-    // ChangeMapSizeDialog, which does have that on hand).
-    const int x1 = mLine->X1();
-    const int y1 = mLine->Y1();
-    const int x2 = mLine->X2();
-    const int y2 = mLine->Y2();
-
-    const GridPlacement::ClampedLine fitted = GridPlacement::FitLineToBounds(
-        x1, y1, x2, y2,
-        [this](int length) { return mSnapper.ClampLengthX(length); },
-        [this](int length) { return mSnapper.ClampLengthY(length); },
-        [this](int start, int length) { return mSnapper.ClampRangeStartX(start, length); },
-        [this](int start, int length) { return mSnapper.ClampRangeStartY(start, length); });
-    setLine(fitted.x2, fitted.y2, fitted.x1, fitted.y1);
-
-    // Write any correction back into the model - otherwise an out-of-bounds value would only
-    // look fixed on screen and still round-trip to disk as-is.
-    SyncToCollisionItem();
-
-    // Full repaint because the line type may have changed which changes the line colour
-    update();
-}
-
-void ResizeableArrowItem::SyncToCollisionItem()
-{
-    QLineF curLine = line();
-
-    // Sync the model to the graphics item
-    mLine->SetX1(static_cast<int>(curLine.x2() + pos().x()));
-    mLine->SetY1(static_cast<int>(curLine.y2() + pos().y()));
-    mLine->SetX2(static_cast<int>(curLine.x1() + pos().x()));
-    mLine->SetY2(static_cast<int>(curLine.y1() + pos().y()));
-
-    mLine->CalculateLength();
-}
-
-void ResizeableArrowItem::PosOrLineChanged()
-{
-    SyncToCollisionItem();
-
-    // Update the property tree view
-    mPropSyncer.Sync(this);
 }

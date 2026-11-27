@@ -1,5 +1,6 @@
 #include "EditorGraphicsScene.hpp"
-#include "ItemPositionData.hpp"
+#include "PendingEdit.hpp"
+#include "CollisionObject.hpp"
 #include <QPainter>
 #include <QDebug>
 #include <QGraphicsSceneMouseEvent>
@@ -10,6 +11,7 @@
 #include "Model.hpp"
 #include <QUndoCommand>
 #include <QFileInfo>
+#include <QCoreApplication>
 #include <QGraphicsLineItem>
 #include <QGraphicsView>
 #include <QPen>
@@ -37,7 +39,7 @@ public:
         if (ResizeableRectItem* pItem = mScene.ItemForObject(pObject))
         {
             // Takes the geometry from the model.
-            pItem->SyncInternalObject();
+            pItem->SyncFromModel();
         }
     }
     void OnObjectDestroyed(MapObjectBase* pObject) override
@@ -58,7 +60,7 @@ public:
         auto it = mScene.mLineItems.find(pLine);
         if (it != mScene.mLineItems.end())
         {
-            it->second->SyncInternalObject();
+            it->second->SyncFromModel();
         }
     }
     void OnCollisionDestroyed(CollisionObject* pLine) override
@@ -84,6 +86,9 @@ EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
 
 EditorGraphicsScene::~EditorGraphicsScene()
 {
+    // A drag still open goes back to how it was (PendingEdit rolls back when it is dropped).
+    mGeometryEdit.reset();
+
     if (mObserver)
     {
         mTab->GetModel().RemoveObserver(mObserver.get());
@@ -150,7 +155,7 @@ void EditorGraphicsScene::AddItemForObject(MapObjectBase* pObject)
         {
             addItem(it->second);
         }
-        it->second->SyncInternalObject();
+        it->second->SyncFromModel();
         return;
     }
     ResizeableRectItem* pItem = mTab->MakeResizeableRectItem(pObject);
@@ -177,7 +182,7 @@ void EditorGraphicsScene::AddItemForLine(CollisionObject* pLine)
         {
             addItem(it->second);
         }
-        it->second->SyncInternalObject();
+        it->second->SyncFromModel();
         return;
     }
     ResizeableArrowItem* pItem = mTab->MakeResizeableArrowItem(pLine);
@@ -204,6 +209,15 @@ void EditorGraphicsScene::DiscardItemFor(MapObjectBase* pObject)
         mRectItems.erase(it);
         // Deleting an item that is in the scene removes it first.
         delete pItem;
+    }
+}
+
+void EditorGraphicsScene::SyncLineItem(const CollisionObject* pLine)
+{
+    auto it = mLineItems.find(pLine);
+    if (it != mLineItems.end())
+    {
+        it->second->SyncFromModel();
     }
 }
 
@@ -445,6 +459,7 @@ void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
     if (pEvent->button() == Qt::LeftButton)
     {
         mLeftButtonDown = true;
+        mGeometryEditCancelled = false;
 
         qDebug() << "left press";
 
@@ -462,9 +477,6 @@ void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
             emit SelectionChanged(mOldSelection, selectedItems());
             mOldSelection = selectedItems();
         }
-
-        // Save the locations of what is selected after click
-        mOldPositions.Save(mOldSelection, mTab->GetModel(), false);
     }
     else
     {
@@ -523,28 +535,9 @@ void EditorGraphicsScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent)
             emit SelectionChanged(mOldSelection, currentSelection);
         }
 
-        if (mOldPositions.Count() > 0)
-        {
-            // Get the position of where the selected items are now
-            ItemPositionData newPositions;
-            newPositions.Save(currentSelection, mTab->GetModel(), true);
-
-            // Keep the whole selection within the map bounds as a rigid group. Only the one
-            // item actually grabbed during a multi-item drag gets clamped to *its own* bounds
-            // live (ResizeableRectItem/ResizeableArrowItem::mouseMoveEvent) - Qt's default
-            // QGraphicsItem::mouseMoveEvent moves every other selected item by the raw delta
-            // with no clamping at all, so a multi-select drag could otherwise leave part of the
-            // selection outside the map. This re-clamps the union of everything that moved.
-            newPositions.ClampToMapBounds(*mTab);
-
-            if (mOldPositions != newPositions)
-            {
-                qDebug() << "left release positions changed";
-
-                // They've moved since mouse down
-                emit ItemsMoved(mOldPositions, newPositions);
-            }
-        }
+        // A drag or resize that happened since the press is one undo step: the model already holds
+        // the result, this records it.
+        CommitGeometryEdit();
 
         mLeftButtonDown = false;
     }
@@ -558,6 +551,12 @@ void EditorGraphicsScene::keyPressEvent(QKeyEvent* keyEvent)
         return;
     }
 
+    if (mGeometryEdit && keyEvent->key() == Qt::Key_Escape)
+    {
+        CancelGeometryEdit();
+        return;
+    }
+
     if (keyEvent->key() == Qt::Key_Delete)
     {
         DeleteSelectedItems();
@@ -566,6 +565,136 @@ void EditorGraphicsScene::keyPressEvent(QKeyEvent* keyEvent)
     {
         QGraphicsScene::keyPressEvent(keyEvent);
     }
+}
+
+bool EditorGraphicsScene::EnsureGeometryEdit()
+{
+    if (mGeometryEditCancelled)
+    {
+        return false;
+    }
+    if (mGeometryEdit)
+    {
+        return true;
+    }
+
+    // The text is set when the edit is committed: it says what happened, which is only known then.
+    mGeometryEdit = std::make_unique<PendingEdit>(mTab->BeginEdit("Move"));
+
+    mDragStart.clear();
+    const Model& model = mTab->GetModel();
+    for (const SelectionHandle& handle : mGeometryEdit->mSelectionBefore)
+    {
+        DragStart start;
+        start.mHandle = handle;
+        if (handle.mObject && model.HasObject(handle.mObject))
+        {
+            start.mA = handle.mObject->XPos();
+            start.mB = handle.mObject->YPos();
+            start.mC = Model::ObjectWidth(*handle.mObject);
+            start.mD = Model::ObjectHeight(*handle.mObject);
+        }
+        else if (handle.mLine && model.HasCollision(handle.mLine))
+        {
+            start.mA = handle.mLine->X1();
+            start.mB = handle.mLine->Y1();
+            start.mC = handle.mLine->X2();
+            start.mD = handle.mLine->Y2();
+        }
+        else
+        {
+            continue;
+        }
+        mDragStart.push_back(start);
+    }
+    return true;
+}
+
+void EditorGraphicsScene::MoveSelectionBy(int dx, int dy)
+{
+    Model& model = mTab->GetModel();
+    std::vector<MapObjectBase*> objects;
+    std::vector<CollisionObject*> lines;
+    for (const DragStart& start : mDragStart)
+    {
+        if (start.mHandle.mObject)
+        {
+            objects.push_back(start.mHandle.mObject);
+        }
+        else
+        {
+            lines.push_back(start.mHandle.mLine);
+        }
+    }
+    model.MoveItems(objects, lines, dx, dy);
+}
+
+QString EditorGraphicsScene::GeometryEditText() const
+{
+    // The words of the old move command, chosen from what changed.
+    if (mDragStart.size() == 1)
+    {
+        const DragStart& start = mDragStart.front();
+        if (start.mHandle.mLine)
+        {
+            const CollisionObject& line = *start.mHandle.mLine;
+            const bool end1Moved = line.X1() != start.mA || line.Y1() != start.mB;
+            const bool end2Moved = line.X2() != start.mC || line.Y2() != start.mD;
+            const bool sameShift = (line.X1() - start.mA) == (line.X2() - start.mC) && (line.Y1() - start.mB) == (line.Y2() - start.mD);
+            if (end1Moved && end2Moved && sameShift)
+            {
+                return QCoreApplication::translate("MoveItemsCommand", "Move collision");
+            }
+            if (end1Moved != end2Moved)
+            {
+                return QCoreApplication::translate("MoveItemsCommand", "Move collision point");
+            }
+            return QCoreApplication::translate("MoveItemsCommand", "Move and resize collision");
+        }
+
+        const MapObjectBase& object = *start.mHandle.mObject;
+        const bool xOryChanged = object.XPos() != start.mA || object.YPos() != start.mB;
+        const bool wOrhChanged = Model::ObjectWidth(object) != start.mC || Model::ObjectHeight(object) != start.mD;
+        if (xOryChanged && wOrhChanged)
+        {
+            return QCoreApplication::translate("MoveItemsCommand", "Move and resize map object");
+        }
+        if (xOryChanged)
+        {
+            return QCoreApplication::translate("MoveItemsCommand", "Move map object");
+        }
+        return QCoreApplication::translate("MoveItemsCommand", "Resize map object");
+    }
+    return QCoreApplication::translate("MoveItemsCommand", "Move %1 item(s)").arg(static_cast<int>(mDragStart.size()));
+}
+
+void EditorGraphicsScene::CommitGeometryEdit()
+{
+    if (!mGeometryEdit)
+    {
+        return;
+    }
+    const std::unique_ptr<PendingEdit> pending = std::move(mGeometryEdit);
+    mTab->CommitEdit(*pending, SelectedHandles(), GeometryEditText().toStdString());
+    mDragStart.clear();
+}
+
+void EditorGraphicsScene::CancelGeometryEdit()
+{
+    if (!mGeometryEdit)
+    {
+        return;
+    }
+    const std::unique_ptr<PendingEdit> pending = std::move(mGeometryEdit);
+    pending->mTx.Rollback();
+    mDragStart.clear();
+    mGeometryEditCancelled = true;
+    update();
+}
+
+bool EditorGraphicsScene::IsGeometryEditOpen() const
+{
+    return mGeometryEdit != nullptr;
 }
 
 void EditorGraphicsScene::DeleteSelectedItems()
@@ -594,7 +723,6 @@ void EditorGraphicsScene::BeginPlaceCollisionLine()
     // Resetting them now, and again right when a line is actually committed below, keeps that
     // comparison honest.
     mOldSelection = selectedItems();
-    mOldPositions = ItemPositionData();
 
     // QGraphicsView::RubberBandDrag draws its rubber-band overlay and starts item selection
     // entirely inside the view's own mousePressEvent/mouseMoveEvent - overriding this scene's

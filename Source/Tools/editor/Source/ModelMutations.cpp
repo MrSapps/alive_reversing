@@ -862,6 +862,12 @@ EditorCamera* Model::CameraForObject(const MapObjectBase& object) const
 
 void Model::NormalizeObject(MapObjectBase* pObject)
 {
+    ClampObjectGeometry(pObject);
+    PlaceObjectInCamera(pObject);
+}
+
+void Model::ClampObjectGeometry(MapObjectBase* pObject)
+{
     const u32 mapW = MapWidthPixels();
     const u32 mapH = MapHeightPixels();
 
@@ -876,8 +882,6 @@ void Model::NormalizeObject(MapObjectBase* pObject)
     pObject->SetYPos(y);
     pObject->mBaseTlv->mBottomRightX = static_cast<s16>(width);
     pObject->mBaseTlv->mBottomRightY = static_cast<s16>(height);
-
-    PlaceObjectInCamera(pObject);
 }
 
 void Model::PlaceObjectInCamera(MapObjectBase* pObject)
@@ -911,13 +915,7 @@ void Model::PlaceObjectInCamera(MapObjectBase* pObject)
 
 void Model::NormalizeCollision(CollisionObject* pLine)
 {
-    const GridPlacement::ClampedLine fitted = GridPlacement::FitLineToMapBounds(
-        pLine->X1(), pLine->Y1(), pLine->X2(), pLine->Y2(), MapWidthPixels(), MapHeightPixels());
-    pLine->SetX1(fitted.x1);
-    pLine->SetY1(fitted.y1);
-    pLine->SetX2(fitted.x2);
-    pLine->SetY2(fitted.y2);
-    pLine->CalculateLength();
+    ClampLineGeometry(pLine);
 
     // A link is -1 or the id of another line that is in the model.
     const auto validLink = [&](int id)
@@ -932,6 +930,17 @@ void Model::NormalizeCollision(CollisionObject* pLine)
     {
         pLine->SetPrevious(-1);
     }
+}
+
+void Model::ClampLineGeometry(CollisionObject* pLine)
+{
+    const GridPlacement::ClampedLine fitted = GridPlacement::FitLineToMapBounds(
+        pLine->X1(), pLine->Y1(), pLine->X2(), pLine->Y2(), MapWidthPixels(), MapHeightPixels());
+    pLine->SetX1(fitted.x1);
+    pLine->SetY1(fitted.y1);
+    pLine->SetX2(fitted.x2);
+    pLine->SetY2(fitted.y2);
+    pLine->CalculateLength();
 }
 
 // ---- Mutation API ---------------------------------------------------------------------------
@@ -1114,6 +1123,92 @@ void Model::MoveItems(const std::vector<MapObjectBase*>& objects, const std::vec
                 o.OnCollisionChanged(pLine);
             });
     }
+}
+
+void Model::ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges)
+{
+    assert(HasObject(pObject));
+    TouchObject(pObject);
+
+    const u32 mapW = MapWidthPixels();
+    const u32 mapH = MapHeightPixels();
+    int left = pObject->XPos();
+    int top = pObject->YPos();
+    int right = left + ObjectWidth(*pObject);
+    int bottom = top + ObjectHeight(*pObject);
+
+    if (edges.mLeft)
+    {
+        left = std::min(GridPlacement::ClampPixelToMapBounds(ClampS16(*edges.mLeft), mapW), right - kMinObjectSize);
+    }
+    if (edges.mRight)
+    {
+        right = std::max(GridPlacement::ClampPixelToMapBounds(ClampS16(*edges.mRight), mapW), left + kMinObjectSize);
+    }
+    if (edges.mTop)
+    {
+        top = std::min(GridPlacement::ClampPixelToMapBounds(ClampS16(*edges.mTop), mapH), bottom - kMinObjectSize);
+    }
+    if (edges.mBottom)
+    {
+        bottom = std::max(GridPlacement::ClampPixelToMapBounds(ClampS16(*edges.mBottom), mapH), top + kMinObjectSize);
+    }
+
+    pObject->SetXPos(left);
+    pObject->SetYPos(top);
+    pObject->mBaseTlv->mBottomRightX = static_cast<s16>(right - left);
+    pObject->mBaseTlv->mBottomRightY = static_cast<s16>(bottom - top);
+    NormalizeObject(pObject);
+    Notify([&](IModelObserver& o)
+        {
+            o.OnObjectChanged(pObject);
+        });
+}
+
+void Model::NormalizeWithoutHistory(MapObjectBase* pObject)
+{
+    // Only the rectangle: which camera holds the object is left alone, as it always was for a
+    // value typed into the property panel.
+    ClampObjectGeometry(pObject);
+}
+
+void Model::ClampEverythingToMapBounds()
+{
+    for (const auto& camera : mCameras)
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            ClampObjectGeometry(object.get());
+        }
+    }
+    for (const auto& line : mCollisions)
+    {
+        ClampLineGeometry(line.get());
+    }
+}
+
+void Model::NormalizeWithoutHistory(CollisionObject* pLine)
+{
+    ClampLineGeometry(pLine);
+}
+
+void Model::SetCollisionEndpoint(CollisionObject* pLine, int endpoint, int x, int y)
+{
+    const int clampedX = GridPlacement::ClampPixelToMapBounds(ClampS16(x), MapWidthPixels());
+    const int clampedY = GridPlacement::ClampPixelToMapBounds(ClampS16(y), MapHeightPixels());
+    EditCollision(pLine, [&](CollisionObject& line)
+        {
+            if (endpoint == 1)
+            {
+                line.SetX1(clampedX);
+                line.SetY1(clampedY);
+            }
+            else
+            {
+                line.SetX2(clampedX);
+                line.SetY2(clampedY);
+            }
+        });
 }
 
 CollisionObject* Model::AddCollision(std::unique_ptr<CollisionObject> pLine)

@@ -4,6 +4,7 @@
 #include <vector>
 #include <functional>
 #include <memory>
+#include <optional>
 #include "../../relive_lib/Collisions.hpp"
 #include "../../relive_lib/GameType.hpp"
 
@@ -312,12 +313,28 @@ public:
     // as one unit, so a group never changes shape against the edge.
     void MoveItems(const std::vector<MapObjectBase*>& objects, const std::vector<CollisionObject*>& lines, int dx, int dy);
 
+    // The edges of an object's rectangle that a resize moves; the others stay where they are.
+    struct ObjectEdges final
+    {
+        std::optional<int> mLeft;
+        std::optional<int> mTop;
+        std::optional<int> mRight;
+        std::optional<int> mBottom;
+    };
+    // Resizes by moving some edges. Each moved edge is kept inside the map by itself (so an edge
+    // dragged past the map edge stops there instead of the whole object being pushed back in) and
+    // cannot get closer to the opposite edge than kMinObjectSize.
+    void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
+
     // Takes the line, gives it a new id and no links. Returns its handle.
     CollisionObject* AddCollision(std::unique_ptr<CollisionObject> pLine);
     CollisionObject* AddCollision(int x1, int y1, int x2, int y2, eLineTypes type);
     // Also clears the links of other lines that pointed at it.
     void RemoveCollision(CollisionObject* pLine);
     void SetCollisionLine(CollisionObject* pLine, int x1, int y1, int x2, int y2);
+    // Moves one end of the line (1 is X1/Y1, 2 is X2/Y2), keeping that end inside the map by
+    // itself; the other end does not move.
+    void SetCollisionEndpoint(CollisionObject* pLine, int endpoint, int x, int y);
     void EditCollision(CollisionObject* pLine, const std::function<void(CollisionObject&)>& fn);
     // next/previous are collision ids (CollisionObject::mId), -1 for none. An id that no line has
     // becomes -1.
@@ -329,6 +346,13 @@ public:
     // Adds or removes whole camera cells at the edge. Objects in a removed camera are removed
     // with it; everything that is left is clamped into the new bounds.
     void SetMapSize(u32 xSize, u32 ySize);
+
+    // Restores the invariants of one entity right now, outside a transaction and without telling
+    // the observers or recording anything. For the property commands, which write a field straight
+    // into the model and have not been converted to transactions yet (stage 4); nothing else may
+    // use it.
+    void NormalizeWithoutHistory(MapObjectBase* pObject);
+    void NormalizeWithoutHistory(CollisionObject* pLine);
 
     // ---- Queries -------------------------------------------------------------------------
     bool HasObject(const MapObjectBase* pObject) const;
@@ -372,7 +396,14 @@ private:
 
     // Invariants.
     void NormalizeObject(MapObjectBase* pObject);
+    // Just the rectangle: minimum size, inside the map. Not the camera.
+    void ClampObjectGeometry(MapObjectBase* pObject);
+    // What a loaded path gets: every rectangle and line clamped into the map (a path can hold
+    // hand-edited or out-of-date values). Cameras are left as the file has them.
+    void ClampEverythingToMapBounds();
     void NormalizeCollision(CollisionObject* pLine);
+    // Just the endpoints (inside the map) and the length. Not the links.
+    void ClampLineGeometry(CollisionObject* pLine);
     EditorCamera* CameraForObject(const MapObjectBase& object) const;
     void PlaceObjectInCamera(MapObjectBase* pObject);
 

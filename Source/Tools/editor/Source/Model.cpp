@@ -206,6 +206,7 @@ void Model::LoadJsonFromString(const std::string& json)
         CalculateMapSize();
     }
     CreateEmptyCameras();
+    ClampEverythingToMapBounds();
 }
 
 void Model::LoadJsonFromFile(const std::string& jsonFile)

@@ -87,8 +87,6 @@ set(PROJECT_SOURCES
         Source/PendingEdit.hpp
         Source/SelectionHandle.hpp
         Source/SetSelectionCommand.hpp
-        Source/MoveItemsCommand.cpp
-        Source/MoveItemsCommand.hpp
         Source/ProgressDialog.hpp
         Source/ProgressDialog.cpp
         Source/ProgressDialog.ui
@@ -159,8 +157,6 @@ set(PROJECT_SOURCES
         Source/CameraGraphicsItem.hpp
         Source/EditorGraphicsScene.cpp
         Source/EditorGraphicsScene.hpp
-        Source/ItemPositionData.cpp
-        Source/ItemPositionData.hpp
         Source/TransparencySettings.hpp
         Source/BigSpinBox.cpp
         Source/BigSpinBox.hpp

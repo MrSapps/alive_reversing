@@ -602,6 +602,158 @@ TEST(ModelEdits, MoveItemsClampsTheGroupAsOneUnit)
                   }));
 }
 
+TEST(ModelEdits, ResizeObjectClampsEachMovedEdgeAndKeepsTheMinimumSize)
+{
+    Harness h; // 2048 x 960
+    MapObjectBase* p = AddObj(h, RegisteredTypes().front(), 100, 100, 200, 100);
+
+    // Right edge dragged far past the map: it stops at the map's last pixel, the object does not move.
+    Model::ObjectEdges edges;
+    edges.mRight = 99999 % 30000;
+    auto edit = h.Do("Resize map object", [&](Model& m)
+        {
+            m.ResizeObject(p, edges);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(p->XPos(), 100);
+    EXPECT_EQ(p->XPos() + Model::ObjectWidth(*p), 2047);
+    EXPECT_EQ(p->YPos(), 100);
+
+    // Left edge dragged past the right edge: stops one minimum size short of it.
+    edges = Model::ObjectEdges();
+    edges.mLeft = 5000;
+    edit = h.Do("Resize map object", [&](Model& m)
+        {
+            m.ResizeObject(p, edges);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(Model::ObjectWidth(*p), Model::kMinObjectSize);
+    EXPECT_EQ(p->XPos() + Model::ObjectWidth(*p), 2047) << "the anchored edge did not move";
+
+    // Left edge dragged past the map's left side.
+    edges = Model::ObjectEdges();
+    edges.mLeft = -400;
+    edit = h.Do("Resize map object", [&](Model& m)
+        {
+            m.ResizeObject(p, edges);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(p->XPos(), 0);
+    EXPECT_EQ(p->XPos() + Model::ObjectWidth(*p), 2047);
+
+    // Top and bottom edges: the bottom edge stops at the last pixel, the top at the minimum size.
+    edges = Model::ObjectEdges();
+    edges.mBottom = 5000;
+    edges.mTop = 90;
+    edit = h.Do("Resize map object", [&](Model& m)
+        {
+            m.ResizeObject(p, edges);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(p->YPos(), 90);
+    EXPECT_EQ(p->YPos() + Model::ObjectHeight(*p), 959);
+    edges = Model::ObjectEdges();
+    edges.mTop = 5000;
+    edit = h.Do("Resize map object", [&](Model& m)
+        {
+            m.ResizeObject(p, edges);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(Model::ObjectHeight(*p), Model::kMinObjectSize);
+    EXPECT_EQ(p->YPos() + Model::ObjectHeight(*p), 959);
+
+    // An edge that is where it already is changes nothing.
+    edges = Model::ObjectEdges();
+    edges.mRight = 2047;
+    EXPECT_NO_EDIT(h.Do("Resize map object", [&](Model& m)
+                  {
+                      m.ResizeObject(p, edges);
+                  }));
+}
+
+TEST(ModelEdits, SetCollisionEndpointClampsOnlyThatEnd)
+{
+    Harness h;
+    CollisionObject* line = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            line = m.AddCollision(100, 100, 300, 200, eLineTypes::eFloor_0);
+        });
+    auto edit = h.Do("Move collision point", [&](Model& m)
+        {
+            m.SetCollisionEndpoint(line, 2, 99999 % 30000, -50);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(line->X1(), 100) << "the other end stays";
+    EXPECT_EQ(line->Y1(), 100);
+    EXPECT_EQ(line->X2(), 2047);
+    EXPECT_EQ(line->Y2(), 0);
+    EXPECT_EQ(line->mLine.mLineLength, std::abs(2047 - 100 + 0 - 100));
+    edit = h.Do("Move collision point", [&](Model& m)
+        {
+            m.SetCollisionEndpoint(line, 1, -9, 5000);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(line->X1(), 0);
+    EXPECT_EQ(line->Y1(), 959);
+    EXPECT_EQ(line->X2(), 2047);
+}
+
+TEST(ModelEdits, MoveItemsGroupStopsAtEachEdgeWithoutReshapingIt)
+{
+    Harness h(2, 2); // 2048 x 960
+    const ReliveTypes type = RegisteredTypes().front();
+    MapObjectBase* a = AddObj(h, type, 300, 200, 100, 50);
+    MapObjectBase* b = AddObj(h, type, 700, 600, 40, 40);
+    // Four pushes, one at each edge; the offset between a and b never changes.
+    const int pushes[4][2] = {{-9000, 0}, {9000, 0}, {0, -9000}, {0, 9000}};
+    for (const auto& push : pushes)
+    {
+        h.Do("Move 2 item(s)", [&](Model& m)
+            {
+                m.MoveItems({a, b}, {}, push[0], push[1]);
+            });
+        EXPECT_EQ(b->XPos() - a->XPos(), 400);
+        EXPECT_EQ(b->YPos() - a->YPos(), 400);
+    }
+    // After the last push the group touches the bottom edge, and the right one from before.
+    EXPECT_EQ(std::max(a->YPos() + 50, b->YPos() + 40), 959);
+    EXPECT_EQ(b->XPos() + 40, 2047);
+    EXPECT_EQ(a->XPos(), 2047 - 40 - 400);
+}
+
+TEST(ModelSave, LoadClampsGeometryButNotCamerasOrLinks)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAo, 2, 1);
+    const ReliveTypes type = RegisteredTypes().front();
+    // An object in camera 0 whose middle is in camera 1, and an object that is too big and out of the map.
+    {
+        ModelTransaction tx = model.Begin("Add");
+        model.AddObject(NewObject(type, 100, 100, 50, 50));
+        tx.Commit();
+    }
+    nlohmann::json root = nlohmann::json::parse(model.ToJson());
+    auto& object = root["map"]["cameras"][0]["map_objects"][0];
+    object["base"]["top_left_x"] = 1500;
+    object["base"]["bottom_right_x"] = 1500 + 90;
+    object["base"]["top_left_y"] = -20;
+    object["base"]["bottom_right_y"] = -20 + 3;
+    root["map"]["collisions"] = nlohmann::json::array({nlohmann::json{{"x", -5}, {"y", 10}, {"w", 5000}, {"h", 20}, {"line_type", 0}, {"previous", 7}, {"next", 0}, {"line_length", 1}}});
+
+    Model loaded;
+    loaded.LoadJsonFromString(root.dump(4));
+    MapObjectBase* p = AllObjects(loaded)[0];
+    EXPECT_EQ(p->XPos(), 1500);
+    EXPECT_EQ(p->YPos(), 0) << "clamped into the map";
+    EXPECT_EQ(Model::ObjectHeight(*p), Model::kMinObjectSize) << "too small, grown to the minimum";
+    EXPECT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(0, 0)) << "the camera is left as the file has it";
+    const CollisionObject* line = loaded.CollisionItems()[0].get();
+    EXPECT_GE(line->X1(), 0);
+    EXPECT_LE(line->X2(), 2048);
+    EXPECT_EQ(line->Previous(), 7) << "links are left as the file has them";
+}
+
 TEST(ModelEdits, CollisionAddRemoveLinksAndLines)
 {
     Harness h;

@@ -13,17 +13,18 @@
 #include <QPixmapCache>
 #include "ISyncPropertiesToTree.hpp"
 #include "GridSnapSettings.hpp"
-#include "ItemPositionData.hpp"
+#include "Model.hpp"
+#include "EditorGraphicsScene.hpp"
 #include <nlohmann/json.hpp>
 #include "../../relive_lib/Types.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
 const quint32 ResizeableRectItem::kMinRectSize = 10;
 
-ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
-      : mView(pView), mMapObject(pMapObject), mPropSyncer(propSyncer), mSnapSettings(snapSettings), mPointSnapper(snapper)
+ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, ISyncPropertiesToTree& propSyncer, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
+      : mView(pView), mMapObject(pMapObject), mModel(model), mPropSyncer(propSyncer), mSnapSettings(snapSettings), mPointSnapper(snapper)
 {
-    SyncFromMapObject();
+    ReadGeometry();
 
     Init();
     setZValue(3.0 + CalcZPos());
@@ -57,72 +58,42 @@ void ResizeableRectItem::mousePressEvent( QGraphicsSceneMouseEvent* aEvent )
             SetViewCursor(Qt::ClosedHandCursor);
         }
     }
+
+    // Where the object is now: a body drag puts it at this plus how far the mouse has gone.
+    mPressX = mMapObject->XPos();
+    mPressY = mMapObject->YPos();
+
     QGraphicsItem::mousePressEvent( aEvent );
 }
 
 void ResizeableRectItem::mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent )
 {
+    if (!(aEvent->buttons() & Qt::LeftButton))
+    {
+        return;
+    }
+
+    // The first move after the press opens the edit; false once it was cancelled (Escape, focus
+    // loss) until the button is pressed again.
+    auto* pScene = static_cast<EditorGraphicsScene*>(scene());
+    if (!pScene->EnsureGeometryEdit())
+    {
+        return;
+    }
+
     if ( m_ResizeMode != eResize_None )
     {
         onResize(mView->mapToParent(aEvent->scenePos().toPoint()));
         return;
     }
-    QGraphicsItem::mouseMoveEvent( aEvent );
 
-    QRectF curRect = CurrentRect();
-
-    // This item's raw position right after Qt's own default move above - the same raw delta
-    // every other selected item was just moved by too (Qt applies one shared delta to the whole
-    // selection). Captured before any of the adjustments below so their combined effect on just
-    // this item can be measured and reapplied to the rest of the selection further down.
-    const qreal rawX = curRect.x();
-    const qreal rawY = curRect.y();
-
-    const auto w = curRect.width();
-    const auto h = curRect.height();
-    curRect.setX(mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, static_cast<int>(curRect.x())));
-    curRect.setWidth(w);
-
-    curRect.setY(mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, static_cast<int>(curRect.y())));
-    curRect.setHeight(h);
-
-    const bool multiSelect = scene()->selectedItems().count() > 1;
-
-    // Keep the whole box within the map bounds by shifting it back in as a rigid unit,
-    // preserving its exact size - clamping x/y independently after the fact could shrink or
-    // distort the box if it's dragged partway past an edge (same reasoning as the whole-line
-    // drag clamp in ResizeableArrowItem::mouseMoveEvent). Skipped here while multiple items are
-    // selected: this item's own base-class move above already translated every other selected
-    // item by the same raw delta, unclamped, so clamping only this one here (to its own bounds)
-    // would pin it near an edge while the rest of the selection keeps drifting arbitrarily far
-    // away, wrecking their relative layout.
-    if (!multiSelect)
-    {
-        curRect.setX(mPointSnapper.ClampRangeStartX(static_cast<int>(curRect.x()), static_cast<int>(w)));
-        curRect.setWidth(w);
-        curRect.setY(mPointSnapper.ClampRangeStartY(static_cast<int>(curRect.y()), static_cast<int>(h)));
-        curRect.setHeight(h);
-    }
-
-    curRect = curRect.normalized();
-    SetRect(curRect);
-
-    if (multiSelect)
-    {
-        // Snap (or, even with snapping off, the plain int-truncation curRect.x()/y() above
-        // always applies to this item's position) can nudge this grabbed item beyond the raw
-        // delta every other selected item already got from Qt's own default move - apply that
-        // same nudge to the rest of the selection too, or a previously-aligned group silently
-        // drifts apart by it: dramatically under grid snap, or by a stray pixel or so even
-        // without it.
-        TranslateOtherSelectedItems(scene(), this, curRect.x() - rawX, curRect.y() - rawY);
-
-        // Then clamp the whole selection's union bounding box as one rigid group, live on every
-        // move (not just once when the drag finishes) - same as a single selected item already
-        // gets above, just applied to the group as a unit so relative layout between items is
-        // preserved rather than each one clamping independently.
-        ClampSelectedItemsToMapBounds(scene(), mPointSnapper);
-    }
+    // Where the grabbed object should be: the same truncation to whole pixels and grid snap a move
+    // always had. The model moves the whole selection by what that takes and clamps it as a
+    // group.
+    const QPointF total = aEvent->scenePos() - aEvent->buttonDownScenePos(Qt::LeftButton);
+    const int wantedX = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, static_cast<int>(mPressX + total.x()));
+    const int wantedY = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, static_cast<int>(mPressY + total.y()));
+    pScene->MoveSelectionBy(wantedX - mMapObject->XPos(), wantedY - mMapObject->YPos());
 }
 
 void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
@@ -251,15 +222,6 @@ void ResizeableRectItem::hoverLeaveEvent( QGraphicsSceneHoverEvent* aEvent )
     QGraphicsItem::hoverLeaveEvent( aEvent );
 }
 
-QVariant ResizeableRectItem::itemChange( GraphicsItemChange aChange, const QVariant& aValue )
-{
-    if ( aChange == ItemPositionHasChanged )
-    {
-        PosOrRectChanged();
-    }
-    return QGraphicsItem::itemChange( aChange, aValue );
-}
-
 void ResizeableRectItem::Init()
 {
     m_ResizeMode = eResize_None;
@@ -270,7 +232,9 @@ void ResizeableRectItem::Init()
     SetViewCursor( Qt::PointingHandCursor );
 
     // Allow select and move.
-    setFlags( ItemSendsScenePositionChanges | ItemSendsGeometryChanges | ItemIsMovable | ItemIsSelectable );
+    // Not movable: dragging asks the model to move things and the item then takes its geometry from
+    // the model (ReadGeometry), so nothing but the model decides where it is.
+    setFlags( ItemIsSelectable );
 
     UpdateIcon();
 }
@@ -353,65 +317,36 @@ bool ResizeableRectItem::IsNear( qreal xP1, qreal xP2 )
 
 void ResizeableRectItem::onResize( QPointF aPos )
 {
-    QRectF curRect = CurrentRect();
+    const QRectF curRect = CurrentRect();
     const bool isLeft = ( m_ResizeMode == eResize_Left )     || ( m_ResizeMode == eResize_TopLeftCorner )    || ( m_ResizeMode == eResize_BottomLeftCorner );
     const bool isRight = ( m_ResizeMode == eResize_Right )   || ( m_ResizeMode == eResize_TopRightCorner )   || ( m_ResizeMode == eResize_BottomRightCorner );
     const bool isTop = ( m_ResizeMode == eResize_Top )       || ( m_ResizeMode == eResize_TopLeftCorner )    || ( m_ResizeMode == eResize_TopRightCorner );
     const bool isBottom = ( m_ResizeMode == eResize_Bottom ) || ( m_ResizeMode == eResize_BottomLeftCorner ) || ( m_ResizeMode == eResize_BottomRightCorner );
 
-    // Each branch below moves exactly one edge while the opposite edge stays anchored, so
-    // clamping that one moving edge to the map bounds (via ClampX/ClampY, same as
-    // ResizeableArrowItem's single-endpoint drag) can't collapse or distort the box the way
-    // clamping two independently-derived edges could.
+    // Each branch moves exactly one edge while the opposite edge stays anchored. Snapping is
+    // worked out here; keeping the edge inside the map and the minimum size is the model's.
+    Model::ObjectEdges edges;
     if ( isRight )
     {
-        qreal newWidth = aPos.x() - curRect.x();
-        newWidth = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, newWidth);
-        if ( newWidth < kMinRectSize )
-        {
-            newWidth = kMinRectSize;
-        }
-        newWidth = mPointSnapper.ClampX(static_cast<int>(curRect.x() + newWidth)) - curRect.x();
-        curRect.setWidth(newWidth);
+        const int newWidth = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, static_cast<int>(aPos.x() - curRect.x()));
+        edges.mRight = static_cast<int>(curRect.x()) + newWidth;
     }
     else if ( isLeft )
     {
-        qreal newx = aPos.x();
-        newx = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, newx);
-        if ( newx > (curRect.x()+curRect.width())-kMinRectSize )
-        {
-            newx = (curRect.x()+curRect.width())-kMinRectSize;
-        }
-        newx = mPointSnapper.ClampX(static_cast<int>(newx));
-        curRect.setX(newx);
+        edges.mLeft = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, static_cast<int>(aPos.x()));
     }
 
     if ( isTop )
     {
-        qreal newy = aPos.y();
-        newy = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, newy);
-        if ( newy > (curRect.y()+curRect.height()-kMinRectSize))
-        {
-            newy = curRect.y()+curRect.height()-kMinRectSize;
-        }
-        newy = mPointSnapper.ClampY(static_cast<int>(newy));
-        curRect.setY(newy);
+        edges.mTop = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, static_cast<int>(aPos.y()));
     }
     else if ( isBottom )
     {
-        qreal newHeight = aPos.y() - curRect.y();
-        newHeight = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, newHeight);
-        if ( newHeight < kMinRectSize )
-        {
-            newHeight = kMinRectSize;
-        }
-        newHeight = mPointSnapper.ClampY(static_cast<int>(curRect.y() + newHeight)) - curRect.y();
-        curRect.setHeight(newHeight);
+        const int newHeight = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, static_cast<int>(aPos.y() - curRect.y()));
+        edges.mBottom = static_cast<int>(curRect.y()) + newHeight;
     }
 
-    SetRect( curRect );
-    
-    UpdateIcon();
+    mModel.ResizeObject(mMapObject, edges);
 }
 
 void ResizeableRectItem::SetViewCursor(Qt::CursorShape cursor)
@@ -424,66 +359,33 @@ QRectF ResizeableRectItem::CurrentRect() const
     return QRectF(x(), y(), mWidth, mHeight);
 }
 
-void ResizeableRectItem::SetRect(const QRectF& rect)
-{
-    setX(rect.x());
-    setWidth(static_cast<int>(rect.width()));
-    setY(rect.y());
-    setHeight(static_cast<int>(rect.height()));
-    PosOrRectChanged();
-    UpdateIcon();
-}
-
 void ResizeableRectItem::Visit(IReflector& f)
 {
     mMapObject->Visit(f);
 }
 
-void ResizeableRectItem::SyncFromMapObject()
+void ResizeableRectItem::ReadGeometry()
 {
-    // The model can be written to directly with no bounds checking at all - e.g. the properties
-    // panel's spin boxes (BasicTypeProperty/ChangeBasicTypePropertyCommand) write straight into
-    // mBaseTlv via a raw pointer, bypassing every mouse-driven resize/drag/paste path's
-    // mPointSnapper clamp entirely. Apply the same invariants here so a value typed there can't
-    // leave the object smaller than kMinRectSize or outside the map - same idea as
-    // ForceItemsInsideMapBounds enforces for the map-resize case: shrink an oversized length
-    // first, then reposition (which alone can only reposition a range that already fits).
-    int width = std::max<int>(mMapObject->mBaseTlv->mBottomRightX, static_cast<int>(kMinRectSize));
-    int height = std::max<int>(mMapObject->mBaseTlv->mBottomRightY, static_cast<int>(kMinRectSize));
-    width = mPointSnapper.ClampLengthX(width);
-    height = mPointSnapper.ClampLengthY(height);
-
-    const int xpos = mPointSnapper.ClampRangeStartX(mMapObject->XPos(), width);
-    const int ypos = mPointSnapper.ClampRangeStartY(mMapObject->YPos(), height);
-
-    setX(xpos);
-    setY(ypos);
-    setWidth(width);
-    setHeight(height);
-    UpdateIcon();
-
-    // Write any correction back into the model - otherwise an out-of-bounds value written
-    // directly (rather than via a mouse drag, which never produces one in the first place) would
-    // only look fixed on screen and still round-trip to disk as-is.
-    SyncToMapObject();
-}
-
-void ResizeableRectItem::SyncToMapObject()
-{
-    const auto xpos = static_cast<s32>(pos().x());
-    const auto ypos = static_cast<s32>(pos().y());
-    mMapObject->SetXPos(xpos);
-    mMapObject->SetYPos(ypos);
-    mMapObject->mBaseTlv->mBottomRightX = mWidth;
-    mMapObject->mBaseTlv->mBottomRightY = mHeight;
+    // The model is the only place a rectangle comes from; its invariants (inside the map, minimum
+    // size) hold already, so this just copies.
+    setX(mMapObject->XPos());
+    setY(mMapObject->YPos());
+    setWidth(Model::ObjectWidth(*mMapObject));
+    setHeight(Model::ObjectHeight(*mMapObject));
     UpdateIcon();
 }
 
-void ResizeableRectItem::PosOrRectChanged()
+void ResizeableRectItem::SyncInternalObject()
 {
-    SyncToMapObject();
+    mModel.NormalizeWithoutHistory(mMapObject);
+    SyncFromModel();
+}
 
-    // Update the property tree view
+void ResizeableRectItem::SyncFromModel()
+{
+    ReadGeometry();
+
+    // Update the property tree view, so it follows a drag live
     mPropSyncer.Sync(this);
 }
 

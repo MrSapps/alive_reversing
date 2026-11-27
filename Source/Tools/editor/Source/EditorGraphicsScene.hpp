@@ -2,7 +2,6 @@
 
 #include <QGraphicsScene>
 #include <QKeyEvent>
-#include "ItemPositionData.hpp"
 #include "TransparencySettings.hpp"
 #include "SelectionHandle.hpp"
 #include <map>
@@ -19,6 +18,7 @@ class QGraphicsLineItem;
 class MapObjectBase;
 class CollisionObject;
 class SceneModelObserver;
+struct PendingEdit;
 
 class EditorGraphicsScene final : public QGraphicsScene
 {
@@ -46,11 +46,24 @@ public:
     // Selects these as well as whatever is selected.
     void AddToSelection(const std::vector<SelectionHandle>& handles);
 
+    // Dragging and resizing. The first mouse move after a press calls EnsureGeometryEdit(), which
+    // opens a model edit (and returns true); every move after that goes into the same edit; the
+    // release commits it as one undo step and Escape or losing focus rolls it back. Once rolled
+    // back it returns false until the next press, so the rest of that drag does nothing.
+    bool EnsureGeometryEdit();
+    // Moves everything selected by (dx, dy) as one group (the model clamps the group to the map).
+    void MoveSelectionBy(int dx, int dy);
+    void CancelGeometryEdit();
+    bool IsGeometryEditOpen() const;
+
     // For code that takes an object out of the model without telling the observers (the camera
     // delete and map size commands): the object is about to die, so its item can go.
     void DiscardItemFor(MapObjectBase* pObject);
     // The same for a command that put items back/took them out of the scene itself.
     ResizeableRectItem* ItemForObject(const MapObjectBase* pObject) const;
+    // Makes the line's item take its geometry from the model, for commands that wrote the line's
+    // fields directly.
+    void SyncLineItem(const CollisionObject* pLine);
 
     QList<ResizeableRectItem*> MapObjectsForCamera(CameraGraphicsItem* pCameraGraphicsItem);
 
@@ -84,7 +97,6 @@ public:
 
 signals:
     void SelectionChanged(QList<QGraphicsItem*> oldItems, QList<QGraphicsItem*> newItems);
-    void ItemsMoved(ItemPositionData oldPositions, ItemPositionData newPositions);
     // So EditorMainWindow can keep actionAdd_collision's checked ("depressed") state in sync,
     // however placement starts or ends (the button, or a cancel via Escape/focus-loss/mouse-leave).
     void PlacingCollisionLineChanged(bool placing);
@@ -114,7 +126,22 @@ private:
     std::map<const MapObjectBase*, ResizeableRectItem*> mRectItems;
     std::map<const CollisionObject*, ResizeableArrowItem*> mLineItems;
     QList<QGraphicsItem*> mOldSelection;
-    ItemPositionData mOldPositions;
+
+    // What a drag changes, from its first move to the release.
+    struct DragStart final
+    {
+        SelectionHandle mHandle;
+        // A rectangle, or a line's x1, y1, x2, y2.
+        int mA = 0;
+        int mB = 0;
+        int mC = 0;
+        int mD = 0;
+    };
+    void CommitGeometryEdit();
+    QString GeometryEditText() const;
+    std::unique_ptr<PendingEdit> mGeometryEdit;
+    std::vector<DragStart> mDragStart;
+    bool mGeometryEditCancelled = false;
     bool mLeftButtonDown = false;
     TransparencySettings mTransparencySettings;
     bool mGridEnabled = false;
