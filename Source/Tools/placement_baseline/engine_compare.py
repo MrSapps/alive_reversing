@@ -13,6 +13,12 @@ from bake_ao_wells import Runner, shot, state_ok, floor_spots
 game = sys.argv[1]
 old_bin, old_data, new_bin, new_data, out = [os.path.abspath(a) for a in sys.argv[2:7]]
 cams = [c.split(':') for c in sys.argv[7:]]
+# Both runs must use the same data directory unless the difference is the point of the comparison: then say why in COMPARE_DIFFERENT_DATA
+if old_data != new_data:
+    reason = os.environ.get('COMPARE_DIFFERENT_DATA')
+    if not reason:
+        sys.exit('old and new use different data directories (%s, %s): that is only meant when the data is what is compared; set COMPARE_DIFFERENT_DATA=<why> to run anyway' % (old_data, new_data))
+    print('NOTE: different data on purpose: ' + reason)
 grid = (1024, 480) if game == 'ao' else (375, 260)
 runners = [('o', Runner(old_bin, old_data, os.path.join(out, 'old'), [], game.upper())), ('n', Runner(new_bin, new_data, os.path.join(out, 'new'), [], game.upper()))]
 total = 0
