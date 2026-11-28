@@ -97,8 +97,6 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
 {
     SetBrain(IFleechBrain::EBrainTypes::Patrol);
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
     mBaseGameObjectTlvInfo = tlvId;
 
     LoadAnimations();
@@ -112,7 +110,7 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
         SetSpriteScale(FP_FromInteger(1));
     }
 
-    Init();
+    Init(*pTlv);
 
     GetAnimation().SetFlipX(pTlv->mFacing == relive::reliveXDirection::eLeft);
 
@@ -137,10 +135,10 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
 
     if (pTlv->mHanging)
     {
-        mHoistX = (pTlv->mBottomRightX + pTlv->mTopLeftX) / 2;
+        // (it hangs from the middle of its rectangle, which is the x the level puts it at; its y is the bottom of the rectangle)
+        mHoistX = pTlv->MidPointX();
         mAngle = Fleech_NextRandom();
-        mYPos -= FP_FromInteger(pTlv->mTopLeftY - pTlv->mBottomRightY);
-        TongueHangingFromWall((pTlv->mBottomRightX + pTlv->mTopLeftX) / 2, pTlv->mTopLeftY);
+        TongueHangingFromWall(pTlv->MidPointX(), pTlv->mTopLeftY);
         mCurrentMotion = eFleechMotions::Motion_17_SleepingWithTongue;
         SetAnim();
     }
@@ -1504,7 +1502,7 @@ void Animation_OnFrame_Fleech(BaseGameObject* pObj, u32&, const IndexedPoint& po
     reinterpret_cast<Fleech*>(pObj)->VOnFrame(point.mPoint);
 }
 
-void Fleech::Init()
+void Fleech::Init(const relive::Path_Fleech& tlv)
 {
     Animation_Init(GetAnimRes(AnimId::Fleech_Idle));
 
@@ -1541,20 +1539,21 @@ void Fleech::Init()
         SetScale(Scale::Bg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
+    if (tlv.mHanging)
     {
-        mYPos = hitY;
+        // It hangs the rectangle's height below the floor the level found (the rectangle's bottom is where it is): the line is that far above it
+        const CollisionMask& mask = GetScale() == Scale::Fg ? kFgFloor : kBgFloor;
+        mXPos = FP_FromInteger(tlv.MidPointX());
+        mYPos = FP_FromInteger(tlv.mBottomRightY);
+        const FP floorY = mYPos - FP_FromInteger(tlv.mBottomRightY - tlv.mTopLeftY);
+        FP hitX = {};
+        FP hitY = {};
+        gCollisions->Raycast(mXPos, floorY - FP_FromDouble(0.75), mXPos, floorY + FP_FromDouble(0.75), &BaseAliveGameObjectCollisionLine, &hitX, &hitY, mask);
+    }
+    else
+    {
+        SpawnAtPlacedPosition(tlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
     }
 
     MapFollowMe(true);
