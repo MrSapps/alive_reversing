@@ -7,6 +7,7 @@
 #include "SlurgInit.hpp"
 #include "SlamDoorInit.hpp"
 #include "WorkWheelInit.hpp"
+#include "MineCarInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -84,8 +85,7 @@ namespace Placement
         }
         else if (name == "mine_car" && ae)
         {
-            // AliveLibAE/MineCar.cpp:48-78: x = left, MapFollowMe(true) (:63) BEFORE the ray (24 from the top), floor by scale.
-            rule.mSnapBeforeRay = true;
+            rule = MineCarInit::Rule();
         }
         else if (name == "slam_door" && ae)
         {
