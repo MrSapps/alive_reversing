@@ -132,7 +132,13 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         aPainter->setPen( QPen( Qt::black, 2, Qt::SolidLine ) );
     }
     
-    if ( m_Pixmap.isNull() )
+    if (spriteShown)
+    {
+        // The sprite says what the object is: the icon is not drawn under it. The rectangle stays what is selected, dragged and resized: an outline with a light
+        // translucent fill.
+        aPainter->setBrush( QColor( 255, 255, 255, 40 ) );
+    }
+    else if ( m_Pixmap.isNull() )
     {
         aPainter->setBrush( Qt::darkGray );
     }

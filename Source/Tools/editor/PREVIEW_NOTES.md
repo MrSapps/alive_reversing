@@ -54,7 +54,7 @@ DISPLAY RULES (type / class: rows, exact matches, run time, mismatches)
 
 ```
 
-Sprite anchors (anchor on the dump's x exactly and y within 1; the Model loads the ORIGINAL path json and upgrades it (places it) exactly as the editor does, so original and already placed rectangles give the same anchor):
+Sprite anchors (anchor on the dump's x exactly and y within 1; the Model loads the ORIGINAL path json and upgrades it (places it) exactly as the editor does):
 
 ```
 ae background_animation / BackgroundAnimation rows 68 match 68 mismatch 0 max |dy| of matches 0.000
@@ -141,28 +141,21 @@ display: 1117 rows, 0 mismatches; sprites: 5029 rows, 0 mismatches
 Anchor rules decided this round: a **Scrab** is drawn at the grid-snapped middle of its (placed) rectangle, because the game's first update calls MapFollowMe (AE `Scrab.cpp:1563` ...; AO `Scrab.cpp:380`, conditional on the camera): the dump's x was the snapped one on all 67 rows, the rectangle itself stays the unsnapped placement (a spawner's Scrab keeps its runtime grid shift and has no sprite offset). AO Door's y is within 1.1 (the long ray ends up to 1.08 above the floor).
 The final assertion excludes only AE Door (7 rows: barracks paths 3, 5, 10 are overlay 108, no +14 hack; waits for the per-path overlay field). Nothing else is excluded.
 
-Scale and facing per row (the sprite's scale and flip against the dump's scale and facing columns), and the animation name against the dump's: every new type matches on every row (scale, facing, animation) except where listed. What differs is not an anchor problem:
+Scale, facing and starting animation per row (the sprite against the dump's columns). The starting animation now follows the TLV fields, each with the constructor's file:line in `SpritePlacement.cpp`: Slig start state and stay-awake flag (AE Slig.cpp:4326-4334, AO :364-373), Slog asleep (AE :172, AO :118), Crawling Slig start state (CrawlingSlig.cpp:117-133), UXB start state with the saved meaning (AE UXB.cpp:125-165, AO :114-150), Fleech asleep/hanging (Fleech.cpp:138-146), Mudokon job and emotion (AE Mudokon.cpp:455-560, AO :141-240). Rows that still differ:
 
 ```
-ae crawling_slig / CrawlingSlig: scale differs 0, facing differs 0 of 23, animation differs 23 of 23
 ae drill / Drill: scale differs 0, facing differs 0 of 181, animation differs 2 of 181
-ae fleech / Fleech: scale differs 0, facing differs 0 of 189, animation differs 37 of 189
-ae mudokon / Mudokon: scale differs 0, facing differs 0 of 379, animation differs 265 of 379
+ae mudokon / Mudokon: scale differs 0, facing differs 0 of 379, animation differs 90 of 379
 ae paramite / Paramite: scale differs 0, facing differs 47 of 84, animation differs 0 of 84
 ae slam_door / SlamDoor: scale differs 0, facing differs 0 of 268, animation differs 1 of 268
-ae slig / Slig: scale differs 0, facing differs 0 of 182, animation differs 20 of 182
-ae slog / Slog: scale differs 0, facing differs 0 of 72, animation differs 33 of 72
-ae uxb / UXB: scale differs 0, facing differs 0 of 63, animation differs 1 of 63
-ao mudokon / AO::Mudokon: scale differs 0, facing differs 0 of 110, animation differs 110 of 110
 ao paramite / AO::Paramite: scale differs 0, facing differs 24 of 43, animation differs 0 of 43
-ao slig / AO::Slig: scale differs 0, facing differs 0 of 81, animation differs 19 of 81
-ao slog / AO::Slog: scale differs 0, facing differs 0 of 24, animation differs 14 of 24
-ao uxb / AO::UXB: scale differs 0, facing differs 0 of 22, animation differs 6 of 22
 ```
 
-These are run time state the editor cannot know: sleeping Sligs, Slogs and Fleeches, scrubbing/chanting/chiselling Mudokons, a sleeping Crawling Slig, a disabled UXB, an `_On` drill, a slam door that starts opening: the game starts them on another animation than the idle one drawn. Paramite facing is toward Abe at run time (drawn facing right); a Train Door and a Slurg are flipped as the dump says (a Slurg is never flipped when made, a right Train Door is the flipped one).
+Reasons: AE Mudokon (90 of 379): the constructor ends on Idle and the brain moves a scrubbing or chiselling Mudokon to its job animation on its first update; the dump caught some before and some after that update, with no TLV field that tells them apart (checked on all the sit_scrub/normal rows), so the job animation (the state a moment later) is drawn. Drill (2): the `_On` animation needs the switch state at spawn. Slam door (1): open/closed is XORed with the switch state. Paramite facing (47 AE, 24 AO): it turns toward Abe at run time; drawn facing right and its tooltip says so (the same for a Scrab). A Train Door and a Slurg are flipped as the dump says (a Slurg is never flipped when made, a right Train Door is the flipped one).
 
-Screenshots (offscreen, sprites on, from `EditorAutomationSprites.ScreenshotsOfTheBusiestCameras`, written to `$RELIVE_EDITOR_SCREENSHOT_DIR`; the cameras are the ones with the most distinct drawn types): AE mudomo_vault path 15 camera (3,1); AE feeco_depot path 4 camera (8,1); AE brewery path 21 camera (1,1); AO stock_yards_return path 4 camera (3,0); AO stock_yards_return path 2 camera (0,0); AO rupture_farms path 16 camera (3,2). The run for this report wrote them to `build-ui/shots/` in the worktree.
+Screenshots (offscreen, sprites on, from `EditorAutomationSprites.ScreenshotsOfTheBusiestCameras`, written to `$RELIVE_EDITOR_SCREENSHOT_DIR`; the cameras are the ones with the most distinct drawn types): AE mudomo_vault path 15 camera (3,1); AE feeco_depot path 4 camera (8,1); AE brewery path 21 camera (1,1); AO stock_yards_return path 4 camera (3,0); AO stock_yards_return path 2 camera (0,0); AO rupture_farms path 16 camera (3,2). The `_zoom` files are taken with the window resized (`center_view` takes `width`/`height` and returns the view's scale) and zoomed to 2.5x (AE) / 2x (AO) so one camera cell fills the view; the files without it show the whole path.
+
+An object whose sprite is shown no longer draws its icon: the rectangle is an outline with a light translucent fill; the icon comes back with sprites off or when the sprite cannot be loaded (`EditorAutomationSprites.TheIconIsHiddenWhileTheSpriteIsShown`).
 
 ## Assumptions and risks
 

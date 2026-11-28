@@ -47,6 +47,16 @@ public:
         PlacementProblem();
         return mNote;
     }
+    // Whether the object has an icon, and whether it is drawn (not when the sprite is: it replaces it)
+    bool HasIcon() const
+    {
+        return !m_Pixmap.isNull();
+    }
+    bool IconShown() const
+    {
+        ResolveSprite();
+        return !m_Pixmap.isNull() && mSpriteState != SpriteState::eShown;
+    }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
 

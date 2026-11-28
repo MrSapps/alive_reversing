@@ -11,6 +11,9 @@
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
+#include <QCoreApplication>
+#include <QGraphicsView>
+#include <QScrollBar>
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
@@ -79,6 +82,8 @@ namespace Automation
                 j["spriteWidth"] = spriteRect.width();
                 j["spriteHeight"] = spriteRect.height();
                 j["tooltip"] = rect->toolTip().toStdString();
+                j["hasIcon"] = rect->HasIcon();
+                j["iconShown"] = rect->IconShown();
                 j["placementProblem"] = rect->PlacementProblemText().toStdString();
             }
             else if (auto* camera = dynamic_cast<CameraGraphicsItem*>(item))
@@ -168,8 +173,20 @@ namespace Automation
             {
                 tab->ZoomOut();
             }
+            // Optional "width" and "height": the main window is resized first (a screenshot of a bigger view)
+            if (request.contains("width") && request.contains("height"))
+            {
+                mainWindow->resize(request.at("width").get<int>(), request.at("height").get<int>());
+                QCoreApplication::processEvents();
+            }
             tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
-            return nlohmann::json::object();
+            // The view's scale (scene units to pixels) and size, so the caller can zoom until what it wants fits
+            nlohmann::json result = nlohmann::json::object();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            result["scale"] = view->transform().m11();
+            result["viewWidth"] = view->viewport()->width();
+            result["viewHeight"] = view->viewport()->height();
+            return result;
         }
 
         nlohmann::json HandleSceneToView(EditorMainWindow* mainWindow, const nlohmann::json& request)

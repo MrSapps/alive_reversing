@@ -25,6 +25,24 @@
             "start_speed": 0,
             "tlv_type": "moving_bomb",
             "triggered_by_alarm": false
+          },
+          {
+            "base": {
+              "bottom_right_x": 544,
+              "bottom_right_y": 294,
+              "id": {
+                "guid": "{0E060FF0-00000000-00000000-00000000}"
+              },
+              "length": 0,
+              "tlv_flags": 0,
+              "tlv_specific_meaning": 0,
+              "top_left_x": 520,
+              "top_left_y": 270
+            },
+            "scale": "full",
+            "start_state": "on",
+            "switch_id": 140,
+            "tlv_type": "electric_wall"
           }
         ],
         "name": "6",

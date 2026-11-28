@@ -241,16 +241,18 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // centre (AE Slig.cpp:357-358, AO Slig.cpp:244-245 after this change; before it the constructor worked that out with a raycast).
             // Scale: AE Slig.cpp:369-383, AO Slig.cpp:259-265. Faces left when mFacing is left: AE Slig.cpp:4400, AO Slig.cpp:414.
             const auto& tlv = static_cast<const relive::Path_Slig&>(base);
-            spec = {"slig", "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // It starts asleep (Slig_Sleeping) when its start state is Sleeping, unless the TLV's saved meaning says it was woken and it stays awake: AE Slig.cpp:4326-4334, AO Slig.cpp:364-373.
+            const bool asleep = tlv.mStartState == relive::Path_Slig::StartState::Sleeping && !(tlv.mTlvSpecificMeaning && tlv.mStayAwake);
+            spec = {"slig", asleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eSlog:
         {
             // Slog_Idle: AE AliveLibAE/Slog.cpp:2691 (Init), AO AliveLibAO/Slog.cpp:444. Position = bottom centre of the placed rectangle
             // (Placement.hpp). Scale: != full is half (AE Slog.cpp:142-148). Flip: AE Slog.cpp:162, AO Slog.cpp:111.
-            // (An asleep Slog starts on Slog_Sleeping; the idle frame is shown.)
+            // An asleep Slog starts on Slog_Sleeping: AE Slog.cpp:172-174, AO Slog.cpp:118-121.
             const auto& tlv = static_cast<const relive::Path_Slog&>(base);
-            spec = {"slog", "Slog_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"slog", tlv.mAsleep ? "Slog_Sleeping" : "Slog_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eMudokon:
@@ -259,7 +261,27 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // Y comes from a raycast along the rectangle's diagonal (AE :573-580, AO :296-299), which the editor does not repeat:
             // the Mudokon is drawn standing on the bottom of the rectangle. Flip: AE :533, AO :265.
             const auto& tlv = static_cast<const relive::Path_Mudokon&>(base);
-            spec = {"abe", "Mudokon_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // The first animation by job and emotion. AE (Mudokon.cpp:455-560): a wired one listens to Abe (Idle), a sick one crouches (CrouchIdle, :549-553), the others
+            // start on Idle and their brain moves them to the job's animation on the first update (Chisel, CrouchScrub; the dump shows both, by update order), which is
+            // the one drawn; angry workers and ring givers stay Idle. AO (Mudokon.cpp:141-240): crouch scrub, stand scrub and crouch chant start on their job's animation.
+            const char* mudAnim = "Mudokon_Idle";
+            using Job = relive::Path_Mudokon::MudJobs;
+            if (isAe)
+            {
+                if (tlv.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick)
+                {
+                    mudAnim = "Mudokon_CrouchIdle";
+                }
+                else if (tlv.mEmotion != relive::Path_Mudokon::Mud_TLV_Emotion::eWired)
+                {
+                    mudAnim = tlv.mJob == Job::eChisle ? "Mudokon_Chisel" : tlv.mJob == Job::eSitScrub ? "Mudokon_CrouchScrub" : "Mudokon_Idle";
+                }
+            }
+            else
+            {
+                mudAnim = tlv.mJob == Job::eSitScrub ? "Mudokon_CrouchScrub" : tlv.mJob == Job::eStandScrub ? "Mudokon_StandScrubLoop" : tlv.mJob == Job::eSitChant ? "Mudokon_CrouchChant" : "Mudokon_Idle";
+            }
+            spec = {"abe", mudAnim, midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eScrab:
@@ -471,8 +493,9 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
                 break;
             case ReliveTypes::eUXB:
                 // UXB_Active: AliveLibAE/UXB.cpp:46,83 (a disabled one starts on UXB_Disabled)
+                // A bomb that starts off is UXB_Disabled; the TLV's saved meaning (it was changed by the player) turns that round: AE UXB.cpp:125-165, AO UXB.cpp:114-150
                 group = "uxb";
-                anim = "UXB_Active";
+                anim = (static_cast<const relive::Path_UXB&>(base).mStartState == relive::Path_UXB::StartState::eOn) == (base.mTlvSpecificMeaning != 0) ? "UXB_Disabled" : "UXB_Active";
                 scale = ScaleOf(static_cast<const relive::Path_UXB&>(base).mScale);
                 break;
             case ReliveTypes::eWorkWheel:
@@ -737,7 +760,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
         {
             // CrawlingSlig_Idle: AliveLibAE/CrawlingSlig.cpp:96. Position = the bottom centre of the placed rectangle. It crawls a random way (:139), drawn facing right.
             const auto& tlv = static_cast<const relive::Path_CrawlingSlig&>(base);
-            spec = {"crawling_slig", "CrawlingSlig_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
+            spec = {"crawling_slig", tlv.mStartState == relive::Path_CrawlingSlig::StartState::eAwake ? "CrawlingSlig_Idle" : "CrawlingSlig_Snoozing", midX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eFleech:
@@ -746,7 +769,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // the game makes it at the left of its rectangle, its y below that, and the picture shows it there (Fleech.cpp:140-143). Scale: != full is half,
             // :105-112. Flip: Fleech.cpp:117.
             const auto& tlv = static_cast<const relive::Path_Fleech&>(base);
-            spec = {"fleech", "Fleech_Idle", tlv.mHanging ? x : midX, tlv.mHanging ? y + h : y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"fleech", tlv.mAsleep ? "Fleech_Sleeping" : "Fleech_Idle", tlv.mHanging ? x : midX, tlv.mHanging ? y + h : y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eGlukkon:

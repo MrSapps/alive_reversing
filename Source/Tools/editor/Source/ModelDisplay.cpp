@@ -130,6 +130,12 @@ static bool DescribeObject(const MapObjectBase& object, std::string& type, bool&
             facts["pixel_perfect"] = Bool(dove.mPixelPerfect);
             return true;
         }
+        case ReliveTypes::eParamite:
+            type = "paramite";
+            return true;
+        case ReliveTypes::eScrab:
+            type = "scrab";
+            return true;
         case ReliveTypes::eFallingItem:
             type = "falling_item";
             return true;

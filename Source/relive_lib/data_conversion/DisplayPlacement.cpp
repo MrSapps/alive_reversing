@@ -155,6 +155,12 @@ namespace DisplayPlacement
             reason = "The game puts a falling item at the top of the screen when its camera is current if the rectangle is below it (a run time position)";
             return true;
         }
+        if (type == "paramite" || type == "scrab")
+        {
+            // Placed by its rectangle; only the way it faces is decided at run time (AE Paramite.cpp:134, AO Paramite.cpp:144; Scrab: the Abe it first sees)
+            reason = "Drawn facing right: the game turns it towards Abe at run time";
+            return true;
+        }
         if (type == "dove")
         {
             reason = "A dove that is not pixel perfect starts at a random place in its rectangle: the game decides at run time";

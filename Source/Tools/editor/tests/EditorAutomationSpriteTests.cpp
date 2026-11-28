@@ -218,15 +218,61 @@ TEST(EditorAutomationSprites, ScreenshotsOfTheBusiestCameras)
         ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", file.toStdString()}}).value("ok", false));
         const double w = ae ? 375 : 1024;
         const double h = ae ? 260 : 480;
-        client.Call({{"cmd", "center_view"}, {"x", (cam.mCamX + 0.5) * w}, {"y", (cam.mCamY + 0.5) * h}, {"zoom_in", 0}});
+        // A bigger window (an AO camera is 1024 wide: 2x needs 2048 pixels), then zoom in until the scale is at least 3 (AE) or 2 (AO) while the camera still fits
+        const int winW = ae ? 1700 : 2500;
+        const int winH = ae ? 1000 : 1300;
+        const double wanted = ae ? 3.0 : 2.0;
+        double scale = 0;
+        for (int step = 0; step < 40; step++)
+        {
+            const auto r = client.Call({{"cmd", "center_view"}, {"x", (cam.mCamX + 0.5) * w}, {"y", (cam.mCamY + 0.5) * h}, {"zoom_in", step == 0 ? 0 : 1}, {"width", winW}, {"height", winH}});
+            ASSERT_TRUE(r.value("ok", false));
+            scale = r.at("result").at("scale").get<double>();
+            const double viewW = r.at("result").at("viewWidth").get<double>();
+            const double viewH = r.at("result").at("viewHeight").get<double>();
+            if (scale >= wanted || w * (scale + 0.12) > viewW || h * (scale + 0.12) > viewH)
+            {
+                break;
+            }
+        }
+        std::printf("ZOOM %s scale %.2f\n", cam.mLevel, scale);
+        EXPECT_GE(scale, 2.0);
         const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "graphicsView"}});
         ASSERT_TRUE(resp.value("ok", false));
         const QByteArray png = QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()));
-        QFile out(QStringLiteral("%1/%2_%3_p%4_cam%5_%6.png").arg(outDir, cam.mGame, cam.mLevel).arg(cam.mPath).arg(cam.mCamX).arg(cam.mCamY));
+        QFile out(QStringLiteral("%1/%2_%3_p%4_cam%5_%6_zoom.png").arg(outDir, cam.mGame, cam.mLevel).arg(cam.mPath).arg(cam.mCamX).arg(cam.mCamY));
         ASSERT_TRUE(out.open(QIODevice::WriteOnly));
         out.write(png);
         std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
         StopEditor(editor);
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
+}
+
+// The icon is not drawn under a sprite: it is hidden while the sprite is shown and comes back with sprites off (or when the sprite cannot be loaded).
+TEST(EditorAutomationSprites, TheIconIsHiddenWhileTheSpriteIsShown)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/bomb_and_track_path.json").toStdString()}}).value("ok", false));
+
+    nlohmann::json wall = FindByName(GetSceneItems(client), "electric_wall");
+    ASSERT_FALSE(wall.is_null());
+    EXPECT_EQ(wall.value("sprite", std::string()), "shown") << wall.dump();
+    EXPECT_TRUE(wall.value("hasIcon", false)) << wall.dump();
+    EXPECT_FALSE(wall.value("iconShown", true)) << wall.dump();
+
+    client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    wall = FindByName(GetSceneItems(client), "electric_wall");
+    EXPECT_EQ(wall.value("sprite", std::string()), "off");
+    EXPECT_TRUE(wall.value("iconShown", false)) << wall.dump();
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }
