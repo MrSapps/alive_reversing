@@ -168,8 +168,12 @@ bool PathMeta::AreaBoardsToCameras(nlohmann::json& camerasArray, u32 pathId)
     return changed;
 }
 
-bool PathMeta::UpgradePathByFolderName(nlohmann::json& pathRoot, const std::string& folderName)
+bool PathMeta::UpgradePathByFolderName(nlohmann::json& pathRoot, const std::string& folderName, bool fromOriginalData)
 {
+    if (!fromOriginalData)
+    {
+        return false;
+    }
     const bool isAo = pathRoot.value("game", std::string("AE")) == "AO";
     for (s32 i = 0; i < 17; i++)
     {

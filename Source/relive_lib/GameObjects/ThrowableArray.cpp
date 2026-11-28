@@ -53,10 +53,7 @@ void ThrowableArray::VScreenChanged()
 {
     if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eCredits)
     {
-        // The next path's throwable is known if it is in the level that is loaded; a path of another level has not been loaded yet, and that counts as another type
-        bool known = false;
-        const PathThrowable next = mMap.GetNextThrowable(&known);
-        const bool typeChanged = !known || next != mMap.mThrowable;
+        const bool typeChanged = mMap.NextThrowable() != mMap.mThrowable;
 
         if (typeChanged)
         {

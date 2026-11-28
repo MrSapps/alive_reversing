@@ -34,7 +34,7 @@ TEST(DataDriven, ThrowableByOverlayIdMatchesTheOriginalTables)
 TEST(DataDriven, AnOlderOriginalPathGetsItsGridAndThrowableFromTheOriginalTable)
 {
     nlohmann::json path = OldPath("AE", 1);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(path, "mines"));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(path, "mines", true));
     const nlohmann::json& map = path["map"];
     EXPECT_EQ(map["grid_width"], 375);
     EXPECT_EQ(map["grid_height"], 260);
@@ -42,7 +42,7 @@ TEST(DataDriven, AnOlderOriginalPathGetsItsGridAndThrowableFromTheOriginalTable)
     EXPECT_GT(map["y_size"].get<int>(), 0);
     EXPECT_TRUE(map.contains("throwable"));
     // Nothing is added twice
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(path, "mines"));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(path, "mines", true));
 }
 
 TEST(DataDriven, APathWithItsOwnValuesKeepsThemAndAPathOfNoOriginalGetsNothing)
@@ -53,23 +53,33 @@ TEST(DataDriven, APathWithItsOwnValuesKeepsThemAndAPathOfNoOriginalGetsNothing)
     own["map"]["x_size"] = 2;
     own["map"]["y_size"] = 2;
     own["map"]["throwable"] = "none";
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(own, "mines"));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(own, "mines", true));
     EXPECT_EQ(own["map"]["grid_width"], 400);
 
     nlohmann::json modPath = OldPath("AE", 98);
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines"));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines", true));
     EXPECT_FALSE(modPath["map"].contains("grid_width"));
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "no_such_level"));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "no_such_level", true));
+}
+
+TEST(DataDriven, ThePathOfAModIsNeverGivenAnOriginalsValuesEvenWithTheSameId)
+{
+    // Path 1 of the mines is an original's id; a mod's (or an editor's) file with that id and no keys is not data converted from the original
+    nlohmann::json modPath = OldPath("AE", 1);
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines", false));
+    EXPECT_FALSE(modPath["map"].contains("grid_width"));
+    EXPECT_FALSE(modPath["map"].contains("throwable"));
+    EXPECT_FALSE(modPath["map"].contains("x_size"));
 }
 
 TEST(DataDriven, AnEnderPathOfASharedFolderHasItsOwnLevelsMusic)
 {
     nlohmann::json ender = OldPath("AE", 13);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(ender, "mudomo_vault"));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(ender, "mudomo_vault", true));
     EXPECT_TRUE(ender["map"].contains("background_music"));
     EXPECT_TRUE(ender["map"].contains("reverb"));
     nlohmann::json main = OldPath("AE", 1);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(main, "mudomo_vault"));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(main, "mudomo_vault", true));
     EXPECT_FALSE(main["map"].contains("reverb"));
 }
 

@@ -250,6 +250,14 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
     // A path that has no size says so (a file from before the grid was in it is given one when it is loaded, see PathMeta.hpp); a camera's size is the game's own if the file has none
     const nlohmann::json& map = pathJson["map"];
     const bool isAo = GetGameType() == GameType::eAo;
+    if (!map.contains("grid_width") || !map.contains("grid_height"))
+    {
+        LOG_INFO("Path %u (%s) has no camera size: %d x %d, the game's, is used", mPathId, mJsonFileName.c_str(), isAo ? 1024 : 375, isAo ? 480 : 260);
+    }
+    if (!map.contains("throwable"))
+    {
+        LOG_INFO("Path %u (%s) has no throwable: none is used", mPathId, mJsonFileName.c_str());
+    }
     const s32 gridWidth = map.value("grid_width", isAo ? 1024 : 375);
     const s32 gridHeight = map.value("grid_height", isAo ? 480 : 260);
     if (gridWidth <= 0 || gridHeight <= 0)
@@ -258,7 +266,16 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
     }
     mXSize = map.value("x_size", 0);
     mYSize = map.value("y_size", 0);
-    mOverlayId = map.value("overlay_id", 0);
+    if (!map.contains("x_size") || !map.contains("y_size"))
+    {
+        // A file from before the size was in it: the cameras it has say how far it goes (as the editor reads one)
+        for (const auto& camEntry : mCameras)
+        {
+            mXSize = std::max(mXSize, camEntry->mX + 1);
+            mYSize = std::max(mYSize, camEntry->mY + 1);
+        }
+        LOG_INFO("Path %u (%s) has no size: %d x %d cameras, as its cameras say", mPathId, mJsonFileName.c_str(), mXSize, mYSize);
+    }
     mGeometry.mLeft = 0;
     mGeometry.mRight = 0;
     mGeometry.mGridWidth = static_cast<s16>(gridWidth);
@@ -266,31 +283,7 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
     mGeometry.mTop = static_cast<s16>(mXSize * gridWidth);
     mGeometry.mBottom = static_cast<s16>(mYSize * gridHeight);
 
-    const std::string throwable = map.value("throwable", std::string("none"));
-    if (throwable == "rock")
-    {
-        mThrowable = PathThrowable::eRock;
-    }
-    else if (throwable == "meat")
-    {
-        mThrowable = PathThrowable::eMeat;
-    }
-    else if (throwable == "bone")
-    {
-        mThrowable = PathThrowable::eBone;
-    }
-    else if (throwable == "grenade")
-    {
-        mThrowable = PathThrowable::eGrenade;
-    }
-    else
-    {
-        if (throwable != "none")
-        {
-            LOG_ERROR("Path %u has throwable \"%s\", which is not rock, meat, bone, grenade or none: none is used", mPathId, throwable.c_str());
-        }
-        mThrowable = PathThrowable::eNone;
-    }
+    mThrowable = PathThrowableFromString(map.value("throwable", std::string("none")), ("path " + std::to_string(mPathId)).c_str());
 }
 
 void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
@@ -369,4 +362,29 @@ void BinaryPath::ClearSpawnedFlags()
             pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
         }
     }
+}
+
+PathThrowable PathThrowableFromString(const std::string& name, const char* where)
+{
+    if (name == "rock")
+    {
+        return PathThrowable::eRock;
+    }
+    if (name == "meat")
+    {
+        return PathThrowable::eMeat;
+    }
+    if (name == "bone")
+    {
+        return PathThrowable::eBone;
+    }
+    if (name == "grenade")
+    {
+        return PathThrowable::eGrenade;
+    }
+    if (name != "none")
+    {
+        LOG_ERROR("%s has throwable \"%s\", which is not rock, meat, bone, grenade or none: none is used", where, name.c_str());
+    }
+    return PathThrowable::eNone;
 }

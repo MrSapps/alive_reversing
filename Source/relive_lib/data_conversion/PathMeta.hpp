@@ -18,9 +18,12 @@ namespace PathMeta
 bool UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level);
 
 // The same, finding the level by the name of its folder in the data (the way the loader and the editor know it). False if there is no such level.
-bool UpgradePathByFolderName(nlohmann::json& pathRoot, const std::string& folderName);
+// The original games' tables are consulted only for data that was converted from the originals (fromOriginalData: the base data directory's own files); a path of a mod, or of
+// a file whose origin is not known (the editor's), is never given another level's values: it gets the game's defaults when loaded.
+bool UpgradePathByFolderName(nlohmann::json& pathRoot, const std::string& folderName, bool fromOriginalData);
 
 // The same for level_info.json
+// (only for the base data directory's own level_info.json, see above)
 bool UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLevelIds level);
 
 // AE's ender levels share the folder of the level before them: the level a path of a folder belongs to in the original tables (the same level for every other path)

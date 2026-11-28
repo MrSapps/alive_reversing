@@ -13,7 +13,6 @@
 #include "../relive_lib/Primitives.hpp"
 #include "Input.hpp"
 #include "../relive_lib/PathDataExtensionsTypes.hpp"
-#include "PathData.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
 #include "../relive_lib/Engine.hpp"

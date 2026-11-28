@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Types.hpp"
+#include <string>
 
 // Which throwable Abe finds on a path ("throwable" in path.json). A game has the ones it has: AO has no bone
 enum class PathThrowable : u8
@@ -23,3 +24,6 @@ struct LevelInfo final
     s32 mMudsBadEnding = 0;
     s32 mMudsInLevel = 0;
 };
+
+// "rock", "meat", "bone", "grenade" or "none" (anything else is logged as being from `where` and is none)
+PathThrowable PathThrowableFromString(const std::string& name, const char* where);

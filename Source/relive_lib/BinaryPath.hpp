@@ -154,8 +154,6 @@ public:
     relive::PathData* Geometry() { return &mGeometry; }
     s32 CamsX() const { return mXSize; }
     s32 CamsY() const { return mYSize; }
-    // "overlay_id": the original level record's id; the Barracks doors' adjustment still reads it
-    s32 OverlayId() const { return mOverlayId; }
     PathThrowable Throwable() const { return mThrowable; }
     const LevelInfo& GetLevelInfo() const { return mLevelInfo; }
 
@@ -265,7 +263,6 @@ private:
     relive::PathData mGeometry = {};
     s32 mXSize = 0;
     s32 mYSize = 0;
-    s32 mOverlayId = 0;
     PathThrowable mThrowable = PathThrowable::eNone;
     LevelInfo mLevelInfo;
 };

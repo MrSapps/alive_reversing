@@ -5,6 +5,7 @@
 #include "AnimResources.hpp"
 #include "SpriteFx.hpp"
 #include "Themes.hpp"
+#include "PathInfoTypes.hpp"
 #include <mutex>
 #include <memory>
 #include <condition_variable>
@@ -341,6 +342,10 @@ public:
     };
     FmvEntry LookUpFmv(const std::string& fmvName);
 
+    // The throwable path.json says for a path of a level whose paths may not be loaded (the next level at the start of a change of level): the file is read for it,
+    // once per path. none if there is no such path.
+    PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
+
     FileSystem& Fs() { return mFs; }
 
     // The theme an object is to use (see Themes.hpp). `theme` is the one in its TLV. If no data directory has it, that is reported once (what it is, the
@@ -494,6 +499,7 @@ public:
     std::string mModPath;
 private:
     // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
+    std::map<std::pair<s32, u32>, PathThrowable> mPeekedThrowables;
     std::map<std::string, FmvEntry> mFmvEntries;
     bool mFmvEntriesLoaded = false;
     std::set<std::string> mReportedMissingFmvs;

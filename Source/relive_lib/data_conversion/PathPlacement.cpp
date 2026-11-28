@@ -269,7 +269,7 @@ namespace PathPlacement
         return changed;
     }
 
-    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName)
+    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName, bool fromOriginalData)
     {
         bool upgraded = false;
         if (root.at("path_version").get<s32>() < kPlacedVersion)
@@ -288,7 +288,7 @@ namespace PathPlacement
             upgraded = true;
         }
         // The size of the camera grid and the throwable of an original path from before they were in the file
-        if (PathMeta::UpgradePathByFolderName(root, levelName))
+        if (PathMeta::UpgradePathByFolderName(root, levelName, fromOriginalData))
         {
             upgraded = true;
         }

@@ -57,18 +57,16 @@ A game uses the ones it has (AO has no bone: it makes nothing). A name that is n
 `BinaryPath::Throwable()`; the map keeps `BaseMap::mThrowable` of the current path, set where `mOverlayId` is (see below).
 The two tables are gone from the engine: `PathMeta::ThrowableForOverlayId` (conversion only) holds them as strings.
 
-*`overlay_id` is kept*, because still read: `AliveLibAE/Door.cpp` compares `mMap.mOverlayId == 108` at run time (the Barracks'
-metal doors: lines 68, 268, 279, 340, 472, 493; the door constructors are being moved by another agent), the converter's door
-theme (`Path_Door_Converter`), and the editor (`Model::OverlayId`). Nothing else.
+*`overlay_id` is not read at run time any more.* The audit and my first version said the Barracks metal doors read it: that was `AliveLibAE/Door.cpp`
+and `AliveLibAO/Door.cpp`, which are dead files in no CMakeLists (the compiled door is `GameObjects/Door.cpp`, which never reads it; the Barracks metal doors are a door
+theme). So `BaseMap::mOverlayId`, `GetOverlayId()` and `BinaryPath::OverlayId()` are gone. The key stays in `path.json` (the converter writes it, `Path_Door_Converter` uses it for the theme at conversion,
+the editor's `Model::OverlayId` reads it and keeps it on save).
 
-*Timing.* The engine used to set `mOverlayId` at the start of a screen change from the compiled record of the next level and path. A
-change of level has not loaded the next level's paths at that point, so for a change of level it is set once they are
-(`BaseMap::mPathMetaPending`, `UpdatePathMeta`, called at the start of `ContinueLoadCamera`); for a change of path in the level it is set at the
-same place as before. Between the two moments, objects of the level being left that read `mOverlayId` (the doors) see the old value
-for a few frames longer than the new value would have been seen before: see Assumptions.
-`ThrowableArray::VScreenChanged` (called before the next level is loaded) compared the throwable of the next path with the current one; it can only
-know for a path of the loaded level, and counts any other as a change. What the comparison does is flip `mThrowableTypeChanged`/`mNewThrowableTypeLoaded`
-(`LoadRockTypes` is empty, nothing else reads them) and `SetUpdatable`.
+*Timing (same moment as before).* The old code set `mOverlayId` in `StartLoadCamera` (the start of a screen change) from the compiled record of the NEXT level and
+path, and `ThrowableArray::VScreenChanged` compared the current with the next path's before that. The next level's paths are not loaded then, so
+`ResourceManager::PeekThrowable(level, path)` reads that one path's `path.json` (cached per path; it applies the same default or upgrade the loader would) and
+`BaseMap::NextThrowable()` uses it for another level, and the loaded path for the same level. `mThrowable` is set at the old place (`Map::StartLoadCamera`, both games), and the type
+change test in `ThrowableArray` is again the real comparison (current against next).
 
 ## 3. Path geometry (finding R4)
 
@@ -78,8 +76,12 @@ no row had no grid (division by zero in `Path.cpp`).
 
 *Now:* `path.json` `map.x_size`, `y_size` (cameras across and down: the editor already wrote them), `grid_width`, `grid_height` (a camera's
 size in game units: AE 375 x 260 for most, AO 1024 x 480, others per path). `BinaryPath::Geometry()` builds the
-`relive::PathData` the `Path` object always used (left and right 0, top `x_size * grid_width`, bottom `y_size * grid_height`). A file without the grid
-keys loads with the game's own camera size (AE 375 x 260, AO 1024 x 480). A grid of 0 or less stops the game with the path's name.
+`relive::PathData` the `Path` object always used (left and right 0, top `x_size * grid_width`, bottom `y_size * grid_height`). A file without the grid keys loads with the game's own camera size (AE 375 x 260, AO 1024 x 480) and a log note; one without `x_size`/`y_size` takes them from its cameras (as the editor does); a
+grid of 0 or less stops the game with the path's name.
+
+**Mods never get an original's values.** The original tables are consulted only for data that was converted from the originals: the loader passes `fromOriginalData` (the file is in the
+base data directory, not the mod's) to `PathPlacement::UpgradeToCurrent` / `PathMeta::UpgradePathByFolderName` and `UpgradeLevelInfo`, and `ResourceManager::PeekThrowable` does the same. The editor
+passes false (it cannot tell where a file is from). A mod's path with an original path's id and no keys gets the defaults and a log note, and a mod's `level_info.json` without the keys gets zero reverb, no music and no counts.
 
 Abe's start (`mAbeStartXPos`, `mAbeStartYPos`, AE) is in the same table but only the level select cheat reads it (`MainMenu.cpp`), before any
 path is loaded; it is not in the json (menus: audit P5).
@@ -150,22 +152,21 @@ other tables, see below). Everything above that reads them is conversion; no gam
 
 **What was done to make it checkable.** The runtime files that read these tables are gone or changed (`Map.cpp` of both games, `Path.cpp`, `QuikSave.cpp`,
 `ThrowableArray.cpp`, `BaseThrowable.cpp`, the status boards, both `GameEnderController`s, the AE pause menu, `Abe`/`Glukkon` movie calls, `Bot/GameView.cpp`).
-The editor's glue gets `PathMeta.cpp` and `FmvInfo.cpp` (the converter's functions that `PathPlacement.cpp` now calls); it already had `PathData.cpp`.
+**Not done: moving the tables out of the two `PathData.cpp` files.** They hold the level roots (sound blocks, SEQ names, level codes, the menus' lists) in the same arrays as the conversion tables, and the runtime still reads those: splitting them is a separate piece of work. The editor's glue gets `PathMeta.cpp` and `FmvInfo.cpp`: `PathPlacement.cpp` (needed by the editor) calls `PathMeta`, which reads the tables in `PathData.cpp`; `FmvInfo.cpp` because `PathData.cpp` calls `CollectUniqueFmvNames`. The editor passes `fromOriginalData = false`, so it never uses a table at run time, but the link needs them. Not trimmed (the converter's functions that `PathPlacement.cpp` now calls); it already had `PathData.cpp`.
 Include sites of `AliveLibAE/PathData.hpp` / `AliveLibAO/PathData.hpp` (grep `PathData.hpp`) at the end of this work:
 
 * conversion: `relive_lib/data_conversion/{PathMeta.cpp, FmvList.cpp, fmv_converter.cpp, data_conversion.cpp, data_conversion.hpp, relive_tlvs_conversion.hpp, AESaveConverter.hpp}`;
   tests `relive_lib/tests/{DataDrivenTests.cpp, SoundGoldTests.cpp}`, `Tools/sound_gold/Main.cpp`, `relive_lib/Sound/SoundGold.cpp` (the sound tool).
 * still in the engine (so NOT fully isolated; each says why): `relive_lib/MapWrapper.cpp` (level enum conversions); `AliveLibAE/Map.cpp`, `AliveLibAO/Map.cpp`
   (`gSeqData`, the SEQ tables, level codes); `AliveLibAE/MusicController.cpp`, `Paramite.cpp` (`gSeqData`: the SEQ table, a per level thing of the sound: audit S-findings, not done);
-  `AliveLibAE/{Bone, Meat, FootSwitch, LiftPoint}.cpp`, `AliveLibAO/{Meat, HintFly, LCDScreen}.cpp`, `LCDScreen.hpp` (both): only for the types the header pulls in
-  (`LevelIds`); other agents are editing these objects, so their include lines were left; `AliveLibAE/MainMenu.*`, `DDCheat.cpp`, `AliveLibAO/MainMenu.cpp`, `DDCheat.cpp`
+  `AliveLibAE/LCDScreen.hpp`, `AliveLibAO/LCDScreen.hpp` (both: the header uses the types it pulls in); (the include lines of `AE/{Bone, Meat, FootSwitch, LiftPoint, Path, QuikSave}.cpp` and `AO/{Meat, HintFly, LCDScreen}.cpp` were removed: they built without it); `AliveLibAE/MainMenu.*`, `DDCheat.cpp`, `AliveLibAO/MainMenu.cpp`, `DDCheat.cpp`
   (the cheat menus: `Path_Get_Bly_Record` for the Abe start of the level select (AE `mAbeStartXPos`), `Path_Get_FMV_Record(level, id)` for the movie select, `Path_Get_Lvl_Name`:
   audit P5/D1); `AliveLibAE/PauseMenu.cpp`, `AliveLibAO/PauseMenu.cpp` (`Path_Format_CameraName`, decision 7); `AliveLibAO/Path.hpp`, `SaveGame.hpp`.
 * removed from the engine in this work: `Path_Get_FMV_Record(level, name)`, `Path_Get_Reverb`, `Path_Get_BackGroundMusicId`, `Path_GetMudsInLevel`, `Path_SetMudsInLevel`,
   `Path_GetTotalMuds`, `Path_GoodEndingMuds`, `Path_BadEndingMuds`, the two throwable tables, `Map::GetOverlayId` (now `BaseMap`, from the path's data).
 
 Needed at run time for a reason other than conversion: the menus' movie/level lists (`Path_Get_FMV_Record(level, index)`, the Abe start of the level select),
-the SEQ tables (`gSeqData`, AO `g_SeqTable_4C9E70`), the level short codes (decision 7), and the `overlay_id == 108` of `AliveLibAE/Door.cpp` (now read from the path data, not a table).
+the SEQ tables (`gSeqData`, AO `g_SeqTable_4C9E70`), the level short codes (decision 7).
 
 ## 7. What is left for the level enum to be removable
 
@@ -173,7 +174,7 @@ Removed here: R4, R5, R6, R7 (by name), R8 (mud tables), W2, T5, and the hidden-
 (every row's file:line is in `LEVEL_LOGIC_AUDIT.md`; this list is the audit minus what was done here):
 
 * R1/R2/R3 (the compiled level list itself: `EReliveLevelIds`, `ToAE`/`ToAO`, `MapWrapper`, the level in saves and in every TLV `next_level`), R9, R10 (level codes: decision 7), R11 (the start screen is level menu, path 1, camera 25 / 10).
-* Run time per-level rules not moved: the Door `overlay_id == 108` (Barracks), the Barracks/FeeCo/Bonewerkz/Brewery object hacks of audit section O (Bonewerkz Slig, Fleech, Forest Temple balls, Elum, air
+* Run time per-level rules not moved: the Barracks/FeeCo/Bonewerkz/Brewery object hacks of audit section O (Bonewerkz Slig, Fleech, Forest Temple balls, Elum, air
   explosions, AO gas timer, FeeCo doors, `WorkWheel` ender), per-level lighting tints, Stock Yards palettes, sound environment keys, story flags, the AE teleport `ToAE(n)`: decision 8, other agents.
 * The menus: level select, movie select (`Path_Get_FMV_Record(level, id)`), demos (P5), pause menu level names (U1/U2), debug teleport names (D1), `sFlintLockFireData[14]` (O4).
 * The SEQ tables per level (`gSeqData`, `g_SeqTable_4C9E70`) and the sound environment.
@@ -222,6 +223,27 @@ camera files, listed in the mod's `level_info.json`, with a 300 x 200 grid), whi
 `zulag_number 9`, `muds_in_area 77`: `dump_state` shows 9 and 77 against 1 and 31. A `-dump_audio` comparison was tried and does not work as a proof: the audio dump's length and content vary from run to run of the
 same build (first differing sample 161408 of about 261000 between two runs of the same engine), so no byte for byte comparison of the sound was made.
 
+**Follow-up proofs (the second round).**
+
+* Level change timing (measured, per frame world hash, same comparison as above): AE `bonewerkz` path 4 camera 25, the door into `bonewerkz_ender` (a level change): 295737 lines identical over 367 frames,
+  both engines end in `bonewerkz_ender 14 10`. AO `rupture_farms` path 15 camera 8, the door to path 16 (a path change within the level): 221983 lines identical, both end in 16/1. AO level changes
+  by door could not be scripted: starting at the AO doors that change level crashes the quicksave of `start` (`GetPathTlvId` use after free) in the start commit's engine too. What Abe holds or throws
+  across the change was not compared with the old engine (it has no `give_throwables`); in the new one `mThrowable` is set at the old place from the next path's file.
+* Reverb, music and counts (measured): the log line of each level change, on the start commit's tree with that one line added (throwaway build) and on this one, `start` at the first camera
+  of every level (9 AE, 12 AO): all 21 lines identical (`proof/lm_old.out`, `lm_new.out`), and the same for the ender door run above.
+* Audio (measured, the cause not found): the dump is rendered one frame per game frame, so its length is the number of game frames run, which varies with how long the loads take (298410, 285180, 261660 sample frames for the same script).
+  The sound starts at a different sample (161408, 185222, 187868) and, aligned on its first non-zero sample, two runs of the same new build differ after 45862 samples and an old and a new run after 41452;
+  a shift of up to 3000 samples does not align the later part (the difference is as large as the signal). So it is content that varies, about a second after the music starts, in the old engine as well: not caused by this work.
+  Sound engine code was not touched or investigated further.
+* Restore (measured): `restore_check 120` on `mines 1 4` and `1 35` (former hidden-board cameras): OK in both engines; on `mines 11 22` it fails in both engines with the same TLV flag difference (pre-existing). After the checks `dump_state` has the
+  camera's area (1/31, 1/31, 4/2: the old boards' values). A kill of a Mudokon was not scripted. A quicksave, a change into another area and a quickload was tried (`feeco_depot 14 2` through its door to `2 8`, areas 14/10 and 2/3), but `quickload` after a script's `start`s
+  did not return to the saved camera (the last quicksave is the one `start` takes), so no quick load across two areas was compared; the frames of that run could not be compared either (the movie's timing differs). NOT exercised: Mudokon kill/save across areas,
+  quick load across two areas. The values are argued as in 5.
+* Final build spawn dumps (measured, `relive_m7`, the build after all changes except the later test-only ones): AO 3317 rows identical; AE 7737 rows identical but the 87 hidden-board rows, the same five cameras failing to start (`brewery 8 3`, `8 10`, `feeco_depot 8 1`, `8 13`, `10 14`).
+  `menu` and `credits` cannot be started by the tool and are not covered.
+* Old data dir (measured): the game on a copy converted by the start commit (`path_version 28`) reconverts at startup before anything runs (800+ `ConvertPath` log lines before the first automation line; `data_version.json` is 30 afterwards), and then plays a mod's movie.
+  (A mod made from path files without `x_size`/`y_size` aborted in the first run, which led to the size being taken from the cameras.)
+
 **Tests.** `relive_lib_tests`: 613 of 617 pass; the 4 failing are the known ones (`BotVault.AToggleFootSwitch...`, three `BotFart.*`). New: `tests/DataDrivenTests.cpp` (8 tests).
 `ctest` on `build-data` configured with the AE and AO copies: `placement_rules_py`, `relive_help`, `automation_restart_path_slam_door`, `automation_restore`, `automation_determinism`, `bot_goto_ae`, `bot_goto_ao`,
 `bot_replay`, `EditorAutomationTests` (105), `GridPlacementTests`, `EditorModelTests` (68, with the new `EngineDataOfAPathAndOfACameraSurvivesALoadAndSave`), `EditorRoundTripAE`, `EditorRoundTripAO`: all passed;
@@ -232,10 +254,7 @@ same build (first differing sample 161408 of about 261000 between two runs of th
 * The movie flags per name: AO's two movies with different flags in two lists are separate entries (`~STOP`); a mod that names the plain one in Rupture Farms return will not stop the music there, as before.
 * `fmvs.json` is written when the paths are converted (path version 30), found like any data file (a mod's wins); a data directory converted before has none until the game converts it again at its next start, which it does (the version changed).
   Until then a movie is plain (no flags): the camera swapper's two flags are off.
-* `mOverlayId`/`mThrowable` of a change of level are taken when the new level's paths are loaded, a few frames after the old code took them: the Barracks doors of the level being left read `overlay_id` in that gap (see 2). The hashes
-  above (mines, rupture farms) did not cross a level change; a script across a change of level was not hashed.
-* `ThrowableArray::VScreenChanged`'s type change test counts a path of another level as changed (it only toggles flags nothing reads).
-* An older path file of a mod path whose id is the same as an original path in that level (and has no grid keys) gets that original's grid and throwable.
+* `PeekThrowable` parses one path's json at the start of a change of level (a few tens of ms in Debug); not measured.
 * A path with no `x_size`/`y_size` has 0 cameras in the game's eyes: the editor writes them.
 * The hidden board as a camera property was argued, not run, for kills and quick loads across it (5).
 * `ae_before` and `ao_before` data were reconverted twice by this branch's engine by mistake while comparing, and by the start engine again; the before dumps and the old path jsons used above were taken before that.

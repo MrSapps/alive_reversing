@@ -165,8 +165,8 @@ public:
     // not loaded yet
     // What the level of the current path says of itself (music, Mudokon counts: level_info.json)
     const LevelInfo& GetLevelInfo();
-    s16 GetOverlayId();
-    PathThrowable GetNextThrowable(bool* pKnown = nullptr);
+    // The throwable the next path says (path.json "throwable"), known at the start of a screen change as the compiled table was
+    PathThrowable NextThrowable();
 
     // The engine specific Path object this map walks.
     virtual BasePath& GetPath() = 0;
@@ -310,13 +310,8 @@ public:
 
     bool mFreeAllAnimAndPalts = false;
 
-    s16 mOverlayId = 0;
-    // The throwable of the current path, set when mOverlayId is
+    // The throwable of the current path: taken from the next path's when a screen change starts
     PathThrowable mThrowable = PathThrowable::eNone;
-    // Set when the next path's data could not be read yet (its level's paths are being loaded); read in the start of the next load step
-    bool mPathMetaPending = false;
-    // Takes the overlay id and the throwable of the next path, from the loaded paths
-    void UpdatePathMeta();
 
     CameraSwapEffects mCameraSwapEffect = CameraSwapEffects::eInstantChange_0;
     FmvIds mFmvIds;

@@ -187,17 +187,10 @@ ScreenChangeResult Map::StartLoadCamera()
         }
     }
 
-    // From the next path's data. When it is of another level, that is not loaded yet: it is taken once it is
+    // From the next path's data, as the compiled table was read here
     if (LevelChanged() || PathChanged() || mForceLoad)
     {
-        if (LevelChanged())
-        {
-            mPathMetaPending = true;
-        }
-        else
-        {
-            UpdatePathMeta();
-        }
+        mThrowable = NextThrowable();
     }
 
 
@@ -252,12 +245,6 @@ void Map::LoadPathsAndPendSounds()
 
 void Map::ContinueLoadCamera()
 {
-    // The paths of the next level are loaded
-    if (mPathMetaPending)
-    {
-        UpdatePathMeta();
-    }
-
     if (LevelChanged() || mForceLoad)
     {
         if (mNextLevel != mCurrentLevel)

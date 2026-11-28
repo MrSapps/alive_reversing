@@ -45,29 +45,16 @@ const LevelInfo& BaseMap::GetLevelInfo()
     return pPath ? pPath->GetLevelInfo() : kNone;
 }
 
-s16 BaseMap::GetOverlayId()
+PathThrowable BaseMap::NextThrowable()
 {
-    const BinaryPath* pPath = mNextLevel == mCurrentLevel ? GetPathResourceBlockPtr(mNextPath) : nullptr;
-    return pPath ? static_cast<s16>(pPath->OverlayId()) : static_cast<s16>(-1);
-}
-
-PathThrowable BaseMap::GetNextThrowable(bool* pKnown)
-{
-    const BinaryPath* pPath = mNextLevel == mCurrentLevel ? GetPathResourceBlockPtr(mNextPath) : nullptr;
-    if (pKnown)
+    if (mNextLevel == mCurrentLevel)
     {
-        *pKnown = pPath != nullptr;
+        // The paths of this level are loaded
+        const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+        return pPath ? pPath->Throwable() : PathThrowable::eNone;
     }
-    return pPath ? pPath->Throwable() : PathThrowable::eNone;
-}
-
-void BaseMap::UpdatePathMeta()
-{
-    // The loaded paths are the next level's by now
-    const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
-    mOverlayId = pPath ? static_cast<s16>(pPath->OverlayId()) : static_cast<s16>(0);
-    mThrowable = pPath ? pPath->Throwable() : PathThrowable::eNone;
-    mPathMetaPending = false;
+    // Another level: its paths are loaded a little later, and the game needs this now, so its path file says it on its own
+    return mResourceManager.PeekThrowable(mNextLevel, mNextPath);
 }
 
 BinaryPath* BaseMap::GetPathResourceBlockPtr(u32 pathId)
@@ -597,9 +584,7 @@ void BaseMap::Init(EReliveLevelIds level, s16 path, s16 camera, CameraSwapEffect
         mCurrentCameras[i] = nullptr;
     }
 
-    mOverlayId = -1;
     mThrowable = PathThrowable::eNone;
-    mPathMetaPending = false;
 
     mCurrentCamera = -1;
     mCurrentPath = -1;

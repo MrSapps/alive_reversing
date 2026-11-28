@@ -362,17 +362,10 @@ ScreenChangeResult Map::StartLoadCamera()
         }
     }
 
-    // From the next path's data. When it is of another level, that is not loaded yet: it is taken once it is
+    // From the next path's data, as the compiled table was read here
     if (LevelChanged() || PathChanged())
     {
-        if (LevelChanged())
-        {
-            mPathMetaPending = true;
-        }
-        else
-        {
-            UpdatePathMeta();
-        }
+        mThrowable = NextThrowable();
     }
 
     if (LevelChanged())
@@ -417,12 +410,6 @@ void Map::LoadPathsAndPendSounds()
 
 void Map::ContinueLoadCamera()
 {
-    // The paths of the next level are loaded
-    if (mPathMetaPending)
-    {
-        UpdatePathMeta();
-    }
-
     if (LevelChanged())
     {
         // Sound files pended by LoadPathsAndPendSounds. The reverb and the music are the level's (level_info.json), as every path carries them
