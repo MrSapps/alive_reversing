@@ -127,6 +127,7 @@ void Model::LoadJsonFromString(const std::string& json)
     nlohmann::json map = ReadObject(root, "map");
     mPathId = ReadNumber(map, "path_id");
     mSoundInfo = ReadObject(map, "sound_info").dump();
+    mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
 
     nlohmann::json cameras = ReadArray(map, "cameras");
 
@@ -208,6 +209,7 @@ void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
     mPathId = newPathId;
     mPathVersion = kPathJsonVersion;
     mSoundInfo = "{}";
+    mOverlayId = -1;
 
     mXSize = xSize;
     mYSize = ySize;
@@ -225,6 +227,10 @@ std::string Model::ToJson() const
     nlohmann::json map = nlohmann::json::object();
     map["path_id"] = mPathId;
     map["sound_info"] = nlohmann::json::parse(mSoundInfo);
+    if (mOverlayId >= 0)
+    {
+        map["overlay_id"] = mOverlayId;
+    }
     // The grid's own dimensions weren't persisted at all until now - LoadJsonFromString instead
     // re-derived them from the highest x/y among the cameras that actually got saved below
     // (CalculateMapSize). That happened to round-trip a still-all-empty 1x1 path only by luck

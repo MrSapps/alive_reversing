@@ -321,6 +321,10 @@ public:
     // Placement (data_conversion/Placement.hpp): a floor-standing type stands with the bottom centre of its rectangle on the floor. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
+    s32 OverlayId() const
+    {
+        return mOverlayId;
+    }
     // The camera that holds the middle of an object's rectangle (a placed AO thing snaps its x relative to that camera's left)
     EditorCamera* CameraForObject(const MapObjectBase& object) const;
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
@@ -452,6 +456,8 @@ private:
     mutable u64 mChangeCounter = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
+    // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
+    s32 mOverlayId = -1;
 
     std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();
     // The transaction that is open, if any.

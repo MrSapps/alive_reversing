@@ -238,6 +238,70 @@ namespace PathPlacement
         return changed;
     }
 
+    s32 NormaliseBakedWells(nlohmann::json& root)
+    {
+        const Placement::Game game = root.at("game").get<std::string>() == "AO" ? Placement::Game::eAo : Placement::Game::eAe;
+        nlohmann::json& map = root.at("map");
+        std::vector<PathLine> lines;
+        for (const nlohmann::json& line : map.at("collisions"))
+        {
+            PathLine pathLine;
+            line.get_to(pathLine);
+            lines.push_back(pathLine);
+        }
+        s32 changed = 0;
+        for (nlohmann::json& camera : map.at("cameras"))
+        {
+            if (!camera.contains("map_objects"))
+            {
+                continue;
+            }
+            const s32 cameraLeft = camera.at("x").get<s32>() * 1024;
+            for (nlohmann::json& object : camera.at("map_objects"))
+            {
+                const std::string type = object.at("tlv_type").get<std::string>();
+                if ((type != "well_local" && type != "well_express") || object.value("anim_id", 0) != 0)
+                {
+                    continue;
+                }
+                Placement::FloorRule rule;
+                if (!Placement::RuleFor(game, type, FactsOf(object, type), rule))
+                {
+                    continue;
+                }
+                nlohmann::json& base = object.at("base");
+                Placement::Rect original;
+                original.mX = base.at("top_left_x").get<s32>();
+                original.mY = base.at("top_left_y").get<s32>();
+                original.mW = base.at("bottom_right_x").get<s32>() - original.mX;
+                original.mH = base.at("bottom_right_y").get<s32>() - original.mY;
+                const Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, {}, std::string(), true);
+                if (result.mRect == original)
+                {
+                    continue;
+                }
+                if (object.value("emit_leaves", false))
+                {
+                    const bool ae = game == Placement::Game::eAe;
+                    if (object.value("leaf_x", 0) == 0)
+                    {
+                        object["leaf_x"] = original.mX + (ae ? (40 * original.mW) / 23 : (40 * original.mW + 11) / 23) / 2;
+                    }
+                    if (object.value("leaf_y", 0) == 0)
+                    {
+                        object["leaf_y"] = original.mY + (ae ? 5 : 0);
+                    }
+                }
+                base["top_left_x"] = result.mRect.mX;
+                base["top_left_y"] = result.mRect.mY;
+                base["bottom_right_x"] = result.mRect.mX + result.mRect.mW;
+                base["bottom_right_y"] = result.mRect.mY + result.mRect.mH;
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     bool UpgradeToCurrent(nlohmann::json& root, Report* pReport)
     {
         if (root.at("path_version").get<s32>() >= kPlacedVersion)

@@ -1,4 +1,8 @@
 #include "stdafx.h"
+#include "../relive_lib/data_conversion/PathPlacement.hpp"
+#include <nlohmann/json.hpp>
+#include <fstream>
+#include <filesystem>
 
 #if _WIN32
     #include <windows.h>
@@ -361,6 +365,31 @@ s32 main(s32 argc, char_type** argv)
     SetGameType(gameToRun);
 
     pAutoPlayer = gameToRun == GameType::eAo ? &GetGameAutoPlayerAO() : &GetGameAutoPlayerAE();
+
+    if (options.mPlaceBakedWells)
+    {
+        s32 total = 0;
+        const std::string levelsDir = std::string("relive_data/") + (gameToRun == GameType::eAo ? "ao" : "ae") + "/levels";
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(levelsDir))
+        {
+            if (entry.path().filename() != "path.json")
+            {
+                continue;
+            }
+            std::ifstream in(entry.path());
+            nlohmann::json root = nlohmann::json::parse(in);
+            in.close();
+            const s32 changed = PathPlacement::NormaliseBakedWells(root);
+            if (changed)
+            {
+                std::ofstream out(entry.path());
+                out << root.dump(4);
+                total += changed;
+            }
+        }
+        LOG_INFO("Put %d wells on their floor", total);
+        return 0;
+    }
 
     if (options.mConvertOnly)
     {

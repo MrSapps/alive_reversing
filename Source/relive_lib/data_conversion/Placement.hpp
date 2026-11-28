@@ -102,6 +102,9 @@ namespace Placement
         // nearest a well's middle. The object's position, and what a rectangle's top left is for (an AO well's background animation is drawn there), do not move.
         bool mOnePosition = false;
         bool mIsDoor = false;
+        // A well whose picture is not drawn from its rectangle's top left any more (an AE well, or an AO one baked into its camera): with a floor under a grid position in it, it becomes
+        // that one position nearest its middle, one grid wide with its bottom on the floor; with none it keeps its rectangle (it is entered by falling in)
+        bool mWellOnFloor = false;
         // A door is also given its floor: the bottom of the rectangle is the floor under the middle of the rectangle (the game's door constructor looks for it within one
         // pixel above to half a pixel below the bottom, at the same x the old ray was at), the top, left and right are left as authored
         bool mDoorBottom = false;

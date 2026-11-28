@@ -156,7 +156,8 @@ public:
         // 22: a floor-standing thing's rectangle is where it stands (its bottom centre on the floor), worked out when the path is converted: see
         // PathPlacement.hpp. Slig first. The game spawns it at the saved rectangle.
         // 23: doors and wells are placed too (see PathJsonVersion.hpp), and a placement_report.tsv is written next to each path.json.
-        static constexpr u32 kPathVersion = 23;
+        // 24: wells with no picture of their own (AE's, and AO's once bake_ao_wells.py has put the picture into the camera) are put on their floor, and "overlay_id" is in the path's map.
+        static constexpr u32 kPathVersion = 24;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.
