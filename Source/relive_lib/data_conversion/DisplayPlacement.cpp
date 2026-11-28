@@ -137,7 +137,7 @@ namespace DisplayPlacement
     bool HasRule(Game game, const std::string& type)
     {
         const bool ae = game == Game::eAe;
-        if (type == "moving_bomb" || type == "trap_door" || type == "lift_point" || type == "pull_ring_rope" || type == "security_door" || type == "motion_detector")
+        if (type == "door" || type == "moving_bomb" || type == "trap_door" || type == "lift_point" || type == "pull_ring_rope" || type == "security_door" || type == "motion_detector")
         {
             return true;
         }
@@ -452,10 +452,64 @@ namespace DisplayPlacement
         return AtFp(FP_FromInteger(o.mRect.mX) + Scaled(12, o.mHalfScale), FP_FromInteger(o.mRect.mY) + Scaled(15, o.mHalfScale));
     }
 
+    // Door: relive_lib/GameObjects/Door.cpp:261-360 (SetDoorPosition). A ray from (the middle, top) down to the bottom of the camera the TLV is in (AE camY * 260 + 240, AO camY * 480 + 480: the
+    // end only quantises y) against the floor, ceilings and walls of the door's scale (AO: the other scale if that misses); a hit puts x on the grid (AE: SnapToXGrid_AE; AO: relative to the
+    // camera) and y at the hit less 12 * scale, then the Barracks (14 * scale unless overlay 108) and Bonewerkz (10 * scale) adjustments, then the TLV's door offsets. No hit: the game aborts;
+    // the door is shown at the bottom of its rectangle.
+    static Spot Door(const Object& o, const Scene& scene)
+    {
+        const bool ae = IsAe(o);
+        const s32 mid = o.mRect.MidX();
+        const s32 camBottom = ae ? o.mCameraY * 260 + 240 : o.mCameraY * 480 + 480;
+        FP hitX;
+        FP hitY;
+        bool half = o.mHalfScale;
+        s32 index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
+        if (index < 0 && !ae)
+        {
+            half = !half;
+            index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
+        }
+        if (index < 0)
+        {
+            Spot spot = At(mid, o.mRect.Bottom());
+            spot.mOutcome = Outcome::eNoHit;
+            spot.mReason = "No floor under the middle of the door";
+            return spot;
+        }
+        const FP scale = o.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
+        s32 x = FP_GetExponent(hitX);
+        if (ae)
+        {
+            x = SnapToXGrid_AE(scale, x);
+        }
+        else
+        {
+            const s32 camLeft = o.mCameraX * 1024;
+            x = camLeft + SnapToXGrid_AO(scale, x - camLeft);
+        }
+        s32 hack = 0;
+        const std::string theme = o.mFacts.count("theme") ? o.mFacts.at("theme") : std::string();
+        const bool overlay108 = ae && IntFact(o.mFacts, "overlay_id", -1) == 108;
+        if (theme == "Barracks" || theme == "BarracksMetal")
+        {
+            hack = overlay108 ? 0 : (o.mHalfScale ? 7 : 14);
+        }
+        else if (theme == "Bonewerkz")
+        {
+            hack = o.mHalfScale ? 5 : 10;
+        }
+        return AtFp(FP_FromInteger(x + IntFact(o.mFacts, "door_offset_x")), hitY - Scaled(12, o.mHalfScale) + FP_FromInteger(hack + IntFact(o.mFacts, "door_offset_y")));
+    }
+
     Spot Where(const Object& o, const Scene& scene)
     {
         const bool ae = IsAe(o);
         const std::string& t = o.mType;
+        if (t == "door")
+        {
+            return Door(o, scene);
+        }
         if (t == "moving_bomb")
         {
             return MovingBomb(o, scene);

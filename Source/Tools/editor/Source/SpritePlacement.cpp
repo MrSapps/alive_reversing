@@ -375,6 +375,16 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             spec.mAnim = tlv.mStartState == relive::Path_Door::DoorStates::eClosed ? "Door_Closed" : "Door_Open";
             spec.mObjX = doorX + tlv.mDoorOffsetX;
             spec.mObjY = y + h - 12.0 * scale + hack + tlv.mDoorOffsetY;
+            if (pModel)
+            {
+                // Where the game's ray from the middle of the rectangle's top finds the floor (DisplayPlacement::Door)
+                const DisplayPlacement::Spot spot = pModel->DisplaySpot(object);
+                if (spot.mOutcome == DisplayPlacement::Outcome::eAt)
+                {
+                    spec.mObjX = spot.X();
+                    spec.mObjY = spot.Y();
+                }
+            }
             spec.mScale = scale;
             spec.mFlipX = false;
             return true;

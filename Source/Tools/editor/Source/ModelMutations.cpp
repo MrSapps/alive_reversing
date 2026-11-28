@@ -1054,7 +1054,25 @@ std::optional<Placement::Standing> Model::StandingOf(const MapObjectBase& object
     }
     const EditorCamera* pCamera = CameraForObject(object);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    return Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
+    // The trap doors and lifts the game had made when it made this object count (it made the things of a path in the order of their TLV ids): an object whose ray goes through the
+    // line of a trap door that is made after it is not stood on it (a Fleech 20 above a trap door made later stays at its top, as the dump says)
+    const std::string key = object.mBaseTlv->mId.ToString();
+    std::vector<Placement::Platform> platforms;
+    for (const Placement::Platform& platform : PlatformsOf(PlacementGame(mGame), mCameras))
+    {
+        if (platform.mOrderKey < key)
+        {
+            platforms.push_back(platform);
+        }
+    }
+    const Placement::Rect rect = RectOf(object);
+    Placement::Standing standing = Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, rect, cameraLeft, LinesOf(mCollisions), platforms);
+    if (!standing.mFound && p->mRule.mNoFloorDy != 0)
+    {
+        // A type that stays at an offset from its top when there is no floor (AO's UXB: top + 24): Placement::StandingOf leaves y at the top there
+        standing.mY = rect.mY + (p->mRule.mNoFloorDyScaled && p->mHalfScale ? p->mRule.mNoFloorDy / 2 : p->mRule.mNoFloorDy);
+    }
+    return standing;
 }
 
 std::string Model::PlacementProblem(const MapObjectBase& object) const

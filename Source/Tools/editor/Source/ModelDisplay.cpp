@@ -25,6 +25,16 @@ static bool DescribeObject(const MapObjectBase& object, std::string& type, bool&
     const relive::Path_TLV* tlv = object.mBaseTlv;
     switch (tlv->mTlvType)
     {
+        case ReliveTypes::eDoor:
+        {
+            const relive::Path_Door& door = *static_cast<const relive::Path_Door*>(tlv);
+            type = "door";
+            half = HalfScale(door.mScale);
+            facts["theme"] = door.mTheme;
+            facts["door_offset_x"] = std::to_string(door.mDoorOffsetX);
+            facts["door_offset_y"] = std::to_string(door.mDoorOffsetY);
+            return true;
+        }
         case ReliveTypes::eMovingBomb:
             type = "moving_bomb";
             half = HalfScale(static_cast<const relive::Path_MovingBomb*>(tlv)->mScale);
@@ -178,6 +188,10 @@ DisplayPlacement::Spot Model::DisplaySpot(const MapObjectBase& object) const
     o.mKey = object.mBaseTlv->mId.ToString();
     o.mRect = {object.XPos(), object.YPos(), ObjectWidth(object), ObjectHeight(object)};
     o.mLevel = mLevelName;
+    if (o.mType == "door" && mOverlayId >= 0)
+    {
+        o.mFacts["overlay_id"] = std::to_string(mOverlayId);
+    }
     const EditorCamera* pCamera = CameraForObject(object);
     o.mCameraX = pCamera ? pCamera->mX : 0;
     o.mCameraY = pCamera ? pCamera->mY : 0;
