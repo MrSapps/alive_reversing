@@ -29,97 +29,140 @@ Source classes: S = shared code the game also calls (cannot drift); R = re-imple
 
 ## Part 2: the editor against the game, side by side
 
-Run by `Source/Tools/audit/drawing_audit.py` (see its header). Per drawn type one instance from the spawn dump (a camera where the type has one instance if there is one). The game is the real engine, headless (`SDL_VIDEO_DRIVER=offscreen`): `start` the camera, `show_only <type> x y` (only that object and the camera picture are drawn), screenshot. The editor is the real editor under `QT_QPA_PLATFORM=offscreen`, sprites on, **overlays off** (new Options > Show overlays: no rectangles, lines, camera outlines or names, camera picture opaque), at scale 2, the camera cropped and resized to the game picture (AE 640x480, AO 640x240). Both runs use the same data directory (one argument to the script): AE `editor_game_data2/ae`, AO `editor_game_data2/ao_unbaked`.
+Run by `Source/Tools/audit/drawing_audit.py` (see its header; both runs take ONE data directory: AE `editor_game_data2/ae`, AO `editor_game_data2/ao_unbaked`). Per drawn type one TLV from the spawn dump (a camera where the type has one instance if there is one):
 
-The numbers are for the **footprint**: the pixels an object changes in a picture (the picture with it against the same picture without it; game: `show_only` of nothing; editor: sprites off), inside the editor's sprite box plus 16 pixels (the editor draws every object of the camera, the game picture has only this one).
+* **The editor draws first, and says what it drew** (new automation fields `spriteAnimation`, `spriteFlipped`). The game row compared is the one of the dump whose animation is the one the editor draws (a TLV can make several objects: boom machine button and pipe, a lift and its rope, a door and its flame), found in the game by class and position (`dump_objects`).
+* **The game**: the real engine, headless (`SDL_VIDEO_DRIVER=offscreen`), one engine run per type: `start`, 1 frame, `show_only <type>,eFG1` (only that object, the camera picture and the camera's FG1 layers are drawn), screenshot; and the same with `show_only eFG1` (the picture without the object). `dump_objects` at the time of the picture gives the frame, flip and animation the game shows.
+* **The editor**: the real editor under `QT_QPA_PLATFORM=offscreen`, overlays off, camera layers on (new), at scale 2, cropped and resized to the game's picture (AE 640x480, AO 640x240), only the compared object drawing its sprite (`set_sprite_object`), at the frame the game shows or the next one (the dump and the picture are a frame apart; the better is reported as `frame_used`), with and without sprites.
+* **The numbers**: the footprint is the pixels the object changes in a picture, inside the editor's sprite box plus 16 pixels. IoU is how much of the two footprints is shared. The gap is the distance between the footprints' centres in game pixels. "Best shift" is the shift of the editor's footprint that covers the game's best: a real offset moves the whole shape (a large shift with a much better IoU), a different frame or the game's lighting does not (a shift of 0 to 1 pixel, IoU barely better). 1 game pixel is 0.575 level units in x and 1 in y (AE 0.5).
 
-* IoU: how much of the two footprints is shared (1.0 = the same pixels).
-* centre: the footprints' centres in game pixels, editor then game (a few pixels is the rounding of the sprite's place; more is a different frame or a different object).
-* mean diff and "over 32": over the box of both footprints, the editor picture against the game picture (0 to 255 per channel, and the share of pixels that differ by more than 32 summed over channels). "bg": the same share for the pictures WITHOUT the object, i.e. how much of the difference is the background not matching.
-* The game picture is taken 5 frames after the camera loaded: an animated object shows whatever frame it is on, the editor draws the first frame of the starting animation.
+Contact sheets (editor | game | difference per type, labelled): `build-ui/audit/ae5/contact_sheet_ae.png`, `build-ui/audit/ao4/contact_sheet_ao.png`; numbers beside them in `audit_ae.json`, `audit_ao.json`; the pictures in `rows/` and `game_*.png`.
 
-The editor draws the camera picture only. The game also draws the camera's foreground layers, its lighting and its shadows, so the background never matches to the pixel (bg is 0 to 35 percent in the tables) and an object that stands behind a foreground layer in the game is in front of it in the editor.
+### AE (43 types compared)
 
-Contact sheets (editor | game | difference per type, labelled): `build-ui/audit/ae/contact_sheet_ae.png`, `build-ui/audit/ao2/contact_sheet_ao.png`. Numbers: `audit_ae.json`, `audit_ao.json` beside them; the editor and game pictures per type: `rows/` and `game_*.png`.
+| type | IoU | gap | best shift (IoU there) | game shows | note |
+|---|---|---|---|---|---|
+| background_animation | 0.719 | 4.0 | [0, 1] (0.761) | BG_Mine_Fan |  |
+| bone_bag | 0.886 | 0.6 | [0, 1] (0.898) | BoneBag_Idle |  |
+| boom_machine | 0.84 | 1.5 | [-1, 1] (0.983) | BoomMachine_Button_On | the game shows another animation (BoomMachine_Button_On) |
+| brew_machine | 0.385 | 3.0 | [0, -1] (0.392) | BrewMachine_Button |  |
+| crawling_slig | 0.723 | 1.5 | [0, 0] (0.723) | CrawlingSlig_Snoozing |  |
+| crawling_slig_button | 0.865 | 1.2 | [-1, 0] (0.893) | CrawlingSligButton |  |
+| door | 0.0 | None | [0, 0] (-1.0) | Door_Open |  |
+| door_blocker | 0.829 | 1.6 | [-1, 1] (0.893) | Door_Lock_Idle |  |
+| door_flame | 0.0 | None | [0, 0] (-1.0) | Fire |  |
+| drill | 0.385 | 0.9 | [-3, -1] (0.521) | Drill_Horizontal_On | the game shows another animation (Drill_Horizontal_On) |
+| electric_wall | 0.93 | 1.4 | [0, 1] (0.931) | Electric_Wall |  |
+| fleech | 0.521 | 2.8 | [-2, 3] (0.593) | Fleech_Idle |  |
+| flying_slig | 0.062 | 35.9 | [1, 12] (0.181) | - | the object moves at run time (21.1 px between spawn and the picture) |
+| foot_switch | 0.704 | 1.1 | [0, 1] (0.743) | Foot_Switch_Bonewerkz_Idle |  |
+| glukkon | 0.712 | 6.0 | [2, -1] (0.736) | Glukkon_Dripik_Speak1 | the game shows another animation (Glukkon_Dripik_Speak1) |
+| greeter | 0.589 | 7.9 | [6, -2] (0.777) | - | the object moves at run time (3.0 px between spawn and the picture) |
+| lever | 0.839 | 1.3 | [0, -1] (0.91) | Lever_Idle |  |
+| lift_point | 0.0 | None | [0, 0] (-1.0) | LiftPlatform_Mines |  |
+| meat_sack | 0.893 | 1.2 | [-1, 1] (0.97) | MeatSack_Idle |  |
+| mine | 0.832 | 0.5 | [0, -1] (0.919) | Mine |  |
+| mine_car | 0.479 | 7.6 | [0, -1] (0.485) | Mine_Car_Open |  |
+| motion_detector | 0.0 | None | [0, 0] (-1.0) | MotionDetector_Flare |  |
+| moving_bomb | 0.837 | 2.6 | [-2, -1] (0.939) | MovingBomb |  |
+| mudokon | 0.775 | 3.4 | [-1, 0] (0.78) | Mudokon_CrouchScrub |  |
+| paramite | 0.077 | 40.6 | [-12, 1] (0.165) | Paramite_Idle | facing differs (the game turned it at run time) |
+| pull_ring_rope | 0.771 | 1.2 | [0, 1] (0.872) | PullRingRope_Idle |  |
+| rock_sack | 0.868 | 0.6 | [0, 0] (0.868) | RockSack_Idle |  |
+| scrab | 0.486 | 15.0 | [3, 0] (0.515) | Scrab_StandToWalk | the game shows another animation (Scrab_StandToWalk) |
+| security_claw | 0.744 | 1.1 | [0, 1] (0.793) | Security_Orb |  |
+| security_orb | 0.862 | 1.6 | [-1, 1] (0.933) | Security_Orb |  |
+| slam_door | 0.8 | 2.3 | [0, -1] (0.824) | Slam_Door_Industrial_Closed |  |
+| slap_lock | 0.672 | 0.6 | [0, 1] (0.697) | SlapLock_Initiate |  |
+| slig | 0.281 | 3.4 | [0, 2] (0.306) | Slig_Idle |  |
+| slig_get_pants | 0.765 | 1.6 | [0, 1] (0.796) | CrawlingSligLocker_Closed |  |
+| slig_get_wings | 0.719 | 0.9 | [0, 0] (0.719) | CrawlingSligLocker_Closed |  |
+| slog | 0.467 | 7.3 | [-4, 1] (0.603) | Slog_Sleeping |  |
+| slurg | 0.549 | 3.6 | [-2, -1] (0.651) | - |  |
+| tortured_mudokon | 0.503 | 3.3 | [0, 1] (0.513) | Tortured_Mudokon |  |
+| train_door | 0.775 | 1.2 | [-1, 1] (0.891) | Door_Train_Closing |  |
+| trap_door | 0.882 | 1.5 | [0, 1] (0.931) | Trap_Door_Closed |  |
+| uxb | 0.666 | 4.1 | [0, -1] (0.717) | UXB_Active |  |
+| water | 0.0 | None | [0, 0] (-1.0) | WaterDrop |  |
+| work_wheel | 0.785 | 1.3 | [0, -1] (0.862) | Work_Wheel_Idle |  |
 
-### AE
+Not compared: dove (editor draws no sprite for any candidate); falling_item (editor draws no sprite for any candidate); glukkon_switch (editor draws no sprite for any candidate); paramite_web_line (editor draws no sprite for any candidate); security_door (editor draws no sprite for any candidate); slig_bound_left (editor draws no sprite for any candidate); slig_bound_right (editor draws no sprite for any candidate); status_light (editor draws no sprite for any candidate)
 
-| type | game object / animation | IoU | footprint px editor / game | centre editor / game | mean diff | over 32 pct | bg over 32 pct |
-|---|---|---|---|---|---|---|---|
-| background_animation | BackgroundAnimation / BG_Mine_Fan | 0.719 | 4647 / 5620 | [190.5, 73.6] / [189.4, 69.9] | 8.01 | 26.5 | 5.1 |
-| boom_machine | BoomMachinePipe / BoomMachine_Pipe_Idle | 0.0 | 535 / 0 | [152.1, 338.5] / None | 34.38 | 80.3 | 0.0 |
-| crawling_slig | CrawlingSlig / CrawlingSlig_Snoozing | 0.672 | 668 / 875 | [67.1, 188.9] / [66.1, 189.6] | 19.5 | 58.5 | 33.7 |
-| crawling_slig_button | CrawlingSligButton / CrawlingSligButton | 0.865 | 378 / 366 | [325.4, 344.6] / [324.6, 345.5] | 29.83 | 74.7 | 9.8 |
-| door | Door / Door_Open | 0.0 | 491 / 0 | [107.2, 84.1] / None | 26.93 | 68.4 | 0.0 |
-| door_blocker | DoorBlocker / Door_Lock_Idle | 0.529 | 3290 / 1962 | [368.9, 325.7] / [368.7, 325.9] | 18.01 | 51.8 | 9.0 |
-| drill | Drill / Drill_Horizontal_Off | 0.0 | 852 / 0 | [234.7, 256.7] / None | 14.27 | 43.7 | 8.6 |
-| electric_wall | ElectricWall / Electric_Wall | 0.582 | 3354 / 4352 | [566.9, 124.6] / [562.3, 122.3] | 32.81 | 69.0 | 5.8 |
-| foot_switch | FootSwitch / Foot_Switch_Bonewerkz_Idle | 0.704 | 611 / 660 | [150.5, 360.5] / [151.3, 361.3] | 12.78 | 47.2 | 18.8 |
-| glukkon | Glukkon / Glukkon_Dripik_Speak1 | 0.527 | 4118 / 4075 | [284.8, 129.8] / [293.4, 137.7] | 21.45 | 55.0 | 36.4 |
-| lever | Lever / Lever_Idle | 0.839 | 1329 / 1280 | [585.4, 375.6] / [584.8, 374.4] | 10.7 | 28.0 | 7.8 |
-| lift_point | Rope / AE_Rope | 0.0 | 719 / 0 | [437.4, 319.7] / None | 10.13 | 34.7 | 11.1 |
-| mine | Mine / Mine | 0.832 | 603 / 606 | [67.6, 387.2] / [67.5, 386.7] | 20.57 | 56.4 | 22.7 |
-| motion_detector | MotionDetectorLaser / MotionDetector_Laser | 0.0 | 552 / 0 | [306.0, 201.2] / None | 18.24 | 36.8 | 0.0 |
-| mudokon | Mudokon / Mudokon_CrouchScrub | 0.424 | 2063 / 2053 | [460.5, 372.2] / [466.7, 379.9] | 24.91 | 63.2 | 4.0 |
-| security_claw | SecurityOrb / Security_Orb | 0.744 | 437 / 505 | [433.4, 63.0] / [434.4, 62.2] | 16.68 | 52.0 | 16.4 |
-| security_orb | SecurityOrb / Security_Orb | 0.927 | 578 / 576 | [170.9, 56.1] / [171.5, 55.6] | 20.95 | 74.2 | 0.0 |
-| slam_door | SlamDoor / Slam_Door_Industrial_Closed | 0.76 | 2816 / 2824 | [501.4, 336.3] / [499.9, 330.5] | 9.6 | 30.5 | 17.0 |
-| slig | Slig / Slig_Speak1 | 0.213 | 364 / 580 | [417.5, 51.7] / [418.2, 60.8] | 7.33 | 29.4 | 0.6 |
-| slig_get_pants | SligGetPantsAndWings / CrawlingSligLocker_Closed | 0.765 | 2924 / 3332 | [582.5, 335.2] / [583.7, 336.2] | 7.33 | 20.1 | 2.0 |
-| slig_get_wings | SligGetPantsAndWings / CrawlingSligLocker_Closed | 0.719 | 2934 / 3486 | [323.4, 139.2] / [324.2, 138.8] | 12.73 | 39.3 | 19.6 |
-| slog | Slog / Slog_Sleeping | 0.473 | 1539 / 2341 | [508.5, 330.3] / [503.9, 335.3] | 16.39 | 50.3 | 8.0 |
-| train_door | TrainDoor / Door_Train_Closing | 0.405 | 528 / 1012 | [323.5, 204.0] / [323.2, 212.3] | 54.42 | 77.3 | 5.7 |
-| trap_door | TrapDoor / Trap_Door_Closed | 0.874 | 1621 / 1628 | [125.5, 215.5] / [125.4, 217.1] | 11.36 | 38.6 | 10.8 |
-| work_wheel | WorkWheel / Work_Wheel_Idle | 0.785 | 1041 / 1024 | [502.2, 56.7] / [502.8, 55.5] | 13.75 | 41.7 | 7.4 |
+### AO (35 types compared)
 
-Not compared (AE): bone_bag: FileNotFoundError(2, 'No such file or directory'); falling_item: editor draws no sprite (none); glukkon_switch: editor draws no sprite (none); security_door: editor draws no sprite (none); slig_bound_left: editor draws no sprite (none); slig_bound_right: editor draws no sprite (none); status_light: editor draws no sprite (none)
+| type | IoU | gap | best shift (IoU there) | game shows | note |
+|---|---|---|---|---|---|
+| background_animation | 0.162 | 1.6 | [10, 6] (0.191) | BG_Windmill1 |  |
+| background_glukkon | 0.546 | 1.8 | [0, 0] (0.546) | Background_Glukkon_Idle |  |
+| bat | 0.075 | 0.9 | [2, 1] (0.089) | Bat |  |
+| bell_hammer | 0.612 | 0.2 | [0, 0] (0.612) | BellHammer_Idle |  |
+| boom_machine | 0.457 | 4.3 | [-1, -4] (0.91) | BoomMachine_Button_On | the game shows another animation (BoomMachine_Button_On) |
+| chime_lock | 0.639 | 1.1 | [-1, 0] (0.766) | - |  |
+| door | 0.0 | None | [0, 0] (-1.0) | Door_Open |  |
+| door_flame | 0.0 | None | [0, 0] (-1.0) | Fire |  |
+| electric_wall | 0.93 | 0.6 | [0, 0] (0.93) | Electric_Wall |  |
+| flint_lock_fire | 0.393 | 2.2 | [0, 0] (0.393) | FlintLock_Hammers_Disabled |  |
+| foot_switch | 0.739 | 1.0 | [2, 1] (0.766) | Foot_Switch_Temple |  |
+| hint_fly | 0.0 | 9.7 | [-7, -6] (0.043) | HintFly |  |
+| honey_sack | 0.807 | 0.9 | [-1, 0] (0.817) | HoneySack_Hanging |  |
+| lever | 0.705 | 1.9 | [0, 1] (0.708) | RuptureFarms_Lever_Idle |  |
+| lift_point | 0.0 | None | [0, 0] (-1.0) | LiftPlatform_RuptureFarms |  |
+| light_effect | 0.031 | 6.7 | [0, -8] (0.389) | GoldGlow |  |
+| meat_sack | 0.877 | 1.3 | [1, 0] (0.886) | MeatSack_Hit | the game shows another animation (MeatSack_Hit) |
+| meat_saw | 0.544 | 2.0 | [2, 2] (0.618) | MeatSaw_Moving | the game shows another animation (MeatSaw_Moving) |
+| mine | 0.771 | 1.0 | [0, 0] (0.771) | Mine |  |
+| motion_detector | 0.158 | 7.4 | [1, -4] (0.201) | MotionDetector_Flare |  |
+| moving_bomb | 0.518 | 5.2 | [-1, -5] (0.943) | MovingBomb |  |
+| mudokon | 0.626 | 2.3 | [1, 1] (0.661) | Mudokon_CrouchScrub |  |
+| paramite | 0.085 | 37.3 | [-12, 1] (0.22) | Paramite_Idle | facing differs (the game turned it at run time) |
+| pull_ring_rope | 0.513 | 2.1 | [0, 1] (0.54) | Pullring_Farms_Idle |  |
+| rock_sack | 0.686 | 3.4 | [0, 0] (0.686) | RockSack_Idle |  |
+| rolling_ball_stopper | 0.65 | 1.7 | [-3, 0] (0.848) | Stone_Ball_Stopper |  |
+| scrab | 0.605 | 6.0 | [4, 0] (0.643) | Scrab_StandToWalk | the game shows another animation (Scrab_StandToWalk) |
+| security_orb | 0.887 | 0.4 | [0, 0] (0.887) | Security_Orb |  |
+| slig | 0.482 | 3.9 | [-2, -1] (0.548) | Slig_Idle |  |
+| sling_mudokon | 0.0 | None | [0, 0] (-1.0) | Mudokon_Sling_Idle |  |
+| slog | 0.693 | 3.7 | [-2, 0] (0.699) | Slog_Idle |  |
+| timed_mine | 0.571 | 1.3 | [1, 0] (0.596) | TimedMine_Idle |  |
+| trap_door | 0.371 | 6.8 | [0, -5] (0.689) | R1_TrapDoor_Closed |  |
+| uxb | 0.799 | 0.6 | [0, 0] (0.799) | UXB_Active |  |
+| z_ball | 0.867 | 0.6 | [1, 0] (0.889) | Swinging_Ball_Normal |  |
 
-### AO
+Not compared: bee_nest (editor draws no sprite for any candidate); dove (editor draws no sprite for any candidate); falling_item (editor draws no sprite for any candidate); honey (editor draws no sprite for any candidate); lift_mudokon (editor draws no sprite for any candidate); main_menu_controller (editor draws no sprite for any candidate); ring_mudokon (editor draws no sprite for any candidate); rolling_ball (editor draws no sprite for any candidate); security_claw (no game object matched the dump row (class and position)); security_door (editor draws no sprite for any candidate); slig_bound_left (editor draws no sprite for any candidate); slig_bound_right (editor draws no sprite for any candidate); well_express (editor draws no sprite for any candidate); well_local (editor draws no sprite for any candidate)
 
-| type | game object / animation | IoU | footprint px editor / game | centre editor / game | mean diff | over 32 pct | bg over 32 pct |
-|---|---|---|---|---|---|---|---|
-| background_animation | BackgroundAnimation / BG_Windmill1 | 0.15 | 1245 / 334 | [115.4, 84.1] / [117.2, 81.4] | 11.35 | 43.0 | 9.4 |
-| background_glukkon | AO::BackgroundGlukkon / Background_Glukkon_Idle | 0.396 | 361 / 510 | [163.7, 125.8] / [166.7, 127.3] | 8.26 | 23.3 | 3.9 |
-| bat | AO::Bat / Bat_Unknown | 0.0 | 21 / 22 | [530.3, 38.9] / [522.8, 32.3] | 4.43 | 5.1 | 1.4 |
-| bell_hammer | AO::BellHammer / BellHammer_Idle | 0.338 | 660 / 860 | [255.4, 92.0] / [258.7, 90.9] | 9.91 | 33.1 | 7.0 |
-| boom_machine | BoomMachinePipe / BoomMachine_Pipe_Idle | 0.0 | 246 / 0 | [536.5, 72.9] / None | 29.07 | 74.2 | 4.8 |
-| chime_lock | AO::Bells / SmallChime | 0.0 | 60 / 149 | [521.3, 80.8] / [527.0, 64.9] | 14.92 | 29.4 | 15.4 |
-| door | Door / Door_Open | 0.0 | 96 / 0 | [535.3, 63.8] / None | 3.91 | 4.8 | 0.0 |
-| door_flame | AO::DoorFlame / Fire | 0.0 | 171 / 0 | [98.8, 91.3] / None | 17.44 | 54.5 | 22.4 |
-| electric_wall | ElectricWall / Electric_Wall | 0.52 | 2007 / 1572 | [470.3, 183.2] / [468.6, 178.1] | 17.15 | 43.5 | 14.6 |
-| flint_lock_fire | AO::FlintLockFire / FlintLock_Hammers_Disabled | 0.293 | 807 / 1631 | [357.7, 64.2] / [358.8, 65.9] | 8.69 | 27.6 | 16.9 |
-| foot_switch | AO::FootSwitch / Foot_Switch_Temple | 0.691 | 567 / 461 | [186.9, 208.0] / [191.4, 207.6] | 13.31 | 53.7 | 0.0 |
-| hint_fly | AO::HintFly / HintFly | 0.0 | 10 / 287 | [418.5, 117.8] / [418.5, 127.2] | 17.05 | 31.0 | 10.0 |
-| honey_sack | AO::HoneySack / HoneySack_Hanging | 0.63 | 826 / 812 | [314.2, 71.9] / [319.4, 71.4] | 28.68 | 69.5 | 36.5 |
-| lever | AO::Lever / RuptureFarms_Lever_Idle | 0.277 | 743 / 516 | [396.3, 155.7] / [405.2, 167.7] | 9.18 | 23.5 | 9.8 |
-| lift_point | Rope / Rope_R1 | 0.0 | 0 / 0 | None / None | 47.0 | 100.0 | 100.0 |
-| meat_sack | AO::MeatSack / MeatSack_Hit | 0.716 | 3616 / 3442 | [347.3, 71.4] / [352.1, 71.7] | 9.72 | 37.7 | 5.6 |
-| meat_saw | AO::MeatSaw / MeatSaw_Moving | 0.023 | 761 / 729 | [229.3, 121.7] / [234.9, 139.5] | 19.77 | 50.9 | 10.0 |
-| mine | Mine / Mine | 0.676 | 285 / 305 | [496.7, 204.8] / [499.4, 204.2] | 22.92 | 67.7 | 35.3 |
-| motion_detector | AO::MotionDetector / MotionDetector_Flare | 0.0 | 178 / 87 | [189.6, 70.1] / [212.2, 64.5] | 11.57 | 28.4 | 3.3 |
-| moving_bomb | AO::MovingBomb / MovingBomb | 0.48 | 1318 / 1258 | [576.7, 144.7] / [579.6, 138.6] | 21.56 | 61.8 | 3.0 |
-| mudokon | AO::Mudokon / Mudokon_CrouchScrub | 0.286 | 1183 / 887 | [412.5, 190.4] / [420.5, 193.5] | 16.24 | 40.2 | 15.0 |
-| paramite | AO::Paramite / Paramite_Idle | 0.126 | 886 / 878 | [445.2, 189.4] / [410.0, 191.7] | 14.82 | 47.8 | 1.3 |
-| rock_sack | AO::RockSack / RockSack_Idle | 0.587 | 1528 / 1837 | [58.3, 43.3] / [62.8, 45.0] | 11.83 | 47.1 | 15.9 |
-| rolling_ball_stopper | RollingBallStopper / Stone_Ball_Stopper | 0.664 | 953 / 1060 | [479.2, 168.9] / [483.4, 170.2] | 3.87 | 11.0 | 1.4 |
-| security_orb | AO::SecurityOrb / Security_Orb | 0.632 | 274 / 250 | [201.6, 66.6] / [204.9, 65.4] | 35.35 | 82.8 | 42.4 |
-| slig | AO::Slig / Slig_Idle | 0.439 | 987 / 1455 | [354.2, 181.9] / [356.4, 185.2] | 11.5 | 41.2 | 17.6 |
-| sling_mudokon | AO::SlingMudokon / Mudokon_Sling_Idle | 0.0 | 1074 / 0 | [289.6, 175.2] / None | 12.41 | 35.0 | 4.0 |
-| slog | AO::Slog / Slog_Growl | 0.521 | 1526 / 1245 | [379.0, 149.7] / [370.4, 150.6] | 16.71 | 49.3 | 5.6 |
-| timed_mine | TimedMine / TimedMine_Idle | 0.297 | 357 / 360 | [332.6, 197.1] / [329.5, 195.6] | 14.48 | 42.8 | 8.0 |
-| uxb | AO::UXB / UXB_Active | 0.586 | 317 / 373 | [363.1, 112.7] / [367.2, 111.4] | 18.33 | 52.6 | 12.7 |
-| z_ball | AO::ZBall / Swinging_Ball_Normal | 0.625 | 6953 / 7202 | [284.0, 137.5] / [289.5, 140.1] | 7.3 | 25.0 | 3.1 |
+## Gaps over 2 pixels and their causes
 
-Not compared (AO): dove: editor draws no sprite (none); falling_item: editor draws no sprite (none); honey: editor draws no sprite (none); lift_mudokon: editor draws no sprite (none); light_effect: editor draws no sprite (none); main_menu_controller: editor draws no sprite (none); pull_ring_rope: FileNotFoundError(2, 'No such file or directory'); ring_mudokon: editor draws no sprite (none); rolling_ball: editor draws no sprite (none); security_door: editor draws no sprite (none); slig_bound_left: editor draws no sprite (none); slig_bound_right: editor draws no sprite (none); trap_door: FileNotFoundError(2, 'No such file or directory'); well_express: editor draws no sprite (none); well_local: editor draws no sprite (none)
+Fixed because the audit showed them (editor bugs):
 
-## What the comparison found, and what it cannot say
+* **AO sprites were about 2 level units too far left of the camera picture** (best shift 3 to 4 game pixels to the right on almost every AO type: lever, foot switch, rock sack, security orb, UXB, mine, z ball, timed mine, mudokon, trap door ...). The camera picture's place in AO's 1024 by 480 cell was a guess (258, 114). The game's screen starts at the camera's x minus half a screen (cell x + 440 - 184 = 256, `ScreenManager.cpp` sets 184, 120 for AO) and 115 down as measured (the origin worked out from the game's footprints of symmetric objects is 255 +- 1.5). Now `kAoPictureOffsetX/Y` = 256, 115 in `CameraGraphicsItem.hpp`; after it nearly every AO type's best shift is 0 to 1 pixel.
+* **The editor drew no foreground or background layers**, so objects the game hides behind them (the AE drill, doors) were in front of them. Now drawn (below).
+* The comparison chose the first dump row, not the object the editor draws (boom machine pipe for the button, lift rope for the lift, door flame for the door), and took the animation's first frame, not the game's. Both fixed in the audit (above).
+* A real bug found on the way: the sprite blend. Background animations and lights were drawn opaque; now blended (below).
 
-* Most types draw in the right place: footprint centres within about 1 pixel in AE (background animation, crawling slig, button, door blocker, foot switch, lever, mine, security orb and claw, slam door, slig get pants and wings, trap door, work wheel, electric wall) and within about 5 in AO. The editor's AO camera offset (258, 114) is hard coded; the AO centres run a few pixels off in both directions, which a single offset would not do. Not investigated.
-* Centres that are far off: AE slig (9 px in y), glukkon (8, 8), mudokon (6, 7), slog (5, 5), train door (9 in y, and the footprints differ in size: 528 against 1012 pixels), slam door (6 in y); AO lever (9, 12), meat saw (6, 18), chime lock (16 in y), paramite (35 in x: the editor draws it facing right, the game turned it), hint fly (10 in y), motion detector (22 in x). For the speaking or animated types the game picture is another frame; for the others no cause is known. They are listed, not fixed: finding the cause needs the exact frame the game shows, and the audit takes its picture 5 frames in.
-* IoU 0 with a footprint on both sides (AO bat, AE and AO motion detector, AO meat saw): another frame or another object of the same TLV. A TLV can make several objects (boom machine: button and pipe; lift: lift and rope; door: door and flame), and the audit takes the first dump row that has a position, not necessarily the one the editor draws. Not a verdict on the editor.
-* Game footprint 0 while the editor draws something: AE door (open: the game draws nothing), AE drill (Drill_Horizontal_Off is behind the camera's foreground layer in the game), AE lift point, AO door flame, boom machine, sling mudokon, door. Known limit: **the editor draws no foreground layers**, so an object the game hides behind one looks visible in the editor. A real difference, but not a drawing bug of the type.
-* Not drawn by the editor, so not compared (on purpose, see SPRITE_COVERAGE.md): falling item, glukkon switch, security door, slig bound left and right, status light (AE); dove, falling item, honey, lift mudokon, light effect, main menu controller, ring mudokon, rolling ball, security door, slig bounds, wells (AO).
-* Not compared for another reason: AE bone bag and AO pull ring rope and trap door: the engine run for the type crashed (below), so there is no game picture. 19 AE and 3 AO types of the dump had no instance the audit could match to a game object (the dump's class and position against `dump_objects`).
-* Engine bugs found by this: a `start` after a `show_only` in one script run, and some AO runs, trip AddressSanitizer heap-use-after-free in the engine (`WriteListOrder` called from `QuikSave::DoQuicksave` in `Automation::Start`; `Engine::RunFrame` reading a freed object, AE bone bag and AO pull ring rope). The audit works round them with one engine run per type. Not fixed here: they are in the engine's object list handling.
-* The metric is blunt: lighting and foreground layers keep the background 0 to 35 percent different. The sheets are the check to read; the numbers rank types for a closer look.
-* No editor drawing bug was fixed from this: nothing in it was clear enough to fix without the exact frame. What did change in the editor: the Show overlays option and the `@visible:` automation target the audit needed, and the camera picture is opaque with overlays off.
+Explained by the comparison (the objects differ in the two pictures, not the drawing):
+
+* The game shows another animation than the starting one the dump records, by the time of the picture: AE glukkon (speaks), scrab (Scrab_StandToWalk), drill (Drill_Horizontal_On), boom machine (button on), AO meat sack (hit), meat saw (moving), scrab.
+* Run time motion or turning between the spawn and the picture: AE flying slig (falls 21 pixels in the first frames), greeter, slurg; AE and AO paramite (the game turns it to face Abe; the editor draws it facing right, the TLV has no facing).
+* AE mine car: the game also draws a spiked ring (another object of the same TLV) around the car's own picture; the editor draws the car only.
+* Animated objects whose frame differs by one or two between the dump and the picture, shifts of 0 to 1 pixel: AE background animation (the fan turns), brew machine (the orb pulses), electric wall (random), mudokon, slig, UXB, slam door, tortured mudokon, fleech. The game also lights and tints objects (mudokon blue in the editor, green in the game) which changes the footprint's shape, not its place.
+* AE slog (best shift 4 game pixels, 2.3 units): the one AE type with a shift left after the frame and the animation are the same. Flipped; unexplained, not fixed.
+* AO moving bomb, trap door, motion detector, hint fly, boom machine (y best shift 4 to 6 pixels) and the AO lights (8): the editor's sprite is lower than the game's. The display rules for these pass the dump (y within 1), so it is the sprite's own frame offset or an extra offset the game adds; the lights are additive and faint, so their footprint is the brightest part only. Not resolved.
+
+## Foreground and background layers
+
+The camera files `<n>fg.png`, `<n>bg.png` are masks (black where nothing is drawn): the game draws the camera picture's own pixels where the mask is not black (`Sdl3Texture::FromMask`), the background layer at ordering layer 18 (over the half scale objects, under the full scale ones) and the foreground layer at 37 (over everything), `FG1.cpp`. The editor now draws them the same way (`CameraLayersItem`: one item each in the scene, z above the half scale sprites and under the others, and above everything), with Options > Show camera layers (saved, on by default). They are drawn only with sprites on, or with the overlays off, so the rectangles and icons stay usable. The well layers are not drawn.
+
+## Lights
+
+AO `light_effect`: the factory makes a `DoorLight` for gold, green and flint glows and for the red/green door and hub lights, and a `LightEffect` for the star. `relive_lib/LightLayout.*` (shared: the game's `DoorLight` constructor calls it, and so does the editor) says which animation, where, how big, flipped and blended. Proof the game is unchanged: old engine against the new on six cameras (stock yards 2/3, rupture farms 18/7, rupture farms return 1/3, board room 6/1 and 6/3, paramonia temple 2/14), 3 screenshots each, 0 differing pixels; and the 32 light_effect rows of the spawn record on those cameras equal the original dump's. The star is made but never drawn by the game (`LightEffect::VRender` is empty, "the stock yard stars are missing" says its comment), so it stays a rectangle. AE has no light TLV; its status light draws nothing until a linked switch is on.
+
+Blend: the sprite is drawn with the PSX mode the game uses (background animations: the TLV's `mIsSemiTrans`/`mSemiTransMode`; lights: mode 3, a quarter of the picture added). Qt's plus composition stands for modes 1 and 3, half opacity for 0, difference for 2 (approximate).
+
+## The AddressSanitizer reports
+
+Three distinct reports, all reproduced every time:
+
+1. **`WriteListOrder` and `Engine::RunFrame` (heap-use-after-free; AE bone bag, AO pull ring rope, AE multi `start` scripts): caused by `show_only` / `hide_objects` (our automation code).** They cleared the object's drawable flag (`SetDrawable(false)`), but `BaseAnimatedWithPhysicsGameObject`'s destructor (and `Spark`'s, `Mine`'s ...) takes the object out of the drawables list and its animation out of the animation list only `if (GetDrawable())`, so a hidden object was left in the lists when it was destroyed (stack: freed in `Spark::~Spark` / `Mine::~Mine` from `Engine::RunFrame`, allocated in `Drill::EmitSparks` / `Factory::MineAO`, used in `Engine::RunFrame`'s render loop or `AnimationBase::AnimateAll`). Fixed in `Automation.cpp`: they now take the object out of `gObjListDrawables` and leave the flag set. Test: `automation_hide_and_restart` (the scripts that crashed; before the fix they crashed 3 of 3 times).
+2. **`Abe::Motion_57_Dead` reading a freed `Path_Drill` (heap-use-after-free): pre-existing, not from the hiding.** Script: `start bonewerkz 1 14`, 45 frames (the drill kills Abe), `start barracks 1 6`. The old engine (`old_relive`) crashes the same, so it is not from this branch. Cause: Abe's `BaseAliveGameObjectPathTLV` iterator points into the path's TLVs, which `BaseMap::FreePathResourceBlocks` frees when another level loads; the Dead motion reads it (`Abe.cpp:5007`) without looking it up again. It can only happen through the automation's `start` while he is dying (the game restarts a death from a save). Fixed in `Automation::Start`, which clears the iterator when it moves Abe; `Abe.cpp` is not changed (a real fix would reset the iterator on a level change in `BaseAliveGameObject`; left for the user to decide). Covered by `automation_hide_and_restart`.
+
+The AE bone bag, AO pull ring rope and trap door types the audit had to skip are compared now.

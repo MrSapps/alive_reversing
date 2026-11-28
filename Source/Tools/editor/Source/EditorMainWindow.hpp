@@ -169,6 +169,7 @@ private:
     std::shared_ptr<SpriteContext> mSprites = std::make_shared<SpriteContext>();
     QAction* mShowSpritesAction = nullptr;
     QAction* mShowOverlaysAction = nullptr;
+    QAction* mShowLayersAction = nullptr;
     QAction* mSnapToFloorAction = nullptr;
     QAction* mPlayFromHereAction = nullptr;
     QString mEngineSetting;

@@ -2,7 +2,11 @@
 
 #include <QString>
 #include <QStringList>
+#include <QImage>
+#include <QByteArray>
 #include <optional>
+#include <utility>
+#include <vector>
 
 // "Play from here": the real engine is started at a camera of the path being edited, with the path as it is in the editor now (saved or not) but WITHOUT writing the user's file.
 //
@@ -27,6 +31,10 @@ public:
         QString mPathDirectory; // where the editor's path.json is: its other files (camera images) are linked in
         QString mModDirectory;  // the open mod's directory (empty if none): its files are linked in
         QString mPathJson;      // the path as the editor has it
+        // The camera pictures (and the layers manifests) as the editor has them, by file name in the path's directory: written into the temporary mod where they differ from the file on disk or
+        // there is none, so a picture changed or added and not saved is the one the game shows
+        std::vector<std::pair<QString, QImage>> mImages;
+        std::vector<std::pair<QString, QByteArray>> mTexts;
     };
 
     struct Prepared final

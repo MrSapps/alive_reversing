@@ -1,3 +1,5 @@
+#include "CameraLayersItem.hpp"
+#include "SpriteLoader.hpp"
 #include "AutomationSceneCommands.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include "AutomationCommands.hpp" // for Automation::CommandError
@@ -78,6 +80,8 @@ namespace Automation
                 // The sprite drawn on the rectangle: "off", "none" (no sprite for the type), "shown" or "error" (could not be loaded).
                 j["sprite"] = rect->SpriteStateName();
                 const QRectF spriteRect = rect->SpriteSceneRect();
+                j["spriteAnimation"] = rect->SpriteAnimation().toStdString();
+                j["spriteFlipped"] = rect->SpriteFlipped();
                 j["spriteX"] = spriteRect.x();
                 j["spriteY"] = spriteRect.y();
                 j["spriteWidth"] = spriteRect.width();
@@ -145,6 +149,10 @@ namespace Automation
             nlohmann::json items = nlohmann::json::array();
             for (QGraphicsItem* item : tab->GetScene().items())
             {
+                if (dynamic_cast<CameraLayersItem*>(item))
+                {
+                    continue; // the layers over the sprites are not an object of the path
+                }
                 items.push_back(DescribeSceneItem(item));
             }
 
@@ -371,6 +379,22 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "set_sprite_object")
+        {
+            // Only the object with this guid draws its sprite ("" for all): the drawing audit's picture of one object
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            tab->GetSpriteContext()->SetOnlyObject(QString::fromStdString(request.value("guid", std::string())));
+            tab->SpritesChanged();
+            return nlohmann::json::object();
+        }
+        if (cmd == "set_sprite_frame")
+        {
+            // The frame every sprite is drawn from (the drawing audit compares with the frame the game shows)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            tab->GetSpriteContext()->SetForcedFrame(request.at("frame").get<int>());
+            tab->SpritesChanged();
+            return nlohmann::json::object();
         }
         if (cmd == "center_view")
         {

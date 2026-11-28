@@ -35,6 +35,7 @@ public:
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();
     void PaintLcd(QPainter* aPainter) const;
+    void DrawSprite(QPainter* aPainter) const;
 
     // What the item shows besides its rectangle: "off" (sprites are switched off), "none" (the type has
     // no sprite), "shown" or "error" (the sprite could not be loaded; the tooltip says why).
@@ -65,6 +66,9 @@ public:
     }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
+    // The animation the sprite is drawn from ("group/name") and whether it is flipped; empty when no sprite is shown
+    QString SpriteAnimation() const;
+    bool SpriteFlipped() const;
 
 
 private:  // From QGraphicsItem
@@ -161,6 +165,10 @@ private:
     mutable QRectF mSpriteRect;
     mutable QImage mSpriteImage;
     mutable bool mSpriteFlipX = false;
+    mutable QString mSpriteAnimation;
+    mutable double mSpriteScale = 1.0;
+    // The PSX semi transparency mode the sprite is drawn with (0 to 3), or -1 for none
+    mutable int mSpriteBlend = -1;
     mutable unsigned mSpriteGeneration = 0;
     mutable QString mSpriteError;
     mutable QString mProblem;

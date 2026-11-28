@@ -1,5 +1,6 @@
 #include "EditorGraphicsScene.hpp"
 #include "PendingEdit.hpp"
+#include "CameraLayersItem.hpp"
 #include "CollisionObject.hpp"
 #include <QPainter>
 #include <QDebug>
@@ -138,6 +139,11 @@ EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
     : mTab(pTab)
 {
     ToggleGrid();
+
+    mBackgroundLayers = new CameraLayersItem(this, false);
+    mForegroundLayers = new CameraLayersItem(this, true);
+    addItem(mBackgroundLayers);
+    addItem(mForegroundLayers);
 
     mSelectionObserver = std::make_unique<SceneSelectionObserver>(*this, mTab->GetSelection());
     mTab->GetSelection().AddObserver(mSelectionObserver.get());
@@ -383,6 +389,12 @@ void EditorGraphicsScene::UpdateSceneRect()
     const int kYMargin = 100;
     const auto& model = mTab->GetModel();
     setSceneRect(-kXMargin, -kYMargin, (model.CameraGridWidth() * model.XSize()) + (kXMargin * 2), (model.CameraGridHeight() * model.YSize()) + (kYMargin * 2));
+}
+
+void EditorGraphicsScene::SetLayersShown(bool shown)
+{
+    mBackgroundLayers->setVisible(shown);
+    mForegroundLayers->setVisible(shown);
 }
 
 CameraGraphicsItem* EditorGraphicsScene::CameraAt(int x, int y)

@@ -12,6 +12,7 @@
 class ResizeableArrowItem;
 class ResizeableRectItem;
 class CameraGraphicsItem;
+class CameraLayersItem;
 class EditorTab;
 struct EditorCamera;
 class Model;
@@ -26,6 +27,13 @@ class EditorGraphicsScene final : public QGraphicsScene
 {
     Q_OBJECT
 public:
+    const std::map<std::pair<int, int>, CameraGraphicsItem*>& CameraItems() const
+    {
+        return mCameraItems;
+    }
+    // The layers are drawn (sprites and the option on) or not
+    void SetLayersShown(bool shown);
+
     explicit EditorGraphicsScene(EditorTab* pTab);
     ~EditorGraphicsScene();
 
@@ -134,6 +142,9 @@ private:
     std::map<const CollisionObject*, ResizeableArrowItem*> mLineItems;
     // The camera item of each cell of the grid.
     std::map<std::pair<int, int>, CameraGraphicsItem*> mCameraItems;
+    // The layers of the camera pictures, over the sprites (see CameraLayersItem); owned by the scene
+    CameraLayersItem* mBackgroundLayers = nullptr;
+    CameraLayersItem* mForegroundLayers = nullptr;
     QList<QGraphicsItem*> mOldSelection;
 
     // What a drag changes, from its first move to the release.

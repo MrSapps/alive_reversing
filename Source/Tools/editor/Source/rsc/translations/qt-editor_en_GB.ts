@@ -814,6 +814,14 @@ Its last lines:
         <source>Starting the game at camera %1...</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show camera layers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the foreground and background layers of the camera pictures over the objects&apos; sprites, as the game does (objects behind a layer are hidden by it)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>

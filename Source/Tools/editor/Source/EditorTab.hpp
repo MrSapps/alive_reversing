@@ -80,6 +80,7 @@ public:
 
     // The sprites were switched on or off (or the data they come from changed): every object looks again.
     void SpritesChanged();
+    bool LayersWanted() const;
 
     void EditHintFlyMessages();
     void EditLCDScreenMessages();
@@ -161,6 +162,12 @@ public:
 
     // The scene point at the middle of what the view shows
     QPointF ViewCenter() const;
+    SpriteContext* GetSpriteContext() const
+    {
+        return mSprites.get();
+    }
+    // The camera pictures and layers manifests as the editor has them, by file name (for Play from here)
+    void CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const;
     // Asks the window to run the game from a point of the path ("Play from here")
     void RequestPlayFrom(const QPointF& scenePos, bool withPosition);
 

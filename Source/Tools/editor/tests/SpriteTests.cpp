@@ -591,3 +591,59 @@ TEST(PlayFromHere, FindsTheEngineBesideTheEditorAndTheDataFromTheModOrTheEngine)
     EXPECT_EQ(PlayFromHere::FindDataDir("", "", "", fixture.mData + "/relive"), fixture.mData);
     EXPECT_EQ(PlayFromHere::FindDataDir("", fixture.mData, "/x", ""), fixture.mData);
 }
+
+TEST(PlayFromHere, APictureChangedInTheEditorReachesTheTemporaryModAndTheFileOnDiskDoesNot)
+{
+    PlayFixture fixture;
+    QImage onDisk(4, 4, QImage::Format_ARGB32);
+    onDisk.fill(Qt::red);
+    ASSERT_TRUE(onDisk.save(fixture.mPathDir + "/3.png", "PNG"));
+    QImage changed(4, 4, QImage::Format_ARGB32);
+    changed.fill(Qt::blue);
+    QImage fresh(4, 4, QImage::Format_ARGB32);
+    fresh.fill(Qt::green);
+    auto request = fixture.Request();
+    request.mImages = {{"3.png", changed}, {"4.png", fresh}};
+    request.mTexts = {{"4.json", QByteArray("{\"layers\":[]}")}};
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    EXPECT_EQ(QImage(p.mOverlayDirectory + "/levels/mines/6/3.png").pixelColor(0, 0), QColor(Qt::blue));
+    EXPECT_EQ(QImage(p.mOverlayDirectory + "/levels/mines/6/4.png").pixelColor(0, 0), QColor(Qt::green));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/4.json"), QByteArray("{\"layers\":[]}"));
+    // The user's file is still the red one, and an unchanged picture is the linked file
+    EXPECT_EQ(QImage(fixture.mPathDir + "/3.png").pixelColor(0, 0), QColor(Qt::red));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/2.png"), QByteArray("picture"));
+}
+
+// AO's lights are drawn from LightLayout, the call the game's DoorLight makes: centred on the corner at the TLV's size, blended; the star is not drawn.
+TEST(SpritePlacement, ALightIsDrawnFromLightLayoutStretchedToItsSizeAndBlended)
+{
+    auto glow = NewObject(ReliveTypes::eLightEffect, 573, 168, 24, 24);
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mType = relive::Path_LightEffect::Type::GoldGlow;
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mSize = 24;
+    SpriteSpec spec;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*glow, GameType::eAo, spec));
+    EXPECT_STREQ(spec.mGroup, "ungrouped");
+    EXPECT_EQ(spec.mAnim, std::string("GoldGlow"));
+    EXPECT_EQ(spec.mStretchW, 24.0);
+    EXPECT_EQ(spec.mObjX, 573 - 12);
+    EXPECT_EQ(spec.mObjY, 168 - 12);
+    EXPECT_TRUE(spec.mIgnoreOffset);
+    EXPECT_EQ(spec.mBlend, 3);
+    SpriteFrame frame;
+    frame.mWidth = 19;
+    frame.mHeight = 15;
+    const QRectF rect = SpritePlacement::SceneRect(spec, frame, GameType::eAo);
+    EXPECT_EQ(rect, QRectF(561, 156, 24, 24));
+
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mType = relive::Path_LightEffect::Type::Star;
+    SpriteSpec star;
+    EXPECT_FALSE(SpritePlacement::SpecFor(*glow, GameType::eAo, star));
+    // A background animation takes the TLV's blend
+    auto bg = NewObject(ReliveTypes::eBackgroundAnimation, 10, 10, 40, 40);
+    static_cast<relive::Path_BackgroundAnimation&>(*bg->mBaseTlv).mIsSemiTrans = true;
+    static_cast<relive::Path_BackgroundAnimation&>(*bg->mBaseTlv).mSemiTransMode = relive::TBlendModes::eBlend_1;
+    SpriteSpec bgSpec;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*bg, GameType::eAe, bgSpec));
+    EXPECT_EQ(bgSpec.mBlend, 1);
+}

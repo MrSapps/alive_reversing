@@ -68,6 +68,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp
     ../../relive_lib/MeterLayout.cpp
+    ../../relive_lib/LightLayout.cpp
     ../../relive_lib/LcdMessages.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
@@ -177,6 +178,7 @@ set(PROJECT_SOURCES
         Source/ImageStore.cpp
         Source/ImageStore.hpp
         Source/CameraGraphicsItem.cpp
+        Source/CameraLayersItem.cpp
         Source/CameraGraphicsItem.hpp
         Source/EditorGraphicsScene.cpp
         Source/EditorGraphicsScene.hpp

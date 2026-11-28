@@ -27,8 +27,17 @@ struct SpriteSpec final
     double mObjY = 0.0;
     double mScale = 1.0;
     bool mFlipX = false;
+    // The picture is stretched to this size (scene units; 0: the animation's own size) and its top left is at (mObjX, mObjY): a game object that draws with an explicit width and height (the AO lights)
+    double mStretchW = 0.0;
+    double mStretchH = 0.0;
+    // The animation's own frame offsets are not used
+    bool mIgnoreOffset = false;
+    // PSX semi transparency mode the game blends the picture with (0 to 3), or -1 for opaque
+    int mBlend = -1;
     // Where a group that is not a constant (a door's theme, a TLV field) is kept: mGroup points at it once the spec is made, so do not copy a spec after that
     std::string mGroupStorage;
+    // The same for the animation name when it is made at run time (a light's); mAnim points at it
+    std::string mAnimStorage;
 };
 
 class SpritePlacement final

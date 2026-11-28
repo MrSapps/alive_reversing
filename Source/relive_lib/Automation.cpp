@@ -421,7 +421,7 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     {
         if (argCount != 1 && argCount != 3)
         {
-            error = "expected: show_only <type name, e.g. eWell> [<x> <y>]";
+            error = "expected: show_only <type name, e.g. eWell, or a comma separated list: eWell,eFG1> [<x> <y>]";
             return false;
         }
         return true;
@@ -1115,7 +1115,9 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                         continue;
                     }
                 }
-                pObj->SetDrawable(false);
+                // Out of the drawables list, not SetDrawable(false): an object's destructor takes itself out of the list only while it is drawable, so one that had been switched off
+                // here was left in it for the render loop to read after it was freed (found by the drawing audit: a drill's spark)
+                gObjListDrawables->Remove_Item(pObj);
             }
         }
         return true;
@@ -1132,15 +1134,28 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             {
                 break;
             }
-            bool keep = !pObj->GetDead() && args[0] == TypeName(pObj->Type());
-            if (keep && args.size() == 3)
+            // The type may be a comma separated list ("eBoneBag,eFG1"); the position (if any) is for the first type, the others are kept whole
+            bool keep = false;
+            if (!pObj->GetDead())
             {
-                auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
-                keep = pAnimated && FP_GetExponent(pAnimated->mXPos) == std::stoi(args[1]) && FP_GetExponent(pAnimated->mYPos) == std::stoi(args[2]);
+                const std::string typeName = TypeName(pObj->Type());
+                keep = args[0] == typeName || (args[0].find(',') != std::string::npos && args[0].substr(0, args[0].find(',')) == typeName);
+                if (keep && args.size() == 3)
+                {
+                    auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+                    keep = pAnimated && FP_GetExponent(pAnimated->mXPos) == std::stoi(args[1]) && FP_GetExponent(pAnimated->mYPos) == std::stoi(args[2]);
+                }
+                for (size_t from = args[0].find(','); !keep && from != std::string::npos; )
+                {
+                    const size_t next = args[0].find(',', from + 1);
+                    keep = args[0].substr(from + 1, next == std::string::npos ? std::string::npos : next - from - 1) == typeName;
+                    from = next;
+                }
             }
             if (!keep && pObj != gScreenManager)
             {
-                pObj->SetDrawable(false);
+                // See hide_objects: out of the list, the flag stays
+                gObjListDrawables->Remove_Item(pObj);
             }
         }
         return true;
@@ -1990,6 +2005,8 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
             pAbe = AO::gAbe;
         }
 
+        // His place in the path he was in points into TLVs that are freed when another path loads; the Dead motion (he was killed before this start) reads it without looking again
+        pAbe->BaseAliveGameObjectPathTLV = TlvIterator::Invalid();
         pAbe->SetUpdateDelay(1);
         pAbe->mCurrentLevel = level;
         pAbe->mCurrentPath = path;

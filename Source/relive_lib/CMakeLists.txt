@@ -799,6 +799,8 @@ SET(relive_lib_src
     LcdLayout.cpp
     MeterLayout.hpp
     MeterLayout.cpp
+    LightLayout.hpp
+    LightLayout.cpp
     LcdMessages.hpp
     LcdMessages.cpp
     ButtonGlyphs.hpp
@@ -924,6 +926,7 @@ add_executable(relive_lib_tests
     tests/PlacementTests.cpp
     tests/LcdLayoutTests.cpp
     tests/MeterLayoutTests.cpp
+    tests/LightLayoutTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp

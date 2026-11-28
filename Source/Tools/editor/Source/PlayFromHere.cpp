@@ -165,6 +165,23 @@ PlayFromHere::Prepared PlayFromHere::Prepare(const Request& request)
         ok = ok && LinkEntries(request.mPathDirectory, overlay + QLatin1Char('/') + pathRel, {QStringLiteral("path.json")});
     }
     QDir().mkpath(overlay + QLatin1Char('/') + pathRel);
+    for (const auto& [fileName, image] : request.mImages)
+    {
+        const QString onDisk = request.mPathDirectory + QLatin1Char('/') + fileName;
+        if (!image.isNull() && !(QFileInfo(onDisk).isFile() && QImage(onDisk).convertToFormat(QImage::Format_ARGB32) == image.convertToFormat(QImage::Format_ARGB32)))
+        {
+            const QString target = overlay + QLatin1Char('/') + pathRel + QLatin1Char('/') + fileName;
+            QFile::remove(target); // a link to the file the user has, not to be written through
+            ok = ok && image.save(target, "PNG");
+        }
+    }
+    for (const auto& [fileName, text] : request.mTexts)
+    {
+        const QString target = overlay + QLatin1Char('/') + pathRel + QLatin1Char('/') + fileName;
+        QFile::remove(target);
+        QSaveFile file(target);
+        ok = ok && file.open(QIODevice::WriteOnly) && file.write(text) >= 0 && file.commit();
+    }
     {
         QSaveFile pathFile(overlay + QLatin1Char('/') + pathRel + QStringLiteral("/path.json"));
         ok = ok && pathFile.open(QIODevice::WriteOnly) && pathFile.write(request.mPathJson.toUtf8()) >= 0 && pathFile.commit();

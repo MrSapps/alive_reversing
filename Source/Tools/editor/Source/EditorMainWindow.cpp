@@ -229,6 +229,26 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         }
     });
 
+    // Options > Show camera layers: the foreground and background layers of the camera pictures drawn over the sprites, as the game does (saved)
+    mShowLayersAction = m_ui->menuOptions->addAction(tr("Show camera layers"));
+    mShowLayersAction->setObjectName("actionShowLayers");
+    mShowLayersAction->setCheckable(true);
+    mSprites->SetLayersShown(m_Settings.value("sprites/layers", true).toBool());
+    mShowLayersAction->setChecked(mSprites->LayersShown());
+    mShowLayersAction->setToolTip(tr("Draw the foreground and background layers of the camera pictures over the objects' sprites, as the game does (objects behind a layer are hidden by it)"));
+    connect(mShowLayersAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetLayersShown(checked);
+        m_Settings.setValue("sprites/layers", checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
+
     // Edit > Snap to floor: runs placement on the selected objects (one undo step)
     mSnapToFloorAction = m_ui->menuEdit->addAction(tr("Snap to floor"));
     mSnapToFloorAction->setObjectName("actionSnapToFloor");
@@ -1195,6 +1215,7 @@ void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool
     request.mPath = model.GetPathId();
     request.mPathDirectory = tab->GetPathDirectory();
     request.mPathJson = QString::fromStdString(model.ToJson());
+    tab->CollectCameraFiles(request.mImages, request.mTexts);
 
     const int cellX = static_cast<int>(std::floor(scenePos.x() / model.CameraGridWidth()));
     const int cellY = static_cast<int>(std::floor(scenePos.y() / model.CameraGridHeight()));

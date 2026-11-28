@@ -28,8 +28,8 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
         int offY = 0;
         if (rect().width() >= 1024)
         {
-            offX = 258;
-            offY = 114;
+            offX = kAoPictureOffsetX;
+            offY = kAoPictureOffsetY;
         }
 
         QRect camImgRect = QRect(static_cast<int>(rect().x()) + offX, static_cast<int>(rect().y()) + offY, 368, 240);

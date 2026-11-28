@@ -39,7 +39,8 @@ public:
     explicit SpriteLoader(QStringList roots);
 
     // Loads on the first call for a (group, name), cached after. The reference stays valid until the loader is destroyed.
-    const SpriteFrame& Get(const QString& group, const QString& animName);
+    // frameIndex: which frame (the first by default; the drawing audit draws the frame the game shows). Out of range is the last.
+    const SpriteFrame& Get(const QString& group, const QString& animName, int frameIndex = 0);
 
     // A picture of the data root that is not an animation (the LCD font's coloured sheets, "ledfont_1" ...): <root>/<name>.png, the first root that has it; null if none does.
     // Cached (a failure too), the reference stays valid until the loader is destroyed.
@@ -57,7 +58,7 @@ public:
     }
 
 private:
-    SpriteFrame Load(const QString& group, const QString& animName) const;
+    SpriteFrame Load(const QString& group, const QString& animName, int frameIndex) const;
 
     QStringList mRoots;
     std::map<QString, SpriteFrame> mCache;
@@ -105,6 +106,39 @@ public:
         ++mGeneration;
     }
 
+    // Whether the cameras' foreground and background layers (the game's FG1 layers) are drawn over the sprites, as the game draws them
+    bool LayersShown() const
+    {
+        return mLayers;
+    }
+    void SetLayersShown(bool shown)
+    {
+        mLayers = shown;
+        ++mGeneration;
+    }
+
+    // The frame every sprite is drawn from (0: the first). Set by the drawing audit, to draw the frame the game shows when it takes its picture.
+    int ForcedFrame() const
+    {
+        return mForcedFrame;
+    }
+    void SetForcedFrame(int frame)
+    {
+        mForcedFrame = frame;
+        ++mGeneration;
+    }
+
+    // Only the object with this id draws its sprite (empty: all do). Set by the drawing audit, so a picture has the one object the game picture has.
+    const QString& OnlyObject() const
+    {
+        return mOnlyObject;
+    }
+    void SetOnlyObject(const QString& guid)
+    {
+        mOnlyObject = guid;
+        ++mGeneration;
+    }
+
     // Changes every time what the sprites show changes, so an item that was not in a scene at the time
     // (the scene parks removed items) notices when it comes back.
     unsigned Generation() const
@@ -136,6 +170,9 @@ public:
 private:
     bool mEnabled = true;
     bool mOverlays = true;
+    bool mLayers = true;
+    int mForcedFrame = 0;
+    QString mOnlyObject;
     unsigned mGeneration = 0;
     QString mModDir;
     QString mDataDir;

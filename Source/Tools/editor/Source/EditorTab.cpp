@@ -207,10 +207,19 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     setContextMenuPolicy(Qt::PreventContextMenu);
 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
+
+    mScene->SetLayersShown(LayersWanted());
+}
+
+// The layers are drawn over the sprites when the option is on and there are sprites to draw them over (or the overlays are off, which shows the picture as the game does)
+bool EditorTab::LayersWanted() const
+{
+    return mSprites && mSprites->LayersShown() && (mSprites->Enabled() || !mSprites->OverlaysShown());
 }
 
 void EditorTab::SpritesChanged()
 {
+    mScene->SetLayersShown(LayersWanted());
     for (QGraphicsItem* item : mScene->items())
     {
         if (auto* rectItem = dynamic_cast<ResizeableRectItem*>(item))
@@ -492,6 +501,47 @@ EditorTab::~EditorTab()
     // destruction, no matter what later parts of the process happen to do internally.
     mUndoStack.disconnect();
     delete ui;
+}
+
+void EditorTab::CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const
+{
+    for (u32 x = 0; x < mModel->XSize(); x++)
+    {
+        for (u32 y = 0; y < mModel->YSize(); y++)
+        {
+            const EditorCamera* pCamera = mModel->CameraAt(x, y);
+            if (!pCamera || pCamera->mName.empty())
+            {
+                continue;
+            }
+            const QString name = QString::fromStdString(pCamera->mName);
+            const auto& layers = pCamera->mCameraImageandLayers;
+            auto add = [&](const ImageRef& image, const QString& suffix)
+            {
+                if (!image.IsNull())
+                {
+                    images.emplace_back(name + suffix + QStringLiteral(".png"), image.Pixmap().toImage());
+                }
+            };
+            add(layers.mCameraImage, QString());
+            add(layers.mForegroundLayer, QStringLiteral("fg"));
+            add(layers.mBackgroundLayer, QStringLiteral("bg"));
+            add(layers.mForegroundWellLayer, QStringLiteral("fg_well"));
+            add(layers.mBackgroundWellLayer, QStringLiteral("bg_well"));
+            // The manifest of the layers, as a save writes it
+            nlohmann::json names = nlohmann::json::array();
+            for (const auto& [layer, suffix] : {std::make_pair(&layers.mForegroundLayer, "fg"), std::make_pair(&layers.mForegroundWellLayer, "fg_well"), std::make_pair(&layers.mBackgroundLayer, "bg"), std::make_pair(&layers.mBackgroundWellLayer, "bg_well")})
+            {
+                if (!layer->IsNull())
+                {
+                    names.push_back(pCamera->mName + suffix + ".png");
+                }
+            }
+            nlohmann::json j;
+            j["layers"] = names;
+            texts.emplace_back(name + QStringLiteral(".json"), QByteArray::fromStdString(j.dump(4)));
+        }
+    }
 }
 
 QPointF EditorTab::ViewCenter() const
