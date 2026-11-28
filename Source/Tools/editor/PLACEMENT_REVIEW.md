@@ -106,6 +106,8 @@ objects an unedited original may flag: section 3, risk 6); `EditorModelTests`, `
 | 10 | Image-less slots: the engine aborts loading when a neighbouring camera has no image (existing, not caused here). | Geometry only; not walked. | n/a |
 | 11 | A door added or moved in the editor is placed (bottom on the floor below, cut down to one position); with no floor under it it is flagged. A well is only cut down; a floorless well is not flagged. | `PlacementTests`. | n/a |
 | 12 | The editor draws a placed thing at the bottom centre of its rectangle (`SpritePlacement`), which is no longer where the game puts it (left, right and top are as authored: a Slig is at its rectangle's left, a Mudokon's rectangle is whole). It should draw at `Placement::StandingOf`. | Display only; the other branch. | n/a |
+| 13 | **Abe's y after a door exit moved a pixel row for 380 of 452 AE and 102 of 137 AO doors.** The exit is a ray from the door TLV's top to its bottom (AE `Abe.cpp:7127`, AO `Abe.cpp:9185`), so its length is the TLV's height, and the hit is cut towards the start by up to length/256: with the authored bottom 4 below the floor the y is 359.97, with the bottom on the floor it is 360.0 (the ray ends on the line), and the whole number part differs. Seen in the game: AE mines 2 camera 18 door, Abe stands at (3687, 1959) in the old engine and (3687, 1960) in the new. `door_exit_y.py` lists the doors (a model of the fixed point cast). The spawn dump does not see it. | `door_exit_y.py`; `build-editor/fmv_doors`. | Not fixed. Options: give a door back its authored bottom (the data then does not say where the floor is), or have the exit cast to a length that reproduces the old cut (not recoverable from the new data: the old bottom is lost), or accept the one pixel. |
+| 14 | Screenshots of a script under heavy CPU load were not deterministic (1 in 6 runs got the frame after the one asked for): the game skips drawing a frame that takes long and a screenshot waits for the next drawn one. The world state (hash_log, 116 runs) was identical in every run; the old engine does it too (1 of 60). A script now runs with the frame skip off (`Engine.cpp`); 60 of 60 runs identical with 8 CPU burners. | `build-editor/determinism`. | n/a |
 
 ## 4. Evidence
 
@@ -179,11 +181,10 @@ The user asked for the AO well pictures to be composited into the camera's `fg_w
 ## 7. Open questions
 
 1. The 96 doors drawn one pixel row off (risk 5): accept, or encode the long ray's fraction (a per-door offset field) to make them exact? The offset would be an authored field the user sees.
-2. The six AE mines path 2 doors (cameras 18, 21, 22, 27 and 27/10; the other doors with id 0 are cam 31): the earlier "Abe ends at (3312, 2020) in camera 31" was a fault of the test: its output files were named by door id and
-   five doors of the path have id 0, so each result was overwritten by the last, the camera 31 door (a PROPHECY box-out door that does not leave: (3312, 2020) is its own position, 3300 + 12 and 2000 + 20). Named by
-   camera as well now. Abe does enter these doors (AE motion 114 after Up in the probe), and the target camera loads fine when started directly (Abe at the door on its floor); the
-   transition itself is an FMV (`play_1_fmv`, MI*.DDV) that does not finish headless in 600 s, so the exit of those six is **not read**, and the model is not shown wrong by it. The AE door exit code is the same for all
-   doors and was read on 17 other AE doors and 18 AO doors.
+2. The six AE mines path 2 doors with a movie (cameras 18, 21, 22, 27 and 27/10): **answered.** The transition is an FMV that a script skips with `hold confirm 60` (a pad's confirm, back or pause skips it; the movie
+   ignores the key that started it and runs at its own pace on the wall clock, so it never ended in 600 s because nothing skipped it). Run with the old engine on `original/` and the new one on the converted data
+   (`build-editor/fmv_doors/doors.py`): the full scale doors of camera 18 and camera 27 come out at the target door as the rule says (3687, 1960) and (1537, 1140); the half scale ones come out at the target door's x
+   and floor (3511, 1621), (3511, 1740), (3511, 1920) with Abe knocked back a step by something in those cameras in two of them. **But see risk 13: Abe's y differs by a pixel after exits of the doors whose bottom moved.**
 3. The sample of AO wells run at is small and not before/after.
 4. Commit `6b9ac1016` carries the `Co-Authored-By` trailer twice (harmless).
 5. Sub-pixel: `y` of placed Sligs and others is the line's y, the original game's hit was cut by up to length/256. Visible only as sub-pixel; the truncation of the drawn y can differ by one pixel row in

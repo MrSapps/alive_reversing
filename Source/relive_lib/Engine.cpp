@@ -985,7 +985,9 @@ void Engine::Run()
         mAutomation = std::make_unique<Automation>(mFs, *mResMan, std::move(commands));
     }
 
-    gCommandLine_NoFrameSkip = mOptions.mNoFrameSkip;
+    // A script's screenshots must be of the frame it asked for, however loaded the machine is: with the frame skip on, a game frame that takes long is not drawn and a
+    // screenshot gets the frame after it (seen on 1 run in 6 with the CPU busy). The game's state is the same either way.
+    gCommandLine_NoFrameSkip = mOptions.mNoFrameSkip || mOptions.mAutomationScript.has_value();
     if (mOptions.mMaxFps)
     {
         PSX_SetMaxFps(*mOptions.mMaxFps);
