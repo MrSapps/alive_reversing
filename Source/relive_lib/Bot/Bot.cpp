@@ -2684,7 +2684,8 @@ void Bot::Stuck(const std::string& why)
     // Barracks' path 7: put back after the Slig lock had let him by, its door shut on a clock and the Slig that
     // opened it gone, there was no plan.)
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
-    if (mAuto && mState == BotState::eRunning && mCheckpoints.size() >= 2 && mStuckRewinds[key] < 6)
+    // (twelve: from the third on each is from the first save of the path, a try of it all over again)
+    if (mAuto && mState == BotState::eRunning && mCheckpoints.size() >= 2 && mStuckRewinds[key] < 12)
     {
         mStuckRewinds[key]++;
         mStuckRewind = why;
@@ -4427,12 +4428,26 @@ void Bot::RewindStuck(BaseMap& map)
         return;
     }
     mCheckpoints.pop_back();
+    // (from the third time, back to the first save of the path: the saves just before may all be after what can't
+    // be done again. The brewery's Zulag 4: every lever that calls a Slig pulled, and each way back only to after
+    // the last of them.)
+    while (mStuckRewinds[key] >= 3 && mCheckpoints.size() >= 2 && mCheckpoints[mCheckpoints.size() - 2].mPathKey == key)
+    {
+        mCheckpoints.pop_back();
+    }
     Saved& saved = mCheckpoints.back();
-    Log("stuck (" + why.substr(0, 60) + "): back past the newest save, to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", " + std::to_string(mStuckRewinds[key]) + " of 6");
+    Log("stuck (" + why.substr(0, 60) + "): back past the newest save, to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", " + std::to_string(mStuckRewinds[key]) + " of 12");
     // (nothing that failed after it is held against what comes next: it is all to be done again)
     mFailedActions.clear();
     mNoPlanWaits.erase({mAbe.mLevel, mAbe.mPath});
     mDeathCells.clear();
+    // (nor the edges barred after deaths on the way: the ways down they left were what led here. The brewery's
+    // Zulag 4: the hoist and the drop to the floor of the Slig the lever calls barred, the try that got by never
+    // came; from the path's start, with none barred, it does.)
+    if (mKnow)
+    {
+        mKnow->mBannedEdges.clear();
+    }
     RewindTo(map, saved);
     // (a little later than the time before)
     mHold = 11 * mStuckRewinds[key];
