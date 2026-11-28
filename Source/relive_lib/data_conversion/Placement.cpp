@@ -144,7 +144,9 @@ namespace Placement
             // (AE :2490, 2866-2895). The door object itself is made from the rectangle's middle and top by the game, which is why they are left as they are.
             rule.mOnePosition = true;
             rule.mIsDoor = name == "door";
-            rule.mFloorOptional = true;
+            rule.mDoorBottom = rule.mIsDoor;
+            rule.mRayLength = ae ? 240 : 480;
+            rule.mFloorOptional = !rule.mIsDoor;
         }
         else if (name == "mudokon" && ae)
         {
@@ -439,9 +441,114 @@ namespace Placement
         return result;
     }
 
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
-                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder)
+    // The line the door constructor finds: a short ray from three above the rectangle's bottom to half a pixel below it, at the middle of the rectangle, the floor, ceiling
+    // and walls of the door's scale (AO: then the other scale's); the same lookup is in relive_lib/GameObjects/Door.cpp
+    static bool DoorLookup(bool halfScale, bool tryOther, s32 x, s32 bottom, const std::vector<PathLine>& lines, bool& otherScale)
     {
+        for (const bool other : {false, true})
+        {
+            if (other && !tryOther)
+            {
+                break;
+            }
+            const bool half = other ? !halfScale : halfScale;
+            FP hitX = {};
+            FP hitY = {};
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(bottom - 3), FP_FromInteger(x), FP_FromInteger(bottom) + FP_FromDouble(0.5), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+            {
+                otherScale = other;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A door: see FloorRule::mDoorBottom. Left, right and top stay as authored (but for the cut of PlaceOne), the bottom is the floor under the middle.
+    static Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd)
+    {
+        Result result = PlaceOne(game, rule, halfScale, rect, cameraLeft, lines);
+        const s32 x = result.mRect.mX + result.mRect.mW / 2;
+        const bool tryOther = game == Game::eAo;
+        bool found = false;
+        FP hitY = {};
+        for (const bool other : {false, true})
+        {
+            if (other && !tryOther)
+            {
+                break;
+            }
+            FP hitX = {};
+            const bool half = other ? !halfScale : halfScale;
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(result.mRect.mY), FP_FromInteger(x), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+            {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+        {
+            result.mPlaced = false;
+            result.mReason = "No floor under the door";
+            return result;
+        }
+        // The long ray cuts its hit towards its start by up to a pixel or two: the floor is the whole number from there on that the constructor's short lookup finds. Abe
+        // stands on the grid position of the door, which on a slope is a little lower than at the middle: the bottom has to reach it too, or he is outside the rectangle.
+        const auto floorOf = [&](s32 atX, s32 from, bool& ok)
+        {
+            ok = false;
+            FP y = {};
+            for (const bool other : {false, true})
+            {
+                if (other && !tryOther)
+                {
+                    break;
+                }
+                FP hx = {};
+                const bool half = other ? !halfScale : halfScale;
+                if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(atX), FP_FromInteger(result.mRect.mY), FP_FromInteger(atX), FP_FromInteger(rayEnd), &hx, &y, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+                {
+                    ok = true;
+                    break;
+                }
+            }
+            (void) from;
+            return ok ? ((y.fpValue + 0xFFFF) >> 16) : 0;
+        };
+        const s32 first = (hitY.fpValue + 0xFFFF) >> 16;
+        s32 bottom = 0;
+        for (s32 b = first; b <= first + 3 && !bottom; b++)
+        {
+            bool other = false;
+            if (DoorLookup(halfScale, tryOther, x, b, lines, other))
+            {
+                bottom = b;
+            }
+        }
+        if (bottom)
+        {
+            bool ok = false;
+            const s32 snapped = SnapX(game, halfScale, x, cameraLeft, true);
+            const s32 atSnapped = floorOf(snapped, 0, ok);
+            if (ok && atSnapped > bottom && atSnapped <= bottom + 3)
+            {
+                bottom = atSnapped;
+            }
+            result.mPlaced = true;
+            result.mRect.mH = bottom - result.mRect.mY;
+            return result;
+        }
+        result.mPlaced = false;
+        result.mReason = "No floor under the door";
+        return result;
+    }
+
+    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
+                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder, s32 cameraBottom)
+    {
+        if (rule.mDoorBottom)
+        {
+            return PlaceDoor(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder), cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength);
+        }
         if (rule.mOnePosition)
         {
             return PlaceOne(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
@@ -490,6 +597,10 @@ namespace Placement
 
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
+        if (rule.mDoorBottom)
+        {
+            return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength);
+        }
         if (rule.mOnePosition)
         {
             return PlaceOne(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));

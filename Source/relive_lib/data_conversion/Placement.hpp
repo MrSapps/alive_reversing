@@ -102,6 +102,9 @@ namespace Placement
         // nearest a well's middle. The object's position, and what a rectangle's top left is for (an AO well's background animation is drawn there), do not move.
         bool mOnePosition = false;
         bool mIsDoor = false;
+        // A door is also given its floor: the bottom of the rectangle is the floor under the middle of the rectangle (the game's door constructor looks for it within one
+        // pixel above to half a pixel below the bottom, at the same x the old ray was at), the top, left and right are left as authored
+        bool mDoorBottom = false;
         // No floor is looked for: the thing is at a fixed offset from the left and top of the original rectangle (x = left + dx, y = top + dy)
         bool mFixedOffset = false;
         s32 mFixedDx = 0;
@@ -128,7 +131,8 @@ namespace Placement
     // than objectKey), as the game saw it: the ray of an object made first goes through a platform made after it. Without it every platform counts (what the
     // editor does for a new or moved object).
     Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines,
-                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true);
+                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true, s32 cameraBottom = 0);
+    // cameraBottom: the world y the camera the TLV is in ends at, where a door's ray ends in the game (a door only: PlaceDoor); 0 uses the rule's length
 
     // A rectangle as dropped or as saved: the same rule, from the rectangle's own top and middle. A saved (placed) rectangle gives itself.
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,

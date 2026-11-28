@@ -1,6 +1,7 @@
 #include "SpritePlacement.hpp"
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "../../relive_lib/Grid.hpp"
 
 // Each case reads the object's rectangle the way the game's constructor does. In the editor the
 // TLV's bottom right fields hold the size (Model::ObjectWidth), so the game's bottom right corner is
@@ -20,7 +21,7 @@ static double GridSizeOf(double scale)
     return scale == 0.5 ? 13.0 : 25.0;
 }
 
-bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec)
+bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft)
 {
     const relive::Path_TLV& base = *object.mBaseTlv;
     const bool isAe = game == GameType::eAe;
@@ -81,6 +82,35 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // Mine: relive_lib/GameObjects/Mine.cpp:31. The bottom centre of the placed rectangle in both games (AE on its floor, AO at its fixed offset).
             const auto& tlv = static_cast<const relive::Path_Mine&>(base);
             spec = {"ungrouped", "Mine", midX, y + h, ScaleOf(tlv.mScale), false};
+            return true;
+        }
+        case ReliveTypes::eDoor:
+        {
+            // Door_Open or Door_Closed of the door's theme (a field of the TLV: relive_lib/GameObjects/Door.cpp:37-38, Factory.cpp:1728), the one the start state says:
+            // Door.cpp:134-140 (a switch can turn that round, which the editor does not know). Position: x = the snapped middle of the rectangle (the game raycasts at the middle,
+            // Door.cpp SetDoorPosition: AE SnapToXGrid_AE, AO camera relative), y = the rectangle's bottom (the floor) - 12 * scale, then the level adjustments (a Barracks theme
+            // 14 * scale unless the path is overlay 108, which the editor cannot know; Bonewerkz 10 * scale) and the TLV's offsets.
+            const auto& tlv = static_cast<const relive::Path_Door&>(base);
+            const double scale = ScaleOf(tlv.mScale);
+            const FP fpScale = scale == 0.5 ? FP_FromDouble(0.5) : FP_FromInteger(1);
+            const s32 mid = static_cast<s32>(x) + static_cast<s32>(w) / 2;
+            const double doorX = isAe ? SnapToXGrid_AE(fpScale, mid) : cameraLeft + SnapToXGrid_AO(fpScale, mid - cameraLeft);
+            double hack = 0.0;
+            if (tlv.mTheme == "Barracks" || tlv.mTheme == "BarracksMetal")
+            {
+                hack = 14.0 * scale;
+            }
+            else if (tlv.mTheme == "Bonewerkz")
+            {
+                hack = 10.0 * scale;
+            }
+            spec.mGroupStorage = "doors/" + tlv.mTheme;
+            spec.mGroup = spec.mGroupStorage.c_str();
+            spec.mAnim = tlv.mStartState == relive::Path_Door::DoorStates::eClosed ? "Door_Closed" : "Door_Open";
+            spec.mObjX = doorX + tlv.mDoorOffsetX;
+            spec.mObjY = y + h - 12.0 * scale + hack + tlv.mDoorOffsetY;
+            spec.mScale = scale;
+            spec.mFlipX = false;
             return true;
         }
         case ReliveTypes::eBoomMachine:

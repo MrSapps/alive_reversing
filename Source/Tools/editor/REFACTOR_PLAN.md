@@ -545,8 +545,8 @@ Everything in the engine tests and `ctest` must also pass, but those alone do no
 
 **Status of stage 8 (2026-11-29).** Done: the shared placement code and report/authoring-fix table, the editor side (placement in the model, flags, snap to floor, sprites), and the floor
 group (Slig, Slog, Scrab, Paramite, Mudokon, Mine, UXB, Slurg, Lever, CrawlingSlig, Greeter, WorkWheel, MineCar, SlamDoor, Fleech, Glukkon, StatusLight; AO Mine and Lever as fixed offsets),
-doors and wells (left as authored unless more than one position can use them). Not done: the track-line types, the field-dependent and fixed-offset types that could still be baked, and a
-sprite for Door. Changed from the text above: a door is not given a doorway rectangle with its bottom on the floor (it would move every door by a pixel); and a hanging Fleech is not placed.
+doors and wells (left as authored unless more than one position can use them). Doors are placed by their bottom (floor) only; wells are cut down to one position and otherwise left; track-line types are left to the game (it picks the line); the types whose position is already
+data or plain arithmetic of the rectangle need nothing. Changed from the text above: a door's rectangle is not made one grid position wide (only cut down where two positions can use it); a hanging Fleech is not placed.
 See `PLACEMENT_REVIEW.md`.
 
 ### Stage 9: autosave and crash recovery (new feature; independent of stage 8)

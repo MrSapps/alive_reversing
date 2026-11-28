@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 #include <QRectF>
 #include <QString>
@@ -25,13 +26,15 @@ struct SpriteSpec final
     double mObjY = 0.0;
     double mScale = 1.0;
     bool mFlipX = false;
+    // Where a group that is not a constant (a door's theme, a TLV field) is kept: mGroup points at it once the spec is made, so do not copy a spec after that
+    std::string mGroupStorage;
 };
 
 class SpritePlacement final
 {
 public:
     // False if the type has no sprite (it stays a rectangle with its name).
-    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec);
+    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec, int cameraLeft = 0);
 
     // The sprite's rectangle in the scene: the game's drawing code (Animation::VRender) in floats.
     // The pictures are 640 wide for the 368 of a screen, so widths (and, in AE, offsets) are

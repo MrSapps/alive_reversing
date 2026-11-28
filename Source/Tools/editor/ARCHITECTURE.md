@@ -145,7 +145,8 @@ An object is saved where the game will put it: the bottom centre of its rectangl
 - A type is added by one entry in `Placement::RuleFor` (the constructor's rule, with the file and line), one case in `PlacementOf` in `ModelMutations.cpp` (the typed scale and facts), the
   engine constructor reading its position with `SpawnAtPlacedPosition`, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`).
 - Platforms (trap doors, lifts) are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
-- Sprites are drawn at the placed position (`SpritePlacement.cpp`: bottom centre for the placed types).
+- Sprites are drawn at the placed position (`SpritePlacement.cpp`: bottom centre for the placed types). A door's sprite is chosen by its TLV's theme field and drawn where the game's constructor puts the door (snapped middle, 12 above the bottom, level adjustment by theme).
+- A door's rectangle keeps its left, right and top; its bottom is the floor (`PlaceDoor`), and the game's door constructor looks that line up in a short ray. A well is only cut down to one position (its picture hangs off the rectangle's top left).
 
 ## Tests
 

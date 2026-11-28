@@ -317,23 +317,31 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
     // AE full scale grid: 12 + 25 n. A 24 wide rectangle holds one position: left exactly as authored
     const Rect door = {1037, 400, 24, 62};
-    const Result same = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines);
+    const Result same = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines, {}, "", true, 640);
     EXPECT_TRUE(same.mPlaced);
-    EXPECT_EQ(same.mRect, door);
+    // Left, right and top as authored; the bottom is on the floor (460) now
+    EXPECT_EQ(same.mRect, (Rect{1037, 400, 24, 60}));
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), false, same.mRect, 0, lines).mRect, same.mRect);
+    // A door whose bottom is on the floor already is not touched
+    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, same.mRect, 0, lines, {}, "", true, 640).mRect, same.mRect);
+    // No floor under it: the rectangle stays and the editor flags it
+    const std::vector<PathLine> nothing;
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing, {}, "", true, 640).mPlaced);
+    EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing), "");
     // The AE mines path 9 door (half scale, a 24 wide rectangle at 1750): 1753 and 1766 are both within 15 of the door's own x (1766, the snapped middle), so the
     // left edge moves to the right of 1753 and the top, the bottom and the right are as authored
     const std::vector<PathLine> background = {Line(0, 460, 5000, 460, eBackgroundFloor_4)};
-    const Result two = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1750, 400, 24, 62}, 0, background);
+    const Result two = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1750, 400, 24, 62}, 0, background, {}, "", true, 640);
     EXPECT_EQ(two.mRect.mX, 1754);
     EXPECT_EQ(two.mRect.mX + two.mRect.mW, 1774);
     EXPECT_EQ(two.mRect.mY, 400);
-    EXPECT_EQ(two.mRect.mH, 62);
+    EXPECT_EQ(two.mRect.mH, 60);
     EXPECT_EQ(UsablePositions(Game::eAe, true, true, two.mRect, 0, background).size(), 1u);
     // Placed again it stays
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), true, two.mRect, 0, background).mRect, two.mRect);
     // AO: every position in the rectangle counts (monsaic_lines path 3: 304,296..351,320, positions 315 and 340): the door's own, 315, stays
     const std::vector<PathLine> aoLines = {Line(0, 320, 5000, 320, eFloor_0)};
-    const Result ao = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines);
+    const Result ao = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines, {}, "", true, 480);
     EXPECT_EQ(UsablePositions(Game::eAo, true, false, ao.mRect, 0, aoLines).size(), 1u);
     EXPECT_EQ(ao.mRect.mX, 304);
     EXPECT_LT(ao.mRect.mX + ao.mRect.mW, 340);

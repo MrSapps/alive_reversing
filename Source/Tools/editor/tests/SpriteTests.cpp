@@ -160,10 +160,25 @@ TEST(SpritePlacement, ThingsThatStandOnTheFloorUseTheirOwnAnchors)
     EXPECT_FALSE(SpritePlacement::SpecFor(*glukkon, GameType::eAo, spec));
 }
 
+TEST(SpritePlacement, ADoorIsDrawnWithItsThemeAtItsSnappedMiddleAndTheLevelsAdjustment)
+{
+    auto door = NewObject(ReliveTypes::eDoor, 1037, 400, 24, 60);
+    auto& tlv = static_cast<relive::Path_Door&>(*door->mBaseTlv);
+    tlv.mTheme = "Bonewerkz";
+    tlv.mStartState = relive::Path_Door::DoorStates::eClosed;
+    tlv.mDoorOffsetX = 2;
+    SpriteSpec spec;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*door, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mGroup, "doors/Bonewerkz");
+    EXPECT_STREQ(spec.mAnim, "Door_Closed");
+    // The middle is 1049, which the AE grid puts at 1037; 12 above the bottom (460), 10 more for Bonewerkz
+    EXPECT_EQ(spec.mObjX, 1037 + 2);
+    EXPECT_EQ(spec.mObjY, 460 - 12 + 10);
+}
+
 TEST(SpritePlacement, TypesWithoutASpriteStayRectangles)
 {
     SpriteSpec spec;
-    EXPECT_FALSE(SpritePlacement::SpecFor(*NewObject(ReliveTypes::eDoor, 0, 0, 25, 25), GameType::eAe, spec));
     EXPECT_FALSE(SpritePlacement::SpecFor(*NewObject(ReliveTypes::eDeathDrop, 0, 0, 25, 25), GameType::eAe, spec));
     // AE only types have no sprite in AO.
     EXPECT_FALSE(SpritePlacement::SpecFor(*NewObject(ReliveTypes::eGreeter, 0, 0, 25, 25), GameType::eAo, spec));

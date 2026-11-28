@@ -152,6 +152,8 @@ namespace PathPlacement
             }
             // AO's grid snap is relative to the camera's left; its cameras are 1024 wide
             const s32 cameraLeft = camera.at("x").get<s32>() * 1024;
+            // The bottom of the camera, where a door's ray ends (AE: AliveLibAE/Map.cpp:103-109; AO: AliveLibAO/Map.cpp:284-292 and the 120 relive_lib/GameObjects/Door.cpp adds)
+            const s32 cameraBottom = game == Placement::Game::eAe ? camera.at("y").get<s32>() * 260 + 240 : camera.at("y").get<s32>() * 480 + 480;
             for (nlohmann::json& object : camera.at("map_objects"))
             {
                 const std::string type = object.at("tlv_type").get<std::string>();
@@ -166,7 +168,7 @@ namespace PathPlacement
                     original.mH = base.at("bottom_right_y").get<s32>() - original.mY;
 
                     const bool half = IsHalfScale(object, type);
-                    const Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true);
+                    const Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true, cameraBottom);
 
                     Row row;
                     row.mTlvId = base.at("id").at("guid").get<std::string>();

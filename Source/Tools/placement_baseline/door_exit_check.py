@@ -78,7 +78,7 @@ def main():
     if only:
         # lv/path/door id,...: exactly these doors (to run again the ones a movie hid the exit of, with a longer wait)
         wanted = set(only.split(','))
-        chosen = [(key, c) for key, lst in sorted(cands.items()) for c in lst if '%s/%s/%s' % (c[0], c[1], c[3]) in wanted]
+        chosen = [(key, c) for key, lst in sorted(cands.items()) for c in lst if '%s/%s/%s' % (c[0], c[1], c[3]) in wanted or '%s/%s/%s/%s' % (c[0], c[1], c[2], c[3]) in wanted]
     after_wait = int(os.environ.get('DOOR_AFTER_WAIT', '200'))
     table = []
     for key, (lv, p, cam, did, o, tgt, model) in chosen:
@@ -91,7 +91,7 @@ def main():
         if not floor:
             table.append((key, lv, p, cam, did, 'no floor under the door at x=%s' % dx, '', ''))
             continue
-        name = '%s_%s_%s_d%s%s' % (GAME, lv, p, did, '_beside' if NEIGHBOUR else '')
+        name = '%s_%s_%s_c%s_d%s%s' % (GAME, lv, p, cam, did, '_beside' if NEIGHBOUR else '')
         if NEIGHBOUR:
             dx = dx + (13 if scale == 0.5 else 25)
         before = os.path.join(OUT, name + '_before.json')

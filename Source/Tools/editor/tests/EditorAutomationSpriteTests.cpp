@@ -67,10 +67,10 @@ TEST(EditorAutomationSprites, ASligShowsItsSpriteOnItsRectangleAndTheToggleSwitc
         EXPECT_NEAR(slig.at("spriteWidth").get<double>(), 16 * 23.0 / 40.0 * 0.5, 0.001);
         EXPECT_NEAR(slig.at("spriteHeight").get<double>(), 4.0, 0.001);
 
-        // A door has no sprite yet: it stays a rectangle.
+        // A door has a sprite by its theme; the fixture has no picture for it, which is the error outline, not nothing.
         const nlohmann::json door = FindByName(items, "door");
         ASSERT_FALSE(door.is_null());
-        EXPECT_EQ(door.value("sprite", std::string()), "none");
+        EXPECT_EQ(door.value("sprite", std::string()), "error");
     }
 
     client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});

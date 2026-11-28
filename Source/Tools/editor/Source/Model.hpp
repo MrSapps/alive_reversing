@@ -321,6 +321,8 @@ public:
     // Placement (data_conversion/Placement.hpp): a floor-standing type stands with the bottom centre of its rectangle on the floor. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
+    // The camera that holds the middle of an object's rectangle (a placed AO thing snaps its x relative to that camera's left)
+    EditorCamera* CameraForObject(const MapObjectBase& object) const;
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
@@ -414,7 +416,6 @@ private:
     void NormalizeCollision(CollisionObject* pLine);
     // Just the endpoints (inside the map) and the length. Not the links.
     void ClampLineGeometry(CollisionObject* pLine);
-    EditorCamera* CameraForObject(const MapObjectBase& object) const;
     void PlaceObjectInCamera(MapObjectBase* pObject);
     // Runs the type's placement rule (if it has one) on the object's rectangle; moves it onto the floor if there is one.
     void ApplyPlacement(MapObjectBase* pObject);

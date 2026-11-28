@@ -270,7 +270,9 @@ void ResizeableRectItem::ResolveSprite() const
     }
 
     SpriteSpec spec;
-    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec))
+    const EditorCamera* pCamera = mModel.CameraForObject(*mMapObject);
+    const int cameraLeft = pCamera ? pCamera->mX * static_cast<int>(mModel.CameraGridWidth()) : 0;
+    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft))
     {
         mSpriteState = SpriteState::eNone;
         return;
