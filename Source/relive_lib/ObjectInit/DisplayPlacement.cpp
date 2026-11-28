@@ -1,5 +1,6 @@
 #include "DisplayPlacement.hpp"
 #include "DoorInit.hpp"
+#include "TrackLineInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -142,13 +143,11 @@ namespace DisplayPlacement
     // hit point, both coordinates); AO AliveLibAO/MovingBomb.cpp the same.
     static Spot MovingBomb(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        if (Cast(scene.mLines, x, y, x + FP_FromInteger(24), y + FP_FromInteger(24), kTrackLines, hitX, hitY) >= 0)
+        // The constructor's ray is MovingBombInit's
+        const TrackPoint point = MovingBombInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return AtFp(hitX, hitY);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No track line within 24 below and to the right of its top left");
     }
@@ -162,12 +161,10 @@ namespace DisplayPlacement
     // FlyingSlig (AE): AliveLibAE/FlyingSlig.cpp:204-222. x = middle, y = top; the diagonal ray against the track lines; a hit puts it on the FIRST end of the line.
     static Spot FlyingSlig(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const s32 index = Diagonal(o, scene, kTrackLines, hitX, hitY);
-        if (index >= 0)
+        const TrackPoint point = FlyingSligInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return At(scene.mLines[index].mRect.x, scene.mLines[index].mRect.y);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         Spot spot = At(o.mRect.MidX(), o.mRect.mY);
         spot.mOutcome = Outcome::eNoHit;
@@ -178,12 +175,10 @@ namespace DisplayPlacement
     // Bat (AO): AliveLibAO/Bat.cpp:42-57. The diagonal ray against the track lines; a hit puts it on the first end of the line, a miss leaves it at (0, 0).
     static Spot Bat(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const s32 index = Diagonal(o, scene, kTrackLines, hitX, hitY);
-        if (index >= 0)
+        const TrackPoint point = BatInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return At(scene.mLines[index].mRect.x, scene.mLines[index].mRect.y);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No track line across its rectangle");
     }
@@ -191,11 +186,10 @@ namespace DisplayPlacement
     // SlingMudokon (AO): AliveLibAO/SlingMudokon.cpp:69-81. The diagonal ray, the foreground floor (the scale is not set yet when it runs), a hit puts it on the hit point.
     static Spot SlingMudokon(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        if (Diagonal(o, scene, kFgFloor, hitX, hitY) >= 0)
+        const TrackPoint point = SlingMudokonInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return AtFp(hitX, hitY);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No floor across its rectangle");
     }
@@ -204,18 +198,13 @@ namespace DisplayPlacement
     // the line's second y, but no lower than the bottom of the screen the line is on (the camera's top + 240).
     static Spot ParamiteWebLine(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        const s32 index = Cast(scene.mLines, x, y, x + FP_FromInteger(20), y + FP_FromInteger(20), kTrackLines, hitX, hitY);
-        if (index < 0)
+        // The camera's top the TLV is in (the game uses the camera it is made in)
+        const ParamiteWebLineInit::Result web = ParamiteWebLineInit::Run(o.mRect, FP_FromInteger(o.mCameraY * 260).fpValue, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (!web.mFound)
         {
             return Miss(o, "No track line within 20 below and to the right of its top left");
         }
-        const PathLine& line = scene.mLines[index];
-        const s32 screenBottom = o.mCameraY * 260 + 240;
-        return At(line.mRect.x, std::min<s32>(line.mRect.h, screenBottom));
+        return At(web.mX, web.mBottom);
     }
 
     // A hanging Fleech (AE): AliveLibAE/Fleech.cpp:100-101 (x = left, y = top), Init :1546-1560 (a ray 24 down, the floor of its scale; a hit puts y on it, then the
