@@ -1,5 +1,34 @@
 # AO wells baked into the camera images (notes)
 
+## Read first: the bake is an optional authoring step
+
+* **A player's data is never baked.** The converter (the engine's first run) writes AO's wells as they always were: every well TLV keeps its `anim_id` and `AO::Well` draws its picture itself, the two animated ones included.
+  Un-baked data has no `background_animation` TLV on a well layer value and no `fg_well` / `bg_well` file (checked: 0 of each in a freshly converted data set; the baked set has 2 and 68).
+  The conversion never runs the bake and a reconversion (a version change) drops it.
+* **What triggers the baked behaviour** is only the data: `AO::Well` with `anim_id` 0 whose camera has the well layer of its scale (`<cam>fg_well.png` for a full scale well, `<cam>bg_well.png` for a half scale one, listed in
+  `<cam>.json`) draws that layer instead of a picture. A well with `anim_id` 0 and no such layer draws nothing, as before (AO's 4 wells that never had a picture); a well with an `anim_id` draws its picture as before.
+  The two animated wells become `background_animation` TLVs on the layer values `well` / `well_half` only through `bake_ao_wells.py animated`.
+* **For a mod author** who wants AO wells the AE way: the converter does not touch a mod's own data (`relive_data/mods/<name>`: `ConvertAll` converts the base game's data, a mod is only ensured a directory), and the engine
+  looks for a camera's image, FG1 manifest and layers in the mod's directory first (`ResourceManager` search paths, `Fg1LoaderJob`), so a mod that ships baked cameras (the camera image with the pictures in it, the layer files,
+  the manifest, and the well TLVs' `anim_id` 0 in its path.json) keeps them across reconversions of the base data. The tool works on a data tree laid out like the base data: run it on a copy of the base data with the mod's paths in
+  place and put the resulting `path.json`, camera images, `*fg_well.png` / `*bg_well.png` and `<cam>.json` files into the mod. A mod with un-baked wells needs nothing.
+* **Proof that the default is exactly the original game** (`engine_compare.py`: the pre-change engine, a copy of `old_relive`, on data it converted (path version 21, nothing placed or baked) against this engine on data it converted, un-baked):
+  every one of the 57 AO cameras with a well (3 screenshots each, 20 game frames apart, camera checked, same game frames): **0 differing pixels in 168 of 168** (one camera, scrabania_temple path 4 camera 3, shows camera 4 in
+  both engines whatever Abe's position, so it was not compared); 7 AE cameras with wells (21 screenshots): **0 differing pixels** (barracks 1/8 could not be kept as the wanted camera). The AO spawn dump of this engine on un-baked data against the
+  other agent's baseline `placement_baseline/final/ao_*.tsv`: 3,308 rows, **every column identical except the TLV rectangle column** (that column differs where the converter's placement of the day rewrote a rectangle: not the wells' objects).
+  The code paths: `Fg1Resource::AnyOutsideWells` is the same as `Any` when a camera has no well layer (AO has none un-baked), `FG1::VRender` only skips well layers AO does not have, `AO::Well::InitBakedLayer` only reads the camera's resource.
+
+## Known inexactness of baked data
+
+* SDL3 (the default renderer): 56 of 56 cameras and the 2 animated wells (48 frames) are exact; of 493 scenario frames 490 are exact. The 3 that are not (19, 16 and 75 px, a 4x7 to 10x11 px object near the well in one frame; deterministic: the same in
+  every re-run, and baked and un-baked data are each deterministic): not Abe, a leaf, the fly, the lever or the animated picture (hiding each leaves the difference); the object list and every object's position and animation are identical in both runs at that frame; the
+  cause is **not found** (diff images and crops in `build-ui/p_sc3`, the run scripts next to them).
+* OpenGL: one level on a few dozen pixels (see below). **Inherent for one baked image**: the two renderers draw the same sprite one level apart in places even un-baked (677 px of monsaic_lines 1/11), and the baked pixel is what one renderer drew.
+  To be exact on both the baked layer would have to be drawn with each renderer's own sprite blend (the picture's raw colours in the layer and the renderers' `src + dst * a` on them), i.e. a renderer feature (a "well picture" draw mode in both
+  renderers plus the raw colours instead of the screenshot's), not done.
+
+---
+
 Branch `editor-work-ui`. What was done, how it is repeated, what was proven and what is left. The evidence (screenshots, diff images, logs) is under `build-ui/` of the
 worktree (`p_cams`, `p_anim`, `p_sc3`, `spawn_u2` / `spawn_b2`, `proof_cams_fg1_object_approach.log`), not committed.
 
@@ -78,7 +107,7 @@ baked image without making the renderers agree. SDL3 (the default) is exact.
 
 * The engine converts data whose version is older than the binary's when it runs on it. Running the new binary on a data copy to keep un-baked at the old version converted
   it (and baked data would lose its bake): keep the un-baked copy at the binary's version, bake a copy of it.
-* Path version is now 25 (the merge of `editor-work`'s 24 rectangle rule and the `overlay_id` / well layer values). A data set must be converted and then baked with the same binary version;
+* Path version is now 26 (`editor-work`'s 25, no original rectangle rewritten, plus the `overlay_id` / well layer values). A data set must be converted and then baked with the same binary version;
   a re-conversion drops the bake (`bake_ao_wells.py` has to be run again; the conversion does not run it).
 * The two renderers give the same camera and FG1 pixels but their sprites differ by one level in places on their own (OpenGL against SDL3, un-baked: 677 pixels of monsaic_lines path 1 camera 11).
   The bake takes its pixels with SDL3 (the default).
