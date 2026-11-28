@@ -17,6 +17,8 @@ from PIL import Image
 old, new, game, orig_dir, conv_dir, out = sys.argv[1:7]
 cams = sys.argv[7:]
 os.makedirs(out, exist_ok=True)
+# The frames after the start a screenshot is taken at (COMPARE_FRAMES=40,100,... in the environment); the first is also when the camera shown is read
+FRAMES = [int(x) for x in os.environ.get('COMPARE_FRAMES', '40,100').split(',')]
 env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', ASAN_OPTIONS='detect_leaks=0')
 flag = ['-AO'] if game == 'ao' else []
 
@@ -25,7 +27,15 @@ def run(binary, data_dir, tag, level, path, cam):
     base = os.path.join(out, '%s_%s_%s_%s' % (level, path, cam, tag))
     script = base + '.txt'
     with open(script, 'w') as f:
-        f.write('start %s %s %s\nwait_frames 40\ndump_state %s_state.json\nscreenshot %s_a.png\nwait_frames 60\nscreenshot %s_b.png\nwait_frames 2\nquit\n' % (level, path, cam, base, base, base))
+        f.write('start %s %s %s\n' % (level, path, cam))
+        done = 0
+        for i, frame in enumerate(FRAMES):
+            f.write('wait_frames %d\n' % (frame - done))
+            done = frame
+            if i == 0:
+                f.write('dump_state %s_state.json\n' % base)
+            f.write('screenshot %s_%s.png\n' % (base, chr(ord('a') + i)))
+        f.write('wait_frames 2\nquit\n')
     subprocess.run([binary] + flag + ['-automation=' + script], cwd=data_dir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     try:
         state = json.load(open(base + '_state.json'))
@@ -41,7 +51,7 @@ for spec in cams:
     bo, so = run(old, orig_dir, 'old', level, path, cam)
     bn, sn = run(new, conv_dir, 'new', level, path, cam)
     row = '%s %s cam %s (shown old %s new %s):' % (level, path, cam, so, sn)
-    for shot in ('a', 'b'):
+    for shot in [chr(ord('a') + i) for i in range(len(FRAMES))]:
         try:
             x = np.array(Image.open('%s_%s.png' % (bo, shot)).convert('RGB')).astype(int)
             y = np.array(Image.open('%s_%s.png' % (bn, shot)).convert('RGB')).astype(int)
