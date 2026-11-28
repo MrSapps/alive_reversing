@@ -935,6 +935,8 @@ private:
     std::vector<Saved> mCheckpoints;
     // The game put back to a save, and the inputs since it let go
     void RewindTo(BaseMap& map, Saved& saved);
+    // What the bot knew as a save was made put back: its memory, and the edges ruled out and learnt by path
+    void PutMemoryBack(const Saved& saved);
     bool mRestoring = false;
     s32 mAttempt = 0;
     // A checkpoint has just been put back: the switches it changed back are not ones that were tried

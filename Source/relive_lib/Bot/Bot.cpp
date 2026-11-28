@@ -3321,19 +3321,7 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     Log("try failed (" + what + ", " + doing + ") " + std::to_string(frames) + " frames in: back to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", holding back " + std::to_string(delay) + (mVary == Lookahead::Way::eAgain ? ", planned anew" : mVary == Lookahead::Way::eQuiet ? ", sneaking" : mVary == Lookahead::Way::eFast ? ", running" : ""));
     mRepeatAt = 0;
     mRng.SetState(saved.mRng);
-    static_cast<BotMemory&>(*this) = saved.mMemory;
-    for (auto& know : mKnowledge)
-    {
-        const auto banned = saved.mBanned.find(know.first);
-        know.second.mBannedEdges = banned == saved.mBanned.end() ? std::set<s32>() : banned->second;
-        const auto learnt = saved.mLearnt.find(know.first);
-        know.second.mNav.PutLearnt(learnt == saved.mLearnt.end() ? std::map<s32, s32>() : learnt->second);
-        const auto deadly = mDeadlyEdges.find(know.first);
-        if (deadly != mDeadlyEdges.end())
-        {
-            know.second.mBannedEdges.insert(deadly->second.begin(), deadly->second.end());
-        }
-    }
+    PutMemoryBack(saved);
     mKeptPlan.clear();
     if (!givenUp.empty())
     {
@@ -4425,6 +4413,23 @@ void Bot::RewindTo(BaseMap& map, Saved& saved)
     mLastCheckpointFrame = saved.mCheckpoint.mFrame;
 }
 
+void Bot::PutMemoryBack(const Saved& saved)
+{
+    static_cast<BotMemory&>(*this) = saved.mMemory;
+    for (auto& know : mKnowledge)
+    {
+        const auto banned = saved.mBanned.find(know.first);
+        know.second.mBannedEdges = banned == saved.mBanned.end() ? std::set<s32>() : banned->second;
+        const auto learnt = saved.mLearnt.find(know.first);
+        know.second.mNav.PutLearnt(learnt == saved.mLearnt.end() ? std::map<s32, s32>() : learnt->second);
+        const auto deadly = mDeadlyEdges.find(know.first);
+        if (deadly != mDeadlyEdges.end())
+        {
+            know.second.mBannedEdges.insert(deadly->second.begin(), deadly->second.end());
+        }
+    }
+}
+
 void Bot::RewindStuck(BaseMap& map)
 {
     const std::string why = mStuckRewind;
@@ -4446,6 +4451,10 @@ void Bot::RewindStuck(BaseMap& map)
     }
     Saved& saved = mCheckpoints.back();
     Log("stuck (" + why.substr(0, 60) + "): back past the newest save, to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", " + std::to_string(mStuckRewinds[key]) + " of 12");
+    // (what the bot knew is put back to then as well, as after a death: what it saw since is not so any more. The
+    // brewery's Zulag 9, back to the path's first save: the Slig of 525 the fart had got was alive again, taken
+    // for dead, and walked by.)
+    PutMemoryBack(saved);
     // (nothing that failed after it is held against what comes next: it is all to be done again)
     mFailedActions.clear();
     mNoPlanWaits.erase({mAbe.mLevel, mAbe.mPath});
