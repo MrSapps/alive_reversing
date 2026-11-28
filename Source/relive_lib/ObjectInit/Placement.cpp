@@ -2,6 +2,8 @@
 #include "SligInit.hpp"
 #include "SlogInit.hpp"
 #include "GreeterInit.hpp"
+#include "MineInit.hpp"
+#include "UxbInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -57,28 +59,13 @@ namespace Placement
                 rule.mNoFloorDy = -20;
             }
         }
-        else if (name == "mine" && !ae)
+        else if (name == "mine")
         {
-            // AO: relive_lib/GameObjects/Mine.cpp:74-77: x = left + 12, y = top + 24, no floor.
-            rule.mFixedOffset = true;
-            rule.mFixedDx = 12;
-            rule.mFixedDy = 24;
-        }
-        else if (name == "mine" && ae)
-        {
-            // AE: relive_lib/GameObjects/Mine.cpp:49-72: x = (left + right) / 2, ray 24 down from the top, floor by scale, no snap. (AO: a fixed offset, see FixedOffsetRule.)
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
+            rule = MineInit::Rule(game);
         }
         else if (name == "uxb")
         {
-            // AE: AliveLibAE/UXB.cpp:170-196: x = (left + right) / 2, y = top, ray 24 down at x from the top, no snap.
-            // AO: AliveLibAO/UXB.cpp:155-180: x = left + 12, y = top + 24 (it stays there with no floor), the same ray.
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = ae;
-            rule.mOriginalXOffset = ae ? 0 : 12;
-            rule.mNoFloorDy = ae ? 0 : 24;
-            rule.mFloorOptional = !ae;
+            rule = UxbInit::Rule(game);
         }
         else if (name == "slurg" && ae)
         {
@@ -655,6 +642,14 @@ namespace Placement
     Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const CollisionLineView& lines)
     {
         Standing standing;
+        if (rule.mFixedOffset)
+        {
+            standing.mFound = true;
+            standing.mX = rect.mX + (rule.mFixedXMiddle ? rect.mW / 2 : rule.mFixedDx);
+            standing.mY = rect.mY + (rule.mFixedYMiddle ? rect.mH / 2 : rule.mFixedDy);
+            standing.mYFixed = standing.mY << 16;
+            return standing;
+        }
         const s32 x0 = OriginalX(rule, rect);
         standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
         standing.mY = rect.mY + (rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy) + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);

@@ -2,6 +2,7 @@
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "Mine.hpp"
+#include "../ObjectInit/MineInit.hpp"
 #include "../Function.hpp"
 #include "../Events.hpp"
 #include "Sfx.hpp"
@@ -46,35 +47,11 @@ Mine::Mine(relive::Path_Mine* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetScale(Scale::Fg);
     }
 
-    if (GetGameType() == GameType::eAe)
-    {
-        const FP tlvMidPointX = FP_FromInteger(pTlv->MidPointX());
-        mXPos = tlvMidPointX;
-        const FP tlvTopLeftY = FP_FromInteger(pTlv->mTopLeftY);
-        mYPos = tlvTopLeftY;
-
-        FP hitY;
-        FP hitX;
-
-        if (gCollisions->Raycast(
-                tlvMidPointX,
-                tlvTopLeftY,
-                tlvMidPointX,
-                tlvTopLeftY + FP_FromInteger(24),
-                &BaseAliveGameObjectCollisionLine,
-                &hitX,
-                &hitY,
-                GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-            == 1)
-        {
-            mYPos = hitY;
-        }
-    }
-    else
-    {
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
-    }
+    // Where a Mine is is MineInit's (AE: a floor ray from the middle of its top, AO: a fixed offset)
+    const MineInit::Result init = MineInit::Run(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
+    BaseAliveGameObjectCollisionLine = init.mStanding.mLineIndex >= 0 ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
 
     mTlvId = tlvId;
     mExplosionTimer = sGnFrame;

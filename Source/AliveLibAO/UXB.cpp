@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "UXB.hpp"
+#include "../relive_lib/ObjectInit/UxbInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Sfx.hpp"
@@ -152,33 +153,11 @@ UXB::UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, Bas
         }
     }
 
-    if (GetGameType() == GameType::eAo)
-    {
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
-    }
-    else
-    {
-        mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY);
-    }
-
-    // Raycasts on ctor to place perfectly on the floor.
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            FP_FromInteger(pTlv->mTopLeftY),
-            mXPos,
-            FP_FromInteger(pTlv->mTopLeftY + 24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
-    {
-        mYPos = hitY;
-    }
+    // Where a UXB is, and the floor it is put on, is UxbInit's
+    const UxbInit::Result init = UxbInit::Run(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
 
     mTlvInfo = tlvId;
     mBaseGameObjectTlvInfo = tlvId;
