@@ -397,6 +397,21 @@ converter run.
     it: the per-level Y adjustments (Barracks, Bonewerkz) and the AO hub door rules noted in
     `Door.cpp`. If they compensate for artwork they become a sprite offset; if they do
     something else, stop and report.
+  - **Measured (2026-11-28, `Source/Tools/placement_baseline`, both games' original levels):**
+    the rule that holds is **one grid position**, not one 24x24 cell. Brew and boom machines
+    are taller than a cell and many half-scale rectangles are 12 to 15 wide, but every one
+    with a floor is usable from exactly one grid x at one floor height. No object is usable
+    from two floor heights. So the convention is: the rectangle marks one grid column; its
+    height is not constrained to a cell.
+  - **Authoring fixes are an explicit list, not a heuristic.** Where an original rectangle
+    covers more than one grid position, the converter narrows it to one, from a table keyed by
+    level, path and TLV id, each entry with the reason and the evidence. Nothing is narrowed
+    that is not in the table; an unlisted multi-position object fails the conversion report.
+    First entry, decided by the user: AO `monsaic_lines` path 3 door
+    `{03020088-...}` (rect 304,296..351,320, two cells wide over one wide cave-mouth doorway;
+    tested in game: Abe enters from x=315 and x=340) keeps the **left cell, x=315**, which is
+    the one centred in the doorway (screenshots in `build-editor/door_check/`). This is a
+    deliberate behaviour change: the right-hand position stops working.
   - **Other things used by standing in them** (wells, lever, boom machine, brew machine, work
     wheel): one grid cell, as for the door. Wells also need Abe's exit point (today the
     rectangle's mid X and bottom edge), which the one-cell rectangle must still give.
