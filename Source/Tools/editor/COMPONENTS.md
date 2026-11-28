@@ -51,6 +51,10 @@ public:
 | Paramite (AE, AO) | `ParamiteInit` | AE x = left + 12 (on the grid), AO x = left; ray 24 from the top (20 above it for the slightly higher web spawn); the web entrances start in the air | facing Abe (a run time input: Abe), brains, platform check | Abe's position (facing) stays in the constructor | pending |
 | Scrab (AE, AO) | `ScrabInit` | x = left + 12 (a grid to the side for a spawner's), ray 30, on the grid when a floor is found | stand/fall motion, platform collide, tint | the spawner's direction (`RunTime::mSpawnDirection`); AO camera x | pending |
 | Mudokon (AE; AO with ring and lift) | `MudokonInit` | the diagonal ray across the rectangle (AO also hits walls), x = middle, the grid snap the job gives, a ring Mudokon's 8 to the right, facing | brains by job and emotion, voices, platform check | AO camera x | pending |
+| Door (AE, AO) | `DoorInit` | the whole of `SetDoorPosition`: the ray from the middle of the top to the bottom of its camera cell (floor, ceilings, walls, AO then the other scale), the grid snap (AE absolute, AO relative to the camera), 12 * scale, the theme's yAdjust, the TLV's offsets; `Placement::StandingOf`'s door branch and `DisplayPlacement::Door` call it | animations, states, switches, sounds | AO camera x | pending (display group batch) |
+| Moving bomb, Flying Slig, Bat, Sling Mudokon, Paramite web line | `MovingBombInit`, `FlyingSligInit`, `BatInit`, `SlingMudokonInit`, `ParamiteWebLineInit` (`TrackLineInit.*`) | the ray across or down the rectangle against the track lines (the floor for the sling Mudokon) and the point it puts the object on; the web line's part on the screen | everything else | the web line: the camera's top (the game passes `gScreenManager->CamYPos()`, the editor its camera's) | pending |
+| Pull ring rope, Security door, Glukkon switch, Motion detector, Door flame | `PullRingRopeInit`, `SecurityDoorInit`, `GlukkonSwitchInit`, `MotionDetectorInit`, `DoorFlameInit` (`FixedPositionInit.*`) | the position formula of the TLV (AE grid snap of the ring; xpos/ypos with the AE fallback to the middle; device x/y; 12 and 15 times the scale) | animations, states | none | pending |
+| Trap door, Lift point platform | `PlatformInit` | x = the middle of the rectangle, y = top plus the first frame's bound dropped by the scale (`PlatformBase`, the editor's trap door display) | the collision line, the lift's start-point choice (`Factory`) and rope, movement | the bound: the first frame of the animation (the theme's: `ThemeFacts::mBoundMinY` in the editor) | pending |
 | Greeter (AE) | `GreeterInit` | scale, x = middle of the rectangle, the floor ray (24, no snap), the line, facing | brain, motion detector, shadow | none | pending (floor group batch) |
 | Crawling Slig (AE) | `CrawlingSligInit` | scale, x = middle, the floor ray (37, no snap), the line | brains, motions, tint, shadow, crawl direction | none | pending |
 | Mine (AE, AO) | `MineInit` | AE: x = middle, floor ray 24, line; AO: fixed offset (left + 12, top + 24) | flash animation, collection rect, AO Stock Yards tint | none | pending |
@@ -83,7 +87,7 @@ including the editor's anchor and placed-in-game tests. They are being run; this
 
 ## Not converted yet, and why
 
-Doors and wells (the display-only group, next stage of this work). Every other type of `Placement::RuleFor` has its component; the rules' branches in `RuleFor` only map facts to the component's `Rule` parameters.
+Wells, the lift point's start-point choice (`Factory`), the hanging Fleech display, the Drill (the other agent's), the Dove, the Meat saw (its position moves at run time), the AO Slig/Slog second positions. Every other type of `Placement::RuleFor` has its component; the rules' branches in `RuleFor` only map facts to the component's `Rule` parameters.
 
 ## Note: `Placement.cpp`
 
