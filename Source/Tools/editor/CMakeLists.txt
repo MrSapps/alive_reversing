@@ -298,3 +298,12 @@ target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CM
 # QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
 target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
 add_test(NAME EditorModelTests COMMAND EditorModelTests)
+
+# An original level opened and saved without an edit gives the same json (apart from fields the game does not read), over every path of the converted data. Needs
+# RELIVE_AE_DATA_DIR / RELIVE_AO_DATA_DIR (the game's data directories, see Source/relive/CMakeLists.txt): passes without running anything if they are not set.
+foreach (game AE AO)
+    if (RELIVE_${game}_DATA_DIR)
+        add_test(NAME EditorRoundTrip${game} COMMAND EditorModelTests --gtest_filter=ModelPlacement.ConvertedGameDataRoundTripsAndPlacementIsStable)
+        set_tests_properties(EditorRoundTrip${game} PROPERTIES ENVIRONMENT "RELIVE_EDITOR_ROUNDTRIP_DIR=${RELIVE_${game}_DATA_DIR};QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endforeach()

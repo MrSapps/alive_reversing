@@ -26,10 +26,10 @@ from placement_rules import segment_hit, snap_world  # noqa
 IS_AE = [True]
 
 TOL = 0.13
-FG = ('floor',)
-BG = ('background_floor',)
-FG_W = ('floor', 'wall_left', 'wall_right')
-BG_W = ('background_floor', 'background_wall_left', 'background_wall_right')
+FG = ('floor', 'dynamic_collision')
+BG = ('background_floor', 'background_dynamic_collision')
+FG_W = ('floor', 'dynamic_collision', 'wall_left', 'wall_right')
+BG_W = ('background_floor', 'background_dynamic_collision', 'background_wall_left', 'background_wall_right')
 FG_ALL = ('floor', 'ceiling', 'wall_left', 'wall_right')
 BG_ALL = ('background_floor', 'background_ceiling', 'background_wall_left', 'background_wall_right')
 MASKS = {'floor (fg for full scale, bg for half)': (FG, BG), 'floor+walls (by scale)': (FG_W, BG_W), 'floor+ceiling+walls (by scale)': (FG_ALL, BG_ALL),
@@ -114,7 +114,7 @@ def fit_fixed(items):
     return best
 
 
-def fit_floor(is_ae, items, lines):
+def fit_floor(is_ae, items, lines, extra_lines=None):
     """Best ray rule against the static lines. Returns (description, verdict counts, rows by verdict)."""
     best = None
     for xa, xo, snap in (('left', 0, False), ('left', 12, False), ('mid', 0, False), ('left', 0, True), ('left', 12, True), ('mid', 0, True), ('right', 0, False)):
@@ -127,6 +127,8 @@ def fit_floor(is_ae, items, lines):
                     scale = 0.5 if float(r['scale']) == 0.5 else 1.0
                     mask = masks[1] if scale == 0.5 else masks[0]
                     lns = lines.get((r['level'], int(r['tlv_id'][1:3], 16)), [])
+                    if extra_lines:
+                        lns = lns + extra_lines(r)
                     px = ax[xa] + xo
                     expect_x = snap_world(IS_AE[0], scale, px) if snap else px
                     if ray[0] == 'down':

@@ -403,6 +403,15 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         == 1)
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        // It sits exactly on that line at its x (a short ray across it, so the fixed point cut of the hit is the least it can be), so that
+        // rounding the rectangle to a whole number never shows as a gap or a fall on a slope
+        FP lineX = {};
+        FP lineY = {};
+        PathLine* pOnLine = nullptr;
+        if (gCollisions->Raycast(mXPos, hitY - FP_FromInteger(1), mXPos, hitY + FP_FromInteger(1), &pOnLine, &lineX, &lineY, GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
+        {
+            mYPos = lineY;
+        }
     }
 
     Init();

@@ -61,8 +61,27 @@ namespace Placement
         return result;
     }
 
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines)
+    std::vector<PathLine> LinesSeenBy(const std::vector<PathLine>& lines, const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder)
     {
+        if (platforms.empty())
+        {
+            return lines;
+        }
+        std::vector<PathLine> seen = lines;
+        for (const Platform& platform : platforms)
+        {
+            if (!asOriginalOrder || platform.mOrderKey < objectKey)
+            {
+                seen.push_back(platform.mLine);
+            }
+        }
+        return seen;
+    }
+
+    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
+                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder)
+    {
+        const std::vector<PathLine> lines = LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder);
         // With no floor the original game starts the thing at (snapped x, top) and it falls: the rectangle is put there
         Rect falling = original;
         falling.mY = original.mY - original.mH;
@@ -84,16 +103,17 @@ namespace Placement
         return onLine.mPlaced ? onLine : r;
     }
 
-    Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
+        const std::vector<PathLine> lines = LinesSeenBy(staticLines, platforms, std::string(), false);
         // With no floor the rectangle stays where it was dropped (the editor shows it as an error). One more below than the original rule's reach:
         // the bottom of a placed rectangle is its floor's y rounded down, which can be just short of a sloped floor's y.
         return Find(game, rule, halfScale, rect.MidX(), rect.mY, rect, rect, 1, cameraLeft, lines);
     }
 
-    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
     {
-        const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines);
+        const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines, platforms);
         if (!r.mPlaced)
         {
             return r.mReason;

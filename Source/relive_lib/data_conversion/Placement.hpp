@@ -51,6 +51,16 @@ namespace Placement
         std::string mReason;
     };
 
+    // A trap door's or a lift's floor line. They are made when the level loads and the lines are the game's dynamic collision lines (type 32, 36 at half
+    // scale); a closed trap door and a lift at rest are floors to anything standing there. The line is at the top of the thing's rectangle (verified for
+    // every case in both games).
+    struct Platform final
+    {
+        PathLine mLine;
+        // The thing's TLV id as text: ids of one path go by creation order (the offset in the path)
+        std::string mOrderKey;
+    };
+
     // How a type finds its floor at spawn. Every field is a fact of the constructor it comes from.
     struct FloorRule final
     {
@@ -70,12 +80,21 @@ namespace Placement
 
     // The original game's placement for an original rectangle (top left x, y of the TLV and its size), by the type's rule. cameraLeft is
     // the world x of the left of the camera the TLV belongs to (AO's grid snap is relative to it; unused in AE).
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines);
+    // platforms are the trap doors and lifts of the path; with asOriginalOrder a platform only counts if it was made before the object (its mOrderKey is lower
+    // than objectKey), as the game saw it: the ray of an object made first goes through a platform made after it. Without it every platform counts (what the
+    // editor does for a new or moved object).
+    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines,
+                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true);
 
     // A rectangle as dropped or as saved: the same rule, from the rectangle's own top and middle. A saved (placed) rectangle gives itself.
-    Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines);
+    Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
+                 const std::vector<Platform>& platforms = {});
 
     // How far an object that has been placed is from where the rule would put it now (the editor flags what is not on a floor after the
     // lines changed; it never moves it). "" if it stands where the rule says.
-    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines);
+    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
+                              const std::vector<Platform>& platforms = {});
+
+    // The lines a ray sees: the static lines and the platforms that count (see PlaceOriginal)
+    std::vector<PathLine> LinesSeenBy(const std::vector<PathLine>& lines, const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder);
 }

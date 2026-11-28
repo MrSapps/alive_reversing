@@ -117,3 +117,40 @@ def main():
 
 
 main()
+
+
+# ---- the creation order check -----------------------------------------------------------------------------------------------------------
+# A floor ray hits a trap door's or a lift's line only if that thing was made before the object, i.e. its TLV id is lower (same path). With every
+# trap door and lift counted as a platform line at the top of its rectangle, only the lower ids, the prediction of every floor row's y is checked.
+def order_check(data_dir, game, dump_dir):
+    import json
+    is_ae = game == 'ae'
+    pb.IS_AE[0] = is_ae
+    lines, rows = pb.load(data_dir, game, dump_dir)
+    load_tlvs(data_dir, game)
+
+    def extra(row):
+        path = int(row['tlv_id'][1:3], 16)
+        extra_lines = []
+        for kind, tid, (x, y, w, h) in TLVS.get((row['level'], path), []):
+            if kind not in ('trap_door', 'lift_point') or tid >= row['tlv_id']:
+                continue
+            extra_lines.append({'x': x, 'y': y, 'w': x + w, 'h': y, 'line_type': 'dynamic_collision'})
+            extra_lines.append({'x': x, 'y': y, 'w': x + w, 'h': y, 'line_type': 'background_dynamic_collision'})
+        return extra_lines
+
+    pb_lines = {k: [dict(l) for l in v] for k, v in lines.items()}
+    groups = collections.defaultdict(list)
+    for key, r in rows.items():
+        groups[(r['tlv_type'], r['class'])].append(r)
+    report = []
+    for (t, cl), rs in sorted(groups.items()):
+        items = [(r, float(r['x']), float(r['y'])) for r in rs if r['x'] != '-']
+        if not items or not any(r['on_line'] != '-1' for r, _, _ in items):
+            continue
+        score0, desc0, counts0, _ = pb.fit_floor(is_ae, items, pb_lines)
+        score1, desc1, counts1, byv1 = pb.fit_floor(is_ae, items, pb_lines, extra)
+        if counts1['agree'] < 0.5 * len(items):
+            continue
+        report.append('%-14s %-26s static only: %s | with the lower-id platforms: %s  (%s)' % (t, cl, dict(counts0), dict(counts1), desc1))
+    return report

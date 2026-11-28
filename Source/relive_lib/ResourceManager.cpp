@@ -7,6 +7,7 @@
 #include "data_conversion/file_system.hpp"
 
 #include "data_conversion/data_conversion.hpp"
+#include "data_conversion/PathPlacement.hpp"
 #include "data_conversion/AnimConversionInfo.hpp"
 #include "data_conversion/PNGFile.hpp"
 #include "data_conversion/SpritePageWriter.hpp"
@@ -1138,6 +1139,21 @@ private:
                     // TODO: Handle exception on bad data
 
                     nlohmann::json pathJson = nlohmann::json::parse(pathJsonStr);
+
+                    // A path from before the placement was in the json (an older mod, say) is placed here, in memory, by the same code the converter
+                    // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
+                    try
+                    {
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr))
+                        {
+                            LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
+                        }
+                    }
+                    catch (const std::exception& e)
+                    {
+                        mResMan->ReportMissingResource("Path " + pathId + " of level \"" + LvlDirName(mLvlId) + "\" is of an older version that cannot be upgraded (" + e.what() + ")", {pathJsonFile.GetPath()});
+                        continue;
+                    }
                     LOG_INFO("Cam count %zu", pathJson["map"]["cameras"].size());
 
                     auto pathBuffer = std::make_unique<BinaryPath>(pathJsonFile.GetPath(), pathJson["map"]["path_id"]);

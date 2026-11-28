@@ -33,6 +33,41 @@ namespace PathPlacement
         return false;
     }
 
+    // The trap doors and lifts of a path as floor lines at the top of their rectangles (see Placement::Platform)
+    static std::vector<Placement::Platform> PlatformsOf(const nlohmann::json& map)
+    {
+        std::vector<Placement::Platform> platforms;
+        for (const nlohmann::json& camera : map.at("cameras"))
+        {
+            if (!camera.contains("map_objects"))
+            {
+                continue;
+            }
+            for (const nlohmann::json& object : camera.at("map_objects"))
+            {
+                const std::string type = object.at("tlv_type").get<std::string>();
+                if (type != "trap_door" && type != "lift_point")
+                {
+                    continue;
+                }
+                const nlohmann::json& base = object.at("base");
+                const bool half = object.contains("scale") && object.at("scale").is_string() && object.at("scale").get<std::string>() == "half";
+                Placement::Platform platform;
+                platform.mLine.mRect.x = static_cast<s16>(base.at("top_left_x").get<s32>());
+                platform.mLine.mRect.y = static_cast<s16>(base.at("top_left_y").get<s32>());
+                platform.mLine.mRect.w = static_cast<s16>(base.at("bottom_right_x").get<s32>());
+                platform.mLine.mRect.h = static_cast<s16>(base.at("top_left_y").get<s32>());
+                platform.mLine.mLineType = half ? eBackgroundDynamicCollision_36 : eDynamicCollision_32;
+                platform.mLine.mPrevious = -1;
+                platform.mLine.mNext = -1;
+                platform.mLine.mLineLength = 0;
+                platform.mOrderKey = base.at("id").at("guid").get<std::string>();
+                platforms.push_back(platform);
+            }
+        }
+        return platforms;
+    }
+
     s32 PlaceOriginals(nlohmann::json& root, Report* pReport)
     {
         const Placement::Game game = root.at("game").get<std::string>() == "AO" ? Placement::Game::eAo : Placement::Game::eAe;
@@ -45,6 +80,8 @@ namespace PathPlacement
             line.get_to(pathLine);
             lines.push_back(pathLine);
         }
+
+        const std::vector<Placement::Platform> platforms = PlatformsOf(map);
 
         s32 changed = 0;
         for (nlohmann::json& camera : map.at("cameras"))
@@ -71,7 +108,7 @@ namespace PathPlacement
                     original.mW = base.at("bottom_right_x").get<s32>() - original.mX;
                     original.mH = base.at("bottom_right_y").get<s32>() - original.mY;
 
-                    const Placement::Result result = Placement::PlaceOriginal(game, entry.mRule(), entry.mHalfScale(object), original, cameraLeft, lines);
+                    const Placement::Result result = Placement::PlaceOriginal(game, entry.mRule(), entry.mHalfScale(object), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true);
 
                     base["top_left_x"] = result.mRect.mX;
                     base["top_left_y"] = result.mRect.mY;

@@ -180,7 +180,9 @@ void Model::LoadJsonFromString(const std::string& json)
         CalculateMapSize();
     }
     CreateEmptyCameras();
-    ClampEverythingToMapBounds();
+    // Nothing is clamped or resized here: a path the game accepts is opened and saved as it is. A rectangle under kMinObjectSize across, a line that runs past the
+    // map's edge or a line length the file has are all valid for the game (it reads them), and changing them would change the game. The rules (minimum size,
+    // inside the map, the length worked out from the endpoints) apply to what the user edits: an object or line they add, move or resize.
 }
 
 void Model::LoadJsonFromFile(const std::string& jsonFile)

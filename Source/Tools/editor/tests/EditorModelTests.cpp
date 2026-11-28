@@ -771,7 +771,7 @@ TEST(ModelEdits, MoveItemsGroupStopsAtEachEdgeWithoutReshapingIt)
     EXPECT_EQ(a->XPos(), 2047 - 40 - 400);
 }
 
-TEST(ModelSave, LoadClampsGeometryButNotCamerasOrLinks)
+TEST(ModelSave, LoadLeavesTheDataAsTheFileHasItAndTheFirstEditEnforcesTheRules)
 {
     Model model;
     model.CreateAsNewPath(1, GameType::eAo, 2, 1);
@@ -793,14 +793,29 @@ TEST(ModelSave, LoadClampsGeometryButNotCamerasOrLinks)
     Model loaded;
     loaded.LoadJsonFromString(root.dump(4));
     MapObjectBase* p = AllObjects(loaded)[0];
+    // Nothing is changed on load: a rectangle under the minimum size, one that is partly outside the map and a line running past its edge are what the game reads,
+    // so opening and saving does not alter them
     EXPECT_EQ(p->XPos(), 1500);
+    EXPECT_EQ(p->YPos(), -20);
+    EXPECT_EQ(Model::ObjectWidth(*p), 90);
+    EXPECT_EQ(Model::ObjectHeight(*p), 3);
+    EXPECT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(0, 0)) << "the camera is left as the file has it";
+    CollisionObject* line = loaded.CollisionItems()[0].get();
+    EXPECT_EQ(line->X1(), -5);
+    EXPECT_EQ(line->X2(), 5000);
+    EXPECT_EQ(line->Previous(), 7) << "links are left as the file has them";
+    EXPECT_EQ(line->mLine.mLineLength, 1) << "the length the file has";
+
+    // The user's first edit of them enforces the rules: inside the map, at least the minimum size
+    {
+        ModelTransaction tx = loaded.Begin("Move 2 item(s)");
+        loaded.MoveItems({p}, {line}, 0, 0);
+        tx.Commit();
+    }
     EXPECT_EQ(p->YPos(), 0) << "clamped into the map";
     EXPECT_EQ(Model::ObjectHeight(*p), Model::kMinObjectSize) << "too small, grown to the minimum";
-    EXPECT_EQ(loaded.GetContainingCamera(p), loaded.CameraAt(0, 0)) << "the camera is left as the file has it";
-    const CollisionObject* line = loaded.CollisionItems()[0].get();
     EXPECT_GE(line->X1(), 0);
     EXPECT_LE(line->X2(), 2048);
-    EXPECT_EQ(line->Previous(), 7) << "links are left as the file has them";
 }
 
 TEST(ModelEdits, CollisionAddRemoveLinksAndLines)
@@ -2114,9 +2129,14 @@ static std::string FirstDifference(const nlohmann::json& a, const nlohmann::json
     {
         for (auto it = a.begin(); it != a.end(); ++it)
         {
-            // The save writes its own tlv_flags (the converter's carry list bits the editor does not keep): not placement, not compared
+            // The save clears the end of list bit (4) of tlv_flags: the game sets it itself when it loads a path (BinaryPath.cpp:234), so it is not read from the file.
+            // Every other bit is compared.
             if (it.key() == "tlv_flags")
             {
+                if (!b.contains(it.key()) || ((it.value().get<int>() & ~4) != (b.at(it.key()).get<int>() & ~4)))
+                {
+                    return path + "/tlv_flags (value)";
+                }
                 continue;
             }
             if (!b.contains(it.key()))
@@ -2169,9 +2189,7 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
     }
     int paths = 0;
     int placedObjects = 0;
-    int otherDifferences = 0;
     int withoutFloor = 0;
-    nlohmann::json savedWithoutSize;
     QDirIterator it(dir + "/relive_data", QStringList() << "path.json", QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext())
     {
@@ -2197,39 +2215,14 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
         EXPECT_FALSE(model.UpgradedOnLoad()) << file.toStdString();
         const nlohmann::json saved = nlohmann::json::parse(model.ToJson());
         const nlohmann::json original = nlohmann::json::parse(text);
-        // The save of an unedited path is not the converter's json in every detail (it writes its own tlv_flags, keeps a rectangle at least 10 across, keeps lines inside
-        // the map and works out their length): none of that is placement. What placement must not do is move what is placed, so every placed object's rectangle
-        // is compared, by id.
-        std::map<std::string, nlohmann::json> savedBases;
-        for (const auto& camera : saved["map"]["cameras"])
-        {
-            for (const auto& object : camera["map_objects"])
-            {
-                savedBases[object["base"]["id"]["guid"].get<std::string>()] = object["base"];
-            }
-        }
-        for (const auto& camera : original["map"]["cameras"])
-        {
-            for (const auto& object : camera["map_objects"])
-            {
-                if (object["tlv_type"] != "slig")
-                {
-                    continue;
-                }
-                const nlohmann::json& was = object["base"];
-                const nlohmann::json& now = savedBases[was["id"]["guid"].get<std::string>()];
-                for (const char* key : {"top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y"})
-                {
-                    EXPECT_EQ(was[key].get<int>(), now[key].get<int>()) << "a placed Slig's rectangle changed by opening and saving: " << file.toStdString() << " " << key;
-                }
-            }
-        }
-        savedWithoutSize = saved;
+        // An unedited path saves as it was loaded, except for fields the game does not read (the size the save adds to the map, the end of list bit above)
+        nlohmann::json savedWithoutSize = saved;
         savedWithoutSize["map"].erase("x_size");
         savedWithoutSize["map"].erase("y_size");
-        if (!FirstDifference(original, savedWithoutSize, "").empty())
+        const std::string difference = FirstDifference(original, savedWithoutSize, "");
+        if (!difference.empty())
         {
-            otherDifferences++;
+            ADD_FAILURE() << "does not round trip: " << file.toStdString() << " first difference " << difference;
         }
         for (MapObjectBase* pObject : AllObjects(model))
         {
@@ -2247,7 +2240,7 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
         }
         paths++;
     }
-    std::printf("round tripped %d paths, %d placed objects stand where their rule puts them (%d of them have no floor in the original data); %d paths differ in a detail that is not placement (tiny rectangles, line lengths)\n", paths, placedObjects, withoutFloor, otherDifferences);
+    std::printf("round tripped %d paths, %d placed objects stand where their rule puts them (%d of them have no floor in the original data)\n", paths, placedObjects, withoutFloor);
     EXPECT_GT(paths, 0);
 }
 

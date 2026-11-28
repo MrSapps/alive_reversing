@@ -106,6 +106,30 @@ TEST(Placement, AFloorThatMovedAwayIsFlaggedNotFollowed)
     EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 465, 2000, 465, eFloor_0)}), "");
 }
 
+static Platform TrapDoor(s16 x1, s16 x2, s16 y, const char* key)
+{
+    Platform platform;
+    platform.mLine = Line(x1, y, x2, y, eDynamicCollision_32);
+    platform.mOrderKey = key;
+    return platform;
+}
+
+TEST(Placement, AClosedTrapDoorIsAFloorOnlyIfTheOriginalGameHadMadeItFirst)
+{
+    // No static floor at all: a Slig can only stand on the trap door
+    const std::vector<PathLine> none;
+    const std::vector<Platform> platforms = {TrapDoor(1900, 2100, 460, "{05}")};
+    // The Slig is made after the trap door (a higher id): the game's ray hits the door's line
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{09}", true).mPlaced);
+    // The Slig is made first (a lower id): in the original game the ray went through the door
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", true).mPlaced);
+    // In the editor a new object always counts it (not as the original game ordered it)
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", false).mPlaced);
+    EXPECT_TRUE(Place(Game::eAe, SligRule(), false, {1962, 436, 24, 24}, 0, none, platforms).mPlaced);
+    // A half scale thing does not see a full scale trap door
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, none, platforms, "{09}", true).mPlaced);
+}
+
 static nlohmann::json OldPath(const char* game)
 {
     return nlohmann::json::parse(std::string(R"({

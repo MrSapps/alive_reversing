@@ -907,6 +907,42 @@ bool Model::HasPlacementRule(const MapObjectBase& object) const
     return PlacementOf(object).has_value();
 }
 
+// The trap doors and lifts as floor lines at the top of their rectangles: a platform's resting line is a floor for anything placed on it (every one counts here, not
+// only the ones the original game had made before the object: see Placement::PlaceOriginal)
+static std::vector<Placement::Platform> PlatformsOf(const std::vector<UP_Camera>& cameras)
+{
+    std::vector<Placement::Platform> platforms;
+    for (const auto& camera : cameras)
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            bool half = false;
+            switch (object->mBaseTlv->mTlvType)
+            {
+                case ReliveTypes::eTrapDoor:
+                    half = static_cast<const relive::Path_TrapDoor*>(object->mBaseTlv)->mScale == relive::reliveScale::eHalf;
+                    break;
+                case ReliveTypes::eLiftPoint:
+                    half = static_cast<const relive::Path_LiftPoint*>(object->mBaseTlv)->mScale == relive::reliveScale::eHalf;
+                    break;
+                default:
+                    continue;
+            }
+            Placement::Platform platform;
+            platform.mLine.mRect.x = static_cast<s16>(object->XPos());
+            platform.mLine.mRect.y = static_cast<s16>(object->YPos());
+            platform.mLine.mRect.w = static_cast<s16>(object->XPos() + Model::ObjectWidth(*object));
+            platform.mLine.mRect.h = static_cast<s16>(object->YPos());
+            platform.mLine.mLineType = half ? eBackgroundDynamicCollision_36 : eDynamicCollision_32;
+            platform.mLine.mPrevious = -1;
+            platform.mLine.mNext = -1;
+            platform.mLine.mLineLength = 0;
+            platforms.push_back(platform);
+        }
+    }
+    return platforms;
+}
+
 static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& collisions)
 {
     std::vector<PathLine> lines;
@@ -927,7 +963,7 @@ std::string Model::PlacementProblem(const MapObjectBase& object) const
     }
     const EditorCamera* pCamera = CameraForObject(object);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    return Placement::CheckStanding(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions));
+    return Placement::CheckStanding(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(mCameras));
 }
 
 void Model::ApplyPlacement(MapObjectBase* pObject)
@@ -939,7 +975,7 @@ void Model::ApplyPlacement(MapObjectBase* pObject)
     }
     const EditorCamera* pCamera = CameraForObject(*pObject);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    const Placement::Result r = Placement::Place(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions));
+    const Placement::Result r = Placement::Place(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions), PlatformsOf(mCameras));
     if (r.mPlaced)
     {
         pObject->SetXPos(r.mRect.mX);
