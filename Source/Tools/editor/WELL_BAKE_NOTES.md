@@ -1,49 +1,85 @@
 # AO wells baked into the camera images (notes)
 
-Branch `editor-work-ui`. What was done, how it is repeated, what was proven and what is left. Evidence directories are under `build-ui/` of the worktree (not committed).
+Branch `editor-work-ui`. What was done, how it is repeated, what was proven and what is left. The evidence (screenshots, diff images, logs) is under `build-ui/` of the
+worktree (`p_cams`, `p_anim`, `p_sc3`, `spawn_u2` / `spawn_b2`, `proof_cams_fg1_object_approach.log`), not committed.
 
 ## What the bake does
 
 An AO well (`AO::Well`, `AliveLibAO/Well.cpp`) draws a background animation at its rectangle's top left on the well layer (`eLayer_Well_23` full scale,
-`eLayer_Well_Half_4` half scale). AE has no such picture: the artwork is part of the camera image and the camera's `fg_well` / `bg_well` layer redraws it
-above what is drawn below. The bake gives AO the same.
+`eLayer_Well_Half_4` half scale). AE has no such picture: the artwork is part of the camera image and the camera's `fg_well` / `bg_well` layer redraws it above what is
+drawn below. The bake gives AO the same. Run once after the converter, on the converted AO data (it changes that copy):
 
-`Source/Tools/placement_baseline/bake_ao_wells.py <relive binary> <converted AO data dir> <work dir>` (run once after the converter, on the converted data):
+```
+bake_ao_wells.py <relive binary> <AO data dir> <work dir>      (BAKE_ORIGINAL=<un-baked copy of the data dir>, see the file; the whole game takes about 30 minutes with two runs in parallel using BAKE_LEVELS)
+bake_ao_wells.py fixup <baked data dir> <un-baked data dir>      (done by the first command when it runs for the whole game)
+bake_ao_wells.py animated <AO data dir>
+well_proof.py cams|anim|scenarios <binary> <un-baked dir> <baked dir> <out dir> [sdl3|opengl] [level path camera]
+```
 
-1. Per camera with wells whose picture is one frame: the game is run headless on the camera twice with a solid colour camera image (magenta, green), once with only
-   one well drawn (`show_only eWell <x> <y>`: new automation command, every other object and the FG1 layers off) and once with nothing drawn
-   (`show_only eWell 99999 99999`). A pixel that differs from the nothing-drawn shot is covered by the well: the well's opaque footprint.
-2. The camera is run with the real image and all its wells drawn (`show_only eWell`), two screenshots seven frames apart that must agree on the footprint. Those pixels
-   are written into the camera image (the screenshot and the camera image are the same 640x240 space).
-3. The footprint is written as `<cam>fg_well.png` (full scale well) or `<cam>bg_well.png` (half scale well), listed in `<cam>.json` (white = redraw the camera's own pixel).
-4. The well's `anim_id` is set to 0: `AO::Well` then draws nothing, as for the four wells that never had a picture (its leaves, switch and the rock safety are as before).
+1. Per camera with wells whose picture is one frame: the game is run headless on the camera twice with a solid colour camera image (magenta, green), once with only one
+   well drawn (`show_only eWell <x> <y>`, a new automation command: every object but the screen manager, and the FG1 layers, off) and once with nothing drawn. A pixel that
+   differs from the nothing-drawn shot is covered by the well: the well's opaque footprint.
+2. The camera is run with the real image and all its wells drawn (`show_only eWell`), two screenshots seven frames apart that must agree on the footprint (a leaf made after the
+   command moves). Those pixels are written into the camera image (the screenshot and the camera image are the same 640x240 space), except under the camera's own FG1
+   layers (`fixup`: a camera's `fg` layer redraws the camera's pixels above both well layers and its `bg` layer above a half scale well, so there the original pixel stays).
+3. The footprint is `<cam>fg_well.png` (full scale) / `<cam>bg_well.png` (half scale), listed in `<cam>.json` (white = redraw the camera's own pixel).
+4. The well's `anim_id` is set to 0: `AO::Well` then draws no animation (as the four wells that never had one) and keeps its leaves, switch and the rock safety.
 
-`bake_ao_wells.py animated <data dir>` makes the two wells whose picture animates (BG_Well9 scrabania path 1 camera 1, BG_Well54 paramonia path 1 camera 1: foliage
-swaying over the well mouth) ordinary `background_animation` objects: a TLV with the same animation id at the well's top left (+5 in y: AO::Well's default
-`mYOffset` is 5, a background animation's 0), on the new layer values `well` / `well_half` (`Path_BackgroundAnimation::Layer::eWell/eWellHalf`), and the well's `anim_id` is 0.
-`BackgroundAnimation.cpp` puts such an object on `eLayer_Well_23` / `eLayer_Well_Half_4`, RGB 128, not blended, no shadow zone colour, as `AO::Well` drew it.
-Existing background animations (layers 0 and 2) are not touched. The new TLV's id is the well's with 4 added to its offset in the path (unique-checked).
+**The well draws its own layer.** `AO::Well` (`InitBakedLayer`, `VRender`) reads its camera's well layer (`ResourceManager::LoadFg1`, already loaded for the camera) and adds the
+same polygon `FG1::VRender` would (`Well.cpp`), at RGB 128 where the animation was, on the well layer of its scale. `Fg1Resource::AnyOutsideWells` /
+`Camera::CreateFG1` / `FG1::VRender`: in AO no FG1 object is made for a camera that has only well layers, and an FG1 object does not draw well layers. Reason (measured): an FG1 object
+added to a camera that had none moves the objects of the camera in the object list (the first object of the camera went to the end), which changes the order in
+which the objects that use the random numbers run: chant orbs, doves, fireflies and Paramites of the camera were then somewhere else (the first full run of the
+camera proof with an FG1 object per camera had 5 of 40 cameras differing, 1 to 825 pixels, `proof_cams_fg1_object_approach.log`; a black layer alone, with the wells untouched, did the same).
+Nothing like it is left: object lists, ids and counts are identical (spawn dump below).
 
-The AO well layers are drawn at RGB 128 (`FG1.cpp`, AO only; AE stays 127): the well picture was drawn at 128 (no tint), the other FG1 layers at 127.
+**The one level difference.** A sprite drawn by the game over a pixel leaves a 1/255 share of what was under it in that pixel (the picture's pixels are plus or minus one level by
+the pixel under them). So a baked pixel is exact when what is under the well is the camera image (the bake takes the pixel with the real camera under it, and with the other wells
+under it for a well drawn over another one) and may be one level off where something else is drawn below the picture (Abe, a leaf), which the old picture mixed in. In the
+measurements below that case did not occur as a difference of one level once: the only differences left are listed. (The FG1 layer tint was not the cause: AO's well layers use 128 as the animation did.)
 
-## Camera selection (item 4 of the brief)
+## The two animated wells
 
-`start <level> <path> <cam>` with no position puts Abe 448/180 into the camera's cell. Where there is no floor under that he falls into the next cell and the camera
-changes (scrabania path 9 camera 3 has only a background floor in its cell: cameras 3 and 4 both showed 4). Every script of the bake and of `well_proof.py` now starts Abe on a floor line
-of the wanted cell (a background floor with `half`), and takes `dump_state` before and after every screenshot and checks the camera number, the path and `camera_world_pos`;
-a run that shows another camera is repeated with the next position.
+BG_Well9 (scrabania path 1 camera 1) and BG_Well54 (paramonia path 1 camera 1) are now ordinary `background_animation` objects (`bake_ao_wells.py animated`): a TLV with the
+same animation id at the well's top left (+5 in y: `AO::Well`'s default `mYOffset` is 5, `BackgroundAnimation` sets 0), `layer` `well` / `well_half`
+(`Path_BackgroundAnimation::Layer::eWell` / `eWellHalf`, new, serialised, shown by the editor), silent. `BackgroundAnimation.cpp` puts such an object on `eLayer_Well_23` /
+`eLayer_Well_Half_4`, RGB 128, not blended, no shadow zone colour, as `AO::Well` drew it (frame timing and start frame are the animation's own: the two start in phase).
+Existing background animations are untouched (layers 0 and 2; the spawn dump shows no other change). The TLV id is the well's with 4 added to its offset in the path (unique-checked).
+The well itself draws nothing. Adding the object is one more object in two cameras: object lists differ there by that object (see the scenario results).
 
-## The one-level difference
+## Camera selection
 
-A sprite the game draws on a camera pixel is `src + dst * a` in the SDL3 renderer, with a = 1/255 for a solid texel: every pixel of a picture holds a 1/255 share of what was
-under it. So a well pixel is its colour plus or minus one level by the pixel under it. That is the difference the first experiment saw "only where Abe overlaps the picture".
-Consequences, measured below:
+`start <level> <path> <cam>` with no position puts Abe 448/180 into the camera's cell. Where there is no floor under that he falls into the next cell and the camera changes
+(scrabania path 9 camera 3 has only a background floor in its cell: cameras 3 and 4 both showed 4). Every script of the bake and of `well_proof.py` starts Abe on a floor line of the wanted
+cell (a background floor with `half`), takes `dump_state` before and after every screenshot and checks the camera number, the path and `camera_world_pos`, and repeats
+the run (other positions) if it is not the wanted one. `well_proof.py` also checks that the un-baked and the baked run took every screenshot at the same game frame (a screenshot is
+sometimes captured one frame later, which moves everything after it by a frame and made ambient creatures differ: before that check paramonia path 9 camera 1 showed 2,400 and 5,100
+differing pixels per scenario; with it, none).
 
-* what is under the picture is the camera image alone: the baked pixel is exact (taken with the real camera image, not computed);
-* what is under it is another well's picture (a half scale well under a full scale one): the bake takes the pixel with all the wells drawn, so it is exact;
-* what is under it is something that moves (Abe on a lower layer, a leaf, a bird): the old picture mixed a 1/255 share of it in, the baked one cannot: up to one level on those pixels.
+## Proofs (SDL3 renderer, 640x240 framebuffer, un-baked against baked data converted by the same binary)
 
-The two renderers also differ by one level from each other on sprites in general (OpenGL's shader rounds differently), baked or not: OpenGL unbaked against SDL3 unbaked
-differs on 677 pixels of monsaic_lines path 1 camera 11 by one level. The bake takes its pixels with SDL3 (the default renderer).
+| | Result |
+|---|---|
+| Wells baked | 83 static wells in 55 cameras (monsaic_lines, paramonia, paramonia_temple, paramonia_temple_escape, scrabania, scrabania_temple, scrabania_temple_escape) + the 2 animated wells; every well with a picture now draws nothing itself (85 of 85) |
+| Every camera that shows a baked well (56), one screenshot each | **0 differing pixels** in 56 of 56 (`p_cams.log`) |
+| The two animated wells, 24 screenshots every 4 game frames (more than a loop of 8 frames at rate 4 and of 7 frames) | **0 differing pixels** in 48 of 48 (`p_anim_a.log`, `p_anim_b.log`) |
+| Scenarios (Abe standing in front, walking past, going up into the well and out; leaves visible; a frame every few game frames), 10 cameras with 17 wells of every kind: full and half scale, local and express (monsaic_lines 1/10, 1/11; paramonia 1/1 (the animated well), 1/3, 9/1, 9/2; scrabania 1/1 (three wells), scrabania_temple 9/1; paramonia_temple_escape 9/9 (four wells)) | 47 scripts of 48 ran with the wanted camera (`p_scen3.log`), 493 frames, **490 identical**. The 3 frames that differ: scrabania 1/1 full local walking: 19 px; scrabania 1/1 full local going up: 16 px; paramonia_temple_escape 9/9 half express going up: 75 px. Each is a small object (4x7 to 10x11 px) near the well in one frame, the same in every re-run; for the first it is not Abe, a leaf, the fly or the lever (hiding each leaves it) and not the animated picture; the cause is not found. One script (scrabania 1/1 half express going up) did not keep the wanted camera in its retries |
+| Spawn dump, AO, every camera (`run_spawn_dump.py`, un-baked / baked) | 3,308 / 3,310 rows. The only differences: the `anim` column of the 85 wells (a picture name / `-`) and 2 new `BackgroundAnimation` rows (the two animated wells' replacements). Every other row (positions, ids, scales, facings, animations, the state a frame later) is identical |
+| `relive_lib_tests` | 586 passed, the 4 known bot failures (BotVault..., 3 BotFart.*) |
+| `automation_restart_path_slam_door`, `automation_restore`, `automation_determinism`, `bot_goto_ae`, `bot_goto_ao`, `bot_replay` (AO data: the baked copy; AE data: a converted copy) | 6 of 6 passed |
+| Editor (`ctest -R 'Editor|GridPlacement|placement'`) | passed; `EditorAutomationSprites.ABakedWellCameraShowsItsPictureInTheEditor` (opt-in, writes `build-ui/well_editor_shots/*`) shows the baked camera with the well's picture in it and the original next to it |
 
-(Results of the proofs, spawn dump, tests: see the end of this file.)
+The OpenGL renderer: see the end of this file.
+
+## Things to know
+
+* The engine converts data whose version is older than the binary's when it runs on it. Running the new binary on a data copy to keep un-baked at the old version converted
+  it (and baked data would lose its bake): keep the un-baked copy at the binary's version, bake a copy of it.
+* Path version is now 25 (the merge of `editor-work`'s 24 rectangle rule and the `overlay_id` / well layer values). A data set must be converted and then baked with the same binary version;
+  a re-conversion drops the bake (`bake_ao_wells.py` has to be run again; the conversion does not run it).
+* The two renderers give the same camera and FG1 pixels but their sprites differ by one level in places on their own (OpenGL against SDL3, un-baked: 677 pixels of monsaic_lines path 1 camera 11).
+  The bake takes its pixels with SDL3 (the default).
+* Not done: the well rectangles are not normalised (`NormaliseBakedWells`, `-place_baked_wells`, `FloorRule::mWellOnFloor` stay unused: wells keep their authored rectangles).
+* After merging `editor-work` (`Placement::StandingOf`): placed sprites are drawn at `StandingOf`; against the dump, 5 AE Fleeches standing on a trap door made before them
+  and 11 AO UXBs (a fixed offset type) are drawn 20 / 24 px off: the Model's rectangle for them is not what the game's constructor is given; for the placement owner. The AE Barracks doors of overlay 108
+  need `overlay_id`, which the original (version 21) data does not have, so the test skips those 7 rows.
