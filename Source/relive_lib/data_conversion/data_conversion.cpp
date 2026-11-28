@@ -484,11 +484,29 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
     };
 
     // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
-    PathPlacement::PlaceOriginals(j, nullptr);
+    PathPlacement::Report placementReport;
+    PathPlacement::PlaceOriginals(j, &placementReport);
 
     FileSystem::Path pathJsonFile = LevelDir(path, lvlIdx);
     pathJsonFile.Append(std::to_string(pathBndChunk.Id()));
     fs.CreateDirectory(pathJsonFile);
+
+    // The conversion report: what was placed where, with the reason for what has no floor and the authoring fixes used
+    {
+        FileSystem::Path reportFile = pathJsonFile;
+        reportFile.Append("placement_report.tsv");
+        const std::string text = placementReport.ToTsv();
+        fs.Save(reportFile, std::vector<u8>(text.begin(), text.end()));
+    }
+    if (!placementReport.mProblems.empty())
+    {
+        for (const std::string& problem : placementReport.mProblems)
+        {
+            LOG_ERROR("Placement report: %s", problem.c_str());
+        }
+        ALIVE_FATAL("The placement report of %s path %d has problems: see placement_report.tsv next to its path.json and the log", level, static_cast<s32>(pathBndChunk.Id()));
+    }
+
     pathJsonFile.Append("path.json");
     SaveJson(j, fs, pathJsonFile);
 

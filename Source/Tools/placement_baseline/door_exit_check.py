@@ -19,6 +19,10 @@ from placement_rules import door_exit, segment_hit, RAY_HITS, snap_world  # noqa
 
 BIN, ROOT, DUMP, OUT, GAME = sys.argv[1:6]
 PER = int(sys.argv[6]) if len(sys.argv) > 6 else 2
+# The original (unplaced) data: the model of where Abe comes out is the original game's rule on the original rectangle, to be compared with the placed levels in the game
+ORIG = os.path.abspath(sys.argv[7]) if len(sys.argv) > 7 else None
+# 'neighbour': Abe is started one grid position beside the door instead of at it, on the same floor: with the door's rectangle one grid position wide he must not be able to use it
+NEIGHBOUR = len(sys.argv) > 8 and sys.argv[8] == 'neighbour'
 BIN, ROOT, DUMP, OUT = [os.path.abspath(a) for a in (BIN, ROOT, DUMP, OUT)]
 IS_AE = GAME == 'ae'
 DATA = os.path.join(ROOT, GAME)
@@ -31,7 +35,18 @@ def main():
     for f in glob.glob(os.path.join(DATA, 'relive_data', GAME, 'levels', '*', '*', 'path.json')):
         p = f.split(os.sep)
         paths[(p[-3], int(p[-2]))] = json.load(open(f))['map']
+    orig_paths = {}
+    if ORIG:
+        for f in glob.glob(os.path.join(ORIG, GAME, 'relive_data', GAME, 'levels', '*', '*', 'path.json')):
+            p = f.split(os.sep)
+            orig_paths[(p[-3], int(p[-2]))] = json.load(open(f))['map']
     doors = {}
+    orig_doors = {}
+    for (lv, p), m in orig_paths.items():
+        for c in m['cameras']:
+            for o in c['map_objects']:
+                if o['tlv_type'] == 'door':
+                    orig_doors[(lv, p, str(c['name']), o['door_id'])] = o
     for (lv, p), m in paths.items():
         for c in m['cameras']:
             for o in c['map_objects']:
@@ -48,7 +63,8 @@ def main():
         tgt = doors.get((o['next_level'], o['next_path'], str(o['next_camera']), o['target_door_id']))
         if tgt is None or tid not in door_obj or o.get('start_state', 'open') != 'open':
             continue
-        ex, ey, hit = door_exit(IS_AE, tgt, paths[(o['next_level'], o['next_path'])]['collisions'], o['next_level'])
+        mtgt = orig_doors.get((o['next_level'], o['next_path'], str(o['next_camera']), o['target_door_id']), tgt)
+        ex, ey, hit = door_exit(IS_AE, mtgt, (orig_paths or paths)[(o['next_level'], o['next_path'])]['collisions'], o['next_level'])
         key = ('RAY MISS' if not hit else '', o['door_type'], o['scale'], o['exit_direction'], tgt['door_type'], tgt['scale'])
         cands[key].append((lv, p, cam, did, o, tgt, (ex, ey, hit)))
     chosen = []
@@ -58,6 +74,12 @@ def main():
             if c[0] not in seen_levels and len([1 for x in chosen if x[0] == key]) < PER:
                 chosen.append((key, c))
                 seen_levels.add(c[0])
+    only = os.environ.get('DOOR_ONLY')
+    if only:
+        # lv/path/door id,...: exactly these doors (to run again the ones a movie hid the exit of, with a longer wait)
+        wanted = set(only.split(','))
+        chosen = [(key, c) for key, lst in sorted(cands.items()) for c in lst if '%s/%s/%s' % (c[0], c[1], c[3]) in wanted]
+    after_wait = int(os.environ.get('DOOR_AFTER_WAIT', '200'))
     table = []
     for key, (lv, p, cam, did, o, tgt, model) in chosen:
         tid = o['base']['id']['guid']
@@ -69,19 +91,21 @@ def main():
         if not floor:
             table.append((key, lv, p, cam, did, 'no floor under the door at x=%s' % dx, '', ''))
             continue
-        name = '%s_%s_%s_d%s' % (GAME, lv, p, did)
+        name = '%s_%s_%s_d%s%s' % (GAME, lv, p, did, '_beside' if NEIGHBOUR else '')
+        if NEIGHBOUR:
+            dx = dx + (13 if scale == 0.5 else 25)
         before = os.path.join(OUT, name + '_before.json')
         after = os.path.join(OUT, name + '_after.json')
         state = os.path.join(OUT, name + '_state.json')
         script = os.path.join(OUT, name + '.txt')
         half = ' half' if scale == 0.5 else ''
         with open(script, 'w') as f:
-            f.write('\n'.join(['timeout 120', 'draw 0', 'start %s %s %s %d %d%s' % (lv, p, cam, int(dx), int(floor[1]) - 2, half), 'wait_frames 40',
+            f.write('\n'.join(['timeout %s' % os.environ.get('DOOR_TIMEOUT', '120'), 'draw 0', 'start %s %s %s %d %d%s' % (lv, p, cam, int(dx), int(floor[1]) - 2, half), 'wait_frames 40',
                                'dump_objects ' + before, 'hold up 4',
                                # the door takes a while (enter animation, wipe, the camera loading, the exit animation)
-                               'wait_until camera %s %s %s' % (o['next_level'], o['next_path'], o['next_camera']), 'wait_frames 300', 'dump_objects ' + after, 'dump_state ' + state, 'quit']) + '\n')
+                               ] + (['wait_frames 300'] if NEIGHBOUR else ['wait_until camera %s %s %s' % (o['next_level'], o['next_path'], o['next_camera']), 'wait_frames 150', 'wait_until in_game', 'wait_frames %d' % after_wait]) + [ 'dump_objects ' + after, 'dump_state ' + state, 'quit']) + '\n')
         env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', ASAN_OPTIONS='detect_leaks=0')
-        cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=2G', '-p', 'MemorySwapMax=0', 'timeout', '300', BIN] + (['-AO'] if not IS_AE else []) + ['-automation=' + script]
+        cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=2G', '-p', 'MemorySwapMax=0', 'timeout', str(int(os.environ.get('DOOR_TIMEOUT', '120')) + 180), BIN] + (['-AO'] if not IS_AE else []) + ['-automation=' + script]
         with open(script[:-4] + '.log', 'w') as log:
             rc = subprocess.run(cmd, cwd=DATA, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
 

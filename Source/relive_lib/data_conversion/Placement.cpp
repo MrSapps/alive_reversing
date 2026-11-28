@@ -138,6 +138,26 @@ namespace Placement
             rule.mNoFloorDyScaled = true;
             rule.mFloorOptional = true;
         }
+        else if (name == "door")
+        {
+            // Both games: relive_lib/GameObjects/Door.cpp SetDoorPosition (:261-360): the ray from (the middle of the rectangle, its top) down to the bottom of the camera,
+            // floor, ceiling and walls of the door's scale; AO tries the other scale if it misses; x is the hit's x on the grid (AO relative to the camera, whatever x);
+            // y = the hit - 12 * scale (the engine's own part, with the level adjustments and the TLV's offsets). The placed rectangle is one grid position wide with its
+            // bottom on the floor, so the door's position and the positions Abe can use it from are the same thing.
+            rule.mRayLength = ae ? 240 : 480;
+            rule.mFloorCeilingOrWalls = true;
+            rule.mOriginalXFromMiddle = true;
+            rule.mRayToCameraBottom = true;
+            rule.mRectOneGrid = true;
+            rule.mSnapAlways = !ae;
+            rule.mTryOtherScale = !ae;
+        }
+        else if (name == "well_local" || name == "well_express")
+        {
+            // Abe uses a well standing inside its rectangle (AE Abe.cpp:2490, 2866-2895; AO RunTryEnterWell :1101): with floors under its grid positions it is one of them
+            rule.mWell = true;
+            rule.mFloorOptional = true;
+        }
         else if (name == "mudokon" && ae)
         {
             // AliveLibAE/Mudokon.cpp:560-591: x = (left + right) / 2, the ray goes across the rectangle from its top left to its bottom right, floor by scale.
@@ -217,14 +237,14 @@ namespace Placement
     // MapFollowMe(true): AE snaps always (BaseAliveGameObject.cpp:1094-1100). AO snaps only a thing whose level and path are the current ones and
     // whose x is strictly inside the current camera, relative to that camera's left (BaseAliveGameObject.cpp:982-1075); the TLV's own camera is
     // the one current when AO makes it.
-    static s32 SnapX(Game game, bool halfScale, s32 x, s32 cameraLeft)
+    static s32 SnapX(Game game, bool halfScale, s32 x, s32 cameraLeft, bool always = false)
     {
         const FP scale = halfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
         if (game == Game::eAe)
         {
             return SnapToXGrid_AE(scale, x);
         }
-        if (x > cameraLeft && x < cameraLeft + 1024)
+        if (always || (x > cameraLeft && x < cameraLeft + 1024))
         {
             return cameraLeft + SnapToXGrid_AO(scale, x - cameraLeft);
         }
@@ -237,21 +257,21 @@ namespace Placement
         return rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : rule.mRayLength;
     }
 
-    static Result Find(Game game, const FloorRule& rule, bool halfScale, s32 rayX, s32 top, const Rect& shape, const Rect& onFailure, s32 rayExtra, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayLengthOverride = 0, const Rect* pDiagonal = nullptr)
+    static Result Find(Game game, const FloorRule& rule, bool halfScale, s32 rayX, s32 top, const Rect& shape, const Rect& onFailure, s32 rayExtra, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayLengthOverride = 0, const Rect* pDiagonal = nullptr, bool maskHalf = false, bool useMaskOverride = false)
     {
-        const bool background = rule.mFloorByScale && halfScale;
+        const bool background = rule.mFloorByScale && (useMaskOverride ? maskHalf : halfScale);
         const CollisionMask& mask = rule.mFloorCeilingOrWalls ? (background ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) : rule.mWallsOrFloor ? (background ? kBgWallsOrFloor : kFgWallsOrFloor) : (background ? kBgFloor : kFgFloor);
 
         FP hitX = {};
         FP hitY = {};
         const s32 index = CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(pDiagonal ? pDiagonal->mX : rayX), FP_FromInteger(top), pDiagonal ? FP_FromInteger(pDiagonal->mX + pDiagonal->mW) : FP_FromInteger(rayX), pDiagonal ? FP_FromInteger(pDiagonal->mY + pDiagonal->mH) : FP_FromInteger(top + (rayLengthOverride ? rayLengthOverride : RayLength(rule, halfScale)) + rayExtra), &hitX, &hitY, mask);
 
-        const s32 x = rule.mSnapsToGrid ? SnapX(game, halfScale, rayX, cameraLeft) : rayX;
+        const s32 x = rule.mSnapsToGrid ? SnapX(game, halfScale, rayX, cameraLeft, rule.mSnapAlways) : rayX;
 
         Result result;
-        result.mRect.mW = shape.mW;
+        result.mRect.mW = rule.mRectOneGrid ? ((useMaskOverride ? maskHalf : halfScale) ? 13 : 25) : shape.mW;
         result.mRect.mH = shape.mH;
-        result.mRect.mX = x - shape.mW / 2;
+        result.mRect.mX = x - result.mRect.mW / 2;
         if (index < 0)
         {
             result.mPlaced = false;
@@ -261,7 +281,7 @@ namespace Placement
         }
 
         // y is a whole number in the level: the hit is cut to 1/32 by the game's fixed point, rounded to the nearest here
-        const s32 y = (hitY.fpValue + 0x8000) >> 16;
+        const s32 y = rule.mRayToCameraBottom ? (hitY.fpValue + 0xFFFF) >> 16 : (hitY.fpValue + 0x8000) >> 16;
         result.mPlaced = true;
         const s32 above = rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0;
         result.mRect.mY = y - above - shape.mH;
@@ -354,9 +374,63 @@ namespace Placement
         return (rule.mOriginalXFromMiddle ? original.mX + original.mW / 2 : original.mX + rule.mOriginalXOffset) + rule.mOriginalXShift;
     }
 
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
-                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder)
+    std::vector<GridFloor> GridFloors(Game game, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
     {
+        const CollisionMask& mask = halfScale ? kBgFloor : kFgFloor;
+        std::vector<GridFloor> result;
+        for (s32 x = rect.mX; x <= rect.mX + rect.mW; x++)
+        {
+            if (SnapX(game, halfScale, x, cameraLeft, true) != x)
+            {
+                continue;
+            }
+            FP hitX = {};
+            FP hitY = {};
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(rect.mY), FP_FromInteger(x), FP_FromInteger(rect.Bottom()), &hitX, &hitY, mask) >= 0)
+            {
+                result.push_back({x, (hitY.fpValue + 0xFFFF) >> 16});
+            }
+        }
+        return result;
+    }
+
+    // A well: see FloorRule::mWell
+    static Result PlaceWell(Game game, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        const s32 middle = rect.mX + rect.mW / 2;
+        bool found = false;
+        GridFloor best;
+        for (const GridFloor& floor : GridFloors(game, halfScale, rect, cameraLeft, lines))
+        {
+            if (!found || std::abs(floor.mX - middle) < std::abs(best.mX - middle))
+            {
+                found = true;
+                best = floor;
+            }
+        }
+        Result result;
+        result.mRect = rect;
+        if (!found)
+        {
+            // Entered by falling in: it keeps its rectangle and needs no floor
+            result.mPlaced = false;
+            result.mReason = "No floor under a grid position inside the well";
+            return result;
+        }
+        result.mPlaced = true;
+        result.mRect.mW = halfScale ? 13 : 25;
+        result.mRect.mX = best.mX - result.mRect.mW / 2;
+        result.mRect.mY = best.mY - rect.mH;
+        return result;
+    }
+
+    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
+                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder, s32 cameraBottom)
+    {
+        if (rule.mWell)
+        {
+            return PlaceWell(game, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
+        }
         if (rule.mFixedOffset)
         {
             Result fixed;
@@ -384,7 +458,21 @@ namespace Placement
         }
 
         // The original rule: the ray at the unsnapped x finds the floor, then x is put on the grid
-        Result r = Find(game, rule, halfScale, originalX, top, original, falling, 0, cameraLeft, lines, 0, rule.mDiagonalRay ? &diagonal : nullptr);
+        const s32 length = rule.mRayToCameraBottom && cameraBottom > top ? cameraBottom - top : 0;
+        Result r = Find(game, rule, halfScale, originalX, top, original, falling, 0, cameraLeft, lines, length, rule.mDiagonalRay ? &diagonal : nullptr);
+        bool maskHalf = halfScale;
+        bool useMaskOverride = false;
+        if (!r.mPlaced && rule.mTryOtherScale)
+        {
+            maskHalf = !halfScale;
+            useMaskOverride = true;
+            r = Find(game, rule, halfScale, originalX, top, original, falling, 0, cameraLeft, lines, length, nullptr, maskHalf, useMaskOverride);
+        }
+        if (!r.mPlaced && rule.mRayToCameraBottom)
+        {
+            // A door with no floor under it does not exist in the data (the game would stop): left as it is
+            r.mRect = original;
+        }
         if (!r.mPlaced)
         {
             return r;
@@ -395,12 +483,16 @@ namespace Placement
         const s32 standingX = r.mRect.MidX();
         const s32 band = 12;
         Rect around = r.mRect;
-        const Result onLine = Find(game, rule, halfScale, standingX, r.mRect.Bottom() - band, around, around, 0, cameraLeft, lines, 2 * band);
+        const Result onLine = Find(game, rule, halfScale, standingX, r.mRect.Bottom() - band, around, around, 0, cameraLeft, lines, 2 * band, nullptr, maskHalf, useMaskOverride);
         return onLine.mPlaced ? onLine : r;
     }
 
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
+        if (rule.mWell)
+        {
+            return PlaceWell(game, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
+        }
         if (rule.mFixedOffset)
         {
             Result fixed;
@@ -413,7 +505,12 @@ namespace Placement
         // the bottom of a placed rectangle is its floor's y rounded down, which can be just short of a sloped floor's y.
         // The ray starts at the top, or, for a rectangle taller than the ray is long, that far above the bottom (a placed rectangle has its bottom on the floor)
         const s32 start = rule.mYAboveFloor ? rect.Bottom() : std::max(rect.mY, rect.Bottom() - rule.mRayLength);
-        return Find(game, rule, halfScale, rect.MidX(), start, rect, rect, 1, cameraLeft, lines);
+        Result r = Find(game, rule, halfScale, rect.MidX(), start, rect, rect, 1, cameraLeft, lines);
+        if (!r.mPlaced && rule.mTryOtherScale)
+        {
+            r = Find(game, rule, halfScale, rect.MidX(), start, rect, rect, 1, cameraLeft, lines, 0, nullptr, !halfScale, true);
+        }
+        return r;
     }
 
     static std::string CheckStandingOn(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)

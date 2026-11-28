@@ -155,7 +155,8 @@ public:
         // so a level reference, e.g. where a path transition goes, reads the same everywhere.
         // 22: a floor-standing thing's rectangle is where it stands (its bottom centre on the floor), worked out when the path is converted: see
         // PathPlacement.hpp. Slig first. The game spawns it at the saved rectangle.
-        static constexpr u32 kPathVersion = 22;
+        // 23: doors and wells are placed too (see PathJsonVersion.hpp), and a placement_report.tsv is written next to each path.json.
+        static constexpr u32 kPathVersion = 23;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

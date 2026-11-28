@@ -138,7 +138,7 @@ static nlohmann::json OldPath(const char* game)
          {"x": 0, "y": 460, "w": 5000, "h": 460, "line_type": "floor", "previous": -1, "next": -1, "line_length": 0}],
         "cameras": [{"id": 1, "name": "1", "x": 1, "y": 0, "map_objects": [
           {"tlv_type": "slig", "base": {"id": {"guid": "{01060F08-00000000-00000000-00000000}"}, "top_left_x": 1955, "top_left_y": 440, "bottom_right_x": 1979, "bottom_right_y": 464, "length": 0, "tlv_flags": 0, "tlv_specific_meaning": 0}, "slig": {"scale": "full"}},
-          {"tlv_type": "door", "base": {"id": {"guid": "{01060F09-00000000-00000000-00000000}"}, "top_left_x": 100, "top_left_y": 440, "bottom_right_x": 124, "bottom_right_y": 464, "length": 0, "tlv_flags": 0, "tlv_specific_meaning": 0}}
+          {"tlv_type": "hoist", "base": {"id": {"guid": "{01060F09-00000000-00000000-00000000}"}, "top_left_x": 100, "top_left_y": 440, "bottom_right_x": 124, "bottom_right_y": 464, "length": 0, "tlv_flags": 0, "tlv_specific_meaning": 0}}
         ]}]}})");
 }
 
@@ -210,7 +210,7 @@ TEST(Placement, EachTypeLooksForItsFloorFromWhereItsConstructorDid)
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, tall.mRect, 0, lines).mRect, tall.mRect);
     // A type with no rule
     FloorRule unused;
-    EXPECT_FALSE(RuleFor(Game::eAe, "door", Facts(), unused));
+    EXPECT_FALSE(RuleFor(Game::eAe, "hoist", Facts(), unused));
 }
 
 TEST(Placement, AMudokonIsFoundByTheRayAcrossItsRectangleAndSnapsOnlyForTheJobsThatDo)
@@ -310,4 +310,63 @@ TEST(Placement, WhatIsMadeWithoutAFloorIsNotFlaggedAndAPixelOffIsNot)
     // An object a pixel above its floor: the original game found no floor within its ray and left it there
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 435, 24, 24}, 0, lines), "");
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 440, 24, 24}, 0, lines), "");
+}
+
+TEST(Placement, ADoorIsOneGridPositionWideWithItsBottomOnTheFloorItsRayFound)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
+    // AE: the ray goes from the middle of the rectangle down to the bottom of the camera (260 * 0 + 240), the floor is the whole number the line is at
+    const Result r = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600);
+    EXPECT_TRUE(r.mPlaced);
+    EXPECT_EQ(r.mRect.mW, 25);
+    EXPECT_EQ(r.mRect.mH, 20);
+    EXPECT_EQ(r.mRect.Bottom(), 460);
+    EXPECT_EQ(r.mRect.MidX() % 25, 12);
+    // It is the door's position: placed again it stays
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), false, r.mRect, 0, lines).mRect, r.mRect);
+    // Half scale is 13 wide and uses the background floor
+    const Result half = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1049, 401, 49, 20}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}, {}, "", true, 600);
+    EXPECT_TRUE(half.mPlaced);
+    EXPECT_EQ(half.mRect.mW, 13);
+    // AO tries the other scale's lines when the scale's own miss
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600).mPlaced);
+    EXPECT_TRUE(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), true, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600).mPlaced);
+    // A door with no floor stays as it was
+    const std::vector<PathLine> none;
+    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, {1049, 401, 49, 20}, 0, none, {}, "", true, 600).mRect, (Rect{1049, 401, 49, 20}));
+}
+
+TEST(Placement, AWellWithAFloorIsTheGridPositionNearestItsMiddleAndOneWithNoneKeepsItsRectangle)
+{
+    // A half scale well (a background floor), 1557..1581: it holds the grid positions 1568 and 1581 (AO camera 1 starts at 1024), the middle is 1569
+    const std::vector<PathLine> lines = {Line(0, 1000, 5000, 1000, eBackgroundFloor_4)};
+    const Result r = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "well_express"), true, {1557, 980, 24, 45}, 1024, lines);
+    EXPECT_TRUE(r.mPlaced);
+    EXPECT_EQ(r.mRect.MidX(), 1568);
+    EXPECT_EQ(r.mRect.mW, 13);
+    EXPECT_EQ(r.mRect.mH, 45);
+    EXPECT_EQ(r.mRect.Bottom(), 1000);
+    EXPECT_EQ(Place(Game::eAo, RuleOf(Game::eAo, "well_express"), true, r.mRect, 1024, lines).mRect, r.mRect);
+    // No floor under it: the rectangle stays, and the editor does not call that an error
+    const std::vector<PathLine> none;
+    const Result falling = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "well_express"), true, {1557, 980, 24, 45}, 1024, none);
+    EXPECT_FALSE(falling.mPlaced);
+    EXPECT_EQ(falling.mRect, (Rect{1557, 980, 24, 45}));
+    EXPECT_EQ(CheckStanding(Game::eAo, RuleOf(Game::eAo, "well_express"), true, falling.mRect, 1024, none), "");
+}
+
+TEST(PathPlacement, AWellsLeavesComeOutWhereTheOldRectangleSaidSoOnceTheRectangleMoves)
+{
+    nlohmann::json path = OldPath("AE");
+    nlohmann::json well = {{"tlv_type", "well_local"}, {"base", {{"id", {{"guid", "{01060F0A-00000000-00000000-00000000}"}}}, {"top_left_x", 1000}, {"top_left_y", 430}, {"bottom_right_x", 1048}, {"bottom_right_y", 470}, {"length", 0}, {"tlv_flags", 0}, {"tlv_specific_meaning", 0}}},
+                           {"scale", "full"}, {"emit_leaves", true}, {"leaf_x", 0}, {"leaf_y", 0}};
+    path["map"]["cameras"][0]["map_objects"].push_back(well);
+    PathPlacement::UpgradeToCurrent(path, nullptr);
+    const nlohmann::json& placed = path["map"]["cameras"][0]["map_objects"][2];
+    // AE: left + PsxToPCX(width) / 2 = 1000 + (40 * 48 / 23) / 2, and the top + 5
+    EXPECT_EQ(placed.at("leaf_x").get<int>(), 1000 + (40 * 48) / 23 / 2);
+    EXPECT_EQ(placed.at("leaf_y").get<int>(), 435);
+    // One grid position wide on the floor (460) now
+    EXPECT_EQ(placed["base"].at("bottom_right_y").get<int>(), 460);
+    EXPECT_EQ(placed["base"].at("bottom_right_x").get<int>() - placed["base"].at("top_left_x").get<int>(), 25);
 }

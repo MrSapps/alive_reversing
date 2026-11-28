@@ -954,6 +954,12 @@ static std::optional<ObjectPlacement> PlacementOf(Placement::Game game, const Ma
             facts["spawn_type"] = glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft ? "facing_left" : glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight ? "facing_right" : "other";
             return PlacementFor<relive::Path_Glukkon>(game, object, facts);
         }
+        case ReliveTypes::eDoor:
+            return PlacementFor<relive::Path_Door>(game, object);
+        case ReliveTypes::eWellLocal:
+            return PlacementFor<relive::Path_WellLocal>(game, object);
+        case ReliveTypes::eWellExpress:
+            return PlacementFor<relive::Path_WellExpress>(game, object);
         case ReliveTypes::eMine:
             return PlacementFor<relive::Path_Mine>(game, object);
         case ReliveTypes::eUXB:

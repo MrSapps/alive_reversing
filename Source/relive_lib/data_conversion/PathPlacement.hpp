@@ -11,7 +11,7 @@
 namespace PathPlacement
 {
     // The path json version that has the placement written into it (see DataVersions::kPathVersion and PathJsonVersion.hpp).
-    constexpr s32 kPlacedVersion = 22;
+    constexpr s32 kPlacedVersion = 23;
 
     struct Row final
     {
@@ -21,11 +21,20 @@ namespace PathPlacement
         Placement::Rect mPlaced;
         bool mHasFloor = false;
         std::string mReason;
+        // The authoring fix that decided where it is (see the table in PathPlacement.cpp), and what is wrong with the row if anything
+        std::string mFix;
+        std::string mProblem;
     };
 
     struct Report final
     {
         std::vector<Row> mRows;
+        // The rows that fail the report: an object that can be used from more than one position and is not in the authoring table, or a table entry the rule
+        // does not agree with
+        std::vector<std::string> mProblems;
+
+        // One line per placed object: id, type, original and placed rectangles, whether a floor was found, the reason if not, the fix and the problem
+        std::string ToTsv() const;
     };
 
     // Runs the placement of every type that has a rule over the path, by the ORIGINAL rule (the old constructors') on each rectangle, writing the placed
