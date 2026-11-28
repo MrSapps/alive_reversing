@@ -217,6 +217,14 @@ void EditorTab::SpritesChanged()
         {
             rectItem->SpritesChanged();
         }
+        else if (auto* arrowItem = dynamic_cast<ResizeableArrowItem*>(item))
+        {
+            arrowItem->setVisible(!mSprites || mSprites->OverlaysShown());
+        }
+        else if (auto* cameraItem = dynamic_cast<CameraGraphicsItem*>(item))
+        {
+            cameraItem->SetOutlineShown(!mSprites || mSprites->OverlaysShown());
+        }
     }
 }
 
@@ -227,12 +235,16 @@ ResizeableRectItem* EditorTab::MakeResizeableRectItem(MapObjectBase* pMapObject)
 
 ResizeableArrowItem* EditorTab::MakeResizeableArrowItem(CollisionObject* pCollisionObject)
 {
-    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    auto* item = new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    item->setVisible(!mSprites || mSprites->OverlaysShown());
+    return item;
 }
 
 CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int x, int y, int w, int h)
 {
-    return new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
+    auto* item = new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
+    item->SetOutlineShown(!mSprites || mSprites->OverlaysShown());
+    return item;
 }
 
 void EditorTab::OnSelectionChanged()
@@ -480,6 +492,16 @@ EditorTab::~EditorTab()
     // destruction, no matter what later parts of the process happen to do internally.
     mUndoStack.disconnect();
     delete ui;
+}
+
+QPointF EditorTab::ViewCenter() const
+{
+    return ui->graphicsView->mapToScene(ui->graphicsView->viewport()->rect().center());
+}
+
+void EditorTab::RequestPlayFrom(const QPointF& scenePos, bool withPosition)
+{
+    emit PlayFromHereRequested(scenePos, withPosition);
 }
 
 void EditorTab::CenterViewOn(const QPointF& scenePos)

@@ -93,6 +93,18 @@ public:
         ++mGeneration;
     }
 
+    // Whether the rectangles, outlines, lines and camera names are drawn. Off, the view shows the camera pictures and the sprites only (what the game would show), which is what the drawing audit
+    // compares with the game's screenshots.
+    bool OverlaysShown() const
+    {
+        return mOverlays;
+    }
+    void SetOverlaysShown(bool shown)
+    {
+        mOverlays = shown;
+        ++mGeneration;
+    }
+
     // Changes every time what the sprites show changes, so an item that was not in a scene at the time
     // (the scene parks removed items) notices when it comes back.
     unsigned Generation() const
@@ -123,6 +135,7 @@ public:
 
 private:
     bool mEnabled = true;
+    bool mOverlays = true;
     unsigned mGeneration = 0;
     QString mModDir;
     QString mDataDir;

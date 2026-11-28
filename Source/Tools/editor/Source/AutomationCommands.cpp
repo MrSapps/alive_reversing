@@ -50,6 +50,30 @@ namespace Automation
                 return modal;
             }
 
+            // "@visible:<objectName>": the one widget of that name that is shown (the open tabs each have their own graphicsView, only the current tab's is visible)
+            static const std::string kVisiblePrefix = "@visible:";
+            if (name.rfind(kVisiblePrefix, 0) == 0)
+            {
+                const QString wanted = QString::fromStdString(name.substr(kVisiblePrefix.size()));
+                QWidget* found = nullptr;
+                for (QWidget* w : root->findChildren<QWidget*>(wanted))
+                {
+                    if (w->isVisible())
+                    {
+                        if (found)
+                        {
+                            throw CommandError("ambiguous visible target: " + name);
+                        }
+                        found = w;
+                    }
+                }
+                if (!found)
+                {
+                    throw CommandError("no visible widget named " + wanted.toStdString());
+                }
+                return found;
+            }
+
             // Same idea as "@active_modal", one level deeper: QMessageBox's standard buttons
             // (Save/Discard/Cancel, ...) get neither an objectName nor a parent under the main
             // window (QMessageBox is often constructed with no parent at all), so they can't be

@@ -11,6 +11,26 @@ class CameraGraphicsItem final : public QGraphicsRectItem
 {
 public:
     CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos, int width, int height, int transparency);
+    // The outline and the name of the camera (off with the overlays)
+    void SetOutlineShown(bool shown)
+    {
+        if (mShowOutline == shown)
+        {
+            return;
+        }
+        mShowOutline = shown;
+        // Without the outline the picture is drawn as it is: fully opaque
+        if (!shown)
+        {
+            mSavedOpacity = opacity();
+            setOpacity(1.0);
+        }
+        else
+        {
+            setOpacity(mSavedOpacity);
+        }
+        update();
+    }
     void paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget) override;
 
     const EditorCamera* GetCamera() const
@@ -29,4 +49,6 @@ public:
 
 private:
     EditorCamera* mCamera = nullptr;
+    bool mShowOutline = true;
+    qreal mSavedOpacity = 1.0;
 };

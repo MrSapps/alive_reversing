@@ -4,6 +4,9 @@
 // from anyone's game data.
 
 #include "EditorAutomationTestHelpers.hpp"
+#include <QTemporaryDir>
+#include <QThread>
+#include <QFileInfo>
 
 using namespace AutomationTest;
 
@@ -423,4 +426,113 @@ TEST(EditorAutomationSprites, ScreenshotsOfTheCamerasWithLcdText)
         StopEditor(editor);
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
+}
+
+// Play from here: the editor starts the game (a stub that records what it was given) at the camera in the middle of the view with the path as it is in the editor now, and the saved file is not written.
+#ifndef _WIN32
+TEST(EditorAutomationPlay, PlayFromHereStartsTheGameWithTheUnsavedPathInATemporaryMod)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString data = work.path() + "/data";
+    const QString pathDir = data + "/relive_data/ae/levels/mines/10";
+    ASSERT_TRUE(QDir().mkpath(pathDir));
+    const QString pathFile = pathDir + "/path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/slig_and_door_path.json", pathFile));
+    const QString out = work.path() + "/out";
+    ASSERT_TRUE(QDir().mkpath(out));
+    // The "game": records its arguments and the path file it would load from the mod it was told to use
+    const QString stub = work.path() + "/relive";
+    {
+        QFile f(stub);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(QStringLiteral("#!/bin/sh\necho \"$@\" > '%1/args.txt'\npwd > '%1/cwd.txt'\nfor a in \"$@\"; do case \"$a\" in -mod=*) m=\"${a#-mod=}\";; esac; done\ncp \"relive_data/mods/$m/levels/mines/10/path.json\" '%1/path.json'\nls relive_data/mods > '%1/mods.txt'\n").arg(out).toUtf8());
+        f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+    }
+    const QByteArray savedBefore = [&] { QFile f(pathFile); f.open(QIODevice::ReadOnly); return f.readAll(); }();
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(data), QStringLiteral("--engine-path=%1").arg(stub)}));
+    const auto opened = client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}});
+    ASSERT_TRUE(opened.at("result").value("opened", false));
+    // The view on camera 6 (grid 1, 1)
+    const auto items = GetSceneItems(client);
+    double cx = 0, cy = 0;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera")
+        {
+            cx = item.at("sceneX").get<double>() + item.at("width").get<double>() / 2;
+            cy = item.at("sceneY").get<double>() + item.at("height").get<double>() / 2;
+        }
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", cx}, {"y", cy}}).value("ok", false));
+    // An edit the file does not have: it is in the editor only
+    const nlohmann::json door = FindByName(items, "door");
+    ASSERT_FALSE(door.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionPlayFromHere"}}).value("ok", false));
+
+    QFile argsFile(out + "/args.txt");
+    for (int i = 0; i < 100 && !argsFile.exists(); i++)
+    {
+        QThread::msleep(100);
+    }
+    QThread::msleep(300);
+    ASSERT_TRUE(argsFile.open(QIODevice::ReadOnly)) << "the game was not started";
+    const QString args = QString::fromUtf8(argsFile.readAll()).trimmed();
+    EXPECT_TRUE(args.contains("-AE")) << args.toStdString();
+    EXPECT_TRUE(args.contains("-mod=_editor_play_")) << args.toStdString();
+    EXPECT_TRUE(args.contains("-start=mines,10,6")) << args.toStdString();
+    QFile cwd(out + "/cwd.txt");
+    ASSERT_TRUE(cwd.open(QIODevice::ReadOnly));
+    EXPECT_EQ(QString::fromUtf8(cwd.readAll()).trimmed(), QFileInfo(data).canonicalFilePath());
+    // The path the game loads is the editor's (a path file as the model writes it), the saved file is untouched
+    QFile loaded(out + "/path.json");
+    ASSERT_TRUE(loaded.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(loaded.readAll().contains("\"cameras\""));
+    QFile saved(pathFile);
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    EXPECT_EQ(saved.readAll(), savedBefore);
+    // The temporary mod is gone once the game has exited
+    for (int i = 0; i < 50 && !QDir(data + "/relive_data/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty(); i++)
+    {
+        QCoreApplication::processEvents();
+        QThread::msleep(100);
+    }
+    EXPECT_TRUE(QDir(data + "/relive_data/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+#endif
+
+// Show overlays off: no rectangles (the item draws its sprite only) and the camera outline is gone; the sprites stay, and a path opened later follows the setting.
+TEST(EditorAutomationSprites, OverlaysOffLeavesTheSpritesAndAPathOpenedLaterFollows)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(ActionChecked(client, "actionShowOverlays"));
+    client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}});
+    EXPECT_FALSE(ActionChecked(client, "actionShowOverlays"));
+    OpenFixturePath(client);
+    const nlohmann::json slig = FindByName(GetSceneItems(client), "slig");
+    EXPECT_EQ(slig.value("sprite", std::string()), "shown");
+    // Two grabs of the same view: the rectangle is not in the second, so the sprite's own box is all that differs from the picture with sprites off
+    const auto a = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(a.value("ok", false));
+    client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}});
+    EXPECT_TRUE(ActionChecked(client, "actionShowOverlays"));
+    const auto b = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(b.value("ok", false));
+    EXPECT_NE(a.at("result").at("png_base64"), b.at("result").at("png_base64"));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
 }

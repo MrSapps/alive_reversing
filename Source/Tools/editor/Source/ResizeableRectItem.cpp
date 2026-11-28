@@ -105,12 +105,59 @@ void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
     QGraphicsItem::mouseReleaseEvent( aEvent );
 }
 
+void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
+{
+    if (!mLcd.Empty())
+    {
+        aPainter->save();
+        for (const auto& poly : mLcd.mPolys)
+        {
+            // A Gouraud quad: the average of its corners' colours
+            const QPointF origin(x(), y());
+            const QPolygonF shape(QVector<QPointF>{poly.mPoints[0] - origin, poly.mPoints[1] - origin, poly.mPoints[2] - origin, poly.mPoints[3] - origin});
+            const int r = (poly.mColours[0].red() + poly.mColours[1].red() + poly.mColours[2].red() + poly.mColours[3].red()) / 4;
+            const int g = (poly.mColours[0].green() + poly.mColours[1].green() + poly.mColours[2].green() + poly.mColours[3].green()) / 4;
+            aPainter->setPen(Qt::NoPen);
+            aPainter->setBrush(QColor(r, g, 0));
+            aPainter->drawPolygon(shape);
+        }
+        if (mLcd.mHasClip)
+        {
+            aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
+        }
+        for (const auto& q : mLcd.mQuads)
+        {
+            aPainter->drawImage(q.mDest.translated(-x(), -y()), mLcdSheet, q.mSource);
+        }
+        aPainter->restore();
+    }
+}
+
 void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsItem* /*aOption*/, QWidget* /*aWidget*/)
 {
     QRectF cRect(0, 0, mWidth, mHeight);
 
     ResolveSprite();
     const bool spriteShown = mSpriteState == SpriteState::eShown;
+
+    if (mSprites && !mSprites->OverlaysShown())
+    {
+        // Only what the game would draw: the sprite and the LCD text, no rectangle
+        if (spriteShown)
+        {
+            aPainter->save();
+            aPainter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+            if (mSpriteFlipX)
+            {
+                aPainter->translate(mSpriteRect.left() + mSpriteRect.right(), 0);
+                aPainter->scale(-1, 1);
+            }
+            aPainter->drawImage(mSpriteRect, mSpriteImage);
+            aPainter->restore();
+            PaintLcd(aPainter);
+        }
+        return;
+    }
 
     if ( isSelected() )
     {
@@ -167,31 +214,7 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         aPainter->setBrush(Qt::NoBrush);
         aPainter->drawRect(cRect);
 
-        // The LCD text, cut out of the font's coloured sheet, clipped to the screen's window
-        if (!mLcd.Empty())
-        {
-            aPainter->save();
-            for (const auto& poly : mLcd.mPolys)
-            {
-                // A Gouraud quad: the average of its corners' colours
-                const QPointF origin(x(), y());
-                const QPolygonF shape(QVector<QPointF>{poly.mPoints[0] - origin, poly.mPoints[1] - origin, poly.mPoints[2] - origin, poly.mPoints[3] - origin});
-                const int r = (poly.mColours[0].red() + poly.mColours[1].red() + poly.mColours[2].red() + poly.mColours[3].red()) / 4;
-                const int g = (poly.mColours[0].green() + poly.mColours[1].green() + poly.mColours[2].green() + poly.mColours[3].green()) / 4;
-                aPainter->setPen(Qt::NoPen);
-                aPainter->setBrush(QColor(r, g, 0));
-                aPainter->drawPolygon(shape);
-            }
-            if (mLcd.mHasClip)
-            {
-                aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
-            }
-            for (const auto& q : mLcd.mQuads)
-            {
-                aPainter->drawImage(q.mDest.translated(-x(), -y()), mLcdSheet, q.mSource);
-            }
-            aPainter->restore();
-        }
+        PaintLcd(aPainter);
     }
 
     // Draw the object name on the rect if no image is provided

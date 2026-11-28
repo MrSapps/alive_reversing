@@ -59,6 +59,7 @@ If the chosen game's files aren't in the directory, the other game is run. If bo
 | `-spu_filter=<name>` | How voices played above 44100 Hz are resampled: how voices played above 44100 Hz are resampled. `hq` (default) filters out what would alias. `gaussian` is the PS1's own interpolation, exactly, which buzzes on some bright samples at high notes (for example the end of the secret area jingle). |
 | `-convert` | Convert the game data (into `relive_data`) if it is out of date, as the first run does, then exit without opening a window. For scripts and headless machines. Exit code 1 if the game files are missing. |
 | `-encode_webm` | When the game data is converted, encode the movies to AV1/Vorbis `.webm` files in `relive_data/<game>/fmvs` instead of copying the game's own movie files. The encoding takes a long time. The engine plays either: a `.webm` is played in place of the original movie with the same name. Only applies when the movies are converted (the first run, or after the conversion version changed). |
+| `-start=<level>,<path>,<camera>[,<x>,<y>]` | Begin the game at that camera, with no menus or movies, and Abe at `x`, `y` if given; then play as usual (nothing of `-automation` applies). The editor's Play from here uses it. Level names are the editor's, e.g. `mines`, `rupture_farms`. |
 | `-help` | Show the command line options and exit (`--help`, `-h` and `/?` also work). |
 
 The display options (`-renderer`, `-fullscreen`, `-keep_aspect_ratio`, `-filter_screen`,

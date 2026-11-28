@@ -159,8 +159,14 @@ public:
         return mPathDirectory;
     }
 
+    // The scene point at the middle of what the view shows
+    QPointF ViewCenter() const;
+    // Asks the window to run the game from a point of the path ("Play from here")
+    void RequestPlayFrom(const QPointF& scenePos, bool withPosition);
+
 signals:
     void CleanChanged();
+    void PlayFromHereRequested(QPointF scenePos, bool withPosition);
 
 private slots:
 

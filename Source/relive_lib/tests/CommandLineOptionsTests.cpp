@@ -210,3 +210,12 @@ TEST(DisplaySettingsCommandLine, ReportsNoChangeWhenValuesAlreadyMatch)
     DisplaySettings settings;
     EXPECT_FALSE(settings.ApplyCommandLine(Parse({"-renderer=sdl3", "-keep_aspect_ratio", "-fullscreen=false"})));
 }
+
+TEST(CommandLineOptions, StartIsKeptAsGivenAndIsNotAutomation)
+{
+    EXPECT_EQ(Parse({}).mStart, "");
+    const CommandLineOptions options = Parse({"-start=mines,6,2,1684,840"});
+    EXPECT_EQ(options.mStart, "mines,6,2,1684,840");
+    EXPECT_FALSE(options.mAutomationScript.has_value());
+    EXPECT_FALSE(options.mNoFrameSkip);
+}

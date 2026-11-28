@@ -149,6 +149,16 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         menu.addAction(pEditCameraAction);
     }
 
+    if (cameraAtMenu)
+    {
+        auto pPlayAction = new QAction(tr("Play from here"), &menu);
+        pPlayAction->setObjectName("actionPlayFromHereContext");
+        pPlayAction->setToolTip(tr("Start the game at this camera with Abe here, using the path as it is now"));
+        connect(pPlayAction, &QAction::triggered, this, [this, scenePos]()
+                { mEditorTab->RequestPlayFrom(QPointF(scenePos), true); });
+        menu.addAction(pPlayAction);
+    }
+
     if (scene()->selectedItems().count() > 0)
     {
         // TODO: Cut, Copy, Paste, Delete

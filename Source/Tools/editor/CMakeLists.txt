@@ -158,6 +158,7 @@ set(PROJECT_SOURCES
         Source/Model.cpp
         Source/Model.hpp
         Source/SpriteLoader.cpp
+        Source/PlayFromHere.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
         Source/SpritePlacement.hpp
@@ -286,6 +287,7 @@ add_executable(EditorModelTests
     tests/SpriteTests.cpp
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
+    Source/PlayFromHere.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
     Source/SpritePlacement.hpp

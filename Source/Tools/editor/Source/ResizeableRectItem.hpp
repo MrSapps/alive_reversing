@@ -34,6 +34,7 @@ public:
 
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();
+    void PaintLcd(QPainter* aPainter) const;
 
     // What the item shows besides its rectangle: "off" (sprites are switched off), "none" (the type has
     // no sprite), "shown" or "error" (the sprite could not be loaded; the tooltip says why).

@@ -745,7 +745,10 @@ Automation::~Automation()
     mBot.reset();
     FlushHashLog();
     FlushSpawnDump();
-    SoundDebug::SetScriptFrame(false, 0);
+    if (!mPlayMode)
+    {
+        SoundDebug::SetScriptFrame(false, 0);
+    }
 }
 
 Automation::Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands)
@@ -764,7 +767,10 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     {
         mFrames++;
     }
-    SoundDebug::SetScriptFrame(true, mFrames);
+    if (!mPlayMode)
+    {
+        SoundDebug::SetScriptFrame(true, mFrames);
+    }
 
     if (!mHashLogPath.empty() && betweenFrames && !mRestoring)
     {
@@ -782,7 +788,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     {
         const Command& command = mCommands[mNextCommand];
 
-        if (static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs)
+        if (!mPlayMode && static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs)
         {
             Fail(command, "timed out after " + std::to_string(mTimeoutMs / 1000) + " seconds");
         }
@@ -806,6 +812,10 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         return Result::eContinue;
     }
 
+    if (mPlayMode)
+    {
+        return Result::eContinue;
+    }
     LOG_INFO("[automation] script finished");
     return Result::eQuit;
 }

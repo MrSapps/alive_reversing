@@ -4,6 +4,9 @@
 #include "SpriteLoader.hpp"
 #include "SpritePlacement.hpp"
 #include "LcdPreview.hpp"
+#include "PlayFromHere.hpp"
+#include <QFile>
+#include <QTemporaryDir>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
 #include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
@@ -463,4 +466,128 @@ TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRu
     // A type with no text
     auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);
     EXPECT_FALSE(LcdPreview::For(*mine, GameType::eAe, preview));
+}
+
+
+// ---- Play from here: the temporary mod, and what is left alone ----
+
+static void WriteFile(const QString& path, const QByteArray& content)
+{
+    QDir().mkpath(QFileInfo(path).path());
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(content);
+}
+
+static QByteArray ReadFile(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("<missing>");
+}
+
+struct PlayFixture final
+{
+    QTemporaryDir mDir;
+    QString mData, mEngine, mPathDir;
+    PlayFixture()
+    {
+        mData = mDir.path() + "/data";
+        mEngine = mDir.path() + "/relive";
+        mPathDir = mData + "/relive_data/ae/levels/mines/6";
+        WriteFile(mEngine, "#!/bin/sh\n");
+        WriteFile(mPathDir + "/path.json", "SAVED");
+        WriteFile(mPathDir + "/2.png", "picture");
+    }
+    PlayFromHere::Request Request() const
+    {
+        PlayFromHere::Request r;
+        r.mEngine = mEngine;
+        r.mDataDir = mData;
+        r.mLevel = "mines";
+        r.mPath = 6;
+        r.mCamera = "2";
+        r.mPathDirectory = mPathDir;
+        r.mPathJson = "UNSAVED EDIT";
+        return r;
+    }
+};
+
+TEST(PlayFromHere, TheEditorsPathGoesInATemporaryModAndTheSavedFileIsNotTouched)
+{
+    PlayFixture fixture;
+    auto request = fixture.Request();
+    request.mPosition = std::make_pair(1684, 840);
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    ASSERT_EQ(p.mArguments.size(), 3);
+    EXPECT_EQ(p.mArguments[0], "-AE");
+    EXPECT_TRUE(p.mArguments[1].startsWith("-mod=_editor_play_"));
+    EXPECT_EQ(p.mArguments[2], "-start=mines,6,2,1684,840");
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/path.json"), QByteArray("UNSAVED EDIT"));
+    // The picture beside the path file comes along
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/2.png"), QByteArray("picture"));
+    EXPECT_TRUE(ReadFile(p.mOverlayDirectory + "/modinfo.json").contains("AE"));
+    // What the user saved is as it was
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/path.json"), QByteArray("SAVED"));
+
+    // Removing the temporary mod removes it and nothing it links to
+    PlayFromHere::RemoveOverlay(p.mOverlayDirectory);
+    EXPECT_FALSE(QFileInfo(p.mOverlayDirectory).exists());
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/2.png"), QByteArray("picture"));
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/path.json"), QByteArray("SAVED"));
+}
+
+TEST(PlayFromHere, AnOpenModsFilesAreLinkedInAndItsPathFileIsReplacedOnlyInTheOverlay)
+{
+    PlayFixture fixture;
+    const QString mod = fixture.mData + "/relive_data/mods/mine";
+    WriteFile(mod + "/modinfo.json", "{}");
+    WriteFile(mod + "/animations/x/y.json", "anim");
+    WriteFile(mod + "/levels/mines/6/path.json", "MOD SAVED");
+    WriteFile(mod + "/levels/mines/5/path.json", "OTHER PATH");
+    WriteFile(mod + "/levels/rupture_farms/1/path.json", "OTHER LEVEL");
+    auto request = fixture.Request();
+    request.mModDirectory = mod;
+    request.mPathDirectory = mod + "/levels/mines/6";
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/animations/x/y.json"), QByteArray("anim"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/5/path.json"), QByteArray("OTHER PATH"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/rupture_farms/1/path.json"), QByteArray("OTHER LEVEL"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/path.json"), QByteArray("UNSAVED EDIT"));
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/6/path.json"), QByteArray("MOD SAVED"));
+    EXPECT_EQ(p.mArguments.last(), "-start=mines,6,2");
+    PlayFromHere::RemoveOverlay(p.mOverlayDirectory);
+    EXPECT_EQ(ReadFile(mod + "/animations/x/y.json"), QByteArray("anim"));
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/5/path.json"), QByteArray("OTHER PATH"));
+}
+
+TEST(PlayFromHere, AClearErrorWhenTheGameOrItsDataOrTheLevelIsMissing)
+{
+    PlayFixture fixture;
+    auto noEngine = fixture.Request();
+    noEngine.mEngine = fixture.mDir.path() + "/nope";
+    EXPECT_FALSE(PlayFromHere::Prepare(noEngine).mOk);
+    EXPECT_TRUE(PlayFromHere::Prepare(noEngine).mError.contains("not found"));
+    auto noData = fixture.Request();
+    noData.mDataDir = fixture.mDir.path() + "/empty";
+    EXPECT_TRUE(PlayFromHere::Prepare(noData).mError.contains("data directory"));
+    auto noLevel = fixture.Request();
+    noLevel.mLevel.clear();
+    EXPECT_TRUE(PlayFromHere::Prepare(noLevel).mError.contains("level"));
+    // Nothing was left behind by the refusals
+    EXPECT_FALSE(QDir(fixture.mData + "/relive_data/mods").exists());
+}
+
+TEST(PlayFromHere, FindsTheEngineBesideTheEditorAndTheDataFromTheModOrTheEngine)
+{
+    PlayFixture fixture;
+    EXPECT_EQ(PlayFromHere::FindEngine(fixture.mEngine, "/nowhere"), fixture.mEngine);
+    EXPECT_EQ(PlayFromHere::FindEngine("", fixture.mDir.path()), fixture.mDir.path() + "/relive");
+    EXPECT_EQ(PlayFromHere::FindEngine("/not/there", "/nowhere"), QString());
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", fixture.mData + "/relive_data/mods/m", ""), QString());
+    QDir().mkpath(fixture.mData + "/relive_data/mods/m");
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", fixture.mData + "/relive_data/mods/m", ""), fixture.mData);
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", "", fixture.mData + "/relive"), fixture.mData);
+    EXPECT_EQ(PlayFromHere::FindDataDir("", fixture.mData, "/x", ""), fixture.mData);
 }

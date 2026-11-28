@@ -37,6 +37,11 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
         aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage.Pixmap());
     }
 
+    if (!mShowOutline)
+    {
+        return;
+    }
+
     // Draw the rect outline of the camera
     QGraphicsRectItem::paint(aPainter, aOption, aWidget);
 

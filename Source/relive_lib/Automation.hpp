@@ -177,6 +177,12 @@ public:
     static bool Parse(const std::string& script, std::vector<Command>& commands, std::string& error);
 
     Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands);
+
+    // For -start: run the commands (a `start`), then leave the game to the player instead of quitting; none of what a script run changes (the sound debug's script frame, the timeout) applies
+    void SetPlayMode()
+    {
+        mPlayMode = true;
+    }
     ~Automation();
 
     enum class Result
@@ -221,6 +227,7 @@ private:
     std::size_t mNextCommand = 0;
     bool mFailed = false;
 
+    bool mPlayMode = false;
     u32 mStartTicks = 0;
     u32 mTimeoutMs = 120 * 1000;
     // Frames started since the script began

@@ -312,6 +312,14 @@ Do you want to overwrite it?</source>
         <source>Connect collisions</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start the game at this camera with Abe here, using the path as it is now</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorMainWindow</name>
@@ -737,6 +745,73 @@ Do you want to overwrite it?</source>
     </message>
     <message>
         <source>Snap to floor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show overlays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rectangles, lines and camera outlines. Off shows the camera pictures and the sprites only, as the game draws them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start the game at the camera in the middle of the view, using the path as it is now (nothing is saved)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here settings...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Game (relive):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Game data directory (has relive_data in it):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>next to the editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the editor&apos;s data directory or the mod&apos;s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no camera there to start the game at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game stopped with an error (exit code %1).
+
+Its last lines:
+%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game was closed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game could not be started: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting the game at camera %1...</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2085,6 +2160,30 @@ When all %1 meters are on it shows the mines alarm countdown (%2 seconds) beside
     <message>
         <source>
 A start-filled meter never shows the countdown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game (relive) was not found. Set its location in Options &gt; Play from here settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game data directory was not found (the directory that has relive_data in it). Set it in Options &gt; Play from here settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level of this path is not known: it is read from the path&apos;s place, .../levels/&lt;level&gt;/&lt;number&gt;/path.json. Save the path there first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This camera has no picture, so the game cannot start there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not set up the temporary mod in %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

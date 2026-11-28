@@ -168,7 +168,14 @@ private:
     // What the objects' sprites share: on or off, and where the converted data is (see SpriteLoader.hpp).
     std::shared_ptr<SpriteContext> mSprites = std::make_shared<SpriteContext>();
     QAction* mShowSpritesAction = nullptr;
+    QAction* mShowOverlaysAction = nullptr;
     QAction* mSnapToFloorAction = nullptr;
+    QAction* mPlayFromHereAction = nullptr;
+    QString mEngineSetting;
+    // Games started by Play from here: each has a temporary mod that is removed when it exits
+    void RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool withPosition);
+    void ShowPlaySettings();
+    QString mEnginePathArgument;
     QString mGameDataDir;
     QAction* mAutosaveSettingsAction = nullptr;
     QString mUnthemedStyle;

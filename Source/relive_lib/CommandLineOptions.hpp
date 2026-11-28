@@ -57,6 +57,10 @@ struct CommandLineOptions final
     std::optional<std::string> mPlayFile;
     bool mIgnoreDesyncs = false;
 
+    // -start=<level>,<path>,<camera>[,<x>,<y>]: begin the game there, with no menus or movies, and carry on as a normal play session (nothing of automation mode: the frame skip, the display
+    // settings being saved and the player's input are as always). x and y: where Abe stands (the camera's usual place if left out). Empty if not given.
+    std::string mStart;
+
     // -automation=<file>: run the commands in this script, see Automation.hpp
     std::optional<std::string> mAutomationScript;
 

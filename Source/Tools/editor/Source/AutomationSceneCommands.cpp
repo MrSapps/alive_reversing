@@ -187,6 +187,14 @@ namespace Automation
                 mainWindow->resize(request.at("width").get<int>(), request.at("height").get<int>());
                 QCoreApplication::processEvents();
             }
+            // Optional "scale": the view's exact scale (scene units to pixels), instead of zoom steps
+            if (request.contains("scale"))
+            {
+                QGraphicsView* scaled = tab->GetScene().views().at(0);
+                const qreal wanted = request.at("scale").get<qreal>();
+                scaled->resetTransform();
+                scaled->scale(wanted, wanted);
+            }
             tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
             // The view's scale (scene units to pixels) and size, so the caller can zoom until what it wants fits
             nlohmann::json result = nlohmann::json::object();
