@@ -370,21 +370,3 @@ TEST(PathPlacement, AWellsLeavesComeOutWhereTheOldRectangleSaidSoOnceTheRectangl
     EXPECT_LT(placed["base"].at("bottom_right_x").get<int>() - placed["base"].at("top_left_x").get<int>(), 48);
 }
 
-TEST(Placement, AWellWithNoPictureOfItsOwnIsPutOnItsFloorAndOneWithAPictureIsOnlyCutDown)
-{
-    const std::vector<PathLine> lines = {Line(0, 1000, 5000, 1000, eFloor_0)};
-    const Facts baked = {{"anim_id", "0"}};
-    const Facts drawn = {{"anim_id", "4031"}};
-    // AE grid: 12 + 25 n. 1010..1060 holds 1012 and 1037 and 1062 (not inside), the middle is 1035: 1037 is the nearest
-    const Result r = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local", baked), false, {1010, 960, 50, 60}, 0, lines);
-    EXPECT_TRUE(r.mPlaced);
-    EXPECT_EQ(r.mRect, (Rect{1025, 940, 25, 60}));
-    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "well_local", baked), false, r.mRect, 0, lines).mRect, r.mRect);
-    // With a picture drawn from its top left it keeps its top and its height (a left edge moves in only if the position that stays is not the leftmost)
-    const Result cut = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local", drawn), false, {1010, 960, 50, 60}, 0, lines);
-    EXPECT_EQ(cut.mRect.mY, 960);
-    EXPECT_EQ(cut.mRect.mH, 60);
-    // No floor: it keeps its rectangle
-    const std::vector<PathLine> none;
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local", baked), false, {1010, 960, 50, 60}, 0, none).mRect, (Rect{1010, 960, 50, 60}));
-}

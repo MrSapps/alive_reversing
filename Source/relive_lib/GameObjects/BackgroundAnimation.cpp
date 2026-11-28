@@ -63,6 +63,15 @@ BackgroundAnimation::BackgroundAnimation(relive::Path_BackgroundAnimation* pTlv,
     {
         mYOffset = 0;
         mSoundEffect = pTlv->mSoundEffect;
+
+        // A well's picture that animates (AO::Well drew it itself until the converter made it one of these): on the well layer, RGB 128, not blended, no shadow zone colour
+        if (pTlv->mLayer == relive::Path_BackgroundAnimation::Layer::eWell || pTlv->mLayer == relive::Path_BackgroundAnimation::Layer::eWellHalf)
+        {
+            GetAnimation().SetRenderLayer(pTlv->mLayer == relive::Path_BackgroundAnimation::Layer::eWell ? Layer::eLayer_Well_23 : Layer::eLayer_Well_Half_4);
+            mRGB.SetRGB(128, 128, 128);
+            GetAnimation().SetBlending(false);
+            SetApplyShadowZoneColour(false);
+        }
     }
 }
 

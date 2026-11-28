@@ -952,11 +952,14 @@ struct Path_BackgroundAnimation final : public Path_TLV
     // AO only
     BgAnimSounds mSoundEffect = BgAnimSounds::eNone;
 
-    // AE only
+    // AE: layer 0 or 2. AO draws on its own layer (eLayer_1) unless the layer is one of the two well layers (an AO well's picture that animates is made into one of these: the
+    // well layer of a full scale well, eLayer_Well_23, and of a half scale one, eLayer_Well_Half_4; drawn at RGB 128, no blending and no shadow zone colour, as AO::Well drew it)
     enum class Layer : s16
     {
         eLayer0 = 0,
         eLayer2 = 2,
+        eWell = 3,
+        eWellHalf = 4,
     };
     Layer mLayer = Layer::eLayer0;
     static constexpr char kClassName[] = "background_animation";

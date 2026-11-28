@@ -143,7 +143,8 @@ namespace Placement
             // Abe uses a door standing inside its rectangle with Up (AE Abe.cpp:2465, AO :3605; AO RunTryEnterDoor and RunTryEnterWell running or jumping), a well likewise
             // (AE :2490, 2866-2895). The door object itself is made from the rectangle's middle and top by the game, which is why they are left as they are.
             rule.mOnePosition = true;
-            rule.mWellOnFloor = name != "door" && Fact(facts, "anim_id", "0");
+            // (mWellOnFloor is not set: wells keep their authored rectangles, baked or not; the rule is for the rectangle rework, see Source/Tools/editor/WELL_BAKE_NOTES.md)
+            rule.mWellOnFloor = false;
             rule.mIsDoor = name == "door";
             rule.mDoorBottom = rule.mIsDoor;
             rule.mRayLength = ae ? 240 : 480;

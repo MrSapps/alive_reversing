@@ -75,3 +75,11 @@ Compare recordings with `build-ps1re/pitchcmp.py <wav> <t0> <t1>` (strongest par
 notes every 30 ms); a real PS1 recording of that jingle is `build-ps1re/rec/ps1_secret.wav`.
 
 `hide_objects <type name> [<x> <y>]` (e.g. `hide_objects eWell`, or only the one at x y) stops the objects of that type that exist now from drawing, so a screenshot with and without shows exactly what they add to the picture.
+
+`show_only <type name> [<x> <y>]` is the other way round: every object that exists now stops drawing except the ones of that type (or only the one at x y), and the FG1 layers go too; only the camera image is drawn. `show_only eWell 99999 99999` hides everything. Used by the AO well bake.
+
+`dump_state` also gives `camera_world_pos` (the shown camera's world position). `start <level> <path> <cam>` with no position puts Abe 448/180 into the camera's cell, and where there is no floor under that he falls into the next cell within a second and the camera changes to it: for a screenshot of a camera give Abe a position on a floor of that cell (a floor line; `half` for a background floor) and check `dump_state` before and after the screenshot (`Source/Tools/placement_baseline/bake_ao_wells.py` does).
+
+# Baking the AO well pictures into the cameras
+
+After the converter has written AO's data, `Source/Tools/placement_baseline/bake_ao_wells.py <relive binary> <AO data dir> <work dir>` puts the AO wells' pictures into the camera images and the well layers (see `Source/Tools/editor/WELL_BAKE_NOTES.md`); `well_proof.py` proves it pixel for pixel against an un-baked copy of the same data. Both run the game headless, only from a data COPY.

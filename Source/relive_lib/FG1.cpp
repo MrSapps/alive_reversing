@@ -3,6 +3,7 @@
 #include "Primitives.hpp"
 #include "../AliveLibAE/PsxRender.hpp"
 #include "Layer.hpp"
+#include "GameType.hpp"
 
 extern DynamicArrayT<BaseGameObject>* gObjListDrawables;
 
@@ -32,6 +33,10 @@ void FG1::VScreenChanged()
 
 void FG1::VRender(OrderingTable& ot)
 {
+    // An AO well's picture is baked into the camera image and drawn back by the well layers; AO::Well drew it at RGB 128 (no tint at all), where the
+    // layers of the other FG1 pictures are at 127, one level darker. So AO's well layers are drawn at 128 and the baked well is the same pixels as before
+    // (AE's well layers stay at 127). See Source/Tools/editor/WELL_BAKE_NOTES.md.
+    const u8 wellTint = GetGameType() == GameType::eAo ? 128 : 127;
     if (mFG1Res.Any())
     {
         if (mFG1Res.mBg.mImage.mPixels)
@@ -56,7 +61,7 @@ void FG1::VRender(OrderingTable& ot)
         {
             mPolys[2].mFg1 = &mFG1Res.mBgWell;
             mPolys[2].mCam = &mCamRes;
-            mPolys[2].SetRGB0(127, 127, 127);
+            mPolys[2].SetRGB0(wellTint, wellTint, wellTint);
             mPolys[2].SetXYWH(0, 0, 640, 240);
             ot.Add(Layer::eLayer_Well_Half_4, &mPolys[2]);
         }
@@ -65,7 +70,7 @@ void FG1::VRender(OrderingTable& ot)
         {
             mPolys[3].mFg1 = &mFG1Res.mFgWell;
             mPolys[3].mCam = &mCamRes;
-            mPolys[3].SetRGB0(127, 127, 127);
+            mPolys[3].SetRGB0(wellTint, wellTint, wellTint);
             mPolys[3].SetXYWH(0, 0, 640, 240);
             ot.Add(Layer::eLayer_Well_23, &mPolys[3]);
         }
