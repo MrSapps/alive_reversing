@@ -452,6 +452,31 @@ converter run.
   outside the rectangle, so the item's bounding rectangle must cover both. A View menu toggle
   switches sprites off.
 
+- **Decisions of 2026-11-28 (with the user, after the measurements in `PLACEMENT_SURVEY.md`'s addenda):**
+  1. An object that stands on a trap door or lift at spawn counts the platform's resting line as a floor
+     when authoring: the line is at the top of the trap door's or lift's TLV rectangle (verified for all
+     68 such objects in both games); the object is stored standing there.
+  2. Multi-position objects are an explicit authoring-fix table (converter), keyed by level, path and TLV id,
+     each with reason and evidence. The rule is where the object itself is: a door keeps its object's snapped x,
+     a well (no object position) keeps the grid position nearest its rectangle's middle. Entries: AO monsaic_lines
+     path 3 door -> 315; AE mines path 9 door -> 1766; AO scrabania path 9 express well -> 1568; AO
+     scrabania_temple path 9 local well -> 1321. An unlisted multi-position object with a floor fails the report.
+  3. A well with a floor in its rectangle is a one-position thing. A floorless well keeps its rectangle (in AE it is
+     verified to catch Abe across its full width when he falls in, so it is an area as well as a thing). AO differs:
+     falling through does not catch him; Up held while running or jumping does (Abe.cpp RunTryEnterWell).
+  4. The rule is "one grid position", not one 24x24 cell; height is not constrained.
+  5. Camera slots without an image (brewery 8/10, feeco_depot 8/13 and 10/14, the unnamed mines 9 slot (4,5)) are
+     treated as unused slots of the original data; objects in them are converted like any other and noted as
+     unreachable as far as known. The loader aborting on a neighbouring image-less camera is an existing engine
+     issue, left alone.
+  6. Rules found by the checks that placement must reproduce exactly (they are not obvious from the survey):
+     x is often snapped to the grid at the end of the constructor (MapFollowMe(true)); AE Mudokon snaps only for the
+     chisel and sit-scrub jobs unless its emotion is wired (Mudokon.cpp:478-516, 603-605); AO Sligs made through a
+     Slig bound TLV are not snapped while AO Sligs made from their own TLV are; AO Paramites and Levers are not
+     snapped; AE Slog stands on the foreground floor whatever its scale; doors: mid x snapped, ray down the door
+     scale's lines (AO also the other scale's), y = hit - 12 * scale + Barracks 14 * scale (7 doors without: overlay
+     108) / Bonewerkz 10 * scale + the TLV offsets (all 451 AE and 137 AO doors agree).
+
 **Step 3: proving the game is still the same**
 
 "It looks right" is not evidence. Four checks, each exhaustive over the original levels of
