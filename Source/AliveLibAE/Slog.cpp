@@ -136,9 +136,6 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 {
     LoadAnimations();
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
     if (pTlv->mScale != relive::reliveScale::eFull)
     {
         SetSpriteScale(FP_FromDouble(0.5));
@@ -150,7 +147,7 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     mBaseGameObjectTlvInfo = tlvId;
 
-    Init();
+    Init(pTlv);
 
     mMovedOffScreen = false;
     mListenToSligs = true;
@@ -2685,7 +2682,7 @@ const TintEntry sSlogTints_560A48[16] = {
     {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
     {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
-void Slog::Init()
+void Slog::Init(const relive::Path_Slog* pTlv)
 {
     SetType(ReliveTypes::eSlog);
     Animation_Init(GetAnimRes(AnimId::Slog_Idle));
@@ -2720,22 +2717,30 @@ void Slog::Init()
 
     SetScale(Scale::Fg);
 
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
     FP hitX = {};
     FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos, mYPos,
-            mXPos, mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine, &hitX, &hitY, CollisionMask(eFloor_0, eDynamicCollision_32))
-        == 1)
+    bool onFloor = false;
+    if (pTlv)
+    {
+        onFloor = SpawnAtPlacedPosition(*pTlv, kFgFloor);
+    }
+    else if (gCollisions->Raycast(
+                 mXPos, mYPos,
+                 mXPos, mYPos + FP_FromInteger(24),
+                 &BaseAliveGameObjectCollisionLine, &hitX, &hitY, CollisionMask(eFloor_0, eDynamicCollision_32))
+             == 1)
     {
         mYPos = hitY;
-        if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32)
-        {
-            const PSX_RECT bRect = VGetBoundingRect();
-            const PSX_Point xy = {bRect.x, static_cast<s16>(bRect.y + 5)};
-            const PSX_Point wh = {bRect.w, static_cast<s16>(bRect.h + 5)};
-            CheckPlatformCollision(xy, wh, PlatformBase::Platforms());
-        }
+        onFloor = true;
+    }
+
+    if (onFloor && BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32)
+    {
+        const PSX_RECT bRect = VGetBoundingRect();
+        const PSX_Point xy = {bRect.x, static_cast<s16>(bRect.y + 5)};
+        const PSX_Point wh = {bRect.w, static_cast<s16>(bRect.h + 5)};
+        CheckPlatformCollision(xy, wh, PlatformBase::Platforms());
     }
 
     MapFollowMe(false);

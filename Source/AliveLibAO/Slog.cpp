@@ -88,9 +88,6 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     : BaseAliveGameObject(0, resMan, map)
 {
     LoadAnimations();
-    mXPos = FP_FromInteger(pTlv->mTopLeftX);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
     if (pTlv->mScale == relive::reliveScale::eFull)
     {
         SetSpriteScale(FP_FromInteger(1));
@@ -100,7 +97,9 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetSpriteScale(FP_FromDouble(0.5));
     }
 
-    Init();
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
+    SpawnAtPlacedPosition(*pTlv, GetSpriteScale() == FP_FromInteger(1) ? kFgFloor : kBgFloor);
+    Init(false);
 
     mTlvId = tlvId;
     mBrainState = 1;
@@ -439,7 +438,7 @@ const TintEntry sSlogTints_4CFE10[3] = {
     {EReliveLevelIds::eStockYardsReturn, 48u, 48u, 48u},
     {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
-void Slog::Init()
+void Slog::Init(bool findFloor)
 {
     Animation_Init(GetAnimRes(AnimId::Slog_Idle));
 
@@ -474,20 +473,23 @@ void Slog::Init()
         SetScale(Scale::Bg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() == FP_FromInteger(1) ? kFgFloor : kBgFloor)
-        == 1)
+    if (findFloor)
     {
-        mYPos = hitY;
+        FP hitX = {};
+        FP hitY = {};
+        if (gCollisions->Raycast(
+                mXPos,
+                mYPos,
+                mXPos,
+                mYPos + FP_FromInteger(24),
+                &BaseAliveGameObjectCollisionLine,
+                &hitX,
+                &hitY,
+                GetSpriteScale() == FP_FromInteger(1) ? kFgFloor : kBgFloor)
+            == 1)
+        {
+            mYPos = hitY;
+        }
     }
 
     MapFollowMe(false);
