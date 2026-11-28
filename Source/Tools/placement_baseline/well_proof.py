@@ -49,7 +49,7 @@ def path_json(data, level, path):
 def run_pair(runners, level, path, cam, name, body, count, spots, cell):
     """body: script lines after `start`/`wait`; each ('shot', i) entry takes screenshot i. Returns (files per runner) or None if a camera was not the wanted one.
     The camera is checked before and after every screenshot of both runs; if it is not the wanted one Abe is started on another floor spot (the same for both)."""
-    for spot in spots[:4] + ['']:
+    for spot in [x for x in spots[:4] + [''] for _ in range(3)]:
         start = 'start %s %s %s' % (level, path, cam) + spot
         results = []
         ok = True
@@ -79,9 +79,23 @@ def run_pair(runners, level, path, cam, name, body, count, spots, cell):
             except (OSError, ValueError):
                 ok = False
             results.append(files)
-        if ok:
+        if ok and aligned(runners, name, len(results[0])):
             return results
     return None
+
+
+def aligned(runners, name, count):
+    """Every screenshot was taken at the same game frame in all the runs (a screenshot sometimes takes one frame more or less to be captured, which moves everything after it by a game
+    frame: pictures of two runs are then of different moments and ambient creatures differ, whatever the data)"""
+    for i in range(count):
+        frames = set()
+        for tag, runner in runners:
+            for kind in ('pre', 'post'):
+                f = os.path.join(runner.work, '%s_%s_%s%d.json' % (name, tag, kind, i))
+                frames.add((kind, json.load(open(f)).get('game_frame')))
+        if len({v for k, v in frames if k == 'pre'}) > 1 or len({v for k, v in frames if k == 'post'}) > 1:
+            return False
+    return True
 
 
 def compare(files_a, files_b, out, name, files_noise=None):
@@ -174,7 +188,7 @@ def main():
 
 def run_pair_at(runners, level, path, cam, name, body, spots, cell):
     """as run_pair, but Abe's start position is spots[0] first (a scenario), then the floor spots"""
-    for spot in spots[:5]:
+    for spot in [x for x in spots[:5] for _ in range(3)]:
         start = 'start %s %s %s' % (level, path, cam) + spot
         results = []
         ok = True
@@ -202,7 +216,7 @@ def run_pair_at(runners, level, path, cam, name, body, spots, cell):
             except (OSError, ValueError):
                 ok = False
             results.append(files)
-        if ok:
+        if ok and aligned(runners, name, len(results[0])):
             return results
     return None
 
