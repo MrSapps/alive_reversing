@@ -260,10 +260,81 @@ void Door::HandleFeeCoDepotSwitches()
 
 void Door::SetDoorPosition(relive::Path_Door* pTlv)
 {
-    // Where the level puts it: the door's rectangle is one grid position wide with its bottom on the floor (the level was placed when it was converted or edited:
-    // see Placement.hpp, the "door" rule), so the door is at its middle, 12 above its bottom. The levels' own adjustments and the TLV's offsets are added below.
-    mXPos = FP_FromInteger(pTlv->MidPointX());
-    mYPos = FP_FromInteger(pTlv->mBottomRightY) - FP_FromInteger(12) * GetSpriteScale();
+    FP* xOff = &mXPos;
+    FP* yOff = &mYPos;
+
+    FP tlvXMid = FP_FromInteger(pTlv->MidPointX());
+
+    PSX_Point cam;
+    mMap.GetCurrentCamCoords(&cam);
+
+    // Bottom of *this* camera in world space. AO's cameras live in a bigger grid
+    // than AE's (640x360 + a 120px margin vs AE's plain 368x240), so the real
+    // per-engine bottom edge has to come from Get_Camera_World_Rect (which already
+    // knows both the camera's grid origin and its true on-screen size) rather than
+    // a single hardcoded constant shared between engines.
+    PSX_RECT camRect = {};
+    mMap.Get_Camera_World_Rect(CameraPos::eCamCurrent_0, &camRect);
+    FP rayEndY = FP_FromInteger(camRect.h);
+    if (GetGameType() == GameType::eAo)
+    {
+        // AO's camera cell is 480 high with the visible 240 in the middle, so the floor
+        // under a door can be in the void below the visible area (120px).
+        rayEndY += FP_FromInteger(120);
+    }
+
+    PathLine* pathLine = nullptr;
+    const bool fg = GetScale() == Scale::Fg;
+    bool hit = gCollisions->Raycast(
+        tlvXMid,
+        FP_FromInteger(pTlv->mTopLeftY),  // start at TLV top (no lines above)
+        tlvXMid,
+        rayEndY,                          // extend down to camera bottom
+        &pathLine,
+        xOff,
+        yOff,
+        fg ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls);
+    if (!hit && GetGameType() == GameType::eAo)
+    {
+        // Some AO doors are full scale but only have background floor under them (or the reverse)
+        hit = gCollisions->Raycast(
+            tlvXMid,
+            FP_FromInteger(pTlv->mTopLeftY),
+            tlvXMid,
+            rayEndY,
+            &pathLine,
+            xOff,
+            yOff,
+            fg ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls);
+    }
+
+    if (hit)
+    {        
+        // Snap on X
+        if (GetGameType() == GameType::eAe)
+        {
+            *xOff = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(*xOff)));
+        }
+        else
+        {
+            auto aux = SnapToXGrid_AO(GetSpriteScale(), FP_GetExponent(*xOff) - cam.x);
+            *xOff = FP_FromInteger((aux)+cam.x);
+        }
+
+        *yOff -= FP_FromInteger(12) * GetSpriteScale();
+
+        // AO eTrialDoor
+        //  mYPos += FP_FromInteger(4);
+
+        // Cast down for eHubDoor in AO has werid rules:
+        // raycast only in RF
+        // else add some hard coded offset
+
+    }
+    else
+    {
+        ALIVE_FATAL("Door is floating in the void, ensure a collision line is below it");
+    }
 
     FP yAdjustHack = FP_FromInteger(0);
 
@@ -282,11 +353,11 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
     }
 
 
-    mYPos += yAdjustHack;
+    *yOff += yAdjustHack;
 
     // Add on the TLV offset
-    mXPos += FP_FromInteger(pTlv->mDoorOffsetX);
-    mYPos += FP_FromInteger(pTlv->mDoorOffsetY);
+    *xOff += FP_FromInteger(pTlv->mDoorOffsetX);
+    *yOff += FP_FromInteger(pTlv->mDoorOffsetY);
 }
 
 void Door::SetOpen()
