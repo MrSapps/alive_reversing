@@ -618,6 +618,13 @@ a crate's debris) is the theme's `theme.json`. Survey, design, what is not theme
 - Proof: spawn dump, `compare_shots.py` pixels, interaction table, door exits, tests, a mod with a new theme (THEMES.md sections 4 and 5).
 - Later: the game objects calling the shared placement and starting-pose code, so the editor and the game share one implementation.
 
+### Stage 11: one implementation of init and placement (components)
+
+A game object is composed with a small engine-free component that owns what its constructor derives from its TLV and the level's lines (where it ends up, scale, facing, starting animation or pose).
+The constructor calls it and applies the result; the editor calls the same one. One type per commit, the old shared rule of the type deleted. The shape, the per type table (what the component owns, what stays
+in the object, the run time inputs, the proof) are in `COMPONENTS.md`. Proof per type: spawn dump identical, the per frame world hash old against new on cameras with the type, `compare_shots.py` 0 pixels,
+replay tests, `restore_check`; and the editor's anchor, display and placed-in-game tests unchanged.
+
 ## 5. Finished means
 
 - Every model change goes through a `Model` method inside a transaction; grep shows no other

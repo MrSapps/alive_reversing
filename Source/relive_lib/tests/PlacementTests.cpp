@@ -1,6 +1,7 @@
 // The placement rules (data_conversion/Placement.hpp) and a whole path json's upgrade (PathPlacement.hpp).
 
 #include "data_conversion/Placement.hpp"
+#include "data_conversion/SligInit.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -25,11 +26,11 @@ TEST(Placement, AnOriginalKeepsItsRectangleWhateverItSaysAndTheStandingPositionI
 {
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     // The original rectangle: top left (1962, 440), 24 x 24; the floor is 20 below its top
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result r = PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     ASSERT_TRUE(r.mPlaced);
     // Nothing of an original is rewritten: the game finds the floor from it as it always did, and puts x on the grid itself
     EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 24}));
-    const Standing standing = StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, lines);
+    const Standing standing = StandingOf(Game::eAe, SligInit::Rule(), false, r.mRect, 0, lines);
     EXPECT_TRUE(standing.mFound);
     EXPECT_EQ(standing.mX, 1962);
     EXPECT_EQ(standing.mY, 460);
@@ -39,22 +40,22 @@ TEST(Placement, APlacedRectangleHasItsXOnTheGridInAeButOnlyInsideTheCameraInAo)
 {
     const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
     // AE: 1955 snaps to 1962 ((x - 12) % 25 == 0 positions: 1937, 1962), a Slig is at its rectangle's left
-    EXPECT_EQ(Place(Game::eAe, SligRule(), false, {1955, 440, 24, 24}, 0, lines).mRect.mX, 1962);
+    EXPECT_EQ(Place(Game::eAe, SligInit::Rule(), false, {1955, 440, 24, 24}, 0, lines).mRect.mX, 1962);
     // AO, inside the camera [1024, 2048): camera relative grid (15 mod 25 from the camera's left)
-    EXPECT_EQ(Place(Game::eAo, SligRule(), false, {1055, 440, 24, 24}, 1024, lines).mRect.mX, 1024 + 40);
+    EXPECT_EQ(Place(Game::eAo, SligInit::Rule(), false, {1055, 440, 24, 24}, 1024, lines).mRect.mX, 1024 + 40);
     // AO, a TLV outside the camera it is made in: not snapped
-    EXPECT_EQ(Place(Game::eAo, SligRule(), false, {3100, 440, 24, 24}, 1024, lines).mRect.mX, 3100);
+    EXPECT_EQ(Place(Game::eAo, SligInit::Rule(), false, {3100, 440, 24, 24}, 1024, lines).mRect.mX, 3100);
 }
 
 TEST(Placement, NoFloorInRangeIsReportedAndTheRectangleIsLeftAlone)
 {
     const std::vector<PathLine> lines = {Line(0, 600, 2000, 600, eFloor_0)};
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result r = PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_FALSE(r.mPlaced);
     EXPECT_FALSE(r.mReason.empty());
     EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 24}));
     // Dropped in the editor with no floor: the rectangle stays where it is
-    const Result dropped = Place(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result dropped = Place(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_FALSE(dropped.mPlaced);
     EXPECT_EQ(dropped.mRect, (Rect{1962, 440, 24, 24}));
 }
@@ -62,17 +63,17 @@ TEST(Placement, NoFloorInRangeIsReportedAndTheRectangleIsLeftAlone)
 TEST(Placement, TheOtherScalesFloorIsIgnored)
 {
     // Only a background floor under a full scale thing, and only a foreground floor under a half scale one
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eFloor_0)}).mPlaced);
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eFloor_0)}).mPlaced);
 }
 
 TEST(Placement, ASlopedFloorGivesTheHitRoundedToAWholeNumber)
 {
     // 1962 on a line from (1900, 450) to (2100, 470): y = 450 + 62 * 0.1 = 456.2
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
+    const Result r = PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
     ASSERT_TRUE(r.mPlaced);
-    EXPECT_EQ(StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, {Line(1900, 450, 2100, 470, eFloor_0)}).mY, 456);
+    EXPECT_EQ(StandingOf(Game::eAe, SligInit::Rule(), false, r.mRect, 0, {Line(1900, 450, 2100, 470, eFloor_0)}).mY, 456);
 }
 
 TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNothing)
@@ -82,19 +83,19 @@ TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNot
     {
         for (bool half : {false, true})
         {
-            const Result first = PlaceOriginal(Game::eAe, SligRule(), half, original, 0, lines);
+            const Result first = PlaceOriginal(Game::eAe, SligInit::Rule(), half, original, 0, lines);
             if (!first.mPlaced)
             {
                 continue;
             }
             // An original stands where it did (no flag), whatever its x was
-            EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), half, first.mRect, 0, lines), "");
-            const Result placed = Place(Game::eAe, SligRule(), half, first.mRect, 0, lines);
+            EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), half, first.mRect, 0, lines), "");
+            const Result placed = Place(Game::eAe, SligInit::Rule(), half, first.mRect, 0, lines);
             ASSERT_TRUE(placed.mPlaced);
-            const Result again = Place(Game::eAe, SligRule(), half, placed.mRect, 0, lines);
+            const Result again = Place(Game::eAe, SligInit::Rule(), half, placed.mRect, 0, lines);
             ASSERT_TRUE(again.mPlaced);
             EXPECT_EQ(again.mRect, placed.mRect);
-            EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), half, placed.mRect, 0, lines), "");
+            EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), half, placed.mRect, 0, lines), "");
         }
     }
 }
@@ -102,10 +103,10 @@ TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNot
 TEST(Placement, AFloorThatMovedAwayIsFlaggedNotFollowed)
 {
     const std::vector<PathLine> before = {Line(0, 460, 2000, 460, eFloor_0)};
-    const Rect placed = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, before).mRect;
-    EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), false, placed, 0, before), "");
+    const Rect placed = PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, before).mRect;
+    EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), false, placed, 0, before), "");
     // The floor moves 30 down: out of range, so a reason
-    EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
+    EXPECT_NE(CheckStanding(Game::eAe, SligInit::Rule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
     // The floor moves 2 down: the game's ray still finds it, the object stands on it there
 }
 
@@ -123,14 +124,14 @@ TEST(Placement, AClosedTrapDoorIsAFloorOnlyIfTheOriginalGameHadMadeItFirst)
     const std::vector<PathLine> none;
     const std::vector<Platform> platforms = {TrapDoor(1900, 2100, 460, "{05}")};
     // The Slig is made after the trap door (a higher id): the game's ray hits the door's line
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{09}", true).mPlaced);
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{09}", true).mPlaced);
     // The Slig is made first (a lower id): in the original game the ray went through the door
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", true).mPlaced);
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", true).mPlaced);
     // In the editor a new object always counts it (not as the original game ordered it)
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", false).mPlaced);
-    EXPECT_TRUE(Place(Game::eAe, SligRule(), false, {1962, 436, 24, 24}, 0, none, platforms).mPlaced);
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", false).mPlaced);
+    EXPECT_TRUE(Place(Game::eAe, SligInit::Rule(), false, {1962, 436, 24, 24}, 0, none, platforms).mPlaced);
     // A half scale thing does not see a full scale trap door
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, none, platforms, "{09}", true).mPlaced);
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, none, platforms, "{09}", true).mPlaced);
 }
 
 static nlohmann::json OldPath(const char* game)
@@ -423,7 +424,7 @@ TEST(Placement, StandingOfSaysYAsTheGamesFixedPointHoldsIt)
 {
     // A floor at 460 under a 24 ray from 440: the hit is cut towards the start (459.96875 in the game's 24.8 maths), as every row of the spawn dump shows
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
-    const Standing s = StandingOf(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Standing s = StandingOf(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_TRUE(s.mFound);
     EXPECT_EQ(s.mY, 460);
     // (459.96875 is 459 and 31/32)

@@ -1,5 +1,6 @@
 #include "SpritePlacement.hpp"
 #include "SpriteLoader.hpp"
+#include "../../relive_lib/data_conversion/SligInit.hpp"
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
@@ -223,9 +224,16 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             // centre (AE Slig.cpp:357-358, AO Slig.cpp:244-245 after this change; before it the constructor worked that out with a raycast).
             // Scale: AE Slig.cpp:369-383, AO Slig.cpp:259-265. Faces left when mFacing is left: AE Slig.cpp:4400, AO Slig.cpp:414.
             const auto& tlv = static_cast<const relive::Path_Slig&>(base);
-            // It starts asleep (Slig_Sleeping) when its start state is Sleeping, unless the TLV's saved meaning says it was woken and it stays awake: AE Slig.cpp:4326-4334, AO Slig.cpp:364-373.
-            const bool asleep = tlv.mStartState == relive::Path_Slig::StartState::Sleeping && !(tlv.mTlvSpecificMeaning && tlv.mStayAwake);
-            spec = {"slig", asleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // What the constructor makes of the TLV is the shared SligInit's: the scale, which way it faces, whether it starts asleep (Slig_Sleeping) or standing. Without lines the floor is not asked
+            // (the rectangle is already its placement: the bottom centre).
+            SligInit::Input input;
+            input.mGame = isAe ? Placement::Game::eAe : Placement::Game::eAo;
+            input.mScale = tlv.mScale == relive::reliveScale::eFull ? SligInit::Scale::eFull : tlv.mScale == relive::reliveScale::eHalf ? SligInit::Scale::eHalf : SligInit::Scale::eAny;
+            input.mFacingLeft = tlv.mFacing == relive::reliveXDirection::eLeft;
+            input.mStartsSleeping = tlv.mStartState == relive::Path_Slig::StartState::Sleeping;
+            input.mWokenAndStaysAwake = tlv.mTlvSpecificMeaning && tlv.mStayAwake;
+            const SligInit::Result init = SligInit::Run(input, nullptr, 0);
+            spec = {"slig", init.mAsleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eSlog:

@@ -557,6 +557,8 @@ SET(data_conversion_src
     data_conversion/Placement.hpp
     data_conversion/Placement.cpp
     data_conversion/PathPlacement.hpp
+    data_conversion/SligInit.hpp
+    data_conversion/SligInit.cpp
     data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp
