@@ -629,6 +629,8 @@ SET(relive_lib_src
     StateHash.cpp
     AutomationSpawn.hpp
     AutomationSpawn.cpp
+    SpawnDump.hpp
+    SpawnDump.cpp
     Bot/Bot.hpp
     Bot/Bot.cpp
     Bot/BotRng.hpp
@@ -903,6 +905,7 @@ add_executable(relive_lib_tests
     tests/AutomationTests.cpp
     tests/BotTests.cpp
     tests/BinaryPathTests.cpp
+    tests/GridSnapTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp
@@ -938,3 +941,11 @@ endif()
 # relive_lib_tests REUSE_FROM relive_lib's own PCH is set up in the top-level CMakeLists.txt,
 # alongside relive_lib's own target_precompile_headers call it needs to come after.
 add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
+
+# The placement measurement tool's rules (Source/Tools/placement_baseline), which need no game data
+find_program(RELIVE_PYTHON3 NAMES python3 python)
+if (RELIVE_PYTHON3)
+    add_test(NAME placement_rules_py
+        COMMAND "${RELIVE_PYTHON3}" -m unittest test_placement_rules
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/placement_baseline")
+endif()

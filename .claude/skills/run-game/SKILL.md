@@ -33,6 +33,8 @@ grep automation $S/log.txt
 - `SDL_VIDEO_DRIVER=offscreen` means no window pops up on the user's desktop. Its GL stack leaks
   about 7 KB in unknown modules at exit, so use `detect_leaks=0` with it. To check for leaks, run
   without offscreen instead.
+- `start <level> <path> <camera> <x> <y> half` puts Abe at half scale in the background (as a door out into the background does), for
+  standing him on a background floor. Give an x on the grid of that scale (Grid.cpp: `SnapToXGrid_AE/AO`), and wait ~40 frames for him to land.
 - Add `-renderer=opengl` or `-renderer=sdl3` to compare renderers. Display options aren't saved
   to relive.ini during automation runs.
 - Level names are the ones in `data_conversion/EnumSerialization.hpp` (e.g. `rupture_farms`,
@@ -43,6 +45,16 @@ grep automation $S/log.txt
 - `dump_objects` gives each object's type, position, tint and animation (id, frame, layer,
   semi_trans, blend_mode). Some classes set their type to `eNone` (e.g. AO's DoorLight): find
   those by `anim.id`.
+
+# Dumping what the level data makes
+
+`spawn_record <file>` records every object each TLV's factory function makes (and the extra objects some
+make); `spawn_snapshot` adds how they are a frame later. The file is written, sorted, one tab separated line per
+object, when the script ends. While recording, each `start` clears the path's "already made" flags first, so every
+camera loads as on a first visit. Script: `start <level> <path> <camera>`, `wait_frames 1`, `spawn_snapshot`, per
+camera. `Source/Tools/placement_baseline/run_spawn_dump.py` does it for every camera of a game (run it on a COPY of
+the converted data). `AbeStart` makes no object there (Abe exists before the camera loads), and credits and menu
+levels do not start.
 
 # Recording the audio
 

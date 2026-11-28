@@ -7,6 +7,7 @@
 #include "GameType.hpp"
 #include "PsxDisplay.hpp"
 #include "SoundDebug.hpp"
+#include "SpawnDump.hpp"
 #include "StateHash.hpp"
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
@@ -342,13 +343,18 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "start")
     {
-        if (argCount != 3 && argCount != 5)
+        if (argCount != 3 && argCount != 5 && argCount != 6)
         {
-            error = "expected: start <level> <path> <camera> [<x> <y>]";
+            error = "expected: start <level> <path> <camera> [<x> <y> [half]]";
             return false;
         }
         if (!CheckCameraArgs(command, 0, error))
         {
+            return false;
+        }
+        if (argCount == 6 && command.mArgs[5] != "half")
+        {
+            error = "expected: start <level> <path> <camera> <x> <y> half";
             return false;
         }
         return argCount == 3 || (expectNumber(command.mArgs[3], 0) && expectNumber(command.mArgs[4], 0));
@@ -477,6 +483,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
             return false;
         }
         return true;
+    }
+
+    if (name == "spawn_record")
+    {
+        return expectArgs(1, "spawn_record <file>");
+    }
+
+    if (name == "spawn_snapshot")
+    {
+        return expectArgs(0, "spawn_snapshot");
     }
 
     if (name == "hash_mark")
@@ -706,6 +722,7 @@ Automation::~Automation()
     }
     mBot.reset();
     FlushHashLog();
+    FlushSpawnDump();
     SoundDebug::SetScriptFrame(false, 0);
 }
 
@@ -1120,6 +1137,32 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             Fail(command, "the world isn't what hash_mark " + args[0] + " saw: " + difference);
             return false;
         }
+        return true;
+    }
+
+    if (name == "spawn_record")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        mSpawnDump = std::make_unique<SpawnDump>(map.GetPath().mFactory);
+        mSpawnDumpPath = args[0];
+        return true;
+    }
+
+    if (name == "spawn_snapshot")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (!mSpawnDump)
+        {
+            Fail(command, "spawn_snapshot needs spawn_record first");
+            return false;
+        }
+        mSpawnDump->Snapshot();
         return true;
     }
 
@@ -1801,7 +1844,8 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     const EReliveLevelIds level = LevelFromName(command.mArgs[0]);
     const s16 path = static_cast<s16>(std::stoi(command.mArgs[1]));
     const s16 camera = static_cast<s16>(std::stoi(command.mArgs[2]));
-    const bool hasPosition = command.mArgs.size() == 5;
+    const bool hasPosition = command.mArgs.size() >= 5;
+    const bool half = command.mArgs.size() == 6;
     const bool isAe = GetGameType() == GameType::eAe;
 
     if (mStep == 0)
@@ -1869,6 +1913,26 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
         {
             pAbe->mXPos = FP_FromInteger(std::stoi(command.mArgs[3]));
             pAbe->mYPos = FP_FromInteger(std::stoi(command.mArgs[4]));
+        }
+
+        if (mSpawnDump)
+        {
+            // Recording what the level data makes: this camera loads as a first visit would
+            // (A level that isn't the loaded one is loaded from its data, with no flags set; touching the path
+            // while it loads would race with the loading)
+            if (map.mCurrentLevel == level)
+            {
+                map.Reset_TLVs(path);
+            }
+            mSpawnDump->SetContext(level, path, camera);
+        }
+
+        if (half)
+        {
+            // As a door out into the background does it (AE Abe.cpp:7098-7102, AO Abe.cpp:9138-9143, in AO's eSetNewAbePosition_5)
+            pAbe->SetSpriteScale(FP_FromDouble(0.5));
+            pAbe->GetAnimation().SetRenderLayer(Layer::eLayer_AbeMenu_Half_13);
+            pAbe->SetScale(Scale::Bg);
         }
 
         map.SetActiveCam(level, path, camera, CameraSwapEffects::eInstantChange_0, {}, 0);
@@ -1986,6 +2050,15 @@ void Automation::LogHash(BaseMap& map)
             mHashLog += "    " + part.mText + "\n";
         }
     }
+}
+
+void Automation::FlushSpawnDump()
+{
+    if (mSpawnDump && !mSpawnDumpPath.empty())
+    {
+        SaveText(mSpawnDumpPath, mSpawnDump->Text());
+    }
+    mSpawnDump.reset();
 }
 
 void Automation::FlushHashLog()

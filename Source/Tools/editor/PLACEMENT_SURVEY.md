@@ -535,3 +535,36 @@ Objects copy the TLV rect and test against it themselves (not via Path lookup): 
 4. Lifts search neighbouring cells (pulley may be in a different cell than the lift; AE walks upward cells, AO/Factory walk cams 0,-1,+1,-2,... for the LiftPoint TLV with |dx|<5), so lifts break the one-cell assumption on the spawn side.
 5. Heuristic caveat: type lists for the generic loops (section 3) were gathered from a 45-line window after each call plus full reading of each VOnTlvCollision body; the HandleDoAction/'up' switch (Abe AE 7814/2453, AO 2480/3594) were not read line by line, so the full type set there may include more than listed (UNCLEAR).
 6. Note AO VTLV returns after loop with an iterator that is Invalid when not found (AO Path.cpp:78); AE returns Invalid explicitly.
+
+# Addendum 2026-11-28: measured on the converted data (spawn dump and interaction tables)
+
+Measured with `Source/Tools/placement_baseline` (spawn dump of every camera of both games, then `placement_report.py`). Today's rules only.
+
+1. Paramites with no floor are all web entrances. Of AE's 84 paramites, 48 are `patrol` and every one is on a floor line; the other 36 are
+   `surprise_web` (33) or `slightly_higher_spawn_surprise_web` (3) and none is on a line (their ray down finds nothing). AO: 23 `patrol`
+   all on a floor, 20 `surprise_web` on none. So "a paramite is floor standing" holds for the patrol ones only; the web ones hang.
+2. No object of either game can be used from two different floor heights: of 1,191 objects Abe uses by standing in them (doors, wells, hand
+   stones, boom and brew machines, work wheels) none has floors of two heights inside its rectangle. Every brew machine (13), boom machine (19),
+   hand stone (101) and work wheel with a floor under it (113 of 114) covers exactly one grid position for Abe. Doors do too (AE 451 of
+   452 rectangles hold exactly one grid x; AO 136 of 137), except four half-scale rectangles 24 wide that hold two positions 13 apart
+   (AE mines path 9 door, AO monsaic_lines path 3 door 47 wide [door object near only one], AO scrabania path 9 express well, AO
+   scrabania_temple path 9 local well). The authored size is not one cell for everything: only 296 of 452 AE doors are 24x24.
+3. Grid facts the tables rely on (checked against the game's own functions in `relive_lib/tests/GridSnapTests.cpp`): AE full scale grid is
+   x = 12 mod 25, AE half scale x % 375 = 6 mod 13; AO's snap is relative to the camera's left (a multiple of 1024: BaseAliveGameObject.cpp:882,
+   Abe.cpp:218) so AO's grid shifts one per camera column; a half scale AE character is put at 13 * i - 8 (5 mod 13) by the spawn code and moved
+   one to the snap's grid at once.
+4. AO door exit (AliveLibAO/Abe.cpp:9040-9215): X as AE (Width() / 2 + the left, snapped), Y from a ray with FLOOR OR WALLS (no ceiling); a miss
+   leaves Y as it was (AE: the rectangle's top). A trial or hub door makes Abe half scale unless the level is rupture_farms_return, which is why
+   those doors, and hand stones, can sit on a background floor with a rectangle marked full scale.
+5. Doors, hand stones and the rest do not look at Abe's scale; wells do (AE Abe.cpp:2490, 2866-2895) and can also be entered by falling or
+   jumping into them, so a well needs no floor inside its rectangle (24 of AE's 266 and 7 of AO's 89 have none).
+6. Tested in the real game (`start ... <x> <y> half`, then `hold up`; scripts, dumps and screenshots in build-editor/door_check): an object CAN be used from
+   two grid positions. Both positions of each of these give DoorEnter or the well's motion, the cells either side give nothing: AE mines path 9
+   door (1753 and 1766, half scale, reached by walking; its camera slot has no image, so the game never shows it), AO scrabania path 9 express
+   well (1568 and 1581), AO scrabania_temple path 9 local well (1321 and 1334), and, at full scale, AO monsaic_lines path 3 camera 1 door (315 and
+   340; the door object itself is near only 315). One position only: AO rupture_farms_return path 15 door 2455..2468 (2462), AO scrabania_temple
+   path 10 doors 2337..2351 (2345) and 2627..2636 (2631: starts at 2627 or 2636 are snapped to it). AO half scale grid positions are camera
+   relative: the earlier absolute model was wrong for AO. A door or well whose rectangle is 24 wide at half scale holds two positions.
+7. Four camera slots of real levels have no image in the converted data (brewery path 8 cam 10, feeco_depot path 8 cam 13, path 10 cam 14, mines path 9
+   an unnamed slot), and loading a camera next to one aborts the game (ALIVE_FATAL, a missing resource report): that is why whole brewery and
+   feeco_depot runs crashed. A blank 640x240 RGBA png in the copy of the data lets them load.

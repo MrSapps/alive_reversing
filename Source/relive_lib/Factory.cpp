@@ -3158,6 +3158,19 @@ void Factory::RollingBallAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 
 void Factory::ConstructTLVObject(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map)
 {
+    if (mSpawnObserver)
+    {
+        mSpawnObserver->BeforeTlvObject();
+    }
+    ConstructTLVObjectImpl(pTlv, tlvInfo, loadMode, resMan, map);
+    if (mSpawnObserver)
+    {
+        mSpawnObserver->AfterTlvObject(pTlv, tlvInfo, loadMode);
+    }
+}
+
+void Factory::ConstructTLVObjectImpl(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map)
+{
     // The ids of what it makes come from the TLV, see Guid::CreationScope
     Guid::CreationScope idScope(Guid::FromTlvId(tlvInfo));
 

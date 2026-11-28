@@ -10,6 +10,7 @@
 
 class BaseMap;
 class FileSystem;
+class SpawnDump;
 class ResourceManager;
 namespace Bot {
 class Bot;
@@ -20,9 +21,11 @@ class Bot;
 //
 // One command a line, its arguments separated by spaces. # starts a comment.
 //
-//   start <level> <path> <camera> [<x> <y>]
+//   start <level> <path> <camera> [<x> <y> [half]]
 //       Start a new game at a camera, like the menus' level select: no movies, Abe made and put at
-//       world position (x, y), or near the middle of the camera. Levels are named as in the path
+//       world position (x, y), or near the middle of the camera. half: Abe at half scale, in the background (sprite scale 0.5,
+//       Scale::Bg, the half scale Abe layer), as a door out into the background makes him; for standing him on a background floor.
+//       His x is put where it is asked, so for a position he can walk to, give one on the grid (see Grid.cpp). Levels are named as in the path
 //       JSON files, e.g. rupture_farms (see data_conversion/EnumSerialization.hpp).
 //   wait_frames <n>
 //       Let n frames run. A modal's frames (the pause menu, a movie) count too.
@@ -137,6 +140,17 @@ class Bot;
 //       The bot's nav graph of the current path as text: its floors, and every edge that isn't a plain step.
 //   bot_trace <file>
 //       From now on, a line per frame of what Abe does and the buttons held, written when the script ends.
+//   spawn_record <file>
+//       From now on, record every object the level data makes (what each TLV's factory function adds to the
+//       game's objects, the extra objects some TLVs make too) and write them, sorted, one line each, to the
+//       file when the script ends: the level, path and camera of the start that loaded them, the TLV's id,
+//       type and rectangle, the object, where it is, its scale, facing and starting animation, and whether it
+//       is standing on a collision line. While it's on, each start clears the path's "already made" flags first,
+//       so that every start makes what its camera loads from a fresh path, as a first visit would.
+//   spawn_snapshot
+//       Add to the lines of the objects made since the last one how each is a frame later (still there, where,
+//       on a line). A script does start, wait_frames 1, spawn_snapshot for each camera (see
+//       Source/Tools/placement_baseline).
 //   timeout <seconds>
 //       Fail if the script is still running after this long, counted from the start (default 120).
 //   quit
@@ -193,6 +207,7 @@ private:
     void LogHash(BaseMap& map);
     void FlushHashLog();
     std::string StateJson(BaseMap& map) const;
+    void FlushSpawnDump();
     std::string ObjectsJson() const;
     void Fail(const Command& command, const std::string& why);
 
@@ -247,6 +262,10 @@ private:
     std::vector<u32> mReplay;
     std::size_t mReplayAt = 0;
     u32 mReplayStartFrame = 0;
+
+    // spawn_record's recorder and where it writes
+    std::unique_ptr<SpawnDump> mSpawnDump;
+    std::string mSpawnDumpPath;
 
     // The invisibility effect the invisible command made
     Guid mInvisibleEffectId;
