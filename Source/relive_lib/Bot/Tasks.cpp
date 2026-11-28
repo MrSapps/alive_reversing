@@ -18681,6 +18681,27 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             }
             else if (bot.AbeNode() != mShow && !mAtShow)
             {
+                // (not down onto its floor by it: as it comes it walks on past, and he goes down behind it. The
+                // brewery's Zulag 4, the Slig of the lever at 837,640: "When he passes right, climb down behind him and
+                // run left". Down at once, he landed beside it and was shot.)
+                // (and the one called has to be out first: it is let out a while after the lever)
+                const NavNode& showAt = nav.Nodes()[mShow];
+                bool near = false;
+                bool any = false;
+                for (const SligAt& s : world.mSligs)
+                {
+                    const bool there = !s.mPossessed && !s.mAsleep && s.mHalf == showAt.mHalf && std::abs(s.mY - showAt.mY) <= 45;
+                    any = any || there;
+                    // (one that has passed him and walks on away from the way he is to go is behind him)
+                    const bool perchLeft = nav.Nodes()[mPerch].mX < abe.mX;
+                    const bool passed = s.mMotion == kSligWalking && (perchLeft ? (s.mX > abe.mX && !s.mFacingLeft) : (s.mX < abe.mX && s.mFacingLeft));
+                    near = near || (there && !passed && std::abs(s.mX - abe.mX) < 200);
+                }
+                if ((near || (!any && mShowNearWaits < 300)) && abe.mY < showAt.mY - 30 && abe.Settled() && mShowNearWaits++ < 900)
+                {
+                    mToShow.reset();
+                    return TaskStep::Do(Prim::Wait(1));
+                }
                 if (!mToShow)
                 {
                     const s32 show = mShow;

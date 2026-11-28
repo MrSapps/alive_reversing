@@ -2283,6 +2283,8 @@ private:
     std::unique_ptr<GoToTask> mToShow;
     bool mAtShow = false;
     s32 mShowWaits = 0;
+    // (frames waited for a Slig by where he comes down onto its floor to walk on past)
+    s32 mShowNearWaits = 0;
     // Seen there: off its screen at a run first, this way
     s32 mFleeCam = -1;
     bool mFleeRight = false;
