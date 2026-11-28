@@ -13,6 +13,7 @@
 #include "GlukkonInit.hpp"
 #include "FleechInit.hpp"
 #include "ParamiteInit.hpp"
+#include "ScrabInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -44,14 +45,7 @@ namespace Placement
         }
         else if (name == "scrab")
         {
-            // AE: AliveLibAE/Scrab.cpp:127 and OnFloor (:473): x = left + 12, ray 30 down from the top, floor by scale.
-            // AO: AliveLibAO/Scrab.cpp:64 and :99: the same.
-            // x is put on the grid when the floor is found (OnFloor, then ToStand: AliveLibAE/Scrab.cpp:3297, AliveLibAO/Scrab.cpp:388 end with MapFollowMe): the original levels
-            // had their Scrabs on the grid already, so only a Scrab placed in the editor shows it.
-            rule.mRayLength = 30;
-            rule.mSnapsToGrid = true;
-            rule.mSnapOnlyWithFloor = true;
-            rule.mOriginalXOffset = 12;
+            rule = ScrabInit::Rule(0);
         }
         else if (name == "paramite")
         {

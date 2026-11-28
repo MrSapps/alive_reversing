@@ -561,6 +561,8 @@ SET(data_conversion_src
     ObjectInit/SligInit.cpp
     ObjectInit/SlogInit.hpp
     ObjectInit/SlogInit.cpp
+    ObjectInit/ScrabInit.hpp
+    ObjectInit/ScrabInit.cpp
     ObjectInit/ParamiteInit.hpp
     ObjectInit/ParamiteInit.cpp
     ObjectInit/FleechInit.hpp
