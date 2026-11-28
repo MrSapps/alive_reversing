@@ -4,6 +4,8 @@
 #include "GreeterInit.hpp"
 #include "MineInit.hpp"
 #include "UxbInit.hpp"
+#include "SlurgInit.hpp"
+#include "SlamDoorInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -69,9 +71,7 @@ namespace Placement
         }
         else if (name == "slurg" && ae)
         {
-            // AliveLibAE/Slurg.cpp:70-107: x = (left + right) / 2, ray 24 from the top, floor by scale, no snap.
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
+            rule = SlurgInit::Rule();
         }
         else if (name == "crawling_slig" && ae)
         {
@@ -88,9 +88,7 @@ namespace Placement
         }
         else if (name == "slam_door" && ae)
         {
-            // AliveLibAE/SlamDoor.cpp:101-155: x = (left + right) / 2, ray 24 from the top, floor by scale, no snap.
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
+            rule = SlamDoorInit::Rule();
         }
         else if (name == "lever" && !ae)
         {

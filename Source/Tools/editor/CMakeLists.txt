@@ -66,6 +66,8 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/PathPlacement.cpp
     ../../relive_lib/ObjectInit/SligInit.cpp
     ../../relive_lib/ObjectInit/SlogInit.cpp
+    ../../relive_lib/ObjectInit/SlamDoorInit.cpp
+    ../../relive_lib/ObjectInit/SlurgInit.cpp
     ../../relive_lib/ObjectInit/UxbInit.cpp
     ../../relive_lib/ObjectInit/MineInit.cpp
     ../../relive_lib/ObjectInit/CrawlingSligInit.cpp
