@@ -1,0 +1,141 @@
+// The placement rules (data_conversion/Placement.hpp) and a whole path json's upgrade (PathPlacement.hpp).
+
+#include "data_conversion/Placement.hpp"
+#include "data_conversion/PathPlacement.hpp"
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+using namespace Placement;
+
+static PathLine Line(s16 x1, s16 y1, s16 x2, s16 y2, eLineTypes type)
+{
+    PathLine line;
+    line.mRect.x = x1;
+    line.mRect.y = y1;
+    line.mRect.w = x2;
+    line.mRect.h = y2;
+    line.mLineType = type;
+    line.mPrevious = -1;
+    line.mNext = -1;
+    line.mLineLength = 0;
+    return line;
+}
+
+TEST(Placement, ASligStandsOnTheFloorUnderItsTopLeftOnTheGrid)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
+    // The original rectangle: top left (1962, 440), 24 x 24; the floor is 20 below its top
+    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    ASSERT_TRUE(r.mPlaced);
+    // AE snaps x to the grid (12 mod 25): 1962 is on it. The bottom of the rectangle is on the floor and its middle is where the Slig stands.
+    EXPECT_EQ(r.mRect.MidX(), 1962);
+    EXPECT_EQ(r.mRect.Bottom(), 460);
+    EXPECT_EQ(r.mRect.mW, 24);
+    EXPECT_EQ(r.mRect.mH, 24);
+}
+
+TEST(Placement, XIsPutOnTheGridInAeButOnlyInsideTheCameraInAo)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
+    // AE: 1955 snaps to 1962 ((x - 12) % 25 == 0 positions: 1937, 1962)
+    EXPECT_EQ(PlaceOriginal(Game::eAe, SligRule(), false, {1955, 440, 24, 24}, 0, lines).mRect.MidX(), 1962);
+    // AO, inside the camera [1024, 2048): camera relative grid (15 mod 25 from the camera's left)
+    EXPECT_EQ(PlaceOriginal(Game::eAo, SligRule(), false, {1055, 440, 24, 24}, 1024, lines).mRect.MidX(), 1024 + 40);
+    // AO, a TLV outside the camera it is made in: not snapped
+    EXPECT_EQ(PlaceOriginal(Game::eAo, SligRule(), false, {3100, 440, 24, 24}, 1024, lines).mRect.MidX(), 3100);
+}
+
+TEST(Placement, NoFloorInRangeIsReportedAndTheThingFallsFromWhereItStarts)
+{
+    const std::vector<PathLine> lines = {Line(0, 600, 2000, 600, eFloor_0)};
+    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    EXPECT_FALSE(r.mPlaced);
+    EXPECT_FALSE(r.mReason.empty());
+    // It starts at (x, the top of the TLV) and falls
+    EXPECT_EQ(r.mRect.Bottom(), 440);
+    // Dropped in the editor with no floor: the rectangle stays where it is
+    const Result dropped = Place(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    EXPECT_FALSE(dropped.mPlaced);
+    EXPECT_EQ(dropped.mRect, (Rect{1962, 440, 24, 24}));
+}
+
+TEST(Placement, TheOtherScalesFloorIsIgnored)
+{
+    // Only a background floor under a full scale thing, and only a foreground floor under a half scale one
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eFloor_0)}).mPlaced);
+}
+
+TEST(Placement, ASlopedFloorGivesTheHitRoundedToAWholeNumber)
+{
+    // 1962 on a line from (1900, 450) to (2100, 470): y = 450 + 62 * 0.1 = 456.2
+    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
+    ASSERT_TRUE(r.mPlaced);
+    EXPECT_EQ(r.mRect.Bottom(), 456);
+}
+
+TEST(Placement, PlacingAPlacedRectangleChangesNothing)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0), Line(1900, 450, 2100, 470, eFloor_0)};
+    for (const Rect& original : {Rect{1955, 440, 24, 24}, Rect{1962, 437, 24, 24}, Rect{37, 440, 12, 13}})
+    {
+        for (bool half : {false, true})
+        {
+            const Result first = PlaceOriginal(Game::eAe, SligRule(), half, original, 0, lines);
+            if (!first.mPlaced)
+            {
+                continue;
+            }
+            const Result again = Place(Game::eAe, SligRule(), half, first.mRect, 0, lines);
+            ASSERT_TRUE(again.mPlaced) << original.mX << "," << original.mY << " half " << half << " placed rect " << first.mRect.mX << "," << first.mRect.mY << " " << first.mRect.mW << "x" << first.mRect.mH;
+            EXPECT_EQ(again.mRect, first.mRect);
+            EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), half, first.mRect, 0, lines), "");
+        }
+    }
+}
+
+TEST(Placement, AFloorThatMovedAwayIsFlaggedNotFollowed)
+{
+    const std::vector<PathLine> before = {Line(0, 460, 2000, 460, eFloor_0)};
+    const Rect placed = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, before).mRect;
+    EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), false, placed, 0, before), "");
+    // The floor moves 30 down: out of range, so a reason
+    EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
+    // The floor moves 5 down: there is a floor, the object is not on it
+    EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 465, 2000, 465, eFloor_0)}), "");
+}
+
+static nlohmann::json OldPath(const char* game)
+{
+    return nlohmann::json::parse(std::string(R"({
+      "path_version": 21, "game": ")") + game + R"(",
+      "map": {"path_id": 1, "sound_info": {}, "collisions": [
+         {"x": 0, "y": 460, "w": 5000, "h": 460, "line_type": "floor", "previous": -1, "next": -1, "line_length": 0}],
+        "cameras": [{"id": 1, "name": "1", "x": 1, "y": 0, "map_objects": [
+          {"tlv_type": "slig", "base": {"id": {"guid": "{01060F08-00000000-00000000-00000000}"}, "top_left_x": 1955, "top_left_y": 440, "bottom_right_x": 1979, "bottom_right_y": 464, "length": 0, "tlv_flags": 0, "tlv_specific_meaning": 0}, "slig": {"scale": "full"}},
+          {"tlv_type": "door", "base": {"id": {"guid": "{01060F09-00000000-00000000-00000000}"}, "top_left_x": 100, "top_left_y": 440, "bottom_right_x": 124, "bottom_right_y": 464, "length": 0, "tlv_flags": 0, "tlv_specific_meaning": 0}}
+        ]}]}})");
+}
+
+TEST(PathPlacement, AnOldPathIsUpgradedOnceAndThenLeftAlone)
+{
+    nlohmann::json path = OldPath("AE");
+    PathPlacement::Report report;
+    ASSERT_TRUE(PathPlacement::UpgradeToCurrent(path, &report));
+    EXPECT_EQ(path.at("path_version").get<int>(), PathPlacement::kPlacedVersion);
+    ASSERT_EQ(report.mRows.size(), 1u);
+    EXPECT_TRUE(report.mRows[0].mHasFloor);
+
+    const nlohmann::json& slig = path["map"]["cameras"][0]["map_objects"][0]["base"];
+    // Middle x 1962, bottom 460
+    EXPECT_EQ((slig.at("top_left_x").get<int>() + slig.at("bottom_right_x").get<int>()) / 2, 1962);
+    EXPECT_EQ(slig.at("bottom_right_y").get<int>(), 460);
+    // A type without a rule is untouched
+    EXPECT_EQ(path["map"]["cameras"][0]["map_objects"][1]["base"].at("top_left_x").get<int>(), 100);
+
+    // Saved, loaded and upgraded again: nothing changes
+    const nlohmann::json once = path;
+    EXPECT_FALSE(PathPlacement::UpgradeToCurrent(path, nullptr));
+    EXPECT_EQ(path, once);
+}

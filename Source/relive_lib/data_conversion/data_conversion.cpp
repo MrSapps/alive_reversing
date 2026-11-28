@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
+#include "PathPlacement.hpp"
 #include "file_system.hpp"
 #include "../../AliveLibAO/PathData.hpp"
 #include "../../AliveLibAO/Path.hpp"
@@ -481,6 +482,9 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
             {"sound_info", soundInfo},
         }}
     };
+
+    // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
+    PathPlacement::PlaceOriginals(j, nullptr);
 
     FileSystem::Path pathJsonFile = LevelDir(path, lvlIdx);
     pathJsonFile.Append(std::to_string(pathBndChunk.Id()));

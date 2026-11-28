@@ -554,6 +554,10 @@ SET(data_conversion_src
     SpriteFx.cpp
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
+    data_conversion/Placement.hpp
+    data_conversion/Placement.cpp
+    data_conversion/PathPlacement.hpp
+    data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp
     data_conversion/PaletteFit.hpp
@@ -716,6 +720,8 @@ SET(relive_lib_src
     Math.cpp
     Collisions.hpp
     Collisions.cpp
+    CollisionRaycast.hpp
+    CollisionRaycast.cpp
     AnimationBase.cpp
     AnimationBase.hpp
     Primitives.hpp
@@ -906,6 +912,7 @@ add_executable(relive_lib_tests
     tests/BotTests.cpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
+    tests/PlacementTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp

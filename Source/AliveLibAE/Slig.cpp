@@ -354,8 +354,10 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     mCurrentMotion = eSligMotions::Motion_7_Falling;
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    // Spawns where the level says: the bottom centre of its rectangle (see data_conversion/Placement.hpp). The raycast that found the floor
+    // is done when the level is converted or edited; here only the line it stands on is looked up.
+    mXPos = FP_FromInteger(pTlv->MidPointX());
+    mYPos = FP_FromInteger(pTlv->mBottomRightY);
     mFallingVelxScaleFactor = FP_FromInteger(0);
     field_118_tlvInfo = tlvId;
     mInput = 0;
@@ -388,9 +390,10 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     FP hitX = {};
     FP hitY = {};
+    // The line it stands on: the floor at its x, near the y the level gives it (the placement worked that out, so it is not moved here)
     if (gCollisions->Raycast(
             mXPos,
-            mYPos,
+            mYPos - FP_FromInteger(2),
             mXPos,
             mYPos + FP_FromInteger(24),
             &BaseAliveGameObjectCollisionLine,
@@ -400,10 +403,7 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         == 1)
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
-        mYPos = hitY;
     }
-
-    MapFollowMe(true);
 
     Init();
 
