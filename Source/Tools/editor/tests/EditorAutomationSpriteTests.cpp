@@ -276,3 +276,47 @@ TEST(EditorAutomationSprites, TheIconIsHiddenWhileTheSpriteIsShown)
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }
+
+// A camera of AO data whose wells were baked (bake_ao_wells.py): the editor draws the camera image with the well's picture in it (and lists the well layers it
+// reads), shown next to the same camera of the un-baked data. Only runs when RELIVE_EDITOR_WELL_SHOT_DIR (where the PNGs go), RELIVE_EDITOR_AO_UNBAKED and
+// RELIVE_EDITOR_AO_BAKED (the two data directories) are set.
+TEST(EditorAutomationSprites, ABakedWellCameraShowsItsPictureInTheEditor)
+{
+    const QString outDir = qEnvironmentVariable("RELIVE_EDITOR_WELL_SHOT_DIR");
+    const QString unbaked = qEnvironmentVariable("RELIVE_EDITOR_AO_UNBAKED");
+    const QString baked = qEnvironmentVariable("RELIVE_EDITOR_AO_BAKED");
+    if (outDir.isEmpty() || unbaked.isEmpty() || baked.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_WELL_SHOT_DIR, RELIVE_EDITOR_AO_UNBAKED and RELIVE_EDITOR_AO_BAKED are not all set\n");
+        return;
+    }
+    ASSERT_TRUE(QDir().mkpath(outDir));
+    for (const auto& entry : {std::make_pair(unbaked, QString("unbaked")), std::make_pair(baked, QString("baked"))})
+    {
+        AutomationTest::EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(entry.first)}));
+        const QString file = QStringLiteral("%1/relive_data/ao/levels/monsaic_lines/1/path.json").arg(entry.first);
+        ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", file.toStdString()}}).value("ok", false));
+        double scale = 0;
+        for (int step = 0; step < 40; step++)
+        {
+            const auto r = client.Call({{"cmd", "center_view"}, {"x", (5 + 0.5) * 1024.0}, {"y", 0.5 * 480.0}, {"zoom_in", step == 0 ? 0 : 1}, {"width", 2500}, {"height", 1300}});
+            scale = r.at("result").at("scale").get<double>();
+            if (scale >= 2.0)
+            {
+                break;
+            }
+        }
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "graphicsView"}});
+        ASSERT_TRUE(resp.value("ok", false));
+        const QByteArray png = QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()));
+        QFile out(QStringLiteral("%1/ao_monsaic_lines_p1_cam11_%2.png").arg(outDir, entry.second));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(png);
+        std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+        StopEditor(editor);
+        ASSERT_TRUE(editor.waitForFinished(5000));
+    }
+}

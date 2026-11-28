@@ -33,10 +33,9 @@ void FG1::VScreenChanged()
 
 void FG1::VRender(OrderingTable& ot)
 {
-    // An AO well's picture is baked into the camera image and drawn back by the well layers; AO::Well drew it at RGB 128 (no tint at all), where the
-    // layers of the other FG1 pictures are at 127, one level darker. So AO's well layers are drawn at 128 and the baked well is the same pixels as before
-    // (AE's well layers stay at 127). See Source/Tools/editor/WELL_BAKE_NOTES.md.
-    const u8 wellTint = GetGameType() == GameType::eAo ? 128 : 127;
+    // AO's well layers are drawn by the AO::Well objects (Well.cpp), not here: see Fg1Resource::AnyOutsideWells
+    const bool ao = GetGameType() == GameType::eAo;
+    const u8 wellTint = 127;
     if (mFG1Res.Any())
     {
         if (mFG1Res.mBg.mImage.mPixels)
@@ -57,7 +56,7 @@ void FG1::VRender(OrderingTable& ot)
             ot.Add(Layer::eLayer_FG1_37, &mPolys[1]);
         }
 
-        if (mFG1Res.mBgWell.mImage.mPixels)
+        if (!ao && mFG1Res.mBgWell.mImage.mPixels)
         {
             mPolys[2].mFg1 = &mFG1Res.mBgWell;
             mPolys[2].mCam = &mCamRes;
@@ -66,7 +65,7 @@ void FG1::VRender(OrderingTable& ot)
             ot.Add(Layer::eLayer_Well_Half_4, &mPolys[2]);
         }
 
-        if (mFG1Res.mFgWell.mImage.mPixels)
+        if (!ao && mFG1Res.mFgWell.mImage.mPixels)
         {
             mPolys[3].mFg1 = &mFG1Res.mFgWell;
             mPolys[3].mCam = &mCamRes;

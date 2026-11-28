@@ -11,6 +11,8 @@
 #include "DDCheat.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
+#include "../relive_lib/Camera.hpp"
+#include "../relive_lib/Layer.hpp"
 
 namespace AO {
 
@@ -75,6 +77,10 @@ void Well::InitBgAnim(s16 bgAnimId)
 void Well::WellExpress_Init(relive::Path_WellExpress* pTlv, FP /*xpos*/, FP ypos)
 {
     InitBgAnim(pTlv->mAnimId);
+    if (pTlv->mAnimId == 0)
+    {
+        InitBakedLayer(pTlv->mScale == relive::reliveScale::eHalf);
+    }
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -114,6 +120,10 @@ void Well::WellExpress_Init(relive::Path_WellExpress* pTlv, FP /*xpos*/, FP ypos
 void Well::WellLocal_Init(relive::Path_WellLocal* pTlv, FP /*xpos*/, FP ypos)
 {
     InitBgAnim(pTlv->mAnimId);
+    if (pTlv->mAnimId == 0)
+    {
+        InitBakedLayer(pTlv->mScale == relive::reliveScale::eHalf);
+    }
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -199,7 +209,35 @@ void Well::VUpdate()
 
 void Well::VRender(OrderingTable& ot)
 {
+    if (mpBakedLayer)
+    {
+        // The picture is the camera's own pixels, redrawn where its layer says: what AO's FG1 layers do (FG1.cpp), at RGB 128 where the well's animation was
+        mBakedPoly.mFg1 = mpBakedLayer;
+        mBakedPoly.mCam = mpCamRes;
+        mBakedPoly.SetRGB0(128, 128, 128);
+        mBakedPoly.SetXYWH(0, 0, 640, 240);
+        ot.Add(mBakedLayerId, &mBakedPoly);
+        return;
+    }
     BaseAnimatedWithPhysicsGameObject::VRender(ot);
+}
+
+void Well::InitBakedLayer(bool halfScale)
+{
+    // A well with no picture of its own in a camera that has the well layer of its scale (the converter's bake of AO's well pictures: bake_ao_wells.py) draws that layer
+    if (mMap.mCurrentCameras[0])
+    {
+        mFg1Res = mResMan.LoadFg1(mMap.mCurrentLevel, static_cast<u32>(mMap.mCurrentPath), static_cast<u32>(mMap.mCurrentCamera));
+        Fg1Layer& layer = halfScale ? mFg1Res.mBgWell : mFg1Res.mFgWell;
+        if (layer.mImage.mPixels)
+        {
+            mpBakedLayer = &layer;
+            mpCamRes = &mMap.mCurrentCameras[0]->mCamRes;
+            mBakedLayerId = halfScale ? Layer::eLayer_Well_Half_4 : Layer::eLayer_Well_23;
+            // It is drawn, though its animation is not
+            SetDrawable(true);
+        }
+    }
 }
 
 } // namespace AO
