@@ -2,6 +2,7 @@
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "DoorFlame.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "Midi.hpp"
@@ -294,14 +295,14 @@ DoorFlame::DoorFlame(relive::Path_DoorFlame* pTlv, const Guid& tlvId, ResourceMa
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
         SetSpriteScale(FP_FromDouble(0.5));
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY + 15);
+        mXPos = FP_FromRaw(DoorFlameInit::Position(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, 0, 0}, true).mXRaw);
+        mYPos = FP_FromRaw(DoorFlameInit::Position(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, 0, 0}, true).mYRaw);
     }
     else if (pTlv->mScale == relive::reliveScale::eFull)
     {
         SetSpriteScale(FP_FromInteger(1));
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY + 15);
+        mXPos = FP_FromRaw(DoorFlameInit::Position(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, 0, 0}, false).mXRaw);
+        mYPos = FP_FromRaw(DoorFlameInit::Position(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, 0, 0}, false).mYRaw);
     }
 
     switch (pTlv->mColour)

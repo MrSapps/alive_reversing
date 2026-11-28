@@ -367,11 +367,8 @@ namespace DisplayPlacement
     // DoorFlame: AE AliveLibAE/DoorFlame.cpp:330-331 (x = left + 12 * scale, y = top + 15 * scale); AO AliveLibAO/DoorFlame.cpp:297-304 (left + 12, top + 15 at either scale)
     static Spot DoorFlame(const Object& o, const Scene&)
     {
-        if (!IsAe(o))
-        {
-            return At(o.mRect.mX + 12, o.mRect.mY + 15);
-        }
-        return AtFp(FP_FromInteger(o.mRect.mX) + Scaled(12, o.mHalfScale), FP_FromInteger(o.mRect.mY) + Scaled(15, o.mHalfScale));
+        const FixedPointRaw point = DoorFlameInit::Position(o.mGame, o.mRect, o.mHalfScale);
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // Door: relive_lib/GameObjects/Door.cpp:261-360 (SetDoorPosition). A ray from (the middle, top) down to the bottom of the camera the TLV is in (AE camY * 260 + 240, AO camY * 480 + 480: the

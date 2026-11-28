@@ -8,6 +8,25 @@ static Placement::Rect RectOf(const relive::Path_TLV& tlv)
     return {tlv.mTopLeftX, tlv.mTopLeftY, tlv.mBottomRightX - tlv.mTopLeftX, tlv.mBottomRightY - tlv.mTopLeftY};
 }
 
+FixedPointRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale)
+{
+    FixedPointRaw point;
+    if (game == Placement::Game::eAo)
+    {
+        point.mXRaw = FP_FromInteger(rect.mX + 12).fpValue;
+        point.mYRaw = FP_FromInteger(rect.mY + 15).fpValue;
+        return point;
+    }
+    // A value times 1 or 0.5, as the game's fixed point multiplication has it for these two scales
+    const auto scaled = [halfScale](s32 value)
+    {
+        return halfScale ? FP_FromInteger(value).fpValue / 2 : FP_FromInteger(value).fpValue;
+    };
+    point.mXRaw = FP_FromInteger(rect.mX).fpValue + scaled(12);
+    point.mYRaw = FP_FromInteger(rect.mY).fpValue + scaled(15);
+    return point;
+}
+
 FixedPoint PullRingRopeInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale, s32 ropeLength)
 {
     FixedPoint point;

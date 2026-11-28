@@ -18,6 +18,20 @@ struct FixedPoint
     s32 mY = 0;
 };
 
+// A point as the game's fixed point holds it (the half scale positions have fractions)
+struct FixedPointRaw
+{
+    s32 mXRaw = 0;
+    s32 mYRaw = 0;
+};
+
+class DoorFlameInit final
+{
+public:
+    // AE: x = left + 12 * scale, y = top + 15 * scale; AO: x = left + 12, y = top + 15 at either scale
+    static FixedPointRaw Position(Placement::Game game, const Placement::Rect& rect, bool halfScale);
+};
+
 class PullRingRopeInit final
 {
 public:
