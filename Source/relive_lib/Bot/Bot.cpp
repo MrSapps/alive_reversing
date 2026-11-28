@@ -2872,15 +2872,21 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     {
         // Thin them out rather than forget the oldest: the one whose neighbours are closest together goes, so
         // there's always something from well before whatever went wrong
-        std::size_t drop = 1;
+        // (but not the first of a path: that is where a try of the path all over again goes back to, RewindStuck.
+        // The brewery's path 3: thinned out, the first left was 15,000 frames in, with the Slog of the lever out.)
+        const auto firstOfPath = [&](std::size_t i)
+        {
+            return mCheckpoints[i].mPathKey != mCheckpoints[i - 1].mPathKey;
+        };
+        std::size_t drop = 0;
         for (std::size_t i = 1; i + 1 < mCheckpoints.size(); i++)
         {
-            if (mCheckpoints[i + 1].mCheckpoint.mFrame - mCheckpoints[i - 1].mCheckpoint.mFrame < mCheckpoints[drop + 1].mCheckpoint.mFrame - mCheckpoints[drop - 1].mCheckpoint.mFrame)
+            if (!firstOfPath(i) && (drop == 0 || mCheckpoints[i + 1].mCheckpoint.mFrame - mCheckpoints[i - 1].mCheckpoint.mFrame < mCheckpoints[drop + 1].mCheckpoint.mFrame - mCheckpoints[drop - 1].mCheckpoint.mFrame))
             {
                 drop = i;
             }
         }
-        mCheckpoints.erase(mCheckpoints.begin() + static_cast<std::ptrdiff_t>(drop));
+        mCheckpoints.erase(mCheckpoints.begin() + static_cast<std::ptrdiff_t>(drop == 0 ? 1 : drop));
     }
     Saved saved;
     saved.mCheckpoint.Save(map);
@@ -4447,6 +4453,14 @@ void Bot::RewindStuck(BaseMap& map)
     if (mKnow)
     {
         mKnow->mBannedEdges.clear();
+    }
+    // (and back at the path's first save, the actions given up for good on the way are tried again too: it is a try
+    // of the path all over again, as from its start. The brewery's Zulag 4: the Slig lock given up for good after its
+    // deaths, every try from the start had no way out.)
+    if (mStuckRewinds[key] >= 3)
+    {
+        mFailedTotal.clear();
+        mActionDeaths.clear();
     }
     RewindTo(map, saved);
     // (a little later than the time before)
