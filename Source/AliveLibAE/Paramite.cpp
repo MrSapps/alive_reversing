@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Paramite.hpp"
+#include "../relive_lib/ObjectInit/ParamiteInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -186,28 +187,21 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mSpawned = false;
     mAlerted = false;
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray and the grid snap are ParamiteInit's (the web entrances start in the air, a slightly higher spawn above its rectangle's top)
+    const ParamiteInit::Result init = ParamiteInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        BaseAliveGameObjectLastLineYPos = hitY;
-        mYPos = hitY;
+        BaseAliveGameObjectLastLineYPos = FP_FromRaw(init.mStanding.mYFixed);
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
         mCurrentMotion = eParamiteMotions::Motion_0_Idle;
         CheckForPlatform();
     }
 
     BaseAliveGameObjectLastLineYPos = mYPos;
     field_140_tlvInfo = tlvId;
-    MapFollowMe(true);
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
 
     VStackOnObjectsOfType(ReliveTypes::eParamite);
 

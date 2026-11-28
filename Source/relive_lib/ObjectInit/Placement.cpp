@@ -12,6 +12,7 @@
 #include "StatusLightInit.hpp"
 #include "GlukkonInit.hpp"
 #include "FleechInit.hpp"
+#include "ParamiteInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -54,18 +55,7 @@ namespace Placement
         }
         else if (name == "paramite")
         {
-            // AE: AliveLibAE/Paramite.cpp:119 (x = left + 12), :148 (a spawn "slightly higher" starts 20 above the top), the ray 24 at :191, MapFollowMe(true) at :210.
-            // AO: AliveLibAO/Paramite.cpp:90, ray 24 at :125, no snap.
-            rule.mRayLength = 24;
-            rule.mSnapsToGrid = ae;
-            rule.mOriginalXOffset = ae ? 12 : 0;
-            // One that comes in on a web starts in the air
-            rule.mFloorOptional = !Fact(facts, "entrance_type", "patrol");
-            if (ae && Fact(facts, "entrance_type", "slightly_higher_spawn_surprise_web"))
-            {
-                rule.mRayStartDy = -20;
-                rule.mNoFloorDy = -20;
-            }
+            rule = ParamiteInit::Rule(game, Fact(facts, "entrance_type", "patrol"), Fact(facts, "entrance_type", "slightly_higher_spawn_surprise_web"));
         }
         else if (name == "mine")
         {
