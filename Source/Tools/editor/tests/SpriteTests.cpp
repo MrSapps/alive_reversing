@@ -9,6 +9,8 @@
 #include "../../relive_lib/Grid.hpp"
 #include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
+#include <algorithm>
+#include "../../../relive_lib/data_conversion/file_system.hpp"
 #include <QDir>
 
 static QString Fixtures()
@@ -464,4 +466,34 @@ TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRu
     // A type with no text
     auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);
     EXPECT_FALSE(LcdPreview::For(*mine, GameType::eAe, preview));
+}
+
+// The themes the editor offers (SpriteContext::ThemeNames: Themes::List over the data roots, the mod's first). Needs converted data and a mod with a lift theme of its own:
+//   RELIVE_EDITOR_GAME_DATA = the directory with relive_data in it, RELIVE_EDITOR_THEME_MOD = a mod directory under relive_data/mods with animations/lifts/<Name>/
+// Skipped when either is not set.
+TEST(SpriteContext, TheEditorsThemeListHasTheModsThemeBesideTheGames)
+{
+    const QString data = qEnvironmentVariable("RELIVE_EDITOR_GAME_DATA");
+    const QString mod = qEnvironmentVariable("RELIVE_EDITOR_THEME_MOD");
+    if (data.isEmpty() || mod.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_GAME_DATA and RELIVE_EDITOR_THEME_MOD are not both set\n");
+        return;
+    }
+    auto fs = std::make_shared<FileSystem>();
+    SpriteContext sprites(fs);
+    sprites.SetLocation(mod, data);
+    const std::vector<std::string> names = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
+    std::string all;
+    for (const std::string& n : names)
+    {
+        all += n + " ";
+    }
+    std::printf("AE lifts with the mod: %s\n", all.c_str());
+    EXPECT_NE(std::find(names.begin(), names.end(), "Neon"), names.end());
+    EXPECT_NE(std::find(names.begin(), names.end(), "Mines"), names.end());
+    // Without the mod, no Neon
+    sprites.SetLocation(QString(), data);
+    const std::vector<std::string> plain = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
+    EXPECT_EQ(std::find(plain.begin(), plain.end(), "Neon"), plain.end());
 }

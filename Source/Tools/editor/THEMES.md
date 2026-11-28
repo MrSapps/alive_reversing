@@ -122,3 +122,12 @@ Everything is on both games' converted data (version 28 / 15) against the engine
 nothing else) and the Mines' path files with two TLVs changed: the lifts of camera 16 are `Neon`, the pull ring rope of camera 18 is `Ghost` (no such theme). No code was changed or rebuilt.
 `relive -mod=themedemo -automation=...` at `mines 1 16` draws the lift pink and cyan where the game draws it yellow and black (pictures `build-editor/pixel_shots10/mod/base_16.png` and `mod_16.png`; 4420 pixels
 differ, all on the lift); `Themes::List` for the lifts of the game and the mod returns `Mines, Necrum, Neon` (the first run of a mod packs its animations into pages, which takes a while).
+
+## 6. What a mod author will hit
+
+* **The first run of a mod packs its animations into sprite pages**, which took over two minutes for the demo mod (a lift theme of three animations) on the first start; later runs are quick (the pages are kept in the mod's directory).
+  The game looks hung during it: the log says nothing for a while.
+* **A mod's level is the level folder's `level_info.json` and every path json it lists, next to each other in the mod** (`levels/<level>/level_info.json`, `levels/<level>/<path id>/path.json`). A mod with
+  only the one path json it changed is not read (the base path is used, silently): the level data has no fall back per path. The cameras' pictures are the game's.
+* The editor's theme list (`SpriteContext::ThemeNames`, `Themes::List`) is the names of the directories in the mod, the game and the other game, merged and sorted by name: it does not say which directory
+  a name is from (for the demo mod, AE lifts: `Mines Necrum Neon`). A mod theme of a game theme's name replaces it.

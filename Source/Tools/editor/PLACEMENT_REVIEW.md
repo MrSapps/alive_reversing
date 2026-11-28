@@ -239,3 +239,11 @@ See `THEMES.md` for the design. What was assumed and what could be wrong:
   theme, reported once. Saved paths are not rewritten by the game.
 - **`imagesFrom`** is one level deep (a theme that names another that names another is not followed).
 - **The AE explosion set's falling items** have no TLV and use the default theme.
+
+## 11. A known nondeterminism of the engine that is not in the data (evidence from Stage 10)
+
+`monsaic_lines 1:1` in AO (the camera with the lift) differs in 3018 to 7278 pixels between the first and the second run of the SAME old binary on the SAME data (`compare_shots.py`, old against old gives the
+same numbers as old against new). The state is the same: `dump_state` is identical and `dump_objects` (14 objects: position, animation id and frame, tint, layer) is identical between two runs; only the
+picture differs, in a 76 x 58 box around the lift's platform and rope. So it is the drawing of that object that depends on something that is not the game frame (a first run against a second: not the data,
+nothing was written in the data directory between them). Not investigated further and not fixed. `paramonia_temple 3:4` and `barracks 1:7:158` differed in one run under CPU load and never again. Pixel
+comparisons that are not 0 on such a camera need the old binary against itself as a control.
