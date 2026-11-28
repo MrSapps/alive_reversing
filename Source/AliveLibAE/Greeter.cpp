@@ -73,23 +73,8 @@ Greeter::Greeter(relive::Path_Greeter* pTlv, const Guid& tlvId, ResourceManager&
     field_12E_bDontSetDestroyed = 1;
     mTlvId = tlvId;
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
-    {
-        mYPos = hitY;
-    }
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
+    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
 
     auto pMotionDetctor = relive_new MotionDetector(nullptr, Guid{}, this, mResMan, mMap);
     if (pMotionDetctor)
