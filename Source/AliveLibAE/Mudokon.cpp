@@ -570,10 +570,22 @@ Mudokon::Mudokon(relive::Path_Mudokon* pTlv, const Guid& tlvId, ResourceManager&
         SetScale(Scale::Fg);
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    const bool bCollision = SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+    FP hitX = {};
+    FP hitY = {};
+    const auto bCollision = gCollisions->Raycast(
+        FP_FromInteger(pTlv->mTopLeftX),
+        FP_FromInteger(pTlv->mTopLeftY),
+        FP_FromInteger(pTlv->mBottomRightX),
+        FP_FromInteger(pTlv->mBottomRightY),
+        &BaseAliveGameObjectCollisionLine,
+        &hitX,
+        &hitY,
+        GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
     if (bCollision)
     {
+        mYPos = hitY;
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 ||
             BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
         {

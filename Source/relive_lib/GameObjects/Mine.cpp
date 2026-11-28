@@ -46,16 +46,34 @@ Mine::Mine(relive::Path_Mine* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetScale(Scale::Fg);
     }
 
-    // Where the level puts it: the bottom centre of its rectangle. In AE that is on the floor line there (the level was placed when it was converted or
-    // edited); in AO a mine is at a fixed offset from its rectangle and is on no line.
     if (GetGameType() == GameType::eAe)
     {
-        SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+        const FP tlvMidPointX = FP_FromInteger(pTlv->MidPointX());
+        mXPos = tlvMidPointX;
+        const FP tlvTopLeftY = FP_FromInteger(pTlv->mTopLeftY);
+        mYPos = tlvTopLeftY;
+
+        FP hitY;
+        FP hitX;
+
+        if (gCollisions->Raycast(
+                tlvMidPointX,
+                tlvTopLeftY,
+                tlvMidPointX,
+                tlvTopLeftY + FP_FromInteger(24),
+                &BaseAliveGameObjectCollisionLine,
+                &hitX,
+                &hitY,
+                GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+            == 1)
+        {
+            mYPos = hitY;
+        }
     }
     else
     {
-        mXPos = FP_FromInteger(pTlv->MidPointX());
-        mYPos = FP_FromInteger(pTlv->mBottomRightY);
+        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
+        mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
     }
 
     mTlvId = tlvId;

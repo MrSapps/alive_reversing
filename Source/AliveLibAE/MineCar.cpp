@@ -45,6 +45,9 @@ MineCar::MineCar(relive::Path_MineCar* pTlv, const Guid& tlvId, s32 /*a4*/, s32 
 
     field_11E_scale = pTlv->mScale;
 
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
     SetDoPurpleLightEffect(true);
     GetAnimation().SetRenderLayer(Layer::eLayer_Shadow_26);
     SetSpriteScale(FP_FromInteger(1));
@@ -57,9 +60,23 @@ MineCar::MineCar(relive::Path_MineCar* pTlv, const Guid& tlvId, s32 /*a4*/, s32 
         SetScale(Scale::Bg);
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
     MapFollowMe(true);
+
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
+    {
+        mYPos = hitY;
+    }
 
     field_118_tlvInfo = tlvId;
     field_11C_state = MineCarStates::eParkedWithoutAbe_0;

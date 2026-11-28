@@ -247,35 +247,54 @@ namespace Placement
         return rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : rule.mRayLength;
     }
 
-    static Result Find(Game game, const FloorRule& rule, bool halfScale, s32 rayX, s32 top, const Rect& shape, const Rect& onFailure, s32 rayExtra, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayLengthOverride = 0, const Rect* pDiagonal = nullptr)
+    static s32 OriginalX(const FloorRule& rule, const Rect& original)
+    {
+        return (rule.mOriginalXFromMiddle ? original.mX + original.mW / 2 : original.mX + rule.mOriginalXOffset) + rule.mOriginalXShift;
+    }
+
+    static const CollisionMask& MaskOf(const FloorRule& rule, bool halfScale)
     {
         const bool background = rule.mFloorByScale && halfScale;
-        const CollisionMask& mask = rule.mFloorCeilingOrWalls ? (background ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) : rule.mWallsOrFloor ? (background ? kBgWallsOrFloor : kFgWallsOrFloor) : (background ? kBgFloor : kFgFloor);
+        return rule.mFloorCeilingOrWalls ? (background ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) : rule.mWallsOrFloor ? (background ? kBgWallsOrFloor : kFgWallsOrFloor) : (background ? kBgFloor : kFgFloor);
+    }
 
+    static s32 Rounded(FP y)
+    {
+        // The hit is cut to 1/32 by the game's fixed point, rounded to the nearest whole number here
+        return (y.fpValue + 0x8000) >> 16;
+    }
+
+    // What the game's constructor does with a rectangle: the floor ray from where its rule starts it (the rectangle as it is: an original is as authored). The game keeps the
+    // y of the hit; this is it, to the bit.
+    struct Spawn final
+    {
+        bool mFound = false;
+        FP mHitY = {};
+    };
+
+    static Spawn SpawnOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 extraReach = 0, s32 startBack = 0)
+    {
+        const s32 originalX = OriginalX(rule, rect);
+        const s32 rayX = rule.mSnapBeforeRay ? SnapX(game, halfScale, originalX, cameraLeft) : originalX;
+        const s32 top = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0) - startBack;
         FP hitX = {};
-        FP hitY = {};
-        const s32 index = CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(pDiagonal ? pDiagonal->mX : rayX), FP_FromInteger(top), pDiagonal ? FP_FromInteger(pDiagonal->mX + pDiagonal->mW) : FP_FromInteger(rayX), pDiagonal ? FP_FromInteger(pDiagonal->mY + pDiagonal->mH) : FP_FromInteger(top + (rayLengthOverride ? rayLengthOverride : RayLength(rule, halfScale)) + rayExtra), &hitX, &hitY, mask);
+        Spawn spawn;
+        const s32 index = rule.mDiagonalRay ? CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(rect.mX), FP_FromInteger(top), FP_FromInteger(rect.mX + rect.mW), FP_FromInteger(rect.Bottom()), &hitX, &spawn.mHitY, MaskOf(rule, halfScale))
+                                           : CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(rayX), FP_FromInteger(top), FP_FromInteger(rayX), FP_FromInteger(top + RayLength(rule, halfScale) + extraReach + startBack), &hitX, &spawn.mHitY, MaskOf(rule, halfScale));
+        spawn.mFound = index >= 0;
+        return spawn;
+    }
 
-        const s32 x = rule.mSnapsToGrid ? SnapX(game, halfScale, rayX, cameraLeft) : rayX;
+    // A rule whose rectangle is not changed to put its bottom on the floor, because the ray itself uses more of the rectangle than its top and its x: a Mudokon's runs across it
+    // from corner to corner, a status light's starts at its middle
+    static bool KeepsRect(const FloorRule& rule)
+    {
+        return rule.mDiagonalRay || rule.mYAboveFloor != 0;
+    }
 
-        Result result;
-        result.mRect.mW = shape.mW;
-        result.mRect.mH = shape.mH;
-        result.mRect.mX = x - shape.mW / 2;
-        if (index < 0)
-        {
-            result.mPlaced = false;
-            result.mRect = onFailure;
-            result.mReason = "No floor within " + std::to_string(RayLength(rule, halfScale)) + " below";
-            return result;
-        }
-
-        // y is a whole number in the level: the hit is cut to 1/32 by the game's fixed point, rounded to the nearest here
-        const s32 y = (hitY.fpValue + 0x8000) >> 16;
-        result.mPlaced = true;
-        const s32 above = rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0;
-        result.mRect.mY = y - above - shape.mH;
-        return result;
+    static std::string NoFloorReason(const FloorRule& rule, bool halfScale)
+    {
+        return "No floor within " + std::to_string(RayLength(rule, halfScale)) + " below";
     }
 
     static Platform PlatformAt(const PlatformTlv& tlv, const std::string& key)
@@ -357,11 +376,6 @@ namespace Placement
             }
         }
         return seen;
-    }
-
-    static s32 OriginalX(const FloorRule& rule, const Rect& original)
-    {
-        return (rule.mOriginalXFromMiddle ? original.mX + original.mW / 2 : original.mX + rule.mOriginalXOffset) + rule.mOriginalXShift;
     }
 
     std::vector<UsablePosition> UsablePositions(Game game, bool isDoor, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
@@ -553,46 +567,30 @@ namespace Placement
         {
             return PlaceOne(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
         }
+        // The rectangle stays as authored but for its bottom, which goes to the floor the game's ray finds: the game finds it again from the same left, right and top, so
+        // everything it works out from them (x, the snap, the y with the fixed point's cut) comes out as it always did
+        Result result;
+        result.mRect = original;
         if (rule.mFixedOffset)
         {
-            Result fixed;
-            fixed.mPlaced = true;
-            fixed.mRect = original;
-            fixed.mRect.mX = original.mX + (rule.mFixedXMiddle ? original.mW / 2 : rule.mFixedDx) - original.mW / 2;
-            fixed.mRect.mY = original.mY + (rule.mFixedYMiddle ? original.mH / 2 : rule.mFixedDy) - original.mH;
-            return fixed;
+            // No floor is looked for: the thing is at a fixed offset from the rectangle, which says nothing more
+            result.mPlaced = true;
+            return result;
         }
-
-        const std::vector<PathLine> lines = LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder);
-        const s32 originalX = OriginalX(rule, original);
-        // With no floor the original game starts the thing at (x, top + the type's offset) and it falls: the rectangle is put there
-        const s32 noFloorDy = rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy;
-        Rect falling = original;
-        falling.mY = original.mY + noFloorDy - original.mH + (rule.mRayStartFromMiddleY ? original.mH / 2 : 0);
-        falling.mX = (rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, originalX, cameraLeft) : originalX) - original.mW / 2;
-
-        const s32 top = original.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? original.mH / 2 : 0);
-        const Rect diagonal = original;
-        if (rule.mSnapBeforeRay)
+        const Spawn spawn = SpawnOf(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
+        if (!spawn.mFound)
         {
-            // The floor is looked for at the snapped x
-            return Find(game, rule, halfScale, SnapX(game, halfScale, originalX, cameraLeft), top, original, falling, 0, cameraLeft, lines);
+            result.mPlaced = false;
+            result.mReason = NoFloorReason(rule, halfScale);
+            return result;
         }
-
-        // The original rule: the ray at the unsnapped x finds the floor, then x is put on the grid
-        Result r = Find(game, rule, halfScale, originalX, top, original, falling, 0, cameraLeft, lines, 0, rule.mDiagonalRay ? &diagonal : nullptr);
-        if (!r.mPlaced)
+        result.mPlaced = true;
+        const s32 bottom = Rounded(spawn.mHitY);
+        if (!KeepsRect(rule) && bottom > original.mY)
         {
-            return r;
+            result.mRect.mH = bottom - original.mY;
         }
-
-        // The game kept the y of the hit at the unsnapped x, so on a slope a thing stood slightly off its line. The rectangle says where it stands, so the
-        // y is the line's at the x it stands at: the floor again, at the snapped x, near where the old rule put it (a slope moves it by slope * the snap).
-        const s32 standingX = r.mRect.MidX();
-        const s32 band = 12;
-        Rect around = r.mRect;
-        const Result onLine = Find(game, rule, halfScale, standingX, r.mRect.Bottom() - band, around, around, 0, cameraLeft, lines, 2 * band);
-        return onLine.mPlaced ? onLine : r;
+        return result;
     }
 
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
@@ -613,36 +611,121 @@ namespace Placement
             return fixed;
         }
         const std::vector<PathLine> lines = LinesSeenBy(staticLines, platforms, std::string(), false);
-        // With no floor the rectangle stays where it was dropped (the editor shows it as an error). One more below than the original rule's reach:
-        // the bottom of a placed rectangle is its floor's y rounded down, which can be just short of a sloped floor's y.
-        // The ray starts at the top, or, for a rectangle taller than the ray is long, that far above the bottom (a placed rectangle has its bottom on the floor)
-        const s32 start = rule.mYAboveFloor ? rect.Bottom() : std::max(rect.mY, rect.Bottom() - rule.mRayLength);
-        return Find(game, rule, halfScale, rect.MidX(), start, rect, rect, 1, cameraLeft, lines);
+        // Where the game will put it from this rectangle, on the grid if its rule snaps. The rectangle made has that x from its left, its middle or its offset as the rule
+        // has it, and the floor is looked for at that x
+        const s32 x0 = OriginalX(rule, rect);
+        const s32 x = rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
+        const s32 length = RayLength(rule, halfScale);
+        // From the top, or for a rectangle taller than the ray is long, that far above the bottom (a placed rectangle has its bottom on the floor); one more than the game's
+        // reach, because the bottom of a placed rectangle is its floor's y rounded, which can be just short of a sloped floor's y
+        const s32 start = rule.mYAboveFloor ? rect.Bottom() : std::max(rect.mY, rect.Bottom() - length);
+        FP hitX = {};
+        FP hitY = {};
+        Result result;
+        result.mRect = rect;
+        if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(start), FP_FromInteger(x), FP_FromInteger(start + length + 1), &hitX, &hitY, MaskOf(rule, halfScale)) < 0)
+        {
+            result.mPlaced = false;
+            result.mReason = NoFloorReason(rule, halfScale);
+            return result;
+        }
+        result.mPlaced = true;
+        const s32 floorY = Rounded(hitY);
+        const s32 shiftAndOffset = rule.mOriginalXShift + (rule.mOriginalXFromMiddle ? rect.mW / 2 : rule.mOriginalXOffset);
+        result.mRect.mX = x - shiftAndOffset;
+        if (rule.mYAboveFloor)
+        {
+            // The light is that far above the floor; the game's ray starts at the middle of the rectangle, which is put one above the light so the floor is within its reach
+            const s32 above = halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor;
+            result.mRect.mY = floorY - above + 1 - rect.mH / 2;
+        }
+        else if (rule.mDiagonalRay)
+        {
+            // The ray goes from the top left to the bottom right: the bottom is just below the floor so it crosses it
+            result.mRect.mY = floorY + 2 - rect.mH;
+        }
+        else
+        {
+            // The bottom on the floor, the top as far above as the rectangle is tall, but no further than the game's ray reaches from there
+            const s32 reach = std::max(2, length + rule.mRayStartDy);
+            const s32 height = std::min(rect.mH, reach - 1);
+            result.mRect.mY = floorY - height;
+            result.mRect.mH = height;
+        }
+        return result;
     }
 
-    static std::string CheckStandingOn(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
+    Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
-        const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines, platforms);
-        if (!r.mPlaced)
+        Standing standing;
+        if (rule.mFixedOffset)
         {
-            return rule.mFloorOptional ? std::string() : r.mReason;
+            standing.mFound = true;
+            standing.mX = rect.mX + (rule.mFixedXMiddle ? rect.mW / 2 : rule.mFixedDx);
+            standing.mY = rect.mY + (rule.mFixedYMiddle ? rect.mH / 2 : rule.mFixedDy);
+            return standing;
         }
-        // A pixel off is not worth a flag: a floor 1 below what the original found missing (it is within the one more of reach Place has)
-        if (!(r.mRect == rect) && !(r.mRect.mX == rect.mX && std::abs(r.mRect.mY - rect.mY) <= 1))
+        const s32 x0 = OriginalX(rule, rect);
+        standing.mX = rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
+        standing.mY = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
+        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
+        if (spawn.mFound)
         {
-            return "Not standing on a floor: the floor is at y " + std::to_string(r.mRect.Bottom()) + ", the object is at y " + std::to_string(rect.Bottom());
+            standing.mFound = true;
+            standing.mY = Rounded(spawn.mHitY) - (rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0);
+        }
+        return standing;
+    }
+
+    static std::string CheckStandingOn(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        if (rule.mFixedOffset)
+        {
+            return std::string();
+        }
+        if (rule.mOnePosition || rule.mDoorBottom)
+        {
+            // A door or a well: the rule puts the rectangle's bottom on the floor (a well: the whole rectangle), so a rectangle that is not what the rule makes of it is not on one
+            const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines, {});
+            if (!r.mPlaced)
+            {
+                return rule.mFloorOptional ? std::string() : r.mReason;
+            }
+            if (!(r.mRect == rect) && !(r.mRect.mX == rect.mX && std::abs(r.mRect.mY - rect.mY) <= 1))
+            {
+                return "Not standing on a floor: the floor is at y " + std::to_string(r.mRect.Bottom()) + ", the object is at y " + std::to_string(rect.Bottom());
+            }
+            return std::string();
+        }
+        // A floor one beyond the game's reach, or one just above the top of the rectangle, is a pixel off, not worth a flag (the game found none and the thing falls that pixel)
+        Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines);
+        if (!spawn.mFound)
+        {
+            spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines, 1, 1);
+        }
+        if (!spawn.mFound)
+        {
+            return rule.mFloorOptional ? std::string() : NoFloorReason(rule, halfScale);
+        }
+        // A pixel off is not worth a flag
+        const s32 floorY = Rounded(spawn.mHitY);
+        // (A floor at the top of the rectangle or above it cannot have the bottom put on it: the rectangle was authored so, and stays)
+        if (!KeepsRect(rule) && floorY > rect.mY + 1 && std::abs(floorY - rect.Bottom()) > 1)
+        {
+            return "Not standing on a floor: the floor is at y " + std::to_string(floorY) + ", the object is at y " + std::to_string(rect.Bottom());
         }
         return std::string();
     }
 
     std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
     {
-        const std::string problem = CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines, platforms);
+        const std::string problem = CheckStandingOn(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(lines, platforms, std::string(), false));
         if (problem.empty() || platforms.empty())
         {
             return problem;
         }
-        // The converter only counted the platforms the original game had made first, so a thing standing where it put it is also right without them
-        return CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines, {}).empty() ? std::string() : problem;
+        // The converter only counted the platforms the original game had made first, so a thing standing where it put it is also right without them; if it is not,
+        // it is what it would be without them that is said
+        return CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines);
     }
 }

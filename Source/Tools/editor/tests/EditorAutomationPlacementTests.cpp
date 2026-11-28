@@ -44,8 +44,9 @@ TEST(EditorAutomationPlacement, AnOlderPathIsPlacedOnLoadAndMovingTheFloorFlagsT
         }
     }
     ASSERT_FALSE(floor.is_null());
-    const double midX = (floor.at("x1").get<double>() + floor.at("x2").get<double>()) / 2;
-    const double midY = (floor.at("y1").get<double>() + floor.at("y2").get<double>()) / 2;
+    // A point of the floor away from the Slig (it is at the floor's middle, and a rectangle that keeps its authored left is on top of it there)
+    const double midX = floor.at("x1").get<double>() + (floor.at("x2").get<double>() - floor.at("x1").get<double>()) * 0.8;
+    const double midY = floor.at("y1").get<double>() + (floor.at("y2").get<double>() - floor.at("y1").get<double>()) * 0.8;
     DragView(client, SceneToView(client, midX, midY), SceneToView(client, midX, midY + 60));
 
     const nlohmann::json after = FindSlig(client);

@@ -7,18 +7,24 @@ Branch `editor-work`. The commits of this work run from `acfc08f0d` (platforms i
 
 ## 1. What was implemented
 
-**The idea.** Where a floor-standing thing stands is worked out once, when a level is converted or edited, and written into its rectangle (the bottom centre of
-the rectangle is where it stands). The game spawns it at the saved rectangle and finds the line under it with a short ray. One piece of code does the working out,
+**The idea (revised 2026-11-28: no object may be drawn on another pixel row than before).** The level states one fact about a floor-standing thing: the BOTTOM of its
+rectangle is on the floor its constructor's ray finds. Left, right and top stay as authored, and the game casts its old ray again from them (the same start, x, reach, mask and
+snap, through the shared `CollisionRaycast`), so the y it gets, with the fixed point's cut of the hit, and the x, with the grid snap, are bit for bit what they always were. The
+first version rewrote the rectangle so that its bottom centre was where the thing stood and spawned it there with a short ray: that moved 2,018 AE and 269 AO objects by a
+sub-pixel amount that put them on another pixel row (the ray's start was lost), and it was dropped. One piece of code does the working out,
 `Source/relive_lib/data_conversion/Placement.cpp` (rules, one entry per type and game in `Placement::RuleFor`) and `PathPlacement.cpp` (a whole path json), built into
-the converter, into the editor (through `editor_glue_dynamic_crt`) and into the tests.
+the converter, into the editor (through `editor_glue_dynamic_crt`) and into the tests. `Placement::StandingOf` gives the position the game will put a rectangle's thing at, for drawing it.
+
+A Mudokon (its ray runs from corner to corner of the rectangle) and a status light (its ray starts at the middle) keep their whole rectangle: changing the bottom would change
+the ray. The editor's `Place` makes a rectangle for them that the same ray finds the floor from.
 
 | Part | Where |
 |---|---|
 | Exact copy of the game's raycast, shared by the engine and the editor | `relive_lib/CollisionRaycast.*` (`Collisions::Raycast` delegates to it) |
 | The rules | `Placement::RuleFor(game, tlvTypeName, facts)`; `Placement::PlaceOriginal` (the original game's rule on an original rectangle: converter and upgrade) and `Placement::Place` (editor, from the rectangle's own top and middle, idempotent) |
 | Platforms (trap doors and lifts as floor lines, in the order the game made them) | `Placement::PlatformsOf`; a lift is made at its start point's top by the first of its TLVs |
-| A whole path | `PathPlacement::PlaceOriginals`, `UpgradeToCurrent` (path json version 23; an older path is placed again, in memory, by the engine's loader and by the editor on load) |
-| Spawn in the engine | `BaseAnimatedWithPhysicsGameObject::SpawnAtPlacedPosition` (bottom centre of the rectangle, line found within half a pixel) |
+| A whole path | `PathPlacement::PlaceOriginals`, `UpgradeToCurrent` (path json version 24; an older path is placed again, in memory, by the engine's loader and by the editor on load) |
+| Spawn in the engine | each constructor as it was before levels were placed (its own ray from the rectangle's left, right and top); nothing placement specific |
 | Editor | `Model` places an object when it is added, moved or resized; a flag (magenta outline and tooltip) says when an edit moved its floor away; Edit > "Snap to floor"; sprites drawn at the placed position |
 | Report and authoring-fix table | `PathPlacement::Report`, `placement_report.tsv` next to every `path.json`, `kAuthoringFixes` |
 
@@ -26,7 +32,7 @@ the converter, into the editor (through `editor_glue_dynamic_crt`) and into the 
 
 - Floor rule, both games where the type exists: Slig, Slog, Scrab, Paramite, Mudokon (AE, and AO with ring and lift Mudokons), Mine (AE; AO is a fixed offset), UXB, Slurg,
   Lever (AE; AO is a fixed offset), CrawlingSlig, Greeter, WorkWheel, MineCar, SlamDoor, Fleech (not a hanging one), Glukkon, StatusLight.
-- Fixed offset (no floor looked for, the rectangle is moved so its bottom centre is the position the constructor gave): AO Mine, AO Lever.
+- Fixed offset (no floor looked for, the constructor puts the thing at an offset from the rectangle, which is left as authored): AO Mine, AO Lever.
 - Doors: left, right and top of the rectangle as authored (but for the one cut below); the bottom is the floor under the middle of the rectangle (the game's constructor then
   looks the line up in a short ray there instead of casting to the bottom of the camera). 414 of 452 AE doors and 136 of 137 AO doors have their bottom moved (AE up
   1 to 10, AO 1 to 14, 38 AE and 1 AO were on the floor already); one AE door's left edge and one AO door's right edge move in (the authoring fixes).

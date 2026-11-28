@@ -67,6 +67,9 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
     SetCanExplode(true);
     SetType(ReliveTypes::eSlurg);
 
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
     mTlvInfo = tlvId;
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -86,8 +89,21 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     SetTint(sSlurgTints, mMap.mCurrentLevel);
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor, &mSlurgLine);
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &mSlurgLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
+    {
+        mYPos = hitY;
+    }
 
     mSlurgSwitchId = pTlv->mSlurgSwitchId;
 

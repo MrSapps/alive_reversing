@@ -95,11 +95,12 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     GetAnimation().SetSemiTrans(true);
 
-    // Where the level puts it: the bottom centre of its rectangle (a lever is not put on a floor in AO: the level was placed so that is where it was)
-    mXPos = FP_FromInteger(pTlv->MidPointX());
+    mXPos = FP_FromInteger((pTlv->mBottomRightX
+                                    + pTlv->mTopLeftX)
+                                   / 2);
 
     mSwitchId = pTlv->mSwitchId;
-    mYPos = FP_FromInteger(pTlv->mBottomRightY);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
     mAction = pTlv->mAction;
 
     if (pTlv->mScale == relive::reliveScale::eHalf)

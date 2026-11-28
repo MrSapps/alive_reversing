@@ -53,10 +53,35 @@ StatusLight::StatusLight(relive::Path_StatusLight* pTlv, const Guid& tlvId, Reso
     SetApplyShadowZoneColour(false);
     GetAnimation().SetRender(false);
 
-    // Where the level puts it: the bottom centre of its rectangle (the level was placed when it was converted or edited: on the grid, and 56 above the floor
-    // under it unless it ignores the grid snapping)
-    mXPos = FP_FromInteger(pTlv->MidPointX());
-    mYPos = FP_FromInteger(pTlv->mBottomRightY);
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+
+    if (!mIgnoreGridSnapping)
+    {
+        mXPos = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(mXPos)));
+    }
+
+    mYPos = FP_FromInteger((pTlv->mTopLeftY + pTlv->mBottomRightY) / 2);
+
+    PathLine* pPathLine = nullptr;
+    FP hitX = {};
+    FP hitY = {};
+    const auto bCollision = gCollisions->Raycast(
+        mXPos,
+        mYPos,
+        mXPos,
+        mYPos + (GetSpriteScale() * FP_FromInteger(56)),
+        &pPathLine,
+        &hitX,
+        &hitY,
+        GetScale() == Scale::Fg ? kFgFloor : kBgFloor); // TODO: mouze check, 0xF1 : 0x10 seemed like it should be 0x1 : 0x10
+
+    if (!mIgnoreGridSnapping)
+    {
+        if (bCollision)
+        {
+            mYPos = hitY - (GetSpriteScale() * FP_FromInteger(56));
+        }
+    }
 
     mUntweakedXPos = mXPos;
     mUntweakedYPos = mYPos;

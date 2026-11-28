@@ -124,13 +124,8 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, relive::Path_ScrabSpaw
     mShredPowerActive = 0;
     field_154_movement_timer = 0;
 
-    // A spawner's Scrab is put where the spawner's rectangle says plus a grid the spawner picks while the game runs, so the floor is looked for from the rectangle's top
-    // (the rest are put by the level: where they stand is the bottom centre of the rectangle)
-    if (pTlv->mTlvType == ReliveTypes::eScrabSpawner)
-    {
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY);
-    }
+    mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -169,7 +164,7 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, relive::Path_ScrabSpaw
     mRoarRandomly = pTlv->mRoarRandomly;
     mPersistant = pTlv->mPersistant;
 
-    if (!OnFloor(*pTlv))
+    if (!OnFloor())
     {
         mCurrentMotion = eScrabMotions::Motion_8_JumpToFall;
         vUpdateAnim();
@@ -475,35 +470,21 @@ void Scrab::vUpdateAnim()
     GetAnimation().Set_Animation_Data(GetAnimRes(sScrabMotionAnimIds[static_cast<u32>(mCurrentMotion)]));
 }
 
-s16 Scrab::OnFloor(const relive::Path_Scrab& tlv)
+s16 Scrab::OnFloor()
 {
-    bool found = false;
-    if (tlv.mTlvType == ReliveTypes::eScrabSpawner)
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(30),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
     {
-        FP hitX = {};
-        FP hitY = {};
-        found = gCollisions->Raycast(
-                    mXPos,
-                    mYPos,
-                    mXPos,
-                    mYPos + FP_FromInteger(30),
-                    &BaseAliveGameObjectCollisionLine,
-                    &hitX,
-                    &hitY,
-                    GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-             != 0;
-        if (found)
-        {
-            mYPos = hitY;
-        }
-    }
-    else
-    {
-        found = SpawnAtPlacedPosition(tlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
-    }
-
-    if (found)
-    {
+        mYPos = hitY;
         ToStand();
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 ||
             BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)

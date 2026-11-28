@@ -114,6 +114,9 @@ CrawlingSlig::CrawlingSlig(relive::Path_CrawlingSlig* pTlv, const Guid& guid, Re
         SetScale(Scale::Fg);
     }
 
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
     if (mTlv.mStartState == relive::Path_CrawlingSlig::StartState::eAwake)
     {
         Set_AnimAndMotion(CrawlingSligMotion::Motion_0_Idle, true);
@@ -142,8 +145,21 @@ CrawlingSlig::CrawlingSlig(relive::Path_CrawlingSlig* pTlv, const Guid& guid, Re
         mCrawlDirection = mTlv.mCrawlDirection;
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(37),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
+    {
+        mYPos = hitY;
+    }
 }
 
 void CrawlingSlig::VRender(OrderingTable& ot)

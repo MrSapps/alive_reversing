@@ -98,6 +98,11 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     SetType(ReliveTypes::eSlamDoor);
 
+    mXPos = FP_FromInteger(((pTlv->mTopLeftX
+                                     + pTlv->mBottomRightX)
+                                    / 2));
+
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
     mTlvInfo = tlvId;
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
@@ -133,8 +138,22 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     SetTint(sSlamDoorTints, mMap.mCurrentLevel);
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+    FP hitX;
+    FP hitY;
+
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromDouble(24.0),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
+    {
+        mYPos = hitY;
+    }
 
     if (GetAnimation().GetFlipX())
     {

@@ -1990,7 +1990,7 @@ TEST(RecoveryStoreTests, MeasureTheWriteOfALargePath)
 }
 
 
-// ---- Placement: a floor-standing type stands with the bottom centre of its rectangle on the floor ---------------------------------
+// ---- Placement: a floor-standing type has the bottom of its rectangle on the floor its game ray finds ---------------------------------
 
 static CollisionObject* AddFloor(Harness& h, int x1, int y1, int x2, int y2)
 {
@@ -2000,11 +2000,6 @@ static CollisionObject* AddFloor(Harness& h, int x1, int y1, int x2, int y2)
             line = m.AddCollision(x1, y1, x2, y2, eLineTypes::eFloor_0);
         });
     return line;
-}
-
-static int MidX(const MapObjectBase* p)
-{
-    return p->XPos() + Model::ObjectWidth(*p) / 2;
 }
 
 static int BottomOf(const MapObjectBase* p)
@@ -2022,8 +2017,8 @@ TEST(ModelPlacement, AddingASligPlacesItOnTheFloorInsideTheTransaction)
             slig = m.AddObject(NewObject(ReliveTypes::eSlig, 450, 436, 24, 24));
         });
     ASSERT_NE(edit, nullptr);
-    // The middle is put on the grid (12 mod 25 in AE: 462) and the bottom is on the floor; undo restored everything (the harness checked)
-    EXPECT_EQ(MidX(slig), 462);
+    // A Slig is at the left of its rectangle, which is put on the grid (12 mod 25 in AE: 462), and the bottom is on the floor; undo restored everything (the harness checked)
+    EXPECT_EQ(slig->XPos(), 462);
     EXPECT_EQ(BottomOf(slig), 460);
     EXPECT_EQ(h.M().PlacementProblem(*slig), "");
     EXPECT_TRUE(h.M().HasPlacementRule(*slig));
@@ -2108,7 +2103,7 @@ TEST(ModelPlacement, AnOlderPathIsPlacedOnLoadAndLoadsUnchangedAfterThat)
     upgraded.LoadJsonFromString(json.dump());
     EXPECT_TRUE(upgraded.UpgradedOnLoad());
     MapObjectBase* slig = AllObjects(upgraded).front();
-    EXPECT_EQ(MidX(slig), 462) << "AE put x on the grid from the top left, 455 -> 462";
+    EXPECT_EQ(slig->XPos(), 455) << "an original keeps its left, right and top (the game puts x on the grid itself)";
     EXPECT_EQ(BottomOf(slig), 460);
 
     // Saved as the current version, it loads as it is
@@ -2254,18 +2249,16 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
     if (dir.contains("/ae"))
     {
         expected = {
-            "fleech mudanchee_vault/7/path.json 900,774: No floor within 24 below",
-            "fleech mudanchee_vault/7/path.json 925,774: No floor within 24 below",
-            "fleech mudanchee_vault/7/path.json 975,774: No floor within 24 below",
-            "fleech mudomo_vault/13/path.json 475,256: No floor within 24 below",
-            "fleech mudomo_vault/13/path.json 500,256: No floor within 24 below",
-            "slam_door bonewerkz/9/path.json 1350,895: No floor within 24 below"};
+            "fleech mudanchee_vault/7/path.json 900,800: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 925,800: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 975,800: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 475,280: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 500,280: No floor within 24 below",
+            "slam_door bonewerkz/9/path.json 1350,919: No floor within 24 below"};
     }
     else
     {
-        expected = {
-            "mudokon monsaic_lines/2/path.json 7624,673: Not standing on a floor: the floor is at y 673, the object is at y 697",
-            "paramite paramonia_temple_escape/9/path.json 269,1174: Not standing on a floor: the floor is at y 1179, the object is at y 1198"};
+        expected = {};
     }
     EXPECT_EQ(flagged, expected);
     std::printf("round tripped %d paths, %d placed objects stand where their rule puts them (%d of them have no floor in the original data)\n", paths, placedObjects, withoutFloor);

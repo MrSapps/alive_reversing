@@ -11,7 +11,7 @@
 namespace PathPlacement
 {
     // The path json version that has the placement written into it (see DataVersions::kPathVersion and PathJsonVersion.hpp).
-    constexpr s32 kPlacedVersion = 23;
+    constexpr s32 kPlacedVersion = 24;
 
     struct Row final
     {

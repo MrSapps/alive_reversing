@@ -14,12 +14,6 @@ namespace relive {
 }
 
 class Shadow;
-class PathLine;
-class CollisionMask;
-namespace relive
-{
-class Path_TLV;
-}
 
 // What every animated object made while the game runs (a particle, gibs...) keeps of the part of it that is this
 // base class: where it is, how it moves, how it is drawn and where its animation is. Part of the save of the object.
@@ -136,12 +130,6 @@ protected:
     BetweenCamPos BetweenCameras_418500();
 
 public:
-    // Spawns where the level says: the bottom centre of the TLV's rectangle (see data_conversion/Placement.hpp, where the floor was found when the level was
-    // converted or edited), and looks up the line it stands on there: a ray across the floor near that y, then a short ray across the line it found, so that
-    // it sits exactly on the line at its x (a whole number rectangle never shows as a gap on a slope). Returns whether there is a line; *ppLine is set
-    // (null if not). The caller does what its type did when it found a floor (its stand motion and so on).
-    bool SpawnAtPlacedPosition(const relive::Path_TLV& tlv, const CollisionMask& mask, PathLine** ppLine);
-
     FP mXPos = {};
     FP mYPos = {};
     s16 mCurrentPath = 0;

@@ -31,6 +31,9 @@ WorkWheel::WorkWheel(relive::Path_WorkWheel* pTlv, const Guid& tlvId, ResourceMa
 
     GetAnimation().SetSemiTrans(true);
 
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
     if (pTlv->mScale != relive::reliveScale::eFull)
     {
         if (pTlv->mScale == relive::reliveScale::eHalf)
@@ -53,10 +56,25 @@ WorkWheel::WorkWheel(relive::Path_WorkWheel* pTlv, const Guid& tlvId, ResourceMa
     mTurningTime = 0;
     mTurnOffWhenStopped = pTlv->mTurnOffWhenStopped;
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    // (with no floor it is 20 below the top of the rectangle, scaled: the level's rectangle has that in it)
     PathLine* pathLine = nullptr;
-    SpawnAtPlacedPosition(*pTlv, (GetScale() == Scale::Fg) ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls, &pathLine);
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &pathLine,
+            &hitX,
+            &hitY,
+            (GetScale() == Scale::Fg) ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls))
+    {
+        mYPos = hitY;
+    }
+    else
+    {
+        mYPos += FP_FromInteger(20) * GetSpriteScale();
+    }
 
 
     SetDoPurpleLightEffect(true);
