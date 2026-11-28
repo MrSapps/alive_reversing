@@ -62,9 +62,6 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     field_140_last_shriek_timer = 0;
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
         SetSpriteScale(FP_FromDouble(0.5));
@@ -90,20 +87,9 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, ResourceManager& resMa
     // TODO: flags
     field_188_flags = 32 * (pTlv->mRoarRandomly) | (((field_188_flags & ~0x11) | 4) & ~0x28);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(30),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor)
-        == 1)
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there
+    if (SpawnAtPlacedPosition(*pTlv, GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor))
     {
-        mYPos = hitY;
         ToStand();
 
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
