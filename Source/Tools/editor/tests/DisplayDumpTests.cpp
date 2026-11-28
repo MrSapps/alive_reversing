@@ -138,6 +138,8 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
     std::map<std::string, Tally> displayTally;
     std::map<std::string, Tally> spriteTally;
     std::map<std::string, double> spriteMaxDy;
+    // The original (version 21) data has no overlay_id: AE Barracks doors of overlay 108 paths cannot be told then; converted data (version 24) has it
+    bool noOverlayId = false;
     for (const bool ae : {true, false})
     {
         const std::string game = ae ? "ae" : "ao";
@@ -166,6 +168,10 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
                 const QString file = data + "/" + QString::fromStdString(game) + "/relive_data/" + QString::fromStdString(game) + "/levels/" + QString::fromStdString(row.mLevel) + "/" +
                                      QString::number(row.mPath) + "/path.json";
                 pModel->LoadJsonFromFile(file.toStdString());
+                if (ae && pModel->OverlayId() < 0)
+                {
+                    noOverlayId = true;
+                }
                 for (const auto& camera : pModel->GetCameras())
                 {
                     for (const auto& object : camera->mMapObjects)
@@ -297,7 +303,7 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
         spriteRows += t.mRows;
         // Known: Door (AE barracks paths with overlay 108 have no +14 hack, which the path data does not say; AO's ray ends up to 1.08 above the floor) and Scrab (its x is
         // left + 12 snapped in the game, which the placed rectangle's middle does not reproduce for every row). Anything else must match.
-        const bool known = entry.first.rfind("ae door", 0) == 0;
+        const bool known = entry.first.rfind("ae door", 0) == 0 && noOverlayId;
         if (!known)
         {
             spriteMismatches += static_cast<int>(t.mMismatches.size());

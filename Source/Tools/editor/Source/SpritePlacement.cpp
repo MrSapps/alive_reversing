@@ -323,7 +323,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // Door_Open or Door_Closed of the door's theme (a field of the TLV: relive_lib/GameObjects/Door.cpp:37-38, Factory.cpp:1728), the one the start state says:
             // Door.cpp:134-140 (a switch can turn that round, which the editor does not know). Position: x = the snapped middle of the rectangle (the game raycasts at the middle,
             // Door.cpp SetDoorPosition: AE SnapToXGrid_AE, AO camera relative), y = the rectangle's bottom (the floor) - 12 * scale, then the level adjustments (a Barracks theme
-            // 14 * scale unless the path is overlay 108, which the editor cannot know; Bonewerkz 10 * scale) and the TLV's offsets.
+            // 14 * scale unless the path's overlay_id is 108 (Door.cpp:335-352; a path file without the field is taken as not 108); Bonewerkz 10 * scale) and the TLV's offsets.
             const auto& tlv = static_cast<const relive::Path_Door&>(base);
             const double scale = ScaleOf(tlv.mScale);
             const FP fpScale = scale == 0.5 ? FP_FromDouble(0.5) : FP_FromInteger(1);
@@ -332,7 +332,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             double hack = 0.0;
             if (tlv.mTheme == "Barracks" || tlv.mTheme == "BarracksMetal")
             {
-                hack = 14.0 * scale;
+                hack = (isAe && pModel && pModel->OverlayId() == 108) ? 0.0 : 14.0 * scale;
             }
             else if (tlv.mTheme == "Bonewerkz")
             {
