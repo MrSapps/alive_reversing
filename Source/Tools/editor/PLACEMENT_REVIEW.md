@@ -258,3 +258,10 @@ anything a Slig does: the other 29 Slig cameras pass. Not looked into further an
 [restore_check] scrabania 1 2: restored world differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 57879); now lacks 1 AO::Well raw (hash 55879); 
 [restore_check] scrabania 1 2: 60 frames on it differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 12244); now lacks 1 AO::Well raw (hash 91868); 
 ```
+
+## 13. More `restore_check` failures in the floor-group proof (all pre-existing)
+
+Chain5 (floor group binary, 58 AE and 38 AO cameras) had 6 failures; each also fails, with the same message, on the engine from before Stage 11 (`stage11/relive_base`, same data, same script):
+- AE `mudomo_vault 1:10`: `restored world differs: guid_counter differs; order differs; (first at 20: TimerTrigger A1160487 vs ParamiteWeb 00000031 ...)`, and the same after 60 frames. The object order and guid counter differ after a restore; no placement or position field is involved.
+- AO `paramonia 1:3`, `scrabania 1:3`, `scrabania 1:2`, `monsaic_lines 1:10`, `paramonia_temple 6:4`: all `AO::Well raw words` (a counter word of the Well), the failure of section 12.
+Not investigated further and not fixed. The other 57 AE and 33 AO cameras pass.
