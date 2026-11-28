@@ -33,6 +33,11 @@ public:
     // What the item shows besides its rectangle: "off" (sprites are switched off), "none" (the type has
     // no sprite), "shown" or "error" (the sprite could not be loaded; the tooltip says why).
     const char* SpriteStateName() const;
+    // Why the object is not where its type's rule puts it (see Model::PlacementProblem); empty if it is
+    QString PlacementProblemText() const
+    {
+        return PlacementProblem();
+    }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
 
@@ -89,6 +94,9 @@ private:
 
     QString ObjectNameInTitleCase();
 
+    // Why the object is not where its type's rule puts it (empty if it is, or there is no rule): cached until the model changes.
+    const QString& PlacementProblem() const;
+    void UpdateToolTip() const;
     // The rectangle with its pen: where the item is picked and resized.
     QRectF RectBounds() const;
 
@@ -129,4 +137,7 @@ private:
     mutable QImage mSpriteImage;
     mutable bool mSpriteFlipX = false;
     mutable unsigned mSpriteGeneration = 0;
+    mutable QString mSpriteError;
+    mutable QString mProblem;
+    mutable quint64 mProblemCounter = ~quint64(0);
 };

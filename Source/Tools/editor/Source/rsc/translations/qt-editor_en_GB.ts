@@ -735,6 +735,10 @@ Do you want to overwrite it?</source>
         <source>Show sprites</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Snap to floor</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -807,6 +811,10 @@ Do you want to overwrite it?</source>
 %1
 
 Overwrite them with the ones of this path?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Snap to floor</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

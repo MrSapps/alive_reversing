@@ -107,7 +107,7 @@ static std::unique_ptr<MapObjectBase> NewObject(ReliveTypes type, int x, int y, 
     return object;
 }
 
-TEST(SpritePlacement, ASligStandsAtTheTopLeftOfItsRectangleFacingItsDirection)
+TEST(SpritePlacement, ASligStandsAtTheBottomCentreOfItsRectangleFacingItsDirection)
 {
     auto slig = NewObject(ReliveTypes::eSlig, 100, 200, 25, 50);
     static_cast<relive::Path_Slig&>(*slig->mBaseTlv).mFacing = relive::reliveXDirection::eLeft;
@@ -117,8 +117,8 @@ TEST(SpritePlacement, ASligStandsAtTheTopLeftOfItsRectangleFacingItsDirection)
     ASSERT_TRUE(SpritePlacement::SpecFor(*slig, GameType::eAe, spec));
     EXPECT_STREQ(spec.mGroup, "slig");
     EXPECT_STREQ(spec.mAnim, "Slig_Idle");
-    EXPECT_EQ(spec.mObjX, 100);
-    EXPECT_EQ(spec.mObjY, 200);
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 250);
     EXPECT_EQ(spec.mScale, 0.5);
     EXPECT_TRUE(spec.mFlipX);
 }

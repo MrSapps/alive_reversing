@@ -1,4 +1,5 @@
 #include "Model.hpp"
+#include "../../relive_lib/data_conversion/PathPlacement.hpp"
 #include "../../relive_lib/data_conversion/PathJsonVersion.hpp"
 #include <optional>
 #include "../../relive_lib/data_conversion/relive_tlvs_serialization.hpp"
@@ -99,6 +100,25 @@ void Model::LoadJsonFromString(const std::string& json)
 {
     // TODO: Handle exception on bad data
     nlohmann::json root = nlohmann::json::parse(json);
+
+    // A path from before the placement was in the json: every floor-standing thing is placed once (the rules the old constructors had), and the
+    // path is then of the current version. It is shown as modified (UpgradedOnLoad) since the file does not have it yet.
+    mUpgradedOnLoad = false;
+    {
+        nlohmann::json upgraded = root;
+        try
+        {
+            if (PathPlacement::UpgradeToCurrent(upgraded, nullptr))
+            {
+                root = std::move(upgraded);
+                mUpgradedOnLoad = true;
+            }
+        }
+        catch (const std::exception&)
+        {
+            // Not a path the placement understands: it opens as it is
+        }
+    }
 
     const std::string game =  ReadString(root, "game");
     mGame = game == "AO" ? GameType::eAo : GameType::eAe;

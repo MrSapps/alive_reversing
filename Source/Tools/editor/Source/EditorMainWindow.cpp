@@ -46,6 +46,8 @@
 // the least recently used are written to disk (see ImageStore).
 static constexpr qint64 kImageHistoryBudgetBytes = 32 * 1024 * 1024;
 
+static EditorTab* getActiveTab(QTabWidget* pTabWidget);
+
 EditorMainWindow::EditorMainWindow(QWidget* aParent)
     : QMainWindow(aParent),
     m_ui(new Ui::EditorMainWindow),
@@ -192,6 +194,17 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             {
                 pTab->SpritesChanged();
             }
+        }
+    });
+
+    // Edit > Snap to floor: runs placement on the selected objects (one undo step)
+    mSnapToFloorAction = m_ui->menuEdit->addAction(tr("Snap to floor"));
+    mSnapToFloorAction->setObjectName("actionSnapToFloor");
+    connect(mSnapToFloorAction, &QAction::triggered, this, [this]()
+    {
+        if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
+        {
+            pTab->SnapSelectionToFloor();
         }
     });
 
@@ -545,7 +558,10 @@ bool EditorMainWindow::onOpenPath(QString fullFileName)
         auto model = std::make_unique<Model>();
         model->LoadJsonFromFile(fullFileName.toStdString());
 
-        AddModelTab(std::move(model), fullFileName, false);
+        // An older path is placed on loading (see Model::UpgradedOnLoad): what the tab shows is not yet what the file has
+        TabRecovery recovery;
+        recovery.mStartsModified = model->UpgradedOnLoad();
+        AddModelTab(std::move(model), fullFileName, false, recovery);
 
         return true;
     }

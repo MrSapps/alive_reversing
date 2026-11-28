@@ -79,6 +79,7 @@ namespace Automation
                 j["spriteWidth"] = spriteRect.width();
                 j["spriteHeight"] = spriteRect.height();
                 j["tooltip"] = rect->toolTip().toStdString();
+                j["placementProblem"] = rect->PlacementProblemText().toStdString();
             }
             else if (auto* camera = dynamic_cast<CameraGraphicsItem*>(item))
             {

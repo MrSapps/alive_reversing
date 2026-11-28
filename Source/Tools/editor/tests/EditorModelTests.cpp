@@ -1971,6 +1971,135 @@ TEST(RecoveryStoreTests, MeasureTheWriteOfALargePath)
     std::printf("RECOVERY 5000 objects + 2000 lines: ToJson %lld ms (%.1f MiB), write %lld ms\n", static_cast<long long>(toJsonMs), json.size() / 1048576.0, static_cast<long long>(timer.elapsed()));
 }
 
+
+// ---- Placement: a floor-standing type stands with the bottom centre of its rectangle on the floor ---------------------------------
+
+static CollisionObject* AddFloor(Harness& h, int x1, int y1, int x2, int y2)
+{
+    CollisionObject* line = nullptr;
+    h.Do("Add collision line", [&](Model& m)
+        {
+            line = m.AddCollision(x1, y1, x2, y2, eLineTypes::eFloor_0);
+        });
+    return line;
+}
+
+static int MidX(const MapObjectBase* p)
+{
+    return p->XPos() + Model::ObjectWidth(*p) / 2;
+}
+
+static int BottomOf(const MapObjectBase* p)
+{
+    return p->YPos() + Model::ObjectHeight(*p);
+}
+
+TEST(ModelPlacement, AddingASligPlacesItOnTheFloorInsideTheTransaction)
+{
+    Harness h(2, 2, GameType::eAe);
+    AddFloor(h, 0, 460, 700, 460);
+    MapObjectBase* slig = nullptr;
+    auto edit = h.Do("Add object", [&](Model& m)
+        {
+            slig = m.AddObject(NewObject(ReliveTypes::eSlig, 450, 436, 24, 24));
+        });
+    ASSERT_NE(edit, nullptr);
+    // The middle is put on the grid (12 mod 25 in AE: 462) and the bottom is on the floor; undo restored everything (the harness checked)
+    EXPECT_EQ(MidX(slig), 462);
+    EXPECT_EQ(BottomOf(slig), 460);
+    EXPECT_EQ(h.M().PlacementProblem(*slig), "");
+    EXPECT_TRUE(h.M().HasPlacementRule(*slig));
+}
+
+TEST(ModelPlacement, MovingAnObjectFollowsTheFloorAndOutOfRangeLeavesItWhereItWasDropped)
+{
+    Harness h(2, 2, GameType::eAe);
+    AddFloor(h, 0, 460, 700, 460);
+    MapObjectBase* slig = AddObj(h, ReliveTypes::eSlig, 450, 436, 24, 24);
+    ASSERT_EQ(BottomOf(slig), 460);
+
+    // Dragged down 10: the floor is within 24 below its top, so it lands on it
+    h.Do("Move 1 item(s)", [&](Model& m)
+        {
+            m.MoveItems({slig}, {}, 0, 10);
+        });
+    EXPECT_EQ(BottomOf(slig), 460) << "it follows the floor";
+
+    // Dragged 50 down: no floor within range: it stays where it was dropped, and says why
+    h.Do("Move 1 item(s)", [&](Model& m)
+        {
+            m.MoveItems({slig}, {}, 0, 50);
+        });
+    EXPECT_EQ(BottomOf(slig), 510);
+    EXPECT_NE(h.M().PlacementProblem(*slig), "");
+}
+
+TEST(ModelPlacement, EditingAFloorFlagsTheObjectAndSnapToFloorIsOneUndoStep)
+{
+    Harness h(2, 2, GameType::eAe);
+    CollisionObject* floor = AddFloor(h, 0, 460, 700, 460);
+    MapObjectBase* slig = AddObj(h, ReliveTypes::eSlig, 450, 436, 24, 24);
+    ASSERT_EQ(h.M().PlacementProblem(*slig), "");
+
+    // The floor goes 5 up: the object does not follow, it is flagged
+    h.Do("Move 1 item(s)", [&](Model& m)
+        {
+            m.MoveItems({}, {floor}, 0, -5);
+        });
+    EXPECT_EQ(BottomOf(slig), 460);
+    EXPECT_NE(h.M().PlacementProblem(*slig), "");
+
+    // Snap to floor moves it onto the floor, as one edit (Do checks that undo gives the model back exactly)
+    auto edit = h.Do("Snap to floor", [&](Model& m)
+        {
+            EXPECT_EQ(m.SnapToFloor({slig}), 1);
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(BottomOf(slig), 455);
+    EXPECT_EQ(h.M().PlacementProblem(*slig), "");
+
+    // Snapping an object that stands where it should does nothing
+    EXPECT_NO_EDIT(h.Do("Snap to floor", [&](Model& m)
+                  {
+                      EXPECT_EQ(m.SnapToFloor({slig}), 0);
+                  }));
+}
+
+TEST(ModelPlacement, AnOlderPathIsPlacedOnLoadAndLoadsUnchangedAfterThat)
+{
+    Harness h(2, 2, GameType::eAe);
+    AddFloor(h, 0, 460, 700, 460);
+    AddObj(h, ReliveTypes::eSlig, 450, 436, 24, 24);
+
+    // The file as an older version would have it: the original rectangle of a Slig (its top left is where it stands, 20 above the floor)
+    nlohmann::json json = nlohmann::json::parse(h.M().ToJson());
+    json["path_version"] = 21;
+    for (auto& camera : json["map"]["cameras"])
+    {
+        for (auto& object : camera["map_objects"])
+        {
+            auto& base = object["base"];
+            base["top_left_x"] = 455;
+            base["top_left_y"] = 440;
+            base["bottom_right_x"] = 479;
+            base["bottom_right_y"] = 464;
+        }
+    }
+
+    Model upgraded;
+    upgraded.LoadJsonFromString(json.dump());
+    EXPECT_TRUE(upgraded.UpgradedOnLoad());
+    MapObjectBase* slig = AllObjects(upgraded).front();
+    EXPECT_EQ(MidX(slig), 462) << "AE put x on the grid from the top left, 455 -> 462";
+    EXPECT_EQ(BottomOf(slig), 460);
+
+    // Saved as the current version, it loads as it is
+    Model again;
+    again.LoadJsonFromString(upgraded.ToJson());
+    EXPECT_FALSE(again.UpgradedOnLoad());
+    EXPECT_EQ(again.ToJson(), upgraded.ToJson());
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");

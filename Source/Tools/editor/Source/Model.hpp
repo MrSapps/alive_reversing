@@ -318,6 +318,25 @@ public:
     // cannot get closer to the opposite edge than kMinObjectSize.
     void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
 
+    // Placement (data_conversion/Placement.hpp): a floor-standing type stands with the bottom centre of its rectangle on the floor. Adding an object and
+    // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
+    bool HasPlacementRule(const MapObjectBase& object) const;
+    // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
+    // Worked out from the model each time, never stored.
+    std::string PlacementProblem(const MapObjectBase& object) const;
+    // "Snap to floor": runs the rule on each of these objects (the ones with a floor under them move onto it). Returns how many moved.
+    int SnapToFloor(const std::vector<MapObjectBase*>& objects);
+    // Goes up whenever the model tells its observers of a change. A cache of something worked out from the model (PlacementProblem) is good while this has not moved.
+    u64 ChangeCounter() const
+    {
+        return mChangeCounter;
+    }
+    // The path was an older version and loading it ran placement on it: what is shown is not what the file has.
+    bool UpgradedOnLoad() const
+    {
+        return mUpgradedOnLoad;
+    }
+
     // Takes the line, gives it a new id and no links. Returns its handle.
     CollisionObject* AddCollision(std::unique_ptr<CollisionObject> pLine);
     CollisionObject* AddCollision(int x1, int y1, int x2, int y2, eLineTypes type);
@@ -397,12 +416,16 @@ private:
     void ClampLineGeometry(CollisionObject* pLine);
     EditorCamera* CameraForObject(const MapObjectBase& object) const;
     void PlaceObjectInCamera(MapObjectBase* pObject);
+    // Runs the type's placement rule (if it has one) on the object's rectangle; moves it onto the floor if there is one.
+    void ApplyPlacement(MapObjectBase* pObject);
 
     bool ApplySide(ModelEdit& edit, EditSide side);
 
     template <typename F>
     void Notify(F&& f)
     {
+        // Anything that is told to an observer is a change: views that cache something computed from the model go by this
+        ++mChangeCounter;
         // Copy: an observer may add or remove observers while it is told.
         const std::vector<IModelObserver*> observers = *mObservers;
         for (IModelObserver* pObserver : observers)
@@ -424,6 +447,8 @@ private:
     GameType mGame = GameType::eAo;
     s32 mPathId = 0;
     s32 mPathVersion = 0;
+    bool mUpgradedOnLoad = false;
+    mutable u64 mChangeCounter = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
 

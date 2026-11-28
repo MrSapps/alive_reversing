@@ -313,6 +313,22 @@ void EditorTab::DeleteItems(const std::vector<SelectionHandle>& items, bool isCu
     CommitEdit(pending, {});
 }
 
+int EditorTab::SnapSelectionToFloor()
+{
+    std::vector<MapObjectBase*> objects;
+    for (const SelectionHandle& handle : mSelection.Handles())
+    {
+        if (handle.mObject && mModel->HasObject(handle.mObject))
+        {
+            objects.push_back(handle.mObject);
+        }
+    }
+    PendingEdit pending = BeginEdit(QCoreApplication::translate("EditorTab", "Snap to floor").toStdString());
+    const int moved = mModel->SnapToFloor(objects);
+    CommitEdit(pending, mSelection.Handles());
+    return moved;
+}
+
 void EditorTab::AddCollisionLine(QPoint p1, QPoint p2)
 {
     PendingEdit pending = BeginEdit("Add collision line");

@@ -2,6 +2,7 @@
 
 #include "Model.hpp"
 #include "GridPlacement.hpp"
+#include "../../relive_lib/data_conversion/Placement.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cassert>
@@ -873,8 +874,110 @@ EditorCamera* Model::CameraForObject(const MapObjectBase& object) const
     return CameraAt(camX, camY);
 }
 
+// The placement rule of a type, for an object: what it needs of the object (its scale).
+struct ObjectPlacement final
+{
+    Placement::FloorRule mRule;
+    bool mHalfScale = false;
+};
+
+static std::optional<ObjectPlacement> PlacementOf(const MapObjectBase& object)
+{
+    switch (object.mBaseTlv->mTlvType)
+    {
+        case ReliveTypes::eSlig:
+        {
+            ObjectPlacement p;
+            p.mRule = Placement::SligRule();
+            p.mHalfScale = static_cast<const relive::Path_Slig*>(object.mBaseTlv)->mScale == relive::reliveScale::eHalf;
+            return p;
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+static Placement::Rect RectOf(const MapObjectBase& object)
+{
+    return {object.XPos(), object.YPos(), Model::ObjectWidth(object), Model::ObjectHeight(object)};
+}
+
+bool Model::HasPlacementRule(const MapObjectBase& object) const
+{
+    return PlacementOf(object).has_value();
+}
+
+static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& collisions)
+{
+    std::vector<PathLine> lines;
+    lines.reserve(collisions.size());
+    for (const auto& line : collisions)
+    {
+        lines.push_back(line->mLine);
+    }
+    return lines;
+}
+
+std::string Model::PlacementProblem(const MapObjectBase& object) const
+{
+    const std::optional<ObjectPlacement> p = PlacementOf(object);
+    if (!p)
+    {
+        return std::string();
+    }
+    const EditorCamera* pCamera = CameraForObject(object);
+    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
+    return Placement::CheckStanding(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions));
+}
+
+void Model::ApplyPlacement(MapObjectBase* pObject)
+{
+    const std::optional<ObjectPlacement> p = PlacementOf(*pObject);
+    if (!p)
+    {
+        return;
+    }
+    const EditorCamera* pCamera = CameraForObject(*pObject);
+    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
+    const Placement::Result r = Placement::Place(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions));
+    if (r.mPlaced)
+    {
+        pObject->SetXPos(r.mRect.mX);
+        pObject->SetYPos(r.mRect.mY);
+    }
+}
+
+int Model::SnapToFloor(const std::vector<MapObjectBase*>& objects)
+{
+    int moved = 0;
+    for (MapObjectBase* pObject : objects)
+    {
+        assert(HasObject(pObject));
+        if (!HasPlacementRule(*pObject))
+        {
+            continue;
+        }
+        TouchObject(pObject);
+        const int x = pObject->XPos();
+        const int y = pObject->YPos();
+        ApplyPlacement(pObject);
+        if (x != pObject->XPos() || y != pObject->YPos())
+        {
+            moved++;
+            NormalizeObject(pObject);
+            Notify([&](IModelObserver& o)
+                {
+                    o.OnObjectChanged(pObject);
+                });
+        }
+    }
+    return moved;
+}
+
 void Model::NormalizeObject(MapObjectBase* pObject)
 {
+    ClampObjectGeometry(pObject);
+    ApplyPlacement(pObject);
     ClampObjectGeometry(pObject);
     PlaceObjectInCamera(pObject);
 }
@@ -1010,6 +1113,8 @@ MapObjectBase* Model::AddObject(std::unique_ptr<MapObjectBase> pObject)
     p->SetYPos(GridPlacement::ClampRangeStartToMapBounds(p->YPos(), height, mapH));
     p->mBaseTlv->mBottomRightX = static_cast<s16>(width);
     p->mBaseTlv->mBottomRightY = static_cast<s16>(height);
+    ApplyPlacement(p);
+    ClampObjectGeometry(p);
 
     EditorCamera* pCamera = CameraForObject(*p);
     assert(pCamera && "the map has no camera to put an object in");
@@ -1126,16 +1231,7 @@ void Model::MoveItems(const std::vector<MapObjectBase*>& objects, const std::vec
     const int moveX = clampedLeft - left;
     const int moveY = clampedTop - top;
 
-    for (MapObjectBase* pObject : objects)
-    {
-        pObject->SetXPos(pObject->XPos() + moveX);
-        pObject->SetYPos(pObject->YPos() + moveY);
-        NormalizeObject(pObject);
-        Notify([&](IModelObserver& o)
-            {
-                o.OnObjectChanged(pObject);
-            });
-    }
+    // The lines first: an object moved together with the floor it stands on is placed on the floor where it ends up
     for (CollisionObject* pLine : lines)
     {
         pLine->SetX1(pLine->X1() + moveX);
@@ -1146,6 +1242,16 @@ void Model::MoveItems(const std::vector<MapObjectBase*>& objects, const std::vec
         Notify([&](IModelObserver& o)
             {
                 o.OnCollisionChanged(pLine);
+            });
+    }
+    for (MapObjectBase* pObject : objects)
+    {
+        pObject->SetXPos(pObject->XPos() + moveX);
+        pObject->SetYPos(pObject->YPos() + moveY);
+        NormalizeObject(pObject);
+        Notify([&](IModelObserver& o)
+            {
+                o.OnObjectChanged(pObject);
             });
     }
 }

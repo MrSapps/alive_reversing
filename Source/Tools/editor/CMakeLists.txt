@@ -48,6 +48,7 @@ add_library(editor_glue_dynamic_crt
     # The relive_lib bits the editor uses, compiled against the dynamic CRT - relive_lib
     # itself uses the static CRT so it can't be linked directly.
     ../../relive_lib/Grid.cpp
+    ../../relive_lib/CollisionRaycast.cpp
     ../../AliveLibAE/PathData.cpp
     ../../AliveLibAO/PathData.cpp
     ../../relive_lib/CompressionType_4Or5.cpp
@@ -61,6 +62,8 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/relive_tlvs_serialization.cpp
     ../../relive_lib/data_conversion/CommonTypesSerialization.cpp
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
+    ../../relive_lib/data_conversion/Placement.cpp
+    ../../relive_lib/data_conversion/PathPlacement.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
     ../../relive_lib
@@ -243,6 +246,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationUndoRoundTripTests.cpp
     tests/EditorAutomationRecoveryTests.cpp
     tests/EditorAutomationSpriteTests.cpp
+    tests/EditorAutomationPlacementTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)

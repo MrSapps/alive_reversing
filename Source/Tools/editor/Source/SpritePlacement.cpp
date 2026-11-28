@@ -34,11 +34,11 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
     {
         case ReliveTypes::eSlig:
         {
-            // Animation_Init Slig_Idle: AE AliveLibAE/Slig.cpp:325, AO AliveLibAO/Slig.cpp:220.
-            // Position = top left: AE Slig.cpp:357-358, AO Slig.cpp:244-245 (a 24 unit raycast down follows, AE :392).
+            // Slig_Idle: AE AliveLibAE/Slig.cpp:325, AO AliveLibAO/Slig.cpp:220. Its rectangle is its placement (Placement.hpp): it stands at the bottom
+            // centre (AE Slig.cpp:357-358, AO Slig.cpp:244-245 after this change; before it the constructor worked that out with a raycast).
             // Scale: AE Slig.cpp:369-383, AO Slig.cpp:259-265. Faces left when mFacing is left: AE Slig.cpp:4400, AO Slig.cpp:414.
             const auto& tlv = static_cast<const relive::Path_Slig&>(base);
-            spec = {"slig", "Slig_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"slig", "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eSlog:

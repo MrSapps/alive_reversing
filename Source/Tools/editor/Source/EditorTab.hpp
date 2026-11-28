@@ -96,6 +96,8 @@ public:
 
     // Deletes (or cuts: the caller has already copied them) the entities, as one undo step.
     void DeleteItems(const std::vector<SelectionHandle>& items, bool isCut);
+    // "Snap to floor": runs placement on the selected objects, one undo step. Returns how many moved.
+    int SnapSelectionToFloor();
     // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
     void AddCollisionLine(QPoint p1, QPoint p2);
 

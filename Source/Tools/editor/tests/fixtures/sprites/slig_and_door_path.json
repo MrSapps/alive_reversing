@@ -101,7 +101,18 @@
     "y": 1
    }
   ],
-  "collisions": [],
+  "collisions": [
+   {
+    "h": 400,
+    "line_length": 100,
+    "line_type": "background_floor",
+    "next": -1,
+    "previous": -1,
+    "w": 600,
+    "x": 500,
+    "y": 400
+   }
+  ],
   "path_id": 10,
   "sound_info": {
    "sound_theme": "barracks"

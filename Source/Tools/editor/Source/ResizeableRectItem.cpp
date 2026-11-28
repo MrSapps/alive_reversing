@@ -116,6 +116,11 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
     {
         aPainter->setPen( QPen ( Qt::red, 2, Qt::DashLine ) );
     }
+    else if (!PlacementProblem().isEmpty())
+    {
+        // Not where its type's rule puts it (no floor under it, or the floor moved): a magenta outline, and the tooltip says why
+        aPainter->setPen( QPen( QColor(220, 0, 200), 3, Qt::SolidLine ) );
+    }
     else if (mSpriteState == SpriteState::eError)
     {
         // The sprite could not be loaded: an outline in another colour (the tooltip says why).
@@ -209,13 +214,35 @@ QPainterPath ResizeableRectItem::shape() const
     return path;
 }
 
+const QString& ResizeableRectItem::PlacementProblem() const
+{
+    if (mProblemCounter != mModel.ChangeCounter())
+    {
+        mProblemCounter = mModel.ChangeCounter();
+        mProblem = QString::fromStdString(mModel.PlacementProblem(*mMapObject));
+        UpdateToolTip();
+    }
+    return mProblem;
+}
+
+void ResizeableRectItem::UpdateToolTip() const
+{
+    QString text = mProblem;
+    if (!mSpriteError.isEmpty())
+    {
+        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mSpriteError;
+    }
+    const_cast<ResizeableRectItem*>(this)->setToolTip(text);
+}
+
 void ResizeableRectItem::InvalidateSprite()
 {
     prepareGeometryChange();
     mSpriteState = SpriteState::eUnknown;
     mSpriteImage = QImage();
     mSpriteRect = QRectF();
-    setToolTip(QString());
+    mSpriteError.clear();
+    UpdateToolTip();
 }
 
 void ResizeableRectItem::SpritesChanged()
@@ -233,7 +260,8 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteGeneration = mSprites ? mSprites->Generation() : 0;
     mSpriteImage = QImage();
     mSpriteRect = QRectF();
-    const_cast<ResizeableRectItem*>(this)->setToolTip(QString());
+    mSpriteError.clear();
+    UpdateToolTip();
 
     if (!mSprites || !mSprites->Enabled())
     {
@@ -254,7 +282,8 @@ void ResizeableRectItem::ResolveSprite() const
     if (!frame.mOk)
     {
         mSpriteState = SpriteState::eError;
-        const_cast<ResizeableRectItem*>(this)->setToolTip(frame.mError);
+        mSpriteError = frame.mError;
+        UpdateToolTip();
         return;
     }
 
