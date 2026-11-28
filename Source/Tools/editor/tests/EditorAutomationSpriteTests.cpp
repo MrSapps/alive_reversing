@@ -570,3 +570,93 @@ TEST(EditorAutomationMotion, TheDrillPreviewFollowsTheSelectionAndItsSpeedProper
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// The play button, the switch checkbox and the scrub slider of the motion preview, and screenshots of it (set RELIVE_EDITOR_MOTION_SHOT_DIR to save them: a vertical drill at two scrub positions, a horizontal
+// one that waits for its switch, and with the switch on).
+TEST(EditorAutomationMotion, PlayScrubAndSwitchControlTheDrawnDrill)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    // The screenshots are of the real drill pictures when RELIVE_EDITOR_MOTION_DATA is the converted AE data
+    const QString dataDir = qEnvironmentVariable("RELIVE_EDITOR_MOTION_DATA", kFixtures + "/data");
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(dataDir)}));
+    const QString shotDir = qEnvironmentVariable("RELIVE_EDITOR_MOTION_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QDir().mkpath(shotDir);
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/drill_path.json").toStdString()}}).at("result").value("opened", false));
+    auto shot = [&](const char* name)
+    {
+        if (shotDir.isEmpty())
+        {
+            return;
+        }
+        const auto resp = client.Call({{"cmd", "screenshot"}});
+        ASSERT_TRUE(resp.value("ok", false));
+        QFile out(QStringLiteral("%1/motion_%2.png").arg(shotDir, name));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>())));
+        std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+    };
+    auto select = [&](double x0, double y0, double x1, double y1)
+    {
+        const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", x0}, {"y", y0}}).at("result");
+        const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", x1}, {"y", y1}}).at("result");
+        ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    };
+    auto preview = [&]() { return client.Call({{"cmd", "motion_preview"}}).at("result"); };
+    // A bigger window, zoomed on the camera
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 552.0}, {"y", 360.0}, {"scale", 2.0}, {"width", 1500}, {"height", 900}}).value("ok", false));
+
+    // The vertical drill: scrub to frame 10 (speed 5: out from y 260 by 5 a frame from frame 2, the first frame only starts the stroke)
+    select(390, 250, 434, 370);
+    ASSERT_TRUE(preview().value("previewing", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 10}}).value("ok", false));
+    EXPECT_EQ(preview().value("frame", 0), 10);
+    EXPECT_NEAR(preview().value("drawnX", 0.0), 412.0, 0.01);
+    EXPECT_NEAR(preview().value("drawnY", 0.0), 305.0, 0.01);
+    shot("vertical_frame_10");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 30}}).value("ok", false));
+    EXPECT_EQ(preview().value("frame", 0), 30);
+    // Out for 20 frames (to y 360 at frame 21... the stroke turns at the wall) and back: frame 30 is on the way back
+    EXPECT_GT(preview().value("drawnY", 0.0), 305.0);
+    shot("vertical_frame_30");
+
+    // Play: the frame moves on by itself, Pause stops it
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "motionPreviewPlay"}}).value("ok", false));
+    EXPECT_TRUE(preview().value("playing", false));
+    QThread::msleep(400);
+    client.Call({{"cmd", "ping"}});
+    const int moved = preview().value("frame", 0);
+    EXPECT_NE(moved, 30);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "motionPreviewPlay"}}).value("ok", false));
+    EXPECT_FALSE(preview().value("playing", true));
+    const int paused = preview().value("frame", 0);
+    QThread::msleep(200);
+    client.Call({{"cmd", "ping"}});
+    EXPECT_EQ(preview().value("frame", 0), paused);
+
+    // The drill on a switch: it waits until the switch is on
+    select(440, 410, 660, 454);
+    const auto waiting = preview();
+    ASSERT_TRUE(waiting.value("previewing", false));
+    EXPECT_EQ(waiting.value("periodFrames", -1), 0);
+    EXPECT_NE(waiting.value("summary", std::string()).find("switch"), std::string::npos);
+    shot("horizontal_waits_for_switch");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSwitch"}, {"value", true}}).value("ok", false));
+    const auto running = preview();
+    // 200 units at 4 a frame: 50 out, 50 back, a pause of 15 and a frame
+    EXPECT_EQ(running.value("strokeFrames", 0), 100);
+    EXPECT_EQ(running.value("periodFrames", 0), 100 + 15 + 1);
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 25}}).value("ok", false));
+    // Horizontal, to the right: x moves from the left end by 4 a frame after the stroke's first frame
+    EXPECT_NEAR(preview().value("drawnY", 0.0), 444.0, 0.01);
+    shot("horizontal_switch_on_frame_25");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 60}}).value("ok", false));
+    shot("horizontal_switch_on_frame_60");
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

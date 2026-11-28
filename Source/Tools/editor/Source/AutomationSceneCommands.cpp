@@ -392,6 +392,9 @@ namespace Automation
             result["strokeFrames"] = panel->CurrentResult().mStrokeFrames;
             result["summary"] = panel->Summary().toStdString();
             result["frame"] = panel->CurrentFrame();
+            result["drawnX"] = panel->DrawnPosition().x();
+            result["drawnY"] = panel->DrawnPosition().y();
+            result["playing"] = panel->IsPlaying();
             return result;
         }
         if (cmd == "set_sprite_object")

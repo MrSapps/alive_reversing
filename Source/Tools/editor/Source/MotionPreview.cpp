@@ -117,6 +117,8 @@ MotionPreviewPanel::MotionPreviewPanel(EditorTab* tab)
     mSummary = new QLabel(body);
     mSummary->setObjectName("motionPreviewSummary");
     mSummary->setWordWrap(true);
+    mSummary->setMinimumHeight(110);
+    mSummary->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     layout->addWidget(mSummary);
     auto* row = new QHBoxLayout();
     mPlay = new QPushButton(tr("Play"), body);
@@ -158,6 +160,21 @@ MotionPreviewPanel::MotionPreviewPanel(EditorTab* tab)
     connect(mSlider, &QSlider::valueChanged, this, [this](int value) { ShowFrame(value); });
     connect(mSwitch, &QCheckBox::toggled, this, [this]() { Recompute(); });
     connect(mPause, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { Recompute(); });
+}
+
+QPointF MotionPreviewPanel::DrawnPosition() const
+{
+    if (mResult.mSamples.empty())
+    {
+        return QPointF();
+    }
+    const int index = std::min<int>(std::max(mFrame, 1), static_cast<int>(mResult.mSamples.size())) - 1;
+    return QPointF(mResult.mSamples[index].mX, mResult.mSamples[index].mY);
+}
+
+bool MotionPreviewPanel::IsPlaying() const
+{
+    return mPlay->isChecked();
 }
 
 QString MotionPreviewPanel::Summary() const

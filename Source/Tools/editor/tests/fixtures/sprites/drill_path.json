@@ -31,6 +31,33 @@
       "start_state_on": true,
       "switch_id": 0,
       "tlv_type": "drill"
+     },
+     {
+      "base": {
+       "bottom_right_x": 650,
+       "bottom_right_y": 444,
+       "id": {
+        "guid": "{0A06106B-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 450,
+       "top_left_y": 420
+      },
+      "drill_behavior": "toggle",
+      "drill_direction": "right",
+      "off_max_pause_time": 0,
+      "off_min_pause_time": 0,
+      "off_speed": 0,
+      "on_max_pause_time": 15,
+      "on_min_pause_time": 15,
+      "on_speed": 4,
+      "scale": "full",
+      "start_position_bottom": false,
+      "start_state_on": false,
+      "switch_id": 5,
+      "tlv_type": "drill"
      }
     ],
     "name": "6",

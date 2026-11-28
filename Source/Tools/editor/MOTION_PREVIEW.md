@@ -16,6 +16,19 @@ How: the motion is a small engine-free component (state + `Step()` once per game
 * The editor: select a drill (AE) and the dock "Motion preview" shows: the period in frames and seconds (a stroke out and back, the pause, the whole cycle), a play/pause that moves the drill picture along its travel at 30 frames a second, a scrubber, a Switch on checkbox for a drill on a switch, and Shortest or Longest pause. The scene shows the travel, white tick marks every half second along one period (the spacing reads as the speed) and the drill at the frame shown. It updates at once when a property (speed, pause, direction, rectangle, behaviour) changes, by drag, property row, undo or redo. It is view state: nothing in the model changes and no undo step is made (`MotionPreviewPanel`, `MotionPreviewItem`, `DrillPreview`).
 * One thing the editor's TLV has that the game's does not: its bottom right fields are the rectangle's size, so `DrillPreview::ParamsOf` makes the game's corner from them.
 
+## A gap in the drill's save state (pre-existing, not changed)
+
+`DrillSaveState` (`AliveLibAE/Drill.hpp`) saves the TLV id, `mOffTimer`, `mState`, `mXYOff` and the start state flags. Two members that the motion depends on are NOT saved: the current speed of the stroke (`mCurrentSpeed`, now `DrillMotion::mCurrentSpeedRaw`) and whether the stroke is at the off speed (`mSpeedChange`, now `DrillMotion::mSpeedChange`). A drill restored in the middle of a stroke is made again with the on speed and `mSpeedChange = false`. For a drill whose off speed differs from its on speed (TLV `off_speed` > 0, behaviour "toggle", driven by a switch), a stroke made at the off speed is carried on at the on speed after a quicksave is restored, and at its end the pause is rolled from the on pause range instead of the off one.
+
+Where it shows: `restore_check` (a quicksave restored in the middle of a run, then compared with the world that was saved) on brewery path 12 camera 2 (drills with an off speed), the script `start brewery 12 2`, `switch 104 1`, `restore_check 300`, `switch 104 0`, `restore_check 300`. The second check fails, in the engine before the drill change and after it, in the same words:
+
+```
+[restore_check] brewery 12 2: restored world differs: Drill raw words: +712 1000000050000->5000000050000, +728 100010000->10000, ; now has 1 Drill raw (hash 64842); ...
+[restore_check] brewery 12 2: 300 frames on it differs: rng differs; guid_counter differs; order differs; (first at 17: Spark 00000F2B vs Particle 000011E0; ...
+```
+
+(the raw words are the drill object's memory: the stroke's 16.16 speed 0x50000 became 0x10000, and the `mSpeedChange` word). The same check passes on mines 4/24, bonewerkz 11/10 and 13/14, whose drills have no off speed. The fix would be two more fields in `DrillSaveState` (the speed raw and the flag), written by `VGetSaveState` and read in `CreateFromSaveState` into `DrillMotion` (`Restore` would take them), with a save format version bump; left for the user to decide.
+
 ## Candidates by the same rule (not converted)
 
 Each: what the component would hold, what stays in the object.

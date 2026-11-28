@@ -60,6 +60,9 @@ public:
     {
         return mFrame;
     }
+    // Where the drill is drawn at the frame shown (scene units), and whether play is on
+    QPointF DrawnPosition() const;
+    bool IsPlaying() const;
 
 private:
     void Recompute();

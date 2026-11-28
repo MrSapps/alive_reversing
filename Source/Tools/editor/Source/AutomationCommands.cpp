@@ -13,6 +13,7 @@
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QSlider>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
@@ -508,6 +509,10 @@ namespace Automation
             else if (auto* dspin = qobject_cast<QDoubleSpinBox*>(widget))
             {
                 dspin->setValue(value.get<double>());
+            }
+            else if (auto* slider = qobject_cast<QSlider*>(widget))
+            {
+                slider->setValue(value.get<int>());
             }
             else if (auto* check = qobject_cast<QCheckBox*>(widget))
             {
