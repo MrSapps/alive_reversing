@@ -314,7 +314,9 @@ namespace DisplayPlacement
     // TrapDoor: relive_lib/GameObjects/PlatformBase.cpp:117-118 (x = the middle, y = top + the closed animation's bound), TrapDoor.cpp:177-243.
     static Spot TrapDoor(const Object& o, const Scene&)
     {
-        return AtFp(FP_FromInteger(o.mRect.MidX()), FP_FromInteger(o.mRect.mY) + DropOf(IntFact(o.mFacts, "bound_min_y"), o.mHalfScale));
+        // PlatformBase's: x = the middle, y = the top plus the closed animation's bound dropped
+        const FixedPointRaw point = PlatformInit::Position(o.mRect, o.mHalfScale, IntFact(o.mFacts, "bound_min_y"));
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // Drill (AE): AliveLibAE/Drill.cpp:106-184. D = the length along the way it points; start at the bottom (or the far end) by start_position_bottom.

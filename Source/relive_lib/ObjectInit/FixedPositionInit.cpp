@@ -8,6 +8,15 @@ static Placement::Rect RectOf(const relive::Path_TLV& tlv)
     return {tlv.mTopLeftX, tlv.mTopLeftY, tlv.mBottomRightX - tlv.mTopLeftX, tlv.mBottomRightY - tlv.mTopLeftY};
 }
 
+FixedPointRaw PlatformInit::Position(const Placement::Rect& rect, bool halfScale, s32 boundDrop)
+{
+    FixedPointRaw point;
+    point.mXRaw = FP_FromInteger(rect.mX + rect.mW / 2).fpValue;
+    const FP drop = FP_NoFractional(halfScale ? FP_FromRaw(FP_FromInteger(boundDrop).fpValue / 2) : FP_FromInteger(boundDrop));
+    point.mYRaw = FP_FromInteger(rect.mY).fpValue + drop.fpValue;
+    return point;
+}
+
 FixedPointRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale)
 {
     FixedPointRaw point;

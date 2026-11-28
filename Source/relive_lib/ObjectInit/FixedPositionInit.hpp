@@ -25,6 +25,14 @@ struct FixedPointRaw
     s32 mYRaw = 0;
 };
 
+class PlatformInit final
+{
+public:
+    // The platform a trap door or a lift TLV makes (PlatformBase::AddDynamicCollision): x = the middle of the rectangle, y = the top plus the first frame of its animation's bound dropped by the scale
+    // (y = top + FP_NoFractional(boundDrop * scale)); boundDrop is minus the bound's minimum y of that frame (the theme's animation: Themes.hpp ThemeFacts::mBoundMinY)
+    static FixedPointRaw Position(const Placement::Rect& rect, bool halfScale, s32 boundDrop);
+};
+
 class DoorFlameInit final
 {
 public:
