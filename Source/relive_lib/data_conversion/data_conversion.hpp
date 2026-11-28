@@ -156,9 +156,10 @@ public:
         // 22: a floor-standing thing's rectangle is where it stands (its bottom centre on the floor), worked out when the path is converted: see
         // PathPlacement.hpp. Slig first. The game spawns it at the saved rectangle.
         // 23: doors and wells are placed too (see PathJsonVersion.hpp), and a placement_report.tsv is written next to each path.json.
-        // 24: a placed thing keeps its rectangle but for its bottom, which is on the floor the game finds (see PathJsonVersion.hpp).
-        // 25: "overlay_id" is in the path's map, and a background_animation TLV may be on the well layers (AO's baked wells: Source/Tools/placement_baseline/bake_ao_wells.py, run after the converter).
-        static constexpr u32 kPathVersion = 25;
+        // 24: (dropped) a placed thing had its bottom on the floor.
+        // 25: no original rectangle is rewritten but the four authoring fixes (see PathJsonVersion.hpp).
+        // 26: "overlay_id" is in the path's map, and a background_animation TLV may be on the well layers (AO's baked wells: Source/Tools/placement_baseline/bake_ao_wells.py, run after the converter).
+        static constexpr u32 kPathVersion = 26;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

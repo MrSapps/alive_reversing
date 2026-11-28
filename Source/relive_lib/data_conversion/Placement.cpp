@@ -499,104 +499,49 @@ namespace Placement
         return result;
     }
 
-    // The line the door constructor finds: a short ray from three above the rectangle's bottom to half a pixel below it, at the middle of the rectangle, the floor, ceiling
-    // and walls of the door's scale (AO: then the other scale's); the same lookup is in relive_lib/GameObjects/Door.cpp
-    static bool DoorLookup(bool halfScale, bool tryOther, s32 x, s32 bottom, const std::vector<PathLine>& lines, bool& otherScale)
+    // How far below its floor an original door's rectangle ends, most often (AE 289 of 452, AO 82 of 137 are 5; they run from 1 to 15): the door's exit ray (Abe.cpp, from the TLV's top
+    // to its bottom) is cut towards its start by up to its length / 256, so a rectangle placed here gives Abe the exit y an original door gives.
+    static const s32 kDoorBottomBelowFloor = 5;
+
+    // The floor the door constructor finds: the long ray from the top of the rectangle at its middle (AO: then the other scale's), as Door.cpp casts it
+    static bool DoorFloor(Game game, bool halfScale, const Rect& rect, s32 rayEnd, const std::vector<PathLine>& lines, s32& floorY)
     {
+        const s32 x = rect.mX + rect.mW / 2;
         for (const bool other : {false, true})
         {
-            if (other && !tryOther)
+            if (other && game != Game::eAo)
             {
                 break;
             }
-            const bool half = other ? !halfScale : halfScale;
             FP hitX = {};
             FP hitY = {};
-            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(bottom - 3), FP_FromInteger(x), FP_FromInteger(bottom) + FP_FromDouble(0.5), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+            const bool half = other ? !halfScale : halfScale;
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(rect.mY), FP_FromInteger(x), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
             {
-                otherScale = other;
+                floorY = (hitY.fpValue + 0xFFFF) >> 16;
                 return true;
             }
         }
         return false;
     }
 
-    // A door: see FloorRule::mDoorBottom. Left, right and top stay as authored (but for the cut of PlaceOne), the bottom is the floor under the middle.
-    static Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd)
+    // A door: see FloorRule::mDoorBottom. An original keeps its rectangle (but for the cut of PlaceOne, which the converter only uses for the authoring fixes) and is placed if the
+    // game finds a floor under it. A rectangle dropped in the editor gets its bottom kDoorBottomBelowFloor below the floor under its middle.
+    static Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original)
     {
         Result result = PlaceOne(game, rule, halfScale, rect, cameraLeft, lines);
-        const s32 x = result.mRect.mX + result.mRect.mW / 2;
-        const bool tryOther = game == Game::eAo;
-        bool found = false;
-        FP hitY = {};
-        for (const bool other : {false, true})
-        {
-            if (other && !tryOther)
-            {
-                break;
-            }
-            FP hitX = {};
-            const bool half = other ? !halfScale : halfScale;
-            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(result.mRect.mY), FP_FromInteger(x), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
-            {
-                found = true;
-                break;
-            }
-        }
-        if (!found)
+        s32 floorY = 0;
+        if (!DoorFloor(game, halfScale, result.mRect, rayEnd, lines, floorY))
         {
             result.mPlaced = false;
             result.mReason = "No floor under the door";
             return result;
         }
-        // The long ray cuts its hit towards its start by up to a pixel or two: the floor is the whole number from there on that the constructor's short lookup finds. Abe
-        // stands on the grid position of the door, which on a slope is a little lower than at the middle: the bottom has to reach it too, or he is outside the rectangle.
-        const auto floorOf = [&](s32 atX, s32 from, bool& ok)
+        result.mPlaced = true;
+        if (!original)
         {
-            ok = false;
-            FP y = {};
-            for (const bool other : {false, true})
-            {
-                if (other && !tryOther)
-                {
-                    break;
-                }
-                FP hx = {};
-                const bool half = other ? !halfScale : halfScale;
-                if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(atX), FP_FromInteger(result.mRect.mY), FP_FromInteger(atX), FP_FromInteger(rayEnd), &hx, &y, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
-                {
-                    ok = true;
-                    break;
-                }
-            }
-            (void) from;
-            return ok ? ((y.fpValue + 0xFFFF) >> 16) : 0;
-        };
-        const s32 first = (hitY.fpValue + 0xFFFF) >> 16;
-        s32 bottom = 0;
-        for (s32 b = first; b <= first + 3 && !bottom; b++)
-        {
-            bool other = false;
-            if (DoorLookup(halfScale, tryOther, x, b, lines, other))
-            {
-                bottom = b;
-            }
+            result.mRect.mH = floorY + kDoorBottomBelowFloor - result.mRect.mY;
         }
-        if (bottom)
-        {
-            bool ok = false;
-            const s32 snapped = SnapX(game, halfScale, x, cameraLeft, true);
-            const s32 atSnapped = floorOf(snapped, 0, ok);
-            if (ok && atSnapped > bottom && atSnapped <= bottom + 3)
-            {
-                bottom = atSnapped;
-            }
-            result.mPlaced = true;
-            result.mRect.mH = bottom - result.mRect.mY;
-            return result;
-        }
-        result.mPlaced = false;
-        result.mReason = "No floor under the door";
         return result;
     }
 
@@ -609,7 +554,7 @@ namespace Placement
         }
         if (rule.mDoorBottom)
         {
-            return PlaceDoor(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder), cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength);
+            return PlaceDoor(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder), cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength, true);
         }
         if (rule.mOnePosition)
         {
@@ -633,11 +578,6 @@ namespace Placement
             return result;
         }
         result.mPlaced = true;
-        const s32 bottom = Rounded(spawn.mHitY);
-        if (!KeepsRect(rule) && bottom > original.mY)
-        {
-            result.mRect.mH = bottom - original.mY;
-        }
         return result;
     }
 
@@ -649,7 +589,7 @@ namespace Placement
         }
         if (rule.mDoorBottom)
         {
-            return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength);
+            return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength, false);
         }
         if (rule.mOnePosition)
         {
@@ -668,9 +608,9 @@ namespace Placement
         const s32 x0 = OriginalX(rule, rect);
         const s32 x = rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
         const s32 length = RayLength(rule, halfScale);
-        // From the top, or for a rectangle taller than the ray is long, that far above the bottom (a placed rectangle has its bottom on the floor); one more than the game's
-        // reach, because the bottom of a placed rectangle is its floor's y rounded, which can be just short of a sloped floor's y
-        const s32 start = rule.mYAboveFloor ? rect.Bottom() : std::max(rect.mY, rect.Bottom() - length);
+        // From the top, as the game's ray starts (an original rectangle's bottom can be anywhere: it is not looked at); one more than the game's reach, because the bottom of a placed
+        // rectangle is its floor's y rounded, which can be just short of a sloped floor's y
+        const s32 start = rule.mYAboveFloor ? rect.Bottom() : rect.mY;
         FP hitX = {};
         FP hitY = {};
         Result result;
@@ -735,18 +675,22 @@ namespace Placement
         {
             return std::string();
         }
-        if (rule.mOnePosition || rule.mDoorBottom)
+        if (rule.mDoorBottom)
         {
-            // A door or a well: the rule puts the rectangle's bottom on the floor (a well: the whole rectangle), so a rectangle that is not what the rule makes of it is not on one
-            const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines, {});
-            if (!r.mPlaced)
+            // A door stands where the game's ray finds a floor, which is no lower than the rectangle's bottom (a pixel of slack)
+            s32 floorY = 0;
+            if (!DoorFloor(game, halfScale, rect, rect.mY + rule.mRayLength, lines, floorY))
             {
-                return rule.mFloorOptional ? std::string() : r.mReason;
+                return "No floor under the door";
             }
-            if (!(r.mRect == rect) && !(r.mRect.mX == rect.mX && std::abs(r.mRect.mY - rect.mY) <= 1))
+            if (floorY > rect.Bottom() + 1)
             {
-                return "Not standing on a floor: the floor is at y " + std::to_string(r.mRect.Bottom()) + ", the object is at y " + std::to_string(rect.Bottom());
+                return "Not standing on a floor: the floor is at y " + std::to_string(floorY) + ", the door ends at y " + std::to_string(rect.Bottom());
             }
+            return std::string();
+        }
+        if (rule.mOnePosition)
+        {
             return std::string();
         }
         // A floor one beyond the game's reach, or one just above the top of the rectangle, is a pixel off, not worth a flag (the game found none and the thing falls that pixel)
@@ -759,13 +703,7 @@ namespace Placement
         {
             return rule.mFloorOptional ? std::string() : NoFloorReason(rule, halfScale);
         }
-        // A pixel off is not worth a flag
-        const s32 floorY = Rounded(spawn.mHitY);
-        // (A floor at the top of the rectangle or above it cannot have the bottom put on it: the rectangle was authored so, and stays)
-        if (!KeepsRect(rule) && floorY > rect.mY + 1 && std::abs(floorY - rect.Bottom()) > 1)
-        {
-            return "Not standing on a floor: the floor is at y " + std::to_string(floorY) + ", the object is at y " + std::to_string(rect.Bottom());
-        }
+        // The game's ray finds a floor from the rectangle as it is: the thing stands on it there, wherever the rectangle's bottom is (it is the top that the ray starts at)
         return std::string();
     }
 

@@ -36,8 +36,8 @@ GRID_W, GRID_H = 1024, 480
 
 
 class Runner:
-    def __init__(self, binary, data, work, extra=()):
-        self.binary, self.data, self.work = binary, data, work
+    def __init__(self, binary, data, work, extra=(), game='AO'):
+        self.binary, self.data, self.work, self.game = binary, data, work, game
         self.extra = list(extra)
         os.makedirs(work, exist_ok=True)
 
@@ -45,7 +45,7 @@ class Runner:
         script = os.path.join(self.work, name + '.txt')
         open(script, 'w').write('\n'.join(['timeout 150', 'draw 1'] + lines + ['quit']) + '\n')
         env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', ASAN_OPTIONS='detect_leaks=0')
-        cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=3G', '-p', 'MemorySwapMax=0', 'timeout', str(timeout), self.binary, '-AO', '-automation=' + script] + self.extra
+        cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=3G', '-p', 'MemorySwapMax=0', 'timeout', str(timeout), self.binary] + (['-AO'] if self.game == 'AO' else []) + ['-automation=' + script] + self.extra
         with open(script[:-4] + '.log', 'w') as log:
             return subprocess.run(cmd, cwd=self.data, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
 
