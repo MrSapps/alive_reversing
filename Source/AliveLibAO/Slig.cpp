@@ -274,30 +274,10 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         mMap.mCurrentLevel,
         PalId::StockYardsSlig);
 
-    FP hitX = {};
-    FP hitY = {};
-    // The line it stands on: the floor at its x, near the y the level gives it (the placement worked that out, so it is not moved here)
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos - FP_FromInteger(2),
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor)
-        == 1)
+    // The line it stands on (the placement worked out where; see SpawnAtPlacedPosition)
+    if (SpawnAtPlacedPosition(*pTlv, GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor))
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
-        // It sits exactly on that line at its x (a short ray across it, so the fixed point cut of the hit is the least it can be), so that
-        // rounding the rectangle to a whole number never shows as a gap or a fall on a slope
-        FP lineX = {};
-        FP lineY = {};
-        PathLine* pOnLine = nullptr;
-        if (gCollisions->Raycast(mXPos, hitY - FP_FromInteger(1), mXPos, hitY + FP_FromInteger(1), &pOnLine, &lineX, &lineY, GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor))
-        {
-            mYPos = lineY;
-        }
     }
 
     Init();
