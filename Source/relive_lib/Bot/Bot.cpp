@@ -2896,6 +2896,9 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     // (the count of runs from a Slig that woke is of one stretch: kept for the whole run, the eight were used up
     // in the Barracks' first screens and there was none left for the Slig that stands at 1962,1400)
     mAmbushes = 0;
+    // (and so is the count of runs from Slogs: kept for the whole run, the twelve were spent before the brewery's
+    // path 3, where the Slog its lever lets out was not run from and had him every time)
+    mSlogFlees = 0;
     saved.mLocksSlapped = mWorld.mLocksSlapped;
     saved.mPathKey = mAbe.mLevel * 1000 + mAbe.mPath;
     if (look)
