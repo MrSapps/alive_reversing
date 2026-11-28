@@ -45,6 +45,15 @@ public:
 
 | Type | Component | Owns | Stays in the object | Run time inputs | Proof |
 | --- | --- | --- | --- | --- | --- |
+| Greeter (AE) | `GreeterInit` | scale, x = middle of the rectangle, the floor ray (24, no snap), the line, facing | brain, motion detector, shadow | none | pending (floor group batch) |
+| Crawling Slig (AE) | `CrawlingSligInit` | scale, x = middle, the floor ray (37, no snap), the line | brains, motions, tint, shadow, crawl direction | none | pending |
+| Mine (AE, AO) | `MineInit` | AE: x = middle, floor ray 24, line; AO: fixed offset (left + 12, top + 24) | flash animation, collection rect, AO Stock Yards tint | none | pending |
+| UXB (AE, AO) | `UxbInit` | AE: x = middle, ray 24; AO: left + 12, top + 24 and the ray (stays at 24 below with no floor) | states, timers, tint | none | pending |
+| Slurg (AE) | `SlurgInit` | x = middle, ray 24, the line (its own `mSlurgLine`) | movement, tint | none | pending |
+| Slam door (AE) | `SlamDoorInit` | x = middle, ray 24, line | open/closed, switch, theme art | none | pending |
+| Work wheel (AE) | `WorkWheelInit` | x = middle, ray 24 that also hits ceilings and walls, y = top + 20 * scale with none | state | none | pending |
+| Mine car (AE) | `MineCarInit` | x = left put on the grid before the ray, ray 24, line | camera edge handling (`MapFollowMe(false)`), tread animation | none | pending |
+| Lever (AE, AO) | `LeverInit` | AE: x = middle on the grid before the ray, ray 24; AO: x = middle, y = top, no floor | animations (themed), switch, sounds | none | pending |
 | Slog (AE, AO) | `SlogInit` | scale, the floor ray (24 down from the top left, no snap; AE: the foreground floor and platforms, AO: the floor of its scale), standing y and line, facing, asleep | brain, motions, anger, tint, `MapFollowMe(false)`, shadow | none | AE hash 22 cameras identical; the rest pending (see below) |
 | Slig (AE, AO) | `SligInit` | scale and its scale kind (AE: "any" keeps the start, AO: half), the floor ray (24 down from the TLV's top left, the floor of its scale), the standing y (as the game's fixed point), the line it stands on, the x grid snap, facing, starts asleep (sleeping and not woken-and-stays-awake) | the brain by start state, motion and animation from the pose, the points and zone, `VStackOnObjectsOfType`, shadow | camera x (AO) | see Proof |
 
@@ -65,3 +74,13 @@ Against the engine of the commit before it (`build-editor/stage11/relive_base`),
 Against `build-editor/stage11/relive_base`, same converted data. Done so far: the build (engine, editor, tests); the per frame world hash (`hash_compare.py`, 200 frames) on 22 AE cameras with Sligs and Slogs: identical.
 Pending: the AO half of that hash, `compare_shots.py`, `restore_check`, the spawn dump (the AO dump run was cut short at the Scrabania levels: the machine was at a load of 18 from other jobs and the batch had not finished), `ctest`
 including the editor's anchor and placed-in-game tests. They are being run; this table is updated when they are.
+
+## Not converted yet, and why
+
+Scrab (a spawner's direction moves its x; `OnFloor` is also called later), Paramite (web entrance, "slightly higher" start), Mudokon (AE, AO, ring and lift: the rule depends on the job and action fields, and the objects find
+their floor in several steps), Status light (spawn switch shifts), Fleech, Glukkon (spawn shifts from TLV fields), and the doors and wells (the display-only group, next). Their rules are still in `Placement::RuleFor` and the
+constructors still have their own raycasts: the "re-implementation" column of the drawing audit is not empty for them.
+
+## Note: `Placement.cpp`
+
+`Placement.cpp` still holds the converter's `PlaceOriginal` beside the run time `StandingOf*`. When every type's rule lives in its component, `PlaceOriginal` reduces to the four authoring fixes and the report, and can move to `data_conversion`.
