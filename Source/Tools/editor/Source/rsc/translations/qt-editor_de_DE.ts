@@ -1063,6 +1063,14 @@ Overwrite them with the ones of this path?</source>
         <source>Layer 2</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Well layer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Well layer (half scale)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Path_BeeSwarmHole_MovementTypeEnum</name>

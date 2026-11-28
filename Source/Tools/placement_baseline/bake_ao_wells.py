@@ -18,8 +18,9 @@ are left as they are. Every screenshot is checked: the game must show the camera
 with Abe put somewhere else.
 
 usage: bake_ao_wells.py <relive binary> <converted AO data dir> <work dir> [level path camera]
+       bake_ao_wells.py fixup <baked AO data dir> <un-baked AO data dir>   (after the bake: pixels under the camera's own fg/bg FG1 layers keep the original camera pixel)
        bake_ao_wells.py animated <converted AO data dir>      (the two animated wells -> background animation objects; run after the bake)
-The data dir must hold the converted data (relive_data/ao/levels). Also writes <work dir>/wells_baked.json (what this run baked) and <work dir>/bake_report.txt. BAKE_LEVELS=a,b limits it to levels (to run parts in parallel); a re-run skips wells that are baked already (anim_id 0).
+The data dir must hold the converted data (relive_data/ao/levels). Also writes <work dir>/wells_baked.json (what this run baked) and <work dir>/bake_report.txt. BAKE_ORIGINAL=<un-baked data dir> makes it read the camera images from there and (when run for the whole game) do the `fixup` pass; BAKE_LEVELS=a,b limits it to levels (to run parts in parallel); a re-run skips wells that are baked already (anim_id 0).
 """
 import json
 import os
@@ -106,6 +107,39 @@ def checked_shot(runner, level, path, cam, name, pre_lines, spots, shots, cell):
     return False
 
 
+def keep_pixels_under_fg1_layers(baked, unbaked):
+    """A camera's own FG1 layers (fg, bg: `<cam>fg.png`, `<cam>bg.png`) redraw the camera's pixels above the wells (the fg layer is above both well layers, the bg layer above a
+    half scale well's): where one covers a well's pixel the game shows the ORIGINAL camera pixel, but a layer redraws whatever the camera image holds, so there the camera
+    image must keep the original pixel (the well's layer redraws it too, harmlessly: the upper layer overdraws it). Run on the baked data after the bake; also run by the
+    bake itself. Returns the number of pixels put back."""
+    levels = os.path.join(baked, 'relive_data', 'ao', 'levels')
+    put_back = 0
+    cams = {}
+    for root, _, files in os.walk(levels):
+        for f in files:
+            for suffix in ('fg_well.png', 'bg_well.png'):
+                if f.endswith(suffix) and f[:-len(suffix)].isdigit():
+                    cams.setdefault((root, f[:-len(suffix)]), set()).add(suffix)
+    for (root, cam), suffixes in sorted(cams.items()):
+        orig_root = root.replace(baked, unbaked)
+        def mask(name, directory):
+            path = os.path.join(directory, name)
+            return (np.array(Image.open(path).convert('RGB'))[:, :, 0] > 0) if os.path.exists(path) else np.zeros((240, 640), bool)
+        fg, bg = mask(cam + 'fg.png', orig_root), mask(cam + 'bg.png', orig_root)
+        wells_full = mask(cam + 'fg_well.png', root)
+        wells_half = mask(cam + 'bg_well.png', root)
+        keep = (wells_full & fg) | (wells_half & (fg | bg))
+        if not keep.any():
+            continue
+        png = os.path.join(root, cam + '.png')
+        image = np.array(Image.open(png).convert('RGBA'))
+        original = np.array(Image.open(os.path.join(orig_root, cam + '.png')).convert('RGBA'))
+        put_back += int((image[keep] != original[keep]).any(axis=1).sum())
+        image[keep] = original[keep]
+        Image.fromarray(image).save(png)
+    return put_back
+
+
 def animated_wells_to_background_animations(data):
     """The two wells whose picture animates (BG_Well9, BG_Well54: foliage swaying over the well mouth, an exit) are made ordinary background animation objects: a
     `background_animation` TLV of the same animation id at the well's place (its top left; the TLV's own offset is 0 where AO::Well's was 5, hence the top + 5), on the
@@ -140,6 +174,9 @@ def animated_wells_to_background_animations(data):
 
 
 def main():
+    if sys.argv[1] == 'fixup':
+        print('pixels put back under the cameras own fg/bg layers:', keep_pixels_under_fg1_layers(os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])))
+        return
     if sys.argv[1] == 'animated':
         print(json.dumps(animated_wells_to_background_animations(os.path.abspath(sys.argv[2])), indent=2))
         return
@@ -259,6 +296,8 @@ def main():
             json.dump(pj_json, open(pj, 'w'), indent=4)
             report.append('%s: baked %d wells, %d footprint pixels' % (name, len(footprints), int(sum(f.sum() for f, _, _ in footprints.values()))))
             print(report[-1], flush=True)
+    if os.environ.get('BAKE_ORIGINAL') and not only and not os.environ.get('BAKE_LEVELS'):
+        report.append('put back under the cameras own fg/bg layers: %d pixels' % keep_pixels_under_fg1_layers(data, os.environ['BAKE_ORIGINAL']))
     open(os.path.join(work, 'bake_report.txt'), 'w').write('\n'.join(report) + '\n')
     json.dump(baked_list, open(os.path.join(work, 'wells_baked.json'), 'w'), indent=2)
     print('\n'.join(r for r in report if 'baked' not in r))

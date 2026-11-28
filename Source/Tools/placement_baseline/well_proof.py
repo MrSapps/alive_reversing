@@ -10,7 +10,7 @@ screenshots (the 640x240 framebuffer) are compared pixel for pixel. Every screen
       for every baked well of the cameras: Abe standing in front of the well, walking past it, going up into it (and coming out), with frames every few
       game frames, leaves visible
 
-renderer: sdl3 or opengl (the engine's -renderer=). A frame that differs is saved as <out dir>/diff_<name>.png (amplified difference) next to both screenshots.
+renderer: sdl3 or opengl (the engine's -renderer=). With WELL_PROOF_NOISE=1 the un-baked data is run twice and pixels where those two runs differ (the game's own run to run difference, see WELL_BAKE_NOTES.md) are not counted. A frame that differs is saved as <out dir>/diff_<name>.png (amplified difference) next to both screenshots.
 Prints one line per script and a total; exit code 1 if any pixel differs or a camera could not be shown.
 """
 import json
@@ -84,12 +84,16 @@ def run_pair(runners, level, path, cam, name, body, count, spots, cell):
     return None
 
 
-def compare(files_a, files_b, out, name):
+def compare(files_a, files_b, out, name, files_noise=None):
     """Number of differing pixels per frame; saves the diff image of any that differ"""
     diffs = []
     for i, (a, b) in enumerate(zip(files_a, files_b)):
         pa, pb = shot(a), shot(b)
         d = np.abs(pa - pb).sum(axis=2)
+        if files_noise:
+            # pixels where two runs of the SAME un-baked data differ are the game's own run to run difference (what an ambient creature does with the random numbers when the
+            # run is timed differently): not counted
+            d = np.where(np.abs(pa - shot(files_noise[i])).sum(axis=2) > 0, 0, d)
         n = int((d > 0).sum())
         diffs.append(n)
         if n:
@@ -109,6 +113,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     extra = ['-renderer=' + renderer]
     runners = [('u', Runner(binary, unbaked, os.path.join(out, 'work_unbaked'), extra)), ('b', Runner(binary, baked, os.path.join(out, 'work_baked'), extra))]
+    if os.environ.get('WELL_PROOF_NOISE'):
+        runners.append(('n', Runner(binary, unbaked, os.path.join(out, 'work_unbaked_again'), extra)))
     baked_list = load_baked(unbaked, baked)
     cams = sorted({(w['level'], w['path'], w['camera']) for w in baked_list})
     total_px = 0
@@ -154,7 +160,7 @@ def main():
                 failures.append(sname + ': the wanted camera was not shown')
                 print('CAMERA NOT SHOWN', sname, flush=True)
                 continue
-            diffs = compare(res[0], res[1], out, sname)
+            diffs = compare(res[0], res[1], out, sname, res[2] if len(res) > 2 else None)
             total_frames += len(diffs)
             total_px += sum(diffs)
             print('%-70s frames %2d differing pixels %s' % (sname, len(diffs), sum(diffs)), flush=True)
