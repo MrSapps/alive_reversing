@@ -15,6 +15,7 @@
 #include "ParamiteInit.hpp"
 #include "ScrabInit.hpp"
 #include "MudokonInit.hpp"
+#include "DoorInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -518,30 +519,22 @@ namespace Placement
         }
         if (rule.mDoorBottom)
         {
-            // The door object (Door.cpp SetDoorPosition): x is the snapped middle, y the long ray's hit (its end is the bottom of the camera cell the TLV's top is in) less 12 * scale.
-            // The level's adjustments (Barracks +14, Bonewerkz +10, times the scale) and the TLV's door offsets are not here: they are not in a rectangle.
+            // The door object (Door.cpp SetDoorPosition) is DoorInit's, with no theme adjustment and no TLV offsets (they are not in a rectangle)
             const std::vector<PathLine> seen = LinesSeenBy(staticLines, platforms, std::string(), false);
-            const s32 cell = game == Game::eAe ? 260 : 480;
-            const s32 rayEnd = (rect.mY / cell) * cell + (game == Game::eAe ? 240 : 480);
-            standing.mX = SnapX(game, halfScale, rect.mX + rect.mW / 2, cameraLeft, true);
+            DoorInit::Input input;
+            input.mGame = game;
+            input.mRect = rect;
+            input.mHalfScale = halfScale;
+            input.mCameraLeft = cameraLeft;
+            const DoorInit::Result door = DoorInit::Run(input, CollisionLineView{seen.data(), static_cast<s32>(seen.size())});
+            standing.mX = door.mX;
             standing.mY = rect.mY;
             standing.mYFixed = standing.mY << 16;
-            for (const bool other : {false, true})
+            if (door.mFoundFloor)
             {
-                if (other && game != Game::eAo)
-                {
-                    break;
-                }
-                FP hitX = {};
-                FP hitY = {};
-                const bool half = other ? !halfScale : halfScale;
-                if (CollisionRaycast::Cast(seen.data(), static_cast<s32>(seen.size()), FP_FromInteger(rect.mX + rect.mW / 2), FP_FromInteger(rect.mY), FP_FromInteger(rect.mX + rect.mW / 2), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
-                {
-                    standing.mFound = true;
-                    standing.mYFixed = hitY.fpValue - ((halfScale ? 6 : 12) << 16);
-                    standing.mY = (standing.mYFixed + 0x8000) >> 16;
-                    break;
-                }
+                standing.mFound = true;
+                standing.mYFixed = door.mYFixed;
+                standing.mY = (standing.mYFixed + 0x8000) >> 16;
             }
             return standing;
         }
