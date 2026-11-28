@@ -8706,12 +8706,19 @@ void Domain::Builder::BrewMachines()
             continue;
         }
         const s32 at = UseNode(nav, brew, nullptr);
-        bool orb = false;
+        // (with an orb on the machine's screen, once that is gone: a fart got there by other means, say. Zulag 9's
+        // sixth level, "fart while on the edge and move all the way right before it explodes, taking out the Chant
+        // Protector ... Drink more brews and fly your farts up the shaft". Planned with it there, the farts at the
+        // Sligs up the shaft were not known of until it was gone, and there was no way out.)
+        std::vector<Goap::Fact> orbsGone;
         for (const Entity& e : world.mEntities)
         {
-            orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mCamera == brew.mCamera);
+            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mCamera == brew.mCamera)
+            {
+                orbsGone.push_back({Key::Switch(World::HazardSwitch(e.mId)), 1});
+            }
         }
-        if (at < 0 || orb)
+        if (at < 0)
         {
             continue;
         }
@@ -8757,6 +8764,7 @@ void Domain::Builder::BrewMachines()
             std::vector<FartFlight::Point> corners;
             s32 length = 0;
             std::vector<Goap::Fact> pre{regionFact(at), {Key::kBrew, 0}};
+            pre.insert(pre.end(), orbsGone.begin(), orbsGone.end());
             std::vector<s32> which;
             const std::vector<NavLine> gates = FartFlight::Gates(nav.Input(), stand.mHalf, nullptr, &which);
             if (!FartFlight::Route(nav.Input(), stand.mHalf, from, to, kFartReach, corners, &length, &gates))

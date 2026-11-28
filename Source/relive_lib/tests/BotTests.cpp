@@ -6042,13 +6042,16 @@ TEST(BotFart, AMineInTheWayIsBlownUpWithAFartFlownFromTheBrewMachine)
     EXPECT_TRUE(flown) << domain.Text();
 }
 
-TEST(BotFart, WithAnOrbOnTheMachinesScreenNoFartIsFlownFromIt)
+TEST(BotFart, WithAnOrbOnTheMachinesScreenAFartIsFlownFromItOnlyOnceTheOrbIsGone)
 {
     NavGraph g;
     g.Build(BrewCorridor(false));
     World world = BrewWorld(true);
     const Domain domain = Domain::Build(g, world, g.NodeAt(12, 300, false), nullptr);
-    EXPECT_EQ(FartAction(domain, 2000), nullptr);
+    const Goap::Action* fart = FartAction(domain, 2000);
+    ASSERT_NE(fart, nullptr) << domain.Text();
+    const Goap::Fact orbGone{Key::Switch(World::HazardSwitch(3001)), 1};
+    EXPECT_NE(std::find(fart->mPre.begin(), fart->mPre.end(), orbGone), fart->mPre.end());
 }
 
 TEST(BotFart, AFartThatHasToGoThroughAGateWaitsForTheGatesSwitch)
