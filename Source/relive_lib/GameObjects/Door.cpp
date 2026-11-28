@@ -268,16 +268,20 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
     PSX_Point cam;
     mMap.GetCurrentCamCoords(&cam);
 
-    // The level puts the bottom of the door's rectangle on the floor (see Placement.hpp, the "door" rule): the line is looked for a little above to half a pixel below
-    // it, at the middle of the rectangle, the same x the game's ray from the top used to be at. A door with no floor at its bottom is where the bottom is.
+    // The floor under the door: the ray the game has always cast, from the top of the rectangle at its unsnapped middle down to the bottom of the camera the door is in
+    // (the camera cell the rectangle's top is in, not whichever camera is current when the door is made: AE 260 high with its bottom 240 below the cell's top, AO 480 high with
+    // 480), the floor, ceiling and walls of the door's scale and, in AO, then the other scale's. The level puts the bottom of the rectangle on that floor (see Placement.hpp,
+    // the "door" rule), which is where a door whose ray finds nothing is put (with a warning: a mod or an older level).
+    const s32 camY = pTlv->mTopLeftY / (GetGameType() == GameType::eAe ? 260 : 480);
+    const FP rayEndY = FP_FromInteger(GetGameType() == GameType::eAe ? camY * 260 + 240 : camY * 480 + 480);
+
     PathLine* pathLine = nullptr;
     const bool fg = GetScale() == Scale::Fg;
-    const FP bottom = FP_FromInteger(pTlv->mBottomRightY);
     bool hit = gCollisions->Raycast(
         tlvXMid,
-        bottom - FP_FromInteger(3),
+        FP_FromInteger(pTlv->mTopLeftY),
         tlvXMid,
-        bottom + FP_FromDouble(0.5),
+        rayEndY,
         &pathLine,
         xOff,
         yOff,
@@ -287,9 +291,9 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
         // Some AO doors are full scale but only have background floor under them (or the reverse)
         hit = gCollisions->Raycast(
             tlvXMid,
-            bottom - FP_FromInteger(3),
+            FP_FromInteger(pTlv->mTopLeftY),
             tlvXMid,
-            bottom + FP_FromDouble(0.5),
+            rayEndY,
             &pathLine,
             xOff,
             yOff,
@@ -302,10 +306,10 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
         if (!sLogged)
         {
             sLogged = true;
-            LOG_WARNING("A door has no floor at the bottom of its rectangle: it is put there (the level is a mod, or an older one that was not placed)");
+            LOG_WARNING("A door has no floor under it: it is put at the bottom of its rectangle");
         }
         *xOff = tlvXMid;
-        *yOff = bottom;
+        *yOff = FP_FromInteger(pTlv->mBottomRightY);
     }
 
     // Snap on X
