@@ -8288,6 +8288,48 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
     const s32 py = slog ? slog->mInputs[4] : mPen[2];
     if (mHad < 0)
     {
+        // (a Slog awake and near on his floor on the way there: thrown from where he is, at it. One goes for a bone
+        // that has landed at its height on the screen shown, Slog.cpp. Bonewerkz' path 2: the Slog by 2876 woke as
+        // he came and leapt at him at 2719, short of where he was to throw from at 2762.)
+        // (along the floor it is thrown from a cell at a time, for that to be looked at as he goes)
+        const NavGraph& feedNav = bot.Nav();
+        const s32 here = bot.AbeNode();
+        // (only with a Slog about on that floor, and not after a step there has failed: then by the way as ever)
+        bool slogAbout = false;
+        for (const SlogAt& s : world.mSlogs)
+        {
+            slogAbout = slogAbout || (std::abs(s.mY - abe.mY) <= 30 && std::abs(s.mX - abe.mX) < 400);
+        }
+        mStepFailed = mStepFailed || !lastFailed.empty();
+        bool onStandFloor = slogAbout && !mStepFailed && here >= 0 && here != mStand && feedNav.Nodes()[here].mLine == feedNav.Nodes()[mStand].mLine && !mInHand;
+        for (const NavNode& n : onStandFloor ? feedNav.Nodes() : std::vector<NavNode>{})
+        {
+            // (with nothing on the way: a mine, say, is the way's business)
+            const s32 lo = std::min(abe.mX, feedNav.Nodes()[mStand].mX);
+            const s32 hi = std::max(abe.mX, feedNav.Nodes()[mStand].mX);
+            onStandFloor = onStandFloor && !(n.mLine == feedNav.Nodes()[mStand].mLine && n.mX > lo && n.mX <= hi && (n.mHazard || n.mLow));
+        }
+        if ((mGo || onStandFloor) && here >= 0 && world.mRocks > 0)
+        {
+            for (const SlogAt& s : world.mSlogs)
+            {
+                if (!s.mAsleep && std::abs(s.mY - abe.mY) <= 30 && std::abs(s.mX - abe.mX) < 220)
+                {
+                    bot.Log("a Slog awake at " + std::to_string(s.mX) + " on the way to where the bone is thrown from: thrown from here");
+                    mGo.reset();
+                    mStand = bot.AbeNode();
+                    mLeft = s.mX < abe.mX;
+                    break;
+                }
+            }
+        }
+        if (onStandFloor && bot.AbeNode() != mStand && abe.Settled())
+        {
+            mGo.reset();
+            const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+            const s32 toX = feedNav.Nodes()[mStand].mX;
+            return TaskStep::Do(Prim::MoveTo(std::abs(toX - abe.mX) <= cell ? toX : abe.mX + (toX > abe.mX ? cell : -cell), Gait::eWalk));
+        }
         if (bot.AbeNode() != mStand || !abe.Settled())
         {
             if (!mGo)

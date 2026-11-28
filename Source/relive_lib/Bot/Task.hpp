@@ -627,6 +627,8 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    // (a step along the floor it is thrown from has failed: the way there is gone by as ever)
+    bool mStepFailed = false;
     u32 mSlog;
     bool mDyn = false;
     std::array<s32, 3> mPen = {};
