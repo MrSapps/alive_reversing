@@ -69,6 +69,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/LcdLayout.cpp
     ../../relive_lib/MeterLayout.cpp
     ../../relive_lib/LightLayout.cpp
+    ../../relive_lib/DrillMotion.cpp
     ../../relive_lib/LcdMessages.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
@@ -160,6 +161,8 @@ set(PROJECT_SOURCES
         Source/Model.hpp
         Source/SpriteLoader.cpp
         Source/PlayFromHere.cpp
+        Source/MotionPreview.cpp
+        Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
         Source/SpritePlacement.hpp
@@ -290,6 +293,7 @@ add_executable(EditorModelTests
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
     Source/PlayFromHere.cpp
+    Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
     Source/SpritePlacement.hpp

@@ -5,6 +5,7 @@
 #include "SpritePlacement.hpp"
 #include "LcdPreview.hpp"
 #include "PlayFromHere.hpp"
+#include "DrillPreview.hpp"
 #include <QFile>
 #include <QTemporaryDir>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
@@ -646,4 +647,53 @@ TEST(SpritePlacement, ALightIsDrawnFromLightLayoutStretchedToItsSizeAndBlended)
     SpriteSpec bgSpec;
     ASSERT_TRUE(SpritePlacement::SpecFor(*bg, GameType::eAe, bgSpec));
     EXPECT_EQ(bgSpec.mBlend, 1);
+}
+
+
+// ---- The drill motion preview: the game's DrillMotion, stepped from the TLV ----
+
+static relive::Path_Drill TestDrill()
+{
+    relive::Path_Drill tlv;
+    tlv.mTopLeftX = 100;
+    tlv.mTopLeftY = 100;
+    // The editor's TLV: the bottom right fields are the size
+    tlv.mBottomRightX = 24;
+    tlv.mBottomRightY = 100;
+    tlv.mDrillDirection = relive::Path_Drill::DrillDirection::eDown;
+    tlv.mDrillBehavior = relive::Path_Drill::DrillBehavior::eNotInteractable;
+    tlv.mOnSpeed = 5;
+    tlv.mOnMinPauseTime = 20;
+    tlv.mOnMaxPauseTime = 40;
+    tlv.mStartStateOn = true;
+    return tlv;
+}
+
+TEST(DrillPreview, ThePeriodIsTheStrokeOutAndBackPlusThePauseAndFollowsTheSpeed)
+{
+    relive::Path_Drill tlv = TestDrill();
+    const DrillPreview::Result slow = DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum);
+    // 100 units at 5 a frame: 20 frames out and 20 back, a pause of 20 and one more frame to start
+    EXPECT_EQ(slow.mStrokeFrames, 40);
+    EXPECT_EQ(slow.mPeriodFrames, 40 + 20 + 1);
+    // Travel: the bottom is at the rectangle's bottom, the top 100 above it
+    EXPECT_DOUBLE_EQ(slow.mY0, 200.0);
+    EXPECT_DOUBLE_EQ(slow.mY1, 100.0);
+    EXPECT_DOUBLE_EQ(slow.mX0, 112.0);
+    tlv.mOnSpeed = 10;
+    const DrillPreview::Result fast = DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum);
+    EXPECT_EQ(fast.mStrokeFrames, 20);
+    EXPECT_EQ(fast.mPeriodFrames, 20 + 20 + 1);
+    EXPECT_LT(fast.mPeriodFrames, slow.mPeriodFrames);
+    // The longest pause
+    EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMaximum).mPeriodFrames, 20 + 40 + 1);
+}
+
+TEST(DrillPreview, ADrillOnASwitchDoesNotMoveUntilTheSwitchIsOn)
+{
+    relive::Path_Drill tlv = TestDrill();
+    tlv.mDrillBehavior = relive::Path_Drill::DrillBehavior::eToggle;
+    tlv.mStartStateOn = false;
+    EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum).mFirstStart, -1);
+    EXPECT_GT(DrillPreview::Compute(tlv, true, DrillPreview::Pause::eMinimum).mFirstStart, 0);
 }

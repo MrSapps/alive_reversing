@@ -55,6 +55,11 @@ public:
         {
             mScene.DisplayDependenciesChanged();
         }
+        // A drill's motion preview follows its fields
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eDrill)
+        {
+            mScene.ObjectPreviewChanged();
+        }
     }
     void OnObjectDestroyed(MapObjectBase* pObject) override
     {
@@ -389,6 +394,11 @@ void EditorGraphicsScene::UpdateSceneRect()
     const int kYMargin = 100;
     const auto& model = mTab->GetModel();
     setSceneRect(-kXMargin, -kYMargin, (model.CameraGridWidth() * model.XSize()) + (kXMargin * 2), (model.CameraGridHeight() * model.YSize()) + (kYMargin * 2));
+}
+
+void EditorGraphicsScene::ObjectPreviewChanged()
+{
+    mTab->MotionPreviewChanged();
 }
 
 void EditorGraphicsScene::SetLayersShown(bool shown)

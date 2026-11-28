@@ -33,6 +33,8 @@ public:
     }
     // The layers are drawn (sprites and the option on) or not
     void SetLayersShown(bool shown);
+    // A previewed object changed (the motion preview)
+    void ObjectPreviewChanged();
 
     explicit EditorGraphicsScene(EditorTab* pTab);
     ~EditorGraphicsScene();

@@ -19,6 +19,7 @@
 #include "ResizeableArrowItem.hpp"
 #include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
+#include "MotionPreview.hpp"
 #include "EditorGraphicsScene.hpp"
 #include <QLineEdit>
 #include "StringProperty.hpp"
@@ -201,6 +202,8 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
     addDockWidget(Qt::RightDockWidgetArea, ui->propertyDockWidget);
     addDockWidget(Qt::RightDockWidgetArea, ui->undoHistoryDockWidget);
+    mMotionPreview = new MotionPreviewPanel(this);
+    addDockWidget(Qt::RightDockWidgetArea, mMotionPreview);
 
     ui->propertyDockWidget->setMinimumWidth(310);
 
@@ -215,6 +218,14 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 bool EditorTab::LayersWanted() const
 {
     return mSprites && mSprites->LayersShown() && (mSprites->Enabled() || !mSprites->OverlaysShown());
+}
+
+void EditorTab::MotionPreviewChanged()
+{
+    if (mMotionPreview)
+    {
+        mMotionPreview->Refresh();
+    }
 }
 
 void EditorTab::SpritesChanged()
@@ -259,6 +270,7 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
 void EditorTab::OnSelectionChanged()
 {
     SyncPropertyEditor();
+    MotionPreviewChanged();
 }
 
 void EditorTab::SyncPropertyEditor()

@@ -536,3 +536,37 @@ TEST(EditorAutomationSprites, OverlaysOffLeavesTheSpritesAndAPathOpenedLaterFoll
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// The motion preview: selecting a drill previews its motion with the game's DrillMotion, and changing its speed property changes the period at once; nothing is added to the model's history.
+TEST(EditorAutomationMotion, TheDrillPreviewFollowsTheSelectionAndItsSpeedProperty)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    const auto opened = client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/drill_path.json").toStdString()}});
+    ASSERT_TRUE(opened.at("result").value("opened", false));
+    EXPECT_FALSE(client.Call({{"cmd", "motion_preview"}}).at("result").value("previewing", true));
+
+    const nlohmann::json drill = FindByName(GetSceneItems(client), "drill");
+    ASSERT_FALSE(drill.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 412.0}, {"y", 310.0}}).value("ok", false));
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", 390.0}, {"y", 250.0}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", 434.0}, {"y", 370.0}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    const auto before = client.Call({{"cmd", "motion_preview"}}).at("result");
+    ASSERT_TRUE(before.value("previewing", false)) << "the drill was not selected";
+    // 100 units at 5 a frame: 20 out, 20 back, a pause of 20 and a frame
+    EXPECT_EQ(before.value("periodFrames", 0), 61);
+    EXPECT_EQ(before.value("strokeFrames", 0), 40);
+    EXPECT_FALSE(before.value("summary", std::string()).empty());
+
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Speed"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Speed"}, {"value", 10}}).value("ok", false));
+    const auto after = client.Call({{"cmd", "motion_preview"}}).at("result");
+    EXPECT_EQ(after.value("periodFrames", 0), 41);
+    EXPECT_EQ(after.value("strokeFrames", 0), 20);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

@@ -162,6 +162,12 @@ public:
 
     // The scene point at the middle of what the view shows
     QPointF ViewCenter() const;
+    // The motion preview of the selected drill (view state): the dock
+    class MotionPreviewPanel* GetMotionPreview() const
+    {
+        return mMotionPreview;
+    }
+    void MotionPreviewChanged();
     SpriteContext* GetSpriteContext() const
     {
         return mSprites.get();
@@ -204,6 +210,7 @@ private:
     std::shared_ptr<ImageStore> mImageStore;
     int mImageTabId = 0;
     QString mPathDirectory;
+    class MotionPreviewPanel* mMotionPreview = nullptr;
 
     // Autosave: the recovery copy is written a short while after the last change to the model.
     std::shared_ptr<RecoveryManager> mRecovery;

@@ -984,6 +984,73 @@ Overwrite them with the ones of this path?</source>
     </message>
 </context>
 <context>
+    <name>MotionPreviewPanel</name>
+    <message>
+        <source>Motion preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The drill&apos;s switch as the preview starts. A drill that toggles its own switch writes it as it parks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shortest pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Longest pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game picks each pause at random between the minimum and maximum of the drill; the preview takes one of them</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repeats every %1 frames (%2 s): a stroke out and back takes %3 frames (%4 s), then it pauses %5 frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> The game picks each pause between %1 and %2 frames at random; this is the %3.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>shortest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>longest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> It sets its own switch when it parks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Makes one stroke (%1 frames) and then waits for its switch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Does not move: it waits for its switch (turn Switch on to preview it).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Does not move.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MoveItemsCommand</name>
     <message>
         <source>Move and resize collision</source>

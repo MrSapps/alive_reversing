@@ -1,5 +1,6 @@
 #include "CameraLayersItem.hpp"
 #include "SpriteLoader.hpp"
+#include "MotionPreview.hpp"
 #include "AutomationSceneCommands.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include "AutomationCommands.hpp" // for Automation::CommandError
@@ -379,6 +380,19 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "motion_preview")
+        {
+            // What the motion preview of the selected drill shows (view state)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            const MotionPreviewPanel* panel = tab->GetMotionPreview();
+            nlohmann::json result = nlohmann::json::object();
+            result["previewing"] = panel->IsPreviewing();
+            result["periodFrames"] = panel->CurrentResult().mPeriodFrames;
+            result["strokeFrames"] = panel->CurrentResult().mStrokeFrames;
+            result["summary"] = panel->Summary().toStdString();
+            result["frame"] = panel->CurrentFrame();
+            return result;
         }
         if (cmd == "set_sprite_object")
         {

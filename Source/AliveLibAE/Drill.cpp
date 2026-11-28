@@ -51,8 +51,39 @@ void Drill::LoadAnimations()
     }
 }
 
+DrillMotion Drill::MakeMotion(const relive::Path_Drill& tlv)
+{
+    DrillMotion::Params params;
+    static_assert(static_cast<s32>(relive::Path_Drill::DrillDirection::eDown) == static_cast<s32>(DrillMotion::Direction::eDown)
+                      && static_cast<s32>(relive::Path_Drill::DrillDirection::eRight) == static_cast<s32>(DrillMotion::Direction::eRight)
+                      && static_cast<s32>(relive::Path_Drill::DrillDirection::eLeft) == static_cast<s32>(DrillMotion::Direction::eLeft),
+                  "DrillMotion::Direction is Path_Drill::DrillDirection");
+    static_assert(static_cast<s32>(DrillStates::eRestartCycle_0) == static_cast<s32>(DrillMotion::State::eRestartCycle)
+                      && static_cast<s32>(DrillStates::eGoingDown_1) == static_cast<s32>(DrillMotion::State::eGoingDown)
+                      && static_cast<s32>(DrillStates::eGoingUp_2) == static_cast<s32>(DrillMotion::State::eGoingUp),
+                  "DrillMotion::State is DrillStates");
+    params.mDirection = static_cast<DrillMotion::Direction>(tlv.mDrillDirection);
+    params.mLeft = tlv.mTopLeftX;
+    params.mRight = tlv.mBottomRightX;
+    params.mBottom = tlv.mBottomRightY;
+    // The distance is a s16 in the game: the vertical one, or the horizontal
+    params.mDistance = static_cast<s16>(tlv.mDrillDirection == relive::Path_Drill::DrillDirection::eDown ? tlv.mBottomRightY - tlv.mTopLeftY : tlv.mBottomRightX - tlv.mTopLeftX);
+    params.mStartPositionBottom = tlv.mStartPositionBottom;
+    params.mOnSpeed = tlv.mOnSpeed;
+    params.mOffSpeed = tlv.mOffSpeed;
+    params.mOnMinPause = tlv.mOnMinPauseTime;
+    params.mOnMaxPause = tlv.mOnMaxPauseTime;
+    params.mOffMinPause = tlv.mOffMinPauseTime;
+    params.mOffMaxPause = tlv.mOffMaxPauseTime;
+    params.mUseSwitch = tlv.mDrillBehavior == relive::Path_Drill::DrillBehavior::eToggle || tlv.mDrillBehavior == relive::Path_Drill::DrillBehavior::eUse;
+    params.mToggle = tlv.mDrillBehavior == relive::Path_Drill::DrillBehavior::eUse;
+    params.mStartOff = !tlv.mStartStateOn;
+    return DrillMotion(params, SwitchStates_Get(tlv.mSwitchId) != 0);
+}
+
 Drill::Drill(relive::Path_Drill* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
+    mMotion(MakeMotion(*pTlv)),
     mTlvInfo(tlvId)
 {
     SetType(ReliveTypes::eDrill);
@@ -66,13 +97,7 @@ Drill::Drill(relive::Path_Drill* pTlv, const Guid& tlvId, ResourceManager& resMa
     SetTint(kDrillTints, mMap.mCurrentLevel);
     relive::Path_Drill tlvData = *pTlv;
 
-    mStartOff = tlvData.mStartStateOn == true ? false : true;
     mDrillSwitchId = tlvData.mSwitchId;
-
-    if (SwitchStates_Get(mDrillSwitchId) && mStartOff)
-    {
-        mToggleStartState_StartOn = true;
-    }
 
     if (tlvData.mScale == relive::reliveScale::eFull)
     {
@@ -87,13 +112,8 @@ Drill::Drill(relive::Path_Drill* pTlv, const Guid& tlvId, ResourceManager& resMa
         SetScale(Scale::Bg);
     }
 
-    mDrillDirection = tlvData.mDrillDirection;
-    mStartPosIsBottom = tlvData.mStartPositionBottom;
-
-    if (mToggleStartState_StartOn)
+    if (mMotion.ToggleStartOn())
     {
-        mState = mStartPosIsBottom ? DrillStates::eGoingUp_2 : DrillStates::eGoingDown_1;
-
         const CameraPos direction = mMap.GetDirection(
             mCurrentLevel,
             mCurrentPath,
@@ -102,125 +122,25 @@ Drill::Drill(relive::Path_Drill* pTlv, const Guid& tlvId, ResourceManager& resMa
         mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, direction);
     }
 
-    switch (mDrillDirection)
+    // The position comes from the motion (its offset is the distance, or 0 when it starts at the bottom)
+    mXPos.fpValue = mMotion.PosXRaw();
+    mYPos.fpValue = mMotion.PosYRaw();
+    if (tlvData.mDrillDirection == relive::Path_Drill::DrillDirection::eLeft)
+    {
+        GetAnimation().SetFlipX(true);
+    }
+
+    // Which picture: the one that moves when the drill starts on
+    switch (tlvData.mDrillDirection)
     {
         case relive::Path_Drill::DrillDirection::eDown:
-            mAdjustedXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-            mXPos = mAdjustedXPos;
-            mAdjustedYPos = FP_FromInteger(pTlv->mBottomRightY);
-
-            if (mToggleStartState_StartOn)
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Vertical_On));
-            }
-            else
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Vertical_Off));
-            }
-
-            mDrillDistance = pTlv->mBottomRightY - pTlv->mTopLeftY;
-            if (mStartPosIsBottom)
-            {
-                mXYOff = FP_FromInteger(0);
-            }
-            else
-            {
-                mXYOff = FP_FromInteger(mDrillDistance);
-            }
-            mYPos = mAdjustedYPos - mXYOff;
+            GetAnimation().Set_Animation_Data(GetAnimRes(mMotion.ToggleStartOn() ? AnimId::Drill_Vertical_On : AnimId::Drill_Vertical_Off));
             break;
-
         case relive::Path_Drill::DrillDirection::eRight:
-            mAdjustedXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-            mAdjustedYPos = FP_FromInteger(pTlv->mBottomRightY);
-            mYPos = mAdjustedYPos;
-
-            if (mToggleStartState_StartOn)
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_On));
-            }
-            else
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_Off));
-            }
-
-            mDrillDistance = pTlv->mBottomRightX - pTlv->mTopLeftX;
-            if (mStartPosIsBottom)
-            {
-                mXYOff = FP_FromInteger(0);
-            }
-            else
-            {
-                mXYOff = FP_FromInteger(mDrillDistance);
-            }
-            mXPos = mXYOff + mAdjustedXPos;
-            break;
-
         case relive::Path_Drill::DrillDirection::eLeft:
-            GetAnimation().SetFlipX(true);
-
-            mAdjustedXPos = FP_FromInteger(pTlv->mBottomRightX - 12);
-            mAdjustedYPos = FP_FromInteger(pTlv->mBottomRightY);
-            mYPos = mAdjustedYPos;
-
-            if (mToggleStartState_StartOn)
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_On));
-            }
-            else
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_Off));
-            }
-
-            mDrillDistance = pTlv->mBottomRightX - pTlv->mTopLeftX;
-            if (mStartPosIsBottom)
-            {
-                mXYOff = FP_FromInteger(0);
-            }
-            else
-            {
-                mXYOff = FP_FromInteger(mDrillDistance);
-            }
-            mXPos = mAdjustedXPos - mXYOff;
+            GetAnimation().Set_Animation_Data(GetAnimRes(mMotion.ToggleStartOn() ? AnimId::Drill_Horizontal_On : AnimId::Drill_Horizontal_Off));
             break;
     }
-
-    mOnMinPauseTime = tlvData.mOnMinPauseTime;
-    mOnMaxPauseTime = tlvData.mOnMaxPauseTime;
-    switch (tlvData.mDrillBehavior)
-    {
-        case relive::Path_Drill::DrillBehavior::eToggle:
-            mUseId = true;
-            mToggle = false;
-            break;
-
-        case relive::Path_Drill::DrillBehavior::eUse:
-            mUseId = true;
-            mToggle = true;
-            break;
-
-        default:
-            mUseId = false;
-            mToggle = false;
-            break;
-    }
-
-    mInitialSpeed = FP_FromInteger(tlvData.mOnSpeed);
-    if (tlvData.mOnSpeed == 250) // juicy OWI hack to allow 0.2 speed by setting the value 250 in the tlv data
-    {
-        mInitialSpeed = FP_FromDouble(0.2);
-    }
-
-    mCurrentSpeed = mInitialSpeed;
-    mOffSpeed = FP_FromInteger(tlvData.mOffSpeed);
-    if (tlvData.mOffSpeed == 250) // juicy OWI hack to allow 0.2 speed by setting the value 250 in the tlv data
-    {
-        mOffSpeed = FP_FromDouble(0.2);
-    }
-
-    mOffMinPauseTime = tlvData.mOffMinPauseTime;
-    mOffMaxPauseTime = tlvData.mOffMaxPauseTime;
-    mState = DrillStates::eRestartCycle_0;
 
     CreateShadow();
 }
@@ -230,14 +150,11 @@ void Drill::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& re
     const auto pState = pData.ReadTmpPtr<DrillSaveState>();
     auto pTlv = static_cast<relive::Path_Drill*>(map.TLV_From_Offset_Lvl_Cam(pState->mDrillTlvId).GetTlv());
     auto pDrill = relive_new Drill(pTlv, pState->mDrillTlvId, resMan, map);
-    if (pState->mToggleStartStateSaved)
-    {
-        pDrill->mToggleStartState_StartOn = pState->mToggleStartState_StartOn;
-    }
+    // A save made without the start state keeps what the switch made it when it was loaded (DrillMotion's)
 
     if (pState->mState != DrillStates::eRestartCycle_0)
     {
-        switch (pDrill->mDrillDirection)
+        switch (pTlv->mDrillDirection)
         {
             case relive::Path_Drill::DrillDirection::eDown:
             {
@@ -253,9 +170,12 @@ void Drill::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& re
         }
     }
 
-    pDrill->mOffTimer = pState->mOffTimer;
-    pDrill->mState = pState->mState;
-    pDrill->mXYOff = pState->mXYOff;
+    pDrill->mMotion.Restore(static_cast<DrillMotion::State>(pState->mState), pState->mOffTimer, pState->mXYOff.fpValue);
+    // The saved start state: a save with it keeps what it was; the rest were made from the switch the moment it was loaded
+    if (pState->mToggleStartStateSaved)
+    {
+        pDrill->mMotion.SetToggleStartOn(pState->mToggleStartState_StartOn);
+    }
 }
 
 void Drill::VUpdate()
@@ -266,139 +186,63 @@ void Drill::VUpdate()
     }
 
     const CameraPos soundDirection = mMap.GetDirection(mCurrentLevel, mCurrentPath, mXPos, mYPos);
+    const bool switchOn = SwitchStates_Get(mDrillSwitchId) != 0;
+    const auto direction = mMotion.GetDirection();
+    const DrillMotion::State stateBefore = mMotion.GetState();
 
-    switch (mState)
+    if (stateBefore != DrillMotion::State::eRestartCycle)
     {
-        case DrillStates::eRestartCycle_0:
-            if (Expired(mOffTimer) || mToggle)
-            {
-                if (!mUseId || (!!SwitchStates_Get(mDrillSwitchId) == mStartOff))
-                {
-                    mState = DrillStates::eGoingDown_1;
+        // Out or back: the sound if it has none, and what the drill touches
+        if (!mAudioChannelsMask)
+        {
+            mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
+        }
 
-                    switch (mDrillDirection)
-                    {
-                        case relive::Path_Drill::DrillDirection::eDown:
-                        {
-                            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Vertical_On));
-                            break;
-                        }
-                        case relive::Path_Drill::DrillDirection::eRight:
-                        case relive::Path_Drill::DrillDirection::eLeft:
-                        {
-                            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_On));
-                            break;
-                        }
-                    }
+        DamageTouchingObjects();
+    }
 
-                    mSpeedChange = false;
-                    mCurrentSpeed = mInitialSpeed;
-                    mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
-                    return;
-                }
-            }
+    const DrillMotion::Events events = mMotion.Step(static_cast<s32>(sGnFrame), switchOn);
 
-            if (mUseId && !mToggle && FP_GetExponent(mOffSpeed) > 0 && Expired(mOffTimer))
-            {
-                mState = DrillStates::eGoingDown_1;
+    if (events.mStartedStroke)
+    {
+        GetAnimation().Set_Animation_Data(GetAnimRes(direction == DrillMotion::Direction::eDown ? AnimId::Drill_Vertical_On : AnimId::Drill_Horizontal_On));
+        if (events.mStartedOnOffSpeed && direction == DrillMotion::Direction::eLeft)
+        {
+            GetAnimation().SetFlipX(true);
+        }
+        mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
+        return;
+    }
 
-                switch (mDrillDirection)
-                {
-                    case relive::Path_Drill::DrillDirection::eDown:
-                    {
-                        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Vertical_On));
-                        break;
-                    }
+    if (events.mTurned)
+    {
+        SFX_Play_Camera(relive::SoundEffects::DrillCollision, 50, soundDirection, FP_FromInteger(1));
+    }
 
-                    case relive::Path_Drill::DrillDirection::eRight:
-                    {
-                        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_On));
-                        break;
-                    }
+    if (events.mParked)
+    {
+        if (mAudioChannelsMask)
+        {
+            SND_Stop_Channels_Mask(mAudioChannelsMask);
+            mAudioChannelsMask = 0;
+        }
 
-                    case relive::Path_Drill::DrillDirection::eLeft:
-                    {
-                        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_On));
-                        GetAnimation().SetFlipX(true);
-                        break;
-                    }
-                }
+        SFX_Play_Camera(relive::SoundEffects::DrillCollision, 50, soundDirection);
 
-                mSpeedChange = true;
-                mCurrentSpeed = mOffSpeed;
-                mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
-            }
-            break;
+        // The pause is rolled here, after the sound: the order the random numbers were always used in
+        mMotion.SetOffTimer(MakeTimer(Math_RandomRange(events.mPauseMin, events.mPauseMax)));
 
-        case DrillStates::eGoingDown_1:
-            if (!mAudioChannelsMask)
-            {
-                mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
-            }
+        GetAnimation().Set_Animation_Data(GetAnimRes(direction == DrillMotion::Direction::eDown ? AnimId::Drill_Vertical_Off : AnimId::Drill_Horizontal_Off));
 
-            DamageTouchingObjects();
+        if (events.mSetSwitch)
+        {
+            SwitchStates_Set(mDrillSwitchId, events.mSwitchValue);
+        }
+    }
 
-            mXYOff -= mCurrentSpeed;
-            if (mXYOff <= FP_FromInteger(0))
-            {
-                mState = DrillStates::eGoingUp_2;
-                SFX_Play_Camera(relive::SoundEffects::DrillCollision, 50, soundDirection, FP_FromInteger(1));
-            }
-            EmitSparks();
-            break;
-
-        case DrillStates::eGoingUp_2:
-            if (!mAudioChannelsMask)
-            {
-                mAudioChannelsMask = SFX_Play_Camera(relive::SoundEffects::DrillMovement, 25, soundDirection);
-            }
-
-            DamageTouchingObjects();
-
-            mXYOff = mCurrentSpeed + mXYOff;
-            if (mXYOff >= FP_FromInteger(mDrillDistance))
-            {
-                if (mAudioChannelsMask)
-                {
-                    SND_Stop_Channels_Mask(mAudioChannelsMask);
-                    mAudioChannelsMask = 0;
-                }
-
-                mState = DrillStates::eRestartCycle_0;
-                SFX_Play_Camera(relive::SoundEffects::DrillCollision, 50, soundDirection);
-
-                s16 min_off = 0;
-                s16 max_off = 0;
-                if (mSpeedChange)
-                {
-                    min_off = mOffMinPauseTime;
-                    max_off = mOffMaxPauseTime;
-                }
-                else
-                {
-                    min_off = mOnMinPauseTime;
-                    max_off = mOnMaxPauseTime;
-                }
-
-                mOffTimer = MakeTimer(Math_RandomRange(min_off, max_off));
-
-                if (mDrillDirection == relive::Path_Drill::DrillDirection::eDown)
-                {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Vertical_Off));
-                }
-                else
-                {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Drill_Horizontal_Off));
-                }
-
-                if (mToggle)
-                {
-                    SwitchStates_Set(mDrillSwitchId, !mStartOff);
-                }
-            }
-
-            EmitSparks();
-            break;
+    if (stateBefore != DrillMotion::State::eRestartCycle)
+    {
+        EmitSparks();
     }
 }
 
@@ -410,7 +254,7 @@ Drill::~Drill()
         mAudioChannelsMask = 0;
     }
 
-    if (mUseId && !!SwitchStates_Get(mDrillSwitchId) != mStartOff)
+    if (mMotion.UsesSwitch() && !!SwitchStates_Get(mDrillSwitchId) != mMotion.StartsOff())
     {
         mMap.TLV_Reset(mTlvInfo, 1);
     }
@@ -422,17 +266,7 @@ Drill::~Drill()
 
 void Drill::VScreenChanged()
 {
-    if (mState != DrillStates::eRestartCycle_0)
-    {
-        if (mStartPosIsBottom)
-        {
-            mXYOff = FP_FromInteger(0);
-        }
-        else
-        {
-            mXYOff = FP_FromInteger(mDrillDistance);
-        }
-    }
+    mMotion.ResetOffsetIfMoving();
 
     // Stop that sound
     if (mAudioChannelsMask)
@@ -479,21 +313,16 @@ void Drill::VRender(OrderingTable& ot)
             mYPos,
             0))
     {
-        if (mDrillDirection == relive::Path_Drill::DrillDirection::eDown)
+        // The position follows the motion's offset (the drawn one; the object's x and y are what the world sees)
+        if (mMotion.GetDirection() == DrillMotion::Direction::eDown)
         {
-            mYPos = mAdjustedYPos - mXYOff;
-            BaseAnimatedWithPhysicsGameObject::VRender(ot);
+            mYPos.fpValue = mMotion.PosYRaw();
         }
-        else if (mDrillDirection == relive::Path_Drill::DrillDirection::eRight)
+        else
         {
-            mXPos = mAdjustedXPos + mXYOff;
-            BaseAnimatedWithPhysicsGameObject::VRender(ot);
+            mXPos.fpValue = mMotion.PosXRaw();
         }
-        else if (mDrillDirection == relive::Path_Drill::DrillDirection::eLeft)
-        {
-            mXPos = mAdjustedXPos - mXYOff;
-            BaseAnimatedWithPhysicsGameObject::VRender(ot);
-        }
+        BaseAnimatedWithPhysicsGameObject::VRender(ot);
     }
 }
 
@@ -517,11 +346,11 @@ void Drill::VGetSaveState(SerializedObjectData& pSaveBuffer)
     DrillSaveState data = {};
     data.mType = ReliveTypes::eDrill;
     data.mDrillTlvId = mTlvInfo;
-    data.mOffTimer = mOffTimer;
-    data.mState = mState;
-    data.mXYOff = mXYOff;
+    data.mOffTimer = mMotion.OffTimer();
+    data.mState = static_cast<DrillStates>(mMotion.GetState());
+    data.mXYOff.fpValue = mMotion.OffsetRaw();
     data.mToggleStartStateSaved = true;
-    data.mToggleStartState_StartOn = mToggleStartState_StartOn;
+    data.mToggleStartState_StartOn = mMotion.ToggleStartOn();
     pSaveBuffer.Write(data);
 }
 
@@ -530,19 +359,21 @@ void Drill::EmitSparks()
     if (mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
     {
         s32 speed = 0;
-        if (mState == DrillStates::eGoingDown_1)
+        FP currentSpeed = {};
+        currentSpeed.fpValue = mMotion.StrokeSpeedRaw(false);
+        if (mMotion.GetState() == DrillMotion::State::eGoingDown)
         {
-            speed = -FP_GetExponent(mCurrentSpeed - FP_FromInteger(2));
+            speed = -FP_GetExponent(currentSpeed - FP_FromInteger(2));
         }
-        else if (mState == DrillStates::eGoingUp_2)
+        else if (mMotion.GetState() == DrillMotion::State::eGoingUp)
         {
-            speed = FP_GetExponent(mCurrentSpeed);
+            speed = FP_GetExponent(currentSpeed);
         }
 
         // 1 in 6 chance of sparks
         if (Math_RandomRange(0, 6) == 0)
         {
-            if (mDrillDirection == relive::Path_Drill::DrillDirection::eRight)
+            if (mMotion.GetDirection() == DrillMotion::Direction::eRight)
             {
                 relive_new Spark(mXPos - (GetSpriteScale() * FP_FromInteger(17)) + FP_FromInteger(speed),
                                              mYPos - (GetSpriteScale() * FP_FromInteger(12)),
@@ -560,7 +391,7 @@ void Drill::EmitSparks()
                                              205,
                                              SparkType::eSmallChantParticle_0, mResMan, mMap);
             }
-            else if (mDrillDirection == relive::Path_Drill::DrillDirection::eLeft)
+            else if (mMotion.GetDirection() == DrillMotion::Direction::eLeft)
             {
                 relive_new Spark(mXPos + (GetSpriteScale() * FP_FromInteger(17)) - FP_FromInteger(speed),
                                              mYPos - (GetSpriteScale() * FP_FromInteger(12)),
@@ -578,7 +409,7 @@ void Drill::EmitSparks()
                                              205,
                                              SparkType::eSmallChantParticle_0, mResMan, mMap);
             }
-            else if (mDrillDirection == relive::Path_Drill::DrillDirection::eDown)
+            else if (mMotion.GetDirection() == DrillMotion::Direction::eDown)
             {
                 relive_new Spark(mXPos,
                                              mYPos - (GetSpriteScale() * FP_FromInteger(22)) - FP_FromInteger(speed),
@@ -602,11 +433,11 @@ void Drill::EmitSparks()
 
 Drill::Stroke Drill::GetStroke() const
 {
-    switch (mState)
+    switch (mMotion.GetState())
     {
-        case DrillStates::eGoingDown_1:
+        case DrillMotion::State::eGoingDown:
             return Stroke::eOut;
-        case DrillStates::eGoingUp_2:
+        case DrillMotion::State::eGoingUp:
             return Stroke::eBack;
         default:
             return Stroke::eParked;
@@ -615,36 +446,26 @@ Drill::Stroke Drill::GetStroke() const
 
 bool Drill::WillStart() const
 {
-    if (!mUseId || (!!SwitchStates_Get(mDrillSwitchId) == mStartOff))
-    {
-        return true;
-    }
-    return !mToggle && FP_GetExponent(mOffSpeed) > 0;
+    return mMotion.WillStart(SwitchStates_Get(mDrillSwitchId) != 0);
 }
 
 FP Drill::StrokeSpeed() const
 {
-    if (mState != DrillStates::eRestartCycle_0)
-    {
-        return mCurrentSpeed;
-    }
-    return !mUseId || (!!SwitchStates_Get(mDrillSwitchId) == mStartOff) ? mInitialSpeed : mOffSpeed;
+    FP speed = {};
+    speed.fpValue = mMotion.StrokeSpeedRaw(SwitchStates_Get(mDrillSwitchId) != 0);
+    return speed;
 }
 
 s32 Drill::PauseLeft() const
 {
-    if (mToggle || Expired(mOffTimer))
-    {
-        return 0;
-    }
-    return mOffTimer - static_cast<s32>(sGnFrame) + 1;
+    return mMotion.PauseLeft(static_cast<s32>(sGnFrame));
 }
 
 PSX_RECT Drill::KillRect()
 {
     PSX_RECT drillRect = VGetBoundingRect();
 
-    if (mDrillDirection == relive::Path_Drill::DrillDirection::eDown)
+    if (mMotion.GetDirection() == DrillMotion::Direction::eDown)
     {
         drillRect.y += 16;
     }

@@ -192,3 +192,7 @@ draws the door sprite; the dump test then has no skipped rows but the 7 AE Barra
 * Sprites are blended (`SpriteSpec::mBlend`, `ResizeableRectItem::DrawSprite`): background animations by their TLV, AO lights by `LightLayout`.
 * AO camera picture offset is `kAoPictureOffsetX/Y` = 256, 115 (was 258, 114).
 * Audit automation: `set_sprite_frame`, `set_sprite_object`, scene item fields `spriteAnimation`, `spriteFlipped`; engine `show_only` takes `type,eFG1,...`.
+
+## Motion preview (drill) (2026-11-28)
+
+`MOTION_PREVIEW.md`: the engine-free `DrillMotion` the game's Drill owns and the editor steps; the dock "Motion preview" (`MotionPreviewPanel`), `MotionPreviewItem`, `DrillPreview`; automation `motion_preview`. Left in the sprite drawing path for the later per-sprite colour modulation (shadow zones and tints): sprites are drawn in `ResizeableRectItem::DrawSprite`, the place to apply it.
