@@ -326,6 +326,9 @@ public:
     {
         return mOverlayId;
     }
+    // Where the game puts the object a placed type's rectangle makes (Placement::StandingOf: the rectangle keeps its left, right and top, so this is no longer its bottom
+    // centre): what its sprite is drawn at. nullopt for a type with no placement rule.
+    std::optional<Placement::Standing> StandingOf(const MapObjectBase& object) const;
     // The camera that holds the middle of an object's rectangle (a placed AO thing snaps its x relative to that camera's left)
     EditorCamera* CameraForObject(const MapObjectBase& object) const;
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.

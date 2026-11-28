@@ -223,7 +223,39 @@ static const char* AoLeverAnim(const std::string& level)
     return "Lever_Idle";
 }
 
+static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel);
+
 bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
+{
+    if (!SpecForRectangle(object, game, spec, cameraLeft, pModel))
+    {
+        return false;
+    }
+    // A placed type is drawn where the game puts it (Placement::StandingOf), not at its rectangle's bottom centre: the rectangle keeps its left, right and top as authored.
+    // The sprites above are worked out from the rectangle's bottom centre; that anchor is replaced here. (A Scrab then puts its x on the grid when it starts.)
+    if (pModel)
+    {
+        const MapObjectBase& o = object;
+        const double midX = o.mBaseTlv->mTopLeftX + static_cast<int>(o.mBaseTlv->mBottomRightX) / 2;
+        const double bottom = o.mBaseTlv->mTopLeftY + static_cast<double>(o.mBaseTlv->mBottomRightY);
+        const std::optional<Placement::Standing> standing = pModel->StandingOf(o);
+        if (standing && (spec.mObjY == bottom && (spec.mObjX == midX || o.mBaseTlv->mTlvType == ReliveTypes::eScrab)))
+        {
+            double x = standing->mX;
+            if (o.mBaseTlv->mTlvType == ReliveTypes::eScrab)
+            {
+                const bool half = static_cast<const relive::Path_Scrab&>(*o.mBaseTlv).mScale == relive::reliveScale::eHalf;
+                const FP fpScale = half ? FP_FromDouble(0.5) : FP_FromInteger(1);
+                x = game == GameType::eAe ? SnapToXGrid_AE(fpScale, standing->mX) : ((standing->mX > cameraLeft && standing->mX < cameraLeft + 1024) ? cameraLeft + SnapToXGrid_AO(fpScale, standing->mX - cameraLeft) : standing->mX);
+            }
+            spec.mObjX = x;
+            spec.mObjY = standing->mY;
+        }
+    }
+    return true;
+}
+
+static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
 {
     const relive::Path_TLV& base = *object.mBaseTlv;
     const bool isAe = game == GameType::eAe;

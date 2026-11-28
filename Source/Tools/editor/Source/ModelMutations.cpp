@@ -1045,6 +1045,18 @@ static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& coll
     return lines;
 }
 
+std::optional<Placement::Standing> Model::StandingOf(const MapObjectBase& object) const
+{
+    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
+    if (!p)
+    {
+        return std::nullopt;
+    }
+    const EditorCamera* pCamera = CameraForObject(object);
+    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
+    return Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
+}
+
 std::string Model::PlacementProblem(const MapObjectBase& object) const
 {
     const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);

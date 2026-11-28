@@ -88,7 +88,7 @@ def checked_shot(runner, level, path, cam, name, pre_lines, spots, shots, cell):
     again with Abe put on a floor of the camera. shots = [(file, lines before it)]"""
     for spot in spots[:4] + ['']:
         start = 'start %s %s %s' % (level, path, cam) + spot
-        lines = [start, 'wait_frames 3'] + pre_lines
+        lines = [start, 'wait_frames %s' % (3 + int(os.environ.get('BAKE_PRE', '0')))] + pre_lines
         states = []
         for i, (file, before) in enumerate(shots):
             pre = os.path.join(runner.work, '%s_pre%d.json' % (name, i))
@@ -211,7 +211,7 @@ def main():
                 # pixel is taken with the wells below it drawn); two screenshots 7 frames apart must agree where the wells are
                 f0 = os.path.join(work, '%s_real0.png' % name)
                 f1 = os.path.join(work, '%s_real1.png' % name)
-                if not checked_shot(runner, level, path, cam['name'], '%s_real' % name, ['show_only eWell'], spots, [(f0, []), (f1, ['wait_frames 7'])], cell):
+                if not checked_shot(runner, level, path, cam['name'], '%s_real' % name, ['show_only eWell'], spots, [(f0, []), (f1, ['wait_frames %s' % os.environ.get('BAKE_GAP', '7')])], cell):
                     report.append('%s: the camera could not be shown' % name)
                     continue
                 r0, r1 = shot(f0), shot(f1)
