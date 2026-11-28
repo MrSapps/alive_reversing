@@ -41,10 +41,13 @@ namespace Placement
         }
         else if (name == "scrab")
         {
-            // AE: AliveLibAE/Scrab.cpp:127 and OnFloor (:473): x = left + 12, ray 30 down from the top, floor by scale, no snap in the constructor.
+            // AE: AliveLibAE/Scrab.cpp:127 and OnFloor (:473): x = left + 12, ray 30 down from the top, floor by scale.
             // AO: AliveLibAO/Scrab.cpp:64 and :99: the same.
+            // x is put on the grid when the floor is found (OnFloor, then ToStand: AliveLibAE/Scrab.cpp:3297, AliveLibAO/Scrab.cpp:388 end with MapFollowMe): the original levels
+            // had their Scrabs on the grid already, so only a Scrab placed in the editor shows it.
             rule.mRayLength = 30;
-            rule.mSnapsToGrid = false;
+            rule.mSnapsToGrid = true;
+            rule.mSnapOnlyWithFloor = true;
             rule.mOriginalXOffset = 12;
         }
         else if (name == "paramite")
@@ -603,16 +606,52 @@ namespace Placement
             standing.mFound = true;
             standing.mX = rect.mX + (rule.mFixedXMiddle ? rect.mW / 2 : rule.mFixedDx);
             standing.mY = rect.mY + (rule.mFixedYMiddle ? rect.mH / 2 : rule.mFixedDy);
+            standing.mYFixed = standing.mY << 16;
+            return standing;
+        }
+        if (rule.mDoorBottom)
+        {
+            // The door object (Door.cpp SetDoorPosition): x is the snapped middle, y the long ray's hit (its end is the bottom of the camera cell the TLV's top is in) less 12 * scale.
+            // The level's adjustments (Barracks +14, Bonewerkz +10, times the scale) and the TLV's door offsets are not here: they are not in a rectangle.
+            const std::vector<PathLine> seen = LinesSeenBy(staticLines, platforms, std::string(), false);
+            const s32 cell = game == Game::eAe ? 260 : 480;
+            const s32 rayEnd = (rect.mY / cell) * cell + (game == Game::eAe ? 240 : 480);
+            standing.mX = SnapX(game, halfScale, rect.mX + rect.mW / 2, cameraLeft, true);
+            standing.mY = rect.mY;
+            standing.mYFixed = standing.mY << 16;
+            for (const bool other : {false, true})
+            {
+                if (other && game != Game::eAo)
+                {
+                    break;
+                }
+                FP hitX = {};
+                FP hitY = {};
+                const bool half = other ? !halfScale : halfScale;
+                if (CollisionRaycast::Cast(seen.data(), static_cast<s32>(seen.size()), FP_FromInteger(rect.mX + rect.mW / 2), FP_FromInteger(rect.mY), FP_FromInteger(rect.mX + rect.mW / 2), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+                {
+                    standing.mFound = true;
+                    standing.mYFixed = hitY.fpValue - ((halfScale ? 6 : 12) << 16);
+                    standing.mY = (standing.mYFixed + 0x8000) >> 16;
+                    break;
+                }
+            }
             return standing;
         }
         const s32 x0 = OriginalX(rule, rect);
-        standing.mX = rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
+        standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
         standing.mY = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
+        standing.mYFixed = standing.mY << 16;
         const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
         if (spawn.mFound)
         {
             standing.mFound = true;
+            if (rule.mSnapOnlyWithFloor)
+            {
+                standing.mX = SnapX(game, halfScale, x0, cameraLeft);
+            }
             standing.mY = Rounded(spawn.mHitY) - (rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0);
+            standing.mYFixed = spawn.mHitY.fpValue - ((rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0) << 16);
         }
         return standing;
     }

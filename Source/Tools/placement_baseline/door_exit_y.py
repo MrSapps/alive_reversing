@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Abe's y when he comes out of a door is a ray from the door TLV's top to its bottom (AE Abe.cpp:7127, AO Abe.cpp:9185): a ray whose length is the TLV's height, so moving a door's bottom
-changes the cut of the hit (up to length/256). Lists the doors where the whole number part of that y differs between the original data and the placed data. Measurement only.
+"""Documents why the "bottom on the floor" option for doors was rejected (PLACEMENT_REVIEW.md section 1). Abe's y when he comes out of a door is a ray from the door TLV's top to its bottom
+(AE Abe.cpp:7127, AO Abe.cpp:9185): a ray whose length is the TLV's height, so moving a door's bottom changes the cut of the hit (up to length/256). This models what Abe's exit y would be with the
+bottom on the floor (the converted data of that version) against the original's, and lists the doors where the whole number part differs: 380 of 452 AE and 102 of 137 AO. The data is no longer
+rewritten, so run it against the original data twice to see nothing differ. Measurement only.
 
-usage: door_exit_y.py <original data dir (has ae/ and ao/)> <placed data dir (has ae/ and ao/)>
+usage: door_exit_y.py <original data dir (has ae/ and ao/)> <converted data dir (has ae/ and ao/)>
 """
 import glob, json, os, sys
 

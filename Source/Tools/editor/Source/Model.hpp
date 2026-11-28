@@ -326,6 +326,16 @@ public:
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
+    // Where the game will put the object from its rectangle as it is (Placement::StandingOf): x, y whole numbers, and y as the game's fixed point holds it (16.16)
+    struct ObjectStanding final
+    {
+        bool mHasRule = false;
+        bool mFound = false;
+        int mX = 0;
+        int mY = 0;
+        int mYFixed = 0;
+    };
+    ObjectStanding StandingOfObject(const MapObjectBase& object) const;
     // "Snap to floor": runs the rule on each of these objects (the ones with a floor under them move onto it). Returns how many moved.
     int SnapToFloor(const std::vector<MapObjectBase*>& objects);
     // Goes up whenever the model tells its observers of a change. A cache of something worked out from the model (PlacementProblem) is good while this has not moved.

@@ -4,6 +4,7 @@
 
 #include "EditorMainWindow.hpp"
 #include "EditorTab.hpp"
+#include "PendingEdit.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "ResizeableArrowItem.hpp"
 #include "ResizeableRectItem.hpp"
@@ -80,6 +81,13 @@ namespace Automation
                 j["spriteHeight"] = spriteRect.height();
                 j["tooltip"] = rect->toolTip().toStdString();
                 j["placementProblem"] = rect->PlacementProblemText().toStdString();
+                j["guid"] = obj->mBaseTlv->mId.ToString();
+                // Where the game will put the object from its rectangle as it is (Placement::StandingOf), absent for a type with no placement rule
+                const Model::ObjectStanding standing = rect->GetModelForAutomation().StandingOfObject(*obj);
+                if (standing.mHasRule)
+                {
+                    j["standing"] = {{"found", standing.mFound}, {"x", standing.mX}, {"y", standing.mY}, {"yFixed", standing.mYFixed}};
+                }
             }
             else if (auto* camera = dynamic_cast<CameraGraphicsItem*>(item))
             {
@@ -221,6 +229,66 @@ namespace Automation
             return result;
         }
 
+        // "add_object": a map object made from the json a path file has for it (the template is a real object of the path, changed as the caller likes: its "scale", say), put at x, y with
+        // the size width, height (default 24 x 24) and the id guid, in the way the Add object dialog puts one: as one undo step, placed. Returns the object as the model has it.
+        nlohmann::json HandleAddObject(EditorMainWindow* mainWindow, const nlohmann::json& request)
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            const nlohmann::json& templateObject = request.at("object");
+            const ReliveTypes type = nlohmann::json(templateObject.at("tlv_type")).get<ReliveTypes>();
+            auto it = MapObjectBase::GetEditorFactoryRegistry().find(type);
+            if (it == MapObjectBase::GetEditorFactoryRegistry().end())
+            {
+                throw CommandError("no such object type");
+            }
+            std::unique_ptr<MapObjectBase> object = it->second.mDeserializeFunc(templateObject);
+            object->SetXPos(request.at("x").get<int>());
+            object->SetYPos(request.at("y").get<int>());
+            object->SetWidth(request.value("width", 24));
+            object->SetHeight(request.value("height", 24));
+            object->mBaseTlv->mId = Guid::FromString(request.at("guid").get<std::string>());
+
+            PendingEdit pending = tab->BeginEdit("Add new object");
+            SelectionHandle added;
+            added.mObject = tab->GetModel().AddObject(std::move(object));
+            tab->CommitEdit(pending, {added});
+
+            nlohmann::json result = nlohmann::json::object();
+            result["added"] = true;
+            return result;
+        }
+
+        // "move_object": moves the object with that guid by dx, dy as a drag of it does (as one undo step, placed)
+        nlohmann::json HandleMoveObject(EditorMainWindow* mainWindow, const nlohmann::json& request)
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            const std::string guid = request.at("guid").get<std::string>();
+            MapObjectBase* pFound = nullptr;
+            for (const auto& camera : tab->GetModel().GetCameras())
+            {
+                for (const auto& object : camera->mMapObjects)
+                {
+                    if (object->mBaseTlv->mId.ToString() == guid)
+                    {
+                        pFound = object.get();
+                    }
+                }
+            }
+            if (!pFound)
+            {
+                throw CommandError("no object with that guid");
+            }
+            PendingEdit pending = tab->BeginEdit("Move map object");
+            tab->GetModel().MoveItems({pFound}, {}, request.at("dx").get<int>(), request.at("dy").get<int>());
+            SelectionHandle moved;
+            moved.mObject = pFound;
+            tab->CommitEdit(pending, {moved});
+
+            nlohmann::json result = nlohmann::json::object();
+            result["moved"] = true;
+            return result;
+        }
+
         // Bypasses CameraManager's QFileDialog-based image picking (see
         // CameraManager::SetCameraImageForAutomation) so tests can create/update a camera's
         // image (main, or an FG1 layer) at a known grid cell without driving a native file
@@ -284,6 +352,14 @@ namespace Automation
         if (cmd == "open_path")
         {
             return HandleOpenPath(mainWindow, request);
+        }
+        if (cmd == "add_object")
+        {
+            return HandleAddObject(mainWindow, request);
+        }
+        if (cmd == "move_object")
+        {
+            return HandleMoveObject(mainWindow, request);
         }
         if (cmd == "set_camera_image")
         {

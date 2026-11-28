@@ -401,3 +401,42 @@ TEST(PathPlacement, ANonFixWellKeepsItsRectangleAndOneWithAnAuthoringFixIsCutAnd
     EXPECT_EQ(other.at("leaf_x").get<int>(), 0);
     EXPECT_FALSE(report.mProblems.empty());
 }
+
+TEST(Placement, AScrabIsPutOnTheGridOnlyWhenItFindsAFloor)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
+    // x = left + 12 = 1005: not on the AE grid (12 mod 25); with a floor the game's ToStand puts it on 1012
+    const Standing found = StandingOf(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {993, 436, 24, 24}, 0, lines);
+    EXPECT_TRUE(found.mFound);
+    EXPECT_EQ(found.mX, 1012);
+    // With no floor it falls from where it was made, unsnapped
+    const Standing fallen = StandingOf(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {993, 336, 24, 24}, 0, lines);
+    EXPECT_FALSE(fallen.mFound);
+    EXPECT_EQ(fallen.mX, 1005);
+    // A placed rectangle has the grid x: placing it again changes nothing
+    const Result placed = Place(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {993, 436, 24, 24}, 0, lines);
+    EXPECT_EQ(placed.mRect.mX + 12, 1012);
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "scrab"), false, placed.mRect, 0, lines).mRect, placed.mRect);
+}
+
+TEST(Placement, StandingOfSaysYAsTheGamesFixedPointHoldsIt)
+{
+    // A floor at 460 under a 24 ray from 440: the hit is cut towards the start (459.96875 in the game's 24.8 maths), as every row of the spawn dump shows
+    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
+    const Standing s = StandingOf(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    EXPECT_TRUE(s.mFound);
+    EXPECT_EQ(s.mY, 460);
+    // (459.96875 is 459 and 31/32)
+    EXPECT_EQ(s.mYFixed, (459 << 16) + (31 << 11));
+}
+
+TEST(Placement, ADoorIsAtTheSnappedMiddleAndTheLongRaysHitLessTwelveTimesItsScale)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
+    const Standing full = StandingOf(Game::eAe, RuleOf(Game::eAe, "door"), false, {1037, 400, 24, 65}, 0, lines);
+    EXPECT_TRUE(full.mFound);
+    EXPECT_EQ(full.mX, 1037);
+    // The ray runs from 400 to the bottom of the camera cell (cell 1: 260 + 240 = 500): the hit is cut a little towards 400, and the door is 12 above it
+    EXPECT_NEAR(full.mYFixed / 65536.0, 448.0, 0.5);
+    EXPECT_LT(full.mYFixed, 448 << 16);
+}

@@ -110,6 +110,7 @@ unedited original may flag: section 3, risk 6); `EditorModelTests`, `EditorAutom
 | 10 | Image-less slots: the engine aborts loading when a neighbouring camera has no image (existing, not caused here). | Geometry only; not walked. | n/a |
 | 11 | A door added or moved in the editor is placed (bottom 5 below the floor under its middle, cut down to one position); with no floor under it, or a floor below its bottom, it is flagged. A well is only cut down; a floorless well is not flagged. | `PlacementTests`. | n/a |
 | 12 | The editor draws a placed thing at the bottom centre of its rectangle (`SpritePlacement`), which is not where the game puts it (a Slig is at its rectangle's left, an original's bottom is anywhere). It should draw at `Placement::StandingOf`. | Display only; the other branch. | n/a |
+| 15 | Not covered by the placed-objects test: a trap door in the AO path (it has lifts only), a map edge camera that has an image (the edge camera had none in every path used), objects that can only be made from another object's spawn (children). | `placed_objects_in_game.py` summary. | n/a |
 | 13 | Run-time readers of a TLV's bottom were found for doors (Abe's exit ray) and not looked for elsewhere: originals are not rewritten, so none can differ; an object the user places gets a rectangle whose bottom is on the floor (floor types) or 5 below it (doors). | `door_exit_y.py`. | n/a |
 | 14 | Screenshots of a script under heavy CPU load were not deterministic (1 in 6 runs got the frame after the one asked for): the game skips drawing a frame that takes long and a screenshot waits for the next drawn one. The world state (hash_log, 116 runs) was identical in every run; the old engine does it too. A script now runs with the frame skip off (`Engine.cpp`); 60 of 60 runs identical with 8 CPU burners. | `build-editor/determinism`. | n/a |
 
@@ -127,6 +128,43 @@ Reconverted from `original/` with the committed code (path version 25), spawn du
   the 8 of AE mines path 2 (the six with a movie among them) and 10 random doors of each game: the old engine on `original/`, the new engine on `original/` and the new engine on the converted data
   give the same camera, x and y for every door (21 full scale, 7 half scale: the old engine has no `start ... half`, so those compare the new engine on the two data sets). The camera 18 door of mines 2 that
   put Abe at 1960 with the bottom on the floor puts him at 1959 again.
+- **Objects placed in the editor end up in the game where the editor says** (`Source/Tools/placement_baseline/placed_objects_in_game.py`, opt-in: it needs the converted data, the editor and the engine, so it is
+  not in ctest). For every placed type of each game (the levels that hold them: AE brewery, mudanchee_vault, mines, mudomo_vault; AO paramonia_temple, stock_yards), at full and half scale where the type has a
+  scale, a real converted path gets its own slope and flat floors of both scales added (the converted data has no slope), is opened in the offscreen editor and each object is added (from a real object of
+  the type) a little off and moved (`add_object` and `move_object` automation commands: the model calls the add dialog and a drag make) to: a flat floor, the start of a floor line, a slope, a synthetic flat
+  floor, a trap door, a lift, where there is no floor, and the map edge. The editor's `StandingOf` (x, y as the game's fixed point holds it, found or not) is saved with the path, the path is put in a
+  symlinked copy of the data and `spawn_record` runs the camera of every object. **x and y identical to the fixed point (y to 1/10000), and the game on a line exactly where the editor found a floor.**
+  Positions tried, AE (full and half scale): flat floor 34, floor line start 34, slope 32, synthetic flat 32, no floor 32, trap door 18, lift 16, map edge 34 (33 untestable: the camera at the map's edge
+  has no image, so the game cannot start it); AO: flat floor 18, floor line start 18, slope 18, synthetic flat 18, no floor 18, lift 8, map edge 18. No trap door in the AO path.
+
+  | type | AE tried | agree | no floor, same in the game | untestable (edge) | mismatch | AO tried | agree | no floor, same in the game | mismatch |
+  |---|---|---|---|---|---|---|---|---|---|
+  | slig | 14 | 8 | 4 | 2 | 0 | 13 | 7 | 6 | 0 |
+  | slog | 14 | 5 | 7 | 2 | 0 | 13 | 7 | 6 | 0 |
+  | scrab | 13 | 8 | 3 | 2 | 0 | 12 | 8 | 4 | 0 |
+  | paramite | 14 | 11 | 2 | 1 | 0 | 13 | 7 | 6 | 0 |
+  | mudokon | 14 | 10 | 2 | 2 | 0 | 13 | 8 | 5 | 0 |
+  | mine | 14 | 10 | 2 | 2 | 0 | 13 | 13 | 0 (fixed offset) | 0 |
+  | uxb | 5 | 4 | 0 | 1 | 0 | 13 | 9 | 4 | 0 |
+  | slurg | 13 | 9 | 2 | 2 | 0 | | | | |
+  | lever | 14 | 10 | 2 | 2 | 0 | 13 | 13 | 0 (fixed offset) | 0 |
+  | crawling_slig | 14 | 10 | 2 | 2 | 0 | | | | |
+  | greeter | 14 | 10 | 2 | 2 | 0 | | | | |
+  | work_wheel | 14 | 10 | 2 | 2 | 0 | | | | |
+  | mine_car | 5 | 3 | 1 | 1 | 0 | | | | |
+  | slam_door | 14 | 10 | 2 | 2 | 0 | | | | |
+  | fleech | 14 | 8 | 4 | 2 | 0 | | | | |
+  | glukkon | 14 | 10 | 2 | 2 | 0 | | | | |
+  | status_light | 14 | 12 | 0 | 2 | 0 | | | | |
+  | door | 14 | 10 | 2 | 2 | 0 | 13 | 9 | 4 | 0 |
+
+  (A Slog of AE looks at the foreground floor whatever its scale, so a half scale one over a background floor has none in the editor and in the game; AE and AO doors are compared with the level's Barracks and
+  Bonewerkz adjustments and the TLV's offsets added to the editor's number.) **The test found one bug in the rule table, fixed:** an AE or AO Scrab's x is put on the grid when it finds a floor (OnFloor, then
+  ToStand ends with MapFollowMe, AliveLibAE/Scrab.cpp:3297, AliveLibAO/Scrab.cpp:388); the rule said it never snaps, which held for the originals only because they were authored on the grid. A Scrab put
+  at x 1005 was at 1012 in the game and 1005 in the editor; `StandingOf` and `Place` now snap it when a floor is found (`FloorRule::mSnapOnlyWithFloor`).
+- **A door pair put in the editor** (one door in each of two cameras, each on a flat floor clear of everything else; Abe started at the first, Up held, the movie skipped): he comes out of the second at
+  y 459.0 (AE, floor 460) and 280.0 (AO, floor 281), the same as through the pair with the geometry of an original door (24 tall, the bottom 5 below the floor), and **one pixel lower (460.0 and 281.0)
+  through the pair with the bottoms on the floor**, the rejected rule: the editor's bottom 5 below the floor does what an original door does.
 - **Interaction table, old and new** (922 AE and 269 AO rows): exactly the four authoring-fix objects differ (from two usable positions to one) and nothing else.
 - **Round trip.** Every converted path of both games opens in the editor and saves to the identical json (end bit of `tlv_flags` and the map size fields aside); placing a placed rectangle changes
   nothing; an unedited original flags only the object in risk 6.

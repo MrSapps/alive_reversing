@@ -1053,6 +1053,25 @@ std::string Model::PlacementProblem(const MapObjectBase& object) const
     return Placement::CheckStanding(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
 }
 
+Model::ObjectStanding Model::StandingOfObject(const MapObjectBase& object) const
+{
+    ObjectStanding result;
+    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
+    if (!p)
+    {
+        return result;
+    }
+    result.mHasRule = true;
+    const EditorCamera* pCamera = CameraForObject(object);
+    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
+    const Placement::Standing standing = Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
+    result.mFound = standing.mFound;
+    result.mX = standing.mX;
+    result.mY = standing.mY;
+    result.mYFixed = standing.mYFixed;
+    return result;
+}
+
 void Model::ApplyPlacement(MapObjectBase* pObject)
 {
     const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), *pObject);

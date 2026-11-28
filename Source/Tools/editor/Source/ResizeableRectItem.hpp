@@ -26,6 +26,10 @@ public:
     // Takes the geometry from the model. The only way an item's
     // rectangle changes; the scene calls it when the model says the object changed.
     void SyncFromModel();
+    const Model& GetModelForAutomation() const
+    {
+        return mModel;
+    }
 
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();

@@ -69,6 +69,8 @@ namespace Placement
         bool mFloorByScale = true;
         // The constructor ends with MapFollowMe(true): x is put on the grid (AE always; AO only when x is inside the current camera)
         bool mSnapsToGrid = true;
+        // ... but only when it finds a floor (a Scrab: OnFloor, then ToStand ends with MapFollowMe(true); one that falls keeps its x)
+        bool mSnapOnlyWithFloor = false;
         // The ray starts at the rectangle's left edge, plus this (the thing's x)
         s32 mOriginalXOffset = 0;
         // ... or at the middle of the original rectangle, (left + right) / 2 (mOriginalXOffset is not used)
@@ -144,6 +146,8 @@ namespace Placement
         bool mFound = false;
         s32 mX = 0;
         s32 mY = 0;
+        // y as the game computes it: the ray's hit with the fixed point's cut (16.16, what the game's mYPos holds)
+        s32 mYFixed = 0;
     };
     Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms = {});
 
