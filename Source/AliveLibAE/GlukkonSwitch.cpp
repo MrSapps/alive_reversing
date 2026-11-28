@@ -53,7 +53,7 @@ GlukkonSwitch::GlukkonSwitch(relive::Path_GlukkonSwitch* pTlv, const Guid& tlvId
     mTlvBottomRight.y = pTlv->mBottomRightY;
 
     // Where a Glukkon switch is is GlukkonSwitchInit's
-    const FixedPoint switchPosition = GlukkonSwitchInit::Position(*pTlv);
+    const FixedSpot switchPosition = GlukkonSwitchInit::Position(*pTlv);
     mXPos = FP_FromInteger(switchPosition.mX);
     mYPos = FP_FromInteger(switchPosition.mY);
 

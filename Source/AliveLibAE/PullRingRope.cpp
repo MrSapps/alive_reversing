@@ -55,7 +55,7 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
 
     GetAnimation().SetSemiTrans(true);
     // Where a pull ring rope hangs is PullRingRopeInit's (AE: x on the grid of its scale)
-    const FixedPoint ringPosition = PullRingRopeInit::Position(*pTlv, Placement::Game::eAe);
+    const FixedSpot ringPosition = PullRingRopeInit::Position(*pTlv, Placement::Game::eAe);
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
     mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
 

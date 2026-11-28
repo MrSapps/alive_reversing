@@ -116,7 +116,7 @@ void PlatformBase::AddDynamicCollision(AnimId animId, relive::Path_TLV* pTlv, co
     const PerFrameInfo* pFrameHeader = GetAnimation().Get_FrameHeader(0);
     // TODO: Check field_8_data.points[1].y
     // Where a platform is (x the middle, y the top and the first frame's bound dropped) is PlatformInit's: the editor's display of trap doors and lifts calls the same
-    const FixedPointRaw platformPosition = PlatformInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), -pFrameHeader->mBoundMin.y);
+    const FixedSpotRaw platformPosition = PlatformInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), -pFrameHeader->mBoundMin.y);
     mYPos = FP_FromRaw(platformPosition.mYRaw) + (mYPos - FP_FromInteger(pTlv->mTopLeftY));
     mXPos = FP_FromRaw(platformPosition.mXRaw);
 

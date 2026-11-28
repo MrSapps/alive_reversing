@@ -55,7 +55,7 @@ SecurityDoor::SecurityDoor(relive::Path_SecurityDoor* pTlv, const Guid& tlvId, R
     mTlvBottomRight.x = pTlv->mBottomRightX;
     mTlvBottomRight.y = pTlv->mBottomRightY;
     // Where a security door is is SecurityDoorInit's
-    const FixedPoint doorPosition = SecurityDoorInit::Position(*pTlv, Placement::Game::eAe);
+    const FixedSpot doorPosition = SecurityDoorInit::Position(*pTlv, Placement::Game::eAe);
     mXPos = FP_FromInteger(doorPosition.mX);
     mYPos = FP_FromInteger(doorPosition.mY);
 

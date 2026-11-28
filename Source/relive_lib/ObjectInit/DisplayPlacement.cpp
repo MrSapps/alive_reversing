@@ -315,7 +315,7 @@ namespace DisplayPlacement
     static Spot TrapDoor(const Object& o, const Scene&)
     {
         // PlatformBase's: x = the middle, y = the top plus the closed animation's bound dropped
-        const FixedPointRaw point = PlatformInit::Position(o.mRect, o.mHalfScale, IntFact(o.mFacts, "bound_min_y"));
+        const FixedSpotRaw point = PlatformInit::Position(o.mRect, o.mHalfScale, IntFact(o.mFacts, "bound_min_y"));
         return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
@@ -340,7 +340,7 @@ namespace DisplayPlacement
     // PullRingRope: AE AliveLibAE/PullRingRope.cpp:54-78 (x = the middle on the grid, y = top + 24 + rope length), AO AliveLibAO/PullRingRope.cpp:79-92 (x = left + 12, no grid).
     static Spot PullRingRope(const Object& o, const Scene&)
     {
-        const FixedPoint point = PullRingRopeInit::Position(o.mGame, o.mRect, o.mHalfScale, IntFact(o.mFacts, "rope_length"));
+        const FixedSpot point = PullRingRopeInit::Position(o.mGame, o.mRect, o.mHalfScale, IntFact(o.mFacts, "rope_length"));
         return At(point.mX, point.mY);
     }
 
@@ -348,7 +348,7 @@ namespace DisplayPlacement
     // falls back to the middle of the rectangle for a value of 0 or less
     static Spot OwnPosition(const Object& o, const Scene&)
     {
-        const FixedPoint point = SecurityDoorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "xpos"), IntFact(o.mFacts, "ypos"));
+        const FixedSpot point = SecurityDoorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "xpos"), IntFact(o.mFacts, "ypos"));
         return At(point.mX, point.mY);
     }
 
@@ -356,7 +356,7 @@ namespace DisplayPlacement
     // AliveLibAO/MotionDetector.cpp:58-59 (always device_x, device_y)
     static Spot MotionDetector(const Object& o, const Scene&)
     {
-        const FixedPoint point = MotionDetectorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "device_x"), IntFact(o.mFacts, "device_y"));
+        const FixedSpot point = MotionDetectorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "device_x"), IntFact(o.mFacts, "device_y"));
         return At(point.mX, point.mY);
     }
 
@@ -369,7 +369,7 @@ namespace DisplayPlacement
     // DoorFlame: AE AliveLibAE/DoorFlame.cpp:330-331 (x = left + 12 * scale, y = top + 15 * scale); AO AliveLibAO/DoorFlame.cpp:297-304 (left + 12, top + 15 at either scale)
     static Spot DoorFlame(const Object& o, const Scene&)
     {
-        const FixedPointRaw point = DoorFlameInit::Position(o.mGame, o.mRect, o.mHalfScale);
+        const FixedSpotRaw point = DoorFlameInit::Position(o.mGame, o.mRect, o.mHalfScale);
         return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 

@@ -57,7 +57,7 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
     mBottomRightY = FP_FromInteger(pTlv->mBottomRightY);
 
     // Where a motion detector's device is is MotionDetectorInit's
-    const FixedPoint devicePosition = MotionDetectorInit::Position(*pTlv, Placement::Game::eAo);
+    const FixedSpot devicePosition = MotionDetectorInit::Position(*pTlv, Placement::Game::eAo);
     mXPos = FP_FromInteger(devicePosition.mX);
     mYPos = FP_FromInteger(devicePosition.mY);
 

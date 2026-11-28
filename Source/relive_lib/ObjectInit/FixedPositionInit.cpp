@@ -8,18 +8,18 @@ static Placement::Rect RectOf(const relive::Path_TLV& tlv)
     return {tlv.mTopLeftX, tlv.mTopLeftY, tlv.mBottomRightX - tlv.mTopLeftX, tlv.mBottomRightY - tlv.mTopLeftY};
 }
 
-FixedPointRaw PlatformInit::Position(const Placement::Rect& rect, bool halfScale, s32 boundDrop)
+FixedSpotRaw PlatformInit::Position(const Placement::Rect& rect, bool halfScale, s32 boundDrop)
 {
-    FixedPointRaw point;
+    FixedSpotRaw point;
     point.mXRaw = FP_FromInteger(rect.mX + rect.mW / 2).fpValue;
     const FP drop = FP_NoFractional(halfScale ? FP_FromRaw(FP_FromInteger(boundDrop).fpValue / 2) : FP_FromInteger(boundDrop));
     point.mYRaw = FP_FromInteger(rect.mY).fpValue + drop.fpValue;
     return point;
 }
 
-FixedPointRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale)
+FixedSpotRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale)
 {
-    FixedPointRaw point;
+    FixedSpotRaw point;
     if (game == Placement::Game::eAo)
     {
         point.mXRaw = FP_FromInteger(rect.mX + 12).fpValue;
@@ -36,9 +36,9 @@ FixedPointRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rec
     return point;
 }
 
-FixedPoint PullRingRopeInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale, s32 ropeLength)
+FixedSpot PullRingRopeInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale, s32 ropeLength)
 {
-    FixedPoint point;
+    FixedSpot point;
     point.mY = rect.mY + 24 + ropeLength;
     if (game == Placement::Game::eAe)
     {
@@ -52,14 +52,14 @@ FixedPoint PullRingRopeInit::Position(Placement::Game game, const Placement::Rec
     return point;
 }
 
-FixedPoint PullRingRopeInit::Position(const relive::Path_PullRingRope& tlv, Placement::Game game)
+FixedSpot PullRingRopeInit::Position(const relive::Path_PullRingRope& tlv, Placement::Game game)
 {
     return Position(game, RectOf(tlv), tlv.mScale == relive::reliveScale::eHalf, tlv.mRopeLength);
 }
 
-FixedPoint SecurityDoorInit::Position(Placement::Game game, const Placement::Rect& rect, s32 xpos, s32 ypos)
+FixedSpot SecurityDoorInit::Position(Placement::Game game, const Placement::Rect& rect, s32 xpos, s32 ypos)
 {
-    FixedPoint point;
+    FixedSpot point;
     point.mX = xpos;
     point.mY = ypos;
     if (game == Placement::Game::eAe)
@@ -76,24 +76,24 @@ FixedPoint SecurityDoorInit::Position(Placement::Game game, const Placement::Rec
     return point;
 }
 
-FixedPoint SecurityDoorInit::Position(const relive::Path_SecurityDoor& tlv, Placement::Game game)
+FixedSpot SecurityDoorInit::Position(const relive::Path_SecurityDoor& tlv, Placement::Game game)
 {
     return Position(game, RectOf(tlv), tlv.mXPos, tlv.mYPos);
 }
 
-FixedPoint GlukkonSwitchInit::Position(const Placement::Rect& rect, s32 xpos, s32 ypos)
+FixedSpot GlukkonSwitchInit::Position(const Placement::Rect& rect, s32 xpos, s32 ypos)
 {
     return SecurityDoorInit::Position(Placement::Game::eAe, rect, xpos, ypos);
 }
 
-FixedPoint GlukkonSwitchInit::Position(const relive::Path_GlukkonSwitch& tlv)
+FixedSpot GlukkonSwitchInit::Position(const relive::Path_GlukkonSwitch& tlv)
 {
     return Position(RectOf(tlv), tlv.mXPos, tlv.mYPos);
 }
 
-FixedPoint MotionDetectorInit::Position(Placement::Game game, const Placement::Rect& rect, s32 deviceX, s32 deviceY)
+FixedSpot MotionDetectorInit::Position(Placement::Game game, const Placement::Rect& rect, s32 deviceX, s32 deviceY)
 {
-    FixedPoint point;
+    FixedSpot point;
     if (game == Placement::Game::eAe && deviceX == 0)
     {
         point.mX = rect.mX;
@@ -105,7 +105,7 @@ FixedPoint MotionDetectorInit::Position(Placement::Game game, const Placement::R
     return point;
 }
 
-FixedPoint MotionDetectorInit::Position(const relive::Path_MotionDetector& tlv, Placement::Game game)
+FixedSpot MotionDetectorInit::Position(const relive::Path_MotionDetector& tlv, Placement::Game game)
 {
     return Position(game, RectOf(tlv), tlv.mDeviceX, tlv.mDeviceY);
 }

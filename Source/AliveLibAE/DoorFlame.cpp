@@ -329,7 +329,7 @@ DoorFlame::DoorFlame(relive::Path_DoorFlame* pTlv, const Guid& tlvId, ResourceMa
     }
 
     // Where a door flame is is DoorFlameInit's
-    const FixedPointRaw flamePosition = DoorFlameInit::Position(Placement::Game::eAe, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, pTlv->mScale != relive::reliveScale::eFull);
+    const FixedSpotRaw flamePosition = DoorFlameInit::Position(Placement::Game::eAe, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, pTlv->mScale != relive::reliveScale::eFull);
     mXPos = FP_FromRaw(flamePosition.mXRaw);
     mYPos = FP_FromRaw(flamePosition.mYRaw);
 
