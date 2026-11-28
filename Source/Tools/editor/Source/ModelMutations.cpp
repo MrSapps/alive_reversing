@@ -101,7 +101,7 @@ ModelEdit& ModelEdit::operator=(ModelEdit&&) noexcept = default;
 
 bool ModelEdit::Empty() const
 {
-    return mObjects.empty() && mCollisions.empty() && mCameras.empty() && !mSize.has_value();
+    return mObjects.empty() && mCollisions.empty() && mCameras.empty() && !mSize.has_value() && !mPath.has_value();
 }
 
 std::vector<MapObjectBase*> ModelEdit::OwnedObjects() const
@@ -165,7 +165,7 @@ static auto FindEntry(Entries& entries, Handle handle) -> decltype(&entries.fron
 
 bool ModelEdit::CanMergeWith(const ModelEdit& later) const
 {
-    if (later.mSize.has_value() || mSide != EditSide::Forward || later.mSide != EditSide::Forward)
+    if (later.mSize.has_value() || later.mPath.has_value() || mSide != EditSide::Forward || later.mSide != EditSide::Forward)
     {
         return false;
     }
@@ -431,6 +431,40 @@ ModelEdit::CameraEntry& Model::TouchCamera(EditorCamera* pCamera)
     return mOpenEdit->mCameras.back();
 }
 
+void Model::TouchPath()
+{
+    assert(mOpenEdit && "model changed outside a transaction");
+    if (!mOpenEdit->mPath)
+    {
+        ModelEdit::PathChange change;
+        change.mOld = mProperties;
+        change.mNew = mProperties;
+        mOpenEdit->mPath = change;
+    }
+}
+
+void Model::EditProperties(const std::function<void(PathProperties&)>& fn)
+{
+    TouchPath();
+    fn(mProperties);
+    Notify([&](IModelObserver& o)
+        {
+            o.OnPathPropertiesChanged();
+        });
+}
+
+void Model::EditCamera(EditorCamera* pCamera, const std::function<void(EditorCamera&)>& fn)
+{
+    TouchCamera(pCamera);
+    fn(*pCamera);
+    const int x = pCamera->mX;
+    const int y = pCamera->mY;
+    Notify([&](IModelObserver& o)
+        {
+            o.OnCameraChanged(x, y);
+        });
+}
+
 void Model::TouchSize()
 {
     assert(mOpenEdit && "model changed outside a transaction");
@@ -523,6 +557,15 @@ std::unique_ptr<ModelEdit> Model::CommitOpenEdit(const std::string& text)
         if (edit->mSize->mOldX == edit->mSize->mNewX && edit->mSize->mOldY == edit->mSize->mNewY)
         {
             edit->mSize.reset();
+        }
+    }
+
+    if (edit->mPath)
+    {
+        edit->mPath->mNew = mProperties;
+        if (edit->mPath->mOld == edit->mPath->mNew)
+        {
+            edit->mPath.reset();
         }
     }
 
@@ -838,6 +881,19 @@ bool Model::ApplySide(ModelEdit& edit, EditSide side)
                         });
                 });
         }
+    }
+
+    // The path's own properties.
+    if (edit.mPath)
+    {
+        mProperties = forward ? edit.mPath->mNew : edit.mPath->mOld;
+        events.push_back([this]()
+            {
+                Notify([&](IModelObserver& o)
+                    {
+                        o.OnPathPropertiesChanged();
+                    });
+            });
     }
 
     // Map size.
@@ -1220,6 +1276,18 @@ void Model::ClampLineGeometry(CollisionObject* pLine)
 }
 
 // ---- Mutation API ---------------------------------------------------------------------------
+
+bool Model::HasCamera(const EditorCamera* pCamera) const
+{
+    for (const auto& camera : mCameras)
+    {
+        if (camera.get() == pCamera)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
 bool Model::HasObject(const MapObjectBase* pObject) const
 {

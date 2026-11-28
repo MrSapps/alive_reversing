@@ -980,36 +980,6 @@ void EditorMainWindow::DisconnectTabSignals()
     }
 }
 
-void EditorMainWindow::on_actionEdit_HintFly_messages_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditHintFlyMessages();
-    }
-}
-
-
-void EditorMainWindow::on_actionEdit_LCDScreen_messages_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditLCDScreenMessages();
-    }
-}
-
-
-void EditorMainWindow::on_actionEdit_path_data_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditPathData();
-    }
-}
-
-
 void EditorMainWindow::on_actionEdit_map_size_triggered()
 {
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);

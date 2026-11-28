@@ -351,7 +351,7 @@ TEST(EditorAutomationSprites, AnLcdScreenShowsItsMessageAndFollowsItsMessageId)
     EXPECT_NE(first.find("message 1"), std::string::npos) << first;
 
     // Select it and change its message id
-    DragView(client, SceneToView(client, 390, 290), SceneToView(client, 530, 330));
+    DragView(client, SceneToView(client, 390, 296), SceneToView(client, 530, 330)); // (the camera name label is above this: a press on it selects the camera)
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Message 1 ID"}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Message 1 ID"}, {"value", 2}}).value("ok", false));
     item = screen();
@@ -880,6 +880,73 @@ TEST(EditorAutomationShadow, ASpriteInAShadowZoneTakesTheZonesColourAndFollowsTh
     ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_xpos"}, {"value", 100}}).value("ok", false));
     slig = FindByName(GetSceneItems(client), "slig");
     EXPECT_GT(std::max(sample(0.25).red(), sample(0.25).green()), 100) << "the zone was moved away: the sprite should have its own colour";
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The home of the path's and a camera's properties: with nothing selected the property panel has the path's (facts, and the editable overlay id); clicking a camera's name label selects the camera and the
+// panel has its properties; both edit through the model with undo and a history text of their own. A rubber band over a camera does not select it.
+TEST(EditorAutomationProperties, ThePathAndACameraHavePropertiesInThePanelAndEditThroughTheModel)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    OpenFixturePath(client);
+    auto rows = [&]() { return client.Call({{"cmd", "get_tree_items"}, {"target", "treeWidget"}}).at("result").dump(); };
+
+    // Nothing selected: the path
+    const std::string pathRows = rows();
+    EXPECT_NE(pathRows.find("Overlay id"), std::string::npos) << pathRows;
+    EXPECT_NE(pathRows.find("Game"), std::string::npos);
+    EXPECT_NE(pathRows.find("Path id"), std::string::npos);
+    EXPECT_EQ(pathRows.find("\"Column\""), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Overlay id"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Overlay id"}, {"value", 108}}).value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Overlay id from -1 to 108"));
+    auto modelJson = [&]() { const auto j = client.Call({{"cmd", "get_model_json"}}).at("result").at("json"); return (j.is_string() ? nlohmann::json::parse(j.get<std::string>()) : j).dump(); };
+    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_EQ(modelJson().find("overlay_id"), std::string::npos) << "undo puts the overlay id back to none";
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
+    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+
+    // A rubber band over the camera (nothing else in it) selects nothing: the path's rows stay
+    const nlohmann::json items = GetSceneItems(client);
+    nlohmann::json camera;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera" && !item.value("camName", std::string()).empty())
+        {
+            camera = item;
+        }
+    }
+    ASSERT_FALSE(camera.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", camera.at("sceneX").get<double>() + 150}, {"y", camera.at("sceneY").get<double>() + 100}, {"scale", 2.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    DragView(client, SceneToView(client, camera.at("sceneX").get<double>() + 100, camera.at("sceneY").get<double>() + 150), SceneToView(client, camera.at("sceneX").get<double>() + 130, camera.at("sceneY").get<double>() + 170));
+    EXPECT_EQ(rows().find("\"Column\""), std::string::npos) << "a rubber band must not select a camera";
+
+    // Clicking the camera's name label selects it: its properties
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    ASSERT_TRUE(SendMouseEvent(client, "down", label));
+    ASSERT_TRUE(SendMouseEvent(client, "up", label));
+    const std::string cameraRows = rows();
+    EXPECT_NE(cameraRows.find("Column"), std::string::npos) << cameraRows;
+    EXPECT_NE(cameraRows.find("Objects"), std::string::npos);
+    EXPECT_EQ(cameraRows.find("Overlay id"), std::string::npos);
+    const int oldId = camera.value("camId", 0);
+    (void)oldId;
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Id"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Id"}, {"value", 4242}}).value("ok", false));
+    const auto history = GetUndoWidgetTextList(client);
+    EXPECT_TRUE(UndoContainsPrefix(history, "Change property Id from ")) << "the camera's id edit has its own history text";
+    EXPECT_NE(modelJson().find("\"id\":4242"), std::string::npos);
+    // Still the camera's rows after the edit; undo puts the id back
+    EXPECT_NE(rows().find("Column"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_EQ(modelJson().find("\"id\":4242"), std::string::npos);
+    EXPECT_NE(rows().find("Column"), std::string::npos) << "the camera stays selected through undo";
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));

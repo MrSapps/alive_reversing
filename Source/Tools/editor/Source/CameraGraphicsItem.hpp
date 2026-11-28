@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QGraphicsRectItem>
+#include <QGraphicsSceneMouseEvent>
 #include <QPixmap>
 #include <functional>
 #include "ImageStore.hpp"
@@ -36,6 +37,13 @@ public:
         }
         update();
     }
+    // Clicking the camera's name label selects the camera (its properties show); the callback is the tab's. A press anywhere else on the camera is not taken: it is a rubber band start or a click on what is above it.
+    void SetLabelClickedHandler(std::function<void(EditorCamera*)> handler)
+    {
+        mLabelClicked = std::move(handler);
+    }
+    QRectF LabelRect() const;
+    void mousePressEvent(QGraphicsSceneMouseEvent* event) override;
     void paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget) override;
 
     const EditorCamera* GetCamera() const
@@ -55,5 +63,6 @@ public:
 private:
     EditorCamera* mCamera = nullptr;
     bool mShowOutline = true;
+    std::function<void(EditorCamera*)> mLabelClicked;
     qreal mSavedOpacity = 1.0;
 };

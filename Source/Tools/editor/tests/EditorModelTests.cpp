@@ -2296,3 +2296,49 @@ int main(int argc, char** argv)
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+// ---- The path's own properties and a camera's: edited through the model like an object's ----
+
+TEST(ModelEdits, APathPropertyAndACameraPropertyAreOneUndoableEditEach)
+{
+    Harness h;
+    ASSERT_EQ(h.M().Properties().mOverlayId, -1);
+
+    auto edit = h.Do("Change property Overlay id from -1 to 108", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mOverlayId = 108;
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    EXPECT_EQ(h.M().Properties().mOverlayId, 108);
+    // It is in the saved file, and comes back
+    Model loaded;
+    loaded.LoadJsonFromString(h.M().ToJson());
+    EXPECT_EQ(loaded.OverlayId(), 108);
+    // Setting the same value again is no edit
+    auto same = h.Do("same", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mOverlayId = 108;
+                });
+        });
+    EXPECT_EQ(same, nullptr);
+
+    EditorCamera* camera = h.M().CameraAt(0, 0);
+    ASSERT_NE(camera, nullptr);
+    const int oldId = camera->mId;
+    auto cameraEdit = h.Do("Change property Id", [&](Model& m)
+        {
+            m.EditCamera(camera, [&](EditorCamera& c)
+                {
+                    c.mId = oldId + 7;
+                });
+        });
+    ASSERT_NE(cameraEdit, nullptr);
+    EXPECT_EQ(camera->mId, oldId + 7);
+    // Two path edits do not merge into one entry (so each has its own history text)
+    EXPECT_FALSE(edit->CanMergeWith(*edit));
+}

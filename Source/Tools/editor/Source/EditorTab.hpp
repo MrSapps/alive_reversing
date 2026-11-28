@@ -82,9 +82,6 @@ public:
     void SpritesChanged();
     bool LayersWanted() const;
 
-    void EditHintFlyMessages();
-    void EditLCDScreenMessages();
-    void EditPathData();
     void EditMapSize();
 
     // Starts an edit of the model: changes go through Model methods until CommitEdit(), which
@@ -168,6 +165,8 @@ public:
         return mMotionPreview;
     }
     void MotionPreviewChanged();
+    // Selects a camera cell (its name label was clicked): the property panel shows its properties; the scene items are deselected
+    void SelectCamera(EditorCamera* pCamera);
     SpriteContext* GetSpriteContext() const
     {
         return mSprites.get();

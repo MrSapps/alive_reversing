@@ -2250,6 +2250,9 @@ std::string Automation::ObjectsJson() const
             object["x"] = ToDouble(pAnimated->mXPos);
             object["y"] = ToDouble(pAnimated->mYPos);
             object["sprite_scale"] = ToDouble(pAnimated->GetSpriteScale());
+            // Where the picture is drawn from its x and y: VStackOnObjectsOfType (a few units, by how many of its kind were made before it) and AO's 5 (SpriteDrawOffset)
+            object["draw_x_offset"] = pAnimated->mXOffset;
+            object["draw_y_offset"] = pAnimated->mYOffset;
             object["vel_x"] = ToDouble(pAnimated->mVelX);
             object["vel_y"] = ToDouble(pAnimated->mVelY);
             if (pAnimated->GetAnimation().GetRender())

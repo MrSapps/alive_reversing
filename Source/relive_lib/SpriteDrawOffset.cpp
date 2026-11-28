@@ -1,5 +1,14 @@
 #include "SpriteDrawOffset.hpp"
 
+s32 SpriteDrawOffset::AeY(ReliveTypes type, bool halfScale)
+{
+    if (type == ReliveTypes::eSlog)
+    {
+        return halfScale ? 2 : 1;
+    }
+    return 0;
+}
+
 s32 SpriteDrawOffset::AoY(ReliveTypes type)
 {
     switch (type)

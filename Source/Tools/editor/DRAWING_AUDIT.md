@@ -174,3 +174,42 @@ The AE bone bag, AO pull ring rope and trap door types the audit had to skip are
 * **AE slog (4 game pixels, 2.3 units):** not explained. The animation and flip are the same, the best frame of a scan of the first 12 is frame 0 and the gap stays 7.3; the sprite offsets follow Animation::VRender (flipped: x minus offset minus width). It may be the game's `Slog::VRender` (not read), or the lighting changing the footprint's shape. Not fixed.
 * **AO motion detector, hint fly, pull ring rope, meat saw, scrab, paramite:** another object of the TLV (the motion detector's laser, a swarm of hint flies, the rope's swing), another animation (meat saw moving, scrab starting to walk) or the game turning the object (paramite): the comparison picks one dump row and the picture has more.
 * **AE and AO slig, mudokon, slog, rock sack (2 to 4 pixels, best shift 0 to 2):** the frame and the game's lighting and tint (mudokon blue in the editor, green in the game), which change the footprint's shape and not its place.
+
+## Objects inside shadow zones: the editor with the effect against the game (AE)
+
+`AUDIT_ZONES=1 drawing_audit.py` compares only objects that stand inside a zone (the zone's strongest colour at the object is in the table). "mean diff" is the editor crop against the game crop inside the object's box (0 to 255 per channel), with the effect on and off; nineteen types were measured before the run was stopped.
+
+| type | zone colour at the object | mean diff, effect on | effect off | |
+|---|---|---|---|---|
+| background_animation | 59 | 13.2 | 8.56 | farther |
+| boom_machine | 127 | 25.43 | 25.43 | same (the zone does not apply, or not to this class) |
+| crawling_slig | 45 | 9.07 | 10.31 | closer |
+| door | 125 | 63.0 | 63.0 | same (the zone does not apply, or not to this class) |
+| door_flame | 36 | 5.78 | 11.13 | closer |
+| drill | 127 | 27.75 | 27.75 | same (the zone does not apply, or not to this class) |
+| electric_wall | 35 | 31.47 | 31.47 | same (the zone does not apply, or not to this class) |
+| fleech | 127 | 12.09 | 18.19 | closer |
+| flying_slig | 45 | 55.0 | 55.0 | same (the zone does not apply, or not to this class) |
+| foot_switch | 53 | 7.17 | 4.27 | farther |
+| glukkon | 124 | 1.54 | 9.75 | closer |
+| greeter | 51 | 16.73 | 18.11 | closer |
+| lever | 96 | 19.42 | 19.42 | same (the zone does not apply, or not to this class) |
+| lift_point | 102 | 9.59 | 9.59 | same (the zone does not apply, or not to this class) |
+| meat_sack | 54 | 8.83 | 8.83 | same (the zone does not apply, or not to this class) |
+| mine | 80 | 14.36 | 19.36 | closer |
+| mudokon | 72 | 6.52 | 22.73 | closer |
+| paramite | 127 | 33.67 | 33.67 | same (the zone does not apply, or not to this class) |
+| pull_ring_rope | 127 | 13.43 | 23.41 | closer |
+| rock_sack | 27 | 7.64 | 7.64 | same (the zone does not apply, or not to this class) |
+
+The effect brings the editor closer to the game for 8 types, leaves 10 unchanged (classes that do not take the colour: meat sack, boom machine, electric wall in AE; or the zone's scale does not apply) and takes it farther for 2. Biggest gains: glukkon (9.75 to 1.54), mudokon (22.7 to 6.5), pull ring rope (23.4 to 13.4), door flame (11.1 to 5.8), fleech (18.2 to 12.1).
+
+The residual and the two that get worse:
+* Objects start from 127 only in the editor; the game's classes that call `SetTint` (levels' tint tables: foot switch, drill, mine ...) start from their level's colour. Until the tint tables are data (another agent) the editor cannot be exact for them: foot switch got worse (4.3 to 7.2) because the game's base colour is not 127 there.
+* The background animation got worse (8.6 to 13.2): it is drawn blended in both pictures and the editor multiplies the sprite before the blend, the game shades it with its own vertex colour; not investigated further.
+* The sample point is the middle of the frame's bound box (the game's default `VGetBoundingRect`). Only two classes override it: `TrapDoor` (a stored rect from its theme's bound facts) and `ParamiteWebLine` (not drawn with a colour). A trap door inside a zone's fade could sample a few units off; none of the compared types hit that, so no per-class sample point was added to the shared code.
+* Frame differences, as everywhere in this audit.
+
+## AE slog (checked again)
+
+The game draws a Slog 1 unit lower (2 at half scale): `Slog.cpp` sets `mYOffset` (found by dumping `mXOffset`/`mYOffset` of every object: `dump_objects` now has `draw_x_offset` and `draw_y_offset`). Now `SpriteDrawOffset::AeY` says it (the Slog takes its value from it and the editor draws with it); proof world_proof.py on bonewerkz 1/9 and 11/7. The x offset the game adds by `VStackOnObjectsOfType` (0, 3, -3, 6, -6, 2 by how many of its kind were made before it, for the AE mudokon, slog, paramite, fleech, slig and slurg and the AO slig and paramite) is 0 for this slog (`draw_x_offset` 0), so it is not the cause of its 2.3 unit shift. The frames of Slog_Sleeping all have the same x offset (-16) and width, and the flipped formula matches `Animation::VRender`, so the shift is not in the drawing arithmetic; it remains unexplained (the footprint of this dark sprite may simply be shaped differently by the game's lighting). The stacking offsets cannot be known in the editor (they depend on the order the objects are made in); the editor draws every object as the first of its kind, offset 0.

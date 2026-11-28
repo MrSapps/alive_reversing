@@ -211,6 +211,10 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
     {
         spec.mDrawYOffset = SpriteDrawOffset::AoY(object.mBaseTlv->mTlvType);
     }
+    else if (game == GameType::eAe)
+    {
+        spec.mDrawYOffset = SpriteDrawOffset::AeY(object.mBaseTlv->mTlvType, spec.mScale < 0.75);
+    }
     return true;
 }
 

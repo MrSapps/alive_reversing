@@ -37,6 +37,8 @@ public:
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
     // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
+    // A fact shown but not editable
+    virtual void VisitReadOnly(const char* fieldName, const std::string& text) = 0;
     virtual void VisitTheme(const char* fieldName, std::string& field, ThemedType type) = 0;
 };
 

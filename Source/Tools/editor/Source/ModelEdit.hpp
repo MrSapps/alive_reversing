@@ -9,6 +9,7 @@
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
+#include "PathProperties.hpp"
 
 class Model;
 class IModelObserver;
@@ -188,6 +189,14 @@ private:
     EditSide mSide = EditSide::Forward;
     std::vector<ObjectEntry> mObjects;
     std::vector<CollisionEntry> mCollisions;
+    // The path's own properties, before and after (set when the edit changed them)
+    struct PathChange final
+    {
+        PathProperties mOld;
+        PathProperties mNew;
+    };
+
     std::vector<CameraEntry> mCameras;
     std::optional<SizeChange> mSize;
+    std::optional<PathChange> mPath;
 };

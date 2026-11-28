@@ -561,22 +561,6 @@ Do you want to overwrite it?</source>
         <translation></translation>
     </message>
     <message>
-        <source>Edit HintFly messages</source>
-        <translation>HintFly Nachrichten bearbeiten</translation>
-    </message>
-    <message>
-        <source>Edit LCDScreen messages</source>
-        <translation>LCDScreen Nachrichten bearbeiten</translation>
-    </message>
-    <message>
-        <source>Edit path data</source>
-        <translation>Pfaddaten bearbeiten</translation>
-    </message>
-    <message>
-        <source>Shift+P</source>
-        <translation></translation>
-    </message>
-    <message>
         <source>Edit map size</source>
         <translation>Mapgröße bearbeiten</translation>
     </message>
@@ -907,37 +891,6 @@ Overwrite them with the ones of this path?</source>
     </message>
 </context>
 <context>
-    <name>MessageEditorDialog</name>
-    <message>
-        <source>Message Editor</source>
-        <translation>Nachricht Editor</translation>
-    </message>
-    <message>
-        <source>Add new</source>
-        <translation>Neue hinzufügen</translation>
-    </message>
-    <message>
-        <source>Delete selected</source>
-        <translation>Ausgewählte löschen</translation>
-    </message>
-    <message>
-        <source>Delete all</source>
-        <translation>Alle löschen</translation>
-    </message>
-    <message>
-        <source>Message:</source>
-        <translation>Nachricht:</translation>
-    </message>
-    <message>
-        <source>Update selected</source>
-        <translation>Ausgewählte aktualisieren</translation>
-    </message>
-    <message>
-        <source>Selected message id: none</source>
-        <translation>Ausgewählte Nachricht id</translation>
-    </message>
-</context>
-<context>
     <name>ModTreeWidget</name>
     <message>
         <source>Cameras</source>
@@ -1167,37 +1120,6 @@ Overwrite them with the ones of this path?</source>
     <message>
         <source>New mod (%1)</source>
         <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>PathDataEditorDialog</name>
-    <message>
-        <source>Path Data Editor</source>
-        <translation>Pfaddaten Editor</translation>
-    </message>
-    <message>
-        <source>Num muds in lvl (AE only)</source>
-        <translation>Gesamte Muds im Level (Nur AE)</translation>
-    </message>
-    <message>
-        <source>Abe start xpos (AE only)</source>
-        <translation>Abe start xpos (Nur AE)</translation>
-    </message>
-    <message>
-        <source>Abe start ypos (AE only)</source>
-        <translation>Abe start ypos (Nur AE)</translation>
-    </message>
-    <message>
-        <source>Total muds in game</source>
-        <translation>Gesamte Muds im Spiel</translation>
-    </message>
-    <message>
-        <source>Bad ending muds</source>
-        <translation>Schlechtes Ende muds</translation>
-    </message>
-    <message>
-        <source>Good ending muds</source>
-        <translation>Gutes Ende muds</translation>
     </message>
 </context>
 <context>

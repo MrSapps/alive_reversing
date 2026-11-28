@@ -54,5 +54,7 @@ private:
 
     EditorTab* mTab = nullptr;
     SelectionHandle mShown;
+    // Nothing is selected: the rows are the path's own properties
+    bool mShowingPath = false;
     std::unique_ptr<PropertyTreeObserver> mObserver;
 };

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slog.hpp"
 #include "stdlib.hpp"
@@ -2709,14 +2710,8 @@ void Slog::Init()
     SetTint(sSlogTints_560A48, mMap.mCurrentLevel);
     GetAnimation().SetRenderLayer(Layer::eLayer_SlogFleech_34);
 
-    if (GetSpriteScale() == FP_FromInteger(1))
-    {
-        mYOffset = 1;
-    }
-    else
-    {
-        mYOffset = 2;
-    }
+    // Drawn 1 below its y (2 at half scale): SpriteDrawOffset, which the editor draws the sprite from too
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AeY(ReliveTypes::eSlog, GetSpriteScale() != FP_FromInteger(1)));
 
     SetScale(Scale::Fg);
 

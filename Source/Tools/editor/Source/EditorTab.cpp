@@ -28,8 +28,6 @@
 #include "BasicTypeProperty.hpp"
 #include "EnumProperty.hpp"
 #include "ChangeMapSizeDialog.hpp"
-#include "MessageEditorDialog.hpp"
-#include "PathDataEditorDialog.hpp"
 #include "AddObjectDialog.hpp"
 #include "GridPlacement.hpp"
 #include "TransparencyDialog.hpp"
@@ -218,12 +216,20 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
 
     mScene->SetLayersShown(LayersWanted());
+    SyncPropertyEditor();
 }
 
 // The layers are drawn over the sprites when the option is on and there are sprites to draw them over (or the overlays are off, which shows the picture as the game does)
 bool EditorTab::LayersWanted() const
 {
     return mSprites && mSprites->LayersShown() && (mSprites->Enabled() || !mSprites->OverlaysShown());
+}
+
+void EditorTab::SelectCamera(EditorCamera* pCamera)
+{
+    SelectionHandle handle;
+    handle.mCamera = pCamera;
+    mSelection.Set({handle});
 }
 
 void EditorTab::MotionPreviewChanged()
@@ -270,6 +276,10 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
 {
     auto* item = new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
     item->SetOutlineShown(!mSprites || mSprites->OverlaysShown());
+    item->SetLabelClickedHandler([this](EditorCamera* camera)
+    {
+        SelectCamera(camera);
+    });
     return item;
 }
 
@@ -285,6 +295,11 @@ void EditorTab::SyncPropertyEditor()
     if (selected.size() == 1)
     {
         PopulatePropertyEditor(selected[0]);
+    }
+    else if (selected.empty())
+    {
+        // Nothing selected: the path's own properties
+        PopulatePropertyEditor(SelectionHandle());
     }
     else
     {
@@ -313,7 +328,8 @@ PendingEdit EditorTab::BeginEdit(const std::string& text)
 {
     // Only one transaction can be open: whatever drag is going on is abandoned.
     mScene->CancelGeometryEdit();
-    return PendingEdit{mModel->Begin(text), mScene->SelectedHandles()};
+    // The selection as it is (a selected camera is not a scene item, so it is not in the scene's)
+    return PendingEdit{mModel->Begin(text), mSelection.Handles()};
 }
 
 void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text, const PropertyChange* pPropertyChange)
@@ -865,27 +881,6 @@ bool EditorTab::DoSave(QString fileName)
         mStatusBar->showMessage(tr("Save failed"));
         return false;
     }
-}
-
-void EditorTab::EditHintFlyMessages()
-{
-    auto pDlg = new MessageEditorDialog(this, this, *mModel, false);
-    pDlg->exec();
-    delete pDlg;
-}
-
-void EditorTab::EditLCDScreenMessages()
-{
-    auto pDlg = new MessageEditorDialog(this, this, *mModel, true);
-    pDlg->exec();
-    delete pDlg;
-}
-
-void EditorTab::EditPathData()
-{
-    auto pDlg = new PathDataEditorDialog(this, this);
-    pDlg->exec();
-    delete pDlg;
 }
 
 void EditorTab::EditMapSize()

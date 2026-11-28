@@ -10,6 +10,9 @@ class SpriteDrawOffset final
 public:
     static constexpr s32 kAoDefaultY = 5;
 
+    // AE draws pictures at their y (0) except the Slog, which sets mYOffset to 1 (full scale) or 2 (half scale)
+    static s32 AeY(ReliveTypes type, bool halfScale);
+
     // The y offset of the object a type makes in AO (0 for the classes that reset it)
     static s32 AoY(ReliveTypes type);
 };

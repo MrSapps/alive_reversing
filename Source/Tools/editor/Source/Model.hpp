@@ -13,6 +13,7 @@
 #include "../../relive_lib/Themes.hpp"
 
 #include "EditorCamera.hpp"
+#include "PathProperties.hpp"
 #include "CollisionObject.hpp"
 #include "ModelEdit.hpp"
 #include "ImageStore.hpp"
@@ -47,6 +48,8 @@ public:
     // The camera cell's id, name, images or existence changed.
     virtual void OnCameraChanged(int /*x*/, int /*y*/) {}
     virtual void OnMapSizeChanged() {}
+    // A property of the path itself changed (PathProperties)
+    virtual void OnPathPropertiesChanged() {}
 
     // The model is being destroyed: forget it (do not call RemoveObserver, the model is going).
     // A view that outlives the tab it was opened for (a dialog, the mod tree) must stop using it.
@@ -326,7 +329,7 @@ public:
     bool HasPlacementRule(const MapObjectBase& object) const;
     s32 OverlayId() const
     {
-        return mOverlayId;
+        return mProperties.mOverlayId;
     }
     // Where the game puts the object a placed type's rectangle makes (Placement::StandingOf: the rectangle keeps its left, right and top, so this is no longer its bottom
     // centre): what its sprite is drawn at. nullopt for a type with no placement rule.
@@ -381,6 +384,19 @@ public:
     // becomes -1.
     void SetCollisionLinks(CollisionObject* pLine, int next, int previous);
 
+    // The properties of the path itself (the property panel shows them when nothing is selected); writes go through EditProperties, inside a transaction.
+    const PathProperties& Properties() const
+    {
+        return mProperties;
+    }
+    PathProperties& MutableProperties()
+    {
+        return mProperties;
+    }
+    void EditProperties(const std::function<void(PathProperties&)>& fn);
+    // Runs fn on the camera (a property write: its id, ...), inside a transaction.
+    void EditCamera(EditorCamera* pCamera, const std::function<void(EditorCamera&)>& fn);
+
     // Sets the id, name and images of the camera cell. False if there is no such cell.
     bool SetCamera(int x, int y, const CameraState& state);
 
@@ -400,6 +416,7 @@ public:
     // ---- Queries -------------------------------------------------------------------------
     bool HasObject(const MapObjectBase* pObject) const;
     bool HasCollision(const CollisionObject* pLine) const;
+    bool HasCamera(const EditorCamera* pCamera) const;
     CollisionObject* CollisionById(int id) const;
     u32 MapWidthPixels() const
     {
@@ -432,6 +449,7 @@ private:
     ModelEdit::CollisionEntry& TouchCollision(CollisionObject* pLine);
     ModelEdit::CameraEntry& TouchCamera(EditorCamera* pCamera);
     void TouchSize();
+    void TouchPath();
 
     ModelEdit::ObjectState SnapshotObject(const MapObjectBase* pObject) const;
     ModelEdit::CollisionState SnapshotCollision(const CollisionObject* pLine) const;
@@ -483,7 +501,7 @@ private:
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
-    s32 mOverlayId = -1;
+    PathProperties mProperties;
     ThemeFactsFn mThemeFacts;
 
     std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();

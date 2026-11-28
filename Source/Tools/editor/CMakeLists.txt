@@ -120,12 +120,6 @@ set(PROJECT_SOURCES
         Source/ChangeMapSizeDialog.hpp
         Source/ChangeMapSizeDialog.cpp
         Source/ChangeMapSizeDialog.ui
-        Source/PathDataEditorDialog.hpp
-        Source/PathDataEditorDialog.cpp
-        Source/PathDataEditorDialog.ui
-        Source/MessageEditorDialog.cpp
-        Source/MessageEditorDialog.hpp
-        Source/MessageEditorDialog.ui
         Source/CameraManager.cpp
         Source/CameraManager.hpp
         Source/CameraManager.ui
@@ -168,6 +162,7 @@ set(PROJECT_SOURCES
         Source/PlayFromHere.cpp
         Source/MotionPreview.cpp
         Source/ThemeProperty.cpp
+        Source/PathProperties.cpp
         Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
@@ -299,6 +294,7 @@ add_executable(EditorModelTests
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
     Source/PlayFromHere.cpp
+    Source/PathProperties.cpp
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp

@@ -52,6 +52,35 @@ count = {}
 for r in rows:
     k = (r['level'], r['path'], r['camera'], r['tlv_type'])
     count[k] = count.get(k, 0) + 1
+# Objects inside a shadow zone (AUDIT_ZONES=1: only those are compared): the zones of each path from its json, and the amount the game's GetColourAmount gives a point
+_zone_cache = {}
+def zones_of(level, pth):
+    k = (level, pth)
+    if k not in _zone_cache:
+        zs = []
+        try:
+            d = json.load(open(os.path.join(data, 'relive_data', game, 'levels', level, pth, 'path.json')))
+            for c in d['map']['cameras']:
+                for o in c.get('map_objects', []):
+                    if o['tlv_type'] == 'shadow_zone':
+                        b = o['base']; zs.append((b['top_left_x'], b['top_left_y'], b['bottom_right_x'] - b['top_left_x'], b['bottom_right_y'] - b['top_left_y'], o['scale'], o['rgb']))
+        except Exception:
+            pass
+        _zone_cache[k] = zs
+    return _zone_cache[k]
+def zone_amount(r):
+    # the point the game uses: the object's x and (approximately) its y
+    x, y = float(r['x']), float(r['y'])
+    best = 0.0
+    for (l, t_, w, h, sc, rgb) in zones_of(r['level'], r['path']):
+        cxz, cyz = l + int(w / 2) , t_ + int(h / 2)
+        mx, my = int(w / 2), int(h / 2)
+        if abs(x - cxz) <= mx and abs(y - cyz) <= my:
+            cmx = max(0, mx - 75)
+            dx = abs(x - cxz)
+            a = 1.0 if dx <= cmx else (mx - dx) / max(1, mx - cmx)
+            best = max(best, a * abs(max(rgb.values(), key=abs)))
+    return best
 cands = {}
 for t in sorted({r['tlv_type'] for r in rows}):
     tl = {}
@@ -59,6 +88,8 @@ for t in sorted({r['tlv_type'] for r in rows}):
         if r['tlv_type'] == t and num(r['x']) is not None and r['anim'] not in ('-', ''):
             tl.setdefault(r['tlv_id'], r)
     order = sorted(tl.values(), key=lambda r: (count[(r['level'], r['path'], r['camera'], t)], r['level'], int(r['path']), int(r['camera'])))
+    if os.environ.get('AUDIT_ZONES'):
+        order = sorted([r for r in order if zone_amount(r) > 20], key=lambda r: -zone_amount(r))
     if order:
         cands[t] = [r['tlv_id'] for r in order[:3]]
 print(len(cands), 'types')
@@ -300,6 +331,16 @@ for t, (r, typ, o, how) in sorted(chosen.items()):
             # the same comparison for the picture without the object (the background: how much of the difference is not the object)
             db = np.abs(a_off - b_off)[by0:by1, bx0:bx1].sum(2)
             trial['background_pct_differing_gt_32'] = round(float((db > 32).mean() * 100), 1)
+            # the same comparison with the shadow zone effect switched off: the effect must bring the editor closer to the game
+            trial['zone_amount'] = zone_amount(r)
+            set_action('actionShowShadowZones', False)
+            cl.call(cmd='set_sprite_object', guid=it['guid'])
+            img3 = grab(gx, gy, SCALE)
+            cl.call(cmd='set_sprite_object', guid='')
+            ed_noz = np.asarray(img3.crop((x0, y0, x0 + int(CAM_W * SCALE), y0 + int(CAM_H * SCALE))).resize((GAME_W, GAME_H), Image.LANCZOS)).astype(int)
+            set_action('actionShowShadowZones', True)
+            trial['mean_abs_diff_effect_off'] = round(float(np.abs(ed_noz - b_on)[by0:by1, bx0:bx1].mean()), 2)
+            trial['mean_abs_diff_effect_on'] = trial['mean_abs_diff_in_box']
             # centre of the footprints, game pixels
             def cen(m):
                 if not m.any():
