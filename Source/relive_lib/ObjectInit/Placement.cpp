@@ -10,6 +10,7 @@
 #include "MineCarInit.hpp"
 #include "LeverInit.hpp"
 #include "StatusLightInit.hpp"
+#include "GlukkonInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -146,23 +147,8 @@ namespace Placement
         }
         else if (name == "glukkon" && ae)
         {
-            // AliveLibAE/Glukkon.cpp:1947-2016: x = (left + right) / 2, ray 79 from the top, floor by scale, no snap. One that waits for a switch to spawn starts
-            // a grid (25: the sprite scale is not set yet) to the left or the right (:1963-1974).
-            rule.mRayLength = 79;
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
             const auto spawnSwitch = facts.find("spawn_switch_id");
-            if (spawnSwitch != facts.end() && spawnSwitch->second != "0")
-            {
-                if (Fact(facts, "spawn_type", "facing_left"))
-                {
-                    rule.mOriginalXShift = -25;
-                }
-                else if (Fact(facts, "spawn_type", "facing_right"))
-                {
-                    rule.mOriginalXShift = 25;
-                }
-            }
+            rule = GlukkonInit::Rule(spawnSwitch != facts.end() && spawnSwitch->second != "0", Fact(facts, "spawn_type", "facing_left"), Fact(facts, "spawn_type", "facing_right"));
         }
         else
         {
