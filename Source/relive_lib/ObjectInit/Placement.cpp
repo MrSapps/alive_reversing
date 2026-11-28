@@ -8,6 +8,7 @@
 #include "SlamDoorInit.hpp"
 #include "WorkWheelInit.hpp"
 #include "MineCarInit.hpp"
+#include "LeverInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -91,18 +92,9 @@ namespace Placement
         {
             rule = SlamDoorInit::Rule();
         }
-        else if (name == "lever" && !ae)
+        else if (name == "lever")
         {
-            // AO: AliveLibAO/Lever.cpp:98-103: x = (left + right) / 2, y = top, no floor.
-            rule.mFixedOffset = true;
-            rule.mFixedXMiddle = true;
-            rule.mFixedDy = 0;
-        }
-        else if (name == "lever" && ae)
-        {
-            // AliveLibAE/Lever.cpp:68-85: x = (left + right) / 2 put on the grid (:69) BEFORE the ray (24 from the top). AO's lever has no floor: a fixed offset.
-            rule.mSnapBeforeRay = true;
-            rule.mOriginalXFromMiddle = true;
+            rule = LeverInit::Rule(game);
         }
         else if (name == "work_wheel" && ae)
         {
