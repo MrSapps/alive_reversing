@@ -11,6 +11,7 @@
 #include "LeverInit.hpp"
 #include "StatusLightInit.hpp"
 #include "GlukkonInit.hpp"
+#include "FleechInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -138,12 +139,11 @@ namespace Placement
         }
         else if (name == "fleech" && ae)
         {
-            // AliveLibAE/Fleech.cpp:100, Init :1507-1567: x = left, ray 24 from the top, floor by scale, MapFollowMe(true) after.
-            // A hanging one is NOT placed: the tongue hangs from the middle of the rectangle, and re-centring the rectangle on the Fleech would move it (up to 12 px).
-            if (Fact(facts, "hanging", "true"))
+            if (!FleechInit::IsPlaced(Fact(facts, "hanging", "true")))
             {
                 return false;
             }
+            rule = FleechInit::Rule();
         }
         else if (name == "glukkon" && ae)
         {

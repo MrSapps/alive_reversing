@@ -561,6 +561,8 @@ SET(data_conversion_src
     ObjectInit/SligInit.cpp
     ObjectInit/SlogInit.hpp
     ObjectInit/SlogInit.cpp
+    ObjectInit/FleechInit.hpp
+    ObjectInit/FleechInit.cpp
     ObjectInit/GlukkonInit.hpp
     ObjectInit/GlukkonInit.cpp
     ObjectInit/StatusLightInit.hpp
