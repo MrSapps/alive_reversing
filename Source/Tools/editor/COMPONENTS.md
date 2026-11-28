@@ -30,4 +30,16 @@ public:
 
 | Type | Component | Owns | Stays in the object | Run time inputs | Proof |
 | --- | --- | --- | --- | --- | --- |
-| Slig (AE, AO) | `SligInit` | scale and its scale kind (AE: "any" keeps the start, AO: half), the floor ray (24 down from the TLV's top left, the floor of its scale), the standing y (as the game's fixed point), the line it stands on, the x grid snap, facing, starts asleep (sleeping and not woken-and-stays-awake) | the brain by start state, motion and animation from the pose, the points and zone, `VStackOnObjectsOfType`, shadow | camera x (AO) | see below |
+| Slig (AE, AO) | `SligInit` | scale and its scale kind (AE: "any" keeps the start, AO: half), the floor ray (24 down from the TLV's top left, the floor of its scale), the standing y (as the game's fixed point), the line it stands on, the x grid snap, facing, starts asleep (sleeping and not woken-and-stays-awake) | the brain by start state, motion and animation from the pose, the points and zone, `VStackOnObjectsOfType`, shadow | camera x (AO) | see Proof |
+
+## Proof: Slig (both games)
+
+Against the engine of the commit before it (`build-editor/stage11/relive_base`), same converted data:
+
+* Spawn dump: 7778 AE and 3305 AO rows, every field of every row identical.
+* Per frame world hash over 200 frames, 13 AE and 18 AO cameras with Sligs (`hash_compare.py`): identical line for line. The hash of the whole world has pointers in it (the objects' raw memory), so two different binaries never match;
+  `hash_compare.py` compares every other part of every object (its state and its save state) of every frame instead (`hash_log ... full`, the `raw` parts and the whole-world line left out). Verified on a camera that a run of the
+  same binary twice and the two binaries give the same filtered log.
+* `compare_shots.py` (frames 20, 60, 120): 0 differing pixels on the same cameras.
+* `restore_check 60` on the same cameras: all pass but `paramonia 1:3` and `scrabania 1:3` (AO), which fail the same way with the engine before the change (pre-existing).
+* `ctest`: everything passes but the 4 known bot tests. The editor's anchor, display and placed-in-game dump tests pass unchanged (EditorDisplayPlacementDump, placement rules).
