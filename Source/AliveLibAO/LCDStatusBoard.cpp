@@ -7,6 +7,7 @@
 #include "PathDataExtensions.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
+#include "../relive_lib/LcdLayout.hpp"
 
 namespace AO {
 
@@ -50,74 +51,27 @@ void LCDStatusBoard::VUpdate()
 
 void LCDStatusBoard::VRender(OrderingTable& ot)
 {
-    char_type text[12] = {};
-    sprintf(text, "%02d", Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath) - gRescuedMudokons - gKilledMudokons);
-
-    const s16 w1 = static_cast<s16>(mEmployeesFont.MeasureTextWidth(text));
-    const s16 colourRange = gDisableFontFlicker ? 0 : 50;
-    mEmployeesFont.DrawString(
-        ot,
-        text,
-        mXPos - w1 + 22,
-        mYPos,
-        relive::TBlendModes::eBlend_1,
-        1,
-        0,
-        Layer::eLayer_BeforeWell_22,
-        127,
-        127,
-        127,
-        0,
-        FP_FromInteger(1),
-        w1 + mXPos,
-        colourRange);
-
-    sprintf(text, "%02d", gKilledMudokons);
-    const s16 w2 = static_cast<s16>(mKilledMudsFont.MeasureTextWidth(text));
-    mKilledMudsFont.DrawString(
-        ot,
-        text,
-        mXPos - w2 + 22,
-        mYPos + 16,
-        relive::TBlendModes::eBlend_1,
-        1,
-        0,
-        Layer::eLayer_BeforeWell_22,
-        127,
-        127,
-        127,
-        0,
-        FP_FromInteger(1),
-        w2 + mXPos,
-        colourRange);
-
-    sprintf(text, "%02d", gRescuedMudokons);
-    s16 w3 = static_cast<s16>(mRescuedMudsFont.MeasureTextWidth(text));
-    mRescuedMudsFont.DrawString(
-        ot,
-        text,
-        mXPos - w3 + 22,
-        mYPos + 32,
-        relive::TBlendModes::eBlend_1,
-        1,
-        0,
-        Layer::eLayer_BeforeWell_22,
-        127,
-        127,
-        127,
-        0,
-        FP_FromInteger(1),
-        w3 + mXPos,
-        colourRange);
-
-    s32 biggestW = w1;
-    if (w2 > biggestW)
+    // Drawn in this order: the muds left (the employees), killed, rescued
+    const std::vector<LcdLayout::Row> rows = LcdLayout::StatusBoardAo(mXPos, mYPos, Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath) - gRescuedMudokons - gKilledMudokons, gKilledMudokons, gRescuedMudokons);
+    AliveFont* fonts[3] = {&mEmployeesFont, &mKilledMudsFont, &mRescuedMudsFont};
+    for (size_t i = 0; i < rows.size(); i++)
     {
-        biggestW = w2;
-    }
-    if (w3 > biggestW)
-    {
-        biggestW = w3;
+        fonts[i]->DrawString(
+            ot,
+            rows[i].mText.c_str(),
+            rows[i].mX,
+            static_cast<s16>(rows[i].mY),
+            relive::TBlendModes::eBlend_1,
+            1,
+            0,
+            Layer::eLayer_BeforeWell_22,
+            127,
+            127,
+            127,
+            0,
+            FP_FromInteger(1),
+            rows[i].mMaxRenderWidth,
+            LcdLayout::RowFlicker(!gDisableFontFlicker));
     }
 }
 

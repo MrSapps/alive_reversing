@@ -64,6 +64,9 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
     ../../relive_lib/data_conversion/Placement.cpp
     ../../relive_lib/data_conversion/PathPlacement.cpp
+    ../../relive_lib/LcdFontAtlas.cpp
+    ../../relive_lib/LcdLayout.cpp
+    ../../relive_lib/LcdMessages.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
     ../../relive_lib

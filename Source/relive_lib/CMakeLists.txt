@@ -791,8 +791,15 @@ SET(relive_lib_src
     IniFile.cpp
     DisplaySettings.hpp
     DisplaySettings.cpp
+    FontAtlas.hpp
     FontResources.hpp
     FontResources.cpp
+    LcdFontAtlas.cpp
+    LcdLayout.hpp
+    LcdLayout.cpp
+    LcdMessages.hpp
+    LcdMessages.cpp
+    ButtonGlyphs.hpp
     Font.hpp
     Font.cpp
 )
@@ -913,6 +920,7 @@ add_executable(relive_lib_tests
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
     tests/PlacementTests.cpp
+    tests/LcdLayoutTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp

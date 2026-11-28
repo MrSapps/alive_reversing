@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/LcdLayout.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "BrewMachine.hpp"
@@ -80,20 +81,13 @@ void BrewMachine::VRender(OrderingTable& ot)
 {
     if (mMap.mCurrentCamera == mBrewMachineCamera)
     {
-        char_type text[12] = {};
-        sprintf(text, "%02d", mRemainingBrewCount);
-        const s32 textWidth = mFont.MeasureTextWidth(text);
-        s16 flickerAmount = 50;
-        if (gDisableFontFlicker)
-        {
-            flickerAmount = 0;
-        }
+        const LcdLayout::Row row = LcdLayout::BrewMachineCounter(mTextX, mTextY, mRemainingBrewCount);
 
         mFont.DrawString(
             ot,
-            text,
-            mTextX,
-            mTextY,
+            row.mText.c_str(),
+            row.mX,
+            static_cast<s16>(row.mY),
             relive::TBlendModes::eBlend_1,
             1,
             0,
@@ -103,8 +97,8 @@ void BrewMachine::VRender(OrderingTable& ot)
             127,
             0,
             FP_FromInteger(1),
-            mTextX + textWidth,
-            flickerAmount);
+            row.mMaxRenderWidth,
+            LcdLayout::RowFlicker(!gDisableFontFlicker));
     }
 
     BaseAnimatedWithPhysicsGameObject::VRender(ot);

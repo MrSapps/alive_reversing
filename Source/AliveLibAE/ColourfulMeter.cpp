@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/LcdLayout.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "ColourfulMeter.hpp"
@@ -218,21 +219,13 @@ void ColourfulMeter::VRender(OrderingTable& ot)
 
     if (gbDrawMeterCountDown)
     {
-        char_type text[12] = {};
-        sprintf(text, "%01d:%02d", gExplosionTimer / 1800u, gExplosionTimer / 30u % 60);
-        const s32 textWidth = mFont.MeasureTextWidth(text);
-
-        s16 colourRand = 50;
-        if (gDisableFontFlicker)
-        {
-            colourRand = 0;
-        }
+        const LcdLayout::Row row = LcdLayout::MeterCountdown(mTextX, mTextY, gExplosionTimer);
 
         mFont.DrawString(
             ot,
-            text,
-            mTextX + 1,
-            mTextY - 5,
+            row.mText.c_str(),
+            row.mX,
+            static_cast<s16>(row.mY),
             relive::TBlendModes::eBlend_1,
             1,
             0,
@@ -240,8 +233,8 @@ void ColourfulMeter::VRender(OrderingTable& ot)
             127, 127, 127,
             0,
             FP_FromInteger(1),
-            mTextX + textWidth,
-            colourRand);
+            row.mMaxRenderWidth,
+            LcdLayout::RowFlicker(!gDisableFontFlicker));
     }
 }
 
