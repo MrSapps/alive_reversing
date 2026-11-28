@@ -132,6 +132,21 @@ Display only: nothing here is written to the level data.
   that cannot be loaded gives the rectangle an orange outline and a tooltip. `SpriteContext::Generation`
   lets items that were parked out of the scene notice a change.
 
+## Placement
+
+An object is saved where the game will put it: the bottom centre of its rectangle is where a floor-standing thing stands (`PLACEMENT_REVIEW.md` says what is placed and what is not).
+
+- The rules live once, in `relive_lib/data_conversion/Placement.*` (`RuleFor` is the list of placed types, per game) and `PathPlacement.*` (a whole path json). The converter runs them with
+  `PlaceOriginal` (the original game's rule on the original rectangle), the engine's loader runs the same for a path of an older version, and the editor's `Model` runs `Place` (from the
+  rectangle's own top and middle; placing a placed rectangle changes nothing).
+- `Model::ApplyPlacement` is called by `AddObject` and by `NormalizeObject` (after a rectangle changed), inside the transaction, so it is part of the undo step. Loading never places: a file
+  opens as it is (only an older version is placed, by the same code, and opens modified). Editing a line does not move objects: `Model::PlacementProblem` says what no longer stands on a floor
+  (`ResizeableRectItem` draws it magenta, its tooltip says why) and Edit > Snap to floor is one undo step.
+- A type is added by one entry in `Placement::RuleFor` (the constructor's rule, with the file and line), one case in `PlacementOf` in `ModelMutations.cpp` (the typed scale and facts), the
+  engine constructor reading its position with `SpawnAtPlacedPosition`, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`).
+- Platforms (trap doors, lifts) are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
+- Sprites are drawn at the placed position (`SpritePlacement.cpp`: bottom centre for the placed types).
+
 ## Tests
 
 - `EditorModelTests` (`tests/EditorModelTests.cpp`): the model and `EditCommand` merging, the

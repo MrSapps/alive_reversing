@@ -543,6 +543,12 @@ Everything in the engine tests and `ctest` must also pass, but those alone do no
 - One automation test: move a floor line away from under a Slig and see the error state
   appear, undo and see it clear.
 
+**Status of stage 8 (2026-11-29).** Done: the shared placement code and report/authoring-fix table, the editor side (placement in the model, flags, snap to floor, sprites), and the floor
+group (Slig, Slog, Scrab, Paramite, Mudokon, Mine, UXB, Slurg, Lever, CrawlingSlig, Greeter, WorkWheel, MineCar, SlamDoor, Fleech, Glukkon, StatusLight; AO Mine and Lever as fixed offsets),
+doors and wells (left as authored unless more than one position can use them). Not done: the track-line types, the field-dependent and fixed-offset types that could still be baked, and a
+sprite for Door. Changed from the text above: a door is not given a doorway rectangle with its bottom on the floor (it would move every door by a pixel); and a hanging Fleech is not placed.
+See `PLACEMENT_REVIEW.md`.
+
 ### Stage 9: autosave and crash recovery (new feature; independent of stage 8)
 
 Goal: if the editor crashes, is force closed, or the machine goes down, the user gets their

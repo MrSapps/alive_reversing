@@ -100,10 +100,10 @@ def main():
         script = os.path.join(OUT, name + '.txt')
         half = ' half' if scale == 0.5 else ''
         with open(script, 'w') as f:
-            f.write('\n'.join(['timeout %s' % os.environ.get('DOOR_TIMEOUT', '120'), 'draw 0', 'start %s %s %s %d %d%s' % (lv, p, cam, int(dx), int(floor[1]) - 2, half), 'wait_frames 40',
+            f.write('\n'.join(['timeout %s' % os.environ.get('DOOR_TIMEOUT', '120'), 'draw %s' % os.environ.get('DOOR_DRAW', '0'), 'start %s %s %s %d %d%s' % (lv, p, cam, int(dx), int(floor[1]) - 2, half), 'wait_frames 40',
                                'dump_objects ' + before, 'hold up 4',
                                # the door takes a while (enter animation, wipe, the camera loading, the exit animation)
-                               ] + (['wait_frames 300'] if NEIGHBOUR else ['wait_until camera %s %s %s' % (o['next_level'], o['next_path'], o['next_camera']), 'wait_frames 150', 'wait_until in_game', 'wait_frames %d' % after_wait]) + [ 'dump_objects ' + after, 'dump_state ' + state, 'quit']) + '\n')
+                               ] + (['wait_frames 300'] if NEIGHBOUR else ['wait_until camera %s %s %s' % (o['next_level'], o['next_path'], o['next_camera']), 'wait_frames %s' % os.environ.get('DOOR_PRE_WAIT', '150'), 'wait_until in_game', 'wait_frames %d' % after_wait]) + [ 'dump_objects ' + after, 'dump_state ' + state, 'quit']) + '\n')
         env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', ASAN_OPTIONS='detect_leaks=0')
         cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=2G', '-p', 'MemorySwapMax=0', 'timeout', str(int(os.environ.get('DOOR_TIMEOUT', '120')) + 180), BIN] + (['-AO'] if not IS_AE else []) + ['-automation=' + script]
         with open(script[:-4] + '.log', 'w') as log:

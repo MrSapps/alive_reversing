@@ -63,7 +63,7 @@ def run(game, level, path, cam, variant, j, name):
 
 def objects(name, variant, i):
     try:
-        return sorted((o['type'], o.get('x'), o.get('y')) for o in json.load(open(os.path.join(OUT, '%s_%s_%d.json' % (name, variant, i)))))
+        return sorted(((o['type'], o.get('x'), o.get('y')) for o in json.load(open(os.path.join(OUT, '%s_%s_%d.json' % (name, variant, i))))), key=str)
     except (OSError, ValueError):
         return None
 
@@ -107,7 +107,7 @@ def main():
         run(game, level, path, cam, 'new', b, name)
         same = [objects(name, 'old', i) == objects(name, 'new', i) and objects(name, 'old', i) is not None for i in range(6)]
         leaves = max(len([x for x in (objects(name, 'new', i) or []) if x[0] == 'eLeaf']) for i in range(6))
-        print('%s: %s %s well %s emit leaves, leaf fields (%s, %s) vs 0,0; frames identical %s; most leaves seen at once %d' % (name, game, o['tlv_type'], o['scale'], b['map']['cameras'][0] and '', '', same, leaves))
+        print('%s: %s %s, %s scale: frames identical %s; most leaf objects seen at once %d' % (name, game, o['tlv_type'], o['scale'], same, leaves))
 
 
 main()
