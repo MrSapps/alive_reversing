@@ -134,19 +134,25 @@ Display only: nothing here is written to the level data.
 
 ## Placement
 
-The bottom of a floor-standing thing's rectangle is on the floor its game ray finds; left, right and top stay as authored and the game casts its old ray from them, so nothing moves (`PLACEMENT_REVIEW.md` says what is placed and what is not; `Placement::StandingOf` is where the game puts it).
+Converted original levels are not rewritten: every rectangle is the original's (but for the four authoring fixes) and the game's constructors cast their own rays as they always did. What the shared code
+adds is knowledge: the editor knows what the game will do with a rectangle and places what the user edits. `PLACEMENT_REVIEW.md` is the review (what is placed, assumptions, risks, evidence, what was
+rejected); this is how it is wired.
 
-- The rules live once, in `relive_lib/data_conversion/Placement.*` (`RuleFor` is the list of placed types, per game) and `PathPlacement.*` (a whole path json). The converter runs them with
-  `PlaceOriginal` (the original game's rule on the original rectangle), the engine's loader runs the same for a path of an older version, and the editor's `Model` runs `Place` (from the
-  rectangle's own top and middle; placing a placed rectangle changes nothing).
-- `Model::ApplyPlacement` is called by `AddObject` and by `NormalizeObject` (after a rectangle changed), inside the transaction, so it is part of the undo step. Loading never places: a file
-  opens as it is (only an older version is placed, by the same code, and opens modified). Editing a line does not move objects: `Model::PlacementProblem` says what no longer stands on a floor
-  (`ResizeableRectItem` draws it magenta, its tooltip says why) and Edit > Snap to floor is one undo step.
-- A type is added by one entry in `Placement::RuleFor` (the constructor's rule, with the file and line), one case in `PlacementOf` in `ModelMutations.cpp` (the typed scale and facts), the
-  engine constructors as before levels were placed, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`). `placed_objects_in_game.py` (opt-in, needs the data) puts every placed type in the editor through its automation socket (`add_object`, `move_object`, `get_scene_items` with `standing`) and checks the game puts it where `StandingOf` says.
-- Platforms (trap doors, lifts) are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
-- Sprites are drawn at the placed position (`SpritePlacement.cpp`; the game's own position is `Placement::StandingOf`). A door's sprite is chosen by its TLV's theme field and drawn where the game's constructor puts the door (snapped middle, 12 above the bottom, level adjustment by theme).
-- A door's rectangle keeps its left, right and top; its bottom is the floor (`PlaceDoor`); the game's door constructor casts the long ray it always did, from the TLV's camera cell. A well is only cut down to one position (its picture hangs off the rectangle's top left).
+- The rules live once, in `relive_lib/data_conversion/Placement.*` (`RuleFor` is the list of placed types, per game) and `PathPlacement.*` (a whole path json): `StandingOf` (where the game puts a rectangle's
+  thing, x after the grid snap and y as the game's fixed point holds it, found or not; a door's object position, a no-floor type's fallback), `CheckStanding` (does the game find a floor from it), `Place`
+  (a rectangle as dropped or edited, made so that the same ray lands it on the floor; idempotent), `PlaceOriginal` (the converter's and the upgrade's: says whether there is a floor, returns the rectangle as it is).
+  The converter and the engine's loader of an older path run `PlaceOriginals` for the report and the four authoring fixes; the editor's `Model` runs `Place`, `StandingOf` and `CheckStanding`.
+- `Model::ApplyPlacement` is called by `AddObject` and by `NormalizeObject` (after a rectangle changed), inside the transaction, so it is part of the undo step; it also sets the height (a rectangle taller than the
+  ray is long gets shorter). Loading never places: a file opens as it is. Editing a line does not move objects: `Model::PlacementProblem` says what the game would not find a floor for (`ResizeableRectItem`
+  draws it magenta, its tooltip says why) and Edit > Snap to floor is one undo step.
+- **Which platforms count** is one function, `PlatformsMadeBefore` (`ModelMutations.cpp`), used by `StandingOf`, `PlacementProblem` and `ApplyPlacement`: the trap doors and lifts made before the object, by TLV id. An
+  object that is added gets an id after all the path's others (`Model::AssignTlvIdIfNone`), so it counts every platform. Platforms are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
+- A type is added by one entry in `Placement::RuleFor` (the constructor's rule, with the file and line), one case in `PlacementOf` in `ModelMutations.cpp` (the typed scale and facts), and checks: a spawn dump diff
+  (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`) and `placed_objects_in_game.py` (opt-in, needs the data: it puts every placed type in the editor through its automation socket,
+  `add_object`, `move_object`, `get_scene_items` with `standing`, and checks that the game puts it where `StandingOf` says).
+- A door the user places gets its bottom 5 below the floor under its middle: Abe's exit from a door is a ray from the TLV's top to its bottom, so where the bottom is changes the y he comes out at, and original doors
+  end 5 below their floor most often. A well is only cut down to one position (its picture hangs off the rectangle's top left).
+- Sprites are drawn at `StandingOf` (placed types) or `DisplayPlacement` (types the editor does not place) with the starting pose from the TLV's fields (`SpritePlacement.cpp`, `PREVIEW_NOTES.md`).
 
 ## LCD text (shared layout)
 

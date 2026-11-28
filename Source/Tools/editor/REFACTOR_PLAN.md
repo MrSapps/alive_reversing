@@ -306,6 +306,12 @@ Done when: those pass and the editor still builds and passes the stage 0 tests u
 
 ### Stage 8: placement as level data, shown in the editor (new feature, after the refactor)
 
+**Status: done (2026-11-29). The decisions below were revised by what was measured**: the saved rectangle of an original is NOT rewritten (true baking moved 2,018 AE and 269 AO objects a pixel row; putting
+only the bottom on the floor moved Abe's exit y after about 480 doors), so converted original levels are the original levels (but for the four authoring fixes, `overlay_id` and the version). The placement logic is
+still one implementation in `relive_lib/data_conversion/` used by the converter, the editor and the tests, but it says what the game will do with a rectangle (`StandingOf`, `CheckStanding`) and places what
+the user adds, moves or resizes (`Place`); the game runs its own rays as before. Everything else (survey, sprites, display of runtime-placed types, LCD text, the optional well bake) is described and proven
+in `PLACEMENT_REVIEW.md`; the plan text below is the original plan.
+
 Goal: an object is saved where the game will actually put it, and the editor draws it there
 with its real sprite. Today many game objects work out their final position when they spawn
 (for example `Slig.cpp` raycasts 24 px down onto the floor for its scale), so the saved

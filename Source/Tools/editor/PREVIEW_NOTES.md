@@ -176,7 +176,6 @@ multiplication (`Math_FixedPoint_Multiply`, which the editor cannot link); it is
 
 ## Display of doors, trap doors and the standing order (after the merge of editor-work 949804ba8)
 
-The sprites of placed types use `Placement::StandingOf` on the authored rectangle (the trap doors and lifts the game had made first only: `Model::StandingOf` filters the platforms by TLV id order, so
-a Fleech 20 px above a trap door that is made after it stays at its top as the dump says). `StandingOf` leaves y at the top for a type that stays at an offset from its top with no floor (AO's UXB:
-top + 24): `Model::StandingOf` adds `FloorRule::mNoFloorDy` (report for the placement owner). Doors: `DisplayPlacement::Door` (the door's own ray from the middle of the top to the camera's bottom, `Door.cpp:261-360`)
+The sprites of placed types use `Placement::StandingOf` on the authored rectangle (the trap doors and lifts the game had made first only: `PlatformsMadeBefore` in `ModelMutations.cpp` filters the platforms by TLV id order for showing, flagging and placing, so
+a Fleech 20 px above a trap door that is made after it stays at its top as the dump says; an object that is added gets an id after all the others and counts every platform). `Placement::StandingOf` itself gives the position of a type that stays at an offset from its top with no floor (AO's UXB: top + 24; the workaround that was in `Model::StandingOf` is gone). Doors: `DisplayPlacement::Door` (the door's own ray from the middle of the top to the camera's bottom, `Door.cpp:261-360`)
 draws the door sprite; the dump test then has no skipped rows but the 7 AE Barracks doors of overlay 108, which the original (version 21) data cannot tell (no `overlay_id`).

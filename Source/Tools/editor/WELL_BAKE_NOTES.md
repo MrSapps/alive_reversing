@@ -112,6 +112,4 @@ baked image without making the renderers agree. SDL3 (the default) is exact.
 * The two renderers give the same camera and FG1 pixels but their sprites differ by one level in places on their own (OpenGL against SDL3, un-baked: 677 pixels of monsaic_lines path 1 camera 11).
   The bake takes its pixels with SDL3 (the default).
 * Not done: the well rectangles are not normalised (the normalisation code that was drafted for it, `NormaliseBakedWells`, `-place_baked_wells` and `FloorRule::mWellOnFloor`, was removed again: wells keep their authored rectangles).
-* After merging `editor-work` (`Placement::StandingOf`): placed sprites are drawn at `StandingOf`; against the dump, 5 AE Fleeches standing on a trap door made before them
-  and 11 AO UXBs (a fixed offset type) are drawn 20 / 24 px off: the Model's rectangle for them is not what the game's constructor is given; for the placement owner. The AE Barracks doors of overlay 108
-  need `overlay_id`, which the original (version 21) data does not have, so the test skips those 7 rows.
+* After merging `editor-work`: placed sprites are drawn at `StandingOf`; the 5 AE Fleeches over a trap door made before them and the 11 AO UXBs that were drawn 20 / 24 px off are fixed in the shared code (`Placement::StandingOf` has the no-floor offset; one function says which platforms count). The AE Barracks doors of overlay 108 use `overlay_id`.
