@@ -73,3 +73,5 @@ quit
 
 Compare recordings with `build-ps1re/pitchcmp.py <wav> <t0> <t1>` (strongest partials as MIDI
 notes every 30 ms); a real PS1 recording of that jingle is `build-ps1re/rec/ps1_secret.wav`.
+
+`hide_objects <type name> [<x> <y>]` (e.g. `hide_objects eWell`, or only the one at x y) stops the objects of that type that exist now from drawing, so a screenshot with and without shows exactly what they add to the picture.

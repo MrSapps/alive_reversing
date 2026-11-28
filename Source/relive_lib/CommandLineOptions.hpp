@@ -15,6 +15,7 @@ struct CommandLineOptions final
     bool mShowHelp = false;
     // -convert: convert the game data if it's out of date, without a window, then exit
     bool mConvertOnly = false;
+    bool mPlaceBakedWells = false;
     // -encode_webm: the data conversion encodes the movies to AV1/Vorbis webm instead of copying the
     // game's own files
     bool mEncodeWebm = false;

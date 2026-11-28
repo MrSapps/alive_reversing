@@ -957,9 +957,13 @@ static std::optional<ObjectPlacement> PlacementOf(Placement::Game game, const Ma
         case ReliveTypes::eDoor:
             return PlacementFor<relive::Path_Door>(game, object);
         case ReliveTypes::eWellLocal:
-            return PlacementFor<relive::Path_WellLocal>(game, object);
         case ReliveTypes::eWellExpress:
-            return PlacementFor<relive::Path_WellExpress>(game, object);
+        {
+            const relive::Path_WellBase& well = *static_cast<const relive::Path_WellBase*>(object.mBaseTlv);
+            Placement::Facts facts;
+            facts["anim_id"] = std::to_string(well.mAnimId);
+            return object.mBaseTlv->mTlvType == ReliveTypes::eWellLocal ? PlacementFor<relive::Path_WellLocal>(game, object, facts) : PlacementFor<relive::Path_WellExpress>(game, object, facts);
+        }
         case ReliveTypes::eMine:
             return PlacementFor<relive::Path_Mine>(game, object);
         case ReliveTypes::eUXB:

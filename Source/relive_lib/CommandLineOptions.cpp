@@ -43,6 +43,7 @@ CommandLineOptions CommandLineOptions::Parse(const CommandLineParser& clp)
     options.mModName = clp.GetValue("-mod").value_or("");
 
     options.mConvertOnly = clp.HasSwitch("-convert");
+    options.mPlaceBakedWells = clp.HasSwitch("-place_baked_wells");
     options.mEncodeWebm = clp.HasSwitch("-encode_webm");
     options.mDdCheat = clp.HasSwitch("-ddcheat") || clp.HasSwitch("-it_is_me_your_father");
     options.mShowFps = clp.HasSwitch("-ddfps") || clp.HasSwitch("-show_fps") || clp.HasSwitch("-showfps");
@@ -124,6 +125,7 @@ const char* CommandLineOptions::Usage()
            "\n"
            "  AE, -AE                     Run Abe's Exoddus (the default)\n"
            "  AO, -AO                     Run Abe's Oddysee\n"
+           "  -place_baked_wells          Put the wells whose picture is not drawn from their rectangle (see bake_ao_wells.py) on their floor in the converted paths, then exit\n"
            "  -mod=<name>                 Run a mod from relive_data/mods, by directory or name\n"
            "  -renderer=<name>            sdl3 (default) or opengl\n"
            "  -fullscreen                 Start fullscreen\n"

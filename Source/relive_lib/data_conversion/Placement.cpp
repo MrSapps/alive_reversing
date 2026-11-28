@@ -143,6 +143,7 @@ namespace Placement
             // Abe uses a door standing inside its rectangle with Up (AE Abe.cpp:2465, AO :3605; AO RunTryEnterDoor and RunTryEnterWell running or jumping), a well likewise
             // (AE :2490, 2866-2895). The door object itself is made from the rectangle's middle and top by the game, which is why they are left as they are.
             rule.mOnePosition = true;
+            rule.mWellOnFloor = name != "door" && Fact(facts, "anim_id", "0");
             rule.mIsDoor = name == "door";
             rule.mDoorBottom = rule.mIsDoor;
             rule.mRayLength = ae ? 240 : 480;
@@ -393,6 +394,48 @@ namespace Placement
         return result;
     }
 
+    // A well with no picture of its own: see FloorRule::mWellOnFloor
+    static Result PlaceWellOnFloor(Game game, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        const CollisionMask& mask = halfScale ? kBgFloor : kFgFloor;
+        const s32 middle = rect.mX + rect.mW / 2;
+        bool found = false;
+        s32 bestX = 0;
+        s32 bestY = 0;
+        for (s32 x = rect.mX; x <= rect.mX + rect.mW; x++)
+        {
+            if (SnapX(game, halfScale, x, cameraLeft, true) != x)
+            {
+                continue;
+            }
+            FP hitX = {};
+            FP hitY = {};
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(rect.mY), FP_FromInteger(x), FP_FromInteger(rect.Bottom()), &hitX, &hitY, mask) < 0)
+            {
+                continue;
+            }
+            if (!found || std::abs(x - middle) < std::abs(bestX - middle))
+            {
+                found = true;
+                bestX = x;
+                bestY = (hitY.fpValue + 0xFFFF) >> 16;
+            }
+        }
+        Result result;
+        result.mRect = rect;
+        if (!found)
+        {
+            result.mPlaced = false;
+            result.mReason = "No floor under a grid position inside the well";
+            return result;
+        }
+        result.mPlaced = true;
+        result.mRect.mW = halfScale ? 13 : 25;
+        result.mRect.mX = bestX - result.mRect.mW / 2;
+        result.mRect.mY = bestY - rect.mH;
+        return result;
+    }
+
     // A door or a well: see FloorRule::mOnePosition
     static Result PlaceOne(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
     {
@@ -545,6 +588,10 @@ namespace Placement
     Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
                          const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder, s32 cameraBottom)
     {
+        if (rule.mWellOnFloor)
+        {
+            return PlaceWellOnFloor(game, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
+        }
         if (rule.mDoorBottom)
         {
             return PlaceDoor(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder), cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength);
@@ -597,6 +644,10 @@ namespace Placement
 
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
+        if (rule.mWellOnFloor)
+        {
+            return PlaceWellOnFloor(game, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
+        }
         if (rule.mDoorBottom)
         {
             return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength);
