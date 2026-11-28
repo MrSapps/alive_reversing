@@ -22,6 +22,7 @@ enum class ThemedType
     eFootSwitch,
     eLever,
     ePullRingRope,
+    eFallingItem,
     eRope, // not a TLV: a lift's theme says which rope its ropes are (ThemeData::mRope)
 };
 
@@ -38,6 +39,8 @@ struct ThemeData final
     std::string mImagesFrom;
     // "ropeXOffsets": lifts only. Added to the x of the lift's two ropes (the left one, the right one), in pixels, for art whose ropes hang off the usual places
     s32 mRopeXOffsets[2] = {0, 0};
+    // "smashDebris": falling items only. When it lands it breaks into sticks and an explosion (the crate)
+    bool mSmashDebris = false;
 };
 
 // What the editor's drawing and placement need to know of a theme without the game: where its animations are, and what is in its data and its first frames

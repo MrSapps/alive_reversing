@@ -231,6 +231,7 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
     j = nlohmann::json{
         {"tlv_type", "falling_item"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"scale", p.mScale},
         {"fall_interval", p.mFallInterval},
@@ -242,6 +243,7 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
 void from_json(const nlohmann::json& j, Path_FallingItem& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("scale").get_to(p.mScale);
     j.at("fall_interval").get_to(p.mFallInterval);

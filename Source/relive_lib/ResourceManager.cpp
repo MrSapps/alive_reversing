@@ -1522,5 +1522,6 @@ bool ResourceManager::LookUp(const AnimCacheKey& key, AnimResource& res)
 
     res = AnimResource(key.second, jsonPtr, pngPtr);
     res.mUniqueId = it->second.mAnimUniqueId;
+    res.mTheme = key.first;
     return true;
 }

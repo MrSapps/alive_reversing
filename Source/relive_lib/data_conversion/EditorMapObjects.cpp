@@ -2528,6 +2528,7 @@ public:
         r.Visit("Fall Interval", mTlv.mFallInterval);
         r.Visit("Maximum Falling Items", mTlv.mMaxFallingItems);
         r.Visit("Reset Switch ID After Use", mTlv.mResetSwitchIdAfterUse);
+        r.Visit("Theme", mTlv.mTheme);
     }
 
     std::string GetIconPath() const override

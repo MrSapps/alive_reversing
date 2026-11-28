@@ -171,15 +171,12 @@ static std::vector<std::string> RootPaths(SpriteLoader& loader)
     return paths;
 }
 
-// A FileSystem is stateless; the editor has no one to pass it down from
 ThemeFacts SpriteContext::ThemeFactsFor(GameType game, ThemedType type, const std::string& theme)
 {
-    FileSystem fs;
-    return Themes::ReadFacts(fs, RootPaths(LoaderFor(game)), type, theme);
+    return Themes::ReadFacts(*mFs, RootPaths(LoaderFor(game)), type, theme);
 }
 
 std::vector<std::string> SpriteContext::ThemeNames(GameType game, ThemedType type)
 {
-    FileSystem fs;
-    return Themes::List(fs, RootPaths(LoaderFor(game)), type);
+    return Themes::List(*mFs, RootPaths(LoaderFor(game)), type);
 }

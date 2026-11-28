@@ -913,17 +913,17 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::GroundExplosion, EAnimGroup::Explosions, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::AirExplosion_Small, EAnimGroup::Explosions, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::FallingCrate_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::FallingCrate_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::FallingCrate_Falling, EAnimGroup::FallingItems, {"Crate", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::FallingCrate_Waiting, EAnimGroup::FallingItems, {"Crate", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
 
-    { AnimId::AE_FallingRock_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::AE_FallingRock_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::AE_FallingRock_Falling, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::AE_FallingRock_Waiting, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::AO_FallingRock_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::AO_FallingRock_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::AO_FallingRock_Falling, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::AO_FallingRock_Waiting, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
 
-    { AnimId::FallingMeat_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::FallingMeat_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::FallingMeat_Waiting, EAnimGroup::FallingItems, {"Meat", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::FallingMeat_Falling, EAnimGroup::FallingItems, {"Meat", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
     { AnimId::Foot_Switch_Bonewerkz_Idle, EAnimGroup::FootSwitches, {"Bonewerkz", AnimId::FootSwitch_Themed_Idle }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
     { AnimId::Foot_Switch_Bonewerkz_Pressed, EAnimGroup::FootSwitches, {"Bonewerkz", AnimId::FootSwitch_Themed_Pressed }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
@@ -1140,7 +1140,7 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::BG_PinkFlame2, EAnimGroup::BackgroundAnimation, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarmsReturn, false },
 };
 
-AnimRecNames kAnimRecNames[1048] = {
+AnimRecNames kAnimRecNames[1050] = {
     {AnimId::None, "None"},
     {AnimId::Abe_Head_Gib, "Abe_Head_Gib"},
     {AnimId::Abe_Arm_Gib, "Abe_Arm_Gib"},
@@ -1887,6 +1887,8 @@ AnimRecNames kAnimRecNames[1048] = {
     {AnimId::PullRingRope_Themed_UseBegin, "PullRingRope_UseBegin"},
     {AnimId::PullRingRope_Themed_UseEnd, "PullRingRope_UseEnd"},
     {AnimId::Rope_Themed, "Rope"},
+    {AnimId::FallingItem_Themed_Falling, "FallingItem_Falling"},
+    {AnimId::FallingItem_Themed_Waiting, "FallingItem_Waiting"},
     {AnimId::Door_Mines_Closed, "Door_Mines_Closed"},
     {AnimId::Door_Mines_Open, "Door_Mines_Open"},
     {AnimId::Door_Temple_Closed, "Door_Temple_Closed"},
@@ -2238,6 +2240,9 @@ const char_type* AnimRecGroupName(AnimId anim)
             return ToString(EAnimGroup::PullRingRope);
         case AnimId::Rope_Themed:
             return ToString(EAnimGroup::Ropes);
+        case AnimId::FallingItem_Themed_Falling:
+        case AnimId::FallingItem_Themed_Waiting:
+            return ToString(EAnimGroup::FallingItems);
     }
 
     for (const auto& rec : kAnimRecConversionInfo)

@@ -79,7 +79,7 @@ void SpawnDump::AfterTlvObject(relive::Path_TLV* pTlv, const Guid& tlvInfo, reli
             entry.mFlipX = anim.GetFlipX();
             if (anim.mAnimRes.mId != AnimId::None)
             {
-                entry.mAnim = AnimRecName(anim.mAnimRes.mId);
+                entry.mAnim = anim.mAnimRes.mTheme.empty() ? std::string(AnimRecName(anim.mAnimRes.mId)) : anim.mAnimRes.mTheme + "/" + AnimRecName(anim.mAnimRes.mId);
             }
             if (pAnimated->GetIsBaseAliveGameObject())
             {

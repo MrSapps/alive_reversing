@@ -286,6 +286,9 @@ struct Path_FallingItem final : public Path_TLV
     bool mResetSwitchIdAfterUse = true;
     static constexpr char kClassName[] = "falling_item";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFallingItem;
+
+    // The look of the object: a directory of animations under animations/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_PullRingRope final : public Path_TLV

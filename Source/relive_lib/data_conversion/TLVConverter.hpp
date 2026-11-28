@@ -71,7 +71,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_RockSack_Converter, ::Path_RockSack>(j, tlv, tlvId);
             break;
         case ::TlvTypes::FallingItem_11:
-            convert_tlv<relive::Path_FallingItem_Converter, ::Path_FallingItem>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FallingItem_Converter, ::Path_FallingItem>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "falling_item"));
             break;
         case ::TlvTypes::PullRingRope_12:
             convert_themed_tlv<relive::Path_PullRingRope_Converter, ::Path_PullRingRope>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "pull_ring_rope"));
@@ -412,7 +412,7 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_ZBall_Converter, AO::Path_ZBall>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::FallingItem_15:
-            convert_tlv<relive::Path_FallingItem_Converter, AO::Path_FallingItem>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FallingItem_Converter, AO::Path_FallingItem>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "falling_item"));
             break;
         case AO::TlvTypes::PullRingRope_18:
             convert_themed_tlv<relive::Path_PullRingRope_Converter, AO::Path_PullRingRope>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "pull_ring_rope"));

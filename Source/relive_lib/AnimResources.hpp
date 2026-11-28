@@ -769,6 +769,8 @@ enum class AnimId
     PullRingRope_Themed_UseBegin,
     PullRingRope_Themed_UseEnd,
     Rope_Themed,
+    FallingItem_Themed_Falling,
+    FallingItem_Themed_Waiting,
 
     Door_Barracks_Closed,
     Door_Barracks_Open,

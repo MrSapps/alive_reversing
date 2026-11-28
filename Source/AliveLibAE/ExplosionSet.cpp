@@ -165,7 +165,7 @@ void ExplosionSet::VUpdate()
             }
         }
 
-        relive_new FallingItem(xpos, mTlvRect.y, mSpriteScale < FP_FromInteger(1), 0, 0, 1, 0, mResMan, mMap);
+        relive_new FallingItem(xpos, mTlvRect.y, mSpriteScale < FP_FromInteger(1), 0, 0, 1, 0, Themes::DefaultTheme(ThemedType::eFallingItem, false), mResMan, mMap);
 
         mSpacingMultiplicator++;
         mStartDelay = mAssetInterval;

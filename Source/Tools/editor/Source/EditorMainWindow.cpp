@@ -1,5 +1,6 @@
 #include "EditorMainWindow.hpp"
 #include "SpriteLoader.hpp"
+#include "../../relive_lib/data_conversion/file_system.hpp"
 #include <QMessageBox>
 #include <QPixmapCache>
 #include "EditorTab.hpp"
@@ -53,6 +54,8 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     m_ui(new Ui::EditorMainWindow),
     m_Settings("relive-editor.ini", QSettings::IniFormat),
     mImageStore(std::make_shared<ImageStore>(mImageTempDir.path(), kImageHistoryBudgetBytes)),
+    mFileSystem(std::make_shared<FileSystem>()),
+    mSprites(std::make_shared<SpriteContext>(mFileSystem)),
     mUnthemedStyle(QApplication::style()->objectName())
 {
     //auto p = new AudioOutputPrimer();

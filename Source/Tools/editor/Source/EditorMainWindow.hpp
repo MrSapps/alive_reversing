@@ -14,7 +14,8 @@
 
 namespace Ui
 {
-    class EditorMainWindow;
+    class FileSystem;
+class EditorMainWindow;
 }
 
 class AutomationServer;
@@ -166,7 +167,9 @@ private:
     std::shared_ptr<ImageStore> mImageStore;
     std::shared_ptr<RecoveryManager> mRecovery;
     // What the objects' sprites share: on or off, and where the converted data is (see SpriteLoader.hpp).
-    std::shared_ptr<SpriteContext> mSprites = std::make_shared<SpriteContext>();
+    // The editor's one FileSystem, passed down to what reads the data directories
+    std::shared_ptr<FileSystem> mFileSystem;
+    std::shared_ptr<SpriteContext> mSprites;
     QAction* mShowSpritesAction = nullptr;
     QAction* mSnapToFloorAction = nullptr;
     QString mGameDataDir;

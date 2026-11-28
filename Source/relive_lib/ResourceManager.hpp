@@ -210,6 +210,8 @@ public:
     UniqueResId mUniqueId;
     AnimId mId = AnimId::None;
     std::shared_ptr<AnimationAttributesAndFrames> mJsonPtr;
+    // The theme the animation was loaded with ("" for an animation that has none)
+    std::string mTheme;
     std::shared_ptr<PngData> mPngPtr;
     // The colour effects on the sprite
     SpriteFx mFx;

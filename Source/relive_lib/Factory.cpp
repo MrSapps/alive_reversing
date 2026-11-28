@@ -396,33 +396,9 @@ void Factory::FallingItemAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Explosion_Stick);
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::FallingMeat_Waiting);
-                resMan.PendAnimation(AnimId::FallingMeat_Falling);
-                resMan.PendAnimation(AnimId::Meat_Gib);
-                break;
-
-            case EReliveLevelIds::eLines:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eStockYards:
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eDesertEscape:
-                resMan.PendAnimation(AnimId::AO_FallingRock_Falling);
-                resMan.PendAnimation(AnimId::AO_FallingRock_Waiting);
-                resMan.PendAnimation(AnimId::Explosion_Rock);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::AO_FallingRock_Falling);
-                resMan.PendAnimation(AnimId::AO_FallingRock_Waiting);
-                resMan.PendAnimation(AnimId::Explosion_Rock);
-                break;
-        }
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, static_cast<Path_FallingItem*>(pTlv)->mTheme, "Falling item", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
     }
     else
     {
@@ -1771,19 +1747,12 @@ void Factory::FallingItemAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Explosion_Stick);
-        resMan.PendAnimation(AnimId::ObjectShadow);
-        resMan.PendAnimation(AnimId::Explosion_Rock);
-        if (map.mCurrentLevel == EReliveLevelIds::eBonewerkz)
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, static_cast<Path_FallingItem*>(pTlv)->mTheme, "Falling item", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
+        if (theme.mData.mSmashDebris)
         {
-            resMan.PendAnimation(AnimId::FallingCrate_Falling);
-            resMan.PendAnimation(AnimId::FallingCrate_Waiting);
             resMan.PendAnimation(AnimId::AirExplosion);
-        }
-        else
-        {
-            resMan.PendAnimation(AnimId::AE_FallingRock_Falling);
-            resMan.PendAnimation(AnimId::AE_FallingRock_Waiting);
         }
     }
     else

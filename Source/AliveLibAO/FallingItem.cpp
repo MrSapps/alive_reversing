@@ -22,49 +22,11 @@ namespace AO {
 
 static WorldStatic<Guid> sPrimaryFallingItemId("AO.FallingItem.sPrimaryFallingItemId", Guid{});
 
-static const FallingItem_Data sFallingItemData[16] = {
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // menu
-    {AnimId::FallingMeat_Falling, AnimId::FallingMeat_Waiting},       // rupture farms
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // lines
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // forest
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // forest temple
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // stock yards
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // stock yards return
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // removed
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // desert
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // desert temple
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // credits
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // removed
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // board room
-    {AnimId::FallingMeat_Falling, AnimId::FallingMeat_Waiting},       // rupture farms return
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}, // forest chase
-    {AnimId::AO_FallingRock_Falling, AnimId::AO_FallingRock_Waiting}};// desert escape
-
-void FallingItem::LoadAnimations()
+void FallingItem::LoadAnimations(const relive::Path_FallingItem* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eRuptureFarmsReturn:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingMeat_Waiting));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingMeat_Falling));
-            break;
-
-        case EReliveLevelIds::eLines:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eStockYards:
-        case EReliveLevelIds::eDesert:
-        case EReliveLevelIds::eDesertTemple:
-        case EReliveLevelIds::eDesertEscape:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AO_FallingRock_Falling));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AO_FallingRock_Waiting));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AO_FallingRock_Falling));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AO_FallingRock_Waiting));
-            break;
-    }
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eFallingItem, pTlv->mTheme, "Falling item", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingItem_Themed_Waiting, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingItem_Themed_Falling, theme));
 }
 
 FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -74,12 +36,11 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
 
     SetType(ReliveTypes::eRockSpawner);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
     mTlvId = tlvId;
 
-    const s32 lvlIdx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-    Animation_Init(GetAnimRes(sFallingItemData[lvlIdx].mFallingAnimId));
+    Animation_Init(GetAnimRes(AnimId::FallingItem_Themed_Falling));
 
     GetAnimation().SetRenderLayer(Layer::eLayer_FallingItemDoorFlameRollingBallPortalClip_Half_31);
     if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
@@ -183,7 +144,7 @@ void FallingItem::VUpdate()
             mVelX = FP_FromInteger(0);
             mVelY = FP_FromInteger(0);
 
-            GetAnimation().Set_Animation_Data(GetAnimRes(sFallingItemData[static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel))].mWaitingAnimId));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FallingItem_Themed_Waiting));
 
             mFallIntervalTimer = MakeTimer(mFallInterval);
             break;
@@ -319,7 +280,7 @@ void FallingItem::VUpdate()
             }
             else
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(sFallingItemData[static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel))].mFallingAnimId));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FallingItem_Themed_Falling));
                 SetCanExplode(true);
                 mVelY = FP_FromInteger(0);
                 mVelX = FP_FromInteger(0);

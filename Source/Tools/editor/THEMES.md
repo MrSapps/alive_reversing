@@ -26,6 +26,8 @@ Sounds are listed separately (section 1.3) and were not changed.
 | Foot switch | AO | Temple (one look) | none |
 | Lever (`Path_Lever`) | AE | Default (one look) | none |
 | Lever | AO | Default, RuptureFarms (+ stock yards, board room, return), Lines | none |
+| Falling item (`Path_FallingItem`) | AE | Rock, Crate (Bonewerkz) | the crate also breaks into sticks and an air explosion when it lands: `smashDebris` in the Crate's `theme.json` |
+| Falling item | AO | Rock, Meat (Rupture Farms and its return) | the meat's sounds and gibs and the Lines tint stay keyed by level (1.2) |
 | Pull ring rope (`Path_PullRingRope`) | AE | Industrial (one look) | none |
 | Pull ring rope | AO | Farms, Desert, Desert2 (desert temple, escape), Default (every other level) | the ring's x on its rope (-2 / +2 / 0, `xOffset`), and the rope's look (R1 for Farms and the deserts, Lines otherwise) |
 
@@ -33,17 +35,18 @@ Where the old tables and the switch in the same file disagreed (AE foot switch i
 stock yards) the object would have aborted on a missing animation, so the original data has no such object; the theme
 follows the switch. The dump proves it (section 4).
 
-### 1.2 Not done in this stage (named, so they are not mistaken for missed)
+### 1.2 Not themed, and why
 
-* **Falling items** (AE `FallingItem`: rock or Bonewerkz crate + an air explosion; AO: rock or meat, with Lines and
-  Rupture Farms sounds/behaviour in the same checks). The art and the behaviour are the same check, so they need their
-  own pass.
-* **Level lighting (`SetTint(table, level)`)**: about 33 tables. Almost all are 127 (neutral). Non-neutral are creature
-  and Abe lighting (Necrum 137 etc.), the AE lift (Barracks 107), AO Stock Yards values. It is light of the level, not the
-  art of a thing; it stays keyed by level. Flagged because a lift of the Mines theme placed in Barracks gets the Barracks light.
-* **AO Stock Yards palettes** (`Rock`, `RockSack`: BlueRock, BlueRockSack pal swaps; `Mine`: rgb 50). Pal swaps by level.
-* Per-level logic that is not art: AE door in FeeCo (switch handling), AO RollingBall/ZBall in Forest Temple, FlintLockFire
-  (the fire exists only in three levels), AE FallingItem in Bonewerkz. Not themes.
+The user can decide on these later; each is keyed by the level in code as before.
+
+* **Level lighting (`SetTint(table, level)`)**: about 33 tables (Abe, Slig, Slurg, Mudokon, Paramite, Glukkon, the lift, the slam door, the mine, the moving bomb, the AO Stock Yards objects ...).
+  Almost every entry is 127 (neutral). The others are the light of a level on a thing (Necrum 137, Barracks lift 107, AO Stock Yards 30/55,
+  the AO Lines falling item's blue 77,120,190), not the art of the thing: the same lift art is lit differently by level. A theme could carry a tint, but then
+  "Mines lift in Barracks" would need its own theme to be lit as before. Left as a level property.
+* **AO Stock Yards palettes** (`Rock`, `RockSack`: `BlueRock`, `BlueRockSack` palette swaps; `Mine`: rgb 50): a palette swap by level, on objects that are not themed.
+* **Falling item behaviour that is not art** (AO): the Rupture Farms "primary item" and the meat's gibs and sounds (`FallingItem.cpp`), the Lines tint. AE: the sounds.
+* **Per-level logic that is not art**: the AE door switches in FeeCo (`Door::HandleFeeCoDepotSwitches`), AO RollingBall/ZBall in Forest Temple, FlintLockFire (the fire exists only in three levels).
+* **The AE explosion set's falling items** have no TLV (the set makes them): they use the type's default theme (`Rock`). The set exists only in the Mines.
 
 ### 1.3 Sounds tied to the same level checks (left as they were)
 
@@ -61,13 +64,14 @@ animations inside under **fixed names**, and an optional **`theme.json`** for wh
 | door | `doors` | `Door_Closed`, `Door_Open` | `yAdjust` |
 | lift | `lifts` | `Lift_Platform`, `Lift_BottomWheel`, `Lift_TopWheel` | `rope`, `ropeXOffsets` |
 | rope | `ropes` | `Rope` | |
+| falling item | `falling_items` | `FallingItem_Falling`, `FallingItem_Waiting` | `smashDebris` |
 | trap door | `trap_doors` | `TrapDoor_Open`, `_Closed`, `_Opening`, `_Closing` | |
 | slam door | `slam_doors` | `SlamDoor_Closed`, `_Closing`, `_Opening` | |
 | foot switch | `foot_switches` | `FootSwitch_Idle`, `_Pressed` | |
 | lever | `lever` | `Lever_Idle`, `_Pull_Left`, `_Pull_Release_Left`, `_Pull_Right`, `_Pull_Release_Right` | |
 | pull ring rope | `pull_ring_rope` | `PullRingRope_Idle`, `_UseBegin`, `_UseEnd` | `xOffset`, `rope` |
 
-* `theme.json` keys: `yAdjust` (door exit, pixels at full scale), `xOffset` (ring x), `rope` (theme of `ropes`),
+* `theme.json` keys: `smashDebris` (a falling item breaks into sticks and an explosion), `yAdjust` (door exit, pixels at full scale), `xOffset` (ring x), `rope` (theme of `ropes`),
   `ropeXOffsets` (`[left, right]`), `imagesFrom` (another theme of the type whose animations this one uses: a theme that
   differs only by data, like AO's pull ring "Default").
 * The TLV field is `theme` (string), the same name on every themed TLV. The converter writes it from the level (and, for
@@ -82,7 +86,7 @@ animations inside under **fixed names**, and an optional **`theme.json`** for wh
 * The converter's one place that still knows level -> look is `data_conversion/ThemeSelection.hpp`; the animations each
   look has are rows of `kAnimRecConversionInfo` (a theme name and the fixed animation each old id maps to), as the
   doors' always were. `data_conversion.cpp: ConvertThemeData` writes the `theme.json`s.
-* Versions: path 27 (`kPathVersion`, `kPathJsonVersion`), animation 14.
+* Versions: path 28 (`kPathVersion`, `kPathJsonVersion`), animation 15.
 
 ## 3. Mods
 
@@ -92,8 +96,29 @@ and, if it needs one, a `theme.json`; a TLV whose `theme` is `NewTheme` uses it.
 
 ## 4. Proof
 
-(Filled in when the stage is proven: spawn dump, pixel comparison, tests.)
+Everything is on both games' converted data (version 28 / 15) against the engine before the stage (`build-editor/old_relive/relive` on the original v21 data).
+
+* **Spawn dump** (every object of every level but the menus and credits, as every earlier stage): 7778 AE rows and 3305 AO rows, none missing or new. Every field of every row is identical but the
+  starting animation, which is now `<theme>/<name>` (the dump names the theme the animation was loaded with, `AnimResource::mTheme`). `Source/Tools/placement_baseline/theme_anim_check.py` maps each
+  old animation name through the converter's table (old id -> theme, fixed name) and checks it is the new one: 2195 rows (lifts, their ropes, trap doors, slam doors, foot switches, levers,
+  pull rings, falling items, doors), 0 wrong.
+* **Pixels** (`compare_shots.py`, old engine on `original/` against the new on the converted data, headless): one camera for every (themed type, level, theme) the dump has
+  (`theme_cams.py`: 36 AE and 37 AO cameras, the cover is listed by it), frames 20, 60, 120 and 200 of each; and, for every trap door, slam door and falling item switch of every level and theme, a run
+  that throws the object's switch after the first picture (`theme_switch_cams.py`, `compare_shots.py` cam `level:path:cam:switch`), so doors open and close and rocks fall while pictures are taken.
+  0 differing pixels in every camera but two, which are the harness and not the stage: `monsaic_lines 1:1` differs between two runs of the OLD engine on the same data (the first run of a pair differs
+  from the second; the same pixels as old against new), and `paramonia_temple 3:4` and `barracks 1:7:158` differed once under load and are 0 on every rerun (old against old, new against new, old against new).
+  A lift being pulled (the lift mover) and a lever pulled by Abe were not scripted: they are in the dump and the still cameras, not moving ones.
+* **Door exits, interaction table, round trips, replay tests**: `ctest` in `build-editor`: 14 of 16 pass at the point of this writing with `relive_lib_tests` failing only its 4 known bot tests
+  (`BotVault.AToggleFootSwitch...`, `BotFart` x3) and `EditorModelTests` (since fixed: its sprite and display tests were the level tables) passing now: 66 tests. The automation tests, replay
+  and bot tests, `EditorRoundTrip*`, `EditorDisplayPlacementDump` (the same dump as above through the editor's rules: lifts and trap doors from the theme's animation json, door exits from `yAdjust`) pass.
+* **Unit tests** (`relive_lib/tests/ThemesTests.cpp`): `Themes::List` (mod, game, other game, sorted, once each), `theme.json`, `ReadFacts`, `ThemeSelection`, an older path getting its themes once and
+  only with a level, and `ResourceManager::ResolveTheme` with an unknown, an empty and a known theme.
+* **Unknown theme**, headless: a TLV naming `Ghost` (below) runs (exit 0) and logs once `Pull ring rope {guid} has theme "Ghost" of pull_ring_rope, which no data directory has: using "Industrial"`.
+* **One FileSystem in the editor**: `EditorMainWindow` owns it and passes it to `SpriteContext` (`git grep "FileSystem " Source/Tools/editor` has nothing else but the dump test's own).
 
 ## 5. Mod demonstration
 
-(Filled in when the stage is proven.)
+`Source/Tools/placement_baseline/theme_mod_demo.py <dir with relive_data>` makes the mod `themedemo` on the data: `animations/lifts/Neon/` (the Mines lift's three animations with the colours turned round:
+nothing else) and the Mines' path files with two TLVs changed: the lifts of camera 16 are `Neon`, the pull ring rope of camera 18 is `Ghost` (no such theme). No code was changed or rebuilt.
+`relive -mod=themedemo -automation=...` at `mines 1 16` draws the lift pink and cyan where the game draws it yellow and black (pictures `build-editor/pixel_shots10/mod/base_16.png` and `mod_16.png`; 4420 pixels
+differ, all on the lift); `Themes::List` for the lifts of the game and the mod returns `Mines, Necrum, Neon` (the first run of a mod packs its animations into pages, which takes a while).

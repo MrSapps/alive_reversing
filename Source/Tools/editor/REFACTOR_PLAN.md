@@ -605,6 +605,19 @@ or into the current working directory.
 - A crash during the recovery write leaves the previous copy intact (test the write-then-rename
   helper directly).
 
+### Stage 10: per-level art becomes a TLV theme (engine and converter, then the editor's use of it)
+
+No game object picks artwork from the level it is in. Lifts (and their ropes), trap doors, slam doors, foot switches, levers, pull ring ropes and falling items have a `theme`
+in their TLV as doors had; the art is `animations/<type>/<theme>/<fixed names>` and what is not an image (the door's y adjustment, a lift's rope and rope offsets, a pull ring's x,
+a crate's debris) is the theme's `theme.json`. Survey, design, what is not themed and why: `THEMES.md`.
+
+- Shared, Qt free: `relive_lib/Themes.hpp` (`Themes::List`, `Exists`, `LoadData`, `ReadFacts`, `DefaultTheme`), `data_conversion/ThemeSelection.hpp` (level to theme, the only place left that knows),
+  `ResourceManager::ResolveTheme` (an unknown theme is reported once and falls back to `DefaultTheme`).
+- Converter: path 28, animation 15; an older path gets its themes from its level on load (`PathPlacement::UpgradeToCurrent`).
+- Editor: one `FileSystem` owned by `EditorMainWindow`, passed to `SpriteContext`; the sprite and display tables by level are gone (sprites and bounds come from the theme).
+- Proof: spawn dump, `compare_shots.py` pixels, interaction table, door exits, tests, a mod with a new theme (THEMES.md sections 4 and 5).
+- Later: the game objects calling the shared placement and starting-pose code, so the editor and the game share one implementation.
+
 ## 5. Finished means
 
 - Every model change goes through a `Model` method inside a transaction; grep shows no other

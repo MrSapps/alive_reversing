@@ -160,7 +160,8 @@ public:
         // 25: no original rectangle is rewritten but the four authoring fixes (see PathJsonVersion.hpp).
         // 26: "overlay_id" is in the path's map, and a background_animation TLV may be on the well layers (AO's baked wells: Source/Tools/placement_baseline/bake_ao_wells.py, run after the converter).
         // 27: the TLVs of lifts, trap doors, slam doors, foot switches, levers and pull ring ropes have a "theme" (as doors do): the look the level they are in gave them, see Themes.hpp.
-        static constexpr u32 kPathVersion = 27;
+        // 28: falling items have a "theme" too.
+        static constexpr u32 kPathVersion = 28;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.
@@ -176,7 +177,8 @@ public:
         // 13: General Dripik's and Phleg's animations and gibs are converted (they were listed under the
         // ender levels, which share a LVL with the level before them and are skipped, so they were missing).
         // 14: lifts, trap doors, slam doors, foot switches, levers, pull ring ropes and ropes are in themes, animations/<type>/<Theme>/<fixed name>, with a theme.json for what is not an image (see Themes.hpp).
-        static constexpr u32 kAnimationVersion = 14;
+        // 15: falling items are in themes (falling_items/<Theme>/FallingItem_Falling, FallingItem_Waiting).
+        static constexpr u32 kAnimationVersion = 15;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
         static constexpr u32 kSaveFileVersion = 3;

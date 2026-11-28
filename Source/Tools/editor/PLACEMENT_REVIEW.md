@@ -224,3 +224,18 @@ For each type: placed by the editor (a rule in `Placement::RuleFor`), already da
 Sprites (43 AE and 35 AO types, their anchor, scale, facing and starting animation against 5,029 dump rows) and the display of runtime-placed types (1,117 rows) are in `PREVIEW_NOTES.md` and `SPRITE_COVERAGE.md`.
 An AO well's picture is a background animation at the rectangle's top left; the optional bake puts it into the camera image (`WELL_BAKE_NOTES.md`), the investigation that led to it (the FG1 well layer is a mask, the engine's
 own pixels are the only exact source, a headless tool step) is in that file.
+
+## 10. Themes: assumptions and risks (Stage 10)
+
+See `THEMES.md` for the design. What was assumed and what could be wrong:
+
+- **Each object's old art is the theme of its level.** Where the old tables and switches of an object disagreed (AE foot switch in Bonewerkz's ender, AO lever in the stock yards), the object
+  would have aborted on a missing animation, so the original data has no such object; the theme follows the switch. The spawn dump (every object of every level, its starting animation as
+  `<theme>/<name>`) is the proof for the original data; a new level with such an object is the risk.
+- **Lighting stays by level.** A Mines lift put in Barracks is lit as Barracks, a Barracks lift as the others; not a theme (THEMES.md 1.2).
+- **Sounds stay by level**: a themed object in another level makes the sounds of that level.
+- **The Barracks door adjustment** is the theme's (`yAdjust`): BarracksMetal has none, as overlay 108 had none. A mod that makes a door `Barracks` in another level gets the 14.
+- **A path without a theme** (a mod from before) is upgraded on loading from the level's folder name; one that is not in a data folder of the game's names has no level and gets the default
+  theme, reported once. Saved paths are not rewritten by the game.
+- **`imagesFrom`** is one level deep (a theme that names another that names another is not followed).
+- **The AE explosion set's falling items** have no TLV and use the default theme.

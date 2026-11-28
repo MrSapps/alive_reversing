@@ -2,6 +2,9 @@
 // (ThemeSelection.hpp, PathPlacement::UpgradeToCurrent).
 
 #include "Themes.hpp"
+#include "ResourceManager.hpp"
+#include "GameType.hpp"
+#include "data_conversion/guid.hpp"
 #include "data_conversion/file_system.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "data_conversion/ThemeSelection.hpp"
@@ -141,4 +144,28 @@ TEST(ThemeSelection, AnOlderPathGetsItsThemesOnceAndOnlyWithALevel)
     const nlohmann::json once = path;
     EXPECT_FALSE(PathPlacement::UpgradeToCurrent(path, nullptr, "necrum"));
     EXPECT_EQ(path, once);
+}
+
+TEST(Themes, AnUnknownThemeFallsBackToTheTypesDefaultAndAKnownOneIsKept)
+{
+    ScratchDir dir;
+    const std::string game = dir.SubPath("data");
+    const bool isAo = GetGameType() == GameType::eAo;
+    MakeTheme(game, "trap_doors", Themes::DefaultTheme(ThemedType::eTrapDoor, isAo));
+    MakeTheme(game, "trap_doors", "Glass", R"({"imagesFrom": "Glass2"})");
+
+    FileSystem fs;
+    ResourceManager resMan(fs, "");
+    resMan.mSearchPaths = {game};
+    const Guid id;
+
+    const ResourceManager::ResolvedTheme& bogus = resMan.ResolveTheme(ThemedType::eTrapDoor, "Bogus", "Trap door", id);
+    EXPECT_EQ(bogus.mName, Themes::DefaultTheme(ThemedType::eTrapDoor, isAo));
+    EXPECT_EQ(bogus.mImages, bogus.mName);
+    // An empty theme (a path from before themes) is unknown too
+    EXPECT_EQ(resMan.ResolveTheme(ThemedType::eTrapDoor, "", "Trap door", id).mName, Themes::DefaultTheme(ThemedType::eTrapDoor, isAo));
+
+    const ResourceManager::ResolvedTheme& glass = resMan.ResolveTheme(ThemedType::eTrapDoor, "Glass", "Trap door", id);
+    EXPECT_EQ(glass.mName, "Glass");
+    EXPECT_EQ(glass.mImages, "Glass2");
 }

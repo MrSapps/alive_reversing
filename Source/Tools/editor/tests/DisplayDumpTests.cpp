@@ -136,6 +136,7 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
         return;
     }
 
+    FileSystem fs;
     std::map<std::string, Tally> displayTally;
     std::map<std::string, Tally> spriteTally;
     std::map<std::string, double> spriteMaxDy;
@@ -169,9 +170,8 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
                 // The themes' animations are the converted data's (the original path files have no themes: the model gives them the ones the old code did): the directory next to the original
                 {
                     const std::string root = (QDir(data).absoluteFilePath(QStringLiteral("../") + QString::fromStdString(game)) + "/relive_data/" + QString::fromStdString(game)).toStdString();
-                    pModel->SetThemeFacts([root](ThemedType type, const std::string& theme)
+                    pModel->SetThemeFacts([&fs, root](ThemedType type, const std::string& theme)
                     {
-                        FileSystem fs;
                         return Themes::ReadFacts(fs, {root}, type, theme);
                     });
                 }

@@ -112,5 +112,5 @@ struct AnimRecNames final
 
 const char* ToString(PalId pal);
 
-extern AnimRecNames kAnimRecNames[1048];
+extern AnimRecNames kAnimRecNames[1050];
 extern AnimRecConversionInfo kAnimRecConversionInfo[1024];

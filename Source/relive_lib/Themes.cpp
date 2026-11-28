@@ -23,6 +23,8 @@ const char* Themes::TypeName(ThemedType type)
             return "lever";
         case ThemedType::ePullRingRope:
             return "pull_ring_rope";
+        case ThemedType::eFallingItem:
+            return "falling_items";
         case ThemedType::eRope:
             return "ropes";
     }
@@ -89,6 +91,7 @@ ThemeData Themes::LoadData(FileSystem& fs, const std::vector<std::string>& searc
                 data.mRopeXOffsets[0] = j.at("ropeXOffsets").at(0).get<s32>();
                 data.mRopeXOffsets[1] = j.at("ropeXOffsets").at(1).get<s32>();
             }
+            data.mSmashDebris = j.value("smashDebris", false);
             data.mImagesFrom = j.value("imagesFrom", std::string());
         }
         break;
@@ -114,6 +117,8 @@ const char* Themes::DefaultTheme(ThemedType type, bool isAo)
             return isAo ? "Default" : "Industrial";
         case ThemedType::ePullRingRope:
             return isAo ? "Default" : "Industrial";
+        case ThemedType::eFallingItem:
+            return "Rock";
         case ThemedType::eRope:
             return isAo ? "Lines" : "Default";
     }
@@ -138,6 +143,10 @@ std::string Themes::ToJson(const ThemeData& data)
     if (data.mRopeXOffsets[0] != 0 || data.mRopeXOffsets[1] != 0)
     {
         j["ropeXOffsets"] = {data.mRopeXOffsets[0], data.mRopeXOffsets[1]};
+    }
+    if (data.mSmashDebris)
+    {
+        j["smashDebris"] = true;
     }
     if (!data.mImagesFrom.empty())
     {

@@ -82,9 +82,17 @@ public:
 
 // What the sprites of one editor share: whether they are shown, where the converted data is and one
 // loader per game (so every tab, and every object in it, reads an animation once).
+class FileSystem;
+
 class SpriteContext final
 {
 public:
+    // The editor's one FileSystem (owned by the main window, shared so that tabs outliving it keep it valid)
+    explicit SpriteContext(std::shared_ptr<FileSystem> fs)
+        : mFs(std::move(fs))
+    {
+    }
+
     bool Enabled() const
     {
         return mEnabled;
@@ -129,6 +137,7 @@ public:
     }
 
 private:
+    std::shared_ptr<FileSystem> mFs;
     bool mEnabled = true;
     unsigned mGeneration = 0;
     QString mModDir;

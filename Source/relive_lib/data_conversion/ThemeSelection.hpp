@@ -11,7 +11,7 @@ public:
     // The TLV types that have a theme beside doors (whose theme the converter takes from the door's own look). The names are the json's
     static bool HasTheme(const std::string& tlvType)
     {
-        return tlvType == "lift_point" || tlvType == "trap_door" || tlvType == "slam_door" || tlvType == "foot_switch" || tlvType == "lever" || tlvType == "pull_ring_rope";
+        return tlvType == "lift_point" || tlvType == "trap_door" || tlvType == "slam_door" || tlvType == "foot_switch" || tlvType == "lever" || tlvType == "pull_ring_rope" || tlvType == "falling_item";
     }
 
     // The theme the old code gave an object of this type (the json's name) in this level of this game
@@ -48,6 +48,11 @@ public:
         if (tlvType == "pull_ring_rope")
         {
             return isAo ? AoPullRingRope(level) : "Industrial";
+        }
+        if (tlvType == "falling_item")
+        {
+            // AE: the crate in Bonewerkz; AO: the meat in the Rupture Farms levels that have it
+            return isAo ? ((level == "rupture_farms" || level == "rupture_farms_return") ? "Meat" : "Rock") : (level == "bonewerkz" ? "Crate" : "Rock");
         }
         return "";
     }

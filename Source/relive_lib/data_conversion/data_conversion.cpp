@@ -637,6 +637,8 @@ static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bo
         {ThemedType::eLiftPoint, "Mines", {0, 0, "Default", ""}},
         {ThemedType::eLiftPoint, "Necrum", {0, 0, "Default", ""}},
         {ThemedType::ePullRingRope, "Industrial", {0, 0, "Default", ""}},
+        // Breaks into sticks and an explosion when it lands
+        {ThemedType::eFallingItem, "Crate", {0, 0, "", "", {0, 0}, true}},
     };
 
     static const ThemeDataRec kAo[] = {
