@@ -14,6 +14,7 @@
 #include "FleechInit.hpp"
 #include "ParamiteInit.hpp"
 #include "ScrabInit.hpp"
+#include "MudokonInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -99,23 +100,12 @@ namespace Placement
         }
         else if (name == "mudokon" && ae)
         {
-            // AliveLibAE/Mudokon.cpp:560-591: x = (left + right) / 2, the ray goes across the rectangle from its top left to its bottom right, floor by scale.
-            // :602: MapFollowMe(true) only for the chisel and the crouch scrub brains, which the job gives (:481-513) unless the emotion is wired (:538) or sick (:548).
-            rule.mDiagonalRay = true;
-            rule.mOriginalXFromMiddle = true;
-            const bool snaps = (Fact(facts, "job", "chisle") || Fact(facts, "job", "sit_scrub")) && !Fact(facts, "emotion", "wired") && !Fact(facts, "emotion", "sick");
-            rule.mSnapsToGrid = snaps;
+            rule = MudokonInit::RuleAe(Fact(facts, "job", "chisle") || Fact(facts, "job", "sit_scrub"), Fact(facts, "emotion", "wired") || Fact(facts, "emotion", "sick"));
         }
         else if (!ae && (name == "mudokon" || name == "ring_mudokon" || name == "lift_mudokon"))
         {
-            // AO: AliveLibAO/Mudokon.cpp:299-345, one constructor for the three: x = (left + right) / 2, the ray across the rectangle from its top left to its
-            // bottom right that also hits walls, floor by scale. :328 MapFollowMe(mSnapToGrid) for the brains 8 and 9, which are the standing and sitting scrub jobs of
-            // a mudokon (:249-259); a ring mudokon that works a switch ("set_true") ends 8 to the right (:343).
-            rule.mDiagonalRay = true;
-            rule.mWallsOrFloor = true;
-            rule.mOriginalXFromMiddle = true;
-            rule.mSnapsToGrid = name == "mudokon" && (Fact(facts, "job", "stand_scrub") || Fact(facts, "job", "sit_scrub"));
-            rule.mOriginalXShift = name == "ring_mudokon" && Fact(facts, "action", "set_true") ? 8 : 0;
+            const MudokonInit::AoKind kind = name == "mudokon" ? MudokonInit::AoKind::eMudokon : name == "ring_mudokon" ? MudokonInit::AoKind::eRingMudokon : MudokonInit::AoKind::eLiftMudokon;
+            rule = MudokonInit::RuleAo(kind, Fact(facts, "job", "stand_scrub") || Fact(facts, "job", "sit_scrub"), Fact(facts, "action", "set_true"));
         }
         else if (name == "status_light" && ae)
         {
