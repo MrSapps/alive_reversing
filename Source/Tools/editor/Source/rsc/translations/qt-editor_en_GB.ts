@@ -822,6 +822,14 @@ Its last lines:
         <source>Draw the foreground and background layers of the camera pictures over the objects&apos; sprites, as the game does (objects behind a layer are hidden by it)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show shadow zone colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the sprites inside a shadow zone with the colour the game gives them (the zone&apos;s colour, fading towards its edge); the zone&apos;s rectangle stays for sizing</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>

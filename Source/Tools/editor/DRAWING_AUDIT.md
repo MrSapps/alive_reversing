@@ -36,7 +36,7 @@ Run by `Source/Tools/audit/drawing_audit.py` (see its header; both runs take ONE
 * **The editor**: the real editor under `QT_QPA_PLATFORM=offscreen`, overlays off, camera layers on (new), at scale 2, cropped and resized to the game's picture (AE 640x480, AO 640x240), only the compared object drawing its sprite (`set_sprite_object`), at the frame the game shows or the next one (the dump and the picture are a frame apart; the better is reported as `frame_used`), with and without sprites.
 * **The numbers**: the footprint is the pixels the object changes in a picture, inside the editor's sprite box plus 16 pixels. IoU is how much of the two footprints is shared. The gap is the distance between the footprints' centres in game pixels. "Best shift" is the shift of the editor's footprint that covers the game's best: a real offset moves the whole shape (a large shift with a much better IoU), a different frame or the game's lighting does not (a shift of 0 to 1 pixel, IoU barely better). 1 game pixel is 0.575 level units in x and 1 in y (AE 0.5).
 
-Contact sheets (editor | game | difference per type, labelled): `build-ui/audit/ae5/contact_sheet_ae.png`, `build-ui/audit/ao4/contact_sheet_ao.png`; numbers beside them in `audit_ae.json`, `audit_ao.json`; the pictures in `rows/` and `game_*.png`.
+Contact sheets (editor | game | difference per type, labelled): `build-ui/audit/ae5/contact_sheet_ae.png`, `build-ui/audit/ao5/contact_sheet_ao.png`; numbers beside them in `audit_ae.json`, `audit_ao.json`; the pictures in `rows/` and `game_*.png`.
 
 ### AE (43 types compared)
 
@@ -88,34 +88,34 @@ Contact sheets (editor | game | difference per type, labelled): `build-ui/audit/
 
 Not compared: dove (editor draws no sprite for any candidate); falling_item (editor draws no sprite for any candidate); glukkon_switch (editor draws no sprite for any candidate); paramite_web_line (editor draws no sprite for any candidate); security_door (editor draws no sprite for any candidate); slig_bound_left (editor draws no sprite for any candidate); slig_bound_right (editor draws no sprite for any candidate); status_light (editor draws no sprite for any candidate)
 
-### AO (35 types compared)
+### AO (35 types compared; the table of the run after the offset fix: `build-ui/audit/ao5`)
 
 | type | IoU | gap | best shift (IoU there) | game shows | note |
 |---|---|---|---|---|---|
-| background_animation | 0.162 | 1.6 | [10, 6] (0.191) | BG_Windmill1 |  |
+| background_animation | 0.341 | 2.5 | [-1, -1] (0.46) | BG_Windmill1 |  |
 | background_glukkon | 0.546 | 1.8 | [0, 0] (0.546) | Background_Glukkon_Idle |  |
 | bat | 0.075 | 0.9 | [2, 1] (0.089) | Bat |  |
 | bell_hammer | 0.612 | 0.2 | [0, 0] (0.612) | BellHammer_Idle |  |
-| boom_machine | 0.457 | 4.3 | [-1, -4] (0.91) | BoomMachine_Button_On | the game shows another animation (BoomMachine_Button_On) |
+| boom_machine | 0.827 | 1.4 | [-1, 1] (0.924) | BoomMachine_Button_On | the game shows another animation (BoomMachine_Button_On) |
 | chime_lock | 0.639 | 1.1 | [-1, 0] (0.766) | - |  |
 | door | 0.0 | None | [0, 0] (-1.0) | Door_Open |  |
 | door_flame | 0.0 | None | [0, 0] (-1.0) | Fire |  |
 | electric_wall | 0.93 | 0.6 | [0, 0] (0.93) | Electric_Wall |  |
 | flint_lock_fire | 0.393 | 2.2 | [0, 0] (0.393) | FlintLock_Hammers_Disabled |  |
-| foot_switch | 0.739 | 1.0 | [2, 1] (0.766) | Foot_Switch_Temple |  |
+| foot_switch | 0.739 | 1.0 | [2, 1] (0.766) | FootSwitch_Idle |  |
 | hint_fly | 0.0 | 9.7 | [-7, -6] (0.043) | HintFly |  |
 | honey_sack | 0.807 | 0.9 | [-1, 0] (0.817) | HoneySack_Hanging |  |
-| lever | 0.705 | 1.9 | [0, 1] (0.708) | RuptureFarms_Lever_Idle |  |
-| lift_point | 0.0 | None | [0, 0] (-1.0) | LiftPlatform_RuptureFarms |  |
-| light_effect | 0.031 | 6.7 | [0, -8] (0.389) | GoldGlow |  |
+| lever | 0.705 | 1.9 | [0, 1] (0.708) | Lever_Idle |  |
+| lift_point | 0.0 | None | [0, 0] (-1.0) | Rope | the game shows another animation (Rope) |
+| light_effect | 0.258 | 2.4 | [0, 1] (0.322) | GoldGlow |  |
 | meat_sack | 0.877 | 1.3 | [1, 0] (0.886) | MeatSack_Hit | the game shows another animation (MeatSack_Hit) |
-| meat_saw | 0.544 | 2.0 | [2, 2] (0.618) | MeatSaw_Moving | the game shows another animation (MeatSaw_Moving) |
+| meat_saw | 0.333 | 6.6 | [1, 7] (0.617) | MeatSaw_Moving | the game shows another animation (MeatSaw_Moving) |
 | mine | 0.771 | 1.0 | [0, 0] (0.771) | Mine |  |
-| motion_detector | 0.158 | 7.4 | [1, -4] (0.201) | MotionDetector_Flare |  |
-| moving_bomb | 0.518 | 5.2 | [-1, -5] (0.943) | MovingBomb |  |
+| motion_detector | 0.177 | 9.3 | [4, 1] (0.214) | MotionDetector_Flare |  |
+| moving_bomb | 0.889 | 1.0 | [-1, 0] (0.958) | MovingBomb |  |
 | mudokon | 0.626 | 2.3 | [1, 1] (0.661) | Mudokon_CrouchScrub |  |
 | paramite | 0.085 | 37.3 | [-12, 1] (0.22) | Paramite_Idle | facing differs (the game turned it at run time) |
-| pull_ring_rope | 0.513 | 2.1 | [0, 1] (0.54) | Pullring_Farms_Idle |  |
+| pull_ring_rope | 0.056 | 18.3 | [7, -12] (0.078) | - | the object moves at run time (16.0 px between spawn and the picture) |
 | rock_sack | 0.686 | 3.4 | [0, 0] (0.686) | RockSack_Idle |  |
 | rolling_ball_stopper | 0.65 | 1.7 | [-3, 0] (0.848) | Stone_Ball_Stopper |  |
 | scrab | 0.605 | 6.0 | [4, 0] (0.643) | Scrab_StandToWalk | the game shows another animation (Scrab_StandToWalk) |
@@ -124,7 +124,7 @@ Not compared: dove (editor draws no sprite for any candidate); falling_item (edi
 | sling_mudokon | 0.0 | None | [0, 0] (-1.0) | Mudokon_Sling_Idle |  |
 | slog | 0.693 | 3.7 | [-2, 0] (0.699) | Slog_Idle |  |
 | timed_mine | 0.571 | 1.3 | [1, 0] (0.596) | TimedMine_Idle |  |
-| trap_door | 0.371 | 6.8 | [0, -5] (0.689) | R1_TrapDoor_Closed |  |
+| trap_door | 0.693 | 0.4 | [0, 0] (0.693) | TrapDoor_Closed |  |
 | uxb | 0.799 | 0.6 | [0, 0] (0.799) | UXB_Active |  |
 | z_ball | 0.867 | 0.6 | [1, 0] (0.889) | Swinging_Ball_Normal |  |
 
@@ -166,3 +166,11 @@ Three distinct reports, all reproduced every time:
 2. **`Abe::Motion_57_Dead` reading a freed `Path_Drill` (heap-use-after-free): pre-existing, not from the hiding.** Script: `start bonewerkz 1 14`, 45 frames (the drill kills Abe), `start barracks 1 6`. The old engine (`old_relive`) crashes the same, so it is not from this branch. Cause: Abe's `BaseAliveGameObjectPathTLV` iterator points into the path's TLVs, which `BaseMap::FreePathResourceBlocks` frees when another level loads; the Dead motion reads it (`Abe.cpp:5007`) without looking it up again. It can only happen through the automation's `start` while he is dying (the game restarts a death from a save). Fixed in `Automation::Start`, which clears the iterator when it moves Abe; `Abe.cpp` is not changed (a real fix would reset the iterator on a level change in `BaseAliveGameObject`; left for the user to decide). Covered by `automation_hide_and_restart`.
 
 The AE bone bag, AO pull ring rope and trap door types the audit had to skip are compared now.
+
+## The remaining gaps, with causes (second pass)
+
+* **AO: every animated object is drawn 5 units below its y, except the classes that reset it. This was the cause of the y gaps of 4 to 6 pixels** (moving bomb, trap door, motion detector, boom machine). `BaseAnimatedWithPhysicsGameObject` sets `mYOffset = 5` in AO ("not yet known why AO needs an offset of 5"); `MovingBomb`, `MotionDetector`, `MeatSaw`, `SecurityDoor`, `PlatformBase` (trap door), `ParamiteWeb`, `BoomMachine`, `Rope` and AO's `BackgroundAnimation` set it back to 0. The editor drew none of them 5 lower, and the camera picture was placed at y 115 (a fit to the many objects that are 5 lower) instead of 120. Now `relive_lib/SpriteDrawOffset.*` says it (the game objects take their 0 from it, the editor draws AO sprites with it) and the picture is at (256, 120). After it: moving bomb 1.0 pixel (was 6.2), trap door 0.4 (9.5), boom machine 1.4, and the best shifts of the rest are 0 to 1.
+* **AO lights (8 pixels):** a measurement artifact. The glow is additive and faint, so its footprint in the game's picture is only its brightest part; the side by side crops are the same to the pixel's eye (`build-ui/audit/ao4/contact_sheet_ao.png`, light effect). Gap now 2.4 with a best shift of (0, 1).
+* **AE slog (4 game pixels, 2.3 units):** not explained. The animation and flip are the same, the best frame of a scan of the first 12 is frame 0 and the gap stays 7.3; the sprite offsets follow Animation::VRender (flipped: x minus offset minus width). It may be the game's `Slog::VRender` (not read), or the lighting changing the footprint's shape. Not fixed.
+* **AO motion detector, hint fly, pull ring rope, meat saw, scrab, paramite:** another object of the TLV (the motion detector's laser, a swarm of hint flies, the rope's swing), another animation (meat saw moving, scrab starting to walk) or the game turning the object (paramite): the comparison picks one dump row and the picture has more.
+* **AE and AO slig, mudokon, slog, rock sack (2 to 4 pixels, best shift 0 to 2):** the frame and the game's lighting and tint (mudokon blue in the editor, green in the game), which change the footprint's shape and not its place.

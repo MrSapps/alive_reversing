@@ -24,6 +24,11 @@ struct SpriteFrame final
     // json (what the game adds to the object's position when it draws; see SpritePlacement).
     int mXOffset = 0;
     int mYOffset = 0;
+    // The frame's bounding box from the json (bound_min, bound_max): what the game's default VGetBoundingRect scales and adds to the object's place (the shadow zones look at its middle)
+    int mBoundMinX = 0;
+    int mBoundMinY = 0;
+    int mBoundMaxX = 0;
+    int mBoundMaxY = 0;
     // The picture size in pixels of the json (the frame's width and height).
     int mWidth = 0;
     int mHeight = 0;
@@ -116,6 +121,17 @@ public:
         ++mGeneration;
     }
 
+    // Whether the sprites inside a shadow zone are drawn with the colour the game gives them there (ShadowZoneColour)
+    bool ShadowZonesShown() const
+    {
+        return mShadowZones;
+    }
+    void SetShadowZonesShown(bool shown)
+    {
+        mShadowZones = shown;
+        ++mGeneration;
+    }
+
     // Whether the cameras' foreground and background layers (the game's FG1 layers) are drawn over the sprites, as the game draws them
     bool LayersShown() const
     {
@@ -187,6 +203,7 @@ private:
     bool mEnabled = true;
     bool mOverlays = true;
     bool mLayers = true;
+    bool mShadowZones = true;
     int mForcedFrame = 0;
     QString mOnlyObject;
     unsigned mGeneration = 0;

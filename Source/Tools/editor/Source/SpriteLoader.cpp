@@ -112,6 +112,10 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, in
     }
 
     frame.mImage = sheet.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    frame.mBoundMinX = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("x")).toInt();
+    frame.mBoundMinY = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("y")).toInt();
+    frame.mBoundMaxX = first.value(QStringLiteral("bound_max")).toObject().value(QStringLiteral("x")).toInt();
+    frame.mBoundMaxY = first.value(QStringLiteral("bound_max")).toObject().value(QStringLiteral("y")).toInt();
     frame.mXOffset = first.value(QStringLiteral("x_offset")).toInt();
     frame.mYOffset = first.value(QStringLiteral("y_offset")).toInt();
     frame.mWidth = first.value(QStringLiteral("width")).toInt(spriteW);

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "MovingBomb.hpp"
@@ -65,7 +66,7 @@ MovingBomb::MovingBomb(relive::Path_MovingBomb* pTlv, const Guid& tlvId, Resourc
     mVelX = FP_FromRaw(pTlv->mStartSpeed << 8);
     mStartMovingSwitchId = pTlv->mStartMovingSwitchId;
     mTimer = sGnFrame;
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMovingBomb));
     mTlvId = tlvId;
     mPersistOffscreen = pTlv->mPersistOffscreen;
 

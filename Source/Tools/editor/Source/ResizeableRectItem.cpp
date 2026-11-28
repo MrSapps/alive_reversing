@@ -134,8 +134,59 @@ void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
         default:
             break;
     }
-    aPainter->drawImage(mSpriteRect, mSpriteImage);
+    aPainter->drawImage(mSpriteRect, ColouredSprite());
     aPainter->restore();
+}
+
+const QImage& ResizeableRectItem::ColouredSprite() const
+{
+    if (!mSprites || !mSprites->ShadowZonesShown())
+    {
+        return mSpriteImage;
+    }
+    const auto* editorScene = dynamic_cast<const EditorGraphicsScene*>(scene());
+    if (!editorScene || editorScene->ShadowZones().empty())
+    {
+        return mSpriteImage;
+    }
+    const bool isAe = mModel.Game() == GameType::eAe;
+    if (!ShadowZoneColour::ObjectApplies(mMapObject->mBaseTlv->mTlvType, isAe))
+    {
+        return mSpriteImage;
+    }
+    // The game looks at the object's x and at the middle of its bounding box (the frame's, scaled and added to its y): BaseAnimatedWithPhysicsGameObject::VRender
+    const FP scale = mSpriteScale < 0.75 ? FP_FromDouble(0.5) : FP_FromInteger(1);
+    const s32 top = FP_GetExponent(FP_FromInteger(mSpriteBoundMinY) * scale) + static_cast<s32>(mSpriteObjY);
+    const s32 bottom = FP_GetExponent(FP_FromInteger(mSpriteBoundMaxY) * scale) + static_cast<s32>(mSpriteObjY);
+    // Every object starts from 127 (neutral); a level's tint will multiply in here
+    s16 r = 127, g = 127, b = 127;
+    ShadowZoneColour::Calculate(editorScene->ShadowZones(), static_cast<s32>(mSpriteObjX), (top + bottom) / 2, mSpriteScale < 0.75, r, g, b);
+    const int rgb = (r << 16) | (g << 8) | b;
+    if (r == 127 && g == 127 && b == 127)
+    {
+        return mSpriteImage;
+    }
+    if (mTintRgb != rgb || mTintedFor != mSpriteImage.cacheKey())
+    {
+        // The renderer's shading: the colour over 127.5, clamped (Sdl3Texture: vertexColour)
+        mTintedImage = mSpriteImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        const float factors[3] = {r / 127.5f, g / 127.5f, b / 127.5f};
+        for (int y = 0; y < mTintedImage.height(); y++)
+        {
+            QRgb* line = reinterpret_cast<QRgb*>(mTintedImage.scanLine(y));
+            for (int x = 0; x < mTintedImage.width(); x++)
+            {
+                const int a = qAlpha(line[x]);
+                const int nr = std::min<int>(a, static_cast<int>(qRed(line[x]) * factors[0]));
+                const int ng = std::min<int>(a, static_cast<int>(qGreen(line[x]) * factors[1]));
+                const int nb = std::min<int>(a, static_cast<int>(qBlue(line[x]) * factors[2]));
+                line[x] = qRgba(nr, ng, nb, a);
+            }
+        }
+        mTintRgb = rgb;
+        mTintedFor = mSpriteImage.cacheKey();
+    }
+    return mTintedImage;
 }
 
 void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
@@ -435,6 +486,11 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteFlipX = spec.mFlipX;
     mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
     mSpriteScale = spec.mScale;
+    mSpriteObjX = spec.mObjX;
+    mSpriteObjY = spec.mObjY;
+    mSpriteBoundMinY = frame.mBoundMinY;
+    mSpriteBoundMaxY = frame.mBoundMaxY;
+    mTintRgb = -1;
     mSpriteBlend = spec.mBlend;
     if (!mLcd.Empty())
     {

@@ -5,6 +5,8 @@
 
 #include "EditorAutomationTestHelpers.hpp"
 #include <QTemporaryDir>
+#include <QPainter>
+#include <algorithm>
 #include <QThread>
 #include <QFileInfo>
 
@@ -709,6 +711,175 @@ TEST(EditorAutomationTheme, TheThemeDropDownListsTheDiskChangesThroughTheModelAn
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "propertyEditor_Theme_refresh"}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Theme"}, {"value", "Feeco"}}).value("ok", false));
     EXPECT_NE(FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string()).find("Feeco"), std::string::npos);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The camera layers over the sprites, in the game's order (FG1.cpp): the background layer (ordering layer 18) is over the half scale objects and under the full scale ones, the foreground layer (37)
+// is over everything. A camera picture that is all blue, a background mask over one half scale and one full scale slig and a foreground mask over another pair: the masked places show the camera's
+// own (blue) pixels.
+TEST(EditorAutomationLayers, TheBackgroundLayerHidesHalfScaleSpritesAndTheForegroundLayerHidesAll)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    auto save = [&](const QString& name, const QColor& colour, const QRect& white)
+    {
+        QImage image(640, 240, QImage::Format_ARGB32);
+        image.fill(colour);
+        if (!white.isNull())
+        {
+            QPainter painter(&image);
+            painter.fillRect(white, Qt::white);
+        }
+        const QString path = work.path() + "/" + name;
+        EXPECT_TRUE(image.save(path, "PNG"));
+        return path;
+    };
+    // World x to the picture's pixels: 640 for 368 units from the camera's left (368); y is the camera's top (240) plus the row
+    const QString mainPicture = save("main.png", QColor(0, 0, 255), QRect());
+    const QString bgMask = save("bg.png", Qt::black, QRect(20, 120, 130, 70));
+    const QString fgMask = save("fg.png", Qt::black, QRect(200, 120, 130, 70));
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    // A copy in the temporary directory: setting a camera picture saves the picture beside the path file
+    const QString pathCopy = work.path() + "/layers_path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/layers_path.json", pathCopy));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", pathCopy.toStdString()}}).at("result").value("opened", false));
+    for (const auto& [layer, file] : {std::make_pair("main", mainPicture), std::make_pair("background", bgMask), std::make_pair("foreground", fgMask)})
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "set_camera_image"}, {"x", 1}, {"y", 1}, {"layer", layer}, {"image_path", file.toStdString()}}).value("ok", false)) << layer;
+    }
+    // Only the sprites and the camera: overlays off, layers on (the default)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}}).value("ok", false));
+    // The option is saved between runs: start from on
+    if (!ActionChecked(client, "actionShowLayers"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}});
+    }
+    EXPECT_TRUE(ActionChecked(client, "actionShowLayers"));
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 485.0}, {"y", 393.0}, {"scale", 5.0}, {"width", 1500}, {"height", 700}}).value("ok", false));
+
+    const nlohmann::json items = GetSceneItems(client);
+    struct Sprite
+    {
+        QPointF centre;
+    };
+    std::vector<Sprite> sprites; // in the fixture's order: half, full (background mask), half, full (foreground mask)
+    std::vector<std::pair<double, QPointF>> byX;
+    for (const auto& item : items)
+    {
+        if (item.value("tlvName", std::string()) == "slig")
+        {
+            ASSERT_EQ(item.value("sprite", std::string()), "shown");
+            byX.push_back({item.at("xpos").get<double>(), QPointF(item.at("spriteX").get<double>() + item.at("spriteWidth").get<double>() / 2, item.at("spriteY").get<double>() + item.at("spriteHeight").get<double>() / 2)});
+        }
+    }
+    ASSERT_EQ(byX.size(), 4u);
+    std::sort(byX.begin(), byX.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(resp.value("ok", false));
+    QImage view;
+    ASSERT_TRUE(view.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()))));
+    auto isCameraBlue = [&](const QPointF& scene)
+    {
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", scene.x()}, {"y", scene.y()}}).at("result");
+        const QColor c = view.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+        return c.blue() > 200 && c.red() < 60 && c.green() < 60;
+    };
+    // Under the background layer: the half scale sprite is hidden (blue), the full scale one is drawn over the layer
+    EXPECT_TRUE(isCameraBlue(byX[0].second)) << "the half scale sprite under the background layer should be hidden";
+    EXPECT_FALSE(isCameraBlue(byX[1].second)) << "the full scale sprite is over the background layer";
+    // Under the foreground layer: both are hidden
+    EXPECT_TRUE(isCameraBlue(byX[2].second)) << "the half scale sprite under the foreground layer should be hidden";
+    EXPECT_TRUE(isCameraBlue(byX[3].second)) << "the full scale sprite under the foreground layer should be hidden";
+
+    // With the layers off all four sprites are drawn
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}}).value("ok", false));
+    const auto resp2 = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    QImage view2;
+    ASSERT_TRUE(view2.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp2.at("result").at("png_base64").get<std::string>()))));
+    for (const auto& s : byX)
+    {
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", s.second.x()}, {"y", s.second.y()}}).at("result");
+        const QColor c = view2.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+        EXPECT_FALSE(c.blue() > 200 && c.red() < 60 && c.green() < 60) << "a sprite is hidden with the layers off";
+    }
+    // Back to the default for the next run
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}}).value("ok", false));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// A shadow zone recolours the sprites inside it, live, while its rectangle stays: a zone with colour -127 over a slig draws it black (the game gives it 127 - 127 = 0), moving the zone away
+// gives the slig its own colours back, and Options > Show shadow zone colours switches the effect off.
+TEST(EditorAutomationShadow, ASpriteInAShadowZoneTakesTheZonesColourAndFollowsTheZone)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/shadow_path.json").toStdString()}}).at("result").value("opened", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}}).value("ok", false)); // only what the game draws
+    if (!ActionChecked(client, "actionShowShadowZones")) // saved between runs: start from on
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 490.0}, {"y", 394.0}, {"scale", 6.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    nlohmann::json slig = FindByName(GetSceneItems(client), "slig");
+    ASSERT_FALSE(slig.is_null());
+    const QPointF centre(slig.at("spriteX").get<double>() + slig.at("spriteWidth").get<double>() / 2, slig.at("spriteY").get<double>() + slig.at("spriteHeight").get<double>() / 2);
+    // The fixture's slig picture is green and red pixels: a quarter in from the left is one of them
+    auto sample = [&](double fx)
+    {
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+        QImage image;
+        EXPECT_TRUE(image.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()))));
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", slig.at("spriteX").get<double>() + slig.at("spriteWidth").get<double>() * fx}, {"y", centre.y()}}).at("result");
+        return image.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+    };
+    (void)centre;
+    const QString shotDir = qEnvironmentVariable("RELIVE_EDITOR_SHADOW_SHOT_DIR");
+    auto shot = [&](const char* name)
+    {
+        if (shotDir.isEmpty())
+        {
+            return;
+        }
+        QDir().mkpath(shotDir);
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+        QFile out(QStringLiteral("%1/shadow_%2.png").arg(shotDir, name));
+        if (out.open(QIODevice::WriteOnly))
+        {
+            out.write(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>())));
+            std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+        }
+    };
+    shot("effect_on");
+    // In the zone: the colour -127 over the sprite's 127 is 0: black
+    const QColor inZone = sample(0.25);
+    EXPECT_LT(std::max(inZone.red(), inZone.green()), 50) << "the sprite in the shadow zone should be dark";
+    // The switch: off, the picture's own green
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}}).value("ok", false));
+    shot("effect_off");
+    EXPECT_GT(std::max(sample(0.25).red(), sample(0.25).green()), 100);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}}).value("ok", false));
+    EXPECT_LT(std::max(sample(0.25).red(), sample(0.25).green()), 50);
+
+    // The zone's rectangle is still an object that can be selected and moved: moving it away puts the slig's own colour back at once
+    const nlohmann::json zone = FindByName(GetSceneItems(client), "shadow_zone");
+    ASSERT_FALSE(zone.is_null());
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", zone.at("xpos").get<double>() + 2}, {"y", zone.at("ypos").get<double>() + 2}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", zone.at("xpos").get<double>() + zone.at("width").get<double>() - 2}, {"y", zone.at("ypos").get<double>() + zone.at("height").get<double>() - 2}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "xpos"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_xpos"}, {"value", 100}}).value("ok", false));
+    slig = FindByName(GetSceneItems(client), "slig");
+    EXPECT_GT(std::max(sample(0.25).red(), sample(0.25).green()), 100) << "the zone was moved away: the sprite should have its own colour";
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));

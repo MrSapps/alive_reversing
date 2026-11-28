@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "PlatformBase.hpp"
 #include "../MapWrapper.hpp"
 #include "../Collisions.hpp"
@@ -94,7 +95,7 @@ void PlatformBase::AddDynamicCollision(AnimId animId, relive::Path_TLV* pTlv, co
 
     if (GetGameType() == GameType::eAo)
     {
-        mYOffset = 0;
+        mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eTrapDoor));
     }
 
     mPlatformBaseCount = 0;

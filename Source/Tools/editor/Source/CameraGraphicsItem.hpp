@@ -8,9 +8,9 @@
 struct EditorCamera;
 
 // Where AO's camera picture is in its 1024 by 480 cell: the game's screen is 368 wide and starts 256 along (the camera is at cell x + 440, half a screen (184) back, AO Map and
-// ScreenManager.cpp); down from the top it is 115, as the drawing audit measured it against the game's screenshots (the 258 and 114 this was before put every AO sprite about 2 units too far left of the picture)
+// ScreenManager.cpp); down from the top it is 120 (camera y + 240, half a screen of 120 back; the pictures of AO objects are then drawn SpriteDrawOffset lower). The 258 and 114 this was before put every AO sprite about 2 units too far left of the picture, and the audit found the y too: 115 fitted most objects because most of them are drawn 5 lower
 constexpr int kAoPictureOffsetX = 256;
-constexpr int kAoPictureOffsetY = 115;
+constexpr int kAoPictureOffsetY = 120;
 
 class CameraGraphicsItem final : public QGraphicsRectItem
 {

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "StatusLight.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/ObjectIds.hpp"
@@ -50,7 +51,7 @@ StatusLight::StatusLight(relive::Path_StatusLight* pTlv, const Guid& tlvId, Reso
 
     Animation_Init(GetAnimRes(AnimId::Status_Light_Red));
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eStatusLight, GetGameType() == GameType::eAe));
     GetAnimation().SetRender(false);
 
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);

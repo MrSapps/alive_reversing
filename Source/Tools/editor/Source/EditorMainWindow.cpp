@@ -252,6 +252,26 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         }
     });
 
+    // Options > Show shadow zone colours: the sprites inside a shadow zone are drawn with the colour the game gives them there (saved, on)
+    mShowShadowZonesAction = m_ui->menuOptions->addAction(tr("Show shadow zone colours"));
+    mShowShadowZonesAction->setObjectName("actionShowShadowZones");
+    mShowShadowZonesAction->setCheckable(true);
+    mSprites->SetShadowZonesShown(m_Settings.value("sprites/shadowzones", true).toBool());
+    mShowShadowZonesAction->setChecked(mSprites->ShadowZonesShown());
+    mShowShadowZonesAction->setToolTip(tr("Draw the sprites inside a shadow zone with the colour the game gives them (the zone's colour, fading towards its edge); the zone's rectangle stays for sizing"));
+    connect(mShowShadowZonesAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetShadowZonesShown(checked);
+        m_Settings.setValue("sprites/shadowzones", checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
+
     // Edit > Snap to floor: runs placement on the selected objects (one undo step)
     mSnapToFloorAction = m_ui->menuEdit->addAction(tr("Snap to floor"));
     mSnapToFloorAction->setObjectName("actionSnapToFloor");

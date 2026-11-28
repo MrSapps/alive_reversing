@@ -5,6 +5,7 @@
 #include "TransparencySettings.hpp"
 #include "SelectionHandle.hpp"
 #include "Selection.hpp"
+#include "../../relive_lib/ShadowZoneColour.hpp"
 #include <map>
 #include <memory>
 #include <vector>
@@ -35,6 +36,12 @@ public:
     void SetLayersShown(bool shown);
     // A previewed object changed (the motion preview)
     void ObjectPreviewChanged();
+    // The shadow zones of the path as the game prepares them (ShadowZoneColour), rebuilt whenever one is added, removed or changed; the sprites inside them are drawn with their colour
+    const std::vector<ShadowZoneColour::Prepared>& ShadowZones() const
+    {
+        return mShadowZones;
+    }
+    void ShadowZonesChanged();
 
     explicit EditorGraphicsScene(EditorTab* pTab);
     ~EditorGraphicsScene();
@@ -145,6 +152,7 @@ private:
     // The camera item of each cell of the grid.
     std::map<std::pair<int, int>, CameraGraphicsItem*> mCameraItems;
     // The layers of the camera pictures, over the sprites (see CameraLayersItem); owned by the scene
+    std::vector<ShadowZoneColour::Prepared> mShadowZones;
     CameraLayersItem* mBackgroundLayers = nullptr;
     CameraLayersItem* mForegroundLayers = nullptr;
     QList<QGraphicsItem*> mOldSelection;

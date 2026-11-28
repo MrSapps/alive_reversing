@@ -137,7 +137,7 @@ def open_tlv(r):
     set_action('actionShowOverlays', False)
     items = cl.call(cmd='get_scene_items')['items']
     cam = [i for i in items if i['kind'] == 'camera' and i['camName'] == r['camera']][0]
-    offx, offy = (256, 115) if cam['width'] >= 1024 else (0, 0)
+    offx, offy = (256, 120) if cam['width'] >= 1024 else (0, 0)
     mine = [i for i in items if i['kind'] == 'map_object' and norm(i['guid']) == norm(r['tlv_id'])]
     return cam, offx, offy, (mine[0] if mine else None)
 
@@ -203,6 +203,8 @@ for t, (r, typ, o, how) in chosen.items():
 
 results = []
 for t, (r, typ, o, how) in sorted(chosen.items()):
+    if os.environ.get('AUDIT_ONLY') and t not in os.environ['AUDIT_ONLY'].split(','):
+        continue
     key = (r['level'], r['path'])
     c = (r['level'], r['path'], r['camera'])
     res = {'type': t, 'level': r['level'], 'path': r['path'], 'camera': r['camera'], 'game_class': r['class'], 'game_type': typ, 'game_anim': o.get('anim', {}).get('id'), 'dump_anim': r['anim'], 'row_chosen_by': how}
@@ -214,7 +216,7 @@ for t, (r, typ, o, how) in sorted(chosen.items()):
         set_action('actionShowOverlays', False)
         items = cl.call(cmd='get_scene_items')['items']
         cam = [i for i in items if i['kind'] == 'camera' and i['camName'] == r['camera']][0]
-        offx, offy = (256, 115) if cam['width'] >= 1024 else (0, 0)
+        offx, offy = (256, 120) if cam['width'] >= 1024 else (0, 0)
         camx, camy = cam['sceneX'] + offx, cam['sceneY'] + offy
         mine = [i for i in items if i['kind'] == 'map_object' and norm(i['guid']) == norm(r['tlv_id'])]
         if not mine:
@@ -236,7 +238,8 @@ for t, (r, typ, o, how) in sorted(chosen.items()):
             res['game_object_error'] = repr(e)
         cl.call(cmd='set_sprite_object', guid=it['guid'])
         best = None
-        for fr in ([frame, frame + 1] if not os.environ.get('AUDIT_FRAME0') else [0]):
+        scan = int(os.environ.get('AUDIT_SCAN', '0'))
+        for fr in (list(range(0, scan)) if scan else ([frame, frame + 1] if not os.environ.get('AUDIT_FRAME0') else [0])):
             trial = dict(res)
             trial['frame_used'] = fr
             cl.call(cmd='set_sprite_frame', frame=fr)
@@ -365,8 +368,8 @@ if rows_ok:
         for im in r['_row']:
             sheet.paste(im, (x, y + 16)); x += im.size[0] + 16
         y += h
-    sheet.save(os.path.join(out, 'contact_sheet_%s.png' % game))
+    sheet.save(os.path.join(out, 'contact_sheet_%s%s.png' % (game, '_only' if os.environ.get('AUDIT_ONLY') else '')))
 for r in results:
     r.pop('_row', None)
-json.dump(results, open(os.path.join(out, 'audit_%s.json' % game), 'w'), indent=1)
+json.dump(results, open(os.path.join(out, 'audit_%s%s.json' % (game, '_only' if os.environ.get('AUDIT_ONLY') else '')), 'w'), indent=1)
 print('done', len(rows_ok), 'compared of', len(cands))

@@ -173,6 +173,7 @@ private:
     QAction* mShowSpritesAction = nullptr;
     QAction* mShowOverlaysAction = nullptr;
     QAction* mShowLayersAction = nullptr;
+    QAction* mShowShadowZonesAction = nullptr;
     QAction* mSnapToFloorAction = nullptr;
     QAction* mPlayFromHereAction = nullptr;
     QString mEngineSetting;

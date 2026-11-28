@@ -71,6 +71,9 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/MeterLayout.cpp
     ../../relive_lib/LightLayout.cpp
     ../../relive_lib/DrillMotion.cpp
+    ../../relive_lib/SpriteDrawOffset.cpp
+    ../../relive_lib/ShadowZoneColour.cpp
+    ../../relive_lib/FixedPointMath.cpp
     ../../relive_lib/Themes.cpp
     ../../relive_lib/LcdMessages.cpp
 )

@@ -1,5 +1,6 @@
 #include "SpritePlacement.hpp"
 #include "../../relive_lib/LightLayout.hpp"
+#include "../../relive_lib/SpriteDrawOffset.hpp"
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/data_conversion/SligInit.hpp"
 #include "Model.hpp"
@@ -203,6 +204,12 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             spec.mObjX = x;
             spec.mObjY = standing->mY;
         }
+    }
+    // AO draws an animated object's picture a few units lower than its y (5, or 0 for the classes that reset it): the same function the game objects take their value from. Not for the lights, whose
+    // picture is drawn from explicit coordinates (DoorLight::VRender).
+    if (game == GameType::eAo && object.mBaseTlv->mTlvType != ReliveTypes::eLightEffect)
+    {
+        spec.mDrawYOffset = SpriteDrawOffset::AoY(object.mBaseTlv->mTlvType);
     }
     return true;
 }
@@ -845,7 +852,7 @@ QRectF SpritePlacement::SceneRect(const SpriteSpec& spec, const SpriteFrame& fra
     if (spec.mIgnoreOffset)
     {
         // Drawn from its own corner, with no frame offsets (Animation::VRender with IgnorePosOffset)
-        return QRectF(spec.mFlipX ? spec.mObjX - width : spec.mObjX, spec.mObjY, width, height);
+        return QRectF(spec.mFlipX ? spec.mObjX - width : spec.mObjX, spec.mObjY + spec.mDrawYOffset, width, height);
     }
 
     // AE offsets are in picture pixels (Animation.cpp:100-101, 150-161: added after the object's x is converted),
@@ -855,5 +862,5 @@ QRectF SpritePlacement::SceneRect(const SpriteSpec& spec, const SpriteFrame& fra
     const double yOffset = frame.mYOffset * spec.mScale - (spec.mScale != 1.0 ? 1.0 : 0.0);
 
     const double left = spec.mFlipX ? spec.mObjX - (xOffset + width) : spec.mObjX + xOffset;
-    return QRectF(left, spec.mObjY + yOffset, width, height);
+    return QRectF(left, spec.mObjY + yOffset + spec.mDrawYOffset, width, height);
 }

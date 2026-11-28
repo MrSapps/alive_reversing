@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "DoorLight.hpp"
@@ -69,7 +70,7 @@ DoorLight::DoorLight(relive::Path_LightEffect* pTlv, const Guid& tlvId, Resource
 
     GetAnimation().SetIgnorePosOffset(light.mIgnorePosOffset);
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eLightEffect, GetGameType() == GameType::eAe));
     GetAnimation().SetRenderLayer(Layer::eLayer_Foreground_Half_17);
     GetAnimation().SetBlendMode(static_cast<relive::TBlendModes>(light.mBlendMode));
 

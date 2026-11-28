@@ -32,6 +32,8 @@ struct SpriteSpec final
     double mStretchH = 0.0;
     // The animation's own frame offsets are not used
     bool mIgnoreOffset = false;
+    // AO draws the picture this many units below the object's y (SpriteDrawOffset)
+    double mDrawYOffset = 0.0;
     // PSX semi transparency mode the game blends the picture with (0 to 3), or -1 for opaque
     int mBlend = -1;
     // Where a group that is not a constant (a door's theme, a TLV field) is kept: mGroup points at it once the spec is made, so do not copy a spec after that

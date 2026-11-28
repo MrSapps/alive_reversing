@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "BackgroundAnimation.hpp"
@@ -61,7 +62,7 @@ BackgroundAnimation::BackgroundAnimation(relive::Path_BackgroundAnimation* pTlv,
     }
     else
     {
-        mYOffset = 0;
+        mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eBackgroundAnimation));
         mSoundEffect = pTlv->mSoundEffect;
 
         // A well's picture that animates (AO::Well drew it itself until the converter made it one of these): on the well layer, RGB 128, not blended, no shadow zone colour

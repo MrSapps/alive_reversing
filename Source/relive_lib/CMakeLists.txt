@@ -807,6 +807,11 @@ SET(relive_lib_src
     LightLayout.cpp
     DrillMotion.hpp
     DrillMotion.cpp
+    SpriteDrawOffset.hpp
+    SpriteDrawOffset.cpp
+    ShadowZoneColour.hpp
+    ShadowZoneColour.cpp
+    FixedPointMath.cpp
     LcdMessages.hpp
     LcdMessages.cpp
     ButtonGlyphs.hpp
@@ -934,6 +939,7 @@ add_executable(relive_lib_tests
     tests/MeterLayoutTests.cpp
     tests/LightLayoutTests.cpp
     tests/DrillMotionTests.cpp
+    tests/ShadowZoneColourTests.cpp
     tests/ThemesTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
