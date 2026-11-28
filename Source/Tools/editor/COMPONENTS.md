@@ -45,6 +45,12 @@ public:
 
 | Type | Component | Owns | Stays in the object | Run time inputs | Proof |
 | --- | --- | --- | --- | --- | --- |
+| Status light (AE) | `StatusLightInit` | x = middle on the grid before the ray (or fixed at the middle if it ignores the grid), y that high above the floor (56 times scale) or the rectangle's middle | animations, switches | none | pending (floor batch 2) |
+| Glukkon (AE) | `GlukkonInit` | scale, x = middle (a grid to the side for one that spawns out of a switch), ray 79, line, facing (the spawn type overrides), waits to spawn | brains, motions, tint, shadow | none (the switch state is read by the brain, not at init) | pending |
+| Fleech (AE) | `FleechInit` | x = left on the grid, ray 24, line, facing; `IsPlaced` (a hanging Fleech is not placed by the editor) | tongue, brains, hanging pose | none | pending |
+| Paramite (AE, AO) | `ParamiteInit` | AE x = left + 12 (on the grid), AO x = left; ray 24 from the top (20 above it for the slightly higher web spawn); the web entrances start in the air | facing Abe (a run time input: Abe), brains, platform check | Abe's position (facing) stays in the constructor | pending |
+| Scrab (AE, AO) | `ScrabInit` | x = left + 12 (a grid to the side for a spawner's), ray 30, on the grid when a floor is found | stand/fall motion, platform collide, tint | the spawner's direction (`RunTime::mSpawnDirection`); AO camera x | pending |
+| Mudokon (AE; AO with ring and lift) | `MudokonInit` | the diagonal ray across the rectangle (AO also hits walls), x = middle, the grid snap the job gives, a ring Mudokon's 8 to the right, facing | brains by job and emotion, voices, platform check | AO camera x | pending |
 | Greeter (AE) | `GreeterInit` | scale, x = middle of the rectangle, the floor ray (24, no snap), the line, facing | brain, motion detector, shadow | none | pending (floor group batch) |
 | Crawling Slig (AE) | `CrawlingSligInit` | scale, x = middle, the floor ray (37, no snap), the line | brains, motions, tint, shadow, crawl direction | none | pending |
 | Mine (AE, AO) | `MineInit` | AE: x = middle, floor ray 24, line; AO: fixed offset (left + 12, top + 24) | flash animation, collection rect, AO Stock Yards tint | none | pending |
@@ -77,9 +83,7 @@ including the editor's anchor and placed-in-game tests. They are being run; this
 
 ## Not converted yet, and why
 
-Scrab (a spawner's direction moves its x; `OnFloor` is also called later), Paramite (web entrance, "slightly higher" start), Mudokon (AE, AO, ring and lift: the rule depends on the job and action fields, and the objects find
-their floor in several steps), Status light (spawn switch shifts), Fleech, Glukkon (spawn shifts from TLV fields), and the doors and wells (the display-only group, next). Their rules are still in `Placement::RuleFor` and the
-constructors still have their own raycasts: the "re-implementation" column of the drawing audit is not empty for them.
+Doors and wells (the display-only group, next stage of this work). Every other type of `Placement::RuleFor` has its component; the rules' branches in `RuleFor` only map facts to the component's `Rule` parameters.
 
 ## Note: `Placement.cpp`
 
