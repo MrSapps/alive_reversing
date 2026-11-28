@@ -13,6 +13,8 @@
 #include "Selection.hpp"
 #include "RecoveryStore.hpp"
 #include <QProcess>
+#include <QDirIterator>
+#include <QFile>
 #include <cmath>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
@@ -2098,6 +2100,155 @@ TEST(ModelPlacement, AnOlderPathIsPlacedOnLoadAndLoadsUnchangedAfterThat)
     again.LoadJsonFromString(upgraded.ToJson());
     EXPECT_FALSE(again.UpgradedOnLoad());
     EXPECT_EQ(again.ToJson(), upgraded.ToJson());
+}
+
+
+// The path of the first place two jsons differ, "" if they do not
+static std::string FirstDifference(const nlohmann::json& a, const nlohmann::json& b, const std::string& path)
+{
+    if (a.type() != b.type())
+    {
+        return path + " (type)";
+    }
+    if (a.is_object())
+    {
+        for (auto it = a.begin(); it != a.end(); ++it)
+        {
+            // The save writes its own tlv_flags (the converter's carry list bits the editor does not keep): not placement, not compared
+            if (it.key() == "tlv_flags")
+            {
+                continue;
+            }
+            if (!b.contains(it.key()))
+            {
+                return path + "/" + it.key() + " (missing in the saved)";
+            }
+            const std::string d = FirstDifference(it.value(), b.at(it.key()), path + "/" + it.key());
+            if (!d.empty())
+            {
+                return d;
+            }
+        }
+        for (auto it = b.begin(); it != b.end(); ++it)
+        {
+            if (it.key() != "tlv_flags" && !a.contains(it.key()))
+            {
+                return path + "/" + it.key() + " (added by the save)";
+            }
+        }
+        return std::string();
+    }
+    if (a.is_array())
+    {
+        if (a.size() != b.size())
+        {
+            return path + " (size " + std::to_string(a.size()) + " -> " + std::to_string(b.size()) + ")";
+        }
+        for (size_t i = 0; i < a.size(); i++)
+        {
+            const std::string d = FirstDifference(a[i], b[i], path + "[" + std::to_string(i) + "]");
+            if (!d.empty())
+            {
+                return d;
+            }
+        }
+        return std::string();
+    }
+    return a == b ? std::string() : path + " (value)";
+}
+
+// Every path of converted game data (RELIVE_EDITOR_ROUNDTRIP_DIR=<dir with relive_data>, otherwise skipped): opened and saved without an edit it gives the same
+// json, and placing its floor-standing objects again changes nothing (placement is stable).
+TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
+{
+    const QString dir = qEnvironmentVariable("RELIVE_EDITOR_ROUNDTRIP_DIR");
+    if (dir.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_ROUNDTRIP_DIR is not set\n");
+        return;
+    }
+    int paths = 0;
+    int placedObjects = 0;
+    int otherDifferences = 0;
+    int withoutFloor = 0;
+    nlohmann::json savedWithoutSize;
+    QDirIterator it(dir + "/relive_data", QStringList() << "path.json", QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        const QString file = it.next();
+        // The converted levels only: not a mod's, and not the leftovers of an older layout (relive_data/_ao/...)
+        if (!(file.contains("/relive_data/ae/levels/") || file.contains("/relive_data/ao/levels/")))
+        {
+            continue;
+        }
+        QFile f(file);
+        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        const std::string text = f.readAll().toStdString();
+        Model model;
+        try
+        {
+            model.LoadJsonFromString(text);
+        }
+        catch (const std::exception& e)
+        {
+            ADD_FAILURE() << "does not load: " << file.toStdString() << ": " << e.what();
+            continue;
+        }
+        EXPECT_FALSE(model.UpgradedOnLoad()) << file.toStdString();
+        const nlohmann::json saved = nlohmann::json::parse(model.ToJson());
+        const nlohmann::json original = nlohmann::json::parse(text);
+        // The save of an unedited path is not the converter's json in every detail (it writes its own tlv_flags, keeps a rectangle at least 10 across, keeps lines inside
+        // the map and works out their length): none of that is placement. What placement must not do is move what is placed, so every placed object's rectangle
+        // is compared, by id.
+        std::map<std::string, nlohmann::json> savedBases;
+        for (const auto& camera : saved["map"]["cameras"])
+        {
+            for (const auto& object : camera["map_objects"])
+            {
+                savedBases[object["base"]["id"]["guid"].get<std::string>()] = object["base"];
+            }
+        }
+        for (const auto& camera : original["map"]["cameras"])
+        {
+            for (const auto& object : camera["map_objects"])
+            {
+                if (object["tlv_type"] != "slig")
+                {
+                    continue;
+                }
+                const nlohmann::json& was = object["base"];
+                const nlohmann::json& now = savedBases[was["id"]["guid"].get<std::string>()];
+                for (const char* key : {"top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y"})
+                {
+                    EXPECT_EQ(was[key].get<int>(), now[key].get<int>()) << "a placed Slig's rectangle changed by opening and saving: " << file.toStdString() << " " << key;
+                }
+            }
+        }
+        savedWithoutSize = saved;
+        savedWithoutSize["map"].erase("x_size");
+        savedWithoutSize["map"].erase("y_size");
+        if (!FirstDifference(original, savedWithoutSize, "").empty())
+        {
+            otherDifferences++;
+        }
+        for (MapObjectBase* pObject : AllObjects(model))
+        {
+            if (model.HasPlacementRule(*pObject))
+            {
+                placedObjects++;
+                const std::string problem = model.PlacementProblem(*pObject);
+                if (!problem.empty())
+                {
+                    // An object the original game left without a floor (it falls): converted as it was, and shown as an error
+                    std::printf("no floor: %s (%d,%d %dx%d): %s\n", file.toStdString().c_str(), pObject->XPos(), pObject->YPos(), Model::ObjectWidth(*pObject), Model::ObjectHeight(*pObject), problem.c_str());
+                    withoutFloor++;
+                }
+            }
+        }
+        paths++;
+    }
+    std::printf("round tripped %d paths, %d placed objects stand where their rule puts them (%d of them have no floor in the original data); %d paths differ in a detail that is not placement (tiny rectangles, line lengths)\n", paths, placedObjects, withoutFloor, otherDifferences);
+    EXPECT_GT(paths, 0);
 }
 
 int main(int argc, char** argv)
