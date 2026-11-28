@@ -561,6 +561,8 @@ SET(data_conversion_src
     ObjectInit/SligInit.cpp
     ObjectInit/SlogInit.hpp
     ObjectInit/SlogInit.cpp
+    ObjectInit/FixedPositionInit.hpp
+    ObjectInit/FixedPositionInit.cpp
     ObjectInit/TrackLineInit.hpp
     ObjectInit/TrackLineInit.cpp
     ObjectInit/DoorInit.hpp

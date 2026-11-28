@@ -2,6 +2,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "PullRingRope.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "Sfx.hpp"
@@ -34,7 +35,9 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
     Animation_Init(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
 
     GetAnimation().SetSemiTrans(true);
-    mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
+    // Where a pull ring rope hangs is PullRingRopeInit's
+    const FixedPoint ringPosition = PullRingRopeInit::Position(*pTlv, Placement::Game::eAo);
+    mXPos = FP_FromInteger(ringPosition.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
 
     mSwitchId = pTlv->mSwitchId;

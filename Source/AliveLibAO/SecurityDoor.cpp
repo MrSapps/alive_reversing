@@ -2,6 +2,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "SecurityDoor.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "Engine.hpp"
 #include "GameSpeak.hpp"
@@ -69,8 +70,10 @@ SecurityDoor::SecurityDoor(relive::Path_SecurityDoor* pTlv, const Guid& tlvId, R
     mTlvBottomRight.x = pTlv->mBottomRightX;
     mTlvBottomRight.y = pTlv->mBottomRightY;
 
-    mXPos = FP_FromInteger(pTlv->mXPos);
-    mYPos = FP_FromInteger(pTlv->mYPos);
+    // Where a security door is is SecurityDoorInit's
+    const FixedPoint doorPosition = SecurityDoorInit::Position(*pTlv, Placement::Game::eAo);
+    mXPos = FP_FromInteger(doorPosition.mX);
+    mYPos = FP_FromInteger(doorPosition.mY);
 
     if (pTlv->mTlvSpecificMeaning)
     {

@@ -1,6 +1,7 @@
 #include "DisplayPlacement.hpp"
 #include "DoorInit.hpp"
 #include "TrackLineInit.hpp"
+#include "FixedPositionInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -337,44 +338,24 @@ namespace DisplayPlacement
     // PullRingRope: AE AliveLibAE/PullRingRope.cpp:54-78 (x = the middle on the grid, y = top + 24 + rope length), AO AliveLibAO/PullRingRope.cpp:79-92 (x = left + 12, no grid).
     static Spot PullRingRope(const Object& o, const Scene&)
     {
-        const s32 y = o.mRect.mY + 24 + IntFact(o.mFacts, "rope_length");
-        if (IsAe(o))
-        {
-            return At(SnapToXGrid_AE(ScaleOf(o), o.mRect.MidX()), y);
-        }
-        return At(o.mRect.mX + 12, y);
+        const FixedPoint point = PullRingRopeInit::Position(o.mGame, o.mRect, o.mHalfScale, IntFact(o.mFacts, "rope_length"));
+        return At(point.mX, point.mY);
     }
 
     // SecurityDoor (AE AliveLibAE/SecurityDoor.cpp:56-67, AO AliveLibAO/SecurityDoor.cpp:72-73) and GlukkonSwitch (AE GlukkonSwitch.cpp:54-65): the TLV's own xpos, ypos; AE
     // falls back to the middle of the rectangle for a value of 0 or less
     static Spot OwnPosition(const Object& o, const Scene&)
     {
-        s32 x = IntFact(o.mFacts, "xpos");
-        s32 y = IntFact(o.mFacts, "ypos");
-        if (IsAe(o))
-        {
-            if (x <= 0)
-            {
-                x = o.mRect.MidX();
-            }
-            if (y <= 0)
-            {
-                y = o.mRect.mY + o.mRect.mH / 2;
-            }
-        }
-        return At(x, y);
+        const FixedPoint point = SecurityDoorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "xpos"), IntFact(o.mFacts, "ypos"));
+        return At(point.mX, point.mY);
     }
 
     // MotionDetector (the flare; the laser is made from the rectangle): AE AliveLibAE/MotionDetector.cpp:74-83 (device_x of 0: the rectangle's top left), AO
     // AliveLibAO/MotionDetector.cpp:58-59 (always device_x, device_y)
     static Spot MotionDetector(const Object& o, const Scene&)
     {
-        const s32 dx = IntFact(o.mFacts, "device_x");
-        if (IsAe(o) && dx == 0)
-        {
-            return At(o.mRect.mX, o.mRect.mY);
-        }
-        return At(dx, IntFact(o.mFacts, "device_y"));
+        const FixedPoint point = MotionDetectorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "device_x"), IntFact(o.mFacts, "device_y"));
+        return At(point.mX, point.mY);
     }
 
     // MeatSaw (AO): AliveLibAO/MeatSaw.cpp:66-67,135: x = left + 8, y = top - the travel distance

@@ -2,6 +2,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "GlukkonSwitch.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "Engine.hpp"
 #include "stdlib.hpp"
 #include "Abe.hpp"
@@ -51,18 +52,10 @@ GlukkonSwitch::GlukkonSwitch(relive::Path_GlukkonSwitch* pTlv, const Guid& tlvId
     mTlvBottomRight.x = pTlv->mBottomRightX;
     mTlvBottomRight.y = pTlv->mBottomRightY;
 
-    mXPos = FP_FromInteger(pTlv->mXPos);
-    mYPos = FP_FromInteger(pTlv->mYPos);
-
-    if (mXPos <= FP_FromInteger(0))
-    {
-        mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    }
-
-    if (mYPos <= FP_FromInteger(0))
-    {
-        mYPos = FP_FromInteger((pTlv->mTopLeftY + pTlv->mBottomRightY) / 2);
-    }
+    // Where a Glukkon switch is is GlukkonSwitchInit's
+    const FixedPoint switchPosition = GlukkonSwitchInit::Position(*pTlv);
+    mXPos = FP_FromInteger(switchPosition.mX);
+    mYPos = FP_FromInteger(switchPosition.mY);
 
     if (pTlv->mTlvSpecificMeaning)
     {
