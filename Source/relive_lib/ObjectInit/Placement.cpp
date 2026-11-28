@@ -9,6 +9,7 @@
 #include "WorkWheelInit.hpp"
 #include "MineCarInit.hpp"
 #include "LeverInit.hpp"
+#include "StatusLightInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -132,23 +133,7 @@ namespace Placement
         }
         else if (name == "status_light" && ae)
         {
-            // AliveLibAE/StatusLight.cpp:56-86: x = (left + right) / 2, y = (top + bottom) / 2. Unless it ignores the grid: x is put on the grid, then the ray 56 *
-            // scale long from (x, y), and if it hits, y = the hit - 56 * scale (the light is that high above the floor).
-            if (Fact(facts, "ignore_grid_snapping", "true"))
-            {
-                rule.mFixedOffset = true;
-                rule.mFixedXMiddle = true;
-                rule.mFixedYMiddle = true;
-            }
-            else
-            {
-                rule.mSnapBeforeRay = true;
-                rule.mOriginalXFromMiddle = true;
-                rule.mRayStartFromMiddleY = true;
-                rule.mYAboveFloor = 56;
-                rule.mRayLength = 56;
-                rule.mFloorOptional = true;
-            }
+            rule = StatusLightInit::Rule(Fact(facts, "ignore_grid_snapping", "true"));
         }
         else if (name == "fleech" && ae)
         {

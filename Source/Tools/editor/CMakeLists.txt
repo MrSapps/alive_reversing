@@ -66,6 +66,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/PathPlacement.cpp
     ../../relive_lib/ObjectInit/SligInit.cpp
     ../../relive_lib/ObjectInit/SlogInit.cpp
+    ../../relive_lib/ObjectInit/StatusLightInit.cpp
     ../../relive_lib/ObjectInit/LeverInit.cpp
     ../../relive_lib/ObjectInit/MineCarInit.cpp
     ../../relive_lib/ObjectInit/WorkWheelInit.cpp
