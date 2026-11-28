@@ -1163,7 +1163,9 @@ static u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavE
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (!nav.Input().mIsAe || to.mY <= from.mY + 30)
+    // (not into a shadow: he is not seen there wherever it is. Zulag 9's first level, "hop off the edge of your
+    // platform to land in the shadows while the Slig's back is turned", down by the Slig of 500..576.)
+    if (!nav.Input().mIsAe || to.mY <= from.mY + 30 || to.mHidden || to.mHiddenStill)
     {
         return 0;
     }
@@ -1176,10 +1178,22 @@ static u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavE
         const s32 cell = NavGraph::GridStep(slig.mHalf);
         const s32 at = Domain::SligNode(nav, slig);
         // (its bounds: it turns two cells short of each, Slig::Brain_21_Walking, so within six cells it walks two
-        // at most)
-        if (at >= 0 && nav.Nodes()[at].mLine == to.mLine && slig.mBeatMax - slig.mBeatMin <= 6 * cell && to.mX >= slig.mBeatMin - cell && to.mX <= slig.mBeatMax + cell)
+        // at most. Into the bounds themselves: one beside them is got to as its back is turned, Zulag 9's first level,
+        // the hop from 587,340 to 487 by the Slig of 500..576.)
+        if (at >= 0 && nav.Nodes()[at].mLine == to.mLine && slig.mBeatMax - slig.mBeatMin <= 6 * cell && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax)
         {
-            return slig.mId;
+            // (nor with a shadow by the beat on that floor: he goes from it to it as the Slig turns, GoToTask. Zulag
+            // 9's sixth level, "drop and immediately sneak one step forward to the shadow. When the Slig passes you,
+            // sneak right to the shadow beside the SoulStorm Brew Machine".)
+            bool shade = false;
+            for (const NavNode& n : nav.Nodes())
+            {
+                shade = shade || (n.mLine == to.mLine && (n.mHidden || n.mHiddenStill) && n.mX >= slig.mBeatMin - 2 * cell && n.mX <= slig.mBeatMax + 2 * cell);
+            }
+            if (!shade)
+            {
+                return slig.mId;
+            }
         }
     }
     return 0;
@@ -3662,7 +3676,11 @@ void Domain::Builder::Crossings()
                          (e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kRunDownCost ? 50 : 0) +
                          // (nor one that comes down more than a cell from the lever of an open gate it is to shut on
                          // Sligs, where another comes down by it)
-                         (GateLeverFar(nav, world, e) ? 3 : 0);
+                         (GateLeverFar(nav, world, e) ? 3 : 0) +
+                         // (and onto a Slig's floor, the one that comes down in a shadow: Zulag 9's first level, "hop off
+                         // the edge of your platform to land in the shadows while the Slig's back is turned", the hop from
+                         // 587,340 to 487 against the drop to 562 by the Slig of 500..576)
+                         (beatTo >= 0 && !nav.Nodes()[e.mTo].mHidden && !nav.Nodes()[e.mTo].mHiddenStill ? 2 : 0);
         const auto key = std::make_tuple(rf, rt, barrier ? e.mFeature : -1);
         const auto found = cheapest.find(key);
         if (found == cheapest.end() || cost < found->second.first)
