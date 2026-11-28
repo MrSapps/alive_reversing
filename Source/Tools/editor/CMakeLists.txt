@@ -64,6 +64,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
     ../../relive_lib/data_conversion/Placement.cpp
     ../../relive_lib/data_conversion/PathPlacement.cpp
+    ../../relive_lib/data_conversion/DisplayPlacement.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
     ../../relive_lib
@@ -158,6 +159,7 @@ set(PROJECT_SOURCES
         Source/SpritePlacement.hpp
         Source/ModelEdit.hpp
         Source/ModelMutations.cpp
+        Source/ModelDisplay.cpp
         Source/EditorCamera.hpp
         Source/CollisionObject.cpp
         Source/CollisionObject.hpp
@@ -276,6 +278,7 @@ add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
 add_executable(EditorModelTests
     tests/EditorModelTests.cpp
     tests/SpriteTests.cpp
+    tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
@@ -284,6 +287,7 @@ add_executable(EditorModelTests
     Source/Model.hpp
     Source/ModelEdit.hpp
     Source/ModelMutations.cpp
+    Source/ModelDisplay.cpp
     Source/CollisionObject.cpp
     Source/CollisionObject.hpp
     Source/RecoveryStore.cpp
@@ -307,3 +311,10 @@ foreach (game AE AO)
         set_tests_properties(EditorRoundTrip${game} PROPERTIES ENVIRONMENT "RELIVE_EDITOR_ROUNDTRIP_DIR=${RELIVE_${game}_DATA_DIR};QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
     endif()
 endforeach()
+
+# The display rules and the sprite anchors against every row of the spawn dump (tests/DisplayDumpTests.cpp). Needs the untouched converted data and the dump's tsv files:
+#   -DRELIVE_EDITOR_ORIGINAL_DATA=<dir with ae/relive_data and ao/relive_data> -DRELIVE_EDITOR_SPAWN_DUMP=<dir with ae_*.tsv and ao_*.tsv>
+if (RELIVE_EDITOR_ORIGINAL_DATA AND RELIVE_EDITOR_SPAWN_DUMP)
+    add_test(NAME EditorDisplayPlacementDump COMMAND EditorModelTests --gtest_filter=DisplayPlacementDump.*)
+    set_tests_properties(EditorDisplayPlacementDump PROPERTIES ENVIRONMENT "RELIVE_EDITOR_ORIGINAL_DATA=${RELIVE_EDITOR_ORIGINAL_DATA};RELIVE_EDITOR_SPAWN_DUMP=${RELIVE_EDITOR_SPAWN_DUMP};QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+endif()

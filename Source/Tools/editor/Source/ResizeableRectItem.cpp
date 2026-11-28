@@ -220,6 +220,20 @@ const QString& ResizeableRectItem::PlacementProblem() const
     {
         mProblemCounter = mModel.ChangeCounter();
         mProblem = QString::fromStdString(mModel.PlacementProblem(*mMapObject));
+        mNote.clear();
+        if (mProblem.isEmpty())
+        {
+            // A type the game places from the level data at run time: no track line or floor under it is a problem like a missing floor is; a run time position is only said
+            const DisplayPlacement::Spot spot = mModel.DisplaySpot(*mMapObject);
+            if (spot.mOutcome == DisplayPlacement::Outcome::eNoHit)
+            {
+                mProblem = QString::fromStdString(spot.mReason);
+            }
+            else if (spot.mOutcome == DisplayPlacement::Outcome::eRuntime)
+            {
+                mNote = QString::fromStdString(spot.mReason);
+            }
+        }
         UpdateToolTip();
     }
     return mProblem;
@@ -228,6 +242,10 @@ const QString& ResizeableRectItem::PlacementProblem() const
 void ResizeableRectItem::UpdateToolTip() const
 {
     QString text = mProblem;
+    if (!mNote.isEmpty())
+    {
+        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mNote;
+    }
     if (!mSpriteError.isEmpty())
     {
         text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mSpriteError;
@@ -243,6 +261,16 @@ void ResizeableRectItem::InvalidateSprite()
     mSpriteRect = QRectF();
     mSpriteError.clear();
     UpdateToolTip();
+}
+
+void ResizeableRectItem::DisplayDependenciesChanged()
+{
+    if (mDisplayDependent)
+    {
+        mProblemCounter = ~quint64(0);
+        InvalidateSprite();
+        update();
+    }
 }
 
 void ResizeableRectItem::SpritesChanged()
@@ -269,10 +297,11 @@ void ResizeableRectItem::ResolveSprite() const
         return;
     }
 
+    mDisplayDependent = mModel.DisplaySpot(*mMapObject).mOutcome != DisplayPlacement::Outcome::eNone;
     SpriteSpec spec;
     const EditorCamera* pCamera = mModel.CameraForObject(*mMapObject);
     const int cameraLeft = pCamera ? pCamera->mX * static_cast<int>(mModel.CameraGridWidth()) : 0;
-    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft))
+    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel))
     {
         mSpriteState = SpriteState::eNone;
         return;

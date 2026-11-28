@@ -6,6 +6,7 @@
 #include "../../relive_lib/GameType.hpp"
 
 class MapObjectBase;
+class Model;
 struct SpriteFrame;
 
 // What sprite the editor draws for a map object, and where. Display only: nothing here is read
@@ -34,7 +35,9 @@ class SpritePlacement final
 {
 public:
     // False if the type has no sprite (it stays a rectangle with its name).
-    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec, int cameraLeft = 0);
+    // pModel (optional): the model the object is in; with it a type the game places at run time from the level data (a track line type, a lift, a trap door ...)
+    // is drawn where Model::DisplaySpot says the game will put it.
+    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec, int cameraLeft = 0, const Model* pModel = nullptr);
 
     // The sprite's rectangle in the scene: the game's drawing code (Animation::VRender) in floats.
     // The pictures are 640 wide for the 368 of a screen, so widths (and, in AE, offsets) are

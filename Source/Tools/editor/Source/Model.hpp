@@ -9,6 +9,7 @@
 #include "../../relive_lib/GameType.hpp"
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
 
 #include "EditorCamera.hpp"
 #include "CollisionObject.hpp"
@@ -326,6 +327,14 @@ public:
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
+    // Where the game will put an object this editor does not place (a track line type, a hanging Fleech, a lift, a trap door ...): display only, never saved
+    // (relive_lib/data_conversion/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
+    DisplayPlacement::Spot DisplaySpot(const MapObjectBase& object) const;
+    // The folder name of the level the open file is in ("rupture_farms"), or empty (a new path)
+    const std::string& LevelName() const
+    {
+        return mLevelName;
+    }
     // "Snap to floor": runs the rule on each of these objects (the ones with a floor under them move onto it). Returns how many moved.
     int SnapToFloor(const std::vector<MapObjectBase*>& objects);
     // Goes up whenever the model tells its observers of a change. A cache of something worked out from the model (PlacementProblem) is good while this has not moved.
@@ -448,6 +457,8 @@ private:
     GameType mGame = GameType::eAo;
     s32 mPathId = 0;
     s32 mPathVersion = 0;
+    // From the file's path (.../levels/<level>/<path id>/path.json)
+    std::string mLevelName;
     bool mUpgradedOnLoad = false;
     mutable u64 mChangeCounter = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include

@@ -38,6 +38,15 @@ public:
     {
         return PlacementProblem();
     }
+    // The level data this object's place depends on changed (a track line, a floor, a platform): the sprite is worked out again if it is drawn where the game will
+    // put the object (Model::DisplaySpot)
+    void DisplayDependenciesChanged();
+    // What the tooltip says about where the game puts it (a run time position), or empty
+    QString DisplayNoteText() const
+    {
+        PlacementProblem();
+        return mNote;
+    }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
 
@@ -139,5 +148,7 @@ private:
     mutable unsigned mSpriteGeneration = 0;
     mutable QString mSpriteError;
     mutable QString mProblem;
+    mutable QString mNote;
+    mutable bool mDisplayDependent = false;
     mutable quint64 mProblemCounter = ~quint64(0);
 };

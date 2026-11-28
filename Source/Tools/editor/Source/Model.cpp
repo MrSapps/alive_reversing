@@ -1,6 +1,7 @@
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/PathPlacement.hpp"
 #include "../../relive_lib/data_conversion/PathJsonVersion.hpp"
+#include <algorithm>
 #include <optional>
 #include "../../relive_lib/data_conversion/relive_tlvs_serialization.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
@@ -194,6 +195,21 @@ void Model::LoadJsonFromFile(const std::string& jsonFile)
     }
 
     LoadJsonFromString(*jsonString);
+
+    // .../levels/<level>/<path id>/path.json: the level is the folder two up from the file (what the game's per level animations go by)
+    mLevelName.clear();
+    std::string normalized = jsonFile;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+    const size_t levels = normalized.rfind("/levels/");
+    if (levels != std::string::npos)
+    {
+        const size_t start = levels + 8;
+        const size_t end = normalized.find('/', start);
+        if (end != std::string::npos)
+        {
+            mLevelName = normalized.substr(start, end - start);
+        }
+    }
 }
 
 void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)

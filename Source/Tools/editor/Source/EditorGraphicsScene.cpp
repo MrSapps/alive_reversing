@@ -29,10 +29,18 @@ public:
     void OnObjectAdded(MapObjectBase* pObject) override
     {
         mScene.AddItemForObject(pObject);
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+        {
+            mScene.DisplayDependenciesChanged();
+        }
     }
     void OnObjectRemoved(MapObjectBase* pObject) override
     {
         mScene.RemoveItemForObject(pObject);
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+        {
+            mScene.DisplayDependenciesChanged();
+        }
     }
     void OnObjectChanged(MapObjectBase* pObject) override
     {
@@ -40,6 +48,11 @@ public:
         {
             // Takes the geometry from the model.
             pItem->SyncFromModel();
+        }
+        // A trap door or a lift is a floor (and a lift's own place) for the objects whose display place looks at it
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+        {
+            mScene.DisplayDependenciesChanged();
         }
     }
     void OnObjectDestroyed(MapObjectBase* pObject) override
@@ -50,10 +63,12 @@ public:
     void OnCollisionAdded(CollisionObject* pLine) override
     {
         mScene.AddItemForLine(pLine);
+        mScene.DisplayDependenciesChanged();
     }
     void OnCollisionRemoved(CollisionObject* pLine) override
     {
         mScene.RemoveItemForLine(pLine);
+        mScene.DisplayDependenciesChanged();
     }
     void OnCollisionChanged(CollisionObject* pLine) override
     {
@@ -62,6 +77,7 @@ public:
         {
             it->second->SyncFromModel();
         }
+        mScene.DisplayDependenciesChanged();
     }
     void OnCameraChanged(int x, int y) override
     {
@@ -299,6 +315,14 @@ std::vector<SelectionHandle> EditorGraphicsScene::HandlesOf(const QList<QGraphic
 std::vector<SelectionHandle> EditorGraphicsScene::SelectedHandles() const
 {
     return mTab->GetSelection().Handles();
+}
+
+void EditorGraphicsScene::DisplayDependenciesChanged()
+{
+    for (auto& entry : mRectItems)
+    {
+        entry.second->DisplayDependenciesChanged();
+    }
 }
 
 void EditorGraphicsScene::SyncSelectionFromItems()

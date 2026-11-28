@@ -112,3 +112,69 @@ TEST(EditorAutomationSprites, ASpriteThatCannotBeLoadedKeepsItsRectangleAndSaysW
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }
+
+// A moving bomb is placed by the game on the track line under its rectangle (relive_lib/data_conversion/DisplayPlacement.cpp): the sprite follows the line, an edit of the line
+// that leaves no line to find shows the error outline, and undo puts it back.
+TEST(EditorAutomationSprites, ATrackLineObjectFollowsItsLineAndShowsTheErrorWhenTheLineIsGone)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/bomb_and_track_path.json").toStdString()}}).value("ok", false));
+
+    const nlohmann::json before = FindByName(GetSceneItems(client), "moving_bomb");
+    ASSERT_FALSE(before.is_null());
+    EXPECT_EQ(before.value("sprite", std::string()), "shown") << before.dump();
+    EXPECT_EQ(before.value("placementProblem", std::string()), "") << before.dump();
+
+    auto selectLine = [&]
+    { DragView(client, SceneToView(client, 480, 368), SceneToView(client, 520, 372)); };
+
+    auto modelJson = [&]
+    { return client.Call({{"cmd", "get_model_json"}}).at("result").value("json", std::string()); };
+    // Selecting is an undo step too: undo until the model is what it was
+    auto undoTo = [&](const std::string& json)
+    {
+        for (int i = 0; i < 6 && modelJson() != json; i++)
+        {
+            ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+        }
+        ASSERT_EQ(modelJson(), json);
+    };
+    const std::string savedJson = modelJson();
+
+    // Move the line a long way down: the ray of the bomb no longer finds it
+    selectLine();
+    DragView(client, SceneToView(client, 500, 370), SceneToView(client, 500, 440));
+    {
+        const nlohmann::json moved = FindByName(GetSceneItems(client), "moving_bomb");
+        EXPECT_NE(moved.value("placementProblem", std::string()), "") << moved.dump();
+        EXPECT_NE(moved.at("spriteY").get<double>(), before.at("spriteY").get<double>()) << moved.dump();
+    }
+    undoTo(savedJson);
+    {
+        const nlohmann::json undone = FindByName(GetSceneItems(client), "moving_bomb");
+        EXPECT_EQ(undone.value("placementProblem", std::string()), "") << undone.dump();
+        EXPECT_EQ(undone.at("spriteX").get<double>(), before.at("spriteX").get<double>());
+        EXPECT_EQ(undone.at("spriteY").get<double>(), before.at("spriteY").get<double>());
+    }
+
+    // Delete the line: the error outline; undo restores the sprite
+    selectLine();
+    ASSERT_TRUE(client.Call({{"cmd", "send_key"}, {"target", "graphicsView"}, {"key", "Delete"}}).value("ok", false));
+    EXPECT_NE(FindByName(GetSceneItems(client), "moving_bomb").value("placementProblem", std::string()), "");
+    undoTo(savedJson);
+    {
+        const nlohmann::json restored = FindByName(GetSceneItems(client), "moving_bomb");
+        EXPECT_EQ(restored.value("placementProblem", std::string()), "") << restored.dump();
+        EXPECT_EQ(restored.at("spriteY").get<double>(), before.at("spriteY").get<double>());
+    }
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
+}
