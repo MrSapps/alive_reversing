@@ -320,3 +320,107 @@ TEST(EditorAutomationSprites, ABakedWellCameraShowsItsPictureInTheEditor)
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
 }
+
+// An LCD screen shows its message: the text laid out by the game's own code (relive_lib/LcdLayout), clipped to the screen's window, with the message in the tooltip. Changing the message id
+// changes the text and undo puts it back.
+TEST(EditorAutomationSprites, AnLcdScreenShowsItsMessageAndFollowsItsMessageId)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/lcd_screen_path.json").toStdString()}}).value("ok", false));
+
+    auto screen = [&]
+    { return FindByName(GetSceneItems(client), "lcd_screen"); };
+    nlohmann::json item = screen();
+    ASSERT_FALSE(item.is_null());
+    EXPECT_EQ(item.value("sprite", std::string()), "shown") << item.dump();
+    EXPECT_GT(item.at("spriteWidth").get<double>(), 20.0) << item.dump();
+    const std::string first = item.value("tooltip", std::string());
+    EXPECT_NE(first.find("equal opportunity employer"), std::string::npos) << first;
+    EXPECT_NE(first.find("message 1"), std::string::npos) << first;
+
+    // Select it and change its message id
+    DragView(client, SceneToView(client, 390, 290), SceneToView(client, 530, 330));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Message 1 ID"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Message 1 ID"}, {"value", 2}}).value("ok", false));
+    item = screen();
+    const std::string second = item.value("tooltip", std::string());
+    EXPECT_NE(second.find("Work! Do it!"), std::string::npos) << second;
+    EXPECT_EQ(second.find("equal opportunity"), std::string::npos) << second;
+
+    for (int i = 0; i < 4 && screen().value("tooltip", std::string()) != first; i++)
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    }
+    EXPECT_EQ(screen().value("tooltip", std::string()), first);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
+}
+
+// A camera with each type that draws LCD text (screens, status boards, counters), zoomed so one camera fills the view. Only runs when RELIVE_EDITOR_SCREENSHOT_DIR and
+// RELIVE_EDITOR_ORIGINAL_DATA are set.
+TEST(EditorAutomationSprites, ScreenshotsOfTheCamerasWithLcdText)
+{
+    const QString outDir = qEnvironmentVariable("RELIVE_EDITOR_SCREENSHOT_DIR");
+    const QString data = qEnvironmentVariable("RELIVE_EDITOR_ORIGINAL_DATA");
+    if (outDir.isEmpty() || data.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_SCREENSHOT_DIR and RELIVE_EDITOR_ORIGINAL_DATA are not both set\n");
+        return;
+    }
+    ASSERT_TRUE(QDir().mkpath(outDir));
+    struct Shot
+    {
+        const char* mGame;
+        const char* mType;
+        const char* mLevel;
+        int mPath;
+        int mCamX;
+        int mCamY;
+    };
+    static const Shot shots[] = {
+        {"ae", "lcd_screen", "bonewerkz", 1, 2, 2}, {"ae", "lcd_status_board", "barracks", 10, 1, 1}, {"ae", "gas_countdown", "barracks", 11, 5, 1}, {"ae", "colourful_meter", "bonewerkz", 11, 3, 1},
+        {"ae", "brew_machine", "brewery", 11, 3, 1}, {"ao", "lcd_screen", "rupture_farms", 15, 1, 0}, {"ao", "lcd_status_board", "board_room", 6, 1, 3}, {"ao", "gas_countdown", "board_room", 6, 1, 0}};
+    for (const Shot& shot : shots)
+    {
+        const bool ae = std::string(shot.mGame) == "ae";
+        AutomationTest::EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/%2").arg(data, shot.mGame)}));
+        if (!ActionChecked(client, "actionShowSprites"))
+        {
+            client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+        }
+        const QString file = QStringLiteral("%1/%2/relive_data/%2/levels/%3/%4/path.json").arg(data, shot.mGame, shot.mLevel).arg(shot.mPath);
+        ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", file.toStdString()}}).value("ok", false));
+        const double w = ae ? 375 : 1024;
+        const double h = ae ? 260 : 480;
+        double scale = 0;
+        for (int step = 0; step < 40; step++)
+        {
+            const auto r = client.Call({{"cmd", "center_view"}, {"x", (shot.mCamX + 0.5) * w}, {"y", (shot.mCamY + 0.5) * h}, {"zoom_in", step == 0 ? 0 : 1}, {"width", ae ? 1700 : 2500}, {"height", ae ? 1000 : 1300}});
+            scale = r.at("result").at("scale").get<double>();
+            if (scale >= (ae ? 3.0 : 2.0))
+            {
+                break;
+            }
+        }
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "graphicsView"}});
+        ASSERT_TRUE(resp.value("ok", false));
+        const QByteArray png = QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()));
+        QFile out(QStringLiteral("%1/lcd_%2_%3_%4_p%5_zoom.png").arg(outDir, shot.mGame, shot.mType, shot.mLevel).arg(shot.mPath));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(png);
+        std::printf("SCREENSHOT %s (scale %.2f)\n", out.fileName().toStdString().c_str(), scale);
+        StopEditor(editor);
+        ASSERT_TRUE(editor.waitForFinished(5000));
+    }
+}

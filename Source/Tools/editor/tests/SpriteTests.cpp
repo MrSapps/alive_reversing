@@ -3,6 +3,7 @@
 
 #include "SpriteLoader.hpp"
 #include "SpritePlacement.hpp"
+#include "LcdPreview.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
 #include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
@@ -397,4 +398,57 @@ TEST(SpritePlacement, ObjectsWithTheirOwnAnchorsAndTheLevelsDefaultAnimations)
     ASSERT_TRUE(SpritePlacement::SpecFor(*mine, GameType::eAo, spec));
     EXPECT_EQ(spec.mObjX, 112);
     EXPECT_EQ(spec.mObjY, 224);
+}
+
+// ---- the LCD text (LcdPreview.hpp), laid out by relive_lib/LcdLayout ----
+
+TEST(LcdPreview, AScreenShowsItsMessageFromTheFirstWordClippedToItsWindow)
+{
+    auto screen = NewObject(ReliveTypes::eLCDScreen, 400, 300, 120, 22);
+    static_cast<relive::Path_LCDScreen&>(*screen->mBaseTlv).mMessageId1 = 2; // "Work! Do it!"
+    LcdPreview preview;
+    ASSERT_TRUE(LcdPreview::For(*screen, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_1"));
+    // "Work! Do it!" is 10 glyphs (the blanks make none), the first at the left of the window
+    EXPECT_EQ(preview.mQuads.size(), 10u);
+    EXPECT_NEAR(preview.mQuads.front().mDest.left(), 400.0, 1.0);
+    ASSERT_TRUE(preview.mHasClip);
+    EXPECT_NEAR(preview.mClip.left(), 400.0, 1.0);
+    EXPECT_NEAR(preview.mClip.width(), 120.0, 2.0);
+    EXPECT_TRUE(preview.mTooltip.contains("Work! Do it!"));
+    EXPECT_TRUE(preview.mTooltip.contains("message 2"));
+
+    // Another message id, another text
+    static_cast<relive::Path_LCDScreen&>(*screen->mBaseTlv).mMessageId1 = 1;
+    LcdPreview other;
+    ASSERT_TRUE(LcdPreview::For(*screen, GameType::eAe, other));
+    EXPECT_TRUE(other.mTooltip.contains("equal opportunity"));
+    EXPECT_NE(other.mQuads.size(), preview.mQuads.size());
+}
+
+TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRuns)
+{
+    SpriteSpec unused;
+    auto board = NewObject(ReliveTypes::eLCDStatusBoard, 100, 100, 100, 60);
+    static_cast<relive::Path_LCDStatusBoard&>(*board->mBaseTlv).mNumberOfMuds = 12;
+    LcdPreview preview;
+    ASSERT_TRUE(LcdPreview::For(*board, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_red"));
+    EXPECT_FALSE(preview.mQuads.empty());
+    EXPECT_FALSE(preview.mHasClip);
+    EXPECT_TRUE(preview.mTooltip.contains("while it runs"));
+    ASSERT_TRUE(LcdPreview::For(*board, GameType::eAo, preview));
+    EXPECT_FALSE(preview.mQuads.empty());
+
+    auto gas = NewObject(ReliveTypes::eGasCountDown, 100, 100, 50, 20);
+    static_cast<relive::Path_GasCountDown&>(*gas->mBaseTlv).mGasCountdownTimer = 75;
+    ASSERT_TRUE(LcdPreview::For(*gas, GameType::eAe, preview));
+    EXPECT_EQ(preview.mQuads.size(), 5u); // "01:15": four digits and the colon
+    auto meter = NewObject(ReliveTypes::eColourfulMeter, 100, 100, 50, 20);
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_colourful_meter"));
+
+    // A type with no text
+    auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);
+    EXPECT_FALSE(LcdPreview::For(*mine, GameType::eAe, preview));
 }

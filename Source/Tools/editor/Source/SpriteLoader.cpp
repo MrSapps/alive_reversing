@@ -30,6 +30,30 @@ const SpriteFrame& SpriteLoader::Get(const QString& group, const QString& animNa
     return it->second;
 }
 
+const QImage& SpriteLoader::Sheet(const QString& name)
+{
+    auto it = mSheets.find(name);
+    if (it == mSheets.end())
+    {
+        QImage image;
+        for (const QString& root : mRoots)
+        {
+            const QString file = root + QLatin1Char('/') + name + QStringLiteral(".png");
+            if (QFileInfo::exists(file))
+            {
+                image = QImage(file).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                break;
+            }
+        }
+        if (image.isNull())
+        {
+            qWarning().noquote() << "editor sprites: cannot find" << name + QStringLiteral(".png") << "in" << mRoots;
+        }
+        it = mSheets.emplace(name, std::move(image)).first;
+    }
+    return it->second;
+}
+
 SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName) const
 {
     SpriteFrame frame;

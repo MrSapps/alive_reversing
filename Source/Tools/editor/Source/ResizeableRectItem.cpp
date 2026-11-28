@@ -166,6 +166,21 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 
         aPainter->setBrush(Qt::NoBrush);
         aPainter->drawRect(cRect);
+
+        // The LCD text, cut out of the font's coloured sheet, clipped to the screen's window
+        if (!mLcd.mQuads.empty())
+        {
+            aPainter->save();
+            if (mLcd.mHasClip)
+            {
+                aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
+            }
+            for (const auto& q : mLcd.mQuads)
+            {
+                aPainter->drawImage(q.mDest.translated(-x(), -y()), mLcdSheet, q.mSource);
+            }
+            aPainter->restore();
+        }
     }
 
     // Draw the object name on the rect if no image is provided
@@ -248,6 +263,10 @@ const QString& ResizeableRectItem::PlacementProblem() const
 void ResizeableRectItem::UpdateToolTip() const
 {
     QString text = mProblem;
+    if (!mLcd.mTooltip.isEmpty())
+    {
+        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mLcd.mTooltip;
+    }
     if (!mNote.isEmpty())
     {
         text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mNote;
@@ -307,8 +326,33 @@ void ResizeableRectItem::ResolveSprite() const
     SpriteSpec spec;
     const EditorCamera* pCamera = mModel.CameraForObject(*mMapObject);
     const int cameraLeft = pCamera ? pCamera->mX * static_cast<int>(mModel.CameraGridWidth()) : 0;
+    // The LCD text of a screen, board or counter: drawn from the font's coloured sheet above the sprite (if the type has one)
+    mLcd = LcdPreview();
+    mLcdSheet = QImage();
+    if (LcdPreview::For(*mMapObject, mModel.Game(), mLcd))
+    {
+        mLcdSheet = mSprites->LoaderFor(mModel.Game()).Sheet(mLcd.mSheet);
+        if (mLcdSheet.isNull())
+        {
+            mLcd = LcdPreview();
+        }
+    }
     if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel))
     {
+        if (!mLcd.mQuads.empty())
+        {
+            // No sprite of its own: the text is what is shown
+            QRectF all;
+            for (const auto& q : mLcd.mQuads)
+            {
+                all = all.united(q.mDest);
+            }
+            mSpriteRect = all.translated(-x(), -y());
+            mSpriteFlipX = false;
+            mSpriteState = SpriteState::eShown;
+            UpdateToolTip();
+            return;
+        }
         mSpriteState = SpriteState::eNone;
         return;
     }
@@ -327,7 +371,12 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
     mSpriteImage = frame.mImage;
     mSpriteFlipX = spec.mFlipX;
+    for (const auto& q : mLcd.mQuads)
+    {
+        mSpriteRect = mSpriteRect.united(q.mDest.translated(-x(), -y()));
+    }
     mSpriteState = SpriteState::eShown;
+    UpdateToolTip();
 }
 
 const char* ResizeableRectItem::SpriteStateName() const

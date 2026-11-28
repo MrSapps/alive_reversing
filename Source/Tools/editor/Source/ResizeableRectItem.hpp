@@ -3,6 +3,7 @@
 #include <QGraphicsRectItem>
 #include <QGraphicsView>
 #include <QImage>
+#include "LcdPreview.hpp"
 #include <QPainterPath>
 #include "IGraphicsItem.hpp"
 #include "SpritePlacement.hpp"
@@ -159,6 +160,9 @@ private:
     mutable QString mSpriteError;
     mutable QString mProblem;
     mutable QString mNote;
+    // The LCD text of the object (screens, boards, counters), with the font sheet it is cut from; drawn above the sprite
+    mutable LcdPreview mLcd;
+    mutable QImage mLcdSheet;
     mutable bool mDisplayDependent = false;
     mutable quint64 mProblemCounter = ~quint64(0);
 };

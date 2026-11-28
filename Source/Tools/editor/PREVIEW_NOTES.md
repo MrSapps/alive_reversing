@@ -164,3 +164,19 @@ An object whose sprite is shown no longer draws its icon: the rectangle is an ou
 - The animation constants (trap door 83/41 AE, 81/23/1 AO; lift 66/34 AE, 13/4/1/-2 AO) are the first frame's `bound_min.y` read from the converted animations, kept as a table; a modded animation with other bounds is not followed.
 - AO pull ring: Farms picture in the three Rupture Farms levels, Desert in every other (AliveLibAO/PullRingRope.cpp:18-40, the default branch). AO door flame has no scale on its position (AO differs from AE).
 - Not verified: the sprite pictures were checked by anchor, scale, flip and animation name against the dump, and as editor screenshots by eye only here, not against game screenshots (blend mode and layer of a background animation are not drawn); hanging Fleech no-floor case, web line miss, bat/sling misses are covered by unit tests only (no dump row); `relive_lib_tests` was not rebuilt (no relive_lib target file changed).
+
+
+## LCD text (editor side)
+
+`LcdPreview` (editor `Source/LcdPreview.*`) turns `LcdLayout` glyphs into rectangles of the coloured font sheets (`SpriteLoader::Sheet`) and of the scene (the font is drawn 640 wide for 368 world
+units: x is 23/40 of the font's pixels). `ResizeableRectItem::ResolveSprite` fetches it with the sprite and `paint` draws the glyphs above the sprite, clipped to the screen's window; a type
+with only text counts as having its sprite shown (the icon is hidden). Tests: `LcdPreview.*` (layout, ids, counters), `EditorAutomationSprites.AnLcdScreenShowsItsMessageAndFollowsItsMessageId` (the text changes with the
+message id, undo restores it; fixture `lcd_screen_path.json` and `ledfont_1.png`), `ScreenshotsOfTheCamerasWithLcdText` (opt-in, `build-ui/shots/lcd_*_zoom.png`). One engine file was touched: `LcdLayout.cpp` line 153 used an FP
+multiplication (`Math_FixedPoint_Multiply`, which the editor cannot link); it is now `atlas[0].mWidth * FP_GetDouble(scale)` (the same for the scales the LCD font uses, 1).
+
+## Display of doors, trap doors and the standing order (after the merge of editor-work 949804ba8)
+
+The sprites of placed types use `Placement::StandingOf` on the authored rectangle (the trap doors and lifts the game had made first only: `Model::StandingOf` filters the platforms by TLV id order, so
+a Fleech 20 px above a trap door that is made after it stays at its top as the dump says). `StandingOf` leaves y at the top for a type that stays at an offset from its top with no floor (AO's UXB:
+top + 24): `Model::StandingOf` adds `FloorRule::mNoFloorDy` (report for the placement owner). Doors: `DisplayPlacement::Door` (the door's own ray from the middle of the top to the camera's bottom, `Door.cpp:261-360`)
+draws the door sprite; the dump test then has no skipped rows but the 7 AE Barracks doors of overlay 108, which the original (version 21) data cannot tell (no `overlay_id`).

@@ -125,3 +125,17 @@ AE: alarm, bird_portal, colourful_meter, explosion_set, flying_slig_spawner, gas
 AO: bee_swarm_hole, bird_portal, gas_countdown, gas_emitter, hoist, invisible_switch, lcd_screen, lcd_status_board, lift_mover, music_trigger, shadow_zone, slig_spawner, slog_spawner, timer_trigger, zzz_spawner
 
 These are triggers, zones, effects and spawners: they stay a named rectangle (spawners and falling items say in the tooltip that the game decides at run time).
+
+## Types that draw text rather than a sprite (LCD font)
+
+Drawn by `LcdPreview` (the layout is `relive_lib/LcdLayout` and the strings `relive_lib/LcdMessages`, the game's own: the game objects call the same code), cut out of the converted data's coloured
+font sheets (`ledfont_1`, `ledfont_2`, `ledfont_red`, `ledfont_colourful_meter`). Scrolling screens show the message as it reads once scrolled in (from its first word, clipped to the screen's window);
+counters show digits. The tooltip says which message / that the game fills the numbers in at run time. Changing the message id updates the preview, undo restores it.
+
+| Game | TLV type | What is drawn | Notes |
+|---|---|---|---|
+| AE, AO | lcd_screen | the fixed message (message 1; the first of the random range if there is none), `ledfont_1` | AE's second message (switch) is in the tooltip; flicker and the scroll are not drawn |
+| AE, AO | lcd_status_board | the board's rows (AE: four counts "%3d"; AO: three "%02d"), `ledfont_red` | the counts are run time: the TLV's number of Mudokon and zeros |
+| AE, AO | gas_countdown | "mm:ss" from the TLV's time (90 s when it has none), `ledfont_red` | |
+| AE | brew_machine | the bottle count, `ledfont_red`, above the machine's sprite | |
+| AE | colourful_meter | the explosion countdown from the mines alarm countdown, `ledfont_colourful_meter` | |

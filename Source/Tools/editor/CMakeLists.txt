@@ -160,6 +160,8 @@ set(PROJECT_SOURCES
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
         Source/SpritePlacement.hpp
+        Source/LcdPreview.cpp
+        Source/LcdPreview.hpp
         Source/ModelEdit.hpp
         Source/ModelMutations.cpp
         Source/ModelDisplay.cpp
@@ -286,6 +288,8 @@ add_executable(EditorModelTests
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
     Source/SpritePlacement.hpp
+    Source/LcdPreview.cpp
+    Source/LcdPreview.hpp
     Source/Model.cpp
     Source/Model.hpp
     Source/ModelEdit.hpp
