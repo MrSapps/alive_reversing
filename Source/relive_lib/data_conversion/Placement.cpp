@@ -180,10 +180,12 @@ namespace Placement
         }
         else if (name == "fleech" && ae)
         {
-            // AliveLibAE/Fleech.cpp:100, Init :1507-1567: x = left, ray 24 from the top, floor by scale, MapFollowMe(true) after. A hanging one has the rectangle's
-            // height added to its y after that (:142).
-            rule.mYAddsHeight = Fact(facts, "hanging", "true");
-            rule.mFloorOptional = rule.mYAddsHeight;
+            // AliveLibAE/Fleech.cpp:100, Init :1507-1567: x = left, ray 24 from the top, floor by scale, MapFollowMe(true) after.
+            // A hanging one is NOT placed: the tongue hangs from the middle of the rectangle, and re-centring the rectangle on the Fleech would move it (up to 12 px).
+            if (Fact(facts, "hanging", "true"))
+            {
+                return false;
+            }
         }
         else if (name == "glukkon" && ae)
         {
@@ -262,7 +264,7 @@ namespace Placement
         const s32 y = (hitY.fpValue + 0x8000) >> 16;
         result.mPlaced = true;
         const s32 above = rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0;
-        result.mRect.mY = y - above - shape.mH + (rule.mYAddsHeight ? shape.mH : 0);
+        result.mRect.mY = y - above - shape.mH;
         return result;
     }
 
@@ -370,7 +372,7 @@ namespace Placement
         // With no floor the original game starts the thing at (x, top + the type's offset) and it falls: the rectangle is put there
         const s32 noFloorDy = rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy;
         Rect falling = original;
-        falling.mY = original.mY + noFloorDy - original.mH + (rule.mYAddsHeight ? original.mH : 0) + (rule.mRayStartFromMiddleY ? original.mH / 2 : 0);
+        falling.mY = original.mY + noFloorDy - original.mH + (rule.mRayStartFromMiddleY ? original.mH / 2 : 0);
         falling.mX = (rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, originalX, cameraLeft) : originalX) - original.mW / 2;
 
         const s32 top = original.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? original.mH / 2 : 0);
@@ -410,11 +412,11 @@ namespace Placement
         // With no floor the rectangle stays where it was dropped (the editor shows it as an error). One more below than the original rule's reach:
         // the bottom of a placed rectangle is its floor's y rounded down, which can be just short of a sloped floor's y.
         // The ray starts at the top, or, for a rectangle taller than the ray is long, that far above the bottom (a placed rectangle has its bottom on the floor)
-        const s32 start = rule.mYAboveFloor ? rect.Bottom() : rule.mYAddsHeight ? rect.mY : std::max(rect.mY, rect.Bottom() - rule.mRayLength);
+        const s32 start = rule.mYAboveFloor ? rect.Bottom() : std::max(rect.mY, rect.Bottom() - rule.mRayLength);
         return Find(game, rule, halfScale, rect.MidX(), start, rect, rect, 1, cameraLeft, lines);
     }
 
-    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
+    static std::string CheckStandingOn(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
     {
         const Result r = Place(game, rule, halfScale, rect, cameraLeft, lines, platforms);
         if (!r.mPlaced)
@@ -427,5 +429,16 @@ namespace Placement
             return "Not standing on a floor: the floor is at y " + std::to_string(r.mRect.Bottom()) + ", the object is at y " + std::to_string(rect.Bottom());
         }
         return std::string();
+    }
+
+    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
+    {
+        const std::string problem = CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines, platforms);
+        if (problem.empty() || platforms.empty())
+        {
+            return problem;
+        }
+        // The converter only counted the platforms the original game had made first, so a thing standing where it put it is also right without them
+        return CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines, {}).empty() ? std::string() : problem;
     }
 }

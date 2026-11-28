@@ -16,6 +16,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <cmath>
+#include <algorithm>
 #include "../../relive_lib/FatalError.hpp"
 #include <cstdarg>
 #include <cstdio>
@@ -2190,6 +2191,7 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
     int paths = 0;
     int placedObjects = 0;
     int withoutFloor = 0;
+    std::vector<std::string> flagged;
     QDirIterator it(dir + "/relive_data", QStringList() << "path.json", QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext())
     {
@@ -2233,13 +2235,39 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
                 if (!problem.empty())
                 {
                     // An object the original game left without a floor (it falls): converted as it was, and shown as an error
-                    std::printf("no floor: %s %s (%d,%d %dx%d): %s\n", nlohmann::json(pObject->mBaseTlv->mTlvType).get<std::string>().c_str(), file.toStdString().c_str(), pObject->XPos(), pObject->YPos(), Model::ObjectWidth(*pObject), Model::ObjectHeight(*pObject), problem.c_str());
+                    const std::string path = file.toStdString();
+                    const size_t levels = path.find("/levels/");
+                    flagged.push_back(nlohmann::json(pObject->mBaseTlv->mTlvType).get<std::string>() + " " + path.substr(levels + 8) + " " + std::to_string(pObject->XPos()) + "," + std::to_string(pObject->YPos()) + ": " + problem);
                     withoutFloor++;
                 }
             }
         }
         paths++;
     }
+    // The only objects an unedited converted original level may flag are the ones the original data itself leaves without a floor: data findings, not placement errors
+    std::sort(flagged.begin(), flagged.end());
+    for (const std::string& f : flagged)
+    {
+        std::printf("flagged: %s\n", f.c_str());
+    }
+    std::vector<std::string> expected;
+    if (dir.contains("/ae"))
+    {
+        expected = {
+            "fleech mudanchee_vault/7/path.json 900,774: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 925,774: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 975,774: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 475,256: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 500,256: No floor within 24 below",
+            "slam_door bonewerkz/9/path.json 1350,895: No floor within 24 below"};
+    }
+    else
+    {
+        expected = {
+            "mudokon monsaic_lines/2/path.json 7624,673: Not standing on a floor: the floor is at y 673, the object is at y 697",
+            "paramite paramonia_temple_escape/9/path.json 269,1174: Not standing on a floor: the floor is at y 1179, the object is at y 1198"};
+    }
+    EXPECT_EQ(flagged, expected);
     std::printf("round tripped %d paths, %d placed objects stand where their rule puts them (%d of them have no floor in the original data)\n", paths, placedObjects, withoutFloor);
     EXPECT_GT(paths, 0);
 }

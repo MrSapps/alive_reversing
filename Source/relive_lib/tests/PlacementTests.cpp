@@ -228,7 +228,7 @@ TEST(Placement, AMudokonIsFoundByTheRayAcrossItsRectangleAndSnapsOnlyForTheJobsT
     EXPECT_EQ(RuleOf(Game::eAe, "mudokon", Facts{{"job", "angry_worker"}, {"emotion", "angry"}}).mSnapsToGrid, false);
 }
 
-TEST(Placement, AGlukkonThatWaitsForASwitchStartsAGridAwayAndAHangingFleechIsItsRectanglesHeightLower)
+TEST(Placement, AGlukkonThatWaitsForASwitchStartsAGridAwayAndAHangingFleechIsNotPlaced)
 {
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     const Facts left = {{"spawn_switch_id", "5"}, {"spawn_type", "facing_left"}};
@@ -238,10 +238,10 @@ TEST(Placement, AGlukkonThatWaitsForASwitchStartsAGridAwayAndAHangingFleechIsIts
     // A glukkon looks 79 below its top
     EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 381, 24, 24}, 0, lines).mPlaced);
     EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 380, 24, 24}, 0, lines).mPlaced);
-    // A fleech that hangs is its rectangle's height below the floor it finds, or at its bottom with none
-    const std::vector<PathLine> none2;
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "fleech", Facts{{"hanging", "true"}}), false, {1000, 400, 24, 40}, 0, none2).mRect.Bottom(), 440);
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "fleech", Facts{{"hanging", "false"}}), false, {1000, 400, 24, 40}, 0, none2).mRect.Bottom(), 400);
+    // A hanging fleech is not placed at all
+    FloorRule hanging;
+    EXPECT_FALSE(RuleFor(Game::eAe, "fleech", Facts{{"hanging", "true"}}, hanging));
+    EXPECT_TRUE(RuleFor(Game::eAe, "fleech", Facts{{"hanging", "false"}}, hanging));
 }
 
 TEST(Placement, ALiftIsMadeAtItsStartPointByTheFirstOfItsTlvsAndOnlyThingsMadeAfterThatStandOnIt)
@@ -306,7 +306,6 @@ TEST(Placement, WhatIsMadeWithoutAFloorIsNotFlaggedAndAPixelOffIsNot)
     // A paramite that comes in on a web, a hanging fleech and a status light are fine with no floor
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "paramite", Facts{{"entrance_type", "surprise_web"}}), false, {1000, 300, 24, 24}, 0, lines), "");
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "paramite", Facts{{"entrance_type", "patrol"}}), false, {1000, 300, 24, 24}, 0, lines), "");
-    EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "fleech", Facts{{"hanging", "true"}}), false, {1000, 300, 24, 60}, 0, lines), "");
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "fleech", Facts{{"hanging", "false"}}), false, {1000, 300, 24, 60}, 0, lines), "");
     // An object a pixel above its floor: the original game found no floor within its ray and left it there
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 435, 24, 24}, 0, lines), "");

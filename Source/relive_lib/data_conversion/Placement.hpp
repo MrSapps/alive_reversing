@@ -91,8 +91,6 @@ namespace Placement
         bool mDiagonalRay = false;
         // The ray hits walls too (an AO Mudokon: kFgWallsOrFloor)
         bool mWallsOrFloor = false;
-        // The constructor adds the rectangle's height to the y after the floor (a Fleech that hangs: the rectangle's bottom is where it is)
-        bool mYAddsHeight = false;
         // The ray starts at the middle of the original rectangle's height, not its top, and with no floor the thing is at that height (a status light)
         bool mRayStartFromMiddleY = false;
         // The thing hangs this far above the floor (times the scale): its y is the floor's minus this, and the ray is this long (a status light)

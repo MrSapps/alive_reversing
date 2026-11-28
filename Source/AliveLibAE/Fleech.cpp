@@ -135,10 +135,11 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
 
     if (pTlv->mHanging)
     {
-        // (it hangs from the middle of its rectangle, which is the x the level puts it at; its y is the bottom of the rectangle)
-        mHoistX = pTlv->MidPointX();
+        // A hanging Fleech is not placed (see Placement::RuleFor): its tongue hangs from the middle of its rectangle, the Fleech is at the left of it
+        mHoistX = (pTlv->mBottomRightX + pTlv->mTopLeftX) / 2;
         mAngle = Fleech_NextRandom();
-        TongueHangingFromWall(pTlv->MidPointX(), pTlv->mTopLeftY);
+        mYPos -= FP_FromInteger(pTlv->mTopLeftY - pTlv->mBottomRightY);
+        TongueHangingFromWall((pTlv->mBottomRightX + pTlv->mTopLeftX) / 2, pTlv->mTopLeftY);
         mCurrentMotion = eFleechMotions::Motion_17_SleepingWithTongue;
         SetAnim();
     }
@@ -1542,14 +1543,15 @@ void Fleech::Init(const relive::Path_Fleech& tlv)
     // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
     if (tlv.mHanging)
     {
-        // It hangs the rectangle's height below the floor the level found (the rectangle's bottom is where it is): the line is that far above it
-        const CollisionMask& mask = GetScale() == Scale::Fg ? kFgFloor : kBgFloor;
-        mXPos = FP_FromInteger(tlv.MidPointX());
-        mYPos = FP_FromInteger(tlv.mBottomRightY);
-        const FP floorY = mYPos - FP_FromInteger(tlv.mBottomRightY - tlv.mTopLeftY);
+        // As the game always did: at the left of the rectangle, the floor within 24 of its top
+        mXPos = FP_FromInteger(tlv.mTopLeftX);
+        mYPos = FP_FromInteger(tlv.mTopLeftY);
         FP hitX = {};
         FP hitY = {};
-        gCollisions->Raycast(mXPos, floorY - FP_FromDouble(0.75), mXPos, floorY + FP_FromDouble(0.75), &BaseAliveGameObjectCollisionLine, &hitX, &hitY, mask);
+        if (gCollisions->Raycast(mXPos, mYPos, mXPos, mYPos + FP_FromInteger(24), &BaseAliveGameObjectCollisionLine, &hitX, &hitY, GetScale() == Scale::Fg ? kFgFloor : kBgFloor) == 1)
+        {
+            mYPos = hitY;
+        }
     }
     else
     {
