@@ -34,44 +34,11 @@ static const TintEntry sFootSwitchTints[16] = {
     {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 
-static const AnimId sFootSwitchAnimIds[15][2] = {
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Vault_Idle, AnimId::Foot_Switch_Vault_Pressed},
-    {AnimId::Foot_Switch_Vault_Idle, AnimId::Foot_Switch_Vault_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Vault_Idle, AnimId::Foot_Switch_Vault_Pressed},
-    {AnimId::Foot_Switch_Bonewerkz_Idle, AnimId::Foot_Switch_Bonewerkz_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Vault_Idle, AnimId::Foot_Switch_Vault_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Industrial_Idle, AnimId::Foot_Switch_Industrial_Pressed},
-    {AnimId::Foot_Switch_Bonewerkz_Idle, AnimId::Foot_Switch_Bonewerkz_Pressed},
-};
-
-void FootSwitch::LoadAnimations()
+void FootSwitch::LoadAnimations(const relive::Path_FootSwitch* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eMudomoVault:
-        case EReliveLevelIds::eMudancheeVault:
-        case EReliveLevelIds::eMudancheeVault_Ender:
-        case EReliveLevelIds::eMudomoVault_Ender:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Vault_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Vault_Pressed));
-            break;
-        case EReliveLevelIds::eBonewerkz:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Bonewerkz_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Bonewerkz_Pressed));
-            break;
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Industrial_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Industrial_Pressed));
-            break;
-    }
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eFootSwitch, pTlv->mTheme, "Foot switch", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FootSwitch_Themed_Idle, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FootSwitch_Themed_Pressed, theme));
 }
 
 FootSwitch::FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -79,11 +46,9 @@ FootSwitch::FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, Resourc
 {
     SetType(ReliveTypes::eFootSwitch);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    const s32 idx = static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel));
-
-    Animation_Init(GetAnimRes(sFootSwitchAnimIds[idx][0]));
+    Animation_Init(GetAnimRes(AnimId::FootSwitch_Themed_Idle));
 
     GetAnimation().SetRenderLayer(Layer::eLayer_BeforeShadow_25);
 
@@ -127,7 +92,7 @@ void FootSwitch::VUpdate()
         if (pLastStoodOnMe)
         {
             mStoodOnMeId = pLastStoodOnMe->mBaseGameObjectId;
-            GetAnimation().Set_Animation_Data(GetAnimRes(sFootSwitchAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][1]));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FootSwitch_Themed_Pressed));
             mState = States::eWaitForGetOffMe;
         }
     }
@@ -148,7 +113,7 @@ void FootSwitch::VUpdate()
                 SwitchStates_Do_Operation(mSwitchId, mAction);
                 mState = States::eWaitForGetOffMe;
 
-                GetAnimation().Set_Animation_Data(GetAnimRes(sFootSwitchAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][1]));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FootSwitch_Themed_Pressed));
 
                 relive_new ParticleBurst(mXPos,
                                                             mYPos + FP_FromInteger(10),
@@ -209,7 +174,7 @@ void FootSwitch::VUpdate()
             if (!pLastStoodOnMe || pLastStoodOnMe->mXPos < FP_FromInteger(bRect.x) || pLastStoodOnMe->mXPos > FP_FromInteger(bRect.w) || pLastStoodOnMe->GetDead())
             {
                 mState = States::eWaitForStepOnMe;
-                GetAnimation().Set_Animation_Data(GetAnimRes(sFootSwitchAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][0]));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FootSwitch_Themed_Idle));
                 mStoodOnMeId = Guid{};
             }
             break;

@@ -1,4 +1,5 @@
 #include "SpritePageWriter.hpp"
+#include "../Themes.hpp"
 #include "PNGFile.hpp"
 #include "../ResourceManager.hpp"
 #include "../SpriteAtlasPacker.hpp"
@@ -163,6 +164,12 @@ static LayerFiles FindLayerFiles(const PageLayer& layer)
         if (EndsWith(name, SpritePageWriter::kPackedJsonExtension))
         {
             files.mPackedJsons.push_back(name);
+            continue;
+        }
+
+        // A theme's own data is not an animation (Themes.hpp)
+        if (path.filename() == Themes::kDataFileName)
+        {
             continue;
         }
 

@@ -70,55 +70,6 @@ namespace DisplayPlacement
     }
 
     // ---- the animation constants -------------------------------------------------------------------------------------------------------------------
-    // The platform animations' first frame's bound min y (PlatformBase.cpp:117: y = top + FP_NoFractional(-boundMin.y * scale)). They are in the converted
-    // animation json (frame 0, "bound_min"); the values here were read from there and are checked against the spawn dump by the dump test.
-
-    s32 TrapDoorBoundMinY(Game game, const std::string& level)
-    {
-        if (game == Game::eAe)
-        {
-            // Trap_Door and Trap_Door_Tribal: -83
-            return 83;
-        }
-        // AliveLibAO TrapDoor level table (relive_lib/GameObjects/TrapDoor.cpp:15-31, :61-100): R1 for the Rupture Farms levels, Desert for Scrabania, Lines otherwise
-        if (level == "rupture_farms" || level == "rupture_farms_return" || level == "board_room")
-        {
-            return 81;
-        }
-        if (level == "scrabania" || level == "scrabania_temple" || level == "scrabania_temple_escape")
-        {
-            return 1;
-        }
-        return 23;
-    }
-
-    s32 LiftBoundMinY(Game game, const std::string& level)
-    {
-        if (game == Game::eAe)
-        {
-            // AliveLibAE/LiftPoint.cpp:55-80: LiftPlatform_Necrum (34) for Necrum and the vaults, LiftPlatform_Mines (66) for every other level
-            if (level == "necrum" || level == "mudomo_vault" || level == "mudomo_vault_ender" || level == "mudanchee_vault" || level == "mudanchee_vault_ender")
-            {
-                return 34;
-            }
-            return 66;
-        }
-        // AliveLibAO/LiftPoint.cpp:32-48 (the platform animation by level): Rupture Farms 13, Lines 4, Desert and Desert2 -2, Forest (everything else) 1
-        if (level == "rupture_farms" || level == "rupture_farms_return" || level == "board_room")
-        {
-            return 13;
-        }
-        if (level == "monsaic_lines")
-        {
-            return 4;
-        }
-        if (level == "scrabania" || level == "scrabania_temple" || level == "scrabania_temple_escape")
-        {
-            return -2;
-        }
-        return 1;
-    }
-
     // y = top + FP_NoFractional(boundMin * scale), with the bound's sign as the game has it (it is -boundMin.y)
     // (The fixed point product is done on the raw values here: Math_FixedPoint_Multiply is the game's own code and the editor does not link it. A scale of 1 or 0.5
     // is the value or half of it, exactly.)
@@ -365,14 +316,14 @@ namespace DisplayPlacement
                 x = camLeft + SnapToXGrid_AO(scale, mid - camLeft);
             }
         }
-        const FP y = FP_FromInteger(s.mRect.mY) + DropOf(LiftBoundMinY(o.mGame, o.mLevel), s.mHalfScale);
+        const FP y = FP_FromInteger(s.mRect.mY) + DropOf(source < scene.mPlatforms.size() ? scene.mPlatforms[source].mBoundMinY : IntFact(o.mFacts, "bound_min_y"), s.mHalfScale);
         return AtFp(FP_FromInteger(x), y);
     }
 
     // TrapDoor: relive_lib/GameObjects/PlatformBase.cpp:117-118 (x = the middle, y = top + the closed animation's bound), TrapDoor.cpp:177-243.
     static Spot TrapDoor(const Object& o, const Scene&)
     {
-        return AtFp(FP_FromInteger(o.mRect.MidX()), FP_FromInteger(o.mRect.mY) + DropOf(TrapDoorBoundMinY(o.mGame, o.mLevel), o.mHalfScale));
+        return AtFp(FP_FromInteger(o.mRect.MidX()), FP_FromInteger(o.mRect.mY) + DropOf(IntFact(o.mFacts, "bound_min_y"), o.mHalfScale));
     }
 
     // Drill (AE): AliveLibAE/Drill.cpp:106-184. D = the length along the way it points; start at the bottom (or the far end) by start_position_bottom.
@@ -454,7 +405,7 @@ namespace DisplayPlacement
 
     // Door: relive_lib/GameObjects/Door.cpp:261-360 (SetDoorPosition). A ray from (the middle, top) down to the bottom of the camera the TLV is in (AE camY * 260 + 240, AO camY * 480 + 480: the
     // end only quantises y) against the floor, ceilings and walls of the door's scale (AO: the other scale if that misses); a hit puts x on the grid (AE: SnapToXGrid_AE; AO: relative to the
-    // camera) and y at the hit less 12 * scale, then the Barracks (14 * scale unless overlay 108) and Bonewerkz (10 * scale) adjustments, then the TLV's door offsets. No hit: the game aborts;
+    // camera) and y at the hit less 12 * scale, then the theme's yAdjust (Themes.hpp: Barracks 14, Bonewerkz 10 in the converted data; "theme_y_adjust" in the facts) times the scale, then the TLV's door offsets. No hit: the game aborts;
     // the door is shown at the bottom of its rectangle.
     static Spot Door(const Object& o, const Scene& scene)
     {
@@ -488,18 +439,7 @@ namespace DisplayPlacement
             const s32 camLeft = o.mCameraX * 1024;
             x = camLeft + SnapToXGrid_AO(scale, x - camLeft);
         }
-        s32 hack = 0;
-        const std::string theme = o.mFacts.count("theme") ? o.mFacts.at("theme") : std::string();
-        const bool overlay108 = ae && IntFact(o.mFacts, "overlay_id", -1) == 108;
-        if (theme == "Barracks" || theme == "BarracksMetal")
-        {
-            hack = overlay108 ? 0 : (o.mHalfScale ? 7 : 14);
-        }
-        else if (theme == "Bonewerkz")
-        {
-            hack = o.mHalfScale ? 5 : 10;
-        }
-        return AtFp(FP_FromInteger(x + IntFact(o.mFacts, "door_offset_x")), hitY - Scaled(12, o.mHalfScale) + FP_FromInteger(hack + IntFact(o.mFacts, "door_offset_y")));
+        return AtFp(FP_FromInteger(x + IntFact(o.mFacts, "door_offset_x")), hitY - Scaled(12, o.mHalfScale) + Scaled(IntFact(o.mFacts, "theme_y_adjust"), o.mHalfScale) + FP_FromInteger(IntFact(o.mFacts, "door_offset_y")));
     }
 
     Spot Where(const Object& o, const Scene& scene)

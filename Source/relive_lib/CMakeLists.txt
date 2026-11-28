@@ -796,6 +796,8 @@ SET(relive_lib_src
     FontResources.cpp
     LcdFontAtlas.cpp
     LcdLayout.hpp
+    Themes.hpp
+    Themes.cpp
     LcdLayout.cpp
     LcdMessages.hpp
     LcdMessages.cpp
@@ -921,6 +923,7 @@ add_executable(relive_lib_tests
     tests/GridSnapTests.cpp
     tests/PlacementTests.cpp
     tests/LcdLayoutTests.cpp
+    tests/ThemesTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp

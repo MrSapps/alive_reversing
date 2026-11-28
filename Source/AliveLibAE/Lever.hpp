@@ -29,7 +29,7 @@ public:
     Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~Lever();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_Lever* pTlv, const Guid& tlvId);
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;

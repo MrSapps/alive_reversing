@@ -7,13 +7,13 @@ class AnimationUnknown;
 class Rope final : public BaseAnimatedWithPhysicsGameObject
 {
 public:
-    Rope(s32 left, s32 top, s32 bottom, FP scale, ResourceManager& resMan, BaseMap& map);
+    Rope(s32 left, s32 top, s32 bottom, FP scale, const std::string& theme, ResourceManager& resMan, BaseMap& map);
     ~Rope();
 
     virtual void VUpdate() override;
     virtual void VRender(OrderingTable& ot) override;
 
-    void InitRopeAnimation();
+    void InitRopeAnimation(const std::string& theme);
 
 private:
     s16 mRopeSegmentCount = 0;

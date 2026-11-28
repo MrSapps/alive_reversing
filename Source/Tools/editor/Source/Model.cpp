@@ -97,7 +97,7 @@ EditorCamera* Model::GetContainingCamera(MapObjectBase* pMapObject)
     return pContainingCamera;
 }
 
-void Model::LoadJsonFromString(const std::string& json)
+void Model::LoadJsonFromString(const std::string& json, const std::string& levelName)
 {
     // TODO: Handle exception on bad data
     nlohmann::json root = nlohmann::json::parse(json);
@@ -109,7 +109,7 @@ void Model::LoadJsonFromString(const std::string& json)
         nlohmann::json upgraded = root;
         try
         {
-            if (PathPlacement::UpgradeToCurrent(upgraded, nullptr))
+            if (PathPlacement::UpgradeToCurrent(upgraded, nullptr, levelName))
             {
                 root = std::move(upgraded);
                 mUpgradedOnLoad = true;
@@ -195,10 +195,8 @@ void Model::LoadJsonFromFile(const std::string& jsonFile)
         throw IOReadException(jsonFile);
     }
 
-    LoadJsonFromString(*jsonString);
-
     // .../levels/<level>/<path id>/path.json: the level is the folder two up from the file (what the game's per level animations go by)
-    mLevelName.clear();
+    std::string levelName;
     std::string normalized = jsonFile;
     std::replace(normalized.begin(), normalized.end(), '\\', '/');
     const size_t levels = normalized.rfind("/levels/");
@@ -208,9 +206,12 @@ void Model::LoadJsonFromFile(const std::string& jsonFile)
         const size_t end = normalized.find('/', start);
         if (end != std::string::npos)
         {
-            mLevelName = normalized.substr(start, end - start);
+            levelName = normalized.substr(start, end - start);
         }
     }
+
+    LoadJsonFromString(*jsonString, levelName);
+    mLevelName = levelName;
 }
 
 void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)

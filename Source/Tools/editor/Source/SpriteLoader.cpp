@@ -1,4 +1,5 @@
 #include "SpriteLoader.hpp"
+#include "../../relive_lib/data_conversion/file_system.hpp"
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -158,4 +159,27 @@ QStringList SpriteDataLocator::FindRoots(bool isAe, const QString& modDir, const
         }
     }
     return roots;
+}
+
+static std::vector<std::string> RootPaths(SpriteLoader& loader)
+{
+    std::vector<std::string> paths;
+    for (const QString& root : loader.Roots())
+    {
+        paths.push_back(root.toStdString());
+    }
+    return paths;
+}
+
+// A FileSystem is stateless; the editor has no one to pass it down from
+ThemeFacts SpriteContext::ThemeFactsFor(GameType game, ThemedType type, const std::string& theme)
+{
+    FileSystem fs;
+    return Themes::ReadFacts(fs, RootPaths(LoaderFor(game)), type, theme);
+}
+
+std::vector<std::string> SpriteContext::ThemeNames(GameType game, ThemedType type)
+{
+    FileSystem fs;
+    return Themes::List(fs, RootPaths(LoaderFor(game)), type);
 }

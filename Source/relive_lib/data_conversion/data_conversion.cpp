@@ -33,6 +33,7 @@
 #include "file_system.hpp"
 #include "ThreadPool.hpp"
 #include "TLVConverter.hpp"
+#include "../Themes.hpp"
 #include "CollisionLineConverter.hpp"
 #include "PathDataExtensionsTypes.hpp"
 #include "../../AliveLibAO/DemoPlayback.hpp"
@@ -614,6 +615,65 @@ static void ConvertPals(std::vector<u8>& fileBuffer, LvlReader& lvlReader, bool 
                     }
                 }
             }
+        }
+    }
+}
+
+// The data of the themes that is not an image (see Themes.hpp): what the old code added by level, as the theme's own. The animations of the themes are written with the rest
+// of the animations (AnimConversionInfo.cpp)
+static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bool isAo)
+{
+    struct ThemeDataRec final
+    {
+        ThemedType mType;
+        const char* mTheme;
+        ThemeData mData;
+    };
+
+    static const ThemeDataRec kAe[] = {
+        // Their exits sit lower than the frame of the others'. Barracks' metal doors (a level overlay) sit as the others'
+        {ThemedType::eDoor, "Barracks", {14, 0, "", ""}},
+        {ThemedType::eDoor, "Bonewerkz", {10, 0, "", ""}},
+        {ThemedType::eLiftPoint, "Mines", {0, 0, "Default", ""}},
+        {ThemedType::eLiftPoint, "Necrum", {0, 0, "Default", ""}},
+        {ThemedType::ePullRingRope, "Industrial", {0, 0, "Default", ""}},
+    };
+
+    static const ThemeDataRec kAo[] = {
+        {ThemedType::eLiftPoint, "RuptureFarms", {0, 0, "R1", ""}},
+        {ThemedType::eLiftPoint, "Lines", {0, 0, "Lines", ""}},
+        {ThemedType::eLiftPoint, "Desert", {0, 0, "R1", "", {2, 1}}},
+        {ThemedType::eLiftPoint, "Desert2", {0, 0, "R1", "", {2, 1}}},
+        {ThemedType::eLiftPoint, "Forest", {0, 0, "Lines", ""}},
+        // Where the ring sits on its rope
+        {ThemedType::ePullRingRope, "Farms", {0, -2, "R1", ""}},
+        {ThemedType::ePullRingRope, "Desert", {0, 2, "R1", ""}},
+        {ThemedType::ePullRingRope, "Desert2", {0, 0, "R1", "Desert"}},
+        {ThemedType::ePullRingRope, "Default", {0, 0, "Lines", "Desert"}},
+    };
+
+    const auto write = [&](const ThemeDataRec& rec)
+    {
+        FileSystem::Path dir = dataDir;
+        dir.Append("animations").Append(Themes::TypeName(rec.mType)).Append(rec.mTheme);
+        fs.CreateDirectory(dir);
+        dir.Append(Themes::kDataFileName);
+        const std::string text = Themes::ToJson(rec.mData);
+        fs.Save(dir, std::vector<u8>(text.begin(), text.end()));
+    };
+
+    if (isAo)
+    {
+        for (const auto& rec : kAo)
+        {
+            write(rec);
+        }
+    }
+    else
+    {
+        for (const auto& rec : kAe)
+        {
+            write(rec);
         }
     }
 }
@@ -1575,6 +1635,10 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
 
     // The animations' sheets are packed into pages once they are all converted, or again when
     // the pages are for another GPU or older than a sheet
+    if (dv.ConvertAnimations())
+    {
+        ConvertThemeData(dataDir, fs, true);
+    }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);
@@ -1673,6 +1737,10 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
 
     // The animations' sheets are packed into pages once they are all converted, or again when
     // the pages are for another GPU or older than a sheet
+    if (dv.ConvertAnimations())
+    {
+        ConvertThemeData(dataDir, fs, false);
+    }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);

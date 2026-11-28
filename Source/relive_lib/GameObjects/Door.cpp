@@ -32,10 +32,12 @@ Door::Door(ResourceManager& resMan, BaseMap& map)
 {
 }
 
-void Door::LoadAnimations(const std::string& theme)
+void Door::LoadAnimations(const relive::Path_Door* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Closed, theme));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Open, theme));
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eDoor, pTlv->mTheme, "Door", tlvId);
+    mThemeYAdjust = theme.mData.mYAdjust;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Closed, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Open, theme.mImages));
 }
 
 Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -48,7 +50,7 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 {
     SetType(ReliveTypes::eDoor);
 
-    LoadAnimations(pTlv->mTheme);
+    LoadAnimations(pTlv, tlvId);
 
     if (GetGameType() == GameType::eAe)
     {
@@ -325,22 +327,8 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
 
     *yOff -= FP_FromInteger(12) * GetSpriteScale();
 
-    FP yAdjustHack = FP_FromInteger(0);
-
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eBarracks ||
-        mMap.mCurrentLevel== EReliveLevelIds::eBarracks_Ender) &&
-        mMap.mOverlayId != 108)
-    {
-        // Barracks 14 (unless overlay 108)
-        yAdjustHack = FP_FromInteger(14) * GetSpriteScale();
-    }
-    else if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz ||
-            mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz_Ender)
-    {
-        // Bonewerkz 10
-        yAdjustHack = FP_FromInteger(10) * GetSpriteScale();
-    }
-
+    // What the art of the door's theme sits lower by (Themes.hpp), at the door's scale
+    const FP yAdjustHack = FP_FromInteger(mThemeYAdjust) * GetSpriteScale();
 
     *yOff += yAdjustHack;
 

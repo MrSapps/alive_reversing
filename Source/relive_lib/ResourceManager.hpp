@@ -4,6 +4,7 @@
 
 #include "AnimResources.hpp"
 #include "SpriteFx.hpp"
+#include "Themes.hpp"
 #include <mutex>
 #include <memory>
 #include <condition_variable>
@@ -16,6 +17,7 @@ enum class AnimId;
 enum class EReliveLevelIds : s16;
 
 class BinaryPath;
+class Guid;
 
 class UniqueResId final
 {
@@ -327,6 +329,17 @@ public:
 
     FileSystem& Fs() { return mFs; }
 
+    // The theme an object is to use (see Themes.hpp). `theme` is the one in its TLV. If no data directory has it, that is reported once (what it is, the
+    // theme's name) and the type's default theme is used, so a bad name never stops the game
+    struct ResolvedTheme final
+    {
+        std::string mName;   // the theme the object has
+        std::string mImages; // the theme its animations are loaded with (mName unless its theme.json says imagesFrom)
+        ThemeData mData;
+        std::string mRopeImages; // lifts and pull ring ropes: the theme of the ropes' animations
+    };
+    const ResolvedTheme& ResolveTheme(ThemedType type, const std::string& theme, const char* what, const Guid& id);
+
     // Starts loading anim on a worker thread. Whatever needs it asks the main loop to wait for
     // it with RequestLoadingWait, and uses it with LoadAnimation once that's done.
     // Pins the animation so it stays loaded until it's used: into the pin list set by
@@ -466,6 +479,8 @@ public:
     std::vector<std::string> mSearchPaths;
     std::string mModPath;
 private:
+    std::map<std::pair<ThemedType, std::string>, ResolvedTheme> mResolvedThemes;
+    std::set<std::pair<ThemedType, std::string>> mReportedThemes;
 
     // Returns false if the anim isn't loaded (never was, or was freed). Call with mLoadingMutex
     // held.

@@ -93,6 +93,12 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 {
     ui->setupUi(this);
 
+    // What the themes of this document's objects hold (their animations' place, a door's yAdjust ...) is read from the data the sprites come from
+    mModel->SetThemeFacts([sprites = mSprites, pModel = mModel.get()](ThemedType type, const std::string& theme)
+    {
+        return sprites->ThemeFactsFor(pModel->Game(), type, theme);
+    });
+
     // Where the camera images of this document are. Next to the path file, as always, for a path
     // that has one. A path that was never saved has no such place: its images live in its recovery
     // directory until the first save moves them (nothing unsaved goes into the working directory or

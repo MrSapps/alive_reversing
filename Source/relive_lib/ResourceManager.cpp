@@ -14,6 +14,7 @@
 #include "data_conversion/AnimationConverter.hpp"
 
 #include "BinaryPath.hpp"
+#include "data_conversion/guid.hpp"
 #include "BaseGameAutoPlayer.hpp"
 #include "FmvInfo.hpp"
 #include "nlohmann/json.hpp"
@@ -408,6 +409,39 @@ std::shared_ptr<PngData> ResourceManager::LoadSheetPage(const std::string& baseP
     pngFile.LoadMask(mFs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
     mSheetPages[pngPath] = pPngData;
     return pPngData;
+}
+
+const ResourceManager::ResolvedTheme& ResourceManager::ResolveTheme(ThemedType type, const std::string& theme, const char* what, const Guid& id)
+{
+    const auto key = std::make_pair(type, theme);
+    auto it = mResolvedThemes.find(key);
+    if (it != mResolvedThemes.end())
+    {
+        return it->second;
+    }
+
+    const bool isAo = GetGameType() == GameType::eAo;
+    std::string name = theme;
+    if (!Themes::Exists(mFs, mSearchPaths, type, name))
+    {
+        const std::string fallback = Themes::DefaultTheme(type, isAo);
+        if (mReportedThemes.insert(key).second)
+        {
+            LOG_ERROR("%s %s has theme \"%s\" of %s, which no data directory has: using \"%s\"", what, id.ToString().c_str(), theme.c_str(), Themes::TypeName(type), fallback.c_str());
+        }
+        name = fallback;
+    }
+
+    ResolvedTheme resolved;
+    resolved.mName = name;
+    resolved.mData = Themes::LoadData(mFs, mSearchPaths, type, name);
+    resolved.mImages = resolved.mData.mImagesFrom.empty() ? name : resolved.mData.mImagesFrom;
+    if (type == ThemedType::eLiftPoint || type == ThemedType::ePullRingRope)
+    {
+        const std::string rope = resolved.mData.mRope.empty() ? Themes::DefaultTheme(ThemedType::eRope, isAo) : resolved.mData.mRope;
+        resolved.mRopeImages = ResolveTheme(ThemedType::eRope, rope, "Rope of a lift or pull ring", id).mImages;
+    }
+    return mResolvedThemes.emplace(key, std::move(resolved)).first->second;
 }
 
 void ResourceManager::PendAnimation(AnimId animId, const std::string& theme)
@@ -1144,7 +1178,7 @@ private:
                     // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
                     try
                     {
-                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr))
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId)))
                         {
                             LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
                         }

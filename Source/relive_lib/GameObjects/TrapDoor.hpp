@@ -52,8 +52,7 @@ public:
     TrapDoor(relive::Path_TrapDoor* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~TrapDoor();
 
-    void LoadAnimationsAO();
-    void LoadAnimationsAE();
+    void LoadAnimations(const relive::Path_TrapDoor* pTlv, const Guid& tlvId);
 
     TrapDoor_Data GetTrapDoorData() const;
 

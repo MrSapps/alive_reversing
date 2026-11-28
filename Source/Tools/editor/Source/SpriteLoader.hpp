@@ -4,8 +4,10 @@
 #include <QString>
 #include <QStringList>
 #include <map>
+#include <vector>
 #include <memory>
 #include "../../relive_lib/GameType.hpp"
+#include "../../relive_lib/Themes.hpp"
 
 // One frame of one converted animation: what the editor draws for a map object.
 //
@@ -110,6 +112,11 @@ public:
         mAo.reset();
         ++mGeneration;
     }
+
+    // What the data roots have for a theme (relive_lib/Themes.hpp): where its animations are, its yAdjust and the bound of its first frame
+    ThemeFacts ThemeFactsFor(GameType game, ThemedType type, const std::string& theme);
+    // The themes the data roots have for a type, for a drop-down (Themes::List)
+    std::vector<std::string> ThemeNames(GameType game, ThemedType type);
 
     SpriteLoader& LoaderFor(GameType game)
     {

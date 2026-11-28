@@ -21,23 +21,6 @@ struct SlamDoor_Data final
     s16 field_E_maxW;
 };
 
-const AnimId sSlamDoorAnimIds[15][3] = {
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Vault_Closing, AnimId::Slam_Door_Vault_Closed, AnimId::Slam_Door_Vault_Opening},
-    {AnimId::Slam_Door_Vault_Closing, AnimId::Slam_Door_Vault_Closed, AnimId::Slam_Door_Vault_Opening},
-    {AnimId::Slam_Door_Vault_Closing, AnimId::Slam_Door_Vault_Closed, AnimId::Slam_Door_Vault_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Vault_Closing, AnimId::Slam_Door_Vault_Closed, AnimId::Slam_Door_Vault_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Vault_Closing, AnimId::Slam_Door_Vault_Closed, AnimId::Slam_Door_Vault_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-    {AnimId::Slam_Door_Industrial_Closing, AnimId::Slam_Door_Industrial_Closed, AnimId::Slam_Door_Industrial_Opening},
-};
 
 static const TintEntry sSlamDoorTints[16] = {
     {EReliveLevelIds::eMenu, 102u, 87u, 118u},
@@ -57,31 +40,18 @@ static const TintEntry sSlamDoorTints[16] = {
     {EReliveLevelIds::eBonewerkz_Ender, 102u, 87u, 118u},
     {EReliveLevelIds::eCredits, 102u, 87u, 118u}};
 
-void SlamDoor::LoadAnimations()
+void SlamDoor::LoadAnimations(const relive::Path_SlamDoor* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eNecrum:
-        case EReliveLevelIds::eMudomoVault:
-        case EReliveLevelIds::eMudancheeVault:
-        case EReliveLevelIds::eMudancheeVault_Ender:
-        case EReliveLevelIds::eMudomoVault_Ender:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Vault_Closing));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Vault_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Vault_Opening));
-            break;
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Industrial_Closing));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Industrial_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slam_Door_Industrial_Opening));
-            break;
-    }
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eSlamDoor, pTlv->mTheme, "Slam door", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::SlamDoor_Themed_Closing, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::SlamDoor_Themed_Closed, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::SlamDoor_Themed_Opening, theme));
 }
 
 SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseAliveGameObject(0, resMan, map)
 {
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
     mBaseGameObjectTlvInfo = tlvId; // todo: check this
     SetCanExplode(true);
@@ -92,9 +62,8 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
     mSlamDoorFlipY = pTlv->mFlipY;
     mDelete = pTlv->mDelete;
 
-    const s32 currentLevelId = static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel));
 
-    Animation_Init(GetAnimRes(sSlamDoorAnimIds[currentLevelId][2]));
+    Animation_Init(GetAnimRes(AnimId::SlamDoor_Themed_Opening));
 
     SetType(ReliveTypes::eSlamDoor);
 
@@ -213,7 +182,7 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
         }
         mCollisionLine2 = pPathLine;
 
-        GetAnimation().Set_Animation_Data(GetAnimRes(sSlamDoorAnimIds[currentLevelId][1]));
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closed));
     }
     else
     {
@@ -293,7 +262,7 @@ void SlamDoor::VUpdate()
         {
             GetAnimation().SetRender(true);
 
-            GetAnimation().Set_Animation_Data(GetAnimRes(sSlamDoorAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][2]));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Opening));
 
             if (GetSpriteScale() == FP_FromInteger(1))
             {
@@ -360,7 +329,7 @@ void SlamDoor::VUpdate()
         }
         else
         {
-            GetAnimation().Set_Animation_Data(GetAnimRes(sSlamDoorAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][0]));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closing));
             Rect_Clear(&mCollisionLine1->mRect);
             mCollisionLine1 = nullptr;
 

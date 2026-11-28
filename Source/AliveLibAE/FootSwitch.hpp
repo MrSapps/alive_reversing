@@ -37,7 +37,7 @@ public:
     FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~FootSwitch();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_FootSwitch* pTlv, const Guid& tlvId);
 
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
