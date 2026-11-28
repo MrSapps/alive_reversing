@@ -568,3 +568,39 @@ Measured with `Source/Tools/placement_baseline` (spawn dump of every camera of b
 7. Four camera slots of real levels have no image in the converted data (brewery path 8 cam 10, feeco_depot path 8 cam 13, path 10 cam 14, mines path 9
    an unnamed slot), and loading a camera next to one aborts the game (ALIVE_FATAL, a missing resource report): that is why whole brewery and
    feeco_depot runs crashed. A blank 640x240 RGBA png in the copy of the data lets them load.
+
+# Addendum 2026-11-28 (second): verified rule by rule against the dump and the game
+
+Tools: `Source/Tools/placement_baseline` (`placement_buckets.py`, `placement_platforms.py`, `placement_doors.py`, `door_exit_check.py`, `well_catch_check.py`, `half_scale_check.py`).
+Outputs in build-editor/placement_baseline/rep_final and build-editor/door_check (not committed).
+
+8. Which moving thing a floor-standing object stands on. Every `needs_dynamic` row has one: AE 63 (54 Mudokons and 6 Fleeches on a `trap_door` whose line is at its
+   TLV rectangle's top, 1 Mudokon and 2 Slogs on a `lift_point` TLV whose line is at its top) and AO 5 (1 Mudokon on a trap door, 4 Scrabs on lifts). None is unexplained.
+   AE Slog uses the foreground floor whatever its scale (a half scale Slog stands on a fg floor); AE Slig, Scrab, Mudokon, Lever and others end with
+   MapFollowMe(true), so their x is SnapToXGrid of the anchor (the ray starts at the unsnapped x). 7 AE Mudokons keep their middle x unsnapped (unexplained, listed in
+   rep_final/ae_buckets.txt). Agree rows (1,498 AE, 278 AO): the game's y is the ray's hit y to within 0.094; the difference is 0 or a multiple of 1/32 (the fixed
+   point cut of the hit): 0 for 171 AE rows, -1/32 for 1,122, -2/32 for 133, ... never beyond -3/32. x equals the rule's x exactly.
+9. Types in buckets (rep_final/{ae,ao}_buckets.txt): no_position / fixed_offset (the rule and mismatches: none) / floor (the ray rule and its counts) / unmodelled (with a
+   lead why). AE: 27 / 21 / 15 / 22 type-class pairs; AO: 16 / 30 / 9 / 20. Unmodelled ones are those whose place depends on TLV fields or a track line, or children of
+   another object; none stands unaccounted for in the list. Door is modelled apart (10).
+10. Door objects (Door::SetDoorPosition, Door.cpp:261-360): all 451 AE and all 137 AO doors made in the dump agree with the model (mid x snapped, ray down the
+    door's scale's lines, y = hit - 12 * scale + level hack + the TLV's offsets) to within 1 in y (the hit is made before x is snapped; difference distribution in the
+    summary). The level hacks are real and constant: Barracks 14 * scale (not applied to 7 Barracks doors: overlay 108), Bonewerkz 10 * scale; they only shift
+    the door object, not the floor, so they look like art compensation (the door sprite sits lower). No door needs a dynamic line or has its floor below its own camera. AO hub
+    and trial door rules in the source are commented out (Door.cpp:326-330); the second ray with the other scale's lines is the only AO special case.
+    Door exit in the game (door_exit_check.py, ~45 doors): every door that was gone through put Abe at exactly the model's x and at the model's y or 1 less (AE: barracks,
+    bonewerkz, mudomo_vault, brewery, feeco_depot, both scales, basic / tasks / tasks-with-secret-music targets; AO: basic doors of both scales, one hub door), and scale from the
+    target door. There is no door whose exit ray misses in the data. Not exercised: AO trial doors as targets and as sources (Abe did not go through; not understood),
+    AO half scale hub door.
+11. Two positions: where Abe lines up. A door does not move him (he stays at his x). A well moves him a little towards the middle of its rectangle (1568 -> 1569, 1581 ->
+    1579.5; 1321 -> 1322.5, 1334 -> 1332.5). The door object is at the snapped middle of its rectangle: AO monsaic_lines 3: 315 (left of 315/340); AE mines 9 (1750..1774, middle
+    1762): 1766, the RIGHT of 1753/1766. The wells have no object position (AE) or the rectangle's corner (AO::Well at 1557,782 / 1312,1145). Nearest to the rectangle's middle:
+    1568 and 1321 (left) for the two wells.
+12. Wells with no floor. AE: falling or jumping into the rectangle catches Abe at every x across its whole width (necrum 3: 415..439 all caught, 414 and 440 not): the rectangle is a catch
+    area. AO: falling through the rectangle does NOT catch him (paramonia 1 79 wide, scrabania_temple 3: not caught); AO enters a well on Up held while running or
+    jumping through it (Abe.cpp:1101 RunTryEnterWell) or standing up in it (:2491); not exercised in the game.
+13. Credits and menu `start` crash: `Automation::Start` takes a quicksave after the camera loads (Automation.cpp:1969 AE, 1976 AO); QuikSave dereferences state those levels
+    do not have (AE QuikSave.cpp:1425, AO QuikSave.cpp:123). A harness limitation, not the game's menu flow; engine behaviour left alone.
+14. The camera slots without an image (brewery 8/10, feeco_depot 8/13, 10/14, mines 9 unnamed (4,5)) are the same in the user's converted data (listing only). No door or
+    transition leads to them. Three are directly next to a real camera (below brewery 8/3, below feeco_depot 8/1, left of mines 9/27), so Abe could walk into them if the level
+    lets him; feeco_depot 10/14 is isolated (no neighbour, no door into it). Whether the original .lvl lacks them or the conversion dropped them was not checked.
