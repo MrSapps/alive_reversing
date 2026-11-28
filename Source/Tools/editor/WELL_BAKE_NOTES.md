@@ -69,7 +69,10 @@ differing pixels per scenario; with it, none).
 | `automation_restart_path_slam_door`, `automation_restore`, `automation_determinism`, `bot_goto_ae`, `bot_goto_ao`, `bot_replay` (AO data: the baked copy; AE data: a converted copy) | 6 of 6 passed |
 | Editor (`ctest -R 'Editor|GridPlacement|placement'`) | passed; `EditorAutomationSprites.ABakedWellCameraShowsItsPictureInTheEditor` (opt-in, writes `build-ui/well_editor_shots/*`) shows the baked camera with the well's picture in it and the original next to it |
 
-The OpenGL renderer: see the end of this file.
+The OpenGL renderer (`-renderer=opengl`, headless, `p_gl.log`): 6 sampled cameras, one frame each, un-baked against baked: paramonia 1/1 0 px; monsaic_lines 1/11 73 px, scrabania 9/3 35 px,
+paramonia 9/1 4 px, scrabania 1/1 112 px, paramonia_temple_escape 9/9 71 px, **every differing pixel by exactly one level**. The baked pixels are what the SDL3 renderer drew; OpenGL
+draws the sprites' pixels one level differently on its own (un-baked OpenGL against un-baked SDL3: 677 px in monsaic_lines 1/11), so an exact result for both is not possible with one
+baked image without making the renderers agree. SDL3 (the default) is exact.
 
 ## Things to know
 
