@@ -5,6 +5,7 @@
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "Door.hpp"
+#include "../ObjectInit/DoorInit.hpp"
 
 #include "../AliveLibAE/Sfx.hpp"
 #include "../AliveLibAE/Abe.hpp"
@@ -262,47 +263,13 @@ void Door::HandleFeeCoDepotSwitches()
 
 void Door::SetDoorPosition(relive::Path_Door* pTlv)
 {
-    FP* xOff = &mXPos;
-    FP* yOff = &mYPos;
-
-    FP tlvXMid = FP_FromInteger(pTlv->MidPointX());
-
     PSX_Point cam;
     mMap.GetCurrentCamCoords(&cam);
 
-    // The floor under the door: the ray the game has always cast, from the top of the rectangle at its unsnapped middle down to the bottom of the camera the door is in
-    // (the camera cell the rectangle's top is in, not whichever camera is current when the door is made: AE 260 high with its bottom 240 below the cell's top, AO 480 high with
-    // 480), the floor, ceiling and walls of the door's scale and, in AO, then the other scale's. The level puts the bottom of the rectangle on that floor (see Placement.hpp,
-    // the "door" rule), which is where a door whose ray finds nothing is put (with a warning: a mod or an older level).
-    const s32 camY = pTlv->mTopLeftY / (GetGameType() == GameType::eAe ? 260 : 480);
-    const FP rayEndY = FP_FromInteger(GetGameType() == GameType::eAe ? camY * 260 + 240 : camY * 480 + 480);
-
-    PathLine* pathLine = nullptr;
-    const bool fg = GetScale() == Scale::Fg;
-    bool hit = gCollisions->Raycast(
-        tlvXMid,
-        FP_FromInteger(pTlv->mTopLeftY),
-        tlvXMid,
-        rayEndY,
-        &pathLine,
-        xOff,
-        yOff,
-        fg ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls);
-    if (!hit && GetGameType() == GameType::eAo)
-    {
-        // Some AO doors are full scale but only have background floor under them (or the reverse)
-        hit = gCollisions->Raycast(
-            tlvXMid,
-            FP_FromInteger(pTlv->mTopLeftY),
-            tlvXMid,
-            rayEndY,
-            &pathLine,
-            xOff,
-            yOff,
-            fg ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls);
-    }
-
-    if (!hit)
+    // Where a door is (the floor under it, the grid snap, the theme's adjustment, the TLV's offsets) is DoorInit's: the editor calls the same
+    const DoorInit::Input input = DoorInit::InputOf(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, mThemeYAdjust, cam.x);
+    const DoorInit::Result result = DoorInit::Run(input, gCollisions->Lines());
+    if (!result.mFoundFloor)
     {
         static bool sLogged = false;
         if (!sLogged)
@@ -310,31 +277,9 @@ void Door::SetDoorPosition(relive::Path_Door* pTlv)
             sLogged = true;
             LOG_WARNING("A door has no floor under it: it is put at the bottom of its rectangle");
         }
-        *xOff = tlvXMid;
-        *yOff = FP_FromInteger(pTlv->mBottomRightY);
     }
-
-    // Snap on X
-    if (GetGameType() == GameType::eAe)
-    {
-        *xOff = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(*xOff)));
-    }
-    else
-    {
-        auto aux = SnapToXGrid_AO(GetSpriteScale(), FP_GetExponent(*xOff) - cam.x);
-        *xOff = FP_FromInteger((aux)+cam.x);
-    }
-
-    *yOff -= FP_FromInteger(12) * GetSpriteScale();
-
-    // What the art of the door's theme sits lower by (Themes.hpp), at the door's scale
-    const FP yAdjustHack = FP_FromInteger(mThemeYAdjust) * GetSpriteScale();
-
-    *yOff += yAdjustHack;
-
-    // Add on the TLV offset
-    *xOff += FP_FromInteger(pTlv->mDoorOffsetX);
-    *yOff += FP_FromInteger(pTlv->mDoorOffsetY);
+    mXPos = FP_FromInteger(result.mX);
+    mYPos = FP_FromRaw(result.mYFixed);
 }
 
 void Door::SetOpen()

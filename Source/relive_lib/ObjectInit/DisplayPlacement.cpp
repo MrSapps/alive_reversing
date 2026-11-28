@@ -1,4 +1,5 @@
 #include "DisplayPlacement.hpp"
+#include "DoorInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -409,37 +410,24 @@ namespace DisplayPlacement
     // the door is shown at the bottom of its rectangle.
     static Spot Door(const Object& o, const Scene& scene)
     {
-        const bool ae = IsAe(o);
-        const s32 mid = o.mRect.MidX();
-        const s32 camBottom = ae ? o.mCameraY * 260 + 240 : o.mCameraY * 480 + 480;
-        FP hitX;
-        FP hitY;
-        bool half = o.mHalfScale;
-        s32 index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
-        if (index < 0 && !ae)
+        // The game's SetDoorPosition is DoorInit's
+        DoorInit::Input input;
+        input.mGame = o.mGame;
+        input.mRect = o.mRect;
+        input.mHalfScale = o.mHalfScale;
+        input.mDoorOffsetX = IntFact(o.mFacts, "door_offset_x");
+        input.mDoorOffsetY = IntFact(o.mFacts, "door_offset_y");
+        input.mThemeYAdjust = IntFact(o.mFacts, "theme_y_adjust");
+        input.mCameraLeft = o.mCameraX * 1024;
+        const DoorInit::Result result = DoorInit::Run(input, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (!result.mFoundFloor)
         {
-            half = !half;
-            index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
-        }
-        if (index < 0)
-        {
-            Spot spot = At(mid, o.mRect.Bottom());
+            Spot spot = At(o.mRect.MidX(), o.mRect.Bottom());
             spot.mOutcome = Outcome::eNoHit;
             spot.mReason = "No floor under the middle of the door";
             return spot;
         }
-        const FP scale = o.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
-        s32 x = FP_GetExponent(hitX);
-        if (ae)
-        {
-            x = SnapToXGrid_AE(scale, x);
-        }
-        else
-        {
-            const s32 camLeft = o.mCameraX * 1024;
-            x = camLeft + SnapToXGrid_AO(scale, x - camLeft);
-        }
-        return AtFp(FP_FromInteger(x + IntFact(o.mFacts, "door_offset_x")), hitY - Scaled(12, o.mHalfScale) + Scaled(IntFact(o.mFacts, "theme_y_adjust"), o.mHalfScale) + FP_FromInteger(IntFact(o.mFacts, "door_offset_y")));
+        return AtFp(FP_FromInteger(result.mX), FP_FromRaw(result.mYFixed));
     }
 
     Spot Where(const Object& o, const Scene& scene)
