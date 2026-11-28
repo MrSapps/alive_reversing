@@ -13,6 +13,8 @@
 // EditorMapObjects.cpp - they are only ever used through MapObjectBase and the factory registry, and
 // instantiating them in every editor TU dominated the editor's build time.
 
+enum class ThemedType;
+
 class IReflector
 {
 public:
@@ -34,6 +36,8 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+    // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
+    virtual void VisitTheme(const char* fieldName, std::string& field, ThemedType type) = 0;
 };
 
 // TODO: Move back to the editor src

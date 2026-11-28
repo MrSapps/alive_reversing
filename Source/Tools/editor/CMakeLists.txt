@@ -164,6 +164,7 @@ set(PROJECT_SOURCES
         Source/SpriteLoader.cpp
         Source/PlayFromHere.cpp
         Source/MotionPreview.cpp
+        Source/ThemeProperty.cpp
         Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp

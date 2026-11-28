@@ -3119,6 +3119,25 @@ A start-filled meter never shows the countdown.</source>
     </message>
 </context>
 <context>
+    <name>ThemeProperty</name>
+    <message>
+        <source> (not found)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No theme of this name in the game data or the mod: the object&apos;s picture cannot be found. The value is kept; pick one from the list, or add the theme.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Look for themes again (in the game data and the open mod); the value stays</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>TransparencyDialog</name>
     <message>
         <source>Object transparency</source>

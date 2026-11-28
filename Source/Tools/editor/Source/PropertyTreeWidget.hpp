@@ -11,6 +11,7 @@
 class PropertyTreeItemBase;
 class EditorTab;
 class PropertyTreeObserver;
+enum class ThemedType;
 
 inline const QString kIndent("    ");
 
@@ -35,6 +36,9 @@ public:
 
     void Populate(const SelectionHandle& handle);
     void DePopulate();
+
+    // The themes the data has for a type (the game's and the open mod's, scanned on each call: Refresh looks again)
+    std::vector<std::string> ThemeNames(ThemedType type) const;
 
     // One undo step that changes the shown entity. `write` writes the field (through a pointer into
     // the entity, which stays valid for as long as the entity lives); the model keeps the result

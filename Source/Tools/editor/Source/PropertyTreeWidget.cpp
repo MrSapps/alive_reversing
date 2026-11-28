@@ -10,6 +10,8 @@
 #include "BasicTypeProperty.hpp"
 #include "BoolProperty.hpp"
 #include "EnumProperty.hpp"
+#include "ThemeProperty.hpp"
+#include "SpriteLoader.hpp"
 #include <QHeaderView>
 #include <QDebug>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
@@ -79,6 +81,11 @@ public:
     void Visit(const char* fieldName, std::string& field) override
     {
         mCreatedProperties.append(new StringProperty(mPropertyTree, nullptr, fieldName, &field));
+    }
+
+    void VisitTheme(const char* fieldName, std::string& field, ThemedType type) override
+    {
+        mCreatedProperties.append(new ThemeProperty(mPropertyTree, &field, fieldName, type));
     }
 
     QList<PropertyTreeItemBase*>& CreatedProperties()
@@ -311,4 +318,9 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
                 setItemWidget(prev, 1, pDerived->GetPersistentEditorWidget(this));
             }
         });
+}
+
+std::vector<std::string> PropertyTreeWidget::ThemeNames(ThemedType type) const
+{
+    return mTab->GetSpriteContext()->ThemeNames(mTab->GetModel().Game(), type);
 }

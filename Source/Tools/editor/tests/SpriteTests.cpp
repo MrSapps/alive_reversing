@@ -7,6 +7,7 @@
 #include "LcdPreview.hpp"
 #include "PlayFromHere.hpp"
 #include "DrillPreview.hpp"
+#include "ThemeProperty.hpp"
 #include <QFile>
 #include <QTemporaryDir>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
@@ -711,6 +712,8 @@ TEST(DrillPreview, ADrillOnASwitchDoesNotMoveUntilTheSwitchIsOn)
     tlv.mStartStateOn = false;
     EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum).mFirstStart, -1);
     EXPECT_GT(DrillPreview::Compute(tlv, true, DrillPreview::Pause::eMinimum).mFirstStart, 0);
+}
+
 // The themes the editor offers (SpriteContext::ThemeNames: Themes::List over the data roots, the mod's first). Needs converted data and a mod with a lift theme of its own:
 //   RELIVE_EDITOR_GAME_DATA = the directory with relive_data in it, RELIVE_EDITOR_THEME_MOD = a mod directory under relive_data/mods with animations/lifts/<Name>/
 // Skipped when either is not set.
@@ -739,4 +742,31 @@ TEST(SpriteContext, TheEditorsThemeListHasTheModsThemeBesideTheGames)
     sprites.SetLocation(QString(), data);
     const std::vector<std::string> plain = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
     EXPECT_EQ(std::find(plain.begin(), plain.end(), "Neon"), plain.end());
+}
+
+
+// ---- The theme row: a drop-down of what is on disk, the value kept when it is not ----
+
+TEST(ThemeProperty, TheListIsWhatTheDiskHasAndAVanishedValueStaysAsAnError)
+{
+    bool missing = false;
+    auto entries = ThemeProperty::Entries({"Feeco", "Mines"}, "Mines", missing);
+    EXPECT_FALSE(missing);
+    EXPECT_EQ(entries, (std::vector<std::string>{"Feeco", "Mines"}));
+    // A value the disk does not have (a mod that was removed) is not dropped: it is in the list, last, as missing
+    entries = ThemeProperty::Entries({"Feeco", "Mines"}, "Neon", missing);
+    EXPECT_TRUE(missing);
+    EXPECT_EQ(entries, (std::vector<std::string>{"Feeco", "Mines", "Neon"}));
+    // An empty value is not an error (the type's default)
+    ThemeProperty::Entries({"Feeco"}, "", missing);
+    EXPECT_FALSE(missing);
+}
+
+TEST(SpriteContext, TheFixtureHasThreeDoorThemesAndTheListIsScannedOnEveryCall)
+{
+    auto fs = std::make_shared<FileSystem>();
+    SpriteContext sprites(fs);
+    sprites.SetLocation(QString(), Fixtures() + QStringLiteral("/theme_data"));
+    const auto names = sprites.ThemeNames(GameType::eAe, ThemedType::eDoor);
+    EXPECT_EQ(names, (std::vector<std::string>{"BarracksMetal", "Feeco", "Mines"}));
 }

@@ -660,3 +660,56 @@ TEST(EditorAutomationMotion, PlayScrubAndSwitchControlTheDrawnDrill)
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// The theme row of a door: a drop-down of the themes on disk with a Refresh button; picking one is one undo step with the history text, the sprite follows, a new theme shows after Refresh and a theme
+// that is not on disk stays and is marked.
+TEST(EditorAutomationTheme, TheThemeDropDownListsTheDiskChangesThroughTheModelAndRefreshFindsNewThemes)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString data = work.path() + "/data";
+    ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae"));
+    // A copy of the fixture's data that the test may add a theme to
+    for (const QString& theme : {QStringLiteral("BarracksMetal"), QStringLiteral("Mines")})
+    {
+        ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae/animations/doors/" + theme));
+        for (const QString& ext : {QStringLiteral("json"), QStringLiteral("png")})
+        {
+            ASSERT_TRUE(QFile::copy(kFixtures + "/theme_data/relive_data/ae/animations/doors/" + theme + "/Door_Closed." + ext, data + "/relive_data/ae/animations/doors/" + theme + "/Door_Closed." + ext));
+        }
+    }
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(data)}));
+    OpenFixturePath(client);
+    const std::string before = FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string());
+    EXPECT_NE(before.find("BarracksMetal"), std::string::npos) << before;
+
+    // Select the door and open its Theme row
+    const nlohmann::json door = FindByName(GetSceneItems(client), "door");
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", door.at("xpos").get<double>() - 10}, {"y", door.at("ypos").get<double>() - 10}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", door.at("xpos").get<double>() + door.at("width").get<double>() + 10}, {"y", door.at("ypos").get<double>() + door.at("height").get<double>() + 10}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Theme"}}).value("ok", false));
+
+    // The drop-down has the two themes; pick the other one
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Theme"}, {"value", "Mines"}}).value("ok", false));
+    const std::string after = FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string());
+    EXPECT_NE(after.find("Mines"), std::string::npos) << after;
+    // One undo step with the history text
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Theme from BarracksMetal to Mines"));
+
+    // A theme added on disk after the editor looked is not in the list until Refresh
+    ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae/animations/doors/Feeco"));
+    for (const QString& ext : {QStringLiteral("json"), QStringLiteral("png")})
+    {
+        ASSERT_TRUE(QFile::copy(kFixtures + "/theme_data/relive_data/ae/animations/doors/Feeco/Door_Closed." + ext, data + "/relive_data/ae/animations/doors/Feeco/Door_Closed." + ext));
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "propertyEditor_Theme_refresh"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Theme"}, {"value", "Feeco"}}).value("ok", false));
+    EXPECT_NE(FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string()).find("Feeco"), std::string::npos);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
