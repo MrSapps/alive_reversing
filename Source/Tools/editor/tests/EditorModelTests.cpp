@@ -2233,7 +2233,7 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
                 if (!problem.empty())
                 {
                     // An object the original game left without a floor (it falls): converted as it was, and shown as an error
-                    std::printf("no floor: %s (%d,%d %dx%d): %s\n", file.toStdString().c_str(), pObject->XPos(), pObject->YPos(), Model::ObjectWidth(*pObject), Model::ObjectHeight(*pObject), problem.c_str());
+                    std::printf("no floor: %s %s (%d,%d %dx%d): %s\n", nlohmann::json(pObject->mBaseTlv->mTlvType).get<std::string>().c_str(), file.toStdString().c_str(), pObject->XPos(), pObject->YPos(), Model::ObjectWidth(*pObject), Model::ObjectHeight(*pObject), problem.c_str());
                     withoutFloor++;
                 }
             }

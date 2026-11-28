@@ -36,5 +36,5 @@ namespace PathPlacement
     bool UpgradeToCurrent(nlohmann::json& root, Report* pReport);
 
     // The types that have a rule (the editor places these when they are added or moved)
-    bool HasRule(const std::string& tlvTypeName);
+    bool HasRule(Placement::Game game, const std::string& tlvTypeName);
 }

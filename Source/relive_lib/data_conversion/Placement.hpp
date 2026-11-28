@@ -2,6 +2,7 @@
 
 #include "../Collisions.hpp"
 #include "../Types.hpp"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -72,11 +73,51 @@ namespace Placement
         bool mSnapsToGrid = true;
         // The ray starts at the rectangle's left edge in the original (the thing's x), and at its middle for a placed rectangle
         s32 mOriginalXOffset = 0;
+        // ... or at the middle of the original rectangle, (left + right) / 2 (mOriginalXOffset is not used)
+        bool mOriginalXFromMiddle = false;
+        // ... plus this, for a thing that starts a grid away from there
+        s32 mOriginalXShift = 0;
+        // The constructor puts x on the grid before it looks for the floor (the floor is found at the snapped x), rather than after
+        bool mSnapBeforeRay = false;
+        // The ray starts this far below the top of the original rectangle (the thing starts that far from it: a Paramite that spawns slightly higher)
+        s32 mRayStartDy = 0;
+        // With no floor the thing stays at the top of the original rectangle plus this (times the scale if mNoFloorDyScaled)
+        s32 mNoFloorDy = 0;
+        bool mNoFloorDyScaled = false;
+        // The ray also hits ceilings and walls (a work wheel)
+        bool mFloorCeilingOrWalls = false;
+        // The ray goes across the original rectangle, from its top left to its bottom right (a Mudokon), not straight down; where the thing stands is still
+        // the middle x, and the y is the line's there
+        bool mDiagonalRay = false;
+        // The ray hits walls too (an AO Mudokon: kFgWallsOrFloor)
+        bool mWallsOrFloor = false;
+        // The constructor adds the rectangle's height to the y after the floor (a Fleech that hangs: the rectangle's bottom is where it is)
+        bool mYAddsHeight = false;
+        // The ray starts at the middle of the original rectangle's height, not its top, and with no floor the thing is at that height (a status light)
+        bool mRayStartFromMiddleY = false;
+        // The thing hangs this far above the floor (times the scale): its y is the floor's minus this, and the ray is this long (a status light)
+        s32 mYAboveFloor = 0;
+        // The thing is made without a floor too (it hangs, floats, or has a position of its own with none): the editor does not flag it for having no floor
+        bool mFloorOptional = false;
+        // No floor is looked for: the thing is at a fixed offset from the left and top of the original rectangle (x = left + dx, y = top + dy)
+        bool mFixedOffset = false;
+        s32 mFixedDx = 0;
+        s32 mFixedDy = 0;
+        // ... where the offset is the middle of the rectangle instead (x = (left + right) / 2, y = (top + bottom) / 2)
+        bool mFixedXMiddle = false;
+        bool mFixedYMiddle = false;
     };
+
+    // What an object says about itself that changes how it is placed: its enum fields as the json has them ("entrance_type": "slightly_higher_spawn_surprise_web",
+    // "job": "chisle"), and true/false for its flags. The editor fills the same from the typed TLV.
+    using Facts = std::map<std::string, std::string>;
 
     // The rules
     // Slig: AliveLibAE/Slig.cpp:392 (ray 24 down from (x, y), floor by scale; then MapFollowMe(true) at :414), AliveLibAO/Slig.cpp:275-292.
     FloorRule SligRule();
+
+    // The rule of a TLV type by its json name ("slog", "scrab"), for a game: false for a type that has none. This is the one list of the types that are placed.
+    bool RuleFor(Game game, const std::string& tlvTypeName, const Facts& facts, FloorRule& rule);
 
     // The original game's placement for an original rectangle (top left x, y of the TLV and its size), by the type's rule. cameraLeft is
     // the world x of the left of the camera the TLV belongs to (AO's grid snap is relative to it; unused in AE).
@@ -94,6 +135,25 @@ namespace Placement
     // lines changed; it never moves it). "" if it stands where the rule says.
     std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
                               const std::vector<Platform>& platforms = {});
+
+    // A trap door or lift TLV, as the platform function needs it
+    struct PlatformTlv final
+    {
+        std::string mKey; // the TLV id text: the order the original game made things in
+        Rect mRect;
+        bool mHalfScale = false;
+        bool mIsLift = false; // else a trap door
+        s32 mLiftId = 0;
+        bool mIsStartPoint = false;
+        s32 mCameraX = 0; // the camera of the path the TLV is in
+        s32 mCameraY = 0;
+    };
+
+    // The platforms of a path from its trap door and lift TLVs: one floor line each at the top of its rectangle, made when the first TLV of it is made. A
+    // lift is made at its start point TLV's place whichever TLV of it makes it: a TLV that is not a start point looks for the start point in the same column of
+    // cameras, in the rows 0, +1, -1, +2, -2, +3, -3 from its own, within 5 px of its left (AE: with the same lift id too) and uses it, or itself if there
+    // is none (Factory.cpp:1805-1849, AO :317-330). Two TLVs that find the same start point are one lift, made by the lower id.
+    std::vector<Platform> PlatformsOf(Game game, const std::vector<PlatformTlv>& tlvs);
 
     // The lines a ray sees: the static lines and the platforms that count (see PlaceOriginal)
     std::vector<PathLine> LinesSeenBy(const std::vector<PathLine>& lines, const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder);

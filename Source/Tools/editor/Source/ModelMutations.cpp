@@ -874,6 +874,11 @@ EditorCamera* Model::CameraForObject(const MapObjectBase& object) const
     return CameraAt(camX, camY);
 }
 
+static Placement::Game PlacementGame(GameType game)
+{
+    return game == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe;
+}
+
 // The placement rule of a type, for an object: what it needs of the object (its scale).
 struct ObjectPlacement final
 {
@@ -881,17 +886,92 @@ struct ObjectPlacement final
     bool mHalfScale = false;
 };
 
-static std::optional<ObjectPlacement> PlacementOf(const MapObjectBase& object)
+template <typename TlvType>
+static std::optional<ObjectPlacement> PlacementFor(Placement::Game game, const MapObjectBase& object, const Placement::Facts& facts = Placement::Facts())
+{
+    ObjectPlacement p;
+    if (!Placement::RuleFor(game, TlvType::kClassName, facts, p.mRule))
+    {
+        return std::nullopt;
+    }
+    p.mHalfScale = static_cast<const TlvType*>(object.mBaseTlv)->mScale == relive::reliveScale::eHalf;
+    return p;
+}
+
+// One case per type that has a rule in Placement::RuleFor (the editor reads the scale and the facts from the typed TLV, the converter from the json)
+static std::optional<ObjectPlacement> PlacementOf(Placement::Game game, const MapObjectBase& object)
 {
     switch (object.mBaseTlv->mTlvType)
     {
         case ReliveTypes::eSlig:
+            return PlacementFor<relive::Path_Slig>(game, object);
+        case ReliveTypes::eSlog:
+            return PlacementFor<relive::Path_Slog>(game, object);
+        case ReliveTypes::eScrab:
+            return PlacementFor<relive::Path_Scrab>(game, object);
+        case ReliveTypes::eParamite:
         {
-            ObjectPlacement p;
-            p.mRule = Placement::SligRule();
-            p.mHalfScale = static_cast<const relive::Path_Slig*>(object.mBaseTlv)->mScale == relive::reliveScale::eHalf;
-            return p;
+            Placement::Facts facts;
+            if (static_cast<const relive::Path_Paramite*>(object.mBaseTlv)->mEntranceType == relive::Path_Paramite::EntranceType::eSlightlyHigherSpawnSurpriseWeb)
+            {
+                facts["entrance_type"] = "slightly_higher_spawn_surprise_web";
+            }
+            return PlacementFor<relive::Path_Paramite>(game, object, facts);
         }
+        case ReliveTypes::eMudokon:
+        {
+            const relive::Path_Mudokon& mud = *static_cast<const relive::Path_Mudokon*>(object.mBaseTlv);
+            Placement::Facts facts;
+            facts["job"] = mud.mJob == relive::Path_Mudokon::MudJobs::eChisle ? "chisle" : mud.mJob == relive::Path_Mudokon::MudJobs::eSitScrub ? "sit_scrub" : mud.mJob == relive::Path_Mudokon::MudJobs::eStandScrub ? "stand_scrub" : "other";
+            facts["emotion"] = mud.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eWired ? "wired" : mud.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick ? "sick" : "other";
+            return PlacementFor<relive::Path_Mudokon>(game, object, facts);
+        }
+        case ReliveTypes::eRingMudokon:
+        {
+            Placement::Facts facts;
+            facts["action"] = static_cast<const relive::Path_RingMudokon*>(object.mBaseTlv)->mAction == relive::reliveSwitchOp::eSetTrue ? "set_true" : "other";
+            return PlacementFor<relive::Path_RingMudokon>(game, object, facts);
+        }
+        case ReliveTypes::eLiftMudokon:
+            return PlacementFor<relive::Path_LiftMudokon>(game, object);
+        case ReliveTypes::eStatusLight:
+        {
+            Placement::Facts facts;
+            facts["ignore_grid_snapping"] = static_cast<const relive::Path_StatusLight*>(object.mBaseTlv)->mIgnoreGridSnapping ? "true" : "false";
+            return PlacementFor<relive::Path_StatusLight>(game, object, facts);
+        }
+        case ReliveTypes::eFleech:
+        {
+            Placement::Facts facts;
+            facts["hanging"] = static_cast<const relive::Path_Fleech*>(object.mBaseTlv)->mHanging ? "true" : "false";
+            return PlacementFor<relive::Path_Fleech>(game, object, facts);
+        }
+        case ReliveTypes::eGlukkon:
+        {
+            const relive::Path_Glukkon& glukkon = *static_cast<const relive::Path_Glukkon*>(object.mBaseTlv);
+            Placement::Facts facts;
+            facts["spawn_switch_id"] = std::to_string(glukkon.mSpawnSwitchId);
+            facts["spawn_type"] = glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft ? "facing_left" : glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight ? "facing_right" : "other";
+            return PlacementFor<relive::Path_Glukkon>(game, object, facts);
+        }
+        case ReliveTypes::eMine:
+            return PlacementFor<relive::Path_Mine>(game, object);
+        case ReliveTypes::eUXB:
+            return PlacementFor<relive::Path_UXB>(game, object);
+        case ReliveTypes::eSlurg:
+            return PlacementFor<relive::Path_Slurg>(game, object);
+        case ReliveTypes::eCrawlingSlig:
+            return PlacementFor<relive::Path_CrawlingSlig>(game, object);
+        case ReliveTypes::eGreeter:
+            return PlacementFor<relive::Path_Greeter>(game, object);
+        case ReliveTypes::eMineCar:
+            return PlacementFor<relive::Path_MineCar>(game, object);
+        case ReliveTypes::eSlamDoor:
+            return PlacementFor<relive::Path_SlamDoor>(game, object);
+        case ReliveTypes::eLever:
+            return PlacementFor<relive::Path_Lever>(game, object);
+        case ReliveTypes::eWorkWheel:
+            return PlacementFor<relive::Path_WorkWheel>(game, object);
         default:
             return std::nullopt;
     }
@@ -904,43 +984,44 @@ static Placement::Rect RectOf(const MapObjectBase& object)
 
 bool Model::HasPlacementRule(const MapObjectBase& object) const
 {
-    return PlacementOf(object).has_value();
+    return PlacementOf(PlacementGame(mGame), object).has_value();
 }
 
 // The trap doors and lifts as floor lines at the top of their rectangles: a platform's resting line is a floor for anything placed on it (every one counts here, not
 // only the ones the original game had made before the object: see Placement::PlaceOriginal)
-static std::vector<Placement::Platform> PlatformsOf(const std::vector<UP_Camera>& cameras)
+static std::vector<Placement::Platform> PlatformsOf(Placement::Game game, const std::vector<UP_Camera>& cameras)
 {
-    std::vector<Placement::Platform> platforms;
+    std::vector<Placement::PlatformTlv> tlvs;
     for (const auto& camera : cameras)
     {
         for (const auto& object : camera->mMapObjects)
         {
-            bool half = false;
+            Placement::PlatformTlv tlv;
             switch (object->mBaseTlv->mTlvType)
             {
                 case ReliveTypes::eTrapDoor:
-                    half = static_cast<const relive::Path_TrapDoor*>(object->mBaseTlv)->mScale == relive::reliveScale::eHalf;
+                    tlv.mHalfScale = static_cast<const relive::Path_TrapDoor*>(object->mBaseTlv)->mScale == relive::reliveScale::eHalf;
                     break;
                 case ReliveTypes::eLiftPoint:
-                    half = static_cast<const relive::Path_LiftPoint*>(object->mBaseTlv)->mScale == relive::reliveScale::eHalf;
+                {
+                    const relive::Path_LiftPoint& lift = *static_cast<const relive::Path_LiftPoint*>(object->mBaseTlv);
+                    tlv.mHalfScale = lift.mScale == relive::reliveScale::eHalf;
+                    tlv.mIsLift = true;
+                    tlv.mLiftId = lift.mLiftPointId;
+                    tlv.mIsStartPoint = lift.mIsStartPoint;
                     break;
+                }
                 default:
                     continue;
             }
-            Placement::Platform platform;
-            platform.mLine.mRect.x = static_cast<s16>(object->XPos());
-            platform.mLine.mRect.y = static_cast<s16>(object->YPos());
-            platform.mLine.mRect.w = static_cast<s16>(object->XPos() + Model::ObjectWidth(*object));
-            platform.mLine.mRect.h = static_cast<s16>(object->YPos());
-            platform.mLine.mLineType = half ? eBackgroundDynamicCollision_36 : eDynamicCollision_32;
-            platform.mLine.mPrevious = -1;
-            platform.mLine.mNext = -1;
-            platform.mLine.mLineLength = 0;
-            platforms.push_back(platform);
+            tlv.mKey = object->mBaseTlv->mId.ToString();
+            tlv.mRect = {object->XPos(), object->YPos(), Model::ObjectWidth(*object), Model::ObjectHeight(*object)};
+            tlv.mCameraX = camera->mX;
+            tlv.mCameraY = camera->mY;
+            tlvs.push_back(tlv);
         }
     }
-    return platforms;
+    return Placement::PlatformsOf(game, tlvs);
 }
 
 static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& collisions)
@@ -956,26 +1037,26 @@ static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& coll
 
 std::string Model::PlacementProblem(const MapObjectBase& object) const
 {
-    const std::optional<ObjectPlacement> p = PlacementOf(object);
+    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
     if (!p)
     {
         return std::string();
     }
     const EditorCamera* pCamera = CameraForObject(object);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    return Placement::CheckStanding(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(mCameras));
+    return Placement::CheckStanding(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
 }
 
 void Model::ApplyPlacement(MapObjectBase* pObject)
 {
-    const std::optional<ObjectPlacement> p = PlacementOf(*pObject);
+    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), *pObject);
     if (!p)
     {
         return;
     }
     const EditorCamera* pCamera = CameraForObject(*pObject);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    const Placement::Result r = Placement::Place(mGame == GameType::eAo ? Placement::Game::eAo : Placement::Game::eAe, p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions), PlatformsOf(mCameras));
+    const Placement::Result r = Placement::Place(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
     if (r.mPlaced)
     {
         pObject->SetXPos(r.mRect.mX);

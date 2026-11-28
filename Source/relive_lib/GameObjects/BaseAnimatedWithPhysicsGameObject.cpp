@@ -11,6 +11,8 @@
 #include "../AliveLibAE/Math.hpp"
 #include "FixedPoint.hpp"
 #include "BaseMap.hpp"
+#include "BinaryPath.hpp"
+#include "../Collisions.hpp"
 
 DynamicArrayT<BaseGameObject>* gObjListDrawables;
 
@@ -465,4 +467,29 @@ BaseAnimatedWithPhysicsGameObject::BetweenCamPos BaseAnimatedWithPhysicsGameObje
     {
         return BetweenCamPos::None_0;
     }
+}
+
+bool BaseAnimatedWithPhysicsGameObject::SpawnAtPlacedPosition(const relive::Path_TLV& tlv, const CollisionMask& mask, PathLine** ppLine)
+{
+    mXPos = FP_FromInteger(tlv.MidPointX());
+    mYPos = FP_FromInteger(tlv.mBottomRightY);
+
+    // The line the placement found is at the whole number y it put the rectangle's bottom at, give or take the rounding to it (half a pixel). No further: with no
+    // floor there the rectangle is where the thing falls from, and a line a pixel away is not the one it stands on.
+    FP hitX = {};
+    FP hitY = {};
+    const FP reach = FP_FromDouble(0.75);
+    if (!gCollisions->Raycast(mXPos, mYPos - reach, mXPos, mYPos + reach, ppLine, &hitX, &hitY, mask))
+    {
+        return false;
+    }
+
+    FP lineX = {};
+    FP lineY = {};
+    PathLine* pOnLine = nullptr;
+    if (gCollisions->Raycast(mXPos, hitY - FP_FromInteger(1), mXPos, hitY + FP_FromInteger(1), &pOnLine, &lineX, &lineY, mask))
+    {
+        mYPos = lineY;
+    }
+    return true;
 }

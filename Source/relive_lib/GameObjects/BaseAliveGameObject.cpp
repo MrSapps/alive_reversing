@@ -966,6 +966,11 @@ void BaseAliveGameObject::OnPathTransitionAO(s32 camWorldX, s32 camWorldY, Camer
     }
 }
 
+bool BaseAliveGameObject::SpawnAtPlacedPosition(const relive::Path_TLV& tlv, const CollisionMask& mask)
+{
+    return BaseAnimatedWithPhysicsGameObject::SpawnAtPlacedPosition(tlv, mask, &BaseAliveGameObjectCollisionLine);
+}
+
 bool BaseAliveGameObject::MapFollowMe(bool snapToGrid)
 {
     if (GetGameType() == GameType::eAe)

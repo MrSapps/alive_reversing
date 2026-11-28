@@ -149,6 +149,10 @@ public:
     virtual void VSetXSpawn(s16 camWorldX, s32 screenXPos); // AO
     virtual void VSetYSpawn(s32 camWorldY, s16 bLeft);      // AO
 
+    // As BaseAnimatedWithPhysicsGameObject's, finding the line the character stands on (BaseAliveGameObjectCollisionLine)
+    using BaseAnimatedWithPhysicsGameObject::SpawnAtPlacedPosition;
+    bool SpawnAtPlacedPosition(const relive::Path_TLV& tlv, const CollisionMask& mask);
+
     bool MapFollowMe(bool snapToGrid);
 
     virtual bool VOnPlatformIntersection(BaseAnimatedWithPhysicsGameObject* pPlatform);
