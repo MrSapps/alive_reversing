@@ -116,9 +116,6 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mNextMotion = eParamiteMotions::Motion_0_Idle;
     mCurrentMotion = eParamiteMotions::Motion_0_Idle;
     field_154_input = 0;
-    mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
         SetSpriteScale(FP_FromDouble(0.5));
@@ -131,6 +128,9 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
         GetAnimation().SetRenderLayer(Layer::eLayer_27);
         SetScale(Scale::Fg);
     }
+
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there
+    const bool onFloor = SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
 
     if (!VIsFacingMe(gAbe))
     {
@@ -146,7 +146,7 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
 
         case relive::Path_Paramite::EntranceType::eSlightlyHigherSpawnSurpriseWeb:
             SetBrain(&Paramite::Brain_9_ParamiteSpawn);
-            mYPos -= FP_FromInteger(20);
+            // (it starts 20 above where it would stand: the level's rectangle has that in it)
             GetAnimation().SetRender(false);
             SetCanBePossessed(false);
             break;
@@ -186,21 +186,8 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mSpawned = false;
     mAlerted = false;
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    if (onFloor)
     {
-        BaseAliveGameObjectLastLineYPos = hitY;
-        mYPos = hitY;
         mCurrentMotion = eParamiteMotions::Motion_0_Idle;
         CheckForPlatform();
     }
