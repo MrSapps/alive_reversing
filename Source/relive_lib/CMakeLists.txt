@@ -554,11 +554,13 @@ SET(data_conversion_src
     SpriteFx.cpp
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
-    data_conversion/Placement.hpp
-    data_conversion/Placement.cpp
+    ObjectInit/Placement.hpp
+    ObjectInit/Placement.cpp
     data_conversion/PathPlacement.hpp
-    data_conversion/SligInit.hpp
-    data_conversion/SligInit.cpp
+    ObjectInit/SligInit.hpp
+    ObjectInit/SligInit.cpp
+    ObjectInit/SlogInit.hpp
+    ObjectInit/SlogInit.cpp
     data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp

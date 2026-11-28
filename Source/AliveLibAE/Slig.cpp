@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slig.hpp"
-#include "../relive_lib/data_conversion/SligInit.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -370,31 +370,19 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     GetAnimation().SetFnPtrArray(gSlig_Anim_Frame_Fns);
 
     // What the TLV and the level's lines make of a Slig is the shared SligInit's (the editor calls the same); this applies it to the object
-    SligInit::Input initInput;
-    initInput.mGame = Placement::Game::eAe;
-    initInput.mRect = {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY};
-    initInput.mScale = pTlv->mScale == relive::reliveScale::eFull ? SligInit::Scale::eFull : pTlv->mScale == relive::reliveScale::eHalf ? SligInit::Scale::eHalf : SligInit::Scale::eAny;
-    initInput.mFacingLeft = pTlv->mFacing == relive::reliveXDirection::eLeft;
-    initInput.mStartsSleeping = pTlv->mStartState == relive::Path_Slig::StartState::Sleeping;
-    initInput.mWokenAndStaysAwake = pTlv->mTlvSpecificMeaning && pTlv->mStayAwake;
-    const SligInit::Result init = SligInit::Run(initInput, gCollisions->mCollisionArray, gCollisions->mMaxCount);
+    const SligInit::Result init = SligInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
 
-    switch (init.mScale)
+    if (init.mScale == relive::reliveScale::eHalf)
     {
-        case SligInit::Scale::eHalf:
-            SetSpriteScale(FP_FromDouble(0.5));
-            GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
-            SetScale(Scale::Bg);
-            break;
-
-        case SligInit::Scale::eFull:
-            SetSpriteScale(FP_FromInteger(1));
-            GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
-            SetScale(Scale::Fg);
-            break;
-
-        case SligInit::Scale::eAny:
-            break;
+        SetSpriteScale(FP_FromDouble(0.5));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        SetScale(Scale::Bg);
+    }
+    else
+    {
+        SetSpriteScale(FP_FromInteger(1));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
+        SetScale(Scale::Fg);
     }
 
     SetBaseAnimPaletteTint(&sSligTint[0], mMap.mCurrentLevel, PalId::Default); // Note: seemingly pointless pal override removed

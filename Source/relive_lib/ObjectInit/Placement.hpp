@@ -153,7 +153,11 @@ namespace Placement
 
     // The same for the rules that are a ray (not a door or a fixed offset), on lines given as they are: this is what a game constructor calls, with its own collision array (the platforms are in it
     // already), so that the game and the editor work the standing place out with one function. cameraLeft: AO's snap is relative to the camera the thing is in (a thing outside it is not snapped).
-    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount);
+    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const CollisionLineView& lines);
+
+    // The ray of a rule for a thing made at a position that is not a rectangle's (a Slog a spawner or a restore makes: x and y as the game holds them, with their fractions): straight down from
+    // (x, y) the rule's length, no snap and no offsets. mX is x as it is.
+    Standing StandingBelow(const FloorRule& rule, bool halfScale, FP x, FP y, const CollisionLineView& lines);
 
     // How far an object that has been placed is from where the rule would put it now (the editor flags what is not on a floor after the
     // lines changed; it never moves it). "" if it stands where the rule says.

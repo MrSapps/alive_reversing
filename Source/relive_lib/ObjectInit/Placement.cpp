@@ -1,5 +1,6 @@
 #include "Placement.hpp"
 #include "SligInit.hpp"
+#include "SlogInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -26,10 +27,7 @@ namespace Placement
         }
         else if (name == "slog")
         {
-            // AE: AliveLibAE/Slog.cpp:134-190 and Init (:2720): ray 24 down from (left x, top y), the foreground floor whatever its scale, MapFollowMe(false): no snap.
-            // AO: AliveLibAO/Slog.cpp:90 and Init (:481-495), the same but the floor by scale.
-            rule.mFloorByScale = !ae;
-            rule.mSnapsToGrid = false;
+            rule = SlogInit::Rule(game);
         }
         else if (name == "scrab")
         {
@@ -634,18 +632,37 @@ namespace Placement
             return standing;
         }
         const std::vector<PathLine> seenLines = LinesSeenBy(staticLines, platforms, std::string(), false);
-        return StandingOfLines(game, rule, halfScale, rect, cameraLeft, seenLines.data(), static_cast<s32>(seenLines.size()));
+        return StandingOfLines(game, rule, halfScale, rect, cameraLeft, CollisionLineView{seenLines.data(), static_cast<s32>(seenLines.size())});
+    }
+
+    Standing StandingBelow(const FloorRule& rule, bool halfScale, FP x, FP y, const CollisionLineView& lines)
+    {
+        Standing standing;
+        standing.mX = FP_GetExponent(x);
+        standing.mY = FP_GetExponent(y);
+        standing.mYFixed = y.fpValue;
+        FP hitX = {};
+        FP hitY = {};
+        const s32 index = CollisionRaycast::Cast(lines.mLines, lines.mCount, x, y, x, y + FP_FromInteger(RayLength(rule, halfScale)), &hitX, &hitY, MaskOf(rule, halfScale));
+        if (index >= 0)
+        {
+            standing.mFound = true;
+            standing.mLineIndex = index;
+            standing.mYFixed = hitY.fpValue;
+            standing.mY = Rounded(hitY);
+        }
+        return standing;
     }
 
     // The ray rules (everything but a door and a fixed offset) on the lines as they are: what the game's constructors call (the game's own collision array, with its platforms in it)
-    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount)
+    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const CollisionLineView& lines)
     {
         Standing standing;
         const s32 x0 = OriginalX(rule, rect);
         standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
         standing.mY = rect.mY + (rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy) + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
         standing.mYFixed = standing.mY << 16;
-        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, pLines, lineCount);
+        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.mLines, lines.mCount);
         if (spawn.mFound)
         {
             standing.mFound = true;

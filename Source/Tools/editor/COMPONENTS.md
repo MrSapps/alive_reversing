@@ -4,32 +4,48 @@ Stage 11. A game object's constructor derives things purely from its TLV and the
 engine-free component in shared code (`relive_lib/data_conversion/`, also compiled into the editor glue). The constructor builds the component's input, calls it and applies the result; the editor
 (`Placement`, `DisplayPlacement`, `SpritePlacement`, `Model`) calls the SAME component. No second copy of the rule.
 
-## The shape (set by Slig)
+## The shape (set by Slig, revised after review)
 
 ```cpp
 class SligInit final {
 public:
-    struct Input  { game; rect (the TLV's); scale; facing; start state flags; run time inputs (mCameraLeft) };
-    struct Result { scale; Placement::Standing (x, y as fixed point, found, line index); facing; asleep };
-    static Placement::FloorRule Rule();                                          // the rule of its floor ray
-    static Result Run(const Input&, const PathLine* lines, s32 lineCount);        // the lines as they are: the game's own array, or the editor's
+    struct RunTime { s32 mCameraLeft; };                                             // what the TLV and the lines cannot say
+    struct Result  { relive::reliveScale mScale; Placement::Standing mStanding; bool mFacingLeft; bool mAsleep; };
+    static Placement::FloorRule Rule();                                              // the rule of its floor ray
+    static Result Run(const relive::Path_Slig& tlv, Placement::Game, const RunTime&, const CollisionLineView& lines);
 };
 ```
 
-* Qt free, no engine headers, no globals, static members only. `Input` and `Result` are plain structs of primitives and the two shared types `Placement::Rect` and `Placement::Standing`.
-* The floor and the snap are `Placement::StandingOfLines` (the generic ray rule over `CollisionRaycast::Cast`, the game's own maths). The component supplies the type's rule (`Rule()`), so the type
-  does not appear in `Placement::RuleFor` with its own copy: `RuleFor` calls `SligInit::Rule()`.
-* The constructor keeps what touches the world: the lists, the brain, sounds, switches, save state, `MapFollowMe(false)` (the camera edge handling; the snap is the component's), the shadow.
-* Run time inputs a TLV and the lines cannot give are explicit fields of `Input`. The game passes the real value; the editor passes what it can know:
+* **The component takes the TLV** (`relive::Path_Slig`, forward declared in the header; `relive_tlvs.hpp` is included only by the component's .cpp), and the interpretation of it (scale, sleeping, facing) is inside: callers pass the TLV they hold.
+* **Lines** are a `CollisionLineView` (pointer and count, `Collisions.hpp`): the game passes `gCollisions->Lines()`, the editor its model's lines.
+* Qt free, no engine headers, no globals, static members only. The floor and the snap are `Placement::StandingOfLines` (the generic ray rule over `CollisionRaycast::Cast`, the game's own maths). A thing made without a TLV
+  at a position the game holds (a Slog a spawner makes, or a restore) uses the component's `StandAt(game, x, y, half, lines)`, which is `Placement::StandingBelow` (x and y with their fractions).
+* The type's rule lives once, in the component (`Rule()`); `Placement::RuleFor` calls it.
+* The constructor keeps what touches the world: the lists, the brain, sounds, switches, save state, `MapFollowMe(false)` (camera edge handling, which stays in the object), the shadow, and the per level values (tints, the AE
+  Bonewerkz Slig hack): those are NOT in a component, they are explicit inputs when the queued work moves them to data.
 
-| Input | Game | Editor |
+## Where things live (`Source/relive_lib/`)
+
+| Folder | What | Used by |
 | --- | --- | --- |
-| `mCameraLeft` (AO's grid snap is relative to the camera the object is in, and only for an x inside it) | the current camera's x | the x of the camera that holds the rectangle (`Model::CameraForObject`) |
+| `ObjectInit/` | the components (`SligInit`, `SlogInit`, ...), `Placement` (floor rules, `StandingOf`, `StandingOfLines`, `StandingBelow`, `PlaceOriginal`), `DisplayPlacement` (where the game puts what a rectangle does not place) | the game's constructors (run time), the editor, the converter |
+| `data_conversion/` | the converter and what only it (and the upgrade of older converted data on load) uses: `PathPlacement` (runs `Placement::PlaceOriginal` over a path), `ThemeSelection`, `TLVConverter`, the animation tables | the converter, `ResourceManager`'s path loading (the upgrade), the editor's model on loading |
+
+`Placement.cpp` still holds `PlaceOriginal` (the converter's placing of the original rectangles) next to the run time `StandingOf*`: they share `FloorRule` and the spawn code, so they stay one file for now.
+
+## Run time inputs per type
+
+| Type | Input | Game | Editor |
+| --- | --- | --- | --- |
+| Slig (AO) | `mCameraLeft`: AO's x grid snap is relative to the camera it is in, and only for an x inside it | the current camera's x | the x of the camera that holds the rectangle |
+| Slig (AE) | none | | |
+| Slog | none (no snap); `StandAt` takes the position the game holds | the spawner's or the saved state's x, y | not used (the rectangle is its placement) |
 
 ## Table
 
 | Type | Component | Owns | Stays in the object | Run time inputs | Proof |
 | --- | --- | --- | --- | --- | --- |
+| Slog (AE, AO) | `SlogInit` | scale, the floor ray (24 down from the top left, no snap; AE: the foreground floor and platforms, AO: the floor of its scale), standing y and line, facing, asleep | brain, motions, anger, tint, `MapFollowMe(false)`, shadow | none | AE hash 22 cameras identical; the rest pending (see below) |
 | Slig (AE, AO) | `SligInit` | scale and its scale kind (AE: "any" keeps the start, AO: half), the floor ray (24 down from the TLV's top left, the floor of its scale), the standing y (as the game's fixed point), the line it stands on, the x grid snap, facing, starts asleep (sleeping and not woken-and-stays-awake) | the brain by start state, motion and animation from the pose, the points and zone, `VStackOnObjectsOfType`, shadow | camera x (AO) | see Proof |
 
 ## Proof: Slig (both games)
@@ -43,3 +59,9 @@ Against the engine of the commit before it (`build-editor/stage11/relive_base`),
 * `compare_shots.py` (frames 20, 60, 120): 0 differing pixels on the same cameras.
 * `restore_check 60` on the same cameras: all pass but `paramonia 1:3` and `scrabania 1:3` (AO), which fail the same way with the engine before the change (pre-existing).
 * `ctest`: everything passes but the 4 known bot tests. The editor's anchor, display and placed-in-game dump tests pass unchanged (EditorDisplayPlacementDump, placement rules).
+
+## Proof: Slog (both games) and Slig again after the review changes
+
+Against `build-editor/stage11/relive_base`, same converted data. Done so far: the build (engine, editor, tests); the per frame world hash (`hash_compare.py`, 200 frames) on 22 AE cameras with Sligs and Slogs: identical.
+Pending: the AO half of that hash, `compare_shots.py`, `restore_check`, the spawn dump (the AO dump run was cut short at the Scrabania levels: the machine was at a load of 18 from other jobs and the batch had not finished), `ctest`
+including the editor's anchor and placed-in-game tests. They are being run; this table is updated when they are.

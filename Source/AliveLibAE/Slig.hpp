@@ -1,5 +1,5 @@
 #pragma once
-#include "../relive_lib/data_conversion/SligInit.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/MapWrapper.hpp"

@@ -2,6 +2,7 @@
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Slog.hpp"
+#include "../relive_lib/ObjectInit/SlogInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Abe.hpp"
 #include "MusicController.hpp"
@@ -91,16 +92,11 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     mXPos = FP_FromInteger(pTlv->mTopLeftX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    if (pTlv->mScale == relive::reliveScale::eFull)
-    {
-        SetSpriteScale(FP_FromInteger(1));
-    }
-    else
-    {
-        SetSpriteScale(FP_FromDouble(0.5));
-    }
+    // What the TLV and the level's lines make of a Slog is the shared SlogInit's (the editor calls the same)
+    const SlogInit::Result init = SlogInit::Run(*pTlv, Placement::Game::eAo, {}, gCollisions->Lines());
+    SetSpriteScale(init.IsHalfScale() ? FP_FromDouble(0.5) : FP_FromInteger(1));
 
-    Init();
+    Init(init.mStanding);
 
     mTlvId = tlvId;
     mBrainState = 1;
@@ -108,15 +104,15 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     mWakeUpAnger = pTlv->mWakeUpAnger;
 
-    GetAnimation().SetFlipX(pTlv->mFacing == relive::reliveXDirection::eLeft);
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
     mTotalAnger = pTlv->mWakeUpAnger + pTlv->mBarkAnger;
     mChaseAnger = mTotalAnger + pTlv->mChaseAnger;
-    mAsleep = pTlv->mAsleep;
+    mAsleep = init.mAsleep;
     mChaseDelay = pTlv->mChaseDelay;
     mAngerSwitchId = pTlv->mAngerSwitchId;
 
-    if (pTlv->mAsleep)
+    if (init.mAsleep)
     {
         mCurrentMotion = eSlogMotions::Motion_16_Sleeping;
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slog_Sleeping));
@@ -135,7 +131,7 @@ Slog::Slog(FP xpos, FP ypos, FP scale, ResourceManager& resMan, BaseMap& map)
     mYPos = ypos;
     SetSpriteScale(scale);
 
-    Init();
+    Init(SlogInit::StandAt(Placement::Game::eAo, xpos, ypos, scale != FP_FromInteger(1), gCollisions->Lines()));
 
     mBrainSubState = 0;
 
@@ -439,7 +435,7 @@ const TintEntry sSlogTints_4CFE10[3] = {
     {EReliveLevelIds::eStockYardsReturn, 48u, 48u, 48u},
     {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
-void Slog::Init()
+void Slog::Init(const Placement::Standing& standing)
 {
     Animation_Init(GetAnimRes(AnimId::Slog_Idle));
 
@@ -474,20 +470,11 @@ void Slog::Init()
         SetScale(Scale::Bg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() == FP_FromInteger(1) ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray is SlogInit's
+    BaseAliveGameObjectCollisionLine = standing.mFound ? &gCollisions->mCollisionArray[standing.mLineIndex] : nullptr;
+    if (standing.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(standing.mYFixed);
     }
 
     MapFollowMe(false);

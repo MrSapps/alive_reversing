@@ -247,3 +247,14 @@ same numbers as old against new). The state is the same: `dump_state` is identic
 picture differs, in a 76 x 58 box around the lift's platform and rope. So it is the drawing of that object that depends on something that is not the game frame (a first run against a second: not the data,
 nothing was written in the data directory between them). Not investigated further and not fixed. `paramonia_temple 3:4` and `barracks 1:7:158` differed in one run under CPU load and never again. Pixel
 comparisons that are not 0 on such a camera need the old binary against itself as a control.
+
+## 12. `restore_check` fails on two AO cameras, before and after Stage 11 (pre-existing)
+
+`restore_check 60` (quicksave, run, restore, compare the world with what was saved, run again, compare) fails on `paramonia 1:3` and `scrabania 1:3` with the engine from before the Slig change and with the one after it (output
+below, from the engine before the change, `scrabania 1:3`; `paramonia 1:3` fails the same way). The difference is in AO's Well (`AO::Well raw` words: a counter that the restored well holds as a different value), not in
+anything a Slig does: the other 29 Slig cameras pass. Not looked into further and not fixed.
+
+```
+[restore_check] scrabania 1 2: restored world differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 57879); now lacks 1 AO::Well raw (hash 55879); 
+[restore_check] scrabania 1 2: 60 frames on it differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 12244); now lacks 1 AO::Well raw (hash 91868); 
+```
