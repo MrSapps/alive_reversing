@@ -209,7 +209,7 @@ private:
     void Sfx(s32 idx);
     s16 IsPlayerNear();
     ::BaseAliveGameObject* FindAbeMudOrSlig();
-    void Init(bool findFloor = true);
+    void Init();
     s16 ToNextMotion();
     void ToIdle();
 

@@ -388,7 +388,7 @@ private:
 
     void RenderEx(OrderingTable& ot);
     s16 IsScrabOrParamiteNear(FP radius);
-    void Init(const relive::Path_Fleech& tlv);
+    void Init();
     void InitTonguePolys();
     void SetAnim();
     void ResetTarget();

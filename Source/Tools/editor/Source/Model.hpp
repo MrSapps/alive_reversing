@@ -319,7 +319,7 @@ public:
     // cannot get closer to the opposite edge than kMinObjectSize.
     void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
 
-    // Placement (data_conversion/Placement.hpp): a floor-standing type stands with the bottom centre of its rectangle on the floor. Adding an object and
+    // Placement (data_conversion/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
     s32 OverlayId() const

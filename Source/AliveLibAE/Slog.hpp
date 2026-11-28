@@ -265,8 +265,7 @@ public:
 
 private:
     void SetAnimFrame();
-    // pTlv: the level's rectangle for a Slog made from the level, whose position it gives (null: made at the x, y it already has)
-    void Init(const relive::Path_Slog* pTlv = nullptr);
+    void Init();
 
 private:
 

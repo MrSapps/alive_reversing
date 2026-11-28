@@ -134,7 +134,7 @@ Display only: nothing here is written to the level data.
 
 ## Placement
 
-An object is saved where the game will put it: the bottom centre of its rectangle is where a floor-standing thing stands (`PLACEMENT_REVIEW.md` says what is placed and what is not).
+The bottom of a floor-standing thing's rectangle is on the floor its game ray finds; left, right and top stay as authored and the game casts its old ray from them, so nothing moves (`PLACEMENT_REVIEW.md` says what is placed and what is not; `Placement::StandingOf` is where the game puts it).
 
 - The rules live once, in `relive_lib/data_conversion/Placement.*` (`RuleFor` is the list of placed types, per game) and `PathPlacement.*` (a whole path json). The converter runs them with
   `PlaceOriginal` (the original game's rule on the original rectangle), the engine's loader runs the same for a path of an older version, and the editor's `Model` runs `Place` (from the
@@ -143,9 +143,9 @@ An object is saved where the game will put it: the bottom centre of its rectangl
   opens as it is (only an older version is placed, by the same code, and opens modified). Editing a line does not move objects: `Model::PlacementProblem` says what no longer stands on a floor
   (`ResizeableRectItem` draws it magenta, its tooltip says why) and Edit > Snap to floor is one undo step.
 - A type is added by one entry in `Placement::RuleFor` (the constructor's rule, with the file and line), one case in `PlacementOf` in `ModelMutations.cpp` (the typed scale and facts), the
-  engine constructor reading its position with `SpawnAtPlacedPosition`, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`).
+  engine constructors as before levels were placed, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`).
 - Platforms (trap doors, lifts) are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
-- Sprites are drawn at the placed position (`SpritePlacement.cpp`: bottom centre for the placed types). A door's sprite is chosen by its TLV's theme field and drawn where the game's constructor puts the door (snapped middle, 12 above the bottom, level adjustment by theme).
+- Sprites are drawn at the placed position (`SpritePlacement.cpp`; the game's own position is `Placement::StandingOf`). A door's sprite is chosen by its TLV's theme field and drawn where the game's constructor puts the door (snapped middle, 12 above the bottom, level adjustment by theme).
 - A door's rectangle keeps its left, right and top; its bottom is the floor (`PlaceDoor`), and the game's door constructor looks that line up in a short ray. A well is only cut down to one position (its picture hangs off the rectangle's top left).
 
 ## Tests

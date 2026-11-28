@@ -6,13 +6,11 @@
 #include <string>
 #include <vector>
 
-// Where a thing stands, worked out once when a level is authored (the converter, and the editor when an object is placed or moved), so
-// that the game spawns it at its saved position and runs no raycast of its own to find it.
-//
-// The saved rectangle is the placement: for a floor-standing thing the BOTTOM CENTRE of the rectangle is where it stands. The
-// rules below are the old constructors' rules (each type's file:line is in Placement.cpp), run on the original rectangle to find where
-// the original game put the thing; after that there is the one rule. Pure functions: values and collision lines in, a rectangle or a
-// reason out. The raycast is CollisionRaycast, the game's own maths.
+// Where a thing stands, and the one fact the level states about it: the BOTTOM of its rectangle is on the floor its constructor's ray finds. The game still finds
+// the floor itself, from the rectangle's left, right and top as authored, with the ray its type has always cast (so the y it gets, with the fixed point's cut of the hit, and the
+// x, with the grid snap, are exactly what they were before levels were placed); the editor shows and checks the fact, and moves the rectangle so that the same ray finds the
+// floor under it. The rules below are the old constructors' rules (each type's file:line is in Placement.cpp). Pure functions: values and collision lines in, a rectangle or
+// a reason out. The raycast is CollisionRaycast, the game's own maths.
 namespace Placement
 {
     enum class Game
@@ -71,7 +69,7 @@ namespace Placement
         bool mFloorByScale = true;
         // The constructor ends with MapFollowMe(true): x is put on the grid (AE always; AO only when x is inside the current camera)
         bool mSnapsToGrid = true;
-        // The ray starts at the rectangle's left edge in the original (the thing's x), and at its middle for a placed rectangle
+        // The ray starts at the rectangle's left edge, plus this (the thing's x)
         s32 mOriginalXOffset = 0;
         // ... or at the middle of the original rectangle, (left + right) / 2 (mOriginalXOffset is not used)
         bool mOriginalXFromMiddle = false;
@@ -140,6 +138,17 @@ namespace Placement
     // A rectangle as dropped or as saved: the same rule, from the rectangle's own top and middle. A saved (placed) rectangle gives itself.
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
                  const std::vector<Platform>& platforms = {});
+
+    // Where the game will put the thing from this rectangle (x after the grid snap, y the floor's whole number, or for a status light the light's own): what the editor
+    // draws it at. mFound is false when its ray finds no floor (x, y are then where the game starts it: the ray's start, or for a type made without a
+    // floor its fixed offset). An original's rectangle gives the position the game always gave it.
+    struct Standing final
+    {
+        bool mFound = false;
+        s32 mX = 0;
+        s32 mY = 0;
+    };
+    Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms = {});
 
     // How far an object that has been placed is from where the rule would put it now (the editor flags what is not on a floor after the
     // lines changed; it never moves it). "" if it stands where the rule says.

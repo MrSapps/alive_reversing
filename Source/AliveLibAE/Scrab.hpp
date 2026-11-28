@@ -227,8 +227,7 @@ public:
 private:
     void HandleDDCheat();
     void vUpdateAnim();
-    // Finds the floor under where the level puts it (a Scrab made by a spawner is put by its own, runtime, x shift)
-    s16 OnFloor(const relive::Path_Scrab& tlv);
+    s16 OnFloor();
     void Update_Slurg_Step_Watch_Points();
 
 public:

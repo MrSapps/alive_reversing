@@ -97,6 +97,8 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
 {
     SetBrain(IFleechBrain::EBrainTypes::Patrol);
 
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
     mBaseGameObjectTlvInfo = tlvId;
 
     LoadAnimations();
@@ -110,7 +112,7 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
         SetSpriteScale(FP_FromInteger(1));
     }
 
-    Init(*pTlv);
+    Init();
 
     GetAnimation().SetFlipX(pTlv->mFacing == relive::reliveXDirection::eLeft);
 
@@ -135,7 +137,6 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
 
     if (pTlv->mHanging)
     {
-        // A hanging Fleech is not placed (see Placement::RuleFor): its tongue hangs from the middle of its rectangle, the Fleech is at the left of it
         mHoistX = (pTlv->mBottomRightX + pTlv->mTopLeftX) / 2;
         mAngle = Fleech_NextRandom();
         mYPos -= FP_FromInteger(pTlv->mTopLeftY - pTlv->mBottomRightY);
@@ -1503,7 +1504,7 @@ void Animation_OnFrame_Fleech(BaseGameObject* pObj, u32&, const IndexedPoint& po
     reinterpret_cast<Fleech*>(pObj)->VOnFrame(point.mPoint);
 }
 
-void Fleech::Init(const relive::Path_Fleech& tlv)
+void Fleech::Init()
 {
     Animation_Init(GetAnimRes(AnimId::Fleech_Idle));
 
@@ -1540,22 +1541,20 @@ void Fleech::Init(const relive::Path_Fleech& tlv)
         SetScale(Scale::Bg);
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    if (tlv.mHanging)
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
     {
-        // As the game always did: at the left of the rectangle, the floor within 24 of its top
-        mXPos = FP_FromInteger(tlv.mTopLeftX);
-        mYPos = FP_FromInteger(tlv.mTopLeftY);
-        FP hitX = {};
-        FP hitY = {};
-        if (gCollisions->Raycast(mXPos, mYPos, mXPos, mYPos + FP_FromInteger(24), &BaseAliveGameObjectCollisionLine, &hitX, &hitY, GetScale() == Scale::Fg ? kFgFloor : kBgFloor) == 1)
-        {
-            mYPos = hitY;
-        }
-    }
-    else
-    {
-        SpawnAtPlacedPosition(tlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+        mYPos = hitY;
     }
 
     MapFollowMe(true);

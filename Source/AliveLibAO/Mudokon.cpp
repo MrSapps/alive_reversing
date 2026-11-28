@@ -294,11 +294,23 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
         SetScale(Scale::Fg);
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
-    const s16 bHit = SpawnAtPlacedPosition(*pTlv, GetSpriteScale() != FP_FromDouble(0.5) ? kFgWallsOrFloor : kBgWallsOrFloor) ? 1 : 0;
+    FP hitX = {};
+    FP hitY = {};
+    const s16 bHit = gCollisions->Raycast(
+        FP_FromInteger(pTlv->mTopLeftX),
+        FP_FromInteger(pTlv->mTopLeftY),
+        FP_FromInteger(pTlv->mBottomRightX),
+        FP_FromInteger(pTlv->mBottomRightY),
+        &BaseAliveGameObjectCollisionLine,
+        &hitX,
+        &hitY,
+        GetSpriteScale() != FP_FromDouble(0.5) ? kFgWallsOrFloor : kBgWallsOrFloor) ? 1 : 0;
+
+    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
 
     if (bHit)
     {
+        mYPos = hitY;
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
         {
             const PSX_RECT bRect = VGetBoundingRect();
@@ -328,7 +340,10 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
     mTlvId = tlvId;
     field_1C4_bDoPathTrans = false;
 
-    // (a ring mudokon that works a switch stands 8 to the right of the middle: the level's rectangle has that in it)
+    if (field_188 == 6)
+    {
+        mXPos += FP_FromInteger(8);
+    }
 
     CreateShadow();
 

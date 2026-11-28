@@ -241,10 +241,8 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     //BaseAliveGameObjectPathTLV = pTlv;
 
     field_174_tlv = pTlv;
-    // Spawns where the level says: the bottom centre of its rectangle (see data_conversion/Placement.hpp). The raycast that found the floor
-    // is done when the level is converted or edited; here only the line it stands on is looked up.
-    mXPos = FP_FromInteger(pTlv->MidPointX());
-    mYPos = FP_FromInteger(pTlv->mBottomRightY);
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
     field_134_tlvInfo = tlvId;
     mPreventDepossession &= ~7u;
     mInput = 0;
@@ -274,11 +272,24 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         mMap.mCurrentLevel,
         PalId::StockYardsSlig);
 
-    // The line it stands on (the placement worked out where; see SpawnAtPlacedPosition)
-    if (SpawnAtPlacedPosition(*pTlv, GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor))
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor)
+        == 1)
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        mYPos = hitY;
     }
+
+    MapFollowMe(true);
 
     Init();
 

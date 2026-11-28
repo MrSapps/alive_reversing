@@ -1071,6 +1071,8 @@ void Model::ApplyPlacement(MapObjectBase* pObject)
     {
         pObject->SetXPos(r.mRect.mX);
         pObject->SetYPos(r.mRect.mY);
+        // A rectangle taller than the game's ray is long gets shorter (its bottom stays on the floor, see Placement::Place)
+        pObject->mBaseTlv->mBottomRightY = static_cast<s16>(r.mRect.mH);
     }
 }
 
@@ -1087,8 +1089,9 @@ int Model::SnapToFloor(const std::vector<MapObjectBase*>& objects)
         TouchObject(pObject);
         const int x = pObject->XPos();
         const int y = pObject->YPos();
+        const int height = ObjectHeight(*pObject);
         ApplyPlacement(pObject);
-        if (x != pObject->XPos() || y != pObject->YPos())
+        if (x != pObject->XPos() || y != pObject->YPos() || height != ObjectHeight(*pObject))
         {
             moved++;
             NormalizeObject(pObject);

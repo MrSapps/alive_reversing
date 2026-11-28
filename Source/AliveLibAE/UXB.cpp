@@ -167,8 +167,33 @@ UXB::UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, Bas
         }
     }
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there if there is one (the level was placed when it was converted or edited)
-    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+    if (GetGameType() == GameType::eAo)
+    {
+        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
+        mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
+    }
+    else
+    {
+        mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+        mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    }
+
+    // Raycasts on ctor to place perfectly on the floor.
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            FP_FromInteger(pTlv->mTopLeftY),
+            mXPos,
+            FP_FromInteger(pTlv->mTopLeftY + 24),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
+    {
+        mYPos = hitY;
+    }
 
     mTlvInfo = tlvId;
     mBaseGameObjectTlvInfo = tlvId;

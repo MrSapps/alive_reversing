@@ -87,6 +87,9 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mCurrentMotion = eParamiteMotions::Motion_0_Idle;
     field_140_use_prev_motion = 0;
 
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
         SetSpriteScale(FP_FromDouble(0.5));
@@ -117,10 +120,21 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mHissBeforeAttack = pTlv->mHissBeforeAttack;
     mDeleteWhenOutOfSight = pTlv->mDeleteWhenOutOfSight;
 
-    // Where the level puts it: the bottom centre of its rectangle, on the floor line there
-    if (SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos + FP_FromInteger(24),
+            &BaseAliveGameObjectCollisionLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
+        == 1)
     {
         mCurrentMotion = eParamiteMotions::Motion_0_Idle;
+        mYPos = hitY;
     }
 
     mRGB.SetRGB(105, 105, 105);
