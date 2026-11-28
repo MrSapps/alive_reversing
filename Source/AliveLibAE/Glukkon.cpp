@@ -1952,9 +1952,6 @@ void Glukkon::Init()
     SetDrawable(true);
 
     SetTint(kGlukkonTints, mMap.mCurrentLevel);
-    mXPos = FP_FromInteger((mTlvData.mTopLeftX + mTlvData.mBottomRightX) / 2);
-    mYPos = FP_FromInteger(mTlvData.mTopLeftY);
-
     if (mTlvData.mFacing == relive::Path_Glukkon::Facing::eLeft)
     {
         GetAnimation().SetFlipX(true);
@@ -1964,12 +1961,12 @@ void Glukkon::Init()
     {
         if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft)
         {
-            mXPos -= ScaleToGridSize(GetSpriteScale());
+            // (it starts a grid to the left: the level's rectangle has that in it)
             GetAnimation().SetFlipX(false);
         }
         else if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight)
         {
-            mXPos += ScaleToGridSize(GetSpriteScale());
+            // (it starts a grid to the right: the level's rectangle has that in it)
             GetAnimation().SetFlipX(true);
         }
         SetCanBePossessed(false);
@@ -1999,21 +1996,8 @@ void Glukkon::Init()
         GetAnimation().SetRenderLayer(Layer::eLayer_27);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(79),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
-    {
-        mYPos = hitY;
-    }
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
+    SpawnAtPlacedPosition(mTlvData, GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
 
     SetAnim(eGlukkonMotions::Motion_0_Idle, true);
 
