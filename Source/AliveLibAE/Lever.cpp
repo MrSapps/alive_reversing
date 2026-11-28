@@ -65,25 +65,9 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
     }
 
     SetTint(kLeverTints, mMap.mCurrentLevel);
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    mXPos = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(mXPos)));
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
+    // Where the level puts it: the bottom centre of its rectangle, on the floor line there (the level was placed when it was converted or edited)
     PathLine* pPathLine = nullptr;
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &pPathLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
-    {
-        mYPos = hitY;
-    }
+    SpawnAtPlacedPosition(*pTlv, GetScale() == Scale::Fg ? kFgFloor : kBgFloor, &pPathLine);
 
     mOnSound = pTlv->mOnSound;
     mOffSound = pTlv->mOffSound;
