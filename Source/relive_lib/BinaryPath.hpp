@@ -4,6 +4,8 @@
 #include "nlohmann/json_fwd.hpp"
 #include "Collisions.hpp"
 #include "FatalError.hpp"
+#include "PathData.hpp"
+#include "PathInfoTypes.hpp"
 
 class Guid;
 enum class ReliveTypes : s16;
@@ -127,6 +129,10 @@ public:
         s32 mY = 0;
         s32 mId = 0;
         std::string mName;
+        // AE: the Zulag the camera is in and how many Mudokons that area has ("zulag_number", "muds_in_area"): set when the camera loads its objects
+        bool mHasArea = false;
+        s32 mZulagNumber = 0;
+        s32 mMudsInArea = 0;
 
         void AddTLV(UP_Path_TLV tlv)
         {
@@ -142,6 +148,16 @@ public:
     }
 
     void CreateFromJson(nlohmann::json& pathJson);
+    void SetLevelInfo(const nlohmann::json& levelInfoJson);
+
+    // The camera grid: cameras across and down, and a camera's size in game units (path.json "x_size", "y_size", "grid_width", "grid_height")
+    relive::PathData* Geometry() { return &mGeometry; }
+    s32 CamsX() const { return mXSize; }
+    s32 CamsY() const { return mYSize; }
+    // "overlay_id": the original level record's id; the Barracks doors' adjustment still reads it
+    s32 OverlayId() const { return mOverlayId; }
+    PathThrowable Throwable() const { return mThrowable; }
+    const LevelInfo& GetLevelInfo() const { return mLevelInfo; }
 
     u32 GetPathId() const
     {
@@ -189,6 +205,18 @@ public:
     // Except the TLVs given
     void ClearResetThisVisitFlags(const std::vector<const relive::Path_TLV*>& except = {});
 
+    CamEntry* CameraAt(s32 x, s32 y)
+    {
+        for (auto& cam : mCameras)
+        {
+            if (cam && cam->mX == x && cam->mY == y)
+            {
+                return cam.get();
+            }
+        }
+        return nullptr;
+    }
+
     TlvIterator TlvsForCamera(s32 x, s32 y)
     {
         for (auto& cam : mCameras)
@@ -234,4 +262,10 @@ private:
     // TODO: Don't make this a ptr, just done for now because SND_Load_VABS keeps a ptr to it
     std::shared_ptr<PathSoundInfo> mSoundInfo;
     u32 mPathId = 0;
+    relive::PathData mGeometry = {};
+    s32 mXSize = 0;
+    s32 mYSize = 0;
+    s32 mOverlayId = 0;
+    PathThrowable mThrowable = PathThrowable::eNone;
+    LevelInfo mLevelInfo;
 };

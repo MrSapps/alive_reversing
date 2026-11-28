@@ -129,6 +129,17 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     mPathId = ReadNumber(map, "path_id");
     mSoundInfo = ReadObject(map, "sound_info").dump();
     mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
+    {
+        nlohmann::json kept = nlohmann::json::object();
+        for (const char* key : {"grid_width", "grid_height", "throwable", "reverb", "background_music", "mudokons"})
+        {
+            if (map.contains(key))
+            {
+                kept[key] = map.at(key);
+            }
+        }
+        mEngineMapKeys = kept.dump();
+    }
 
     nlohmann::json cameras = ReadArray(map, "cameras");
 
@@ -141,6 +152,17 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
         tmpCamera->mName = ReadString(camera, "name");
         tmpCamera->mX = ReadNumber(camera, "x");
         tmpCamera->mY = ReadNumber(camera, "y");
+        {
+            nlohmann::json kept = nlohmann::json::object();
+            for (const char* key : {"zulag_number", "muds_in_area"})
+            {
+                if (camera.contains(key))
+                {
+                    kept[key] = camera.at(key);
+                }
+            }
+            tmpCamera->mEngineKeys = kept.dump();
+        }
 
         if (camera.contains("map_objects") && camera["map_objects"].is_array())
         {
@@ -227,6 +249,7 @@ void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
     mPathVersion = kPathJsonVersion;
     mSoundInfo = "{}";
     mOverlayId = -1;
+    mEngineMapKeys = "{}";
 
     mXSize = xSize;
     mYSize = ySize;
@@ -247,6 +270,11 @@ std::string Model::ToJson() const
     if (mOverlayId >= 0)
     {
         map["overlay_id"] = mOverlayId;
+    }
+    const nlohmann::json engineMapKeys = nlohmann::json::parse(mEngineMapKeys);
+    for (const auto& item : engineMapKeys.items())
+    {
+        map[item.key()] = item.value();
     }
     // The grid's own dimensions weren't persisted at all until now - LoadJsonFromString instead
     // re-derived them from the highest x/y among the cameras that actually got saved below
@@ -305,7 +333,7 @@ std::string Model::ToJson() const
         // pushes straight onto EditorCamera::mMapObjects with no such requirement), so a camera
         // with map objects but still no name used to get silently dropped too, along with every
         // object placed in it. Keep it whenever it has a name *or* actual content to save.
-        if (!camera->mName.empty() || !camera->mMapObjects.empty())
+        if (!camera->mName.empty() || !camera->mMapObjects.empty() || camera->mEngineKeys != "{}")
         {
             nlohmann::json mapObjects = nlohmann::json::array();
             for (auto& mapObject : camera->mMapObjects)
@@ -319,6 +347,11 @@ std::string Model::ToJson() const
                 {"x", camera->mX},
                 {"y", camera->mY},
                 {"map_objects", mapObjects}};
+            const nlohmann::json engineKeys = nlohmann::json::parse(camera->mEngineKeys);
+            for (const auto& item : engineKeys.items())
+            {
+                camObj[item.key()] = item.value();
+            }
 
             cameras.push_back(camObj);
         }

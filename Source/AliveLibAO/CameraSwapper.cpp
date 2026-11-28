@@ -19,7 +19,7 @@
 
 namespace AO {
 
-CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map,bool bPutDispEnv1, const char_type* pFmv1, bool bPutDispEnv2, const char_type* pFmv2, bool bPutDispEnv3, const char_type* pFmv3)
+CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map,bool bPutDispEnv1, const std::string& pFmv1, bool bPutDispEnv2, const std::string& pFmv2, bool bPutDispEnv3, const std::string& pFmv3)
     : BaseGameObject(true, 0, resMan, map)
 {
     mFmvs[0] = pFmv1;
@@ -31,11 +31,11 @@ CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseM
     mFmvs[2] = pFmv3;
     mPutDispEnv[2] = bPutDispEnv3;
 
-    if (mFmvs[0] && mFmvs[1] && mFmvs[2])
+    if (!mFmvs[0].empty() && !mFmvs[1].empty() && !mFmvs[2].empty())
     {
         Init(camRes, CameraSwapEffects::ePlay3FMVs_10);
     }
-    else if (pFmv1 && pFmv2)
+    else if (!pFmv1.empty() && !pFmv2.empty())
     {
         Init(camRes, CameraSwapEffects::ePlay2FMVs_9);
     }
@@ -44,7 +44,7 @@ CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseM
         Init(camRes, CameraSwapEffects::ePlay1FMV_5);
     }
 
-    relive_new Movie(mFmvs[0], resMan, map);
+    relive_new Movie(mFmvs[0].c_str(), resMan, map);
 
     mMoviePutDispEnv = mPutDispEnv[0];
 }
@@ -420,7 +420,7 @@ void CameraSwapper::VUpdate()
             // When no movie is playing start the next one
             if (Movie::gMovieRefCount == 0)
             {
-                relive_new Movie(mFmvs[1], mResMan, mMap);
+                relive_new Movie(mFmvs[1].c_str(), mResMan, mMap);
                 mCamChangeEffect = CameraSwapEffects::ePlay1FMV_5;
                 mMoviePutDispEnv = mPutDispEnv[2];
             }
@@ -439,7 +439,7 @@ void CameraSwapper::VUpdate()
             // When no movie is playing start the next one
             if (Movie::gMovieRefCount == 0)
             {
-                relive_new Movie(mFmvs[2], mResMan, mMap);
+                relive_new Movie(mFmvs[2].c_str(), mResMan, mMap);
                 mCamChangeEffect = CameraSwapEffects::ePlay2FMVs_9;
                 mMoviePutDispEnv = mPutDispEnv[1];
             }

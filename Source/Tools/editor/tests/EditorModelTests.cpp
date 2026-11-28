@@ -54,6 +54,38 @@ TEST(Model, NewPathRoundTripsThroughJson)
     EXPECT_EQ(loaded.ToJson(), json);
 }
 
+// The engine's data of a path (see DATA_DRIVEN.md) is kept by the editor although it has no widget for it: the camera grid, the throwable, an ender path's
+// music, and a camera's area
+TEST(Model, EngineDataOfAPathAndOfACameraSurvivesALoadAndSave)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAe, 2, 1);
+    nlohmann::json root = nlohmann::json::parse(model.ToJson());
+    auto& map = root["map"];
+    map["grid_width"] = 400;
+    map["grid_height"] = 300;
+    map["throwable"] = "bone";
+    map["reverb"] = 17;
+    map["background_music"] = 4;
+    map["mudokons"] = nlohmann::json{{"total", 10}, {"good_ending", 5}, {"bad_ending", 7}, {"in_level", 3}};
+    map["cameras"] = nlohmann::json::array({nlohmann::json{{"name", "1"}, {"id", 101}, {"x", 0}, {"y", 0}, {"zulag_number", 4}, {"muds_in_area", 12}, {"map_objects", nlohmann::json::array()}},
+                                            nlohmann::json{{"name", ""}, {"id", 0}, {"x", 1}, {"y", 0}, {"zulag_number", 5}, {"muds_in_area", 2}, {"map_objects", nlohmann::json::array()}}});
+    Model loaded;
+    loaded.LoadJsonFromString(root.dump(4));
+    const nlohmann::json saved = nlohmann::json::parse(loaded.ToJson());
+    EXPECT_EQ(saved["map"]["grid_width"], 400);
+    EXPECT_EQ(saved["map"]["grid_height"], 300);
+    EXPECT_EQ(saved["map"]["throwable"], "bone");
+    EXPECT_EQ(saved["map"]["reverb"], 17);
+    EXPECT_EQ(saved["map"]["background_music"], 4);
+    EXPECT_EQ(saved["map"]["mudokons"]["in_level"], 3);
+    ASSERT_EQ(saved["map"]["cameras"].size(), 2u);
+    EXPECT_EQ(saved["map"]["cameras"][0]["zulag_number"], 4);
+    EXPECT_EQ(saved["map"]["cameras"][0]["muds_in_area"], 12);
+    // A camera with no picture and no objects but an area is kept
+    EXPECT_EQ(saved["map"]["cameras"][1]["zulag_number"], 5);
+}
+
 TEST(Model, LoadSaveKeepsObjectsCollisionsAndCameras)
 {
     Model model;
@@ -2238,7 +2270,10 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
         nlohmann::json savedWithoutSize = saved;
         savedWithoutSize["map"].erase("x_size");
         savedWithoutSize["map"].erase("y_size");
-        const std::string difference = FirstDifference(original, savedWithoutSize, "");
+        nlohmann::json originalWithoutSize = original;
+        originalWithoutSize["map"].erase("x_size");
+        originalWithoutSize["map"].erase("y_size");
+        const std::string difference = FirstDifference(originalWithoutSize, savedWithoutSize, "");
         if (!difference.empty())
         {
             ADD_FAILURE() << "does not round trip: " << file.toStdString() << " first difference " << difference;

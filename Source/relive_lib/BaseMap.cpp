@@ -38,6 +38,38 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
 
+const LevelInfo& BaseMap::GetLevelInfo()
+{
+    static const LevelInfo kNone;
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mCurrentPath);
+    return pPath ? pPath->GetLevelInfo() : kNone;
+}
+
+s16 BaseMap::GetOverlayId()
+{
+    const BinaryPath* pPath = mNextLevel == mCurrentLevel ? GetPathResourceBlockPtr(mNextPath) : nullptr;
+    return pPath ? static_cast<s16>(pPath->OverlayId()) : static_cast<s16>(-1);
+}
+
+PathThrowable BaseMap::GetNextThrowable(bool* pKnown)
+{
+    const BinaryPath* pPath = mNextLevel == mCurrentLevel ? GetPathResourceBlockPtr(mNextPath) : nullptr;
+    if (pKnown)
+    {
+        *pKnown = pPath != nullptr;
+    }
+    return pPath ? pPath->Throwable() : PathThrowable::eNone;
+}
+
+void BaseMap::UpdatePathMeta()
+{
+    // The loaded paths are the next level's by now
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+    mOverlayId = pPath ? static_cast<s16>(pPath->OverlayId()) : static_cast<s16>(0);
+    mThrowable = pPath ? pPath->Throwable() : PathThrowable::eNone;
+    mPathMetaPending = false;
+}
+
 BinaryPath* BaseMap::GetPathResourceBlockPtr(u32 pathId)
 {
     for (auto& loadedPath : mLoadedPaths)
@@ -566,6 +598,8 @@ void BaseMap::Init(EReliveLevelIds level, s16 path, s16 camera, CameraSwapEffect
     }
 
     mOverlayId = -1;
+    mThrowable = PathThrowable::eNone;
+    mPathMetaPending = false;
 
     mCurrentCamera = -1;
     mCurrentPath = -1;

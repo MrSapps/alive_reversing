@@ -324,6 +324,11 @@ public:
     // Placement (data_conversion/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
+    // The path's engine data kept as it was read (see mEngineMapKeys)
+    const std::string& EngineMapKeys() const
+    {
+        return mEngineMapKeys;
+    }
     s32 OverlayId() const
     {
         return mOverlayId;
@@ -484,6 +489,9 @@ private:
     std::string mSoundInfo = "{}";
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
     s32 mOverlayId = -1;
+    // The path's engine data this model has no editing for yet ("grid_width", "grid_height", "throwable", and an ender path's "reverb", "background_music" and
+    // "mudokons"), kept as dumped json so a save keeps it
+    std::string mEngineMapKeys = "{}";
     ThemeFactsFn mThemeFacts;
 
     std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();

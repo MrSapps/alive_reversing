@@ -213,10 +213,6 @@ Map::Map(ResourceManager& resMan, relive::Factory& factory)
     Reset();
 }
 
-s16 Map::GetOverlayId()
-{
-    return AO::Path_Get_Bly_Record(mNextLevel, mNextPath)->mOverlayId;
-}
 
 CameraPos Map::Rect_Location_Relative_To_Active_Camera(const PSX_RECT* pRect, s16 width)
 {
@@ -366,9 +362,17 @@ ScreenChangeResult Map::StartLoadCamera()
         }
     }
 
+    // From the next path's data. When it is of another level, that is not loaded yet: it is taken once it is
     if (LevelChanged() || PathChanged())
     {
-        mOverlayId = GetOverlayId();
+        if (LevelChanged())
+        {
+            mPathMetaPending = true;
+        }
+        else
+        {
+            UpdatePathMeta();
+        }
     }
 
     if (LevelChanged())
@@ -413,13 +417,20 @@ void Map::LoadPathsAndPendSounds()
 
 void Map::ContinueLoadCamera()
 {
+    // The paths of the next level are loaded
+    if (mPathMetaPending)
+    {
+        UpdatePathMeta();
+    }
+
     if (LevelChanged())
     {
-        // Sound files pended by LoadPathsAndPendSounds
-        SND_Load_VABS(mLoadedPaths[0]->GetSoundInfo(), AO::Path_Get_Reverb(mNextLevel), mResourceManager); // TODO: Remove hard coded data
+        // Sound files pended by LoadPathsAndPendSounds. The reverb and the music are the level's (level_info.json), as every path carries them
+        LOG_INFO("Level changed: reverb %d, background music %d, Mudokons %d", mLoadedPaths[0]->GetLevelInfo().mReverb, mLoadedPaths[0]->GetLevelInfo().mBackgroundMusic, mLoadedPaths[0]->GetLevelInfo().mMudsTotal);
+        SND_Load_VABS(mLoadedPaths[0]->GetSoundInfo(), mLoadedPaths[0]->GetLevelInfo().mReverb, mResourceManager);
         SND_Load_Seqs(g_SeqTable_4C9E70, mLoadedPaths[0]->GetSoundInfo(), mResourceManager);
 
-        relive_new BackgroundMusic(AO::Path_Get_BackGroundMusicId(mNextLevel), mResourceManager, *this); // TODO: Remove hard coded data
+        relive_new BackgroundMusic(mLoadedPaths[0]->GetLevelInfo().mBackgroundMusic, mResourceManager, *this);
 
         // TODO: Re-add function
         for (s32 i = 0; i < 236; i++)
@@ -448,9 +459,8 @@ void Map::ContinueLoadCamera()
     mCurrentPath = mNextPath;
     mCurrentLevel = mNextLevel;
 
-    const PathBlyRec* pPathRecord = AO::Path_Get_Bly_Record(mNextLevel, mNextPath);
     BinaryPath* pNextPath = GetPathResourceBlockPtr(mNextPath);
-    mPath.Init(pPathRecord->mPathData, mNextLevel, mNextPath, mNextCamera, pNextPath);
+    mPath.Init(pNextPath->Geometry(), mNextLevel, mNextPath, mNextCamera, pNextPath);
 
     mCamsOnX = (mPath.mPathData->mTop - mPath.mPathData->mLeft) / mPath.mPathData->mGridWidth;
     mCamsOnY = (mPath.mPathData->mBottom - mPath.mPathData->mRight) / mPath.mPathData->mGridHeight;
@@ -942,13 +952,14 @@ s32 Map::VPurpleLightFrameCount(s16 bMakeInvisible)
     return bMakeInvisible != 0 ? 12 : 4;
 }
 
-CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds levelId)
+CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds /*levelId*/)
 {
-    FmvInfo* pFmvRec1 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv1);
-    FmvInfo* pFmvRec2 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv2);
-    FmvInfo* pFmvRec3 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv3);
+    // Each movie is what fmvs.json says it is (a name it does not list is a plain movie)
+    const ResourceManager::FmvEntry fmv1 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv1);
+    const ResourceManager::FmvEntry fmv2 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv2);
+    const ResourceManager::FmvEntry fmv3 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv3);
 
-    if ((pFmvRec1 && pFmvRec1->mFlags) || (pFmvRec2 && pFmvRec2->mFlags) || (pFmvRec3 && pFmvRec3->mFlags))
+    if ((!pMap->mFmvIds.mFmv1.empty() && fmv1.mStopMusic) || (!pMap->mFmvIds.mFmv2.empty() && fmv2.mStopMusic) || (!pMap->mFmvIds.mFmv3.empty() && fmv3.mStopMusic))
     {
         BackgroundMusic::Stop();
         MusicController::EnableMusic(0);
@@ -958,9 +969,9 @@ CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLev
         ppBits,
         pMap->mResourceManager,
         *pMap,
-        pFmvRec1 && pFmvRec1->mFlag2 == 1, pFmvRec1 ? pFmvRec1->mName : nullptr,
-        pFmvRec2 && pFmvRec2->mFlag2 == 1, pFmvRec2 ? pFmvRec2->mName : nullptr,
-        pFmvRec3 && pFmvRec3->mFlag2 == 1, pFmvRec3 ? pFmvRec3->mName : nullptr);
+        fmv1.mPutDispEnv, pMap->mFmvIds.mFmv1.empty() ? std::string() : fmv1.mFile,
+        fmv2.mPutDispEnv, pMap->mFmvIds.mFmv2.empty() ? std::string() : fmv2.mFile,
+        fmv3.mPutDispEnv, pMap->mFmvIds.mFmv3.empty() ? std::string() : fmv3.mFile);
 }
 
 relive::Path_TLV* Path_TLV::Next_446460(relive::Path_TLV* pTlv)

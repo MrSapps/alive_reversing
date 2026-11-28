@@ -6057,9 +6057,7 @@ void Abe::Motion_86_HandstoneBegin()
                 {
                     gScreenManager->EnableRendering();
 
-                    relive::FmvInfoEntry* pFmvRec = Path_Get_FMV_Record(mMap.mCurrentLevel, mFmvName);
-
-                    relive_new Movie(pFmvRec->mName, mResMan, mMap);
+                    relive_new Movie(mResMan.LookUpFmv(mFmvName).mFile.c_str(), mResMan, mMap);
                     field_120_state.stone = StoneStates::eHandstoneMovieDone_2;
                 }
                 else if (mHandStoneType == ReliveTypes::eHandStone)

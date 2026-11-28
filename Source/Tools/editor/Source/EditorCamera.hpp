@@ -16,6 +16,8 @@ struct EditorCamera final
     int mX = 0;
     int mY = 0;
     std::vector<UP_MapObjectBase> mMapObjects;
+    // The camera's engine data the editor has no editing for yet (AE: "zulag_number" and "muds_in_area": the area the camera is in), as dumped json: a save keeps it
+    std::string mEngineKeys = "{}";
 
     class CameraImageAndLayers final
     {

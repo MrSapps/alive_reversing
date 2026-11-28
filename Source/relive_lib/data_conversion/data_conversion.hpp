@@ -161,7 +161,10 @@ public:
         // 26: "overlay_id" is in the path's map, and a background_animation TLV may be on the well layers (AO's baked wells: Source/Tools/placement_baseline/bake_ao_wells.py, run after the converter).
         // 27: the TLVs of lifts, trap doors, slam doors, foot switches, levers and pull ring ropes have a "theme" (as doors do): the look the level they are in gave them, see Themes.hpp.
         // 28: falling items have a "theme" too.
-        static constexpr u32 kPathVersion = 28;
+        // 29: a movie of an original list that two lists give different behaviour is a name of its own (see FmvList.hpp); fmvs.json is written with the paths.
+        // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
+        // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
+        static constexpr u32 kPathVersion = 30;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

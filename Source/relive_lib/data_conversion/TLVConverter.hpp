@@ -224,7 +224,18 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
         case ::TlvTypes::Null_63:
             return;
         case ::TlvTypes::LCDStatusBoard_64:
-            convert_tlv<relive::Path_LCDStatusBoard_Converter, ::Path_LCDStatusBoard>(j, tlv, tlvId);
+        {
+            const auto& board = static_cast<const ::Path_LCDStatusBoard&>(tlv);
+            if (relive::From(board.mHideBoard))
+            {
+                // Not an object any more: what it says is the camera's (see PathMeta::AreaBoardsToCameras, which takes these out of the camera's objects)
+                j.push_back(nlohmann::json{{"tlv_type", "lcd_status_board"}, {"hide_board", true}, {"zulag_number", board.mZulagNumber}, {"number_of_muds", board.mNumberOfMuds}});
+            }
+            else
+            {
+                convert_tlv<relive::Path_LCDStatusBoard_Converter, ::Path_LCDStatusBoard>(j, tlv, tlvId);
+            }
+        }
             break;
         case ::TlvTypes::WheelSyncer_65:
             convert_tlv<relive::Path_WheelSyncer_Converter, ::Path_WheelSyncer>(j, tlv, tlvId);

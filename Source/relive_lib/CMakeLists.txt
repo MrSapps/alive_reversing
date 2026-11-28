@@ -8,8 +8,6 @@ SET(AliveLibSrcAO
    ../AliveLibAO/StringFormatters.cpp
    ../AliveLibAO/GameAutoPlayer.cpp
    ../AliveLibAO/GameAutoPlayer.hpp
-   ../AliveLibAO/PathDataExtensions.hpp
-   ../AliveLibAO/PathDataExtensions.cpp
    ../AliveLibAO/Map.hpp
    ../AliveLibAO/Map.cpp
    ../AliveLibAO/SaveGame.hpp
@@ -166,8 +164,6 @@ SET(AliveLibSrcAO
 SET(AliveLibAESrc
     ../AliveLibAE/GameAutoPlayer.hpp
     ../AliveLibAE/GameAutoPlayer.cpp
-    ../AliveLibAE/PathDataExtensions.cpp
-    ../AliveLibAE/PathDataExtensions.hpp
     ../AliveLibAE/Input.cpp
     ../AliveLibAE/Input.hpp
     ../AliveLibAE/PsxRender.cpp
@@ -575,6 +571,10 @@ SET(data_conversion_src
     data_conversion/data_conversion_ui.cpp
     data_conversion/fmv_converter.cpp
     data_conversion/fmv_converter.hpp
+    data_conversion/FmvList.cpp
+    data_conversion/FmvList.hpp
+    data_conversion/PathMeta.cpp
+    data_conversion/PathMeta.hpp
     data_conversion/ConversionProgress.hpp
     data_conversion/ConversionProgress.cpp
     data_conversion/ProgressBar.hpp
@@ -699,6 +699,7 @@ SET(relive_lib_src
     MapWrapper.cpp
     MenuFmv.hpp
     FmvInfo.hpp
+    PathInfoTypes.hpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp
@@ -922,6 +923,7 @@ add_executable(relive_lib_tests
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
     tests/PlacementTests.cpp
+    tests/DataDrivenTests.cpp
     tests/LcdLayoutTests.cpp
     tests/ThemesTests.cpp
     tests/SfxTests.cpp

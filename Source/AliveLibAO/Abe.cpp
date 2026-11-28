@@ -7598,11 +7598,7 @@ void Abe::Motion_88_HandstoneBegin()
                 {
                     case ReliveTypes::eMovieHandStone:
                     {
-                        auto pFmvInfo = Path_Get_FMV_Record(
-                            mMap.mCurrentLevel,
-                            mMovieStone->mMovieName);
-
-                        relive_new Movie(pFmvInfo->mName, mResMan, mMap);
+                        relive_new Movie(mResMan.LookUpFmv(mMovieStone->mMovieName).mFile.c_str(), mResMan, mMap);
 
                         field_110_state.stone = StoneStates::eHandstoneMovieDone_2;
                         break;

@@ -329,6 +329,18 @@ public:
     // conversion, else the name as it is (the original file in the working directory)
     std::string FmvPath(const std::string& fmvName);
 
+    // What a movie named in a TLV (or by the game) is: the file to play and how the camera swapper treats it.
+    // Read from the "fmvs.json" of the data directories (the converter writes the originals' movies there; a mod
+    // can add its own, or change one). A name no fmvs.json has is a movie as it is, with no flags: its file is
+    // looked for like any other, and a missing file is reported once and skipped.
+    struct FmvEntry final
+    {
+        std::string mFile;           // what FmvPath() is given: the name itself unless the entry has "file"
+        bool mStopMusic = false;     // AO: the background music stops while it plays
+        bool mPutDispEnv = false;    // the camera swapper puts its display env back for it (see CameraSwapper)
+    };
+    FmvEntry LookUpFmv(const std::string& fmvName);
+
     FileSystem& Fs() { return mFs; }
 
     // The theme an object is to use (see Themes.hpp). `theme` is the one in its TLV. If no data directory has it, that is reported once (what it is, the
@@ -481,6 +493,10 @@ public:
     std::vector<std::string> mSearchPaths;
     std::string mModPath;
 private:
+    // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
+    std::map<std::string, FmvEntry> mFmvEntries;
+    bool mFmvEntriesLoaded = false;
+    std::set<std::string> mReportedMissingFmvs;
     std::map<std::pair<ThemedType, std::string>, ResolvedTheme> mResolvedThemes;
     std::set<std::pair<ThemedType, std::string>> mReportedThemes;
 

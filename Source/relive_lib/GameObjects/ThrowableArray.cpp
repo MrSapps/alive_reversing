@@ -53,15 +53,10 @@ void ThrowableArray::VScreenChanged()
 {
     if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eCredits)
     {
-        bool typeChanged = false;
-        if (GetGameType() == GameType::eAo)
-        {
-            typeChanged = gThrowableFromOverlayIdAO[mMap.mOverlayId] != gThrowableFromOverlayIdAO[mMap.GetOverlayId()];
-        }
-        else
-        {
-            typeChanged = gThrowableFromOverlayIdAE[mMap.mOverlayId] != gThrowableFromOverlayIdAE[mMap.GetOverlayId()];
-        }
+        // The next path's throwable is known if it is in the level that is loaded; a path of another level has not been loaded yet, and that counts as another type
+        bool known = false;
+        const PathThrowable next = mMap.GetNextThrowable(&known);
+        const bool typeChanged = !known || next != mMap.mThrowable;
 
         if (typeChanged)
         {

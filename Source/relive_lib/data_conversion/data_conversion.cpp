@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
+#include "FmvList.hpp"
+#include "PathMeta.hpp"
 #include "PathPlacement.hpp"
 #include "file_system.hpp"
 #include "../../AliveLibAO/PathData.hpp"
@@ -57,28 +59,7 @@ static bool IsCombinedEnderLevel(::LevelIds levelId)
 // this is needed during sound conversion so we can obtain the correct sound file for the current path.
 static EReliveLevelIds GetLevelIdFromPathId(EReliveLevelIds levelId, u32 pathId)
 {
-    if (levelId == EReliveLevelIds::eMudomoVault && pathId == 13)
-    {
-        return EReliveLevelIds::eMudomoVault_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eMudancheeVault && (pathId == 9 || pathId == 10 || pathId == 11 || pathId == 14))
-    {
-        return EReliveLevelIds::eMudancheeVault_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eFeeCoDepot && pathId == 11)
-    {
-        return EReliveLevelIds::eFeeCoDepot_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eBarracks && (pathId == 11 || pathId == 16))
-    {
-        return EReliveLevelIds::eBarracks_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eBonewerkz && (pathId == 14 || pathId == 9 || pathId == 12))
-    {
-        return EReliveLevelIds::eBonewerkz_Ender;
-    }
-
-    return levelId;
+    return PathMeta::RecordLevel(levelId, pathId);
 }
 
 static bool ReadLvlFileInto(LvlReader& archive, const char_type* fileName, std::vector<u8>& fileBuffer)
@@ -473,6 +454,11 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         SaveJson(soundInfoJson, fs, soundInfoJsonPath);
     }
 
+    if (!isAo)
+    {
+        PathMeta::AreaBoardsToCameras(camerasArray, pathBndChunk.Id());
+    }
+
     nlohmann::json j = {
         {"path_version", DataConversion::DataVersions::LatestVersion().mPathVersion},
         {"game", isAo ? "AO" : "AE"},
@@ -485,6 +471,23 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
             {"sound_info", soundInfo},
         }}
     };
+
+    // The size of the camera grid and the throwable, which the engine reads from here (see PathMeta.hpp)
+    {
+        nlohmann::json& jmap = j["map"];
+        if (pPathExt)
+        {
+            jmap["x_size"] = width;
+            jmap["y_size"] = height;
+            jmap["grid_width"] = pPathExt->mGridWidth;
+            jmap["grid_height"] = pPathExt->mGridHeight;
+            jmap["throwable"] = "none";
+        }
+        else
+        {
+            PathMeta::WritePathKeys(jmap, isAo, reliveLvl, static_cast<u16>(pathBndChunk.Id()));
+        }
+    }
 
     // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
     PathPlacement::Report placementReport;
@@ -519,7 +522,7 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
 
 
 template <typename LevelIdType>
-static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /*reliveLvl*/, LevelIdType lvlIdxAsLvl, FileSystem& fs, const ChunkedLvlFile& pathBndFile, bool /* isAo*/)
+static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds reliveLvl, LevelIdType lvlIdxAsLvl, FileSystem& fs, const ChunkedLvlFile& pathBndFile, bool isAo)
 {
     // No separate "paths" subdir under the level - a level's content already *is* its paths (see
     // LevelDir), so that layer was purely redundant nesting.
@@ -547,7 +550,8 @@ static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /
         }
     }
 
-    // TODO: Misc info, back ground music id, reverb etc
+    nlohmann::json levelKeys = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(levelKeys, isAo, reliveLvl);
 
     // TODO: Colour tints per object in this lvl
 
@@ -557,7 +561,7 @@ static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /
     pSoundBlock->
     */
 
-    nlohmann::json j;
+    nlohmann::json j = levelKeys;
     j["paths"] = jsonPathFilesArray;
 
     SaveJson(j, fs, pathJsonFile);
@@ -1641,6 +1645,10 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
     {
         ConvertThemeData(dataDir, fs, true);
     }
+    if (dv.ConvertPaths())
+    {
+        FmvList::Write(fs, dataDir, true);
+    }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);
@@ -1742,6 +1750,10 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
     if (dv.ConvertAnimations())
     {
         ConvertThemeData(dataDir, fs, false);
+    }
+    if (dv.ConvertPaths())
+    {
+        FmvList::Write(fs, dataDir, false);
     }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {

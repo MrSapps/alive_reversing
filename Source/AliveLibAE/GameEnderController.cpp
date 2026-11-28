@@ -12,7 +12,6 @@
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/Alarm.hpp"
 #include "../relive_lib/Function.hpp"
-#include "PathDataExtensions.hpp"
 #include "Input.hpp"
 #include "QuikSave.hpp"
 
@@ -121,7 +120,7 @@ void GameEnderController::VUpdate()
                     gAbe->SetDead(true);
 
                     // Good ending
-                    if (gRescuedMudokons >= Path_GoodEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                    if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsGoodEnding)
                     {
                         gAbeInvincible = false;
                         gFeeco_Restart_KilledMudCount = 0;
@@ -133,7 +132,7 @@ void GameEnderController::VUpdate()
                             gPauseMenu = nullptr;
                         }
 
-                        if (gRescuedMudokons >= Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                        if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsTotal)
                         {
                             // Perfect ending
                             mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 17, CameraSwapEffects::eUnknown_11, FmvIds{"GDENDING.DDV"}, 0);
@@ -148,7 +147,7 @@ void GameEnderController::VUpdate()
                     }
                     else
                     {
-                        if (gKilledMudokons >= Path_BadEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                        if (gKilledMudokons >= mMap.GetLevelInfo().mMudsBadEnding)
                         {
                             // Very bad ending
                             gAbeInvincible = true;
