@@ -2154,23 +2154,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(3));
         }
     }
-    // (not by a hoist down or a drop onto the floor asked to be kept from so, where there is another way:
-    // SetNoHoistDownOnto)
-    bool avoided = false;
-    if (!atGoal && !led && !zOther && mNoHoistLine >= 0)
-    {
-        const NavGraph::EdgeCost base = bot.EdgeCostFn(false, true);
-        const s32 line = mNoHoistLine;
-        std::vector<s32> other;
-        avoided = nav.FindPath(cur, mIsGoal, [&](const NavEdge& e) -> s32
-                               { return (e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eFall) && nav.Nodes()[e.mTo].mLine == line && nav.Nodes()[e.mFrom].mLine != line ? -1 : base(e); }, other) &&
-                  !other.empty();
-        if (avoided)
-        {
-            path = other;
-        }
-    }
-    if (!atGoal && !led && !zOther && !avoided && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(false, true), path) || path.empty()))
+    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(false, true), path) || path.empty()))
     {
         // With a lift on its way to a stop the way goes onto: that is waited for (one a timer sends, after the
         // lever that dropped him here: the Mudomo hub at 3187,1260)
@@ -18772,7 +18756,10 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                     const bool passed = s.mMotion == kSligWalking && (perchLeft ? (s.mX > abe.mX && !s.mFacingLeft) : (s.mX < abe.mX && s.mFacingLeft));
                     near = near || (there && !passed && std::abs(s.mX - abe.mX) < 200);
                 }
-                if ((near || (!any && mShowNearWaits < 300)) && abe.mY < showAt.mY - 30 && abe.Settled() && mShowNearWaits++ < 900)
+                // (only while he stands up there: once on his way down, hung from the ledge, he is let go at once,
+                // not held there in its sight. The brewery's Zulag 4: held hung under 887,640 for 48 frames as the
+                // Slig turned at 937 and shot him.)
+                if ((near || (!any && mShowNearWaits < 300)) && abe.mY < showAt.mY - 30 && abe.mMove == Move::eIdle && mShowNearWaits++ < 900)
                 {
                     mToShow.reset();
                     return TaskStep::Do(Prim::Wait(1));
@@ -18782,10 +18769,6 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                     const s32 show = mShow;
                     mToShow = std::make_unique<GoToTask>("to where the Slig sees him", [show](s32 n)
                                                          { return n == show; });
-                    // (down onto its floor by a way that is timed for its back, not let down from a ledge to hang there
-                    // in its sight. The brewery's Zulag 4: hung under 887,640 as the Slig of 837..937 turned, he was
-                    // shot; down by the hop from 987,620 as it turned its back, he got by.)
-                    mToShow->SetNoHoistDownOnto(nav.Nodes()[mShow].mLine);
                 }
                 const TaskStep step = mToShow->Next(bot, lastFailed);
                 if (step.mKind == TaskStep::Kind::ePrim || step.mKind == TaskStep::Kind::eFailed)

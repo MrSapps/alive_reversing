@@ -879,12 +879,6 @@ public:
     {
         mHurry = hurry;
     }
-    // Not down onto the floor of this line by a hoist or a drop where there is another way: let down there he hangs in
-    // sight for a while, and neither is timed as a hop is (SligLockTask's way to be seen by the Slig it lures)
-    void SetNoHoistDownOnto(s32 line)
-    {
-        mNoHoistLine = line;
-    }
     // With Mudokons in tow: by a way they can come along (they walk and drop off ledges, nothing else), never
     // far ahead of them, never faster than a walk
     void SetLeading(bool leading)
@@ -897,7 +891,6 @@ public:
     }
 
 private:
-    s32 mNoHoistLine = -1;
     // What GoToTask::Next has found by the time it comes to the step along the edge in hand
     struct Way final
     {
