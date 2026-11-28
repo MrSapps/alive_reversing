@@ -97,16 +97,11 @@ namespace Placement
         s32 mYAboveFloor = 0;
         // The thing is made without a floor too (it hangs, floats, or has a position of its own with none): the editor does not flag it for having no floor
         bool mFloorOptional = false;
-        // A door: the ray goes down to the bottom of the camera (the cameraBottom PlaceOriginal is given), the floor is the whole number the line is at (the long ray
-        // cuts the hit by up to a pixel), x is on the grid whatever the camera (AO), AO tries the other scale's lines when it misses, and the placed rectangle is
-        // one grid position wide
-        bool mRayToCameraBottom = false;
-        bool mSnapAlways = false;
-        bool mTryOtherScale = false;
-        bool mRectOneGrid = false;
-        // A well (Abe uses it standing inside its rectangle): if there are floors under grid positions inside the rectangle it becomes one grid position wide, at the one
-        // nearest its middle, with its bottom on the floor there; with none it keeps its rectangle (it is entered by falling in, across its whole width)
-        bool mWell = false;
+        // A door or a well (Abe uses it standing inside its rectangle): its rectangle is left as it was authored unless more than one grid position in it can be used
+        // from, when it is cut down (its left or right edge, never the top or bottom) to the one position that is the door's own (the door object's x) or the one
+        // nearest a well's middle. The object's position, and what a rectangle's top left is for (an AO well's background animation is drawn there), do not move.
+        bool mOnePosition = false;
+        bool mIsDoor = false;
         // No floor is looked for: the thing is at a fixed offset from the left and top of the original rectangle (x = left + dx, y = top + dy)
         bool mFixedOffset = false;
         s32 mFixedDx = 0;
@@ -133,10 +128,7 @@ namespace Placement
     // than objectKey), as the game saw it: the ray of an object made first goes through a platform made after it. Without it every platform counts (what the
     // editor does for a new or moved object).
     Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines,
-                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true,
-                         s32 cameraBottom = 0);
-
-    // cameraBottom: the world y the camera the TLV is in ends at, where a door's ray ends (see mRayToCameraBottom); unused by the other rules.
+                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true);
 
     // A rectangle as dropped or as saved: the same rule, from the rectangle's own top and middle. A saved (placed) rectangle gives itself.
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
@@ -166,14 +158,15 @@ namespace Placement
     // is none (Factory.cpp:1805-1849, AO :317-330). Two TLVs that find the same start point are one lift, made by the lower id.
     std::vector<Platform> PlatformsOf(Game game, const std::vector<PlatformTlv>& tlvs);
 
-    // The grid positions inside a rectangle (left to right, inclusive) with a floor of the scale under them between its top and bottom, and the floor's y (the whole
-    // number at or below the hit). AO's grid is relative to the camera whose left is cameraLeft.
-    struct GridFloor final
+    // The grid positions Abe can use a door or a well from (inside its rectangle with a floor under them: of either scale for a door, as AO's trial and hub doors
+    // stand on a background floor; the well's own scale for a well). For an AE door only the ones within 15 of the door's own x count (NearDoorIsOpen); AO's door looks at where Abe's rectangle overlaps the door's, which was seen to reach the next position
+    // of the one door that has two (monsaic_lines path 3), so there every position in the rectangle counts.
+    struct UsablePosition final
     {
         s32 mX = 0;
-        s32 mY = 0;
+        bool mHalf = false;
     };
-    std::vector<GridFloor> GridFloors(Game game, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines);
+    std::vector<UsablePosition> UsablePositions(Game game, bool isDoor, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines);
 
     // The lines a ray sees: the static lines and the platforms that count (see PlaceOriginal)
     std::vector<PathLine> LinesSeenBy(const std::vector<PathLine>& lines, const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder);

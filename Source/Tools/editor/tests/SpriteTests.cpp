@@ -133,24 +133,31 @@ TEST(SpritePlacement, ThingsThatStandOnTheFloorUseTheirOwnAnchors)
     EXPECT_EQ(spec.mObjX, 120);
     EXPECT_EQ(spec.mObjY, 260);
 
-    // The Scrab is 12 to the right of the corner; the Paramite is too in AE but not in AO.
+    // Placed things (Placement.hpp) are all drawn at the bottom centre of their rectangle, in both games
     auto scrab = NewObject(ReliveTypes::eScrab, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*scrab, GameType::eAo, spec));
-    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjX, 120);
+    EXPECT_EQ(spec.mObjY, 260);
     auto paramite = NewObject(ReliveTypes::eParamite, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*paramite, GameType::eAe, spec));
-    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjX, 120);
     ASSERT_TRUE(SpritePlacement::SpecFor(*paramite, GameType::eAo, spec));
-    EXPECT_EQ(spec.mObjX, 100);
-
-    // The mine differs between the games too.
+    EXPECT_EQ(spec.mObjX, 120);
     auto mine = NewObject(ReliveTypes::eMine, 100, 200, 25, 25);
     ASSERT_TRUE(SpritePlacement::SpecFor(*mine, GameType::eAe, spec));
-    EXPECT_EQ(spec.mObjX, 112.5);
-    EXPECT_EQ(spec.mObjY, 200);
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 225);
     ASSERT_TRUE(SpritePlacement::SpecFor(*mine, GameType::eAo, spec));
     EXPECT_EQ(spec.mObjX, 112);
-    EXPECT_EQ(spec.mObjY, 224);
+    EXPECT_EQ(spec.mObjY, 225);
+
+    // A Glukkon has its own animation by type, and is AE only
+    auto glukkon = NewObject(ReliveTypes::eGlukkon, 100, 200, 25, 25);
+    static_cast<relive::Path_Glukkon&>(*glukkon->mBaseTlv).mGlukkonType = relive::Path_Glukkon::GlukkonTypes::eStoryPhleg;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*glukkon, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Glukkon_Phleg_Idle");
+    EXPECT_EQ(spec.mObjY, 225);
+    EXPECT_FALSE(SpritePlacement::SpecFor(*glukkon, GameType::eAo, spec));
 }
 
 TEST(SpritePlacement, TypesWithoutASpriteStayRectangles)

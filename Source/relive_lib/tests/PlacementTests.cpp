@@ -312,47 +312,37 @@ TEST(Placement, WhatIsMadeWithoutAFloorIsNotFlaggedAndAPixelOffIsNot)
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 440, 24, 24}, 0, lines), "");
 }
 
-TEST(Placement, ADoorIsOneGridPositionWideWithItsBottomOnTheFloorItsRayFound)
+TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
 {
-    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
-    // AE: the ray goes from the middle of the rectangle down to the bottom of the camera (260 * 0 + 240), the floor is the whole number the line is at
-    const Result r = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600);
-    EXPECT_TRUE(r.mPlaced);
-    EXPECT_EQ(r.mRect.mW, 25);
-    EXPECT_EQ(r.mRect.mH, 20);
-    EXPECT_EQ(r.mRect.Bottom(), 460);
-    EXPECT_EQ(r.mRect.MidX() % 25, 12);
-    // It is the door's position: placed again it stays
-    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), false, r.mRect, 0, lines).mRect, r.mRect);
-    // Half scale is 13 wide and uses the background floor
-    const Result half = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1049, 401, 49, 20}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}, {}, "", true, 600);
-    EXPECT_TRUE(half.mPlaced);
-    EXPECT_EQ(half.mRect.mW, 13);
-    // AO tries the other scale's lines when the scale's own miss
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600).mPlaced);
-    EXPECT_TRUE(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), true, {1049, 401, 49, 20}, 0, lines, {}, "", true, 600).mPlaced);
-    // A door with no floor stays as it was
+    const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
+    // AE full scale grid: 12 + 25 n. A 24 wide rectangle holds one position: left exactly as authored
+    const Rect door = {1037, 400, 24, 62};
+    const Result same = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines);
+    EXPECT_TRUE(same.mPlaced);
+    EXPECT_EQ(same.mRect, door);
+    // The AE mines path 9 door (half scale, a 24 wide rectangle at 1750): 1753 and 1766 are both within 15 of the door's own x (1766, the snapped middle), so the
+    // left edge moves to the right of 1753 and the top, the bottom and the right are as authored
+    const std::vector<PathLine> background = {Line(0, 460, 5000, 460, eBackgroundFloor_4)};
+    const Result two = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1750, 400, 24, 62}, 0, background);
+    EXPECT_EQ(two.mRect.mX, 1754);
+    EXPECT_EQ(two.mRect.mX + two.mRect.mW, 1774);
+    EXPECT_EQ(two.mRect.mY, 400);
+    EXPECT_EQ(two.mRect.mH, 62);
+    EXPECT_EQ(UsablePositions(Game::eAe, true, true, two.mRect, 0, background).size(), 1u);
+    // Placed again it stays
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), true, two.mRect, 0, background).mRect, two.mRect);
+    // AO: every position in the rectangle counts (monsaic_lines path 3: 304,296..351,320, positions 315 and 340): the door's own, 315, stays
+    const std::vector<PathLine> aoLines = {Line(0, 320, 5000, 320, eFloor_0)};
+    const Result ao = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines);
+    EXPECT_EQ(UsablePositions(Game::eAo, true, false, ao.mRect, 0, aoLines).size(), 1u);
+    EXPECT_EQ(ao.mRect.mX, 304);
+    EXPECT_LT(ao.mRect.mX + ao.mRect.mW, 340);
+    // A well: the one nearest its middle stays, a rectangle with no floor under any position is left as it is
+    const Result well = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, lines);
+    EXPECT_EQ(UsablePositions(Game::eAe, false, false, well.mRect, 0, lines).size(), 1u);
     const std::vector<PathLine> none;
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, {1049, 401, 49, 20}, 0, none, {}, "", true, 600).mRect, (Rect{1049, 401, 49, 20}));
-}
-
-TEST(Placement, AWellWithAFloorIsTheGridPositionNearestItsMiddleAndOneWithNoneKeepsItsRectangle)
-{
-    // A half scale well (a background floor), 1557..1581: it holds the grid positions 1568 and 1581 (AO camera 1 starts at 1024), the middle is 1569
-    const std::vector<PathLine> lines = {Line(0, 1000, 5000, 1000, eBackgroundFloor_4)};
-    const Result r = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "well_express"), true, {1557, 980, 24, 45}, 1024, lines);
-    EXPECT_TRUE(r.mPlaced);
-    EXPECT_EQ(r.mRect.MidX(), 1568);
-    EXPECT_EQ(r.mRect.mW, 13);
-    EXPECT_EQ(r.mRect.mH, 45);
-    EXPECT_EQ(r.mRect.Bottom(), 1000);
-    EXPECT_EQ(Place(Game::eAo, RuleOf(Game::eAo, "well_express"), true, r.mRect, 1024, lines).mRect, r.mRect);
-    // No floor under it: the rectangle stays, and the editor does not call that an error
-    const std::vector<PathLine> none;
-    const Result falling = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "well_express"), true, {1557, 980, 24, 45}, 1024, none);
-    EXPECT_FALSE(falling.mPlaced);
-    EXPECT_EQ(falling.mRect, (Rect{1557, 980, 24, 45}));
-    EXPECT_EQ(CheckStanding(Game::eAo, RuleOf(Game::eAo, "well_express"), true, falling.mRect, 1024, none), "");
+    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none).mRect, (Rect{1030, 400, 47, 62}));
+    EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none), "");
 }
 
 TEST(PathPlacement, AWellsLeavesComeOutWhereTheOldRectangleSaidSoOnceTheRectangleMoves)
@@ -366,7 +356,8 @@ TEST(PathPlacement, AWellsLeavesComeOutWhereTheOldRectangleSaidSoOnceTheRectangl
     // AE: left + PsxToPCX(width) / 2 = 1000 + (40 * 48 / 23) / 2, and the top + 5
     EXPECT_EQ(placed.at("leaf_x").get<int>(), 1000 + (40 * 48) / 23 / 2);
     EXPECT_EQ(placed.at("leaf_y").get<int>(), 435);
-    // One grid position wide on the floor (460) now
-    EXPECT_EQ(placed["base"].at("bottom_right_y").get<int>(), 460);
-    EXPECT_EQ(placed["base"].at("bottom_right_x").get<int>() - placed["base"].at("top_left_x").get<int>(), 25);
+    // Cut down to one position, from the right or the left, the top and bottom as they were
+    EXPECT_EQ(placed["base"].at("top_left_y").get<int>(), 430);
+    EXPECT_EQ(placed["base"].at("bottom_right_y").get<int>(), 470);
+    EXPECT_LT(placed["base"].at("bottom_right_x").get<int>() - placed["base"].at("top_left_x").get<int>(), 48);
 }

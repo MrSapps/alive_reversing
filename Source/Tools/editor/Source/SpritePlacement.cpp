@@ -28,7 +28,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
     const double y = base.mTopLeftY;
     const double w = base.mBottomRightX;
     const double h = base.mBottomRightY;
-    const double midX = x + w / 2.0;
+    const double midX = x + static_cast<int>(w) / 2;
 
     switch (base.mTlvType)
     {
@@ -43,11 +43,11 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
         }
         case ReliveTypes::eSlog:
         {
-            // Slog_Idle: AE AliveLibAE/Slog.cpp:2691 (Init), AO AliveLibAO/Slog.cpp:444. Position = top left:
-            // AE Slog.cpp:139-140, AO Slog.cpp:91-92. Scale: != full is half (AE Slog.cpp:142-148). Flip: AE Slog.cpp:162, AO Slog.cpp:111.
+            // Slog_Idle: AE AliveLibAE/Slog.cpp:2691 (Init), AO AliveLibAO/Slog.cpp:444. Position = bottom centre of the placed rectangle
+            // (Placement.hpp). Scale: != full is half (AE Slog.cpp:142-148). Flip: AE Slog.cpp:162, AO Slog.cpp:111.
             // (An asleep Slog starts on Slog_Sleeping; the idle frame is shown.)
             const auto& tlv = static_cast<const relive::Path_Slog&>(base);
-            spec = {"slog", "Slog_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"slog", "Slog_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eMudokon:
@@ -61,27 +61,26 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
         }
         case ReliveTypes::eScrab:
         {
-            // Scrab_Idle: AE AliveLibAE/Scrab.cpp:106, AO AliveLibAO/Scrab.cpp:48. Position = (x + 12, y): AE Scrab.cpp:127-128, AO Scrab.cpp:65-66.
+            // Scrab_Idle: AE AliveLibAE/Scrab.cpp:106, AO AliveLibAO/Scrab.cpp:48. Position = the bottom centre of the placed rectangle.
             // It faces the way the Abe it first sees is, not a saved direction, so it is drawn facing right.
             const auto& tlv = static_cast<const relive::Path_Scrab&>(base);
-            spec = {"scrab", "Scrab_Idle", x + 12.0, y, ScaleOf(tlv.mScale), false};
+            spec = {"scrab", "Scrab_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eParamite:
         {
             // Paramite_Idle: AE AliveLibAE/Paramite.cpp:100, AO AliveLibAO/Paramite.cpp:77.
-            // Position: AE (x + 12, y) Paramite.cpp:119-120, AO (x, y) Paramite.cpp:90-91.
+            // Position: the bottom centre of the placed rectangle (a web paramite, with no floor, is drawn there too).
             // Faces Abe (AE Paramite.cpp:134, AO :144), no saved direction: drawn facing right.
             const auto& tlv = static_cast<const relive::Path_Paramite&>(base);
-            spec = {"paramite", "Paramite_Idle", isAe ? x + 12.0 : x, y, ScaleOf(tlv.mScale), false};
+            spec = {"paramite", "Paramite_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eMine:
         {
-            // Mine: relive_lib/GameObjects/Mine.cpp:31. AE: (mid X, y) before a 24 unit raycast down, Mine.cpp:51-54;
-            // AO: (x + 12, y + 24), Mine.cpp:75-76.
+            // Mine: relive_lib/GameObjects/Mine.cpp:31. The bottom centre of the placed rectangle in both games (AE on its floor, AO at its fixed offset).
             const auto& tlv = static_cast<const relive::Path_Mine&>(base);
-            spec = {"ungrouped", "Mine", isAe ? midX : x + 12.0, isAe ? y : y + 24.0, ScaleOf(tlv.mScale), false};
+            spec = {"ungrouped", "Mine", midX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eBoomMachine:
@@ -105,9 +104,9 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
     {
         case ReliveTypes::eGreeter:
         {
-            // Greeter_Moving: AliveLibAE/Greeter.cpp:42. Position = (mid X, y), Greeter.cpp:76-77. Flip: Greeter.cpp:62-68.
+            // Greeter_Moving: AliveLibAE/Greeter.cpp:42. Position = the bottom centre of the placed rectangle. Flip: Greeter.cpp:62-68.
             const auto& tlv = static_cast<const relive::Path_Greeter&>(base);
-            spec = {"greeter", "Greeter_Moving", midX, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"greeter", "Greeter_Moving", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
             return true;
         }
         case ReliveTypes::eBoneBag:
@@ -119,18 +118,41 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
         }
         case ReliveTypes::eCrawlingSlig:
         {
-            // CrawlingSlig_Idle: AliveLibAE/CrawlingSlig.cpp:96. Position = (mid X, y) before a 37 unit raycast down: CrawlingSlig.cpp:117-118,
-            // 150-159. It crawls a random way (:139), drawn facing right.
+            // CrawlingSlig_Idle: AliveLibAE/CrawlingSlig.cpp:96. Position = the bottom centre of the placed rectangle. It crawls a random way (:139), drawn facing right.
             const auto& tlv = static_cast<const relive::Path_CrawlingSlig&>(base);
-            spec = {"crawling_slig", "CrawlingSlig_Idle", midX, y, ScaleOf(tlv.mScale), false};
+            spec = {"crawling_slig", "CrawlingSlig_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eFleech:
         {
-            // Fleech_Idle: AliveLibAE/Fleech.cpp:1509 (Init, called at :115). Position = (x, y): Fleech.cpp:100-101 (a hanging
-            // Fleech is moved after that, :140-143: not shown). Scale: != full is half, :105-112. Flip: Fleech.cpp:117.
+            // Fleech_Idle: AliveLibAE/Fleech.cpp:1509 (Init, called at :115). Position = the bottom centre of the placed rectangle. A hanging Fleech is not placed:
+            // the game makes it at the left of its rectangle, its y below that, and the picture shows it there (Fleech.cpp:140-143). Scale: != full is half,
+            // :105-112. Flip: Fleech.cpp:117.
             const auto& tlv = static_cast<const relive::Path_Fleech&>(base);
-            spec = {"fleech", "Fleech_Idle", x, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec = {"fleech", "Fleech_Idle", tlv.mHanging ? x : midX, tlv.mHanging ? y + h : y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            return true;
+        }
+        case ReliveTypes::eGlukkon:
+        {
+            // Glukkon_<type>_Idle: AliveLibAE/Glukkon.cpp:296-323 (the animation by glukkon_type). Position = the bottom centre of the placed rectangle (a grid to the
+            // side for one that waits for a switch is in it already). Flip: Glukkon.cpp:1958-1961 (facing left; a waiting one faces its spawn type).
+            const auto& tlv = static_cast<const relive::Path_Glukkon&>(base);
+            const char* anim = "Glukkon_Normal_Idle";
+            switch (tlv.mGlukkonType)
+            {
+                case relive::Path_Glukkon::GlukkonTypes::eStoryAslik:
+                    anim = "Glukkon_Aslik_Idle";
+                    break;
+                case relive::Path_Glukkon::GlukkonTypes::eStoryDripik:
+                    anim = "Glukkon_Dripik_Idle";
+                    break;
+                case relive::Path_Glukkon::GlukkonTypes::eStoryPhleg:
+                    anim = "Glukkon_Phleg_Idle";
+                    break;
+                default:
+                    break;
+            }
+            spec = {"glukkons", anim, midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::Path_Glukkon::Facing::eLeft};
             return true;
         }
         case ReliveTypes::eFlyingSlig:
