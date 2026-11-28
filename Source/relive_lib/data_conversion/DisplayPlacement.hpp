@@ -68,6 +68,8 @@ namespace DisplayPlacement
     {
         Placement::PlatformTlv mTlv;
         bool mStartsOpen = false;
+        // The minimum y of the bound of the first frame of the platform's animation, negated (the theme's: Themes.hpp ThemeFacts::mBoundMinY)
+        s32 mBoundMinY = 0;
     };
 
     // The level data the rules look at
@@ -89,8 +91,4 @@ namespace DisplayPlacement
     // index into scene.mPlatforms
     size_t LiftSourceOf(Placement::Game game, const Placement::PlatformTlv& lift, const std::vector<PlatformTlv>& platforms);
 
-    // The level folder name -> what the platform animations of the game are for it. Public so the tests can name them.
-    // AE: the lifts of the vaults and Necrum use LiftPlatform_Necrum.
-    s32 TrapDoorBoundMinY(Placement::Game game, const std::string& level);
-    s32 LiftBoundMinY(Placement::Game game, const std::string& level);
 }

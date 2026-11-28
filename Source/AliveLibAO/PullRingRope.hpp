@@ -29,7 +29,7 @@ public:
     PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~PullRingRope();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_PullRingRope* pTlv, const Guid& tlvId);
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
@@ -54,6 +54,8 @@ private:
     relive::Path_PullRingRope::PullRingSwitchSound mOffSound = relive::Path_PullRingRope::PullRingSwitchSound::eNone;
     relive::Path_PullRingRope::PullRingSoundDirection mSoundDirection = relive::Path_PullRingRope::PullRingSoundDirection::eLeftAndRight;
     Guid mTlvId;
+    std::string mRopeTheme;
+    s32 mXOffset = 0;
 };
 
 

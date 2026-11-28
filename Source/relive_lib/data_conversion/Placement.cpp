@@ -1,4 +1,5 @@
 #include "Placement.hpp"
+#include "SligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -7,15 +8,6 @@
 
 namespace Placement
 {
-    FloorRule SligRule()
-    {
-        FloorRule rule;
-        rule.mRayLength = 24;
-        rule.mFloorByScale = true;
-        rule.mSnapsToGrid = true;
-        return rule;
-    }
-
     static bool Fact(const Facts& facts, const char* name, const char* value)
     {
         const auto it = facts.find(name);
@@ -30,7 +22,7 @@ namespace Placement
         const bool ae = game == Game::eAe;
         if (name == "slig")
         {
-            rule = SligRule();
+            rule = SligInit::Rule();
         }
         else if (name == "slog")
         {
@@ -273,18 +265,20 @@ namespace Placement
     {
         bool mFound = false;
         FP mHitY = {};
+        s32 mLineIndex = -1;
     };
 
-    static Spawn SpawnOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 extraReach = 0, s32 startBack = 0)
+    static Spawn SpawnOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount, s32 extraReach = 0, s32 startBack = 0)
     {
         const s32 originalX = OriginalX(rule, rect);
         const s32 rayX = rule.mSnapBeforeRay ? SnapX(game, halfScale, originalX, cameraLeft) : originalX;
         const s32 top = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0) - startBack;
         FP hitX = {};
         Spawn spawn;
-        const s32 index = rule.mDiagonalRay ? CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(rect.mX), FP_FromInteger(top), FP_FromInteger(rect.mX + rect.mW), FP_FromInteger(rect.Bottom()), &hitX, &spawn.mHitY, MaskOf(rule, halfScale))
-                                           : CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(rayX), FP_FromInteger(top), FP_FromInteger(rayX), FP_FromInteger(top + RayLength(rule, halfScale) + extraReach + startBack), &hitX, &spawn.mHitY, MaskOf(rule, halfScale));
+        const s32 index = rule.mDiagonalRay ? CollisionRaycast::Cast(pLines, lineCount, FP_FromInteger(rect.mX), FP_FromInteger(top), FP_FromInteger(rect.mX + rect.mW), FP_FromInteger(rect.Bottom()), &hitX, &spawn.mHitY, MaskOf(rule, halfScale))
+                                           : CollisionRaycast::Cast(pLines, lineCount, FP_FromInteger(rayX), FP_FromInteger(top), FP_FromInteger(rayX), FP_FromInteger(top + RayLength(rule, halfScale) + extraReach + startBack), &hitX, &spawn.mHitY, MaskOf(rule, halfScale));
         spawn.mFound = index >= 0;
+        spawn.mLineIndex = index;
         return spawn;
     }
 
@@ -525,7 +519,8 @@ namespace Placement
             result.mPlaced = true;
             return result;
         }
-        const Spawn spawn = SpawnOf(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
+        const std::vector<PathLine> seenLines = LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder);
+        const Spawn spawn = SpawnOf(game, rule, halfScale, original, cameraLeft, seenLines.data(), static_cast<s32>(seenLines.size()));
         if (!spawn.mFound)
         {
             result.mPlaced = false;
@@ -638,16 +633,23 @@ namespace Placement
             }
             return standing;
         }
+        const std::vector<PathLine> seenLines = LinesSeenBy(staticLines, platforms, std::string(), false);
+        return StandingOfLines(game, rule, halfScale, rect, cameraLeft, seenLines.data(), static_cast<s32>(seenLines.size()));
+    }
+
+    // The ray rules (everything but a door and a fixed offset) on the lines as they are: what the game's constructors call (the game's own collision array, with its platforms in it)
+    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount)
+    {
+        Standing standing;
         const s32 x0 = OriginalX(rule, rect);
         standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
-        // With no floor the thing stays where the game makes it: at the top of the rectangle plus the type's offset (AO's UXB: 24 below it, a work wheel 20 times its scale) or its
-        // middle, and falls from there
         standing.mY = rect.mY + (rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy) + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
         standing.mYFixed = standing.mY << 16;
-        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
+        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, pLines, lineCount);
         if (spawn.mFound)
         {
             standing.mFound = true;
+            standing.mLineIndex = spawn.mLineIndex;
             if (rule.mSnapOnlyWithFloor)
             {
                 standing.mX = SnapX(game, halfScale, x0, cameraLeft);
@@ -683,10 +685,10 @@ namespace Placement
             return std::string();
         }
         // A floor one beyond the game's reach, or one just above the top of the rectangle, is a pixel off, not worth a flag (the game found none and the thing falls that pixel)
-        Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines);
+        Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.data(), static_cast<s32>(lines.size()));
         if (!spawn.mFound)
         {
-            spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines, 1, 1);
+            spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.data(), static_cast<s32>(lines.size()), 1, 1);
         }
         if (!spawn.mFound)
         {

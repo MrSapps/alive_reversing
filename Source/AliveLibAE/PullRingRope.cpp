@@ -32,11 +32,13 @@ static const TintEntry sPullRingRopeTints[16] = {
     {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
     {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
-void PullRingRope::LoadAnimations()
+void PullRingRope::LoadAnimations(const relive::Path_PullRingRope* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Idle));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_UseBegin));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_UseEnd));
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::ePullRingRope, pTlv->mTheme, "Pull ring rope", tlvId);
+    mRopeTheme = theme.mRopeImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_Idle, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_UseBegin, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_UseEnd, theme.mImages));
 }
 
 PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -44,9 +46,9 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
 {
     SetType(ReliveTypes::ePullRingRope);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    Animation_Init(GetAnimRes(AnimId::PullRingRope_Idle));
+    Animation_Init(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
 
     SetTint(sPullRingRopeTints, mMap.mCurrentLevel);
 
@@ -85,7 +87,7 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
     auto pRope = relive_new Rope(FP_GetExponent(mXPos + FP_FromInteger(2)),
                               FP_GetExponent(mYPos) - pTlv->mRopeLength,
                               FP_GetExponent(mYPos),
-                              GetSpriteScale(), resMan, map);
+                              GetSpriteScale(), mRopeTheme, resMan, map);
     if (pRope)
     {
         mRopeId = pRope->mBaseGameObjectId;
@@ -154,7 +156,7 @@ void PullRingRope::VUpdate()
                 mRingPullerId = Guid{};
                 mState = States::eReturnToIdle_3;
                 mStayInStateTicks = 3;
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_UseEnd));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_UseEnd));
 
                 const s32 oldSwitchValue = SwitchStates_Get(mSwitchId);
                 SwitchStates_Do_Operation(mSwitchId, mAction);
@@ -225,7 +227,7 @@ void PullRingRope::VUpdate()
             {
                 mVelY = FP_FromInteger(0);
                 mState = States::eIdle_0;
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Idle));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
             }
             break;
 
@@ -260,7 +262,7 @@ s16 PullRingRope::VPull(BaseGameObject* pObj)
     mState = States::eBeingPulled_1;
     mVelY = FP_FromInteger(2) * GetSpriteScale();
     mStayInStateTicks = 6;
-    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_UseBegin));
+    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_UseBegin));
     SfxPlayMono(relive::SoundEffects::RingRopePull, 0);
     return 1;
 }

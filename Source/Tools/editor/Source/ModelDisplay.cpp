@@ -20,7 +20,7 @@ static std::string Bool(bool value)
 }
 
 // The TLV's type name as the json has it, and its scale and facts. False for a type with no display rule or run time reason.
-static bool DescribeObject(const MapObjectBase& object, std::string& type, bool& half, Placement::Facts& facts)
+static bool DescribeObject(const Model& model, const MapObjectBase& object, std::string& type, bool& half, Placement::Facts& facts)
 {
     const relive::Path_TLV* tlv = object.mBaseTlv;
     switch (tlv->mTlvType)
@@ -31,6 +31,7 @@ static bool DescribeObject(const MapObjectBase& object, std::string& type, bool&
             type = "door";
             half = HalfScale(door.mScale);
             facts["theme"] = door.mTheme;
+            facts["theme_y_adjust"] = std::to_string(model.ThemeFactsFor(ThemedType::eDoor, door.mTheme).mYAdjust);
             facts["door_offset_x"] = std::to_string(door.mDoorOffsetX);
             facts["door_offset_y"] = std::to_string(door.mDoorOffsetY);
             return true;
@@ -64,9 +65,13 @@ static bool DescribeObject(const MapObjectBase& object, std::string& type, bool&
             return true;
         }
         case ReliveTypes::eTrapDoor:
+        {
+            const relive::Path_TrapDoor& door = *static_cast<const relive::Path_TrapDoor*>(tlv);
             type = "trap_door";
-            half = HalfScale(static_cast<const relive::Path_TrapDoor*>(tlv)->mScale);
+            half = HalfScale(door.mScale);
+            facts["bound_min_y"] = std::to_string(model.ThemeFactsFor(ThemedType::eTrapDoor, door.mTheme).mBoundMinY);
             return true;
+        }
         case ReliveTypes::eLiftPoint:
         {
             const relive::Path_LiftPoint& lift = *static_cast<const relive::Path_LiftPoint*>(tlv);
@@ -74,6 +79,7 @@ static bool DescribeObject(const MapObjectBase& object, std::string& type, bool&
             half = HalfScale(lift.mScale);
             facts["lift_point_id"] = std::to_string(lift.mLiftPointId);
             facts["is_start_point"] = Bool(lift.mIsStartPoint);
+            facts["bound_min_y"] = std::to_string(model.ThemeFactsFor(ThemedType::eLiftPoint, lift.mTheme).mBoundMinY);
             return true;
         }
         case ReliveTypes::eDrill:
@@ -176,7 +182,7 @@ DisplayPlacement::Spot Model::DisplaySpot(const MapObjectBase& object) const
 {
     DisplayPlacement::Object o;
     o.mGame = GameOf(mGame);
-    if (!DescribeObject(object, o.mType, o.mHalfScale, o.mFacts))
+    if (!DescribeObject(*this, object, o.mType, o.mHalfScale, o.mFacts))
     {
         return DisplayPlacement::Spot();
     }
@@ -188,10 +194,6 @@ DisplayPlacement::Spot Model::DisplaySpot(const MapObjectBase& object) const
     o.mKey = object.mBaseTlv->mId.ToString();
     o.mRect = {object.XPos(), object.YPos(), ObjectWidth(object), ObjectHeight(object)};
     o.mLevel = mLevelName;
-    if (o.mType == "door" && mOverlayId >= 0)
-    {
-        o.mFacts["overlay_id"] = std::to_string(mOverlayId);
-    }
     const EditorCamera* pCamera = CameraForObject(object);
     o.mCameraX = pCamera ? pCamera->mX : 0;
     o.mCameraY = pCamera ? pCamera->mY : 0;
@@ -212,6 +214,7 @@ DisplayPlacement::Spot Model::DisplaySpot(const MapObjectBase& object) const
                 const relive::Path_TrapDoor& door = *static_cast<const relive::Path_TrapDoor*>(other->mBaseTlv);
                 p.mTlv.mHalfScale = HalfScale(door.mScale);
                 p.mStartsOpen = door.mStartState == relive::Path_TrapDoor::StartState::eOpen;
+                p.mBoundMinY = ThemeFactsFor(ThemedType::eTrapDoor, door.mTheme).mBoundMinY;
             }
             else if (other->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
             {
@@ -220,6 +223,7 @@ DisplayPlacement::Spot Model::DisplaySpot(const MapObjectBase& object) const
                 p.mTlv.mIsLift = true;
                 p.mTlv.mLiftId = lift.mLiftPointId;
                 p.mTlv.mIsStartPoint = lift.mIsStartPoint;
+                p.mBoundMinY = ThemeFactsFor(ThemedType::eLiftPoint, lift.mTheme).mBoundMinY;
             }
             else
             {

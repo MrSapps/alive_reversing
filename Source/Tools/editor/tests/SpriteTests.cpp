@@ -3,6 +3,7 @@
 
 #include "SpriteLoader.hpp"
 #include "SpritePlacement.hpp"
+#include "Model.hpp"
 #include "LcdPreview.hpp"
 #include "PlayFromHere.hpp"
 #include "DrillPreview.hpp"
@@ -12,6 +13,8 @@
 #include "../../relive_lib/Grid.hpp"
 #include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
+#include <algorithm>
+#include "../../../relive_lib/data_conversion/file_system.hpp"
 #include <QDir>
 
 static QString Fixtures()
@@ -176,7 +179,16 @@ TEST(SpritePlacement, ADoorIsDrawnWithItsThemeAtItsSnappedMiddleAndTheLevelsAdju
     tlv.mStartState = relive::Path_Door::DoorStates::eClosed;
     tlv.mDoorOffsetX = 2;
     SpriteSpec spec;
-    ASSERT_TRUE(SpritePlacement::SpecFor(*door, GameType::eAe, spec));
+    // The theme's data is the model's to say (what the data directories have): the Bonewerkz doors sit 10 lower
+    Model model;
+    model.SetThemeFacts([](ThemedType, const std::string& theme)
+    {
+        ThemeFacts facts;
+        facts.mImages = theme;
+        facts.mYAdjust = theme == "Bonewerkz" ? 10 : 0;
+        return facts;
+    });
+    ASSERT_TRUE(SpritePlacement::SpecFor(*door, GameType::eAe, spec, 0, &model));
     EXPECT_STREQ(spec.mGroup, "doors/Bonewerkz");
     EXPECT_STREQ(spec.mAnim, "Door_Closed");
     // The middle is 1049, which the AE grid puts at 1037; 12 above the bottom (460), 10 more for Bonewerkz
@@ -300,18 +312,20 @@ TEST(DisplayPlacement, ATrapDoorIsTheMiddleOfItsTopAndDropsByItsPictureLikeTheGa
 {
     const DisplayPlacement::Scene scene;
     DisplayPlacement::Object door = DisplayObject("trap_door", Placement::Game::eAe, 100, 200, 50, 24);
+    door.mFacts["bound_min_y"] = "83";
     DisplayPlacement::Spot spot = DisplayPlacement::Where(door, scene);
     EXPECT_EQ(spot.X(), 125.0);
     EXPECT_EQ(spot.Y(), 283.0);
     door.mHalfScale = true;
     EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 241.0);
     // AO: the picture is by level
+    // The picture is the theme's: its bound is a fact of the object
     door = DisplayObject("trap_door", Placement::Game::eAo, 100, 200, 50, 24);
-    door.mLevel = "rupture_farms";
+    door.mFacts["bound_min_y"] = "81";
     EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 281.0);
-    door.mLevel = "scrabania";
+    door.mFacts["bound_min_y"] = "1";
     EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 201.0);
-    door.mLevel = "paramonia";
+    door.mFacts["bound_min_y"] = "23";
     EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 223.0);
 }
 
@@ -328,6 +342,7 @@ TEST(DisplayPlacement, ALiftThatIsNotAStartPointStandsAtTheStartPointOfItsId)
         p.mTlv.mIsStartPoint = start;
         p.mTlv.mCameraX = 1;
         p.mTlv.mCameraY = camY;
+        p.mBoundMinY = 66;
         return p;
     };
     scene.mPlatforms.push_back(lift("{01010000-0-0-0}", 400, 300, false, 1));
@@ -380,16 +395,16 @@ TEST(SpritePlacement, NewTypesStandAtTheBottomCentreOrTheTopLeftOfTheirRectangle
 TEST(SpritePlacement, ObjectsWithTheirOwnAnchorsAndTheLevelsDefaultAnimations)
 {
     SpriteSpec spec;
-    // Without a model there is no level: the game's default branch of each level table
+    // Without a model there is no theme data: the TLV's theme as it is
     auto slam = NewObject(ReliveTypes::eSlamDoor, 100, 200, 24, 24);
     static_cast<relive::Path_SlamDoor&>(*slam->mBaseTlv).mStartClosed = true;
     ASSERT_TRUE(SpritePlacement::SpecFor(*slam, GameType::eAe, spec));
-    EXPECT_STREQ(spec.mAnim, "Slam_Door_Industrial_Closed");
+    EXPECT_STREQ(spec.mAnim, "SlamDoor_Closed");
     EXPECT_EQ(spec.mObjX, 112);
     EXPECT_EQ(spec.mObjY, 224);
     auto foot = NewObject(ReliveTypes::eFootSwitch, 100, 200, 24, 24);
     ASSERT_TRUE(SpritePlacement::SpecFor(*foot, GameType::eAe, spec));
-    EXPECT_STREQ(spec.mAnim, "Foot_Switch_Industrial_Idle");
+    EXPECT_STREQ(spec.mAnim, "FootSwitch_Idle");
     // AO's pull ring is the Desert one in every level but the three Rupture Farms ones
     auto ring = NewObject(ReliveTypes::ePullRingRope, 100, 200, 24, 24);
     // (needs the model's level; without one the display rule is not asked and there is no sprite)
@@ -696,4 +711,32 @@ TEST(DrillPreview, ADrillOnASwitchDoesNotMoveUntilTheSwitchIsOn)
     tlv.mStartStateOn = false;
     EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum).mFirstStart, -1);
     EXPECT_GT(DrillPreview::Compute(tlv, true, DrillPreview::Pause::eMinimum).mFirstStart, 0);
+// The themes the editor offers (SpriteContext::ThemeNames: Themes::List over the data roots, the mod's first). Needs converted data and a mod with a lift theme of its own:
+//   RELIVE_EDITOR_GAME_DATA = the directory with relive_data in it, RELIVE_EDITOR_THEME_MOD = a mod directory under relive_data/mods with animations/lifts/<Name>/
+// Skipped when either is not set.
+TEST(SpriteContext, TheEditorsThemeListHasTheModsThemeBesideTheGames)
+{
+    const QString data = qEnvironmentVariable("RELIVE_EDITOR_GAME_DATA");
+    const QString mod = qEnvironmentVariable("RELIVE_EDITOR_THEME_MOD");
+    if (data.isEmpty() || mod.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_GAME_DATA and RELIVE_EDITOR_THEME_MOD are not both set\n");
+        return;
+    }
+    auto fs = std::make_shared<FileSystem>();
+    SpriteContext sprites(fs);
+    sprites.SetLocation(mod, data);
+    const std::vector<std::string> names = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
+    std::string all;
+    for (const std::string& n : names)
+    {
+        all += n + " ";
+    }
+    std::printf("AE lifts with the mod: %s\n", all.c_str());
+    EXPECT_NE(std::find(names.begin(), names.end(), "Neon"), names.end());
+    EXPECT_NE(std::find(names.begin(), names.end(), "Mines"), names.end());
+    // Without the mod, no Neon
+    sprites.SetLocation(QString(), data);
+    const std::vector<std::string> plain = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
+    EXPECT_EQ(std::find(plain.begin(), plain.end(), "Neon"), plain.end());
 }

@@ -25,7 +25,7 @@ public:
     PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~PullRingRope();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_PullRingRope* pTlv, const Guid& tlvId);
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
@@ -52,4 +52,5 @@ private:
     relive::Path_PullRingRope::PullRingSoundDirection mSoundDirection = relive::Path_PullRingRope::PullRingSoundDirection::eLeftAndRight;
     bool mIsPulled = false;
     Guid mTlvId;
+    std::string mRopeTheme;
 };

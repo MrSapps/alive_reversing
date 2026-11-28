@@ -142,6 +142,7 @@ void to_json(nlohmann::json& j, const Path_LiftPoint& p)
     j = nlohmann::json{
         {"tlv_type", "lift_point"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"lift_point_id", p.mLiftPointId},
         {"is_start_point", p.mIsStartPoint},
         {"lift_point_stop_type", p.mLiftPointStopType},
@@ -153,6 +154,7 @@ void to_json(nlohmann::json& j, const Path_LiftPoint& p)
 void from_json(const nlohmann::json& j, Path_LiftPoint& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("lift_point_id").get_to(p.mLiftPointId);
     j.at("is_start_point").get_to(p.mIsStartPoint);
     j.at("lift_point_stop_type").get_to(p.mLiftPointStopType);
@@ -229,6 +231,7 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
     j = nlohmann::json{
         {"tlv_type", "falling_item"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"scale", p.mScale},
         {"fall_interval", p.mFallInterval},
@@ -240,6 +243,7 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
 void from_json(const nlohmann::json& j, Path_FallingItem& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("scale").get_to(p.mScale);
     j.at("fall_interval").get_to(p.mFallInterval);
@@ -252,6 +256,7 @@ void to_json(nlohmann::json& j, const Path_PullRingRope& p)
     j = nlohmann::json{
         {"tlv_type", "pull_ring_rope"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"action", p.mAction},
         {"rope_length", p.mRopeLength},
@@ -265,6 +270,7 @@ void to_json(nlohmann::json& j, const Path_PullRingRope& p)
 void from_json(const nlohmann::json& j, Path_PullRingRope& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("action").get_to(p.mAction);
     j.at("rope_length").get_to(p.mRopeLength);
@@ -316,6 +322,7 @@ void to_json(nlohmann::json& j, const Path_TrapDoor& p)
     j = nlohmann::json{
         {"tlv_type", "trap_door"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"start_state", p.mStartState},
         {"self_closing", p.mSelfClosing},
@@ -329,6 +336,7 @@ void to_json(nlohmann::json& j, const Path_TrapDoor& p)
 void from_json(const nlohmann::json& j, Path_TrapDoor& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("start_state").get_to(p.mStartState);
     j.at("self_closing").get_to(p.mSelfClosing);
@@ -504,6 +512,7 @@ void to_json(nlohmann::json& j, const Path_Lever& p)
     j = nlohmann::json{
         {"tlv_type", "lever"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"action", p.mAction},
         {"scale", p.mScale},
         {"on_sound", p.mOnSound},
@@ -517,6 +526,7 @@ void to_json(nlohmann::json& j, const Path_Lever& p)
 void from_json(const nlohmann::json& j, Path_Lever& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("action").get_to(p.mAction);
     j.at("scale").get_to(p.mScale);
     j.at("on_sound").get_to(p.mOnSound);
@@ -1735,6 +1745,7 @@ void to_json(nlohmann::json& j, const Path_FootSwitch& p)
     j = nlohmann::json{
         {"tlv_type", "foot_switch"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"scale", p.mScale},
         {"action", p.mAction},
@@ -1745,6 +1756,7 @@ void to_json(nlohmann::json& j, const Path_FootSwitch& p)
 void from_json(const nlohmann::json& j, Path_FootSwitch& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("scale").get_to(p.mScale);
     j.at("action").get_to(p.mAction);
@@ -2666,6 +2678,7 @@ void to_json(nlohmann::json& j, const Path_SlamDoor& p)
     j = nlohmann::json{
         {"tlv_type", "slam_door"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"start_closed", p.mStartClosed},
         {"scale", p.mScale},
         {"switch_id", p.mSwitchId},
@@ -2677,6 +2690,7 @@ void to_json(nlohmann::json& j, const Path_SlamDoor& p)
 void from_json(const nlohmann::json& j, Path_SlamDoor& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("start_closed").get_to(p.mStartClosed);
     j.at("scale").get_to(p.mScale);
     j.at("switch_id").get_to(p.mSwitchId);

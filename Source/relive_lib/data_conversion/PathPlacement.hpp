@@ -41,8 +41,10 @@ namespace PathPlacement
     // rectangle back. The path json is as the converter writes it (top left and bottom right corners). Returns the number of objects whose rectangle changed.
     s32 PlaceOriginals(nlohmann::json& root, Report* pReport);
 
-    // For an older path json: PlaceOriginals, then the version is the current one. Returns whether it upgraded (a path at the current version is left alone).
-    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport);
+    // For an older path json: PlaceOriginals, then the version is the current one; and every lift, trap door, slam door, foot switch, lever and pull ring rope that has no theme
+    // is given the one the old code gave it in this level (levelName is the level's data folder, "mines"; with none the themes are left out: ThemeSelection.hpp). Returns whether
+    // it upgraded (a path at the current version, with its themes, is left alone).
+    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName = std::string());
 
     // The types that have a rule (the editor places these when they are added or moved)
     bool HasRule(Placement::Game game, const std::string& tlvTypeName);

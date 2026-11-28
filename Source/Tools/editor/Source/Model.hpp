@@ -10,6 +10,7 @@
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
+#include "../../relive_lib/Themes.hpp"
 
 #include "EditorCamera.hpp"
 #include "CollisionObject.hpp"
@@ -179,7 +180,7 @@ public:
     using UP_Enum = std::unique_ptr<Enum>;
 
 
-    void LoadJsonFromString(const std::string& json);
+    void LoadJsonFromString(const std::string& json, const std::string& levelName = std::string());
     void LoadJsonFromFile(const std::string& jsonFile);
     void CreateAsNewPath(s32 newPathId, GameType game, u32 xSize = 4, u32 ySize = 4);
     std::string ToJson() const;
@@ -338,6 +339,16 @@ public:
     // Where the game will put an object this editor does not place (a track line type, a hanging Fleech, a lift, a trap door ...): display only, never saved
     // (relive_lib/data_conversion/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
     DisplayPlacement::Spot DisplaySpot(const MapObjectBase& object) const;
+    // Where a theme's animations are and what its data says (relive_lib/Themes.hpp): the editor's data roots read, set by whoever knows them. None set: no theme is known
+    using ThemeFactsFn = std::function<ThemeFacts(ThemedType, const std::string&)>;
+    void SetThemeFacts(ThemeFactsFn fn)
+    {
+        mThemeFacts = std::move(fn);
+    }
+    ThemeFacts ThemeFactsFor(ThemedType type, const std::string& theme) const
+    {
+        return mThemeFacts ? mThemeFacts(type, theme) : ThemeFacts();
+    }
     // The folder name of the level the open file is in ("rupture_farms"), or empty (a new path)
     const std::string& LevelName() const
     {
@@ -473,6 +484,7 @@ private:
     std::string mSoundInfo = "{}";
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
     s32 mOverlayId = -1;
+    ThemeFactsFn mThemeFacts;
 
     std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();
     // The transaction that is open, if any.

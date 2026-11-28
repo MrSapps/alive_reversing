@@ -693,15 +693,15 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::BirdPortal_TerminatorShrink, EAnimGroup::BirdPortal, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::BirdPortal_TerminatorIdle, EAnimGroup::BirdPortal, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
 
-    { AnimId::PullRingRope_Idle, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::PullRingRope_UseEnd, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::PullRingRope_UseBegin, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Pullring_Desert_Idle, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::Pullring_Desert_UseBegin, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::Pullring_Desert_UseEnd, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::Pullring_Farms_Idle, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::Pullring_Farms_UseBegin, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::Pullring_Farms_UseEnd, EAnimGroup::PullRingRope, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::PullRingRope_Idle, EAnimGroup::PullRingRope, {"Industrial", AnimId::PullRingRope_Themed_Idle }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::PullRingRope_UseEnd, EAnimGroup::PullRingRope, {"Industrial", AnimId::PullRingRope_Themed_UseEnd }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::PullRingRope_UseBegin, EAnimGroup::PullRingRope, {"Industrial", AnimId::PullRingRope_Themed_UseBegin }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Pullring_Desert_Idle, EAnimGroup::PullRingRope, {"Desert", AnimId::PullRingRope_Themed_Idle }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::Pullring_Desert_UseBegin, EAnimGroup::PullRingRope, {"Desert", AnimId::PullRingRope_Themed_UseBegin }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::Pullring_Desert_UseEnd, EAnimGroup::PullRingRope, {"Desert", AnimId::PullRingRope_Themed_UseEnd }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::Pullring_Farms_Idle, EAnimGroup::PullRingRope, {"Farms", AnimId::PullRingRope_Themed_Idle }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::Pullring_Farms_UseBegin, EAnimGroup::PullRingRope, {"Farms", AnimId::PullRingRope_Themed_UseBegin }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::Pullring_Farms_UseEnd, EAnimGroup::PullRingRope, {"Farms", AnimId::PullRingRope_Themed_UseEnd }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
     { AnimId::Bone, EAnimGroup::Throwables, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
     { AnimId::BoneBag_Idle, EAnimGroup::BoneBag, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
@@ -724,12 +724,12 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
 
     { AnimId::Security_Orb, EAnimGroup::SecurityOrb, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
 
-    { AnimId::Slam_Door_Industrial_Closed, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Slam_Door_Industrial_Closing, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Slam_Door_Industrial_Opening, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Slam_Door_Vault_Closed, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
-    { AnimId::Slam_Door_Vault_Closing, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
-    { AnimId::Slam_Door_Vault_Opening, EAnimGroup::SlamDoors, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Industrial_Closed, EAnimGroup::SlamDoors, {"Industrial", AnimId::SlamDoor_Themed_Closed }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Industrial_Closing, EAnimGroup::SlamDoors, {"Industrial", AnimId::SlamDoor_Themed_Closing }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Industrial_Opening, EAnimGroup::SlamDoors, {"Industrial", AnimId::SlamDoor_Themed_Opening }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Vault_Closed, EAnimGroup::SlamDoors, {"Vault", AnimId::SlamDoor_Themed_Closed }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Vault_Closing, EAnimGroup::SlamDoors, {"Vault", AnimId::SlamDoor_Themed_Closing }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
+    { AnimId::Slam_Door_Vault_Opening, EAnimGroup::SlamDoors, {"Vault", AnimId::SlamDoor_Themed_Opening }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
 
     { AnimId::SlapLock_Initiate, EAnimGroup::SlapLock, kNoTheme, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
     { AnimId::SlapLock_Punched, EAnimGroup::SlapLock, kNoTheme, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
@@ -742,23 +742,23 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::Swinging_Ball_Normal, EAnimGroup::SwingingBall, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
     { AnimId::Swinging_Ball_Slow, EAnimGroup::SwingingBall, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
 
-    { AnimId::Lever_Idle, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
-    { AnimId::Lever_Pull_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
-    { AnimId::Lever_Pull_Release_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
-    { AnimId::Lever_Pull_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
-    { AnimId::Lever_Pull_Release_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
+    { AnimId::Lever_Idle, EAnimGroup::Lever, {"Default", AnimId::Lever_Themed_Idle }, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
+    { AnimId::Lever_Pull_Left, EAnimGroup::Lever, {"Default", AnimId::Lever_Themed_Pull_Left }, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
+    { AnimId::Lever_Pull_Release_Left, EAnimGroup::Lever, {"Default", AnimId::Lever_Themed_Pull_Release_Left }, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
+    { AnimId::Lever_Pull_Right, EAnimGroup::Lever, {"Default", AnimId::Lever_Themed_Pull_Right }, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
+    { AnimId::Lever_Pull_Release_Right, EAnimGroup::Lever, {"Default", AnimId::Lever_Themed_Pull_Release_Right }, EReliveLevelIds::eMines, EReliveLevelIds::eDesert, false },
 
-    { AnimId::RuptureFarms_Lever_Idle, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::RuptureFarms_Lever_Pull_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::RuptureFarms_Lever_Pull_Release_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::RuptureFarms_Lever_Pull_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::RuptureFarms_Lever_Pull_Release_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::RuptureFarms_Lever_Idle, EAnimGroup::Lever, {"RuptureFarms", AnimId::Lever_Themed_Idle }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::RuptureFarms_Lever_Pull_Left, EAnimGroup::Lever, {"RuptureFarms", AnimId::Lever_Themed_Pull_Left }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::RuptureFarms_Lever_Pull_Release_Left, EAnimGroup::Lever, {"RuptureFarms", AnimId::Lever_Themed_Pull_Release_Left }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::RuptureFarms_Lever_Pull_Right, EAnimGroup::Lever, {"RuptureFarms", AnimId::Lever_Themed_Pull_Right }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::RuptureFarms_Lever_Pull_Release_Right, EAnimGroup::Lever, {"RuptureFarms", AnimId::Lever_Themed_Pull_Release_Right }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
-    { AnimId::Lines_Lever_Idle, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_Lever_Pull_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_Lever_Pull_Release_Left, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_Lever_Pull_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_Lever_Pull_Release_Right, EAnimGroup::Lever, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_Lever_Idle, EAnimGroup::Lever, {"Lines", AnimId::Lever_Themed_Idle }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_Lever_Pull_Left, EAnimGroup::Lever, {"Lines", AnimId::Lever_Themed_Pull_Left }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_Lever_Pull_Release_Left, EAnimGroup::Lever, {"Lines", AnimId::Lever_Themed_Pull_Release_Left }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_Lever_Pull_Right, EAnimGroup::Lever, {"Lines", AnimId::Lever_Themed_Pull_Right }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_Lever_Pull_Release_Right, EAnimGroup::Lever, {"Lines", AnimId::Lever_Themed_Pull_Release_Right }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
 
     { AnimId::TimedMine_Activated, EAnimGroup::TimedMine, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eForest, false },
     { AnimId::TimedMine_Idle, EAnimGroup::TimedMine, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eForest, false },
@@ -768,30 +768,30 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::Tortured_Mudokon_Zap, EAnimGroup::TorturedMudokon, kNoTheme, EReliveLevelIds::eBrewery, EReliveLevelIds::eNone, false },
     { AnimId::Tortured_Mudokon_Tears, EAnimGroup::TorturedMudokon, kNoTheme, EReliveLevelIds::eBrewery, EReliveLevelIds::eNone, false },
 
-    { AnimId::Trap_Door_Closed, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Closing, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Open, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Opening, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Closed, EAnimGroup::TrapDoors, {"Industrial", AnimId::TrapDoor_Themed_Closed }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Closing, EAnimGroup::TrapDoors, {"Industrial", AnimId::TrapDoor_Themed_Closing }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Open, EAnimGroup::TrapDoors, {"Industrial", AnimId::TrapDoor_Themed_Open }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Opening, EAnimGroup::TrapDoors, {"Industrial", AnimId::TrapDoor_Themed_Opening }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::Trap_Door_Tribal_Closed, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Tribal_Closing, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Tribal_Open, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
-    { AnimId::Trap_Door_Tribal_Opening, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Tribal_Closed, EAnimGroup::TrapDoors, {"Tribal", AnimId::TrapDoor_Themed_Closed }, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Tribal_Closing, EAnimGroup::TrapDoors, {"Tribal", AnimId::TrapDoor_Themed_Closing }, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Tribal_Open, EAnimGroup::TrapDoors, {"Tribal", AnimId::TrapDoor_Themed_Open }, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
+    { AnimId::Trap_Door_Tribal_Opening, EAnimGroup::TrapDoors, {"Tribal", AnimId::TrapDoor_Themed_Opening }, EReliveLevelIds::eMudancheeVault, EReliveLevelIds::eNone, false },
 
-    { AnimId::R1_TrapDoor_Open, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::R1_TrapDoor_Closed, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::R1_TrapDoor_Opening, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::R1_TrapDoor_Closing, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::R1_TrapDoor_Open, EAnimGroup::TrapDoors, {"RuptureFarms", AnimId::TrapDoor_Themed_Open }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::R1_TrapDoor_Closed, EAnimGroup::TrapDoors, {"RuptureFarms", AnimId::TrapDoor_Themed_Closed }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::R1_TrapDoor_Opening, EAnimGroup::TrapDoors, {"RuptureFarms", AnimId::TrapDoor_Themed_Opening }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::R1_TrapDoor_Closing, EAnimGroup::TrapDoors, {"RuptureFarms", AnimId::TrapDoor_Themed_Closing }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
-    { AnimId::Lines_TrapDoor_Open, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_TrapDoor_Closed, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_TrapDoor_Opening, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Lines_TrapDoor_Closing, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_TrapDoor_Open, EAnimGroup::TrapDoors, {"Lines", AnimId::TrapDoor_Themed_Open }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_TrapDoor_Closed, EAnimGroup::TrapDoors, {"Lines", AnimId::TrapDoor_Themed_Closed }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_TrapDoor_Opening, EAnimGroup::TrapDoors, {"Lines", AnimId::TrapDoor_Themed_Opening }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Lines_TrapDoor_Closing, EAnimGroup::TrapDoors, {"Lines", AnimId::TrapDoor_Themed_Closing }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
 
-    { AnimId::Desert_TrapDoor_Open, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
-    { AnimId::Desert_TrapDoor_Closed, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
-    { AnimId::Desert_TrapDoor_Opening, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
-    { AnimId::Desert_TrapDoor_Closing, EAnimGroup::TrapDoors, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
+    { AnimId::Desert_TrapDoor_Open, EAnimGroup::TrapDoors, {"Desert", AnimId::TrapDoor_Themed_Open }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
+    { AnimId::Desert_TrapDoor_Closed, EAnimGroup::TrapDoors, {"Desert", AnimId::TrapDoor_Themed_Closed }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
+    { AnimId::Desert_TrapDoor_Opening, EAnimGroup::TrapDoors, {"Desert", AnimId::TrapDoor_Themed_Opening }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
+    { AnimId::Desert_TrapDoor_Closing, EAnimGroup::TrapDoors, {"Desert", AnimId::TrapDoor_Themed_Closing }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertEscape, false },
 
     { AnimId::UXB_Active, EAnimGroup::UXB, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::UXB_Disabled, EAnimGroup::UXB, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
@@ -841,33 +841,33 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::RedDoorLight, EAnimGroup::Lights, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarmsReturn, false },
     { AnimId::RedHubLight, EAnimGroup::Lights, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarmsReturn, false },
 
-    { AnimId::LiftPlatform_Mines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::LiftBottomWheel_Mines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::LiftTopWheel_Mines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::LiftPlatform_Mines, EAnimGroup::Lifts, {"Mines", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::LiftBottomWheel_Mines, EAnimGroup::Lifts, {"Mines", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::LiftTopWheel_Mines, EAnimGroup::Lifts, {"Mines", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::LiftPlatform_Necrum, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
-    { AnimId::LiftBottomWheel_Necrum, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
-    { AnimId::LiftTopWheel_Necrum, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
+    { AnimId::LiftPlatform_Necrum, EAnimGroup::Lifts, {"Necrum", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
+    { AnimId::LiftBottomWheel_Necrum, EAnimGroup::Lifts, {"Necrum", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
+    { AnimId::LiftTopWheel_Necrum, EAnimGroup::Lifts, {"Necrum", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNecrum, EReliveLevelIds::eNone, false },
 
-    { AnimId::LiftPlatform_Forest, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
-    { AnimId::LiftBottomWheel_Forest, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
-    { AnimId::LiftTopWheel_Forest, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
+    { AnimId::LiftPlatform_Forest, EAnimGroup::Lifts, {"Forest", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
+    { AnimId::LiftBottomWheel_Forest, EAnimGroup::Lifts, {"Forest", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
+    { AnimId::LiftTopWheel_Forest, EAnimGroup::Lifts, {"Forest", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
 
-    { AnimId::LiftPlatform_Desert, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::LiftBottomWheel_Desert, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::LiftTopWheel_Desert, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::LiftPlatform_Desert, EAnimGroup::Lifts, {"Desert", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::LiftBottomWheel_Desert, EAnimGroup::Lifts, {"Desert", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::LiftTopWheel_Desert, EAnimGroup::Lifts, {"Desert", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
 
-    { AnimId::LiftPlatform_Desert2, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
-    { AnimId::LiftBottomWheel_Desert2, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
-    { AnimId::LiftTopWheel_Desert2, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
+    { AnimId::LiftPlatform_Desert2, EAnimGroup::Lifts, {"Desert2", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
+    { AnimId::LiftBottomWheel_Desert2, EAnimGroup::Lifts, {"Desert2", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
+    { AnimId::LiftTopWheel_Desert2, EAnimGroup::Lifts, {"Desert2", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
 
-    { AnimId::LiftPlatform_RuptureFarms, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::LiftBottomWheel_RuptureFarms, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::LiftTopWheel_RuptureFarms, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::LiftPlatform_RuptureFarms, EAnimGroup::Lifts, {"RuptureFarms", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::LiftBottomWheel_RuptureFarms, EAnimGroup::Lifts, {"RuptureFarms", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::LiftTopWheel_RuptureFarms, EAnimGroup::Lifts, {"RuptureFarms", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
-    { AnimId::LiftPlatform_Lines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::LiftBottomWheel_Lines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::LiftTopWheel_Lines, EAnimGroup::Lifts, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::LiftPlatform_Lines, EAnimGroup::Lifts, {"Lines", AnimId::Lift_Themed_Platform }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::LiftBottomWheel_Lines, EAnimGroup::Lifts, {"Lines", AnimId::Lift_Themed_BottomWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::LiftTopWheel_Lines, EAnimGroup::Lifts, {"Lines", AnimId::Lift_Themed_TopWheel }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
 
     // 
     { AnimId::Door_Barracks_Closed, EAnimGroup::Doors, {"Barracks", AnimId::Door_Themed_Closed }, EReliveLevelIds::eBarracks, EReliveLevelIds::eNone, false },
@@ -903,9 +903,9 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::FinalTestDoor_Desert_Open, EAnimGroup::Doors, {"FinalTestDoor_Desert", AnimId::Door_Themed_Open }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
     { AnimId::FinalTestDoor_Desert_Closed, EAnimGroup::Doors, {"FinalTestDoor_Desert", AnimId::Door_Themed_Closed }, EReliveLevelIds::eNone, EReliveLevelIds::eDesertTemple, false },
 
-    { AnimId::Rope_Lines, EAnimGroup::Ropes, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
-    { AnimId::Rope_R1, EAnimGroup::Ropes, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::AE_Rope, EAnimGroup::Ropes, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Rope_Lines, EAnimGroup::Ropes, {"Lines", AnimId::Rope_Themed }, EReliveLevelIds::eNone, EReliveLevelIds::eLines, false },
+    { AnimId::Rope_R1, EAnimGroup::Ropes, {"R1", AnimId::Rope_Themed }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::AE_Rope, EAnimGroup::Ropes, {"Default", AnimId::Rope_Themed }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
     { AnimId::Electric_Wall, EAnimGroup::ElectricWall, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
 
@@ -913,29 +913,29 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::GroundExplosion, EAnimGroup::Explosions, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::AirExplosion_Small, EAnimGroup::Explosions, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::FallingCrate_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::FallingCrate_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::FallingCrate_Falling, EAnimGroup::FallingItems, {"Crate", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::FallingCrate_Waiting, EAnimGroup::FallingItems, {"Crate", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
 
-    { AnimId::AE_FallingRock_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::AE_FallingRock_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::AE_FallingRock_Falling, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::AE_FallingRock_Waiting, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::AO_FallingRock_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
-    { AnimId::AO_FallingRock_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::AO_FallingRock_Falling, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
+    { AnimId::AO_FallingRock_Waiting, EAnimGroup::FallingItems, {"Rock", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eNone, EReliveLevelIds::eDesert, false },
 
-    { AnimId::FallingMeat_Waiting, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
-    { AnimId::FallingMeat_Falling, EAnimGroup::FallingItems, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::FallingMeat_Waiting, EAnimGroup::FallingItems, {"Meat", AnimId::FallingItem_Themed_Waiting }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
+    { AnimId::FallingMeat_Falling, EAnimGroup::FallingItems, {"Meat", AnimId::FallingItem_Themed_Falling }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
-    { AnimId::Foot_Switch_Bonewerkz_Idle, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::Foot_Switch_Bonewerkz_Pressed, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Bonewerkz_Idle, EAnimGroup::FootSwitches, {"Bonewerkz", AnimId::FootSwitch_Themed_Idle }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Bonewerkz_Pressed, EAnimGroup::FootSwitches, {"Bonewerkz", AnimId::FootSwitch_Themed_Pressed }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
 
-    { AnimId::Foot_Switch_Industrial_Idle, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
-    { AnimId::Foot_Switch_Industrial_Pressed, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Industrial_Idle, EAnimGroup::FootSwitches, {"Industrial", AnimId::FootSwitch_Themed_Idle }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Industrial_Pressed, EAnimGroup::FootSwitches, {"Industrial", AnimId::FootSwitch_Themed_Pressed }, EReliveLevelIds::eMines, EReliveLevelIds::eNone, false },
 
-    { AnimId::Foot_Switch_Temple, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
-    { AnimId::Foot_Switch_Temple_Pressed, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
+    { AnimId::Foot_Switch_Temple, EAnimGroup::FootSwitches, {"Temple", AnimId::FootSwitch_Themed_Idle }, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
+    { AnimId::Foot_Switch_Temple_Pressed, EAnimGroup::FootSwitches, {"Temple", AnimId::FootSwitch_Themed_Pressed }, EReliveLevelIds::eNone, EReliveLevelIds::eForestTemple, false },
 
-    { AnimId::Foot_Switch_Vault_Idle, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
-    { AnimId::Foot_Switch_Vault_Pressed, EAnimGroup::FootSwitches, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Vault_Idle, EAnimGroup::FootSwitches, {"Vault", AnimId::FootSwitch_Themed_Idle }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
+    { AnimId::Foot_Switch_Vault_Pressed, EAnimGroup::FootSwitches, {"Vault", AnimId::FootSwitch_Themed_Pressed }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eNone, false },
 
     { AnimId::Grenade, EAnimGroup::Throwables, kNoTheme, EReliveLevelIds::eBarracks, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::BoomMachine_Button_Off, EAnimGroup::BoomMachine, kNoTheme, EReliveLevelIds::eBarracks, EReliveLevelIds::eRuptureFarms, false },
@@ -1140,7 +1140,7 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::BG_PinkFlame2, EAnimGroup::BackgroundAnimation, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarmsReturn, false },
 };
 
-AnimRecNames kAnimRecNames[1027] = {
+AnimRecNames kAnimRecNames[1050] = {
     {AnimId::None, "None"},
     {AnimId::Abe_Head_Gib, "Abe_Head_Gib"},
     {AnimId::Abe_Arm_Gib, "Abe_Arm_Gib"},
@@ -1866,6 +1866,29 @@ AnimRecNames kAnimRecNames[1027] = {
     {AnimId::Door_Lock_Open, "Door_Lock_Open"},
     {AnimId::Door_Themed_Closed, "Door_Closed"},
     {AnimId::Door_Themed_Open, "Door_Open"},
+    {AnimId::Lift_Themed_Platform, "Lift_Platform"},
+    {AnimId::Lift_Themed_BottomWheel, "Lift_BottomWheel"},
+    {AnimId::Lift_Themed_TopWheel, "Lift_TopWheel"},
+    {AnimId::TrapDoor_Themed_Open, "TrapDoor_Open"},
+    {AnimId::TrapDoor_Themed_Closed, "TrapDoor_Closed"},
+    {AnimId::TrapDoor_Themed_Opening, "TrapDoor_Opening"},
+    {AnimId::TrapDoor_Themed_Closing, "TrapDoor_Closing"},
+    {AnimId::SlamDoor_Themed_Closed, "SlamDoor_Closed"},
+    {AnimId::SlamDoor_Themed_Closing, "SlamDoor_Closing"},
+    {AnimId::SlamDoor_Themed_Opening, "SlamDoor_Opening"},
+    {AnimId::FootSwitch_Themed_Idle, "FootSwitch_Idle"},
+    {AnimId::FootSwitch_Themed_Pressed, "FootSwitch_Pressed"},
+    {AnimId::Lever_Themed_Idle, "Lever_Idle"},
+    {AnimId::Lever_Themed_Pull_Left, "Lever_Pull_Left"},
+    {AnimId::Lever_Themed_Pull_Release_Left, "Lever_Pull_Release_Left"},
+    {AnimId::Lever_Themed_Pull_Right, "Lever_Pull_Right"},
+    {AnimId::Lever_Themed_Pull_Release_Right, "Lever_Pull_Release_Right"},
+    {AnimId::PullRingRope_Themed_Idle, "PullRingRope_Idle"},
+    {AnimId::PullRingRope_Themed_UseBegin, "PullRingRope_UseBegin"},
+    {AnimId::PullRingRope_Themed_UseEnd, "PullRingRope_UseEnd"},
+    {AnimId::Rope_Themed, "Rope"},
+    {AnimId::FallingItem_Themed_Falling, "FallingItem_Falling"},
+    {AnimId::FallingItem_Themed_Waiting, "FallingItem_Waiting"},
     {AnimId::Door_Mines_Closed, "Door_Mines_Closed"},
     {AnimId::Door_Mines_Open, "Door_Mines_Open"},
     {AnimId::Door_Temple_Closed, "Door_Temple_Closed"},
@@ -2189,6 +2212,37 @@ const char_type* AnimRecGroupName(AnimId anim)
         case AnimId::Door_Themed_Closed:
         case AnimId::Door_Themed_Open:
             return ToString(EAnimGroup::Doors);
+        case AnimId::Lift_Themed_Platform:
+        case AnimId::Lift_Themed_BottomWheel:
+        case AnimId::Lift_Themed_TopWheel:
+            return ToString(EAnimGroup::Lifts);
+        case AnimId::TrapDoor_Themed_Open:
+        case AnimId::TrapDoor_Themed_Closed:
+        case AnimId::TrapDoor_Themed_Opening:
+        case AnimId::TrapDoor_Themed_Closing:
+            return ToString(EAnimGroup::TrapDoors);
+        case AnimId::SlamDoor_Themed_Closed:
+        case AnimId::SlamDoor_Themed_Closing:
+        case AnimId::SlamDoor_Themed_Opening:
+            return ToString(EAnimGroup::SlamDoors);
+        case AnimId::FootSwitch_Themed_Idle:
+        case AnimId::FootSwitch_Themed_Pressed:
+            return ToString(EAnimGroup::FootSwitches);
+        case AnimId::Lever_Themed_Idle:
+        case AnimId::Lever_Themed_Pull_Left:
+        case AnimId::Lever_Themed_Pull_Release_Left:
+        case AnimId::Lever_Themed_Pull_Right:
+        case AnimId::Lever_Themed_Pull_Release_Right:
+            return ToString(EAnimGroup::Lever);
+        case AnimId::PullRingRope_Themed_Idle:
+        case AnimId::PullRingRope_Themed_UseBegin:
+        case AnimId::PullRingRope_Themed_UseEnd:
+            return ToString(EAnimGroup::PullRingRope);
+        case AnimId::Rope_Themed:
+            return ToString(EAnimGroup::Ropes);
+        case AnimId::FallingItem_Themed_Falling:
+        case AnimId::FallingItem_Themed_Waiting:
+            return ToString(EAnimGroup::FallingItems);
     }
 
     for (const auto& rec : kAnimRecConversionInfo)

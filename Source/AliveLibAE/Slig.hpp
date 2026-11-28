@@ -1,4 +1,5 @@
 #pragma once
+#include "../relive_lib/data_conversion/SligInit.hpp"
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/MapWrapper.hpp"
@@ -375,7 +376,7 @@ public:
     s16 Brain_35_ChaseAndDisappear();
 
 private:
-    void Init();
+    void Init(const SligInit::Result& init);
     void VShot();
     void VUpdateAnimData();
     void HandleDDCheat();

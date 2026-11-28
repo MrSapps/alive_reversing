@@ -29,13 +29,14 @@ static const TintEntry kLeverTints[16] = {
     {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
     {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
-void Lever::LoadAnimations()
+void Lever::LoadAnimations(const relive::Path_Lever* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Left));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Right));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Idle));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Left));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Right));
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eLever, pTlv->mTheme, "Lever", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Release_Left, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Release_Right, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Idle, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Left, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Right, theme));
 }
 
 Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -43,8 +44,8 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
 {
     SetType(ReliveTypes::eLever);
 
-    LoadAnimations();
-    Animation_Init(GetAnimRes(AnimId::Lever_Idle));
+    LoadAnimations(pTlv, tlvId);
+    Animation_Init(GetAnimRes(AnimId::Lever_Themed_Idle));
 
     GetAnimation().SetSemiTrans(true);
     mSwitchId = pTlv->mSwitchId;
@@ -140,11 +141,11 @@ void Lever::VUpdate()
 
             if (mPulledFromLeft)
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Pull_Release_Left));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Themed_Pull_Release_Left));
             }
             else
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Pull_Release_Right));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Themed_Pull_Release_Right));
             }
 
             const s32 switch_state = SwitchStates_Get(mSwitchId);
@@ -263,7 +264,7 @@ void Lever::VUpdate()
         if (GetAnimation().GetForwardLoopCompleted())
         {
             mState = LeverState::eWaiting_0;
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Idle));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Themed_Idle));
         }
     }
 }
@@ -279,12 +280,12 @@ s16 Lever::VPull(s16 bLeftDirection)
 
     if (bLeftDirection)
     {
-        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Pull_Left));
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Themed_Pull_Left));
         mPulledFromLeft = true;
     }
     else
     {
-        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Pull_Right));
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Lever_Themed_Pull_Right));
         mPulledFromLeft = false;
     }
 

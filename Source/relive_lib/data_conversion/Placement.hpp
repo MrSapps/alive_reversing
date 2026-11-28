@@ -119,8 +119,6 @@ namespace Placement
     using Facts = std::map<std::string, std::string>;
 
     // The rules
-    // Slig: AliveLibAE/Slig.cpp:392 (ray 24 down from (x, y), floor by scale; then MapFollowMe(true) at :414), AliveLibAO/Slig.cpp:275-292.
-    FloorRule SligRule();
 
     // The rule of a TLV type by its json name ("slog", "scrab"), for a game: false for a type that has none. This is the one list of the types that are placed.
     bool RuleFor(Game game, const std::string& tlvTypeName, const Facts& facts, FloorRule& rule);
@@ -148,8 +146,14 @@ namespace Placement
         s32 mY = 0;
         // y as the game computes it: the ray's hit with the fixed point's cut (16.16, what the game's mYPos holds)
         s32 mYFixed = 0;
+        // The line the ray hit, as an index into the lines it was cast on (StandingOfLines); -1 if none
+        s32 mLineIndex = -1;
     };
     Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms = {});
+
+    // The same for the rules that are a ray (not a door or a fixed offset), on lines given as they are: this is what a game constructor calls, with its own collision array (the platforms are in it
+    // already), so that the game and the editor work the standing place out with one function. cameraLeft: AO's snap is relative to the camera the thing is in (a thing outside it is not snapped).
+    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount);
 
     // How far an object that has been placed is from where the rule would put it now (the editor flags what is not on a floor after the
     // lines changed; it never moves it). "" if it stands where the rule says.

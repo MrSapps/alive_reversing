@@ -4,8 +4,10 @@
 #include <QString>
 #include <QStringList>
 #include <map>
+#include <vector>
 #include <memory>
 #include "../../relive_lib/GameType.hpp"
+#include "../../relive_lib/Themes.hpp"
 
 // One frame of one converted animation: what the editor draws for a map object.
 //
@@ -81,9 +83,17 @@ public:
 
 // What the sprites of one editor share: whether they are shown, where the converted data is and one
 // loader per game (so every tab, and every object in it, reads an animation once).
+class FileSystem;
+
 class SpriteContext final
 {
 public:
+    // The editor's one FileSystem (owned by the main window, shared so that tabs outliving it keep it valid)
+    explicit SpriteContext(std::shared_ptr<FileSystem> fs)
+        : mFs(std::move(fs))
+    {
+    }
+
     bool Enabled() const
     {
         return mEnabled;
@@ -157,6 +167,11 @@ public:
         ++mGeneration;
     }
 
+    // What the data roots have for a theme (relive_lib/Themes.hpp): where its animations are, its yAdjust and the bound of its first frame
+    ThemeFacts ThemeFactsFor(GameType game, ThemedType type, const std::string& theme);
+    // The themes the data roots have for a type, for a drop-down (Themes::List)
+    std::vector<std::string> ThemeNames(GameType game, ThemedType type);
+
     SpriteLoader& LoaderFor(GameType game)
     {
         auto& loader = game == GameType::eAe ? mAe : mAo;
@@ -168,6 +183,7 @@ public:
     }
 
 private:
+    std::shared_ptr<FileSystem> mFs;
     bool mEnabled = true;
     bool mOverlays = true;
     bool mLayers = true;

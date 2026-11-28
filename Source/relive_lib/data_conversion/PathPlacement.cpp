@@ -1,4 +1,5 @@
 #include "PathPlacement.hpp"
+#include "ThemeSelection.hpp"
 #include <cstdlib>
 #include "relive_tlvs_serialization.hpp"
 #include <nlohmann/json.hpp>
@@ -243,14 +244,43 @@ namespace PathPlacement
         return changed;
     }
 
-    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport)
+    // The theme of each type that has one and the TLV does not: what the level gave it before there were themes
+    static bool AddThemes(nlohmann::json& root, const std::string& levelName)
     {
-        if (root.at("path_version").get<s32>() >= kPlacedVersion)
+        if (levelName.empty())
         {
             return false;
         }
-        PlaceOriginals(root, pReport);
-        root["path_version"] = kPlacedVersion;
-        return true;
+        const bool isAo = root.at("game").get<std::string>() == "AO";
+        bool changed = false;
+        for (auto& camera : root.at("map").at("cameras"))
+        {
+            for (auto& object : camera.at("map_objects"))
+            {
+                const std::string type = object.at("tlv_type").get<std::string>();
+                if (ThemeSelection::HasTheme(type) && object.value("theme", std::string()).empty())
+                {
+                    object["theme"] = ThemeSelection::For(isAo, levelName, type);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName)
+    {
+        bool upgraded = false;
+        if (root.at("path_version").get<s32>() < kPlacedVersion)
+        {
+            PlaceOriginals(root, pReport);
+            root["path_version"] = kPlacedVersion;
+            upgraded = true;
+        }
+        if (AddThemes(root, levelName))
+        {
+            upgraded = true;
+        }
+        return upgraded;
     }
 }

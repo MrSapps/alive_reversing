@@ -208,6 +208,9 @@ struct Path_LiftPoint final : public Path_TLV
     bool mIgnoreLiftMover = false;
     static constexpr char kClassName[] = "lift_point";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLiftPoint;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_Dove final : public Path_TLV
@@ -283,6 +286,9 @@ struct Path_FallingItem final : public Path_TLV
     bool mResetSwitchIdAfterUse = true;
     static constexpr char kClassName[] = "falling_item";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFallingItem;
+
+    // The look of the object: a directory of animations under animations/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_PullRingRope final : public Path_TLV
@@ -316,6 +322,9 @@ struct Path_PullRingRope final : public Path_TLV
     PullRingSoundDirection mSoundDirection = PullRingSoundDirection::eLeftAndRight;
     static constexpr char kClassName[] = "pull_ring_rope";
     static constexpr ReliveTypes kReliveType = ReliveTypes::ePullRingRope;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_TimedMine final : public Path_TLV
@@ -382,6 +391,9 @@ struct Path_TrapDoor final : public Path_TLV
     s16 mStayOpenTime = 0;
     static constexpr char kClassName[] = "trap_door";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eTrapDoor;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_LCDScreen final : public Path_TLV
@@ -565,6 +577,9 @@ struct Path_Lever final : public Path_TLV
     bool mPersistOffscreen = true;
     static constexpr char kClassName[] = "lever";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLever;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_Edge final : public Path_TLV
@@ -1601,6 +1616,9 @@ struct Path_FootSwitch final : public Path_TLV
     FootSwitchTriggerBy mTriggeredBy = FootSwitchTriggerBy::eAbe;
     static constexpr char kClassName[] = "foot_switch";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFootSwitch;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_Paramite final : public Path_TLV
@@ -2289,6 +2307,9 @@ struct Path_SlamDoor final : public Path_TLV
     bool mDelete = false;
     static constexpr char kClassName[] = "slam_door";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlamDoor;
+
+    // The look of the object: a directory of animations under animations/<type>/ (Themes.hpp)
+    std::string mTheme;
 };
 
 struct Path_Slurg : public Path_TLV

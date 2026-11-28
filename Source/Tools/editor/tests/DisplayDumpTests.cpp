@@ -9,6 +9,7 @@
 #include "SpritePlacement.hpp"
 #include <gtest/gtest.h>
 #include <QDir>
+#include "../../../relive_lib/data_conversion/file_system.hpp"
 #include <QFile>
 #include <QStringList>
 #include <cstdio>
@@ -135,6 +136,7 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
         return;
     }
 
+    FileSystem fs;
     std::map<std::string, Tally> displayTally;
     std::map<std::string, Tally> spriteTally;
     std::map<std::string, double> spriteMaxDy;
@@ -165,6 +167,14 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
                 byId.clear();
                 pModel = std::make_unique<Model>();
                 Model& model = *pModel;
+                // The themes' animations are the converted data's (the original path files have no themes: the model gives them the ones the old code did): the directory next to the original
+                {
+                    const std::string root = (QDir(data).absoluteFilePath(QStringLiteral("../") + QString::fromStdString(game)) + "/relive_data/" + QString::fromStdString(game)).toStdString();
+                    pModel->SetThemeFacts([&fs, root](ThemedType type, const std::string& theme)
+                    {
+                        return Themes::ReadFacts(fs, {root}, type, theme);
+                    });
+                }
                 const QString file = data + "/" + QString::fromStdString(game) + "/relive_data/" + QString::fromStdString(game) + "/levels/" + QString::fromStdString(row.mLevel) + "/" +
                                      QString::number(row.mPath) + "/path.json";
                 pModel->LoadJsonFromFile(file.toStdString());

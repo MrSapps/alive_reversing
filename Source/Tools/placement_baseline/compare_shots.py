@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pixel for pixel: the same script run by the old engine on the original converted data and by the current engine on the current converted data.
 
-usage: compare_shots.py <old relive> <new relive> <game ae|ao> <original data dir> <converted data dir> <out dir> <level:path:cam> ...
+usage: compare_shots.py <old relive> <new relive> <game ae|ao> <original data dir> <converted data dir> <out dir> <level:path:cam[:switch id]> ...
+With a switch id, that switch is thrown after the first picture (things that move: trap doors, slam doors).
 
 For every camera: start, wait, dump_state (the camera shown is checked in both runs), screenshot, a few frames more and another screenshot (things move: both runs
 must move the same), then the differing pixel count of each pair is printed. Diff images go to <out dir>/diff_*.png. Headless; run it under a memory cap.
@@ -23,8 +24,8 @@ env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', A
 flag = ['-AO'] if game == 'ao' else []
 
 
-def run(binary, data_dir, tag, level, path, cam):
-    base = os.path.join(out, '%s_%s_%s_%s' % (level, path, cam, tag))
+def run(binary, data_dir, tag, level, path, cam, sw=None):
+    base = os.path.join(out, '%s_%s_%s%s_%s' % (level, path, cam, '' if sw is None else '_sw' + sw, tag))
     script = base + '.txt'
     with open(script, 'w') as f:
         f.write('start %s %s %s\n' % (level, path, cam))
@@ -35,6 +36,9 @@ def run(binary, data_dir, tag, level, path, cam):
             if i == 0:
                 f.write('dump_state %s_state.json\n' % base)
             f.write('screenshot %s_%s.png\n' % (base, chr(ord('a') + i)))
+            if i == 0 and sw is not None:
+                # something moving: the switch of the object is thrown after the first picture (a trap door opens, a slam door ...)
+                f.write('switch %s 1\n' % sw)
         f.write('wait_frames 2\nquit\n')
     subprocess.run([binary] + flag + ['-automation=' + script], cwd=data_dir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     try:
@@ -47,9 +51,11 @@ def run(binary, data_dir, tag, level, path, cam):
 
 total = 0
 for spec in cams:
-    level, path, cam = spec.split(':')
-    bo, so = run(old, orig_dir, 'old', level, path, cam)
-    bn, sn = run(new, conv_dir, 'new', level, path, cam)
+    parts = spec.split(':')
+    level, path, cam = parts[:3]
+    sw = parts[3] if len(parts) > 3 else None
+    bo, so = run(old, orig_dir, 'old', level, path, cam, sw)
+    bn, sn = run(new, conv_dir, 'new', level, path, cam, sw)
     row = '%s %s cam %s (shown old %s new %s):' % (level, path, cam, so, sn)
     for shot in [chr(ord('a') + i) for i in range(len(FRAMES))]:
         try:
@@ -64,6 +70,6 @@ for spec in cams:
         row += ' %s=%d' % (shot, n)
         if n:
             img = (np.abs(x - y).clip(0, 255) * 4).clip(0, 255).astype('uint8')
-            Image.fromarray(img).save(os.path.join(out, 'diff_%s_%s_%s_%s.png' % (level, path, cam, shot)))
+            Image.fromarray(img).save(os.path.join(out, 'diff_%s_%s_%s_%s.png' % (level, path, cam if sw is None else cam + '_sw' + sw, shot)))
     print(row, flush=True)
 print('total differing pixels', total)

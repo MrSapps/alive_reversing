@@ -21,38 +21,19 @@
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 
-static const AnimId sFallingItemData[15][2] = {
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::FallingCrate_Falling, AnimId::FallingCrate_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::AE_FallingRock_Falling, AnimId::AE_FallingRock_Waiting},
-    {AnimId::FallingCrate_Falling, AnimId::FallingCrate_Waiting}};
 
 // The one that plays the sounds
 static WorldStatic<Guid> sPrimaryFallingItemId("AE.FallingItem.sPrimaryFallingItemId", Guid{});
 
-void FallingItem::LoadAnimations()
+void FallingItem::LoadAnimations(const std::string& themeName, const Guid& tlvId)
 {
-    if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz)
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eFallingItem, themeName, "Falling item", tlvId);
+    mSmashDebris = theme.mData.mSmashDebris;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages));
+    if (mSmashDebris)
     {
-        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingCrate_Falling));
-        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FallingCrate_Waiting));
         mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AirExplosion));
-    }
-    else
-    {
-        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AE_FallingRock_Falling));
-        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AE_FallingRock_Waiting));
     }
 }
 
@@ -71,10 +52,8 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
 
     SetType(ReliveTypes::eRockSpawner);
 
-    const s32 lvlIdx = static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel));
-
-    LoadAnimations();
-    Animation_Init(GetAnimRes(sFallingItemData[lvlIdx][0]));
+    LoadAnimations(pTlv->mTheme, tlvId);
+    Animation_Init(GetAnimRes(AnimId::FallingItem_Themed_Falling));
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -108,7 +87,7 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
     CreateShadow();
 }
 
- FallingItem::FallingItem(s32 xpos, s32 ypos, s32 scale, s32 id, s32 fallInterval, s32 numItems, s32 bResetIdAfterUse, ResourceManager& resMan, BaseMap& map)
+ FallingItem::FallingItem(s32 xpos, s32 ypos, s32 scale, s32 id, s32 fallInterval, s32 numItems, s32 bResetIdAfterUse, const std::string& theme, ResourceManager& resMan, BaseMap& map)
     : BaseAliveGameObject(0, resMan, map),
      mTlvId(Guid{}),
      mSwitchId(static_cast<s16>(id)),
@@ -124,9 +103,8 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
 
     SetCanExplode(true);
 
-    const s32 lvlIdx = static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel));
-    LoadAnimations();
-    Animation_Init(GetAnimRes(sFallingItemData[lvlIdx][0]));
+    LoadAnimations(theme, Guid{});
+    Animation_Init(GetAnimRes(AnimId::FallingItem_Themed_Falling));
 
     GetAnimation().SetRenderLayer(Layer::eLayer_FallingItemDoorFlameRollingBallPortalClip_Half_31);
 
@@ -222,7 +200,7 @@ void FallingItem::VUpdate()
                 mVelX = FP_FromInteger(0);
                 mVelY = FP_FromInteger(0);
 
-                GetAnimation().Set_Animation_Data(GetAnimRes(sFallingItemData[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][1]));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FallingItem_Themed_Waiting));
 
                 mFallIntervalTimer = MakeTimer(mFallInterval);
             }
@@ -236,7 +214,7 @@ void FallingItem::VUpdate()
             mVelX = FP_FromInteger(0);
             mVelY = FP_FromInteger(0);
 
-            GetAnimation().Set_Animation_Data(GetAnimRes(sFallingItemData[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][1]));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FallingItem_Themed_Waiting));
 
             mFallIntervalTimer = MakeTimer(mFallInterval);
             break;
@@ -313,7 +291,7 @@ void FallingItem::VUpdate()
 
             relive_new ScreenShake(false, GetSpriteScale() == FP_FromDouble(0.5), mResMan, mMap);
 
-            if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz)
+            if (mSmashDebris)
             {
                 relive_new ParticleBurst(mXPos,
                                                    mYPos,
@@ -378,7 +356,7 @@ void FallingItem::VUpdate()
             }
             else
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(sFallingItemData[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))][0]));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FallingItem_Themed_Falling));
                 SetCanExplode(true);
                 mVelY = FP_FromInteger(0);
                 mVelX = FP_FromInteger(0);

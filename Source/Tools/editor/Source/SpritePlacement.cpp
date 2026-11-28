@@ -1,6 +1,7 @@
 #include "SpritePlacement.hpp"
 #include "../../relive_lib/LightLayout.hpp"
 #include "SpriteLoader.hpp"
+#include "../../relive_lib/data_conversion/SligInit.hpp"
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
@@ -166,62 +167,12 @@ static const char* BgAnimName(bool isAe, int resId)
     return nullptr;
 }
 
-// The index of the level in the game's level enum (AE: AliveLibAE tables such as sFootSwitchAnimIds, indexed by MapWrapper::ToAE(level)); -1 for an unknown name
-static int AeLevelIndex(const std::string& level)
+// The group (directory under animations/) of a themed type's animations: <type>/<the theme whose animations are used> (relive_lib/Themes.hpp: a theme that says imagesFrom
+// uses another's)
+static std::string ThemedGroup(const Model* pModel, ThemedType type, const std::string& theme)
 {
-    static const char* names[] = {"menu", "mines", "necrum", "mudomo_vault", "mudanchee_vault", "feeco_depot", "barracks", "mudanchee_vault_ender", "bonewerkz", "brewery", "brewery_ender",
-                                  "mudomo_vault_ender", "feeco_depot_ender", "barracks_ender", "bonewerkz_ender", "credits"};
-    for (int i = 0; i < 16; i++)
-    {
-        if (level == names[i])
-        {
-            return i;
-        }
-    }
-    return -1;
-}
-
-// AE foot switch: sFootSwitchAnimIds (AliveLibAE/FootSwitch.cpp:37-53): the Vault one in levels 3, 4, 7, 11, the Bonewerkz one in 8 and 14, Industrial otherwise
-static const char* AeFootSwitchAnim(const std::string& level)
-{
-    const int i = AeLevelIndex(level);
-    if (i == 3 || i == 4 || i == 7 || i == 11)
-    {
-        return "Foot_Switch_Vault_Idle";
-    }
-    if (i == 8 || i == 14)
-    {
-        return "Foot_Switch_Bonewerkz_Idle";
-    }
-    return "Foot_Switch_Industrial_Idle";
-}
-
-// AE slam door: sSlamDoorAnimIds (AliveLibAE/SlamDoor.cpp:24-40): Vault in levels 2, 3, 4, 7, 11, Industrial otherwise. A door that starts closed shows Closed, an open one
-// Opening (:90-97 starts on the [2] animation, then the open/closed state is set)
-static const char* AeSlamDoorAnim(const std::string& level, bool startClosed)
-{
-    const int i = AeLevelIndex(level);
-    const bool vault = i == 2 || i == 3 || i == 4 || i == 7 || i == 11;
-    if (vault)
-    {
-        return startClosed ? "Slam_Door_Vault_Closed" : "Slam_Door_Vault_Opening";
-    }
-    return startClosed ? "Slam_Door_Industrial_Closed" : "Slam_Door_Industrial_Opening";
-}
-
-// AO lever: sLeverData (AliveLibAO/Lever.cpp:23-40, by AO level index): the Rupture Farms lever in rupture_farms, stock_yards_return, board_room and rupture_farms_return,
-// the Lines one in monsaic_lines, Lever_Idle in every other level
-static const char* AoLeverAnim(const std::string& level)
-{
-    if (level == "rupture_farms" || level == "stock_yards_return" || level == "board_room" || level == "rupture_farms_return")
-    {
-        return "RuptureFarms_Lever_Idle";
-    }
-    if (level == "monsaic_lines")
-    {
-        return "Lines_Lever_Idle";
-    }
-    return "Lever_Idle";
+    const ThemeFacts facts = pModel ? pModel->ThemeFactsFor(type, theme) : ThemeFacts();
+    return std::string(Themes::TypeName(type)) + "/" + (facts.mImages.empty() ? theme : facts.mImages);
 }
 
 static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel);
@@ -274,9 +225,16 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             // centre (AE Slig.cpp:357-358, AO Slig.cpp:244-245 after this change; before it the constructor worked that out with a raycast).
             // Scale: AE Slig.cpp:369-383, AO Slig.cpp:259-265. Faces left when mFacing is left: AE Slig.cpp:4400, AO Slig.cpp:414.
             const auto& tlv = static_cast<const relive::Path_Slig&>(base);
-            // It starts asleep (Slig_Sleeping) when its start state is Sleeping, unless the TLV's saved meaning says it was woken and it stays awake: AE Slig.cpp:4326-4334, AO Slig.cpp:364-373.
-            const bool asleep = tlv.mStartState == relive::Path_Slig::StartState::Sleeping && !(tlv.mTlvSpecificMeaning && tlv.mStayAwake);
-            spec = {"slig", asleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // What the constructor makes of the TLV is the shared SligInit's: the scale, which way it faces, whether it starts asleep (Slig_Sleeping) or standing. Without lines the floor is not asked
+            // (the rectangle is already its placement: the bottom centre).
+            SligInit::Input input;
+            input.mGame = isAe ? Placement::Game::eAe : Placement::Game::eAo;
+            input.mScale = tlv.mScale == relive::reliveScale::eFull ? SligInit::Scale::eFull : tlv.mScale == relive::reliveScale::eHalf ? SligInit::Scale::eHalf : SligInit::Scale::eAny;
+            input.mFacingLeft = tlv.mFacing == relive::reliveXDirection::eLeft;
+            input.mStartsSleeping = tlv.mStartState == relive::Path_Slig::StartState::Sleeping;
+            input.mWokenAndStaysAwake = tlv.mTlvSpecificMeaning && tlv.mStayAwake;
+            const SligInit::Result init = SligInit::Run(input, nullptr, 0);
+            spec = {"slig", init.mAsleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eSlog:
@@ -355,23 +313,14 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         {
             // Door_Open or Door_Closed of the door's theme (a field of the TLV: relive_lib/GameObjects/Door.cpp:37-38, Factory.cpp:1728), the one the start state says:
             // Door.cpp:134-140 (a switch can turn that round, which the editor does not know). Position: x = the snapped middle of the rectangle (the game raycasts at the middle,
-            // Door.cpp SetDoorPosition: AE SnapToXGrid_AE, AO camera relative), y = the rectangle's bottom (the floor) - 12 * scale, then the level adjustments (a Barracks theme
-            // 14 * scale unless the path's overlay_id is 108 (Door.cpp:335-352; a path file without the field is taken as not 108); Bonewerkz 10 * scale) and the TLV's offsets.
+            // Door.cpp SetDoorPosition: AE SnapToXGrid_AE, AO camera relative), y = the rectangle's bottom (the floor) - 12 * scale, then the theme's yAdjust times the scale (its theme.json: Barracks 14, Bonewerkz 10) and the TLV's offsets.
             const auto& tlv = static_cast<const relive::Path_Door&>(base);
             const double scale = ScaleOf(tlv.mScale);
             const FP fpScale = scale == 0.5 ? FP_FromDouble(0.5) : FP_FromInteger(1);
             const s32 mid = static_cast<s32>(x) + static_cast<s32>(w) / 2;
             const double doorX = isAe ? SnapToXGrid_AE(fpScale, mid) : cameraLeft + SnapToXGrid_AO(fpScale, mid - cameraLeft);
-            double hack = 0.0;
-            if (tlv.mTheme == "Barracks" || tlv.mTheme == "BarracksMetal")
-            {
-                hack = (isAe && pModel && pModel->OverlayId() == 108) ? 0.0 : 14.0 * scale;
-            }
-            else if (tlv.mTheme == "Bonewerkz")
-            {
-                hack = 10.0 * scale;
-            }
-            spec.mGroupStorage = "doors/" + tlv.mTheme;
+            const double hack = pModel ? pModel->ThemeFactsFor(ThemedType::eDoor, tlv.mTheme).mYAdjust * scale : 0.0;
+            spec.mGroupStorage = ThemedGroup(pModel, ThemedType::eDoor, tlv.mTheme);
             spec.mGroup = spec.mGroupStorage.c_str();
             spec.mAnim = tlv.mStartState == relive::Path_Door::DoorStates::eClosed ? "Door_Closed" : "Door_Open";
             spec.mObjX = doorX + tlv.mDoorOffsetX;
@@ -406,7 +355,6 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
     if (pModel)
     {
         const DisplayPlacement::Spot spot = pModel->DisplaySpot(object);
-        const std::string& level = pModel->LevelName();
         if (spot.mOutcome == DisplayPlacement::Outcome::eAt || spot.mOutcome == DisplayPlacement::Outcome::eNoHit)
         {
             const double sx = spot.X();
@@ -415,39 +363,29 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             {
                 case ReliveTypes::eTrapDoor:
                 {
-                    // Trap_Door_<theme>_Open/Closed: relive_lib/GameObjects/TrapDoor.cpp:33-56 (AE: the tribal one in the vaults) and :15-31 (AO by level: R1, Desert, Lines),
-                    // the one the start state says (:177-185). Flipped when it opens to the right (:211-214).
+                    // TrapDoor_Open/Closed of the door's theme, the one the start state says (relive_lib/GameObjects/TrapDoor.cpp). Flipped when it opens to the right.
                     const auto& tlv = static_cast<const relive::Path_TrapDoor&>(base);
                     const bool open = tlv.mStartState == relive::Path_TrapDoor::StartState::eOpen;
-                    const char* name = nullptr;
-                    if (isAe)
-                    {
-                        const bool tribal = level.rfind("mudomo_vault", 0) == 0 || level.rfind("mudanchee_vault", 0) == 0;
-                        name = tribal ? (open ? "Trap_Door_Tribal_Open" : "Trap_Door_Tribal_Closed") : (open ? "Trap_Door_Open" : "Trap_Door_Closed");
-                    }
-                    else
-                    {
-                        const s32 kind = DisplayPlacement::TrapDoorBoundMinY(Placement::Game::eAo, level);
-                        name = kind == 81 ? (open ? "R1_TrapDoor_Open" : "R1_TrapDoor_Closed") : kind == 1 ? (open ? "Desert_TrapDoor_Open" : "Desert_TrapDoor_Closed") : (open ? "Lines_TrapDoor_Open" : "Lines_TrapDoor_Closed");
-                    }
-                    spec = {"trap_doors", name, sx, sy, ScaleOf(tlv.mScale), tlv.mDirection == relive::reliveXDirection::eRight};
+                    spec.mGroupStorage = ThemedGroup(pModel, ThemedType::eTrapDoor, tlv.mTheme);
+                    spec.mGroup = spec.mGroupStorage.c_str();
+                    spec.mAnim = open ? "TrapDoor_Open" : "TrapDoor_Closed";
+                    spec.mObjX = sx;
+                    spec.mObjY = sy;
+                    spec.mScale = ScaleOf(tlv.mScale);
+                    spec.mFlipX = tlv.mDirection == relive::reliveXDirection::eRight;
                     return true;
                 }
                 case ReliveTypes::eLiftPoint:
                 {
-                    // The platform animation by level: AE AliveLibAE/LiftPoint.cpp:55-80, AO AliveLibAO/LiftPoint.cpp:32-48. Position: the source TLV's, PlatformBase.cpp:117.
+                    // Lift_Platform of the lift's theme. Position: the source TLV's, PlatformBase.cpp:117.
                     const auto& tlv = static_cast<const relive::Path_LiftPoint&>(base);
-                    const s32 k = DisplayPlacement::LiftBoundMinY(isAe ? Placement::Game::eAe : Placement::Game::eAo, level);
-                    const char* name = "LiftPlatform_Mines";
-                    if (isAe)
-                    {
-                        name = k == 34 ? "LiftPlatform_Necrum" : "LiftPlatform_Mines";
-                    }
-                    else
-                    {
-                        name = k == 13 ? "LiftPlatform_RuptureFarms" : k == 4 ? "LiftPlatform_Lines" : k == -2 ? (level == "scrabania" ? "LiftPlatform_Desert" : "LiftPlatform_Desert2") : "LiftPlatform_Forest";
-                    }
-                    spec = {"lifts", name, sx, sy, ScaleOf(tlv.mScale), false};
+                    spec.mGroupStorage = ThemedGroup(pModel, ThemedType::eLiftPoint, tlv.mTheme);
+                    spec.mGroup = spec.mGroupStorage.c_str();
+                    spec.mAnim = "Lift_Platform";
+                    spec.mObjX = sx;
+                    spec.mObjY = sy;
+                    spec.mScale = ScaleOf(tlv.mScale);
+                    spec.mFlipX = false;
                     return true;
                 }
                 case ReliveTypes::eMovingBomb:
@@ -460,12 +398,15 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                     return true;
                 case ReliveTypes::ePullRingRope:
                 {
-                    // AE PullRingRope_Idle: AliveLibAE/PullRingRope.cpp:37,49. AO: Pullring_Farms_Idle in the Rupture Farms levels, Pullring_Desert_Idle in Scrabania (AliveLibAO/PullRingRope.cpp:24-65)
+                    // PullRingRope_Idle of the ring's theme: AliveLibAE/PullRingRope.cpp, AliveLibAO/PullRingRope.cpp
                     const auto& tlv = static_cast<const relive::Path_PullRingRope&>(base);
-                    // AO: AliveLibAO/PullRingRope.cpp:18-40: the Farms one in rupture_farms, board_room and rupture_farms_return, the Desert one in every other level (the default branch)
-                    const bool farms = level == "rupture_farms" || level == "board_room" || level == "rupture_farms_return";
-                    const char* name = isAe ? "PullRingRope_Idle" : farms ? "Pullring_Farms_Idle" : "Pullring_Desert_Idle";
-                    spec = {"pull_ring_rope", name, sx, sy, ScaleOf(tlv.mScale), false};
+                    spec.mGroupStorage = ThemedGroup(pModel, ThemedType::ePullRingRope, tlv.mTheme);
+                    spec.mGroup = spec.mGroupStorage.c_str();
+                    spec.mAnim = "PullRingRope_Idle";
+                    spec.mObjX = sx;
+                    spec.mObjY = sy;
+                    spec.mScale = ScaleOf(tlv.mScale);
+                    spec.mFlipX = false;
                     return true;
                 }
                 case ReliveTypes::eMotionDetector:
@@ -515,7 +456,7 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
     // ---- types that stand at a fixed anchor of their rectangle (the placed ones at the bottom centre, the objects with a position of their own at the top left or the top
     // middle: the anchor of each was checked against every row of the spawn dump by tests/DisplayDumpTests.cpp) ----
     {
-        const std::string level = pModel ? pModel->LevelName() : std::string();
+        std::string themedGroup;
         const char* group = nullptr;
         const char* anim = nullptr;
         double scale = 1.0;
@@ -535,10 +476,11 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         switch (base.mTlvType)
         {
             case ReliveTypes::eLever:
-                // Lever_Idle: AE AliveLibAE/Lever.cpp:36,47. AO: the level's lever, AliveLibAO/Lever.cpp:23-40; the lever's position is the top middle of its rectangle there
+                // Lever_Idle of the lever's theme (AliveLibAE/Lever.cpp, AliveLibAO/Lever.cpp); the lever's position is the top middle of its rectangle in AO
                 scale = ScaleOf(static_cast<const relive::Path_Lever&>(base).mScale);
-                group = "lever";
-                anim = isAe ? "Lever_Idle" : AoLeverAnim(level);
+                themedGroup = ThemedGroup(pModel, ThemedType::eLever, static_cast<const relive::Path_Lever&>(base).mTheme);
+                group = themedGroup.c_str();
+                anim = "Lever_Idle";
                 break;
             case ReliveTypes::eUXB:
                 // UXB_Active: AliveLibAE/UXB.cpp:46,83 (a disabled one starts on UXB_Disabled)
@@ -589,10 +531,11 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 scale = ScaleOf(static_cast<const relive::Path_SlapLock&>(base).mScale);
                 break;
             case ReliveTypes::eFootSwitch:
-                // AE: the level's foot switch, AliveLibAE/FootSwitch.cpp:37-53,86 (bottom centre). AO: Foot_Switch_Temple, AliveLibAO/FootSwitch.cpp:17,28 (top middle)
-                group = "foot_switches";
+                // FootSwitch_Idle of the switch's theme (AE bottom centre, AO top middle: AliveLibAE/FootSwitch.cpp, AliveLibAO/FootSwitch.cpp)
+                themedGroup = ThemedGroup(pModel, ThemedType::eFootSwitch, static_cast<const relive::Path_FootSwitch&>(base).mTheme);
+                group = themedGroup.c_str();
                 scale = ScaleOf(static_cast<const relive::Path_FootSwitch&>(base).mScale);
-                anim = isAe ? AeFootSwitchAnim(level) : "Foot_Switch_Temple";
+                anim = "FootSwitch_Idle";
                 if (!isAe)
                 {
                     topMiddle();
@@ -670,10 +613,11 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 break;
             case ReliveTypes::eSlamDoor:
             {
-                // The level's slam door, closed or opening by its start state: AliveLibAE/SlamDoor.cpp:24-40,90-97
+                // The slam door's theme, closed or opening by its start state: AliveLibAE/SlamDoor.cpp
                 const auto& tlv = static_cast<const relive::Path_SlamDoor&>(base);
-                group = "slam_doors";
-                anim = AeSlamDoorAnim(level, tlv.mStartClosed);
+                themedGroup = ThemedGroup(pModel, ThemedType::eSlamDoor, tlv.mTheme);
+                group = themedGroup.c_str();
+                anim = tlv.mStartClosed ? "SlamDoor_Closed" : "SlamDoor_Opening";
                 scale = ScaleOf(tlv.mScale);
                 break;
             }
