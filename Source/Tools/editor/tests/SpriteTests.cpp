@@ -446,7 +446,19 @@ TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRu
     EXPECT_EQ(preview.mQuads.size(), 5u); // "01:15": four digits and the colon
     auto meter = NewObject(ReliveTypes::eColourfulMeter, 100, 100, 50, 20);
     ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    auto& meterTlv = static_cast<relive::Path_ColourfulMeter&>(*meter->mBaseTlv);
+    meterTlv.mStartFilled = false;
+    meterTlv.mNumberOfMeterBars = 5;
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
     EXPECT_EQ(preview.mSheet, QString("ledfont_colourful_meter"));
+    EXPECT_FALSE(preview.mQuads.empty()); // all meters on: the countdown can show
+    EXPECT_EQ(preview.mPolys.size(), 19u); // and the gauge, capped at its 19 bars
+    // A start-filled meter: the gauge but never the countdown
+    meterTlv.mStartFilled = true;
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    EXPECT_TRUE(preview.mQuads.empty());
+    EXPECT_EQ(preview.mPolys.size(), 19u);
+    EXPECT_TRUE(preview.mTooltip.contains("never shows the countdown"));
 
     // A type with no text
     auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);

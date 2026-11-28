@@ -168,9 +168,20 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         aPainter->drawRect(cRect);
 
         // The LCD text, cut out of the font's coloured sheet, clipped to the screen's window
-        if (!mLcd.mQuads.empty())
+        if (!mLcd.Empty())
         {
             aPainter->save();
+            for (const auto& poly : mLcd.mPolys)
+            {
+                // A Gouraud quad: the average of its corners' colours
+                const QPointF origin(x(), y());
+                const QPolygonF shape(QVector<QPointF>{poly.mPoints[0] - origin, poly.mPoints[1] - origin, poly.mPoints[2] - origin, poly.mPoints[3] - origin});
+                const int r = (poly.mColours[0].red() + poly.mColours[1].red() + poly.mColours[2].red() + poly.mColours[3].red()) / 4;
+                const int g = (poly.mColours[0].green() + poly.mColours[1].green() + poly.mColours[2].green() + poly.mColours[3].green()) / 4;
+                aPainter->setPen(Qt::NoPen);
+                aPainter->setBrush(QColor(r, g, 0));
+                aPainter->drawPolygon(shape);
+            }
             if (mLcd.mHasClip)
             {
                 aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
@@ -331,23 +342,21 @@ void ResizeableRectItem::ResolveSprite() const
     mLcdSheet = QImage();
     if (LcdPreview::For(*mMapObject, mModel.Game(), mLcd))
     {
-        mLcdSheet = mSprites->LoaderFor(mModel.Game()).Sheet(mLcd.mSheet);
-        if (mLcdSheet.isNull())
+        if (!mLcd.mSheet.isEmpty())
         {
-            mLcd = LcdPreview();
+            mLcdSheet = mSprites->LoaderFor(mModel.Game()).Sheet(mLcd.mSheet);
+            if (mLcdSheet.isNull())
+            {
+                mLcd.mQuads.clear();
+            }
         }
     }
     if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel))
     {
-        if (!mLcd.mQuads.empty())
+        if (!mLcd.Empty())
         {
             // No sprite of its own: the text is what is shown
-            QRectF all;
-            for (const auto& q : mLcd.mQuads)
-            {
-                all = all.united(q.mDest);
-            }
-            mSpriteRect = all.translated(-x(), -y());
+            mSpriteRect = mLcd.Bounds().translated(-x(), -y());
             mSpriteFlipX = false;
             mSpriteState = SpriteState::eShown;
             UpdateToolTip();
@@ -371,9 +380,9 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
     mSpriteImage = frame.mImage;
     mSpriteFlipX = spec.mFlipX;
-    for (const auto& q : mLcd.mQuads)
+    if (!mLcd.Empty())
     {
-        mSpriteRect = mSpriteRect.united(q.mDest.translated(-x(), -y()));
+        mSpriteRect = mSpriteRect.united(mLcd.Bounds().translated(-x(), -y()));
     }
     mSpriteState = SpriteState::eShown;
     UpdateToolTip();

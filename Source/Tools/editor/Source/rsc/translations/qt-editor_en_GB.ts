@@ -2031,6 +2031,62 @@ Overwrite them with the ones of this path?</source>
         <source>Cannot show animation &quot;%1&quot;: its first frame is outside its picture.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>LCD screen, message %1%2: &quot;%3&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> (the first of random messages %1 to %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+With its switch on: message %1: &quot;%2&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+The game scrolls the message through the screen; shown here from its first word.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>LCD status board: %1
+The game fills in the numbers while it runs (shown here: %2 Mudokon(s) and nothing rescued or killed).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gas countdown %1
+The game counts it down while it runs, from the time in the object (%2 seconds).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Brew machine counter %1
+The game counts the bottles left while it runs, from the number in the object (%2).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colourful meter (%1 meters in the group): %2
+The gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>start filled: full, and it drains when its switch comes on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>starts empty and fills as the switches come on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+When all %1 meters are on it shows the mines alarm countdown (%2 seconds) beside the gauge: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+A start-filled meter never shows the countdown.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RecoveryDialog</name>
