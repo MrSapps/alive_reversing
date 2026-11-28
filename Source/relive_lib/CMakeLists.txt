@@ -561,6 +561,8 @@ SET(data_conversion_src
     ObjectInit/SligInit.cpp
     ObjectInit/SlogInit.hpp
     ObjectInit/SlogInit.cpp
+    ObjectInit/WorkWheelInit.hpp
+    ObjectInit/WorkWheelInit.cpp
     ObjectInit/SlamDoorInit.hpp
     ObjectInit/SlamDoorInit.cpp
     ObjectInit/SlurgInit.hpp

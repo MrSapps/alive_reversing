@@ -6,6 +6,7 @@
 #include "UxbInit.hpp"
 #include "SlurgInit.hpp"
 #include "SlamDoorInit.hpp"
+#include "WorkWheelInit.hpp"
 #include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -105,13 +106,7 @@ namespace Placement
         }
         else if (name == "work_wheel" && ae)
         {
-            // AliveLibAE/WorkWheel.cpp:34-78: x = (left + right) / 2, ray 24 from the top that also hits ceilings and walls; with no hit y = top + 20 * scale.
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
-            rule.mFloorCeilingOrWalls = true;
-            rule.mNoFloorDy = 20;
-            rule.mNoFloorDyScaled = true;
-            rule.mFloorOptional = true;
+            rule = WorkWheelInit::Rule();
         }
         else if (name == "door" || name == "well_local" || name == "well_express")
         {
