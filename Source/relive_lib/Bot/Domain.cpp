@@ -8799,7 +8799,11 @@ void Domain::Builder::BrewMachines()
                     {
                         node = nav.Edges()[s.mEdge].mTo;
                     }
-                    if (node >= 0 && nav.Nodes()[node].mHalf == target.mHalf && std::abs(nav.Nodes()[node].mY - target.mY2) <= 30 && std::abs(nav.Nodes()[node].mX - target.CentreX()) <= kFartSligZone)
+                    // (onto its floor, not along it: Zulag 9's sixth level, "When the Slig passes you, sneak right to
+                    // the shadow beside the SoulStorm Brew Machine")
+                    const bool along = s.mKind == StepKind::eCross && s.mEdge >= 0 && node >= 0 && std::abs(nav.Nodes()[nav.Edges()[s.mEdge].mFrom].mY - nav.Nodes()[node].mY) <= 10;
+                    if (node >= 0 && !along && nav.Nodes()[node].mHalf == target.mHalf && std::abs(nav.Nodes()[node].mY - target.mY2) <= 30 &&
+                        std::abs(nav.Nodes()[node].mX - target.CentreX()) <= kFartSligZone)
                     {
                         a.mPre.push_back(done);
                     }
@@ -9001,7 +9005,12 @@ void Domain::Builder::BrewMachines()
                             }
                             // (a thing used may be up a hoist from its floor: Zulag 12's wheel at 1750,860)
                             const s32 over = s3.mKind == StepKind::eUse ? 120 : 30;
-                            if (into >= 0 && nav.Nodes()[into].mHalf == orb.mHalf && nav.Nodes()[into].mY <= orb.mY2 + 30 && nav.Nodes()[into].mY >= orb.mY2 - over && std::abs(nav.Nodes()[into].mX - orb.CentreX()) <= kFartSligZone)
+                            // (onto its floor, not along it from where he is on it already: Zulag 9's sixth level, "When
+                            // the Slig passes you, sneak right to the shadow beside the SoulStorm Brew Machine", the Brew
+                            // for that fart there by the Slig's back)
+                            const bool along = s3.mKind == StepKind::eCross && s3.mEdge >= 0 && into >= 0 && std::abs(nav.Nodes()[nav.Edges()[s3.mEdge].mFrom].mY - nav.Nodes()[into].mY) <= 10;
+                            if (into >= 0 && !along && nav.Nodes()[into].mHalf == orb.mHalf && nav.Nodes()[into].mY <= orb.mY2 + 30 && nav.Nodes()[into].mY >= orb.mY2 - over &&
+                                std::abs(nav.Nodes()[into].mX - orb.CentreX()) <= kFartSligZone)
                             {
                                 a.mPre.push_back({Key::Mud(orb.mId), 2});
                             }
