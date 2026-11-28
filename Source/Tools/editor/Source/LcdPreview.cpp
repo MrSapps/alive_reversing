@@ -1,0 +1,119 @@
+#include "LcdPreview.hpp"
+#include "../../relive_lib/LcdLayout.hpp"
+#include "../../relive_lib/LcdMessages.hpp"
+#include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include <QObject>
+
+// The font is drawn in PC pixels (640 wide) for the 368 world units of a screen (relive_lib/LcdLayout.hpp)
+static const double kWorldPerPc = 23.0 / 40.0;
+
+static void AddGlyphs(LcdPreview& out, const std::vector<LcdLayout::Glyph>& glyphs, double originX, double originY)
+{
+    for (const LcdLayout::Glyph& g : glyphs)
+    {
+        LcdPreview::Quad quad;
+        quad.mDest = QRectF(originX + g.mX * kWorldPerPc, originY + g.mY, g.mWidth * kWorldPerPc, g.mHeight);
+        quad.mSource = QRectF(g.mU, g.mV, g.mCharWidth, g.mCharHeight);
+        out.mQuads.push_back(quad);
+    }
+}
+
+// A counter or board row: laid out at its world position, drawn from the scene's origin
+static void AddRow(LcdPreview& out, GameType game, const LcdLayout::Row& row)
+{
+    AddGlyphs(out, LcdLayout::LayoutString(game, LcdLayout::Atlas(game), row.mText.c_str(), row.mX, static_cast<s16>(row.mY), FP_FromInteger(1), row.mMaxRenderWidth, false, 60, nullptr), 0.0, 0.0);
+}
+
+static QString RowsText(const std::vector<LcdLayout::Row>& rows)
+{
+    QStringList parts;
+    for (const auto& row : rows)
+    {
+        parts << QString::fromStdString(row.mText).trimmed();
+    }
+    return parts.join(QStringLiteral(" / "));
+}
+
+bool LcdPreview::For(const MapObjectBase& object, GameType game, LcdPreview& out)
+{
+    const relive::Path_TLV& base = *object.mBaseTlv;
+    const s32 left = base.mTopLeftX;
+    const s32 top = base.mTopLeftY;
+    const s32 right = left + static_cast<s32>(base.mBottomRightX);
+    const s32 bottom = top + static_cast<s32>(base.mBottomRightY);
+    const bool isAe = game == GameType::eAe;
+    out = LcdPreview();
+
+    switch (base.mTlvType)
+    {
+        case ReliveTypes::eLCDScreen:
+        {
+            // AE AliveLibAE/LCDScreen.cpp, AO AliveLibAO/LCDScreen.cpp: a fixed message (and in AE another for when its switch is on) or one picked at random from a range after each pass.
+            // The preview shows the fixed one, or the first of the range when there is none, as it reads once scrolled in (not the 31 blanks it scrolls in through).
+            const auto& tlv = static_cast<const relive::Path_LCDScreen&>(base);
+            const u32 fixedId = static_cast<u32>(tlv.mMessageId1);
+            const bool random = fixedId == 0 && tlv.mMessageRandMaxId != 0;
+            const u32 id = random ? static_cast<u32>(tlv.mMessageRandMinId) : fixedId;
+            const std::string text = LcdMessages::Preview(game, LcdMessages::Get(game, id));
+            // The camera at the TLV's own left and middle: the layout is then in world units from there
+            const LcdLayout::ScreenLayout layout = LcdLayout::Screen(game, left, top, right, bottom, FP_FromInteger(left), FP_FromInteger((top + bottom) / 2 - 7), 0, 0, 0, 240, false);
+            AddGlyphs(out, LcdLayout::ScreenGlyphs(game, layout, text.c_str()), left, (top + bottom) / 2 - 7);
+            out.mSheet = QStringLiteral("ledfont_1");
+            out.mClip = QRectF(left + layout.mClipWindow.mX * kWorldPerPc, (top + bottom) / 2 - 7 + layout.mClipWindow.mY, layout.mClipWindow.mWidth * kWorldPerPc, layout.mClipWindow.mHeight);
+            out.mHasClip = true;
+            QString tip = QObject::tr("LCD screen, message %1%2: \"%3\"").arg(id).arg(random ? QObject::tr(" (the first of random messages %1 to %2)").arg(tlv.mMessageRandMinId).arg(tlv.mMessageRandMaxId) : QString()).arg(QString::fromStdString(text).trimmed());
+            if (isAe && tlv.mMessageId2 != 0)
+            {
+                tip += QObject::tr("\nWith its switch on: message %1: \"%2\"").arg(tlv.mMessageId2).arg(QString::fromStdString(LcdMessages::Preview(game, LcdMessages::Get(game, static_cast<u32>(tlv.mMessageId2)))).trimmed());
+            }
+            tip += QObject::tr("\nThe game scrolls the message through the screen; shown here from its first word.");
+            out.mTooltip = tip;
+            return true;
+        }
+        case ReliveTypes::eLCDStatusBoard:
+        {
+            // The counts are what the game counts while it runs (muds in the level, in this area, rescued and killed): the path's own number of Mudokons and zeros are shown
+            const auto& tlv = static_cast<const relive::Path_LCDStatusBoard&>(base);
+            const s32 muds = tlv.mNumberOfMuds;
+            const std::vector<LcdLayout::Row> rows = isAe ? LcdLayout::StatusBoardAe(left, top, muds, muds, 0, 0) : LcdLayout::StatusBoardAo(left, top, muds, 0, 0);
+            for (const auto& row : rows)
+            {
+                AddRow(out, game, row);
+            }
+            out.mSheet = QStringLiteral("ledfont_red");
+            out.mTooltip = QObject::tr("LCD status board: %1\nThe game fills in the numbers while it runs (shown here: %2 Mudokon(s) and nothing rescued or killed).").arg(RowsText(rows)).arg(muds);
+            return true;
+        }
+        case ReliveTypes::eGasCountDown:
+        {
+            const auto& tlv = static_cast<const relive::Path_GasCountDown&>(base);
+            const s32 seconds = tlv.mGasCountdownTimer != 0 ? tlv.mGasCountdownTimer : 90;
+            const LcdLayout::Row row = LcdLayout::GasCountDown(game, left, top, seconds);
+            AddRow(out, game, row);
+            out.mSheet = QStringLiteral("ledfont_red");
+            out.mTooltip = QObject::tr("Gas countdown %1\nThe game counts it down while it runs, from the time in the object (%2 seconds).").arg(QString::fromStdString(row.mText)).arg(seconds);
+            return true;
+        }
+        case ReliveTypes::eBrewMachine:
+        {
+            const auto& tlv = static_cast<const relive::Path_BrewMachine&>(base);
+            const LcdLayout::Row row = LcdLayout::BrewMachineCounter(left + 5, top + 10, tlv.mBrewCount);
+            AddRow(out, game, row);
+            out.mSheet = QStringLiteral("ledfont_red");
+            out.mTooltip = QObject::tr("Brew machine counter %1\nThe game counts the bottles left while it runs, from the number in the object (%2).").arg(QString::fromStdString(row.mText)).arg(tlv.mBrewCount);
+            return true;
+        }
+        case ReliveTypes::eColourfulMeter:
+        {
+            const auto& tlv = static_cast<const relive::Path_ColourfulMeter&>(base);
+            const LcdLayout::Row row = LcdLayout::MeterCountdown(left, top, static_cast<u32>(tlv.mMinesAlarmCountdown));
+            AddRow(out, game, row);
+            out.mSheet = QStringLiteral("ledfont_colourful_meter");
+            out.mTooltip = QObject::tr("Colourful meter countdown %1\nThe game counts it down while it runs, from the mines alarm countdown in the object (%2 frames).").arg(QString::fromStdString(row.mText)).arg(tlv.mMinesAlarmCountdown);
+            return true;
+        }
+        default:
+            break;
+    }
+    return false;
+}

@@ -440,3 +440,26 @@ TEST(Placement, ADoorIsAtTheSnappedMiddleAndTheLongRaysHitLessTwelveTimesItsScal
     EXPECT_NEAR(full.mYFixed / 65536.0, 448.0, 0.5);
     EXPECT_LT(full.mYFixed, 448 << 16);
 }
+
+TEST(Placement, AThingMadeWithNoFloorIsWhereItsConstructorLeavesIt)
+{
+    const std::vector<PathLine> none;
+    // AO's UXB stays 24 below the top of its rectangle (x = left + 12); AE's at the top; a work wheel 20 times its scale below it
+    const Standing ao = StandingOf(Game::eAo, RuleOf(Game::eAo, "uxb"), false, {1000, 400, 24, 24}, 0, none);
+    EXPECT_FALSE(ao.mFound);
+    EXPECT_EQ(ao.mX, 1012);
+    EXPECT_EQ(ao.mY, 424);
+    EXPECT_EQ(StandingOf(Game::eAe, RuleOf(Game::eAe, "uxb"), false, {1000, 400, 24, 24}, 0, none).mY, 400);
+    EXPECT_EQ(StandingOf(Game::eAe, RuleOf(Game::eAe, "work_wheel"), false, {1000, 400, 24, 24}, 0, none).mY, 420);
+    EXPECT_EQ(StandingOf(Game::eAe, RuleOf(Game::eAe, "work_wheel"), true, {1000, 400, 24, 24}, 0, none).mY, 410);
+}
+
+TEST(Placement, AThingStandsOnlyOnThePlatformsMadeBeforeIt)
+{
+    // The caller passes the platforms the thing counts (Model::PlatformsMadeBefore): with the trap door line a Fleech 20 above it stands on it, without it it stays at its top
+    const std::vector<PathLine> none;
+    const std::vector<Platform> trapDoor = {TrapDoor(900, 1100, 460, "{05}")};
+    const Rect fleech = {1000, 440, 24, 26};
+    EXPECT_TRUE(StandingOf(Game::eAe, RuleOf(Game::eAe, "fleech"), false, fleech, 0, none, trapDoor).mFound);
+    EXPECT_FALSE(StandingOf(Game::eAe, RuleOf(Game::eAe, "fleech"), false, fleech, 0, none, {}).mFound);
+}

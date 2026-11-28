@@ -530,6 +530,8 @@ REFLECT_ENUM(relive::Path_BackgroundAnimation::Layer,
 {
     {relive::Path_BackgroundAnimation::Layer::eLayer0, QT_TRANSLATE_NOOP("Path_BackgroundAnimation_LayerEnum", "Layer 0")},
     {relive::Path_BackgroundAnimation::Layer::eLayer2, QT_TRANSLATE_NOOP("Path_BackgroundAnimation_LayerEnum", "Layer 2")},
+    {relive::Path_BackgroundAnimation::Layer::eWell, QT_TRANSLATE_NOOP("Path_BackgroundAnimation_LayerEnum", "Well layer")},
+    {relive::Path_BackgroundAnimation::Layer::eWellHalf, QT_TRANSLATE_NOOP("Path_BackgroundAnimation_LayerEnum", "Well layer (half scale)")},
 })
 
 REFLECT_ENUM(relive::TBlendModes,

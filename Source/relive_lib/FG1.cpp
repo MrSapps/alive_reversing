@@ -3,6 +3,7 @@
 #include "Primitives.hpp"
 #include "../AliveLibAE/PsxRender.hpp"
 #include "Layer.hpp"
+#include "GameType.hpp"
 
 extern DynamicArrayT<BaseGameObject>* gObjListDrawables;
 
@@ -32,6 +33,9 @@ void FG1::VScreenChanged()
 
 void FG1::VRender(OrderingTable& ot)
 {
+    // AO's well layers are drawn by the AO::Well objects (Well.cpp), not here: see Fg1Resource::AnyOutsideWells
+    const bool ao = GetGameType() == GameType::eAo;
+    const u8 wellTint = 127;
     if (mFG1Res.Any())
     {
         if (mFG1Res.mBg.mImage.mPixels)
@@ -52,20 +56,20 @@ void FG1::VRender(OrderingTable& ot)
             ot.Add(Layer::eLayer_FG1_37, &mPolys[1]);
         }
 
-        if (mFG1Res.mBgWell.mImage.mPixels)
+        if (!ao && mFG1Res.mBgWell.mImage.mPixels)
         {
             mPolys[2].mFg1 = &mFG1Res.mBgWell;
             mPolys[2].mCam = &mCamRes;
-            mPolys[2].SetRGB0(127, 127, 127);
+            mPolys[2].SetRGB0(wellTint, wellTint, wellTint);
             mPolys[2].SetXYWH(0, 0, 640, 240);
             ot.Add(Layer::eLayer_Well_Half_4, &mPolys[2]);
         }
 
-        if (mFG1Res.mFgWell.mImage.mPixels)
+        if (!ao && mFG1Res.mFgWell.mImage.mPixels)
         {
             mPolys[3].mFg1 = &mFG1Res.mFgWell;
             mPolys[3].mCam = &mCamRes;
-            mPolys[3].SetRGB0(127, 127, 127);
+            mPolys[3].SetRGB0(wellTint, wellTint, wellTint);
             mPolys[3].SetXYWH(0, 0, 640, 240);
             ot.Add(Layer::eLayer_Well_23, &mPolys[3]);
         }

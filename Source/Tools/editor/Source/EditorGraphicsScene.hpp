@@ -112,6 +112,8 @@ private:
 
     // The items' selected state to the tab's Selection (a click, a rubber band) and back.
     void SyncSelectionFromItems();
+    // The lines or platforms changed: the objects drawn where the game will put them are worked out again
+    void DisplayDependenciesChanged();
     void ApplySelectionToItems();
 
     // Makes the camera item of a cell match the model: created for a cell that has a camera,

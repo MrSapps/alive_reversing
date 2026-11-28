@@ -640,7 +640,9 @@ namespace Placement
         }
         const s32 x0 = OriginalX(rule, rect);
         standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
-        standing.mY = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
+        // With no floor the thing stays where the game makes it: at the top of the rectangle plus the type's offset (AO's UXB: 24 below it, a work wheel 20 times its scale) or its
+        // middle, and falls from there
+        standing.mY = rect.mY + (rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy) + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
         standing.mYFixed = standing.mY << 16;
         const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
         if (spawn.mFound)

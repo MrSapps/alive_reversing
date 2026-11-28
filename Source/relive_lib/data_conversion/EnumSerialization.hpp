@@ -523,6 +523,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(Path_BackgroundAnimation::BgAnimSounds, {
 NLOHMANN_JSON_SERIALIZE_ENUM(Path_BackgroundAnimation::Layer, {
     {Path_BackgroundAnimation::Layer::eLayer0, "layer_0"},
     {Path_BackgroundAnimation::Layer::eLayer2, "layer_2"},
+    {Path_BackgroundAnimation::Layer::eWell, "well"},
+    {Path_BackgroundAnimation::Layer::eWellHalf, "well_half"},
 })
 
 // Path_BellsongStone

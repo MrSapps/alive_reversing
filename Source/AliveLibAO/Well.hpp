@@ -1,6 +1,9 @@
 #pragma once
 
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "../relive_lib/Primitives.hpp"
+#include "../relive_lib/Layer.hpp"
+#include "../relive_lib/ResourceManager.hpp"
 
 namespace relive {
 struct Path_WellBase;
@@ -24,6 +27,7 @@ private:
     void WellExpress_Init(relive::Path_WellExpress* pTlv, FP xpos, FP ypos);
     void WellLocal_Init(relive::Path_WellLocal* pTlv, FP xpos, FP ypos);
     void InitBgAnim(s16 bgAnimId);
+    void InitBakedLayer(bool halfScale);
     
 private:
     Guid mTlvInfo;
@@ -34,6 +38,12 @@ private:
     FP mLeafX = {};
     FP mLeafY = {};
     bool mEmitLeaves = false;
+    // The well's picture baked into its camera (the camera's fg_well or bg_well layer, by the well's scale), drawn here instead of by the well's own animation
+    Fg1Resource mFg1Res;
+    Fg1Layer* mpBakedLayer = nullptr;
+    CamResource* mpCamRes = nullptr;
+    Poly_FT4 mBakedPoly = {};
+    Layer mBakedLayerId = Layer::eLayer_Well_23;
 };
 
 } // namespace AO

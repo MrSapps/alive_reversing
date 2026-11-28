@@ -12,6 +12,9 @@
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
+#include <QCoreApplication>
+#include <QGraphicsView>
+#include <QScrollBar>
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
@@ -80,13 +83,15 @@ namespace Automation
                 j["spriteWidth"] = spriteRect.width();
                 j["spriteHeight"] = spriteRect.height();
                 j["tooltip"] = rect->toolTip().toStdString();
+                j["hasIcon"] = rect->HasIcon();
+                j["iconShown"] = rect->IconShown();
                 j["placementProblem"] = rect->PlacementProblemText().toStdString();
                 j["guid"] = obj->mBaseTlv->mId.ToString();
                 // Where the game will put the object from its rectangle as it is (Placement::StandingOf), absent for a type with no placement rule
-                const Model::ObjectStanding standing = rect->GetModelForAutomation().StandingOfObject(*obj);
-                if (standing.mHasRule)
+                const std::optional<Placement::Standing> standing = rect->GetModelForAutomation().StandingOf(*obj);
+                if (standing)
                 {
-                    j["standing"] = {{"found", standing.mFound}, {"x", standing.mX}, {"y", standing.mY}, {"yFixed", standing.mYFixed}};
+                    j["standing"] = {{"found", standing->mFound}, {"x", standing->mX}, {"y", standing->mY}, {"yFixed", standing->mYFixed}};
                 }
             }
             else if (auto* camera = dynamic_cast<CameraGraphicsItem*>(item))
@@ -176,8 +181,20 @@ namespace Automation
             {
                 tab->ZoomOut();
             }
+            // Optional "width" and "height": the main window is resized first (a screenshot of a bigger view)
+            if (request.contains("width") && request.contains("height"))
+            {
+                mainWindow->resize(request.at("width").get<int>(), request.at("height").get<int>());
+                QCoreApplication::processEvents();
+            }
             tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
-            return nlohmann::json::object();
+            // The view's scale (scene units to pixels) and size, so the caller can zoom until what it wants fits
+            nlohmann::json result = nlohmann::json::object();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            result["scale"] = view->transform().m11();
+            result["viewWidth"] = view->viewport()->width();
+            result["viewHeight"] = view->viewport()->height();
+            return result;
         }
 
         nlohmann::json HandleSceneToView(EditorMainWindow* mainWindow, const nlohmann::json& request)
@@ -230,7 +247,7 @@ namespace Automation
         }
 
         // "add_object": a map object made from the json a path file has for it (the template is a real object of the path, changed as the caller likes: its "scale", say), put at x, y with
-        // the size width, height (default 24 x 24) and the id guid, in the way the Add object dialog puts one: as one undo step, placed. Returns the object as the model has it.
+        // the size width, height (default 24 x 24) and the id guid (or the model's if none), in the way the Add object dialog puts one: as one undo step, placed. Returns the object as the model has it.
         nlohmann::json HandleAddObject(EditorMainWindow* mainWindow, const nlohmann::json& request)
         {
             EditorTab* tab = RequireCurrentTab(mainWindow);
@@ -246,7 +263,16 @@ namespace Automation
             object->SetYPos(request.at("y").get<int>());
             object->SetWidth(request.value("width", 24));
             object->SetHeight(request.value("height", 24));
-            object->mBaseTlv->mId = Guid::FromString(request.at("guid").get<std::string>());
+            // (without a guid the model gives it one after all the path's others, as the Add object dialog's object gets)
+            if (request.contains("guid"))
+            {
+                object->mBaseTlv->mId = Guid::FromString(request.at("guid").get<std::string>());
+            }
+            else
+            {
+                // (the template's id is another object's: a new object has none)
+                object->mBaseTlv->mId = Guid();
+            }
 
             PendingEdit pending = tab->BeginEdit("Add new object");
             SelectionHandle added;
@@ -255,6 +281,7 @@ namespace Automation
 
             nlohmann::json result = nlohmann::json::object();
             result["added"] = true;
+            result["guid"] = added.mObject->mBaseTlv->mId.ToString();
             return result;
         }
 

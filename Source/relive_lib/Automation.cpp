@@ -1,4 +1,6 @@
 #include "Automation.hpp"
+#include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "GameObjects/ScreenManager.hpp"
 #include <cstdlib>
 #include "AutomationSpawn.hpp"
 #include "Bot/Bot.hpp"
@@ -413,6 +415,26 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "invincible")
     {
         return expectArgs(0, "invincible");
+    }
+
+    if (name == "show_only")
+    {
+        if (argCount != 1 && argCount != 3)
+        {
+            error = "expected: show_only <type name, e.g. eWell> [<x> <y>]";
+            return false;
+        }
+        return true;
+    }
+
+    if (name == "hide_objects")
+    {
+        if (argCount != 1 && argCount != 3)
+        {
+            error = "expected: hide_objects <type name, e.g. eWell> [<x> <y>]";
+            return false;
+        }
+        return true;
     }
 
     if (name == "spawn")
@@ -1059,6 +1081,58 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             return false;
         }
         SwitchStates_Set(static_cast<u16>(std::stoi(args[0])), static_cast<s8>(std::stoi(args[1])));
+        return true;
+    }
+
+    if (name == "hide_objects")
+    {
+        // Stops the objects of a type that exist now from drawing (to see what they add to the picture); objects made later still draw
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (!pObj->GetDead() && args[0] == TypeName(pObj->Type()))
+            {
+                // With a position only the object at it (an animated object's x and y)
+                if (args.size() == 3)
+                {
+                    auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+                    if (!pAnimated || FP_GetExponent(pAnimated->mXPos) != std::stoi(args[1]) || FP_GetExponent(pAnimated->mYPos) != std::stoi(args[2]))
+                    {
+                        continue;
+                    }
+                }
+                pObj->SetDrawable(false);
+            }
+        }
+        return true;
+    }
+
+    if (name == "show_only")
+    {
+        // Stops every object that exists now from drawing but the ones of a type (with a position: only the one there) and the screen manager (which draws the camera image), so a screenshot shows what those alone draw
+        // (the well bake takes the pictures of the wells this way: Abe, leaves and everything else off)
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            bool keep = !pObj->GetDead() && args[0] == TypeName(pObj->Type());
+            if (keep && args.size() == 3)
+            {
+                auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+                keep = pAnimated && FP_GetExponent(pAnimated->mXPos) == std::stoi(args[1]) && FP_GetExponent(pAnimated->mYPos) == std::stoi(args[2]);
+            }
+            if (!keep && pObj != gScreenManager)
+            {
+                pObj->SetDrawable(false);
+            }
+        }
         return true;
     }
 

@@ -41,6 +41,10 @@ public:
     // Loads on the first call for a (group, name), cached after. The reference stays valid until the loader is destroyed.
     const SpriteFrame& Get(const QString& group, const QString& animName);
 
+    // A picture of the data root that is not an animation (the LCD font's coloured sheets, "ledfont_1" ...): <root>/<name>.png, the first root that has it; null if none does.
+    // Cached (a failure too), the reference stays valid until the loader is destroyed.
+    const QImage& Sheet(const QString& name);
+
     const QStringList& Roots() const
     {
         return mRoots;
@@ -57,6 +61,7 @@ private:
 
     QStringList mRoots;
     std::map<QString, SpriteFrame> mCache;
+    std::map<QString, QImage> mSheets;
     int mLoadAttempts = 0;
 };
 

@@ -203,8 +203,9 @@ def run_level(level, types, templates, paths, summary):
                     continue
                 for label, x, y in pos:
                     n += 1
-                    guid = '{%s%04X-00000000-00000000-00000000}' % (prefix, 0xE000 + n)
-                    r1 = ed.call({'cmd': 'add_object', 'object': template, 'guid': guid, 'x': x - 12 + 30, 'y': y - 9, 'width': 24, 'height': 24})
+                    # (no guid: the model gives the object the id after all the path's others, as the Add object dialog's object gets)
+                    r1 = ed.call({'cmd': 'add_object', 'object': template, 'x': x - 12 + 30, 'y': y - 9, 'width': 24, 'height': 24})
+                    guid = r1['result']['guid']
                     r2 = ed.call({'cmd': 'move_object', 'guid': guid, 'dx': -30, 'dy': 9})
                     added[guid] = (t, scale, label)
         out = os.path.join(WORK, tag + '_out.json')

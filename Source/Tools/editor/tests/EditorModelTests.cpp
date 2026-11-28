@@ -2024,6 +2024,21 @@ TEST(ModelPlacement, AddingASligPlacesItOnTheFloorInsideTheTransaction)
     EXPECT_TRUE(h.M().HasPlacementRule(*slig));
 }
 
+TEST(ModelPlacement, AnObjectThatIsAddedIsMadeLastSoItStandsOnEveryTrapDoorAndIsShownThere)
+{
+    Harness h(2, 2, GameType::eAe);
+    // No floor at all: only a trap door (a platform: the game makes it when it makes its TLV)
+    MapObjectBase* trapDoor = AddObj(h, ReliveTypes::eTrapDoor, 450, 460, 48, 24);
+    MapObjectBase* slig = AddObj(h, ReliveTypes::eSlig, 460, 446, 24, 24);
+    // Ids: the added ones sort in the order they were added, after everything that was there
+    EXPECT_LT(trapDoor->mBaseTlv->mId.ToString(), slig->mBaseTlv->mId.ToString());
+    EXPECT_EQ(h.M().PlacementProblem(*slig), "");
+    const auto standing = h.M().StandingOf(*slig);
+    ASSERT_TRUE(standing.has_value());
+    EXPECT_TRUE(standing->mFound);
+    EXPECT_EQ(standing->mY, 460);
+}
+
 TEST(ModelPlacement, MovingAnObjectFollowsTheFloorAndOutOfRangeLeavesItWhereItWasDropped)
 {
     Harness h(2, 2, GameType::eAe);
@@ -2255,8 +2270,15 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
     std::vector<std::string> expected;
     if (dir.contains("/ae"))
     {
-        // The Fleeches that fell in the original game (their floor is a trap door made after them) are not flagged: the editor counts every platform (see PLACEMENT_REVIEW.md, assumption 1)
-        expected = {"slam_door bonewerkz/9/path.json 1350,919: No floor within 24 below"};
+        // The five Fleeches whose floor is a trap door the game makes after them fall in the game (an object counts the platforms made before it: see PLACEMENT_REVIEW.md, assumption 1), and a
+        // slam door that has no floor in the data
+        expected = {
+            "fleech mudanchee_vault/7/path.json 900,800: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 925,800: No floor within 24 below",
+            "fleech mudanchee_vault/7/path.json 975,800: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 475,280: No floor within 24 below",
+            "fleech mudomo_vault/13/path.json 500,280: No floor within 24 below",
+            "slam_door bonewerkz/9/path.json 1350,919: No floor within 24 below"};
     }
     else
     {

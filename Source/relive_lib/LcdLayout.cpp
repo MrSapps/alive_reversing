@@ -150,7 +150,7 @@ std::vector<LcdLayout::Glyph> LcdLayout::LayoutString(GameType game, const Font_
         glyph.mY = y;
         glyphs.push_back(glyph);
 
-        offsetX += glyph.mWidth + FP_GetExponent(FP_FromInteger(atlas[0].mWidth) * scale);
+        offsetX += glyph.mWidth + static_cast<s32>(atlas[0].mWidth * FP_GetDouble(scale));
     }
     return glyphs;
 }

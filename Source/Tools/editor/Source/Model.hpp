@@ -9,6 +9,7 @@
 #include "../../relive_lib/GameType.hpp"
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
 
 #include "EditorCamera.hpp"
 #include "CollisionObject.hpp"
@@ -295,6 +296,7 @@ public:
 
     // Takes the object, clamps its rectangle and puts it in its camera. Returns its handle.
     MapObjectBase* AddObject(std::unique_ptr<MapObjectBase> pObject);
+    void AssignTlvIdIfNone(MapObjectBase* pObject) const;
     void RemoveObject(MapObjectBase* pObject);
     // The rectangle is x, y, width, height.
     void SetObjectRect(MapObjectBase* pObject, int x, int y, int width, int height);
@@ -321,21 +323,26 @@ public:
     // Placement (data_conversion/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
+    s32 OverlayId() const
+    {
+        return mOverlayId;
+    }
+    // Where the game puts the object a placed type's rectangle makes (Placement::StandingOf: the rectangle keeps its left, right and top, so this is no longer its bottom
+    // centre): what its sprite is drawn at. nullopt for a type with no placement rule.
+    std::optional<Placement::Standing> StandingOf(const MapObjectBase& object) const;
     // The camera that holds the middle of an object's rectangle (a placed AO thing snaps its x relative to that camera's left)
     EditorCamera* CameraForObject(const MapObjectBase& object) const;
     // Why the object is not standing where its type's rule puts it ("No floor within 24 below", ...); "" if it stands there or the type has no rule.
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
-    // Where the game will put the object from its rectangle as it is (Placement::StandingOf): x, y whole numbers, and y as the game's fixed point holds it (16.16)
-    struct ObjectStanding final
+    // Where the game will put an object this editor does not place (a track line type, a hanging Fleech, a lift, a trap door ...): display only, never saved
+    // (relive_lib/data_conversion/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
+    DisplayPlacement::Spot DisplaySpot(const MapObjectBase& object) const;
+    // The folder name of the level the open file is in ("rupture_farms"), or empty (a new path)
+    const std::string& LevelName() const
     {
-        bool mHasRule = false;
-        bool mFound = false;
-        int mX = 0;
-        int mY = 0;
-        int mYFixed = 0;
-    };
-    ObjectStanding StandingOfObject(const MapObjectBase& object) const;
+        return mLevelName;
+    }
     // "Snap to floor": runs the rule on each of these objects (the ones with a floor under them move onto it). Returns how many moved.
     int SnapToFloor(const std::vector<MapObjectBase*>& objects);
     // Goes up whenever the model tells its observers of a change. A cache of something worked out from the model (PlacementProblem) is good while this has not moved.
@@ -458,10 +465,14 @@ private:
     GameType mGame = GameType::eAo;
     s32 mPathId = 0;
     s32 mPathVersion = 0;
+    // From the file's path (.../levels/<level>/<path id>/path.json)
+    std::string mLevelName;
     bool mUpgradedOnLoad = false;
     mutable u64 mChangeCounter = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
+    // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
+    s32 mOverlayId = -1;
 
     std::shared_ptr<std::vector<IModelObserver*>> mObservers = std::make_shared<std::vector<IModelObserver*>>();
     // The transaction that is open, if any.

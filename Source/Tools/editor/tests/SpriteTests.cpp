@@ -3,7 +3,10 @@
 
 #include "SpriteLoader.hpp"
 #include "SpritePlacement.hpp"
+#include "LcdPreview.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "../../relive_lib/Grid.hpp"
+#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
 #include <QDir>
 
@@ -136,7 +139,8 @@ TEST(SpritePlacement, ThingsThatStandOnTheFloorUseTheirOwnAnchors)
     // Placed things (Placement.hpp) are all drawn at the bottom centre of their rectangle, in both games
     auto scrab = NewObject(ReliveTypes::eScrab, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*scrab, GameType::eAo, spec));
-    EXPECT_EQ(spec.mObjX, 120);
+    // (a Scrab puts its x on the grid when it starts: the middle 120 becomes the AO grid position)
+    EXPECT_EQ(spec.mObjX, SnapToXGrid_AO(FP_FromInteger(1), 120));
     EXPECT_EQ(spec.mObjY, 260);
     auto paramite = NewObject(ReliveTypes::eParamite, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*paramite, GameType::eAe, spec));
@@ -222,4 +226,229 @@ TEST(SpritePlacement, TheSpriteRectangleFollowsTheGamesDrawingCode)
     EXPECT_DOUBLE_EQ(r.width(), 23);
     EXPECT_DOUBLE_EQ(r.top(), 500 - 20 - 1);
     EXPECT_DOUBLE_EQ(r.height(), 20);
+}
+
+// ---- where the game puts what the saved level does not place (DisplayPlacement.hpp); synthetic lines, no game data ----
+
+static PathLine LineOf(eLineTypes type, s16 x1, s16 y1, s16 x2, s16 y2)
+{
+    PathLine line = {};
+    line.mRect.x = x1;
+    line.mRect.y = y1;
+    line.mRect.w = x2;
+    line.mRect.h = y2;
+    line.mLineType = type;
+    line.mPrevious = -1;
+    line.mNext = -1;
+    return line;
+}
+
+static DisplayPlacement::Object DisplayObject(const char* type, Placement::Game game, int x, int y, int w, int h)
+{
+    DisplayPlacement::Object o;
+    o.mGame = game;
+    o.mType = type;
+    o.mKey = "{01010000-00000000-00000000-00000000}";
+    o.mRect = {x, y, w, h};
+    return o;
+}
+
+TEST(DisplayPlacement, AMovingBombIsOnTheTrackLineItsRayFindsAndErrorsWithoutOne)
+{
+    DisplayPlacement::Scene scene;
+    scene.mLines.push_back(LineOf(eLineTypes::eTrackLine_8, 400, 370, 600, 370));
+    const DisplayPlacement::Object bomb = DisplayObject("moving_bomb", Placement::Game::eAe, 411, 356, 24, 24);
+    DisplayPlacement::Spot spot = DisplayPlacement::Where(bomb, scene);
+    ASSERT_EQ(spot.mOutcome, DisplayPlacement::Outcome::eAt);
+    // Both coordinates are the hit point of the (24, 24) ray (Collisions.cpp:252-259 cuts the y a little above the line)
+    EXPECT_NEAR(spot.X(), 424.0, 1.0);
+    EXPECT_NEAR(spot.Y(), 370.0, 1.0);
+
+    // Another floor does not count: only track lines
+    scene.mLines[0].mLineType = eLineTypes::eFloor_0;
+    spot = DisplayPlacement::Where(bomb, scene);
+    EXPECT_EQ(spot.mOutcome, DisplayPlacement::Outcome::eNoHit);
+    EXPECT_FALSE(spot.mReason.empty());
+    EXPECT_EQ(spot.X(), 411.0);
+    EXPECT_EQ(spot.Y(), 356.0);
+}
+
+TEST(DisplayPlacement, ABatAndAFlyingSligStandOnTheFirstEndOfTheLineAcrossTheirRectangle)
+{
+    DisplayPlacement::Scene scene;
+    scene.mLines.push_back(LineOf(eLineTypes::eTrackLine_8, 300, 250, 400, 260));
+    const DisplayPlacement::Spot bat = DisplayPlacement::Where(DisplayObject("bat", Placement::Game::eAo, 280, 200, 100, 100), scene);
+    ASSERT_EQ(bat.mOutcome, DisplayPlacement::Outcome::eAt);
+    EXPECT_EQ(bat.X(), 300.0);
+    EXPECT_EQ(bat.Y(), 250.0);
+    const DisplayPlacement::Spot slig = DisplayPlacement::Where(DisplayObject("flying_slig", Placement::Game::eAe, 280, 200, 100, 100), scene);
+    ASSERT_EQ(slig.mOutcome, DisplayPlacement::Outcome::eAt);
+    EXPECT_EQ(slig.X(), 300.0);
+    EXPECT_EQ(slig.Y(), 250.0);
+    // Without the line: the flying Slig is left at the middle of the top, and says so
+    const DisplayPlacement::Spot lost = DisplayPlacement::Where(DisplayObject("flying_slig", Placement::Game::eAe, 280, 200, 100, 100), DisplayPlacement::Scene());
+    EXPECT_EQ(lost.mOutcome, DisplayPlacement::Outcome::eNoHit);
+    EXPECT_EQ(lost.X(), 330.0);
+    EXPECT_EQ(lost.Y(), 200.0);
+}
+
+TEST(DisplayPlacement, ATrapDoorIsTheMiddleOfItsTopAndDropsByItsPictureLikeTheGameDoes)
+{
+    const DisplayPlacement::Scene scene;
+    DisplayPlacement::Object door = DisplayObject("trap_door", Placement::Game::eAe, 100, 200, 50, 24);
+    DisplayPlacement::Spot spot = DisplayPlacement::Where(door, scene);
+    EXPECT_EQ(spot.X(), 125.0);
+    EXPECT_EQ(spot.Y(), 283.0);
+    door.mHalfScale = true;
+    EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 241.0);
+    // AO: the picture is by level
+    door = DisplayObject("trap_door", Placement::Game::eAo, 100, 200, 50, 24);
+    door.mLevel = "rupture_farms";
+    EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 281.0);
+    door.mLevel = "scrabania";
+    EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 201.0);
+    door.mLevel = "paramonia";
+    EXPECT_EQ(DisplayPlacement::Where(door, scene).Y(), 223.0);
+}
+
+TEST(DisplayPlacement, ALiftThatIsNotAStartPointStandsAtTheStartPointOfItsId)
+{
+    DisplayPlacement::Scene scene;
+    auto lift = [](const char* key, int x, int y, bool start, int camY)
+    {
+        DisplayPlacement::PlatformTlv p;
+        p.mTlv.mKey = key;
+        p.mTlv.mRect = {x, y, 50, 24};
+        p.mTlv.mIsLift = true;
+        p.mTlv.mLiftId = 7;
+        p.mTlv.mIsStartPoint = start;
+        p.mTlv.mCameraX = 1;
+        p.mTlv.mCameraY = camY;
+        return p;
+    };
+    scene.mPlatforms.push_back(lift("{01010000-0-0-0}", 400, 300, false, 1));
+    scene.mPlatforms.push_back(lift("{02010000-0-0-0}", 402, 600, true, 2));
+    DisplayPlacement::Object o = DisplayObject("lift_point", Placement::Game::eAe, 400, 300, 50, 24);
+    o.mCameraX = 1;
+    o.mCameraY = 1;
+    o.mFacts["lift_point_id"] = "7";
+    const DisplayPlacement::Spot spot = DisplayPlacement::Where(o, scene);
+    ASSERT_EQ(spot.mOutcome, DisplayPlacement::Outcome::eAt);
+    // The start point's middle (427) on the grid, its top plus the platform picture's 66
+    EXPECT_EQ(spot.Y(), 666.0);
+    EXPECT_EQ(spot.X(), SnapToXGrid_AE(FP_FromInteger(1), 427));
+}
+
+TEST(DisplayPlacement, WhatTheGameDecidesAtRunTimeSaysSoAndStaysAtTheRectangle)
+{
+    const DisplayPlacement::Spot item = DisplayPlacement::Where(DisplayObject("falling_item", Placement::Game::eAe, 10, 20, 24, 24), DisplayPlacement::Scene());
+    EXPECT_EQ(item.mOutcome, DisplayPlacement::Outcome::eRuntime);
+    EXPECT_FALSE(item.mReason.empty());
+    EXPECT_EQ(item.X(), 10.0);
+    DisplayPlacement::Object dove = DisplayObject("dove", Placement::Game::eAo, 10, 20, 24, 24);
+    EXPECT_EQ(DisplayPlacement::Where(dove, DisplayPlacement::Scene()).mOutcome, DisplayPlacement::Outcome::eRuntime);
+    dove.mFacts["pixel_perfect"] = "true";
+    const DisplayPlacement::Spot perfect = DisplayPlacement::Where(dove, DisplayPlacement::Scene());
+    EXPECT_EQ(perfect.mOutcome, DisplayPlacement::Outcome::eAt);
+    EXPECT_EQ(perfect.Y(), 30.0);
+}
+
+TEST(SpritePlacement, NewTypesStandAtTheBottomCentreOrTheTopLeftOfTheirRectangle)
+{
+    SpriteSpec spec;
+    auto lever = NewObject(ReliveTypes::eLever, 100, 200, 40, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*lever, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Lever_Idle");
+    EXPECT_EQ(spec.mObjX, 120);
+    EXPECT_EQ(spec.mObjY, 224);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*lever, GameType::eAo, spec));
+    EXPECT_STREQ(spec.mAnim, "Lever_Idle");
+    auto wall = NewObject(ReliveTypes::eElectricWall, 100, 200, 24, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*wall, GameType::eAo, spec));
+    EXPECT_STREQ(spec.mAnim, "Electric_Wall");
+    EXPECT_EQ(spec.mObjX, 100);
+    EXPECT_EQ(spec.mObjY, 200);
+    // A type that needs the level data has no sprite without a model
+    auto trapDoor = NewObject(ReliveTypes::eTrapDoor, 100, 200, 50, 24);
+    EXPECT_FALSE(SpritePlacement::SpecFor(*trapDoor, GameType::eAe, spec));
+}
+
+TEST(SpritePlacement, ObjectsWithTheirOwnAnchorsAndTheLevelsDefaultAnimations)
+{
+    SpriteSpec spec;
+    // Without a model there is no level: the game's default branch of each level table
+    auto slam = NewObject(ReliveTypes::eSlamDoor, 100, 200, 24, 24);
+    static_cast<relive::Path_SlamDoor&>(*slam->mBaseTlv).mStartClosed = true;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*slam, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Slam_Door_Industrial_Closed");
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 224);
+    auto foot = NewObject(ReliveTypes::eFootSwitch, 100, 200, 24, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*foot, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Foot_Switch_Industrial_Idle");
+    // AO's pull ring is the Desert one in every level but the three Rupture Farms ones
+    auto ring = NewObject(ReliveTypes::ePullRingRope, 100, 200, 24, 24);
+    // (needs the model's level; without one the display rule is not asked and there is no sprite)
+    EXPECT_FALSE(SpritePlacement::SpecFor(*ring, GameType::eAo, spec));
+    auto orb = NewObject(ReliveTypes::eSecurityOrb, 100, 200, 24, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*orb, GameType::eAe, spec));
+    EXPECT_EQ(spec.mObjX, 100);
+    EXPECT_EQ(spec.mObjY, 200);
+    auto mine = NewObject(ReliveTypes::eTimedMine, 100, 200, 24, 44);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*mine, GameType::eAo, spec));
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 224);
+}
+
+// ---- the LCD text (LcdPreview.hpp), laid out by relive_lib/LcdLayout ----
+
+TEST(LcdPreview, AScreenShowsItsMessageFromTheFirstWordClippedToItsWindow)
+{
+    auto screen = NewObject(ReliveTypes::eLCDScreen, 400, 300, 120, 22);
+    static_cast<relive::Path_LCDScreen&>(*screen->mBaseTlv).mMessageId1 = 2; // "Work! Do it!"
+    LcdPreview preview;
+    ASSERT_TRUE(LcdPreview::For(*screen, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_1"));
+    // "Work! Do it!" is 10 glyphs (the blanks make none), the first at the left of the window
+    EXPECT_EQ(preview.mQuads.size(), 10u);
+    EXPECT_NEAR(preview.mQuads.front().mDest.left(), 400.0, 1.0);
+    ASSERT_TRUE(preview.mHasClip);
+    EXPECT_NEAR(preview.mClip.left(), 400.0, 1.0);
+    EXPECT_NEAR(preview.mClip.width(), 120.0, 2.0);
+    EXPECT_TRUE(preview.mTooltip.contains("Work! Do it!"));
+    EXPECT_TRUE(preview.mTooltip.contains("message 2"));
+
+    // Another message id, another text
+    static_cast<relive::Path_LCDScreen&>(*screen->mBaseTlv).mMessageId1 = 1;
+    LcdPreview other;
+    ASSERT_TRUE(LcdPreview::For(*screen, GameType::eAe, other));
+    EXPECT_TRUE(other.mTooltip.contains("equal opportunity"));
+    EXPECT_NE(other.mQuads.size(), preview.mQuads.size());
+}
+
+TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRuns)
+{
+    SpriteSpec unused;
+    auto board = NewObject(ReliveTypes::eLCDStatusBoard, 100, 100, 100, 60);
+    static_cast<relive::Path_LCDStatusBoard&>(*board->mBaseTlv).mNumberOfMuds = 12;
+    LcdPreview preview;
+    ASSERT_TRUE(LcdPreview::For(*board, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_red"));
+    EXPECT_FALSE(preview.mQuads.empty());
+    EXPECT_FALSE(preview.mHasClip);
+    EXPECT_TRUE(preview.mTooltip.contains("while it runs"));
+    ASSERT_TRUE(LcdPreview::For(*board, GameType::eAo, preview));
+    EXPECT_FALSE(preview.mQuads.empty());
+
+    auto gas = NewObject(ReliveTypes::eGasCountDown, 100, 100, 50, 20);
+    static_cast<relive::Path_GasCountDown&>(*gas->mBaseTlv).mGasCountdownTimer = 75;
+    ASSERT_TRUE(LcdPreview::For(*gas, GameType::eAe, preview));
+    EXPECT_EQ(preview.mQuads.size(), 5u); // "01:15": four digits and the colon
+    auto meter = NewObject(ReliveTypes::eColourfulMeter, 100, 100, 50, 20);
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    EXPECT_EQ(preview.mSheet, QString("ledfont_colourful_meter"));
+
+    // A type with no text
+    auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);
+    EXPECT_FALSE(LcdPreview::For(*mine, GameType::eAe, preview));
 }

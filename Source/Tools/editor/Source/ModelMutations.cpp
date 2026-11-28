@@ -957,9 +957,13 @@ static std::optional<ObjectPlacement> PlacementOf(Placement::Game game, const Ma
         case ReliveTypes::eDoor:
             return PlacementFor<relive::Path_Door>(game, object);
         case ReliveTypes::eWellLocal:
-            return PlacementFor<relive::Path_WellLocal>(game, object);
         case ReliveTypes::eWellExpress:
-            return PlacementFor<relive::Path_WellExpress>(game, object);
+        {
+            const relive::Path_WellBase& well = *static_cast<const relive::Path_WellBase*>(object.mBaseTlv);
+            Placement::Facts facts;
+            facts["anim_id"] = std::to_string(well.mAnimId);
+            return object.mBaseTlv->mTlvType == ReliveTypes::eWellLocal ? PlacementFor<relive::Path_WellLocal>(game, object, facts) : PlacementFor<relive::Path_WellExpress>(game, object, facts);
+        }
         case ReliveTypes::eMine:
             return PlacementFor<relive::Path_Mine>(game, object);
         case ReliveTypes::eUXB:
@@ -1041,6 +1045,36 @@ static std::vector<PathLine> LinesOf(const std::vector<UP_CollisionObject>& coll
     return lines;
 }
 
+// The trap doors and lifts the game has made when it makes this object count: it makes the things of a path in the order of their TLV ids, so an object whose ray goes through the line of
+// a trap door made after it does not stand on it (a Fleech 20 above a later trap door stays at its top, as the spawn dump says). One definition for showing where the game puts an object and for
+// placing one: an object that is added gets an id after all the others (NewTlvId), so it counts every platform the path has.
+static std::vector<Placement::Platform> PlatformsMadeBefore(Placement::Game game, const std::vector<UP_Camera>& cameras, const MapObjectBase& object)
+{
+    const std::string key = object.mBaseTlv->mId.ToString();
+    std::vector<Placement::Platform> platforms;
+    for (const Placement::Platform& platform : PlatformsOf(game, cameras))
+    {
+        if (platform.mOrderKey < key)
+        {
+            platforms.push_back(platform);
+        }
+    }
+    return platforms;
+}
+
+std::optional<Placement::Standing> Model::StandingOf(const MapObjectBase& object) const
+{
+    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
+    if (!p)
+    {
+        return std::nullopt;
+    }
+    const EditorCamera* pCamera = CameraForObject(object);
+    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
+    const Placement::Rect rect = RectOf(object);
+    return Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, rect, cameraLeft, LinesOf(mCollisions), PlatformsMadeBefore(PlacementGame(mGame), mCameras, object));
+}
+
 std::string Model::PlacementProblem(const MapObjectBase& object) const
 {
     const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
@@ -1050,26 +1084,7 @@ std::string Model::PlacementProblem(const MapObjectBase& object) const
     }
     const EditorCamera* pCamera = CameraForObject(object);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    return Placement::CheckStanding(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
-}
-
-Model::ObjectStanding Model::StandingOfObject(const MapObjectBase& object) const
-{
-    ObjectStanding result;
-    const std::optional<ObjectPlacement> p = PlacementOf(PlacementGame(mGame), object);
-    if (!p)
-    {
-        return result;
-    }
-    result.mHasRule = true;
-    const EditorCamera* pCamera = CameraForObject(object);
-    const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    const Placement::Standing standing = Placement::StandingOf(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
-    result.mFound = standing.mFound;
-    result.mX = standing.mX;
-    result.mY = standing.mY;
-    result.mYFixed = standing.mYFixed;
-    return result;
+    return Placement::CheckStanding(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(object), cameraLeft, LinesOf(mCollisions), PlatformsMadeBefore(PlacementGame(mGame), mCameras, object));
 }
 
 void Model::ApplyPlacement(MapObjectBase* pObject)
@@ -1081,7 +1096,7 @@ void Model::ApplyPlacement(MapObjectBase* pObject)
     }
     const EditorCamera* pCamera = CameraForObject(*pObject);
     const s32 cameraLeft = pCamera ? pCamera->mX * static_cast<s32>(CameraGridWidth()) : 0;
-    const Placement::Result r = Placement::Place(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions), PlatformsOf(PlacementGame(mGame), mCameras));
+    const Placement::Result r = Placement::Place(PlacementGame(mGame), p->mRule, p->mHalfScale, RectOf(*pObject), cameraLeft, LinesOf(mCollisions), PlatformsMadeBefore(PlacementGame(mGame), mCameras, *pObject));
     if (r.mPlaced)
     {
         pObject->SetXPos(r.mRect.mX);
@@ -1241,10 +1256,38 @@ CollisionObject* Model::CollisionById(int id) const
     return nullptr;
 }
 
+// An object that is added has no TLV id: it gets one that sorts after every other of the path (the game makes the things of a path in the order of their ids, and an object a user adds is the
+// last), with the path and level of the others in front (an original's id is path, level and the offset of its TLV in the path)
+void Model::AssignTlvIdIfNone(MapObjectBase* pObject) const
+{
+    if (pObject->mBaseTlv->mId.ToString() != Guid().ToString())
+    {
+        return;
+    }
+    std::string prefix = "0000";
+    unsigned long highest = 0xE000 - 1;
+    for (const auto& camera : mCameras)
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const std::string id = object->mBaseTlv->mId.ToString();
+            if (id.size() > 9 && id[0] == '{')
+            {
+                prefix = id.substr(1, 4);
+                highest = std::max(highest, std::stoul(id.substr(5, 4), nullptr, 16));
+            }
+        }
+    }
+    char text[64] = {};
+    snprintf(text, sizeof(text), "{%s%04lX-00000000-00000000-00000000}", prefix.c_str(), std::min(highest + 1, 0xFFFFul));
+    pObject->mBaseTlv->mId = Guid::FromString(text);
+}
+
 MapObjectBase* Model::AddObject(std::unique_ptr<MapObjectBase> pObject)
 {
     assert(pObject);
     MapObjectBase* p = pObject.get();
+    AssignTlvIdIfNone(p);
     ModelEdit::ObjectEntry& entry = TouchObject(p);
     assert(!entry.mBefore.mPresent && "object is already in the model");
     entry.mOwned = std::move(pObject);

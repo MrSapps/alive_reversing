@@ -174,6 +174,12 @@ public:
     {
         return mFg.mImage.mPixels || mFgWell.mImage.mPixels || mBg.mImage.mPixels || mBgWell.mImage.mPixels;
     }
+    // AO's well layers are drawn by the AO::Well objects themselves (there is no FG1 object for them: an object more in a camera moves the others in the object list,
+    // which changes what the objects that use the random numbers do), so a camera with only those has no FG1 object
+    bool AnyOutsideWells() const
+    {
+        return mFg.mImage.mPixels || mBg.mImage.mPixels;
+    }
 };
 
 class AnimResource final
