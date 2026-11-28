@@ -22,6 +22,207 @@ static double GridSizeOf(double scale)
     return scale == 0.5 ? 13.0 : 25.0;
 }
 
+
+// The background animation a TLV names: its animation id is the resource id of AnimResources.cpp's table (the rows marked as background animations), which
+// relive_lib/GameObjects/BackgroundAnimation.cpp:35 looks up with PerGameBgAnimRec. The converter wrote each as animations/background_animation/<AnimId name>.
+struct BgAnim final
+{
+    int mResId;
+    const char* mName;
+};
+static const BgAnim kAeBgAnims[] = {
+    {1201, "BG_Mine_Fan"},
+    {1202, "BG_Feeco_Small_Fan"},
+    {1204, "BG_Heat_Extractor_Fan"},
+    {1206, "BG_Brewery_Barrel1"},
+    {1207, "BG_Brewery_Barrel2"},
+};
+static const BgAnim kAoBgAnims[] = {
+    {1017, "BG_Well57"},
+    {1018, "BG_Well56"},
+    {1023, "BG_Windmill1"},
+    {1024, "BG_Windmill2"},
+    {1031, "BG_Windmill3"},
+    {1038, "BG_Well58"},
+    {1039, "BG_Well59"},
+    {1050, "BG_Well55"},
+    {1200, "BG_Well54"},
+    {2013, "BG_Well60"},
+    {2014, "BG_Well61"},
+    {2020, "BG_RedEyes1"},
+    {2021, "BG_RedEyes2"},
+    {2022, "BG_Well66"},
+    {2029, "BG_Well65"},
+    {2030, "BG_Well63"},
+    {2031, "BG_Well64"},
+    {2036, "BG_Well62"},
+    {2040, "BG_Well69"},
+    {2041, "BG_Well67"},
+    {2042, "BG_Well68"},
+    {2043, "BG_Well70"},
+    {2044, "BG_Well71"},
+    {2045, "BG_Well72"},
+    {2046, "BG_Well73"},
+    {2047, "BG_Well75"},
+    {2048, "BG_Well76"},
+    {2049, "BG_Well74"},
+    {2050, "BG_Well79"},
+    {2051, "BG_Well77"},
+    {2052, "BG_Well78"},
+    {2053, "BG_Well80"},
+    {2054, "BG_Well81"},
+    {3016, "BG_Well12"},
+    {3017, "BG_Well13"},
+    {3018, "BG_Well14"},
+    {3027, "BG_Well18"},
+    {3031, "BG_Well22"},
+    {3032, "BG_Well23"},
+    {3033, "BG_Well84"},
+    {3034, "BG_Well82"},
+    {3036, "BG_Well83"},
+    {3037, "BG_Well25"},
+    {3038, "BG_Well24"},
+    {3039, "BG_Well10"},
+    {3040, "BG_Well11"},
+    {3041, "BG_Well17"},
+    {3047, "BG_Well19"},
+    {3048, "BG_Well20"},
+    {3049, "BG_Well21"},
+    {3050, "BG_Well16"},
+    {3051, "BG_Well15"},
+    {3052, "BG_Well9"},
+    {4006, "BG_Well45"},
+    {4007, "BG_Well46"},
+    {4008, "BG_Well47"},
+    {4009, "BG_Well31"},
+    {4010, "BG_Well36"},
+    {4011, "BG_Well32"},
+    {4012, "BG_Well28"},
+    {4013, "BG_Well29"},
+    {4014, "BG_Well39"},
+    {4015, "BG_Well38"},
+    {4016, "BG_Well43"},
+    {4017, "BG_Well40"},
+    {4018, "BG_Well41"},
+    {4019, "BG_Well42"},
+    {4021, "BG_Well44"},
+    {4022, "BG_Well26"},
+    {4023, "BG_Well27"},
+    {4024, "BG_Well33"},
+    {4025, "BG_Well34"},
+    {4026, "BG_Well35"},
+    {4027, "BG_Well30"},
+    {4028, "BG_Well37"},
+    {4029, "BG_Well49"},
+    {4030, "BG_Well48"},
+    {4031, "BG_Well50"},
+    {4032, "BG_Well51"},
+    {4033, "BG_Well52"},
+    {4034, "BG_Well53"},
+    {5000, "BG_Well8"},
+    {5001, "BG_Well7"},
+    {5002, "BG_Well1"},
+    {5003, "BG_Well4"},
+    {5004, "BG_Well6"},
+    {5005, "BG_Well5"},
+    {5006, "BG_Well2"},
+    {5007, "BG_Well3"},
+    {6014, "BG_PinkFlame1"},
+    {6015, "BG_PinkFlame2"},
+    {6016, "BG_RuptureFarms_Barrel1"},
+    {6017, "BG_RuptureFarms_Barrel2"},
+    {6018, "BG_RuptureFarms_Barrel3"},
+    {6019, "BG_RuptureFarms_Barrel4"},
+    {6020, "BG_RuptureFarms_Barrel5"},
+    {6021, "BG_RuptureFarms_Barrel6"},
+    {6022, "BG_RuptureFarms_Barrel7"},
+    {6023, "BG_RuptureFarms_Barrel8"},
+    {6024, "BG_RuptureFarms_Barrel9"},
+    {6025, "BG_RuptureFarms_Barrel10"},
+    {6026, "BG_RuptureFarms_Barrel11"},
+    {7000, "BG_Campfire1"},
+    {7001, "BG_Campfire2"},
+    {7002, "BG_Campfire9"},
+    {7003, "BG_Campfire3"},
+    {7004, "BG_Campfire4"},
+    {7006, "BG_Campfire5"},
+    {7007, "BG_Campfire7"},
+    {7008, "BG_Campfire8"},
+    {7010, "BG_Campfire6"},
+};
+
+static const char* BgAnimName(bool isAe, int resId)
+{
+    const BgAnim* begin = isAe ? kAeBgAnims : kAoBgAnims;
+    const BgAnim* end = isAe ? kAeBgAnims + sizeof(kAeBgAnims) / sizeof(BgAnim) : kAoBgAnims + sizeof(kAoBgAnims) / sizeof(BgAnim);
+    for (const BgAnim* p = begin; p != end; ++p)
+    {
+        if (p->mResId == resId)
+        {
+            return p->mName;
+        }
+    }
+    return nullptr;
+}
+
+// The index of the level in the game's level enum (AE: AliveLibAE tables such as sFootSwitchAnimIds, indexed by MapWrapper::ToAE(level)); -1 for an unknown name
+static int AeLevelIndex(const std::string& level)
+{
+    static const char* names[] = {"menu", "mines", "necrum", "mudomo_vault", "mudanchee_vault", "feeco_depot", "barracks", "mudanchee_vault_ender", "bonewerkz", "brewery", "brewery_ender",
+                                  "mudomo_vault_ender", "feeco_depot_ender", "barracks_ender", "bonewerkz_ender", "credits"};
+    for (int i = 0; i < 16; i++)
+    {
+        if (level == names[i])
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// AE foot switch: sFootSwitchAnimIds (AliveLibAE/FootSwitch.cpp:37-53): the Vault one in levels 3, 4, 7, 11, the Bonewerkz one in 8 and 14, Industrial otherwise
+static const char* AeFootSwitchAnim(const std::string& level)
+{
+    const int i = AeLevelIndex(level);
+    if (i == 3 || i == 4 || i == 7 || i == 11)
+    {
+        return "Foot_Switch_Vault_Idle";
+    }
+    if (i == 8 || i == 14)
+    {
+        return "Foot_Switch_Bonewerkz_Idle";
+    }
+    return "Foot_Switch_Industrial_Idle";
+}
+
+// AE slam door: sSlamDoorAnimIds (AliveLibAE/SlamDoor.cpp:24-40): Vault in levels 2, 3, 4, 7, 11, Industrial otherwise. A door that starts closed shows Closed, an open one
+// Opening (:90-97 starts on the [2] animation, then the open/closed state is set)
+static const char* AeSlamDoorAnim(const std::string& level, bool startClosed)
+{
+    const int i = AeLevelIndex(level);
+    const bool vault = i == 2 || i == 3 || i == 4 || i == 7 || i == 11;
+    if (vault)
+    {
+        return startClosed ? "Slam_Door_Vault_Closed" : "Slam_Door_Vault_Opening";
+    }
+    return startClosed ? "Slam_Door_Industrial_Closed" : "Slam_Door_Industrial_Opening";
+}
+
+// AO lever: sLeverData (AliveLibAO/Lever.cpp:23-40, by AO level index): the Rupture Farms lever in rupture_farms, stock_yards_return, board_room and rupture_farms_return,
+// the Lines one in monsaic_lines, Lever_Idle in every other level
+static const char* AoLeverAnim(const std::string& level)
+{
+    if (level == "rupture_farms" || level == "stock_yards_return" || level == "board_room" || level == "rupture_farms_return")
+    {
+        return "RuptureFarms_Lever_Idle";
+    }
+    if (level == "monsaic_lines")
+    {
+        return "Lines_Lever_Idle";
+    }
+    return "Lever_Idle";
+}
+
 bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
 {
     const relive::Path_TLV& base = *object.mBaseTlv;
@@ -66,7 +267,17 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             // Scrab_Idle: AE AliveLibAE/Scrab.cpp:106, AO AliveLibAO/Scrab.cpp:48. Position = the bottom centre of the placed rectangle.
             // It faces the way the Abe it first sees is, not a saved direction, so it is drawn facing right.
             const auto& tlv = static_cast<const relive::Path_Scrab&>(base);
-            spec = {"scrab", "Scrab_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
+            // The Scrab puts its x on the grid when it starts (MapFollowMe(true): AE AliveLibAE/Scrab.cpp:1563 and the like, AO AliveLibAO/Scrab.cpp:380; AO only inside the camera
+            // it is made from, the conditional snap of PLACEMENT_TYPE_RULES.md), so it is drawn there; its rectangle (the placement) is not moved. The same for an original
+            // rectangle that the editor placed on load and for a placed one, as both give the same middle.
+            const FP fpScale = tlv.mScale == relive::reliveScale::eHalf ? FP_FromDouble(0.5) : FP_FromInteger(1);
+            const s32 mid = static_cast<s32>(x) + static_cast<s32>(w) / 2;
+            double scrabX = SnapToXGrid_AE(fpScale, mid);
+            if (!isAe)
+            {
+                scrabX = (mid > cameraLeft && mid < cameraLeft + 1024) ? cameraLeft + SnapToXGrid_AO(fpScale, mid - cameraLeft) : mid;
+            }
+            spec = {"scrab", "Scrab_Idle", scrabX, y + h, ScaleOf(tlv.mScale), false};
             return true;
         }
         case ReliveTypes::eParamite:
@@ -186,7 +397,9 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
                 {
                     // AE PullRingRope_Idle: AliveLibAE/PullRingRope.cpp:37,49. AO: Pullring_Farms_Idle in the Rupture Farms levels, Pullring_Desert_Idle in Scrabania (AliveLibAO/PullRingRope.cpp:24-65)
                     const auto& tlv = static_cast<const relive::Path_PullRingRope&>(base);
-                    const char* name = isAe ? "PullRingRope_Idle" : level.rfind("scrabania", 0) == 0 ? "Pullring_Desert_Idle" : "Pullring_Farms_Idle";
+                    // AO: AliveLibAO/PullRingRope.cpp:18-40: the Farms one in rupture_farms, board_room and rupture_farms_return, the Desert one in every other level (the default branch)
+                    const bool farms = level == "rupture_farms" || level == "board_room" || level == "rupture_farms_return";
+                    const char* name = isAe ? "PullRingRope_Idle" : farms ? "Pullring_Farms_Idle" : "Pullring_Desert_Idle";
                     spec = {"pull_ring_rope", name, sx, sy, ScaleOf(tlv.mScale), false};
                     return true;
                 }
@@ -234,23 +447,27 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
         }
     }
 
-    // ---- placed types that stand at the bottom centre of their rectangle ----
+    // ---- types that stand at a fixed anchor of their rectangle (the placed ones at the bottom centre, the objects with a position of their own at the top left or the top
+    // middle: the anchor of each was checked against every row of the spawn dump by tests/DisplayDumpTests.cpp) ----
     {
+        const std::string level = pModel ? pModel->LevelName() : std::string();
         const char* group = nullptr;
         const char* anim = nullptr;
         double scale = 1.0;
         double ox = midX;
         double oy = y + h;
+        bool flip = false;
+        auto topLeft = [&]
+        { ox = x; oy = y; };
+        auto topMiddle = [&]
+        { oy = y; };
         switch (base.mTlvType)
         {
             case ReliveTypes::eLever:
-                // Lever_Idle: AliveLibAE/Lever.cpp:36,47 (AO: AliveLibAO/Lever.cpp:51-59 by level: RuptureFarms_/Lines_ prefix)
-                if (isAe)
-                {
-                    group = "lever";
-                    anim = "Lever_Idle";
-                    scale = ScaleOf(static_cast<const relive::Path_Lever&>(base).mScale);
-                }
+                // Lever_Idle: AE AliveLibAE/Lever.cpp:36,47. AO: the level's lever, AliveLibAO/Lever.cpp:23-40; the lever's position is the top middle of its rectangle there
+                scale = ScaleOf(static_cast<const relive::Path_Lever&>(base).mScale);
+                group = "lever";
+                anim = isAe ? "Lever_Idle" : AoLeverAnim(level);
                 break;
             case ReliveTypes::eUXB:
                 // UXB_Active: AliveLibAE/UXB.cpp:46,83 (a disabled one starts on UXB_Disabled)
@@ -272,15 +489,225 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
                 group = "electric_wall";
                 anim = "Electric_Wall";
                 scale = ScaleOf(static_cast<const relive::Path_ElectricWall&>(base).mScale);
-                ox = x;
+                topLeft();
+                break;
+            case ReliveTypes::eSecurityOrb:
+                // Security_Orb at the top left: AE AliveLibAE/SecurityOrb.cpp:47-65, AO AliveLibAO/SecurityOrb.cpp:30-45 (the scale is the TLV's)
+                group = "security_orb";
+                anim = "Security_Orb";
+                scale = ScaleOf(static_cast<const relive::Path_SecurityOrb&>(base).mScale);
+                topLeft();
+                break;
+            case ReliveTypes::eSlurg:
+                // Slurg_Move: AliveLibAE/Slurg.cpp:25,65, scale :71-77; faces mFacing
+                if (isAe)
+                {
+                    const auto& tlv = static_cast<const relive::Path_Slurg&>(base);
+                    group = "slurg";
+                    anim = "Slurg_Move";
+                    scale = ScaleOf(tlv.mScale);
+                    // (it is never flipped when made: AliveLibAE/Slurg.cpp:93-99 only sets its direction, the flip comes when it turns, :336-348)
+                    flip = false;
+                }
+                break;
+            case ReliveTypes::eSlapLock:
+                // SlapLock_Initiate: AliveLibAE/SlapLock.cpp:21,40
+                group = "slap_lock";
+                anim = "SlapLock_Initiate";
+                scale = ScaleOf(static_cast<const relive::Path_SlapLock&>(base).mScale);
+                break;
+            case ReliveTypes::eFootSwitch:
+                // AE: the level's foot switch, AliveLibAE/FootSwitch.cpp:37-53,86 (bottom centre). AO: Foot_Switch_Temple, AliveLibAO/FootSwitch.cpp:17,28 (top middle)
+                group = "foot_switches";
+                scale = ScaleOf(static_cast<const relive::Path_FootSwitch&>(base).mScale);
+                anim = isAe ? AeFootSwitchAnim(level) : "Foot_Switch_Temple";
+                if (!isAe)
+                {
+                    topMiddle();
+                }
+                break;
+            case ReliveTypes::eMineCar:
+                // Mine_Car_Open: AliveLibAE/MineCar.cpp:29,44
+                group = "mine_car";
+                anim = "Mine_Car_Open";
+                scale = ScaleOf(static_cast<const relive::Path_MineCar&>(base).mScale);
+                break;
+            case ReliveTypes::eRockSack:
+                // RockSack_Idle: AE AliveLibAE/RockSack.cpp:20,31 (bottom centre); AO the top left
+                group = "rock_sack";
+                anim = "RockSack_Idle";
+                scale = ScaleOf(static_cast<const relive::Path_RockSack&>(base).mScale);
+                if (!isAe)
+                {
+                    topLeft();
+                }
+                break;
+            case ReliveTypes::eMeatSack:
+                // MeatSack_Idle at the top left: AE AliveLibAE/MeatSack.cpp:37,47, AO AliveLibAO/MeatSack.cpp
+                group = "meat_sack";
+                anim = "MeatSack_Idle";
+                scale = ScaleOf(static_cast<const relive::Path_MeatSack&>(base).mScale);
+                topLeft();
+                break;
+            case ReliveTypes::eTrainDoor:
+                // Door_Train_Closing: AliveLibAE/Door.cpp:554 / relive_lib/GameObjects/Door.cpp:27; no scale field
+                if (isAe)
+                {
+                    group = "doors";
+                    anim = "Door_Train_Closing";
+                    // (the picture faces the other way round: a right door is the flipped one, as the dump's facing column says)
+                    flip = static_cast<const relive::Path_TrainDoor&>(base).mDirection == relive::reliveXDirection::eRight;
+                }
+                break;
+            case ReliveTypes::eSligGetPants:
+            case ReliveTypes::eSligGetWings:
+                // CrawlingSligLocker_Closed: AliveLibAE/SligGetPantsAndWings.cpp:14,25
+                group = "crawling_slig_locker";
+                anim = "CrawlingSligLocker_Closed";
+                break;
+            case ReliveTypes::eCrawlingSligButton:
+                // CrawlingSligButton: AliveLibAE/CrawlingSligButton.cpp:33,49
+                group = "crawling_slig_button";
+                anim = "CrawlingSligButton";
+                scale = ScaleOf(static_cast<const relive::Path_CrawlingSligButton&>(base).mScale);
+                break;
+            case ReliveTypes::eDoorBlocker:
+                // Door_Lock_Idle at the top middle: AliveLibAE/DoorBlocker.cpp:20,55
+                group = "door_lock";
+                anim = "Door_Lock_Idle";
+                scale = ScaleOf(static_cast<const relive::Path_DoorBlocker&>(base).mScale);
+                topMiddle();
+                break;
+            case ReliveTypes::eBrewMachine:
+                // BrewMachine_Button at the top middle: AliveLibAE/BrewMachine.cpp:22,23
+                group = "ungrouped";
+                anim = "BrewMachine_Button";
+                topMiddle();
+                break;
+            case ReliveTypes::eTorturedMud:
+                // Tortured_Mudokon at the top left: AliveLibAE/TorturedMudokon.cpp:20
+                group = "tortured_mudokon";
+                anim = "Tortured_Mudokon";
+                topLeft();
+                break;
+            case ReliveTypes::eWater:
+                // WaterDrop at the top left: AliveLibAE/Water.cpp:21,24
+                group = "ungrouped";
+                anim = "WaterDrop";
+                topLeft();
+                break;
+            case ReliveTypes::eSlamDoor:
+            {
+                // The level's slam door, closed or opening by its start state: AliveLibAE/SlamDoor.cpp:24-40,90-97
+                const auto& tlv = static_cast<const relive::Path_SlamDoor&>(base);
+                group = "slam_doors";
+                anim = AeSlamDoorAnim(level, tlv.mStartClosed);
+                scale = ScaleOf(tlv.mScale);
+                break;
+            }
+            case ReliveTypes::eBackgroundAnimation:
+            {
+                // The animation the TLV names, at the top left: relive_lib/GameObjects/BackgroundAnimation.cpp:30-35 (its blend mode and layer are not drawn)
+                const char* name = BgAnimName(isAe, static_cast<const relive::Path_BackgroundAnimation&>(base).mAnimId);
+                group = "background_animation";
+                anim = name ? name : "BG_unknown_animation_id";
+                topLeft();
+                break;
+            }
+            case ReliveTypes::eHintFly:
+                // HintFly at the top left: AliveLibAO/HintFly.cpp:70-71
+                group = "ungrouped";
+                anim = "HintFly";
+                topLeft();
+                break;
+            case ReliveTypes::eFlintLockFire:
+                // FlintLock_Hammers_Disabled at the top left: AliveLibAO/FlintLockFire.cpp:31-38
+                group = "flint_lock";
+                anim = "FlintLock_Hammers_Disabled";
+                scale = ScaleOf(static_cast<const relive::Path_FlintLockFire&>(base).mScale);
+                topLeft();
+                break;
+            case ReliveTypes::eHoneySack:
+                // HoneySack_Hanging at the top left: AliveLibAO/HoneySack.cpp:22,34
+                group = "honey_sack";
+                anim = "HoneySack_Hanging";
+                scale = ScaleOf(static_cast<const relive::Path_HoneySack&>(base).mScale);
+                topLeft();
+                break;
+            case ReliveTypes::eZBall:
+                // Swinging_Ball_Normal at the top left: AliveLibAO/ZBall.cpp:66-67
+                group = "swinging_ball";
+                anim = "Swinging_Ball_Normal";
+                scale = ScaleOf(static_cast<const relive::Path_ZBall&>(base).mScale);
+                topLeft();
+                break;
+            case ReliveTypes::eRollingBallStopper:
+                // Stone_Ball_Stopper at the top left: relive_lib/GameObjects/RollingBallStopper.cpp:19-20
+                group = "ungrouped";
+                anim = "Stone_Ball_Stopper";
+                scale = ScaleOf(static_cast<const relive::Path_RollingBallStopper&>(base).mScale);
+                flip = static_cast<const relive::Path_RollingBallStopper&>(base).mStopDirection == relive::reliveXDirection::eLeft;
+                topLeft();
+                break;
+            case ReliveTypes::eTimedMine:
+                // TimedMine_Idle: relive_lib/GameObjects/TimedMine.cpp:47,64. AO: (left + 12, top + 24) whatever the rectangle (:86-90); AE: the middle of the top, then a ray (:92-109)
+                group = "timed_mine";
+                anim = "TimedMine_Idle";
+                scale = ScaleOf(static_cast<const relive::Path_TimedMine&>(base).mScale);
+                if (!isAe)
+                {
+                    ox = x + 12;
+                    oy = y + 24;
+                }
+                break;
+            case ReliveTypes::eSecurityClaw:
+                // AO: the upper claw (Security_Claw_Upper_Rotating) two to the right of the left edge: AliveLibAO/SecurityClaw.cpp:57,73. AE: the claw TLV makes a
+                // SecurityOrb at the top left (the dump's class for it), AliveLibAE/SecurityOrb.cpp:47-65
+                scale = ScaleOf(static_cast<const relive::Path_SecurityClaw&>(base).mScale);
+                group = isAe ? "security_orb" : "security_claw";
+                anim = isAe ? "Security_Orb" : "Security_Claw_Upper_Rotating";
+                ox = isAe ? x : x + 2;
                 oy = y;
+                break;
+            case ReliveTypes::eBellHammer:
+            {
+                // BellHammer_Idle at (left + 82, top + 94), flipped when it points right: AliveLibAO/BellHammer.cpp:15,35-36,54-57
+                const auto& tlv = static_cast<const relive::Path_BellHammer&>(base);
+                group = "bell_hammer";
+                anim = "BellHammer_Idle";
+                scale = ScaleOf(tlv.mScale);
+                flip = tlv.mDirection == relive::reliveXDirection::eRight;
+                ox = x + 82;
+                oy = y + 94;
+                break;
+            }
+            case ReliveTypes::eChimeLock:
+                // Chime_Ball at (left, top + 40): AliveLibAO/ChimeLock.cpp:36-37,114-115 (the bells around it are made by the lock, not drawn)
+                group = "chime";
+                anim = "Chime_Ball";
+                scale = ScaleOf(static_cast<const relive::Path_ChimeLock&>(base).mScale);
+                topLeft();
+                oy = y + 40;
+                break;
+            case ReliveTypes::eBackgroundGlukkon:
+                // Background_Glukkon_Idle at the top left, its scale a percentage: AliveLibAO/BackgroundGlukkon.cpp:35,48
+                group = "glukkons";
+                anim = "Background_Glukkon_Idle";
+                scale = static_cast<const relive::Path_BackgroundGlukkon&>(base).mScalePercent / 100.0;
+                topLeft();
                 break;
             default:
                 break;
         }
         if (group)
         {
-            spec = {group, anim, ox, oy, scale, false};
+            spec.mGroupStorage = group;
+            spec.mGroup = spec.mGroupStorage.c_str();
+            spec.mAnim = anim;
+            spec.mObjX = ox;
+            spec.mObjY = oy;
+            spec.mScale = scale;
+            spec.mFlipX = flip;
             return true;
         }
     }

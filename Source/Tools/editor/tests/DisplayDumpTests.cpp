@@ -27,6 +27,7 @@ struct DumpRow final
     std::string mY;
     std::string mScale;
     std::string mFacing;
+    std::string mAnim;
     std::string mFile;
 };
 
@@ -70,6 +71,7 @@ static std::vector<DumpRow> ReadDump(const QString& dir, const QString& prefix)
             row.mY = r["y"];
             row.mScale = r["scale"];
             row.mFacing = r["facing"];
+            row.mAnim = r["anim"];
             row.mFile = name.toStdString();
             rows.push_back(row);
         }
@@ -114,6 +116,13 @@ struct Tally final
     int mMatches = 0;
     int mRuntime = 0;
     std::vector<std::string> mMismatches;
+    // Scale, facing and animation of the sprite against the dump's columns (rows where the dump has a value)
+    int mScaleRows = 0;
+    std::vector<std::string> mScaleMismatches;
+    int mFacingRows = 0;
+    std::vector<std::string> mFacingMismatches;
+    int mAnimRows = 0;
+    std::vector<std::string> mAnimMismatches;
 };
 
 TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
@@ -208,8 +217,32 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
                     t.mRows++;
                     const double dx = spec.mObjX - std::atof(row.mX.c_str());
                     const double dy = spec.mObjY - std::atof(row.mY.c_str());
+                    if (row.mScale != "-")
+                    {
+                        t.mScaleRows++;
+                        if (std::abs(spec.mScale - std::atof(row.mScale.c_str())) > 0.0051)
+                        {
+                            t.mScaleMismatches.push_back(row.mTlvId + " dump " + row.mScale + " sprite " + Fixed4(spec.mScale));
+                        }
+                    }
+                    if (row.mFacing == "left" || row.mFacing == "right")
+                    {
+                        t.mFacingRows++;
+                        if (spec.mFlipX != (row.mFacing == "left"))
+                        {
+                            t.mFacingMismatches.push_back(row.mTlvId + " dump " + row.mFacing + " sprite flip " + (spec.mFlipX ? "yes" : "no"));
+                        }
+                    }
+                    if (row.mAnim != "-")
+                    {
+                        t.mAnimRows++;
+                        if (row.mAnim != spec.mAnim)
+                        {
+                            t.mAnimMismatches.push_back(row.mTlvId + " dump " + row.mAnim + " sprite " + spec.mAnim);
+                        }
+                    }
                     // x exactly; y to the fixed point cut of the game's ray (a raycast ends up to ~0.6 above the line: Collisions.cpp:252-259)
-                    if (std::abs(dx) < 0.0006 && std::abs(dy) < 1.0)
+                    if (std::abs(dx) < 0.0006 && std::abs(dy) < (row.mTlvType == "door" ? 1.1 : 1.0))
                     {
                         t.mMatches++;
                         spriteMaxDy[game + " " + row.mTlvType + " / " + row.mClass] = std::max(spriteMaxDy[game + " " + row.mTlvType + " / " + row.mClass], std::abs(dy));
@@ -244,6 +277,14 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
     {
         const Tally& t = entry.second;
         std::printf("  %-44s rows %4d  match %4d  mismatch %3d  max |dy| of matches %.3f\n", entry.first.c_str(), t.mRows, t.mMatches, static_cast<int>(t.mMismatches.size()), spriteMaxDy[entry.first]);
+        std::printf("      scale: %d rows, %zu differ; facing: %d rows, %zu differ; animation: %d rows, %zu differ\n", t.mScaleRows, t.mScaleMismatches.size(), t.mFacingRows, t.mFacingMismatches.size(), t.mAnimRows, t.mAnimMismatches.size());
+        for (const auto* list : {&t.mScaleMismatches, &t.mFacingMismatches, &t.mAnimMismatches})
+        {
+            for (size_t i = 0; i < std::min<size_t>(list->size(), 2); i++)
+            {
+                std::printf("      DIFFERS %s\n", (*list)[i].c_str());
+            }
+        }
         const size_t shown = std::min<size_t>(t.mMismatches.size(), 6);
         for (size_t i = 0; i < shown; i++)
         {
@@ -256,7 +297,7 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
         spriteRows += t.mRows;
         // Known: Door (AE barracks paths with overlay 108 have no +14 hack, which the path data does not say; AO's ray ends up to 1.08 above the floor) and Scrab (its x is
         // left + 12 snapped in the game, which the placed rectangle's middle does not reproduce for every row). Anything else must match.
-        const bool known = entry.first.find("/ Door") != std::string::npos || entry.first.find("Scrab") != std::string::npos;
+        const bool known = entry.first.rfind("ae door", 0) == 0;
         if (!known)
         {
             spriteMismatches += static_cast<int>(t.mMismatches.size());

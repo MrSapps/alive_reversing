@@ -178,3 +178,55 @@ TEST(EditorAutomationSprites, ATrackLineObjectFollowsItsLineAndShowsTheErrorWhen
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }
+
+// Screenshots of the cameras with the most distinct drawn types, to compare by eye with the game's. Only runs when RELIVE_EDITOR_SCREENSHOT_DIR (where the PNGs are
+// written) and RELIVE_EDITOR_ORIGINAL_DATA (the converted data, with the animations) are set.
+struct ShotCamera final
+{
+    const char* mGame;
+    const char* mLevel;
+    int mPath;
+    int mCamX;
+    int mCamY;
+};
+
+TEST(EditorAutomationSprites, ScreenshotsOfTheBusiestCameras)
+{
+    const QString outDir = qEnvironmentVariable("RELIVE_EDITOR_SCREENSHOT_DIR");
+    const QString data = qEnvironmentVariable("RELIVE_EDITOR_ORIGINAL_DATA");
+    if (outDir.isEmpty() || data.isEmpty())
+    {
+        std::printf("skipped: RELIVE_EDITOR_SCREENSHOT_DIR and RELIVE_EDITOR_ORIGINAL_DATA are not both set\n");
+        return;
+    }
+    ASSERT_TRUE(QDir().mkpath(outDir));
+    static const ShotCamera cameras[] = {
+        {"ae", "mudomo_vault", 15, 3, 1}, {"ae", "feeco_depot", 4, 8, 1}, {"ae", "brewery", 21, 1, 1},
+        {"ao", "stock_yards_return", 4, 3, 0}, {"ao", "stock_yards_return", 2, 0, 0}, {"ao", "rupture_farms", 16, 3, 2}};
+    for (const ShotCamera& cam : cameras)
+    {
+        const bool ae = std::string(cam.mGame) == "ae";
+        AutomationTest::EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/%2").arg(data, cam.mGame)}));
+        if (!ActionChecked(client, "actionShowSprites"))
+        {
+            client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+        }
+        const QString file = QStringLiteral("%1/%2/relive_data/%2/levels/%3/%4/path.json").arg(data, cam.mGame, cam.mLevel).arg(cam.mPath);
+        ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", file.toStdString()}}).value("ok", false));
+        const double w = ae ? 375 : 1024;
+        const double h = ae ? 260 : 480;
+        client.Call({{"cmd", "center_view"}, {"x", (cam.mCamX + 0.5) * w}, {"y", (cam.mCamY + 0.5) * h}, {"zoom_in", 0}});
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "graphicsView"}});
+        ASSERT_TRUE(resp.value("ok", false));
+        const QByteArray png = QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()));
+        QFile out(QStringLiteral("%1/%2_%3_p%4_cam%5_%6.png").arg(outDir, cam.mGame, cam.mLevel).arg(cam.mPath).arg(cam.mCamX).arg(cam.mCamY));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(png);
+        std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+        StopEditor(editor);
+        ASSERT_TRUE(editor.waitForFinished(5000));
+    }
+}

@@ -19,9 +19,12 @@ For merging into PLACEMENT_REVIEW.md / ARCHITECTURE.md / REFACTOR_PLAN.md later.
 - Tests: `tests/DisplayDumpTests.cpp` (dump check; skipped unless `RELIVE_EDITOR_ORIGINAL_DATA` and `RELIVE_EDITOR_SPAWN_DUMP` are set; registered in ctest as `EditorDisplayPlacementDump` only when configured
   with both cmake variables), unit tests in `tests/SpriteTests.cpp`, automation test `EditorAutomationSprites.ATrackLineObjectFollowsItsLineAndShowsTheErrorWhenTheLineIsGone` (fixture `bomb_and_track_path.json`).
 
-## Verification against the spawn dump (every row with a TLV; position compared as the dump prints it, `%.4f`, so x and y equal to the fixed point)
+## Verification against the spawn dump (every row with a TLV; run `EditorDisplayPlacementDump`)
+
+Display rules (position compared as the dump prints it, `%.4f`, so x and y are equal to the fixed point):
 
 ```
+DISPLAY RULES (type / class: rows, exact matches, run time, mismatches)
   ae door_flame / DoorFlame                    rows   60  match   60  runtime   0  mismatch   0
   ae door_flame / FlameSparks                  rows   60  match   60  runtime   0  mismatch   0
   ae dove / Dove                               rows    9  match    9  runtime   0  mismatch   0
@@ -48,60 +51,123 @@ For merging into PLACEMENT_REVIEW.md / ARCHITECTURE.md / REFACTOR_PLAN.md later.
   ao security_door / AO::SecurityDoor          rows    3  match    3  runtime   0  mismatch   0
   ao sling_mudokon / AO::SlingMudokon          rows    4  match    4  runtime   0  mismatch   0
   ao trap_door / TrapDoor                      rows   29  match   29  runtime   0  mismatch   0
-  ae bone_bag / BoneBag                        rows   16  match   16  mismatch   0  max |dy| of matches 0.000
-  ae boom_machine / BoomMachine                rows    3  match    3  mismatch   0  max |dy| of matches 0.000
-  ae crawling_slig / CrawlingSlig              rows   23  match   23  mismatch   0  max |dy| of matches 0.055
-  ae door / Door                               rows  451  match  444  mismatch   7  max |dy| of matches 0.672
-  ae door_flame / DoorFlame                    rows   60  match   60  mismatch   0  max |dy| of matches 0.000
-  ae drill / Drill                             rows  181  match  181  mismatch   0  max |dy| of matches 0.000
-  ae electric_wall / ElectricWall              rows  106  match  106  mismatch   0  max |dy| of matches 0.000
-  ae fleech / Fleech                           rows  189  match  189  mismatch   0  max |dy| of matches 0.062
-  ae flying_slig / FlyingSlig                  rows   37  match   37  mismatch   0  max |dy| of matches 0.000
-  ae glukkon / Glukkon                         rows   14  match   14  mismatch   0  max |dy| of matches 0.250
-  ae greeter / Greeter                         rows   21  match   21  mismatch   0  max |dy| of matches 0.062
-  ae lever / Lever                             rows  332  match  332  mismatch   0  max |dy| of matches 0.062
-  ae lift_point / LiftPoint                    rows   94  match   94  mismatch   0  max |dy| of matches 0.000
-  ae mine / Mine                               rows  233  match  233  mismatch   0  max |dy| of matches 0.062
-  ae motion_detector / MotionDetector          rows   20  match   20  mismatch   0  max |dy| of matches 0.000
-  ae moving_bomb / MovingBomb                  rows   27  match   27  mismatch   0  max |dy| of matches 0.000
-  ae mudokon / Mudokon                         rows  379  match  379  mismatch   0  max |dy| of matches 0.125
-  ae paramite / Paramite                       rows   84  match   84  mismatch   0  max |dy| of matches 0.062
-  ae pull_ring_rope / PullRingRope             rows   45  match   45  mismatch   0  max |dy| of matches 0.000
-  ae scrab / Scrab                             rows   35  match   23  mismatch  12  max |dy| of matches 0.086
-  ae slig / Slig                               rows  182  match  182  mismatch   0  max |dy| of matches 0.062
-  ae slog / Slog                               rows   72  match   72  mismatch   0  max |dy| of matches 0.062
-  ae trap_door / TrapDoor                      rows  150  match  150  mismatch   0  max |dy| of matches 0.000
-  ae uxb / UXB                                 rows   63  match   63  mismatch   0  max |dy| of matches 0.031
-  ae work_wheel / WorkWheel                    rows  114  match  114  mismatch   0  max |dy| of matches 0.062
-  ao bat / AO::Bat                             rows   51  match   51  mismatch   0  max |dy| of matches 0.000
-  ao boom_machine / BoomMachine                rows   16  match   16  mismatch   0  max |dy| of matches 0.000
-  ao door / Door                               rows  137  match  132  mismatch   5  max |dy| of matches 0.992
-  ao door_flame / AO::DoorFlame                rows   28  match   28  mismatch   0  max |dy| of matches 0.000
-  ao electric_wall / ElectricWall              rows   29  match   29  mismatch   0  max |dy| of matches 0.000
-  ao lift_point / AO::LiftPoint                rows   38  match   38  mismatch   0  max |dy| of matches 0.000
-  ao meat_saw / AO::MeatSaw                    rows   19  match   19  mismatch   0  max |dy| of matches 0.000
-  ao mine / Mine                               rows  152  match  152  mismatch   0  max |dy| of matches 0.000
-  ao motion_detector / AO::MotionDetector      rows   12  match   12  mismatch   0  max |dy| of matches 0.000
-  ao moving_bomb / AO::MovingBomb              rows   35  match   35  mismatch   0  max |dy| of matches 0.000
-  ao mudokon / AO::Mudokon                     rows  110  match  110  mismatch   0  max |dy| of matches 0.062
-  ao paramite / AO::Paramite                   rows   43  match   43  mismatch   0  max |dy| of matches 0.062
-  ao pull_ring_rope / AO::PullRingRope         rows    8  match    8  mismatch   0  max |dy| of matches 0.000
-  ao scrab / AO::Scrab                         rows   32  match    5  mismatch  27  max |dy| of matches 0.086
-  ao slig / AO::Slig                           rows   81  match   81  mismatch   0  max |dy| of matches 0.062
-  ao sling_mudokon / AO::SlingMudokon          rows    4  match    4  mismatch   0  max |dy| of matches 0.000
-  ao slog / AO::Slog                           rows   24  match   24  mismatch   0  max |dy| of matches 0.062
-  ao trap_door / TrapDoor                      rows   29  match   29  mismatch   0  max |dy| of matches 0.000
-  ao uxb / AO::UXB                             rows   22  match   22  mismatch   0  max |dy| of matches 0.062
-display: 1117 rows, 0 mismatches; sprites: 3801 rows, 0 mismatches
+
 ```
 
-The sprite check compares the sprite's anchor with the dump's x (exact) and y (within 1: a raycast ends up to ~0.6-1.08 above the line). Types listed in that sprite table with 0 mismatches were verified.
-Known sprite mismatches (not new, not hidden): AE Door 7 rows (barracks paths 3, 5, 10 have overlay 108: no +14 hack, the path data does not say), AO Door 5 rows (ray quantisation just over 1), Scrab (AE 12, AO 27: the placed rectangle middle is not the game's left+12 snapped x). The test excludes only Door and Scrab from its assertion.
+Sprite anchors (anchor on the dump's x exactly and y within 1; the Model loads the ORIGINAL path json and upgrades it (places it) exactly as the editor does, so original and already placed rectangles give the same anchor):
+
+```
+ae background_animation / BackgroundAnimation rows 68 match 68 mismatch 0 max |dy| of matches 0.000
+ae bone_bag / BoneBag rows 16 match 16 mismatch 0 max |dy| of matches 0.000
+ae boom_machine / BoomMachine rows 3 match 3 mismatch 0 max |dy| of matches 0.000
+ae brew_machine / BrewMachine rows 13 match 13 mismatch 0 max |dy| of matches 0.000
+ae crawling_slig / CrawlingSlig rows 23 match 23 mismatch 0 max |dy| of matches 0.055
+ae crawling_slig_button / CrawlingSligButton rows 1 match 1 mismatch 0 max |dy| of matches 0.000
+ae door / Door rows 451 match 444 mismatch 7 max |dy| of matches 0.672
+ae door_blocker / DoorBlocker rows 27 match 27 mismatch 0 max |dy| of matches 0.000
+ae door_flame / DoorFlame rows 60 match 60 mismatch 0 max |dy| of matches 0.000
+ae drill / Drill rows 181 match 181 mismatch 0 max |dy| of matches 0.000
+ae electric_wall / ElectricWall rows 106 match 106 mismatch 0 max |dy| of matches 0.000
+ae fleech / Fleech rows 189 match 189 mismatch 0 max |dy| of matches 0.062
+ae flying_slig / FlyingSlig rows 37 match 37 mismatch 0 max |dy| of matches 0.000
+ae foot_switch / FootSwitch rows 102 match 102 mismatch 0 max |dy| of matches 0.000
+ae glukkon / Glukkon rows 14 match 14 mismatch 0 max |dy| of matches 0.250
+ae greeter / Greeter rows 21 match 21 mismatch 0 max |dy| of matches 0.062
+ae lever / Lever rows 332 match 332 mismatch 0 max |dy| of matches 0.062
+ae lift_point / LiftPoint rows 94 match 94 mismatch 0 max |dy| of matches 0.000
+ae meat_sack / MeatSack rows 3 match 3 mismatch 0 max |dy| of matches 0.000
+ae mine / Mine rows 233 match 233 mismatch 0 max |dy| of matches 0.062
+ae mine_car / MineCar rows 4 match 4 mismatch 0 max |dy| of matches 0.031
+ae motion_detector / MotionDetector rows 20 match 20 mismatch 0 max |dy| of matches 0.000
+ae moving_bomb / MovingBomb rows 27 match 27 mismatch 0 max |dy| of matches 0.000
+ae mudokon / Mudokon rows 379 match 379 mismatch 0 max |dy| of matches 0.125
+ae paramite / Paramite rows 84 match 84 mismatch 0 max |dy| of matches 0.062
+ae pull_ring_rope / PullRingRope rows 45 match 45 mismatch 0 max |dy| of matches 0.000
+ae rock_sack / RockSack rows 5 match 5 mismatch 0 max |dy| of matches 0.000
+ae scrab / Scrab rows 35 match 35 mismatch 0 max |dy| of matches 0.086
+ae security_claw / SecurityOrb rows 2 match 2 mismatch 0 max |dy| of matches 0.000
+ae security_orb / SecurityOrb rows 214 match 214 mismatch 0 max |dy| of matches 0.000
+ae slam_door / SlamDoor rows 268 match 268 mismatch 0 max |dy| of matches 0.062
+ae slap_lock / SlapLock rows 59 match 59 mismatch 0 max |dy| of matches 0.000
+ae slig / Slig rows 182 match 182 mismatch 0 max |dy| of matches 0.062
+ae slig_get_pants / SligGetPantsAndWings rows 7 match 7 mismatch 0 max |dy| of matches 0.000
+ae slig_get_wings / SligGetPantsAndWings rows 2 match 2 mismatch 0 max |dy| of matches 0.000
+ae slog / Slog rows 72 match 72 mismatch 0 max |dy| of matches 0.062
+ae slurg / Slurg rows 122 match 122 mismatch 0 max |dy| of matches 0.062
+ae tortured_mudokon / TorturedMudokon rows 10 match 10 mismatch 0 max |dy| of matches 0.000
+ae train_door / TrainDoor rows 3 match 3 mismatch 0 max |dy| of matches 0.000
+ae trap_door / TrapDoor rows 150 match 150 mismatch 0 max |dy| of matches 0.000
+ae uxb / UXB rows 63 match 63 mismatch 0 max |dy| of matches 0.031
+ae water / Water rows 4 match 4 mismatch 0 max |dy| of matches 0.000
+ae work_wheel / WorkWheel rows 114 match 114 mismatch 0 max |dy| of matches 0.062
+ao background_animation / BackgroundAnimation rows 57 match 57 mismatch 0 max |dy| of matches 0.000
+ao background_glukkon / AO::BackgroundGlukkon rows 6 match 6 mismatch 0 max |dy| of matches 0.000
+ao bat / AO::Bat rows 51 match 51 mismatch 0 max |dy| of matches 0.000
+ao bell_hammer / AO::BellHammer rows 2 match 2 mismatch 0 max |dy| of matches 0.000
+ao boom_machine / BoomMachine rows 16 match 16 mismatch 0 max |dy| of matches 0.000
+ao chime_lock / AO::ChimeLock rows 13 match 13 mismatch 0 max |dy| of matches 0.000
+ao door / Door rows 137 match 137 mismatch 0 max |dy| of matches 1.074
+ao door_flame / AO::DoorFlame rows 28 match 28 mismatch 0 max |dy| of matches 0.000
+ao electric_wall / ElectricWall rows 29 match 29 mismatch 0 max |dy| of matches 0.000
+ao flint_lock_fire / AO::FlintLockFire rows 15 match 15 mismatch 0 max |dy| of matches 0.000
+ao foot_switch / AO::FootSwitch rows 4 match 4 mismatch 0 max |dy| of matches 0.000
+ao hint_fly / AO::HintFly rows 28 match 28 mismatch 0 max |dy| of matches 0.000
+ao honey_sack / AO::HoneySack rows 2 match 2 mismatch 0 max |dy| of matches 0.000
+ao lever / AO::Lever rows 101 match 101 mismatch 0 max |dy| of matches 0.000
+ao lift_point / AO::LiftPoint rows 38 match 38 mismatch 0 max |dy| of matches 0.000
+ao meat_sack / AO::MeatSack rows 8 match 8 mismatch 0 max |dy| of matches 0.000
+ao meat_saw / AO::MeatSaw rows 19 match 19 mismatch 0 max |dy| of matches 0.000
+ao mine / Mine rows 152 match 152 mismatch 0 max |dy| of matches 0.000
+ao motion_detector / AO::MotionDetector rows 12 match 12 mismatch 0 max |dy| of matches 0.000
+ao moving_bomb / AO::MovingBomb rows 35 match 35 mismatch 0 max |dy| of matches 0.000
+ao mudokon / AO::Mudokon rows 110 match 110 mismatch 0 max |dy| of matches 0.062
+ao paramite / AO::Paramite rows 43 match 43 mismatch 0 max |dy| of matches 0.062
+ao pull_ring_rope / AO::PullRingRope rows 8 match 8 mismatch 0 max |dy| of matches 0.000
+ao rock_sack / AO::RockSack rows 11 match 11 mismatch 0 max |dy| of matches 0.000
+ao rolling_ball_stopper / RollingBallStopper rows 1 match 1 mismatch 0 max |dy| of matches 0.000
+ao scrab / AO::Scrab rows 32 match 32 mismatch 0 max |dy| of matches 0.086
+ao security_claw / AO::SecurityClaw rows 26 match 26 mismatch 0 max |dy| of matches 0.000
+ao security_orb / AO::SecurityOrb rows 24 match 24 mismatch 0 max |dy| of matches 0.000
+ao slig / AO::Slig rows 81 match 81 mismatch 0 max |dy| of matches 0.062
+ao sling_mudokon / AO::SlingMudokon rows 4 match 4 mismatch 0 max |dy| of matches 0.000
+ao slog / AO::Slog rows 24 match 24 mismatch 0 max |dy| of matches 0.062
+ao timed_mine / TimedMine rows 10 match 10 mismatch 0 max |dy| of matches 0.000
+ao trap_door / TrapDoor rows 29 match 29 mismatch 0 max |dy| of matches 0.000
+ao uxb / AO::UXB rows 22 match 22 mismatch 0 max |dy| of matches 0.062
+ao z_ball / AO::ZBall rows 6 match 6 mismatch 0 max |dy| of matches 0.000
+display: 1117 rows, 0 mismatches; sprites: 5029 rows, 0 mismatches
+```
+
+Anchor rules decided this round: a **Scrab** is drawn at the grid-snapped middle of its (placed) rectangle, because the game's first update calls MapFollowMe (AE `Scrab.cpp:1563` ...; AO `Scrab.cpp:380`, conditional on the camera): the dump's x was the snapped one on all 67 rows, the rectangle itself stays the unsnapped placement (a spawner's Scrab keeps its runtime grid shift and has no sprite offset). AO Door's y is within 1.1 (the long ray ends up to 1.08 above the floor).
+The final assertion excludes only AE Door (7 rows: barracks paths 3, 5, 10 are overlay 108, no +14 hack; waits for the per-path overlay field). Nothing else is excluded.
+
+Scale and facing per row (the sprite's scale and flip against the dump's scale and facing columns), and the animation name against the dump's: every new type matches on every row (scale, facing, animation) except where listed. What differs is not an anchor problem:
+
+```
+ae crawling_slig / CrawlingSlig: scale differs 0, facing differs 0 of 23, animation differs 23 of 23
+ae drill / Drill: scale differs 0, facing differs 0 of 181, animation differs 2 of 181
+ae fleech / Fleech: scale differs 0, facing differs 0 of 189, animation differs 37 of 189
+ae mudokon / Mudokon: scale differs 0, facing differs 0 of 379, animation differs 265 of 379
+ae paramite / Paramite: scale differs 0, facing differs 47 of 84, animation differs 0 of 84
+ae slam_door / SlamDoor: scale differs 0, facing differs 0 of 268, animation differs 1 of 268
+ae slig / Slig: scale differs 0, facing differs 0 of 182, animation differs 20 of 182
+ae slog / Slog: scale differs 0, facing differs 0 of 72, animation differs 33 of 72
+ae uxb / UXB: scale differs 0, facing differs 0 of 63, animation differs 1 of 63
+ao mudokon / AO::Mudokon: scale differs 0, facing differs 0 of 110, animation differs 110 of 110
+ao paramite / AO::Paramite: scale differs 0, facing differs 24 of 43, animation differs 0 of 43
+ao slig / AO::Slig: scale differs 0, facing differs 0 of 81, animation differs 19 of 81
+ao slog / AO::Slog: scale differs 0, facing differs 0 of 24, animation differs 14 of 24
+ao uxb / AO::UXB: scale differs 0, facing differs 0 of 22, animation differs 6 of 22
+```
+
+These are run time state the editor cannot know: sleeping Sligs, Slogs and Fleeches, scrubbing/chanting/chiselling Mudokons, a sleeping Crawling Slig, a disabled UXB, an `_On` drill, a slam door that starts opening: the game starts them on another animation than the idle one drawn. Paramite facing is toward Abe at run time (drawn facing right); a Train Door and a Slurg are flipped as the dump says (a Slurg is never flipped when made, a right Train Door is the flipped one).
+
+Screenshots (offscreen, sprites on, from `EditorAutomationSprites.ScreenshotsOfTheBusiestCameras`, written to `$RELIVE_EDITOR_SCREENSHOT_DIR`; the cameras are the ones with the most distinct drawn types): AE mudomo_vault path 15 camera (3,1); AE feeco_depot path 4 camera (8,1); AE brewery path 21 camera (1,1); AO stock_yards_return path 4 camera (3,0); AO stock_yards_return path 2 camera (0,0); AO rupture_farms path 16 camera (3,2). The run for this report wrote them to `build-ui/shots/` in the worktree.
 
 ## Assumptions and risks
 
 - The "current camera" for the web line top (and the lift's AO snap) is the camera cell the object's rectangle is in (`CameraForObject`), not a separately known start camera. In the dump all rows match this way.
 - Trap door creation order (hanging Fleech floors) uses the TLV id text order, as the original game's path order; a new object's id is a fresh guid, so its order against old trap doors is arbitrary. Open trap doors have no floor line.
 - The animation constants (trap door 83/41 AE, 81/23/1 AO; lift 66/34 AE, 13/4/1/-2 AO) are the first frame's `bound_min.y` read from the converted animations, kept as a table; a modded animation with other bounds is not followed.
-- AO pull ring: Farms picture is used for every level except Scrabania (the code at AliveLibAO/PullRingRope.cpp:24-65 was read for those two only). AO door flame has no scale on its position (AO differs from AE).
-- Not verified: sprite pictures were only checked by anchor, not visually against the game; hanging Fleech no-floor case, web line miss, bat/sling misses are covered by unit tests only (no dump row); `relive_lib_tests` was not rebuilt (no relive_lib target file changed).
+- AO pull ring: Farms picture in the three Rupture Farms levels, Desert in every other (AliveLibAO/PullRingRope.cpp:18-40, the default branch). AO door flame has no scale on its position (AO differs from AE).
+- Not verified: the sprite pictures were checked by anchor, scale, flip and animation name against the dump, and as editor screenshots by eye only here, not against game screenshots (blend mode and layer of a background animation are not drawn); hanging Fleech no-floor case, web line miss, bat/sling misses are covered by unit tests only (no dump row); `relive_lib_tests` was not rebuilt (no relive_lib target file changed).

@@ -138,7 +138,8 @@ TEST(SpritePlacement, ThingsThatStandOnTheFloorUseTheirOwnAnchors)
     // Placed things (Placement.hpp) are all drawn at the bottom centre of their rectangle, in both games
     auto scrab = NewObject(ReliveTypes::eScrab, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*scrab, GameType::eAo, spec));
-    EXPECT_EQ(spec.mObjX, 120);
+    // (a Scrab puts its x on the grid when it starts: the middle 120 becomes the AO grid position)
+    EXPECT_EQ(spec.mObjX, SnapToXGrid_AO(FP_FromInteger(1), 120));
     EXPECT_EQ(spec.mObjY, 260);
     auto paramite = NewObject(ReliveTypes::eParamite, 100, 200, 40, 60);
     ASSERT_TRUE(SpritePlacement::SpecFor(*paramite, GameType::eAe, spec));
@@ -359,7 +360,8 @@ TEST(SpritePlacement, NewTypesStandAtTheBottomCentreOrTheTopLeftOfTheirRectangle
     EXPECT_STREQ(spec.mAnim, "Lever_Idle");
     EXPECT_EQ(spec.mObjX, 120);
     EXPECT_EQ(spec.mObjY, 224);
-    EXPECT_FALSE(SpritePlacement::SpecFor(*lever, GameType::eAo, spec));
+    ASSERT_TRUE(SpritePlacement::SpecFor(*lever, GameType::eAo, spec));
+    EXPECT_STREQ(spec.mAnim, "Lever_Idle");
     auto wall = NewObject(ReliveTypes::eElectricWall, 100, 200, 24, 24);
     ASSERT_TRUE(SpritePlacement::SpecFor(*wall, GameType::eAo, spec));
     EXPECT_STREQ(spec.mAnim, "Electric_Wall");
@@ -368,4 +370,31 @@ TEST(SpritePlacement, NewTypesStandAtTheBottomCentreOrTheTopLeftOfTheirRectangle
     // A type that needs the level data has no sprite without a model
     auto trapDoor = NewObject(ReliveTypes::eTrapDoor, 100, 200, 50, 24);
     EXPECT_FALSE(SpritePlacement::SpecFor(*trapDoor, GameType::eAe, spec));
+}
+
+TEST(SpritePlacement, ObjectsWithTheirOwnAnchorsAndTheLevelsDefaultAnimations)
+{
+    SpriteSpec spec;
+    // Without a model there is no level: the game's default branch of each level table
+    auto slam = NewObject(ReliveTypes::eSlamDoor, 100, 200, 24, 24);
+    static_cast<relive::Path_SlamDoor&>(*slam->mBaseTlv).mStartClosed = true;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*slam, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Slam_Door_Industrial_Closed");
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 224);
+    auto foot = NewObject(ReliveTypes::eFootSwitch, 100, 200, 24, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*foot, GameType::eAe, spec));
+    EXPECT_STREQ(spec.mAnim, "Foot_Switch_Industrial_Idle");
+    // AO's pull ring is the Desert one in every level but the three Rupture Farms ones
+    auto ring = NewObject(ReliveTypes::ePullRingRope, 100, 200, 24, 24);
+    // (needs the model's level; without one the display rule is not asked and there is no sprite)
+    EXPECT_FALSE(SpritePlacement::SpecFor(*ring, GameType::eAo, spec));
+    auto orb = NewObject(ReliveTypes::eSecurityOrb, 100, 200, 24, 24);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*orb, GameType::eAe, spec));
+    EXPECT_EQ(spec.mObjX, 100);
+    EXPECT_EQ(spec.mObjY, 200);
+    auto mine = NewObject(ReliveTypes::eTimedMine, 100, 200, 24, 44);
+    ASSERT_TRUE(SpritePlacement::SpecFor(*mine, GameType::eAo, spec));
+    EXPECT_EQ(spec.mObjX, 112);
+    EXPECT_EQ(spec.mObjY, 224);
 }
