@@ -17464,7 +17464,10 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // (and only as the Slig will be where it comes down: one that walks a beat is waited for. Zulag 11's at 1662,
         // thrown at as soon as he was there, was never under the grenade.)
-        if (std::abs(fromX - bx) <= 4 && std::abs(shot.mY - by) <= 3 && flown.mFacingLeft == shot.mFaceLeft && flown.mCanThrow && mAimWaits < 600)
+        // (or a little under it, once it has got no nearer to it: something over it keeps it from there. The
+        // Barracks' path 1, to throw from 2040,472 at the Slig of 1937, held at 484 for 15,000 frames and again.)
+        const bool atHeight = std::abs(shot.mY - by) <= 3 || (mStallsAt >= 1 && mStallShot == mShot && by > shot.mY && by - shot.mY <= 16);
+        if (std::abs(fromX - bx) <= 4 && atHeight && flown.mFacingLeft == shot.mFaceLeft && flown.mCanThrow && mAimWaits < 600)
         {
             const s32 landX = shot.mLandX + bx - shot.mX;
             const SligAt* live = nullptr;
@@ -17506,7 +17509,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 }
             }
         }
-        if (std::abs(fromX - bx) <= 4 && std::abs(shot.mY - by) <= 3 && flown.mFacingLeft == shot.mFaceLeft && flown.mCanThrow)
+        if (std::abs(fromX - bx) <= 4 && atHeight && flown.mFacingLeft == shot.mFaceLeft && flown.mCanThrow)
         {
             mAimWaits = 0;
             bot.Log("at " + std::to_string(bx) + "," + std::to_string(by) + ": a grenade for Slig#" + std::to_string(mTarget) + ", to come down at " + std::to_string(shot.mLandX + bx - shot.mX) + " in " + std::to_string(fuse) + " frames");
@@ -18335,6 +18338,20 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
             else if (++mProgressFrames > 200)
             {
+                // (the third time for the same place: from another. The Barracks' path 1, to 2040,472 for Slig#11010
+                // it got no nearer than 485, for 15,000 frames and again.)
+                mStallsAt = mStallShot == mShot ? mStallsAt + 1 : 1;
+                mStallShot = mShot;
+                if (mStallsAt >= 3 && target && mShot + 1 < static_cast<s32>(target->mShots.size()))
+                {
+                    bot.Log("the flying Slig gets no nearer to " + std::to_string(shot.mWaitX) + "," + std::to_string(shot.mWaitY) + ": thrown at Slig#" + std::to_string(mTarget) + " from another place");
+                    mShot++;
+                    mStallsAt = 0;
+                    mState = 0;
+                    mLegFrames = 0;
+                    mProgressFrames = 0;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
                 static const s32 kWays[4][2] = {{0, 45}, {-40, 40}, {-45, 0}, {0, -45}};
                 const s32 way = shot.mFaceLeft ? -1 : 1;
                 mEscapeX = bx + kWays[mEscapes % 4][0] * way;

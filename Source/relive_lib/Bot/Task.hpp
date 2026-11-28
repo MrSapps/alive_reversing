@@ -2082,6 +2082,9 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    // (the shot the flier last got no nearer to, and how many times running: see FlierBombTask::Next)
+    s32 mStallShot = -1;
+    s32 mStallsAt = 0;
     s32 mAimWaits = 0;
     s32 mZHeld = 0;
     s32 mZBack = 0;
