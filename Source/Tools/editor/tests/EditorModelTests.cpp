@@ -2047,22 +2047,22 @@ TEST(ModelPlacement, MovingAnObjectFollowsTheFloorAndOutOfRangeLeavesItWhereItWa
     EXPECT_NE(h.M().PlacementProblem(*slig), "");
 }
 
-TEST(ModelPlacement, EditingAFloorFlagsTheObjectAndSnapToFloorIsOneUndoStep)
+TEST(ModelPlacement, EditingAFloorFlagsTheObjectOnlyIfTheGameWouldNotFindItAndSnapToFloorIsOneUndoStep)
 {
     Harness h(2, 2, GameType::eAe);
     CollisionObject* floor = AddFloor(h, 0, 460, 700, 460);
     MapObjectBase* slig = AddObj(h, ReliveTypes::eSlig, 450, 436, 24, 24);
     ASSERT_EQ(h.M().PlacementProblem(*slig), "");
 
-    // The floor goes 5 up: the object does not follow, it is flagged
+    // The floor goes 5 up: the game's ray (24 from the top of the rectangle) still finds it and the Slig stands on it there: no flag, and the object does not follow
     h.Do("Move 1 item(s)", [&](Model& m)
         {
             m.MoveItems({}, {floor}, 0, -5);
         });
     EXPECT_EQ(BottomOf(slig), 460);
-    EXPECT_NE(h.M().PlacementProblem(*slig), "");
+    EXPECT_EQ(h.M().PlacementProblem(*slig), "");
 
-    // Snap to floor moves it onto the floor, as one edit (Do checks that undo gives the model back exactly)
+    // Snap to floor puts the rectangle's bottom on it, as one edit (Do checks that undo gives the model back exactly)
     auto edit = h.Do("Snap to floor", [&](Model& m)
         {
             EXPECT_EQ(m.SnapToFloor({slig}), 1);
@@ -2076,6 +2076,13 @@ TEST(ModelPlacement, EditingAFloorFlagsTheObjectAndSnapToFloorIsOneUndoStep)
                   {
                       EXPECT_EQ(m.SnapToFloor({slig}), 0);
                   }));
+
+    // The floor goes 40 down: out of the game's reach, so the Slig is flagged; undoing the move clears it
+    h.Do("Move 1 item(s)", [&](Model& m)
+        {
+            m.MoveItems({}, {floor}, 0, 40);
+        });
+    EXPECT_NE(h.M().PlacementProblem(*slig), "");
 }
 
 TEST(ModelPlacement, AnOlderPathIsPlacedOnLoadAndLoadsUnchangedAfterThat)
@@ -2103,8 +2110,8 @@ TEST(ModelPlacement, AnOlderPathIsPlacedOnLoadAndLoadsUnchangedAfterThat)
     upgraded.LoadJsonFromString(json.dump());
     EXPECT_TRUE(upgraded.UpgradedOnLoad());
     MapObjectBase* slig = AllObjects(upgraded).front();
-    EXPECT_EQ(slig->XPos(), 455) << "an original keeps its left, right and top (the game puts x on the grid itself)";
-    EXPECT_EQ(BottomOf(slig), 460);
+    EXPECT_EQ(slig->XPos(), 455) << "an original keeps its rectangle (the game puts x on the grid itself)";
+    EXPECT_EQ(BottomOf(slig), 464);
 
     // Saved as the current version, it loads as it is
     Model again;
@@ -2248,13 +2255,8 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
     std::vector<std::string> expected;
     if (dir.contains("/ae"))
     {
-        expected = {
-            "fleech mudanchee_vault/7/path.json 900,800: No floor within 24 below",
-            "fleech mudanchee_vault/7/path.json 925,800: No floor within 24 below",
-            "fleech mudanchee_vault/7/path.json 975,800: No floor within 24 below",
-            "fleech mudomo_vault/13/path.json 475,280: No floor within 24 below",
-            "fleech mudomo_vault/13/path.json 500,280: No floor within 24 below",
-            "slam_door bonewerkz/9/path.json 1350,919: No floor within 24 below"};
+        // The Fleeches that fell in the original game (their floor is a trap door made after them) are not flagged: the editor counts every platform (see PLACEMENT_REVIEW.md, assumption 1)
+        expected = {"slam_door bonewerkz/9/path.json 1350,919: No floor within 24 below"};
     }
     else
     {

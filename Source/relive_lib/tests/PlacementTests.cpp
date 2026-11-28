@@ -21,14 +21,18 @@ static PathLine Line(s16 x1, s16 y1, s16 x2, s16 y2, eLineTypes type)
     return line;
 }
 
-TEST(Placement, AnOriginalSligKeepsItsRectangleButForItsBottomWhichIsOnTheFloorItsRayFinds)
+TEST(Placement, AnOriginalKeepsItsRectangleWhateverItSaysAndTheStandingPositionIsWhereTheGameWillPutIt)
 {
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     // The original rectangle: top left (1962, 440), 24 x 24; the floor is 20 below its top
     const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
     ASSERT_TRUE(r.mPlaced);
-    // Left, right and top are as authored (the game finds the floor again from them and puts x on the grid itself), the bottom is on the floor
-    EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 20}));
+    // Nothing of an original is rewritten: the game finds the floor from it as it always did, and puts x on the grid itself
+    EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 24}));
+    const Standing standing = StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, lines);
+    EXPECT_TRUE(standing.mFound);
+    EXPECT_EQ(standing.mX, 1962);
+    EXPECT_EQ(standing.mY, 460);
 }
 
 TEST(Placement, APlacedRectangleHasItsXOnTheGridInAeButOnlyInsideTheCameraInAo)
@@ -68,8 +72,7 @@ TEST(Placement, ASlopedFloorGivesTheHitRoundedToAWholeNumber)
     // 1962 on a line from (1900, 450) to (2100, 470): y = 450 + 62 * 0.1 = 456.2
     const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
     ASSERT_TRUE(r.mPlaced);
-    EXPECT_EQ(r.mRect.Bottom(), 456);
-    EXPECT_EQ(r.mRect.mY, 440);
+    EXPECT_EQ(StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, {Line(1900, 450, 2100, 470, eFloor_0)}).mY, 456);
 }
 
 TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNothing)
@@ -103,8 +106,7 @@ TEST(Placement, AFloorThatMovedAwayIsFlaggedNotFollowed)
     EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), false, placed, 0, before), "");
     // The floor moves 30 down: out of range, so a reason
     EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
-    // The floor moves 2 down: there is a floor, the object is not on it
-    EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 462, 2000, 462, eFloor_0)}), "");
+    // The floor moves 2 down: the game's ray still finds it, the object stands on it there
 }
 
 static Platform TrapDoor(s16 x1, s16 x2, s16 y, const char* key)
@@ -153,11 +155,11 @@ TEST(PathPlacement, AnOldPathIsUpgradedOnceAndThenLeftAlone)
     EXPECT_TRUE(report.mRows[0].mHasFloor);
 
     const nlohmann::json& slig = path["map"]["cameras"][0]["map_objects"][0]["base"];
-    // Left, right and top as authored, the bottom on the floor
+    // Nothing of the rectangle is rewritten
     EXPECT_EQ(slig.at("top_left_x").get<int>(), 1955);
     EXPECT_EQ(slig.at("bottom_right_x").get<int>(), 1979);
     EXPECT_EQ(slig.at("top_left_y").get<int>(), 440);
-    EXPECT_EQ(slig.at("bottom_right_y").get<int>(), 460);
+    EXPECT_EQ(slig.at("bottom_right_y").get<int>(), 464);
     // A type without a rule is untouched
     EXPECT_EQ(path["map"]["cameras"][0]["map_objects"][1]["base"].at("top_left_x").get<int>(), 100);
 
@@ -179,7 +181,7 @@ TEST(Placement, EachTypeLooksForItsFloorFromWhereItsConstructorDid)
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     // A scrab: x = left + 12, never snapped, the ray is 30 long (a floor 30 below the top is found, 31 is not)
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect.mX, 1000);
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect, (Rect{1000, 430, 24, 30}));
+    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect, (Rect{1000, 430, 24, 24}));
     EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mPlaced);
     EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 429, 24, 24}, 0, lines).mPlaced);
     EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 435, 24, 24}, 0, lines).mPlaced);
@@ -210,7 +212,9 @@ TEST(Placement, EachTypeLooksForItsFloorFromWhereItsConstructorDid)
     // A rectangle taller than the ray is long is found again where it was placed
     const Result tall = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, {1000, 440, 24, 60}, 0, lines);
     EXPECT_TRUE(tall.mPlaced);
-    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, tall.mRect, 0, lines).mRect, tall.mRect);
+    const Result tallPlaced = Place(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, tall.mRect, 0, lines);
+    EXPECT_EQ(tallPlaced.mRect.Bottom(), 460);
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, tallPlaced.mRect, 0, lines).mRect, tallPlaced.mRect);
     // A type with no rule
     FloorRule unused;
     EXPECT_FALSE(RuleFor(Game::eAe, "hoist", Facts(), unused));
@@ -321,7 +325,8 @@ TEST(Placement, WhatIsMadeWithoutAFloorIsNotFlaggedAndAPixelOffIsNot)
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 433, 24, 24}, 0, lines), "");
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 436, 24, 23}, 0, lines), "");
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 437, 24, 24}, 0, lines), "");
-    EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 440, 24, 18}, 0, lines), "");
+    // (what the rectangle's bottom says does not matter: the game's ray starts at its top)
+    EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "slam_door"), false, {1000, 440, 24, 18}, 0, lines), "");
 }
 
 TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
@@ -331,11 +336,16 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     const Rect door = {1037, 400, 24, 62};
     const Result same = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines, {}, "", true, 640);
     EXPECT_TRUE(same.mPlaced);
-    // Left, right and top as authored; the bottom is on the floor (460) now
-    EXPECT_EQ(same.mRect, (Rect{1037, 400, 24, 60}));
-    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), false, same.mRect, 0, lines).mRect, same.mRect);
-    // A door whose bottom is on the floor already is not touched
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, same.mRect, 0, lines, {}, "", true, 640).mRect, same.mRect);
+    // An original keeps its rectangle (this one ends 2 below its floor) and is not flagged
+    EXPECT_EQ(same.mRect, door);
+    EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines), "");
+    // One dropped in the editor gets its bottom 5 below the floor, where most original doors end (the exit ray of Abe is cut by its length), and placing it again changes nothing
+    const Result dropped = Place(Game::eAe, RuleOf(Game::eAe, "door"), false, {1037, 400, 24, 40}, 0, lines);
+    EXPECT_EQ(dropped.mRect, (Rect{1037, 400, 24, 65}));
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), false, dropped.mRect, 0, lines).mRect, dropped.mRect);
+    EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, dropped.mRect, 0, lines), "");
+    // A floor that moved below its bottom is flagged
+    EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, dropped.mRect, 0, {Line(0, 480, 5000, 480, eFloor_0)}), "");
     // No floor under it: the rectangle stays and the editor flags it
     const std::vector<PathLine> nothing;
     EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing, {}, "", true, 640).mPlaced);
@@ -347,10 +357,10 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     EXPECT_EQ(two.mRect.mX, 1754);
     EXPECT_EQ(two.mRect.mX + two.mRect.mW, 1774);
     EXPECT_EQ(two.mRect.mY, 400);
-    EXPECT_EQ(two.mRect.mH, 60);
+    EXPECT_EQ(two.mRect.mH, 62);
     EXPECT_EQ(UsablePositions(Game::eAe, true, true, two.mRect, 0, background).size(), 1u);
-    // Placed again it stays
-    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), true, two.mRect, 0, background).mRect, two.mRect);
+    // Placed again it stays (but for its bottom, which the editor puts 5 below the floor)
+    EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), true, two.mRect, 0, background).mRect.mX, two.mRect.mX);
     // AO: every position in the rectangle counts (monsaic_lines path 3: 304,296..351,320, positions 315 and 340): the door's own, 315, stays
     const std::vector<PathLine> aoLines = {Line(0, 320, 5000, 320, eFloor_0)};
     const Result ao = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines, {}, "", true, 480);
@@ -365,19 +375,29 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none), "");
 }
 
-TEST(PathPlacement, AWellsLeavesComeOutWhereTheOldRectangleSaidSoOnceTheRectangleMoves)
+TEST(PathPlacement, ANonFixWellKeepsItsRectangleAndOneWithAnAuthoringFixIsCutAndItsLeavesBaked)
 {
-    nlohmann::json path = OldPath("AE");
-    nlohmann::json well = {{"tlv_type", "well_local"}, {"base", {{"id", {{"guid", "{01060F0A-00000000-00000000-00000000}"}}}, {"top_left_x", 1000}, {"top_left_y", 430}, {"bottom_right_x", 1048}, {"bottom_right_y", 470}, {"length", 0}, {"tlv_flags", 0}, {"tlv_specific_meaning", 0}}},
-                           {"scale", "full"}, {"emit_leaves", true}, {"leaf_x", 0}, {"leaf_y", 0}};
-    path["map"]["cameras"][0]["map_objects"].push_back(well);
-    PathPlacement::UpgradeToCurrent(path, nullptr);
-    const nlohmann::json& placed = path["map"]["cameras"][0]["map_objects"][2];
-    // AE: left + PsxToPCX(width) / 2 = 1000 + (40 * 48 / 23) / 2, and the top + 5
-    EXPECT_EQ(placed.at("leaf_x").get<int>(), 1000 + (40 * 48) / 23 / 2);
-    EXPECT_EQ(placed.at("leaf_y").get<int>(), 435);
-    // Cut down to one position, from the right or the left, the top and bottom as they were
-    EXPECT_EQ(placed["base"].at("top_left_y").get<int>(), 430);
-    EXPECT_EQ(placed["base"].at("bottom_right_y").get<int>(), 470);
-    EXPECT_LT(placed["base"].at("bottom_right_x").get<int>() - placed["base"].at("top_left_x").get<int>(), 48);
+    nlohmann::json path = OldPath("AO");
+    const auto well = [](const char* id, int left, int top, int right, int bottom)
+    {
+        return nlohmann::json{{"tlv_type", "well_express"}, {"base", {{"id", {{"guid", id}}}, {"top_left_x", left}, {"top_left_y", top}, {"bottom_right_x", right}, {"bottom_right_y", bottom}, {"length", 0}, {"tlv_flags", 0}, {"tlv_specific_meaning", 0}}},
+                              {"scale", "half"}, {"emit_leaves", true}, {"leaf_x", 0}, {"leaf_y", 0}};
+    };
+    path["map"]["cameras"][0]["map_objects"].push_back(well("{09080898-00000000-00000000-00000000}", 1557, 782, 1581, 827));
+    path["map"]["cameras"][0]["map_objects"].push_back(well("{09080899-00000000-00000000-00000000}", 1557, 782, 1581, 827));
+    path["map"]["collisions"].push_back({{"x", 0}, {"y", 827}, {"w", 5000}, {"h", 827}, {"line_type", "background_floor"}, {"previous", -1}, {"next", -1}, {"line_length", 0}});
+    PathPlacement::Report report;
+    PathPlacement::UpgradeToCurrent(path, &report);
+    const nlohmann::json& fixed = path["map"]["cameras"][0]["map_objects"][2];
+    const nlohmann::json& other = path["map"]["cameras"][0]["map_objects"][3];
+    // The authoring fix: cut down to one position (the right edge moves in), leaves baked from the old rectangle (AO: left + PsxToPCX(width) / 2, at the top)
+    EXPECT_EQ(fixed["base"].at("top_left_y").get<int>(), 782);
+    EXPECT_EQ(fixed["base"].at("bottom_right_y").get<int>(), 827);
+    EXPECT_LT(fixed["base"].at("bottom_right_x").get<int>(), 1581);
+    EXPECT_EQ(fixed.at("leaf_x").get<int>(), 1557 + (40 * 24 + 11) / 23 / 2);
+    EXPECT_EQ(fixed.at("leaf_y").get<int>(), 782);
+    // Any other well is not rewritten (the report says it has more than one position)
+    EXPECT_EQ(other["base"].at("bottom_right_x").get<int>(), 1581);
+    EXPECT_EQ(other.at("leaf_x").get<int>(), 0);
+    EXPECT_FALSE(report.mProblems.empty());
 }

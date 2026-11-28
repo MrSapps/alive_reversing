@@ -168,7 +168,12 @@ namespace PathPlacement
                     original.mH = base.at("bottom_right_y").get<s32>() - original.mY;
 
                     const bool half = IsHalfScale(object, type);
-                    const Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true, cameraBottom);
+                    Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true, cameraBottom);
+                    // Nothing of an original is rewritten but the one side of the objects with an authoring fix
+                    if (!FixFor(game, base.at("id").at("guid").get<std::string>()))
+                    {
+                        result.mRect = original;
+                    }
 
                     Row row;
                     row.mTlvId = base.at("id").at("guid").get<std::string>();
