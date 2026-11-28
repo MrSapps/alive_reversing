@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../LcdLayout.hpp"
 #include "../WorldStatic.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
@@ -173,15 +174,13 @@ void GasCountDown::DealDamage()
 
 void GasCountDown::VRender(OrderingTable& ot)
 {
-    char_type text[128] = {}; // Bigger buffer to handle large numbers or negative numbers causing a buffer overflow/crash.
-    sprintf(text, "%02d:%02d", mGasTimeLeftSecs / 60, mGasTimeLeftSecs % 60);
-    const auto textWidth = mFont.MeasureTextWidth(text);
+    const LcdLayout::Row row = LcdLayout::GasCountDown(GetGameType(), mGasXPos, mGasYPos, mGasTimeLeftSecs);
 
     mFont.DrawString(
         ot,
-        text,
-        mGasXPos,
-        mGasYPos,
+        row.mText.c_str(),
+        row.mX,
+        static_cast<s16>(row.mY),
         relive::TBlendModes::eBlend_1,
         1,
         0,
@@ -191,7 +190,7 @@ void GasCountDown::VRender(OrderingTable& ot)
         127,
         0,
         FP_FromInteger(1),
-        textWidth + mGasXPos,
+        row.mMaxRenderWidth,
         gDisableFontFlicker ? 0 : 50);
 }
 

@@ -146,7 +146,27 @@ The bottom of a floor-standing thing's rectangle is on the floor its game ray fi
   engine constructors as before levels were placed, and a spawn dump diff (`Source/Tools/placement_baseline/`: `run_spawn_dump.py`, `dump_diff.py`, `diff_type_table.py`).
 - Platforms (trap doors, lifts) are built by one function, `Placement::PlatformsOf`, for the converter and the editor.
 - Sprites are drawn at the placed position (`SpritePlacement.cpp`; the game's own position is `Placement::StandingOf`). A door's sprite is chosen by its TLV's theme field and drawn where the game's constructor puts the door (snapped middle, 12 above the bottom, level adjustment by theme).
-- A door's rectangle keeps its left, right and top; its bottom is the floor (`PlaceDoor`), and the game's door constructor looks that line up in a short ray. A well is only cut down to one position (its picture hangs off the rectangle's top left).
+- A door's rectangle keeps its left, right and top; its bottom is the floor (`PlaceDoor`); the game's door constructor casts the long ray it always did, from the TLV's camera cell. A well is only cut down to one position (its picture hangs off the rectangle's top left).
+
+## LCD text (shared layout)
+
+The text the LCD font draws (scrolling LCD screens, LCD status boards, the gas countdown, the brew machine's counter, the colourful meter's countdown) is laid out by static functions
+in `Source/relive_lib/LcdLayout.hpp`, which the game objects call and the editor can call (the files are in `editor_glue_dynamic_crt`; no state, no engine headers). The strings
+the screens scroll are the engine's own tables, `LcdMessages.hpp` (there is no message data in the levels: a TLV holds message ids). To show "what this object shows":
+
+- **LCDScreen** (`lcd_screen`, fields `message_id_1`, `message_rand_min_id`, `message_rand_max_id`, AE also `message_id_2` and a switch): `LcdMessages::Get(game, id)` is the string (it starts with 31
+  blanks and may hold button codes, `LcdMessages::Preview` writes those out), `LcdLayout::Screen(game, tlv rect, camera x and y as FP, camera offsets (AO), scroll offset 0, 240, true)` gives
+  the text's start (`mTextX`, `mTextY`, PC pixels), the right edge (`mMaxRenderWidth`, world) and the window it is clipped to (`mClipWindow`, the TLV's width, 48 high), and
+  `LcdLayout::ScreenGlyphs(game, layout, string)` the glyphs (x, y, size, and the part of `lcd_font.png` each shows, from `LcdLayout::Atlas(game)`) from the first word. The sheet is
+  `lcd_font.png` recoloured by a palette: `ledfont_1` for the fixed message, `ledfont_2` for the random one (AE: 2 is shown for the random message), flicker is +-40 on each glyph's colour.
+  Scrolling is the game's: 3 PC pixels a frame (6 with `LCD_PS1_SPEED`), the message advances a character when the offset passes the first character's width.
+- **LCDStatusBoard** (`lcd_status_board`): `LcdLayout::StatusBoardAe(x, y, mudsInLevel, mudsLeftInArea, rescued, killed)` / `StatusBoardAo(x, y, mudsLeft, killed, rescued)` give the rows (text, x, y,
+  right edge); x, y are the TLV's top left less the camera, so pass the TLV's and 0 for a view in world space. The numbers are run-time counters; show the TLV's `number_of_muds` or any.
+  Red digits (`ledfont_red`).
+- **GasCountDown** (`gas_countdown`): `LcdLayout::GasCountDown(game, x, y, seconds)`; **BrewMachine** (`brew_machine`): `BrewMachineCounter(x + 5, y + 10, count)`; **ColourfulMeter**
+  (`colourful_meter`): `MeterCountdown(x, y, frames)`. Red digits, except the colourful meter (`ledfont_colourful_meter`).
+- Glyphs, row text and clip rectangles are in PC pixels (640 wide) except where `world` is said; the game's `AliveFont::DrawString` calls `LcdLayout::LayoutString` and puts each glyph in a
+  primitive, so what the editor gets is what is drawn (`LcdLayoutTests` and the before and after screenshots of every type guard it).
 
 ## Tests
 

@@ -6,7 +6,6 @@
 #include "../relive_lib/Primitives.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
 
-struct StringTable;
 class SerializedObjectData;
 
 namespace relive
@@ -16,7 +15,6 @@ namespace relive
 
 namespace AO {
 
-void SetLcdMessagesForLvl(const StringTable& msgs, LevelIds lvl, u32 pathId);
 
 struct LCDScreenSaveState final : public SaveStateBase
 {

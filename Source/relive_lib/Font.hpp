@@ -4,6 +4,7 @@
 #include "../relive_lib/Primitives.hpp"
 #include "../relive_lib/ResourceManager.hpp"
 #include "Layer.hpp"
+#include "FontAtlas.hpp"
 
 class OrderingTable;
 
@@ -18,15 +19,6 @@ struct File_Font final
 };
 //ALIVE_ASSERT_SIZEOF(File_Font, 0x28);
 // Can vary in size
-
-struct Font_AtlasEntry final
-{
-    u8 x;
-    u8 mY;
-    u8 mWidth;
-    u8 mHeight;
-    std::string mCharName;
-};
 
 class FontContext final
 {

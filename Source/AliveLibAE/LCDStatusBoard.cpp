@@ -9,6 +9,7 @@
 #include "Path.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include <algorithm>
+#include "../relive_lib/LcdLayout.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 
 s16 gMudokonsInArea = 0;
@@ -55,103 +56,35 @@ void LCDStatusBoard::VUpdate()
     }
 }
 
-// Todo: clean up
 void LCDStatusBoard::VRender(OrderingTable& ot)
 {
     if (!mHideBoard)
     {
-        char_type text[12] = {};
-        sprintf(text, "%3d", Path_GetMudsInLevel(mMap.mCurrentLevel, mMap.mCurrentPath));
-        s32 maxWidth = mMudsInLevelFont.MeasureTextWidth(text);
-
-        s16 flickerAmount = 50; // ax
-        if (gDisableFontFlicker)
-        {
-            flickerAmount = 0;
-        }
-
-        // Muds In This Level
-        mMudsInLevelFont.DrawString(
-            ot,
-            text,
-            mXPos - maxWidth + 33,
-            mYPos,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + maxWidth,
-            flickerAmount);
         const s16 mudsLeftInArea = gMudokonsInArea - gSavedKilledMudsPerZulag.mData[gZulagNumber];
         mMudsLeftInArea = mudsLeftInArea;
 
-        // Muds in this Area
-        sprintf(text, "%3d", mudsLeftInArea);
-        const s32 font4Width = mMudsInAreaFont.MeasureTextWidth(text);
-        mMudsInAreaFont.DrawString(
-            ot,
-            text,
-            mXPos - font4Width + 33,
-            mYPos + 16,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font4Width,
-            flickerAmount);
-        maxWidth = std::max(font4Width, maxWidth);
-
-        // Rescued Mudokons
-        sprintf(text, "%3d", gRescuedMudokons);
-        const s32 font2Width = mRescuedMudsFont.MeasureTextWidth(text);
-        mRescuedMudsFont.DrawString(
-            ot,
-            text,
-            mXPos - font2Width + 33,
-            mYPos + 32,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font2Width,
-            flickerAmount);
-        maxWidth = std::max(font2Width, maxWidth);
-
-        // Killed mudokons
-        sprintf(text, "%3d", gKilledMudokons);
-        const s32 font1Width = mKilledMudsFont.MeasureTextWidth(text);
-        mKilledMudsFont.DrawString(
-            ot,
-            text,
-            mXPos - font1Width + 33,
-            mYPos + 48,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font1Width,
-            flickerAmount);
-        maxWidth = std::max(font1Width, maxWidth);
+        // The numbers drawn in this order: muds in the level, in this area, rescued, killed
+        const std::vector<LcdLayout::Row> rows = LcdLayout::StatusBoardAe(mXPos, mYPos, Path_GetMudsInLevel(mMap.mCurrentLevel, mMap.mCurrentPath), mudsLeftInArea, gRescuedMudokons, gKilledMudokons);
+        AliveFont* fonts[4] = {&mMudsInLevelFont, &mMudsInAreaFont, &mRescuedMudsFont, &mKilledMudsFont};
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            fonts[i]->DrawString(
+                ot,
+                rows[i].mText.c_str(),
+                rows[i].mX,
+                static_cast<s16>(rows[i].mY),
+                relive::TBlendModes::eBlend_1,
+                1,
+                0,
+                Layer::eLayer_BeforeWell_22,
+                127,
+                127,
+                127,
+                0,
+                FP_FromDouble(1.0),
+                rows[i].mMaxRenderWidth,
+                LcdLayout::RowFlicker(!gDisableFontFlicker));
+        }
     }
 }
 

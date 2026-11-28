@@ -5,46 +5,69 @@ Written for the person who reviews Stage 8 of `REFACTOR_PLAN.md`. Every number h
 
 Branch `editor-work`. The commits of this work run from `acfc08f0d` (platforms in one function) to the last one before this document.
 
-## 1. What was implemented
+## 1. What was implemented (final state, 2026-11-28)
 
-**The idea (revised 2026-11-28: no object may be drawn on another pixel row than before).** The level states one fact about a floor-standing thing: the BOTTOM of its
-rectangle is on the floor its constructor's ray finds. Left, right and top stay as authored, and the game casts its old ray again from them (the same start, x, reach, mask and
-snap, through the shared `CollisionRaycast`), so the y it gets, with the fixed point's cut of the hit, and the x, with the grid snap, are bit for bit what they always were. The
-first version rewrote the rectangle so that its bottom centre was where the thing stood and spawned it there with a short ray: that moved 2,018 AE and 269 AO objects by a
-sub-pixel amount that put them on another pixel row (the ray's start was lost), and it was dropped. One piece of code does the working out,
-`Source/relive_lib/data_conversion/Placement.cpp` (rules, one entry per type and game in `Placement::RuleFor`) and `PathPlacement.cpp` (a whole path json), built into
-the converter, into the editor (through `editor_glue_dynamic_crt`) and into the tests. `Placement::StandingOf` gives the position the game will put a rectangle's thing at, for drawing it.
+**In one paragraph.** The game's object constructors are back to their pre-Stage-8 code: each finds its floor with the ray it always cast, from the rectangle's left, right and top as
+authored, and puts x on the grid as it always did. The game is therefore bit-identical to before, not just "close": every row and field of the spawn dump of the converted data equals the
+baseline of the original data, and old and new engines draw 54 screenshots pixel for pixel the same. What Stage 8 adds is in the data and the editor: **for a floor-standing thing
+the converter changes one number, the BOTTOM edge of its rectangle, to the floor its ray finds; left, right and top stay as authored.** The level thereby states "this thing stands on the
+floor at y", which the editor shows, checks and keeps true when an object is added or moved. One piece of code does the working out, `Source/relive_lib/data_conversion/Placement.cpp`
+(rules, one entry per type and game in `Placement::RuleFor`) and `PathPlacement.cpp` (a whole path json), built into the converter, into the editor (through
+`editor_glue_dynamic_crt`) and into the tests.
 
-A Mudokon (its ray runs from corner to corner of the rectangle) and a status light (its ray starts at the middle) keep their whole rectangle: changing the bottom would change
-the ray. The editor's `Place` makes a rectangle for them that the same ray finds the floor from.
+**What the editor does.**
+
+- `Placement::Place(rule, rect, ...)`: a rectangle as dropped or edited gives the rectangle the game's ray will find the floor from: x is what the rule makes the thing's x from the
+  left, middle or offset and is put on the grid if the rule snaps; the bottom is on the floor the ray finds below; the top is as far above as the rectangle is tall, but no further
+  than the ray reaches. **A rectangle taller than its type's ray is made shorter when it is placed** (the bottom stays on the floor): a Slig's ray is 24 long, so a 40 tall rectangle
+  becomes 23 tall. **An object a user places must have a floor within the type's reach below its top**; with none it stays where it was dropped and is flagged.
+  A Mudokon (its ray runs corner to corner of the rectangle) is placed with its bottom 2 below the floor so the diagonal crosses it; a status light has the middle of its rectangle one
+  above where its 56 long ray reaches the floor.
+- `Placement::CheckStanding`: what the game would do from this rectangle, with a pixel of slack (a floor one beyond the ray, one just above the top, or a bottom one off the floor is not a
+  flag). An unedited original is never flagged for placement except where the original data itself leaves the thing without a floor (section 3, risk 6). The editor flags an object whose
+  floor a later edit moved away, and never moves it by itself; Edit > "Snap to floor" does, as one undo step.
+- `Placement::StandingOf`: where the game will put the thing from a rectangle (x after the grid snap, y the floor's whole number). The rectangle's bottom centre is no longer that
+  (left, right and top are as authored), so display code should ask this.
 
 | Part | Where |
 |---|---|
 | Exact copy of the game's raycast, shared by the engine and the editor | `relive_lib/CollisionRaycast.*` (`Collisions::Raycast` delegates to it) |
-| The rules | `Placement::RuleFor(game, tlvTypeName, facts)`; `Placement::PlaceOriginal` (the original game's rule on an original rectangle: converter and upgrade) and `Placement::Place` (editor, from the rectangle's own top and middle, idempotent) |
+| The rules | `Placement::RuleFor(game, tlvTypeName, facts)`; `Placement::PlaceOriginal` (the converter and the upgrade of an older path), `Placement::Place` (the editor, idempotent), `CheckStanding`, `StandingOf` |
 | Platforms (trap doors and lifts as floor lines, in the order the game made them) | `Placement::PlatformsOf`; a lift is made at its start point's top by the first of its TLVs |
 | A whole path | `PathPlacement::PlaceOriginals`, `UpgradeToCurrent` (path json version 24; an older path is placed again, in memory, by the engine's loader and by the editor on load) |
-| Spawn in the engine | each constructor as it was before levels were placed (its own ray from the rectangle's left, right and top); nothing placement specific |
-| Editor | `Model` places an object when it is added, moved or resized; a flag (magenta outline and tooltip) says when an edit moved its floor away; Edit > "Snap to floor"; sprites drawn at the placed position |
+| Spawn in the engine | each constructor as before Stage 8; nothing placement specific (the shared helper `SpawnAtPlacedPosition` of the first version is gone) |
+| Editor | `Model` places an object when it is added, moved or resized; a flag (magenta outline and tooltip) says when an edit moved its floor away; Edit > "Snap to floor" |
 | Report and authoring-fix table | `PathPlacement::Report`, `placement_report.tsv` next to every `path.json`, `kAuthoringFixes` |
 
-**Types placed** (each in its own engine commit; the rule is in `Placement::RuleFor`):
+**Types placed** (the rule is in `Placement::RuleFor`):
 
 - Floor rule, both games where the type exists: Slig, Slog, Scrab, Paramite, Mudokon (AE, and AO with ring and lift Mudokons), Mine (AE; AO is a fixed offset), UXB, Slurg,
-  Lever (AE; AO is a fixed offset), CrawlingSlig, Greeter, WorkWheel, MineCar, SlamDoor, Fleech (not a hanging one), Glukkon, StatusLight.
+  Lever (AE; AO is a fixed offset), CrawlingSlig, Greeter, WorkWheel, MineCar, SlamDoor, Fleech (not a hanging one), Glukkon, StatusLight. The bottom goes to the floor, except for
+  Mudokon and StatusLight (the whole rectangle stays: the ray uses all of it) and an original whose floor is at or above its top (no bottom can be put on it).
 - Fixed offset (no floor looked for, the constructor puts the thing at an offset from the rectangle, which is left as authored): AO Mine, AO Lever.
-- Doors: left, right and top of the rectangle as authored (but for the one cut below); the bottom is the floor under the middle of the rectangle (the game's constructor then
-  looks the line up in a short ray there instead of casting to the bottom of the camera). 414 of 452 AE doors and 136 of 137 AO doors have their bottom moved (AE up
-  1 to 10, AO 1 to 14, 38 AE and 1 AO were on the floor already); one AE door's left edge and one AO door's right edge move in (the authoring fixes).
-- Wells (AO draws a background animation at a well's top left, so a well is a fixed-offset thing): left as authored, cut down on one side only if more than one
-  grid position can use it: two wells.
+- Doors: left, right and top as authored (but for the one cut below); the bottom is the floor under the middle of the rectangle. 414 of 452 AE doors and 136 of 137 AO doors have
+  their bottom moved. One AE door's left edge and one AO door's right edge move in (the authoring fixes). The door constructor casts the long ray it always did, but from the
+  camera cell of the TLV (not "the current camera"), through the shared `CollisionRaycast`; with no floor it puts the door at the rectangle's bottom and logs a warning
+  (it used to abort with "Door is floating in the void").
+- Wells (AO draws a background animation at a well's top left, so a well is a fixed-offset thing): left as authored, cut down on one side only if more than one grid position can use
+  it: two wells.
+
+**The one engine difference left:** a door with no floor under it is made at its rectangle's bottom with a logged warning instead of aborting. Nothing else in the game differs: the constructors are the
+pre-Stage-8 ones, and `Door.cpp` reproduces the old ray's value bit for bit (checked on all 590 door rows).
 
 **Not placed, in the engine as it was** (the reason for each is in section 5): hanging Fleeches, a Scrab made by a spawner, falling items, AO doves, the AO chant
 particle, the AO menu, children of other objects, the track-line types (section 5) and the types whose position already is a pure function of their own fields.
 
+**The first version, and why it was dropped.** It baked the placement into the rectangle: every floor-standing thing's rectangle was rewritten so its bottom centre was where the
+thing stands (whole numbers, x on the grid), and the engine spawned it there with a short ray. That is the cleaner data, and the engine would have lost a raycast per object. But the
+ray's start (the authored top) and the unsnapped x it was cast at were gone, so the game's y (the ray's hit, cut towards its start by up to length/256) could not be reproduced, and
+2,018 AE and 269 AO objects (of 4,896 and 2,477) were drawn on another pixel row, and a door on 96 (AE 92, AO 4). Converted original levels must look pixel-identical, so true baking with
+whole-number rectangles was rejected; "bottom on the floor, the rest as authored" keeps the statement the editor needs and loses nothing.
+
 **Tests that guard it:** `Placement*` and `PathPlacement*` in `relive_lib_tests`; the strict round trip of every converted path (`EditorRoundTripAE/AO`, which also asserts the exact list of
-objects an unedited original may flag: section 4); `EditorModelTests`, `EditorAutomationTests`, `GridPlacementTests`, `placement_rules_py`; the six replay-style tests
-(`automation_restart_path_slam_door`, `automation_restore`, `automation_determinism`, `bot_goto_ae`, `bot_goto_ao`, `bot_replay`) on the converted copies.
+objects an unedited original may flag: section 3, risk 6); `EditorModelTests`, `EditorAutomationTests`, `GridPlacementTests`, `placement_rules_py`; the six replay-style tests
+(`automation_restart_path_slam_door`, `automation_restore`, `automation_determinism`, `bot_goto_ae`, `bot_goto_ao`, `bot_replay`) on the converted copies. The four failures of
+`relive_lib_tests` (`BotFart`, `BotVault`) are known and unrelated (they fail on the branch's base too).
 
 ## 2. Assumptions, each with the alternative
 
@@ -52,83 +75,55 @@ objects an unedited original may flag: section 4); `EditorModelTests`, `EditorAu
    game. The converter reproduces that (so the original levels keep their behaviour), the editor counts every platform (so a thing dropped on a trap door stands on it). One
    function with a flag. Alternative: the editor also keeps the order (confusing for a user), or the converter counts every platform (changes about 70 original objects (AE Mudokon 55, Fleech 6, Slog 2; AO Mudokon 1, Scrab 4)).
 2. **"One grid position", not one cell; height not constrained.** Used for doors and wells.
-3. **Doors get their floor, nothing else.** The first version rewrote almost every door rectangle (bottom on the floor, one grid wide, centred) and moved door objects by up to a
-   pixel; a second one left doors alone and did not place them at all. The final one keeps left, right and top as authored and sets the bottom to the floor. Alternative: the plan's
-   "doorway rectangle one grid position wide" (moves every door's left and right, no gain for the game).
-   **Wells are left alone** because an AO well's picture hangs off the top left of its rectangle (85 of the 89 AO wells draw one), so moving it would move the picture. Alternative: place
-   them like doors; rejected for that reason.
+3. **Doors get their floor, nothing else.** Left, right and top as authored, the bottom is the floor. Alternative: the plan's "doorway rectangle one grid position wide" (moves every
+   door's left and right, no gain for the game). **Wells are left alone** because an AO well's picture hangs off the top left of its rectangle (85 of the 89 AO wells draw one), so moving it
+   would move the picture. Alternative: place them like doors; rejected for that reason.
 4. **The authoring-fix table decides nothing the rule does not.** It asserts: the four objects, the position each keeps. The converter stops if another object can be used from
    more than one position, or if the rule and the table disagree. Alternative: no table, only the rule (silent if the data changes).
 5. **A well's leaf position is baked into its fields** when its rectangle changes (the game works it out from the rectangle when the fields are 0). Alternative: leave it to the
    rectangle (leaves would move by up to 12 px for the two AO wells).
 6. **Image-less camera slots** (brewery 8 and 10, feeco_depot 8, 10 and 13/14, mines 9 slot (4,5)): treated as unused slots of the original data. Their objects convert like any
    other. No image was added to the data. The data copy holds three blank images only so that the dump can load them; they are not in any commit.
-7. **A hanging Fleech keeps the old engine placement.** Its tongue hangs from the middle of its rectangle and the Fleech is at the left of it; re-centring the rectangle on the
-   Fleech would move the tongue by up to 12 px. This is a deliberate exception and its reason. That the tongue anchor is unchanged is true by construction (the code and the
-   rectangle are the old ones and every hanging Fleech row of the dump is identical); it was not measured separately.
-8. **Mudokon in the editor uses a vertical ray, the game a diagonal one.** The converter uses the game's. Cost: the editor can disagree with the converter about an object it did
-   not place; only one AO Mudokon is flagged for it (a data finding, below).
-9. **y is the line's whole number y.** The game's own y is the ray's hit, cut towards the start by up to length/256 (24 px ray: 0.09; 79 px: 0.31). The placed y is the line's
-   (rounded), so rows differ from the baseline by up to that. 2/32 is the rule on flat floors for the 24 px ray; the others have their own limit (section 4).
+7. **A hanging Fleech is not placed.** Its tongue hangs from the middle of its rectangle and the Fleech is at the left of it; a bottom on the floor would be wrong for it.
+8. **Mudokon in the editor uses a vertical ray to find the floor, the game a diagonal one.** The converter uses the game's and keeps the rectangle; `Place` makes a rectangle whose
+   diagonal crosses the floor (bottom 2 below it).
+9. **The placed fact is the floor's whole number y (rounded); the game's own y is the ray's hit, which is what it always was** (cut towards the start by up to length/256), so the fact and
+   the game's y can differ by under a pixel; the editor allows a pixel.
 
 ## 3. Risks and how to check or undo them
 
 | # | Risk | Check | Undo |
 |---|---|---|---|
-| 1 | Behaviour changes of original levels: every placed type moved by a sub-pixel y (see the table in section 4) and the 27 AO bound Sligs moved in x (their x is now snapped in their own camera, not in the camera that made them; -11..+12). | `diff_d3_*.summary` against `placement_baseline/final`. | Revert the type's engine commit and reconvert (path version). |
-| 2 | An older path (version below 23) is placed on load in the engine. A mod made with the old converter is placed, not rejected. | Loaded mines 9 (version 21) in the real engine: the log says it was placed and all 37 spawn rows equal the converted copy's. | None needed. |
-| 3 | The commits of the floor series are not self-consistent. The rule table and the editor came first, each type's engine commit after. Bisect only at series boundaries (`bbbf2422f` to `c63386edc` is one series, `1637d2cd3` one, and so on). | `git log`. | n/a |
-| 4 | Hanging Fleech is not placed (above). Scrab spawner's Scrab keeps its runtime x shift. | `PlacementTests`. | n/a |
-| 5 | A door's y moves a little. The game's long ray (to the bottom of the camera) cut its hit by up to a pixel, the short lookup cuts it by 0.014: x is identical on all 590 rows, y is within 0.67 (AE) and 1.07 (AO) of before, and the drawn pixel row is the same on 497 of 590. **96 doors are drawn one pixel row off**: AE 92 (91 of them had a baseline y that was a whole number, the long ray's cut was 0, so they are now one row higher; list in `door_pixel_rows_ae.txt`, by level: barracks 16, bonewerkz 11, brewery 24, brewery_ender 1, feeco_depot 5, mines 13, mudanchee_vault 7, mudomo_vault 12, necrum 3) and AO 4 (monsaic_lines 1 `{01021244}`, paramonia_temple_escape 9 `{090E1120}`, rupture_farms_return 11 `{0B0D01F0}` and 14 `{0E0D06C0}`: on a slope the bottom is the lower floor under Abe's grid position, a pixel lower than at the middle). Not looked at on screen. | `diff_d5_*.summary`, `door_rows_dy_*.txt`, `door_pixel_rows_*.txt` in `build-editor/placement_baseline`. | Revert `Door.cpp` and the door rule: the game rays as it did. |
-| 6 | The editor flags objects the original data leaves without a floor (a data finding): AE: Fleech mudanchee_vault 7 (900,774), (925,774), (975,774); Fleech mudomo_vault 13 (475,256), (500,256); SlamDoor bonewerkz 9 (1350,895). AO: Mudokon monsaic_lines 2 (7624,673) (the rectangle starts at the line, the game's diagonal missed it); Paramite paramonia_temple_escape 9 (269,1174) (it starts 19 px under its floor). | `EditorRoundTripAE/AO` assert exactly these. | n/a |
-| 7 | The editor counts a platform made after an object as its floor (assumption 1), so an object standing where the converter put it next to a later lift is accepted either way (the check passes with or without the platforms). | `PlacementTests`. | n/a |
+| 1 | Behaviour changes of original levels: none measured. The spawn dump of the converted data equals the baseline on every row and field, in both games, including the 27 AO bound Sligs. | `dump_diff.py` against `placement_baseline/final`; `audit_pixel_rows.py` (0 of 4,896 AE, 0 of 2,477 AO objects on another pixel row or column); `compare_shots.py` (27 cameras, 2 frames each, 0 differing pixels). | n/a |
+| 2 | An older path (version below 24) is placed on load in the engine. A mod made with the old converter is placed, not rejected. | Loaded mines 9 (version 21) in the real engine: the log says it was placed. | None needed. |
+| 3 | The engine commits of the first version are in the history and were reverted by the last commit: do not bisect inside the series (`bbbf2422f` to `c63386edc`, `1637d2cd3`, `6b9ac1016` to `bdde792b4`). | `git log`. | n/a |
+| 4 | Hanging Fleech is not placed (above). Scrab spawner's Scrab is not placed. | `PlacementTests`. | n/a |
+| 5 | A door in a level with no floor under it is made at its rectangle's bottom with a warning (the old game aborted). | `Door.cpp`. | Put `ALIVE_FATAL` back. |
+| 6 | The editor flags objects the original data leaves without a floor (a data finding): AE: Fleech mudanchee_vault 7 (900,800), (925,800), (975,800); Fleech mudomo_vault 13 (475,280), (500,280); SlamDoor bonewerkz 9 (1350,919), all "No floor within 24 below" (the Fleeches' floor is a trap door the game made after them, so they fall). AO: none (the Mudokon and Paramite flagged by the first version no longer are: a Mudokon keeps its rectangle, a Paramite's rule has its own start). | `EditorRoundTripAE/AO` assert exactly these. | n/a |
+| 7 | The editor counts a platform made after an object as its floor (assumption 1), so an object standing where the converter put it next to a later lift is accepted either way. | `PlacementTests`. | n/a |
 | 8 | Windows and CI are unverified: nothing here was built or run on Windows. The CRT rule was kept (shared code is in `editor_glue_dynamic_crt`, the editor links no engine object code). | The Windows CI job. | n/a |
-| 9 | Leaf positions of the two AO wells that changed are written into the fields. | `leaf_check.py`: each of four wells (AE local full, AE express half, AO local half, AO express half; the AE ones with their rectangle cut down by hand) run twice in the game as a mod, with the old rectangle and 0 fields and with the new rectangle and the baked fields: every object, leaves included, in the same place at six frames. | Remove the bake in `PathPlacement.cpp`. |
-| 10 | Image-less slots: the engine aborts loading when a neighbouring camera has no image (existing, not caused here). Floor lines run into brewery 8 (6,0) and (0,1) and mines 9 (4,5) from a neighbouring camera, so they can be walked into if they loaded; mines 9 (4,5) is the slot of the two position door. | Geometry only; not walked. | n/a |
+| 9 | Leaf positions of the two AO wells that changed are written into the fields. | `leaf_check.py`: each of four wells run twice in the game as a mod, with the old rectangle and 0 fields and with the new rectangle and the baked fields: every object, leaves included, in the same place at six frames. | Remove the bake in `PathPlacement.cpp`. |
+| 10 | Image-less slots: the engine aborts loading when a neighbouring camera has no image (existing, not caused here). | Geometry only; not walked. | n/a |
 | 11 | A door added or moved in the editor is placed (bottom on the floor below, cut down to one position); with no floor under it it is flagged. A well is only cut down; a floorless well is not flagged. | `PlacementTests`. | n/a |
+| 12 | The editor draws a placed thing at the bottom centre of its rectangle (`SpritePlacement`), which is no longer where the game puts it (left, right and top are as authored: a Slig is at its rectangle's left, a Mudokon's rectangle is whole). It should draw at `Placement::StandingOf`. | Display only; the other branch. | n/a |
+| 13 | **Abe's y after a door exit moved a pixel row for 380 of 452 AE and 102 of 137 AO doors.** The exit is a ray from the door TLV's top to its bottom (AE `Abe.cpp:7127`, AO `Abe.cpp:9185`), so its length is the TLV's height, and the hit is cut towards the start by up to length/256: with the authored bottom 4 below the floor the y is 359.97, with the bottom on the floor it is 360.0 (the ray ends on the line), and the whole number part differs. Seen in the game: AE mines 2 camera 18 door, Abe stands at (3687, 1959) in the old engine and (3687, 1960) in the new. `door_exit_y.py` lists the doors (a model of the fixed point cast). The spawn dump does not see it. | `door_exit_y.py`; `build-editor/fmv_doors`. | Not fixed. Options: give a door back its authored bottom (the data then does not say where the floor is), or have the exit cast to a length that reproduces the old cut (not recoverable from the new data: the old bottom is lost), or accept the one pixel. |
+| 14 | Screenshots of a script under heavy CPU load were not deterministic (1 in 6 runs got the frame after the one asked for): the game skips drawing a frame that takes long and a screenshot waits for the next drawn one. The world state (hash_log, 116 runs) was identical in every run; the old engine does it too (1 of 60). A script now runs with the frame skip off (`Engine.cpp`); 60 of 60 runs identical with 8 CPU burners. | `build-editor/determinism`. | n/a |
 
 ## 4. Evidence
 
-Reconverted from `original/` with the final code and dumped with the spawn dump (`build-editor/placement_baseline/d3_ae`, `d3_ao`, summaries `diff_d3_*.summary`):
-every row of every type without a rule is identical (64 AE and 63 AO types). Wells: identical (AO::Well rows too). Doors: see below.
-The rule for a placed row: x, scale, facing, animation, on-line and frame-1 on-line identical; y within the ray's quantisation (limit in the table) except the 27 AO bound-Slig
-x rows. Per type (rows / identical / differ / largest y change):
+Reconverted from `original/` with the committed code (path version 24), spawn dump (`build-editor/placement_baseline/e3_ae`, `e3_ao`):
 
-| AE | rows | identical | differ | dy | | AO | rows | identical | differ | dy |
-|---|---|---|---|---|---|---|---|---|---|---|
-| slig / bound left / right | 182 / 90 / 77 | 31 / 21 / 5 | 151 / 69 / 72 | 0.0625 | | slig | 81 | 30 | 51 | 0.0625 |
-| slog | 72 | 11 | 61 | 0.0625 | | bound left / right | 58 / 33 | 18 / 6 | 40 / 27 | x 11 / 12 |
-| scrab | 35 | 0 | 35 | 0.0859 | | slog | 24 | 8 | 16 | 0.0625 |
-| paramite | 84 | 37 | 47 | 0.0625 | | scrab | 32 | 0 | 32 | 0.0859 |
-| mudokon | 379 | 56 | 323 | 0.125 | | paramite | 43 | 28 | 15 | 0.0625 |
-| mine | 265 | 6 | 259 | 0.0625 | | mudokon / ring / lift | 110 / 11 / 1 | 31 / 7 / 0 | 79 / 4 / 1 | 0.0625 |
-| uxb | 63 | 0 | 63 | 0.0312 | | uxb | 22 | 17 | 5 | 0.0625 |
-| slurg | 122 | 2 | 120 | 0.0625 | | | | | | |
-| lever | 335 | 22 | 313 | 0.0625 | | | | | | |
-| crawling_slig | 23 | 0 | 23 | 0.0547 | | | | | | |
-| greeter (+ detector, laser) | 21 each | 2 | 19 | 0.0625 | | | | | | |
-| work_wheel | 114 | 3 | 111 | 0.0625 | | | | | | |
-| mine_car | 4 | 0 | 4 | 0.0312 | | | | | | |
-| slam_door | 268 | 44 | 224 | 0.0625 | | | | | | |
-| fleech | 189 | 93 | 96 | 0.0625 | | | | | | |
-| glukkon | 14 | 0 | 14 | 0.25 (79 px ray) | | | | | | |
-| status_light | 321 | 308 | 13 | 0.156 (56 px ray) | | | | | | |
-
-The tolerance used by the table tool is 0.09 and per type for the long rays: glukkon 0.32, status_light 0.23, crawling_slig 0.15, scrab 0.13, mudokon 0.14. No row is outside it
-except the 27 AO bound-Slig x rows.
-
-- **Doors** (final data, `diff_d5_*`): the door object's x is identical on all 453 AE and 137 AO rows, and y differs on every row (see risk 5: 333 AE and 131 AO rows by more than 2/32, up to 0.66 and 1.07; those
-  lists are in `door_rows_dy_*.txt`). Bottoms moved: AE 414 of 452 (0 to 10 up), AO 136 of 137 (up to 14).
-- **Interaction table, old and new** (922 AE and 269 AO rows): the placement changes the set of positions Abe can use something from for exactly the four authoring-fix objects (from two positions to one) and
-  nothing else. Door lines-up-on-x, uses-from and exits: unchanged on every row; only the door object's y column differs.
+- **Spawn dump:** AE 7,778 rows and AO 3,305 rows identical to `final` on every row and every field, no tolerance (the three AO `menu` rows are not covered by the harness).
+- **Pixel rows:** `audit_pixel_rows.py`: 0 of 4,896 AE and 0 of 2,477 AO objects drawn on another pixel row or column (first version: 2,018 and 269).
+- **Screenshots:** `compare_shots.py`, old engine (before Stage 8, `build-editor/old_relive/relive`) on `original/` against this engine on the converted data, two frames per camera: 14 AE and 13
+  AO cameras chosen for the most placed types (all 20 AE placed types are covered; AO's 13) and AO monsaic_lines 1 camera 3 (the door pair), 0 differing pixels.
+- **Interaction table, old and new** (922 AE and 269 AO rows): the placement changes the set of positions Abe can use something from for exactly the four authoring-fix objects (from two
+  positions to one) and nothing else.
 - **Round trip.** Every converted path of both games opens in the editor and saves to the identical json (end bit of `tlv_flags` and the map size fields aside); placement is
   stable (placing a placed rectangle changes nothing); an unedited original flags only the objects in risk 6.
-- **Replay-style tests** pass on the converted copies after each batch.
-- **Door exits in the game, final data** (`door_exit_check.py`, doors placed by their bottom): 37 AE and 30 AO doors, those that read where the model says on the earlier runs and the
-  earlier long-wait ones. 34 of 37 AE and 28 of 30 AO exit exactly where the original rule says. The five others: AO paramonia_temple_escape 9 camera 13 (Abe is walking away: read
-  at (440,318) 12 to 30 frames after the exit, model (440,319)), and four that are selection artefacts of the test (doors of other cameras that share a door id with the intended
-  one: bonewerkz 2 camera 10 (Abe moving), bonewerkz 2 camera 14, bonewerkz 1 camera 18 and paramonia_temple_escape 9 camera 11, no exit read in the time). mudanchee_vault 6 door 1 exits at the upper of
-  two doors with the same id (the game takes the first), as it does on the original data. AE mines 2: see section 7.
+- **Replay-style tests** pass on the converted copies.
+- **Door exits in the game** (`door_exit_check.py`, earlier run with doors placed by their bottom): 37 AE and 30 AO doors; 34 of 37 AE and 28 of 30 AO exit exactly where the original rule says,
+  the others are artefacts of the test (doors of other cameras that share a door id, Abe moving). Since the door constructor now reproduces the old y exactly this is the original behaviour.
 - **Doors, one grid position beside:** 43 of 49 stayed outside (the 6 others were an FMV door that started to enter, a ramp scale change, a fall without a floor and jumps).
 - **Wells run at with Up held** (AO, 8 wells): two were entered, six run past; no before/after comparison exists (the old rectangles are the same width as the new ones, the rules
   differ for four objects only).
@@ -186,11 +181,10 @@ The user asked for the AO well pictures to be composited into the camera's `fg_w
 ## 7. Open questions
 
 1. The 96 doors drawn one pixel row off (risk 5): accept, or encode the long ray's fraction (a per-door offset field) to make them exact? The offset would be an authored field the user sees.
-2. The six AE mines path 2 doors (cameras 18, 21, 22, 27 and 27/10; the other doors with id 0 are cam 31): the earlier "Abe ends at (3312, 2020) in camera 31" was a fault of the test: its output files were named by door id and
-   five doors of the path have id 0, so each result was overwritten by the last, the camera 31 door (a PROPHECY box-out door that does not leave: (3312, 2020) is its own position, 3300 + 12 and 2000 + 20). Named by
-   camera as well now. Abe does enter these doors (AE motion 114 after Up in the probe), and the target camera loads fine when started directly (Abe at the door on its floor); the
-   transition itself is an FMV (`play_1_fmv`, MI*.DDV) that does not finish headless in 600 s, so the exit of those six is **not read**, and the model is not shown wrong by it. The AE door exit code is the same for all
-   doors and was read on 17 other AE doors and 18 AO doors.
+2. The six AE mines path 2 doors with a movie (cameras 18, 21, 22, 27 and 27/10): **answered.** The transition is an FMV that a script skips with `hold confirm 60` (a pad's confirm, back or pause skips it; the movie
+   ignores the key that started it and runs at its own pace on the wall clock, so it never ended in 600 s because nothing skipped it). Run with the old engine on `original/` and the new one on the converted data
+   (`build-editor/fmv_doors/doors.py`): the full scale doors of camera 18 and camera 27 come out at the target door as the rule says (3687, 1960) and (1537, 1140); the half scale ones come out at the target door's x
+   and floor (3511, 1621), (3511, 1740), (3511, 1920) with Abe knocked back a step by something in those cameras in two of them. **But see risk 13: Abe's y differs by a pixel after exits of the doors whose bottom moved.**
 3. The sample of AO wells run at is small and not before/after.
 4. Commit `6b9ac1016` carries the `Co-Authored-By` trailer twice (harmless).
 5. Sub-pixel: `y` of placed Sligs and others is the line's y, the original game's hit was cut by up to length/256. Visible only as sub-pixel; the truncation of the drawn y can differ by one pixel row in

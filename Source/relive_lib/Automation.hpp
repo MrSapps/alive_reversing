@@ -63,6 +63,8 @@ class Bot;
 //   fmv <name>
 //       Play a movie (e.g. BA1114), the way the game's camera changes do. It takes over the main loop
 //       until it ends or is skipped: wait_frames counts its frames, and quit quits through it.
+//       `hold confirm 5` (or back or pause) skips it, as a pad's button does; a movie that a door or a camera change plays
+//       runs at its own pace on the wall clock, so a script that does not skip it waits the movie's length.
 //   music <type> [<owner> [<flag4> [<flag20>]]]
 //       Ask the game's MusicController for a music type (name or number, see SoundDebug.hpp) as
 //       abe (default), other (a second dummy object) or none, with the controller's two flags.
@@ -101,6 +103,8 @@ class Bot;
 //   quickload
 //       Restore the last quicksave and wait for the camera to load. With hash_log, the lines after
 //       it should repeat the ones after the quicksave if a restore is exact.
+//   (A script runs with the frame skip off: the game never leaves a frame undrawn when it takes long, so screenshot gets the
+//   frame the script asked for on a loaded machine. With it on, 1 run in 6 with the CPU busy got the frame after.)
 //   draw <0|1>
 //       0: run frames without drawing or showing them and without waiting for the frame time (much faster, the
 //       game's state is the same). Screenshots need 1, the default.
