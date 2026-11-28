@@ -561,6 +561,10 @@ SET(data_conversion_src
     ObjectInit/SligInit.cpp
     ObjectInit/SlogInit.hpp
     ObjectInit/SlogInit.cpp
+    ObjectInit/CrawlingSligInit.hpp
+    ObjectInit/CrawlingSligInit.cpp
+    ObjectInit/GreeterInit.hpp
+    ObjectInit/GreeterInit.cpp
     data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp

@@ -1,6 +1,8 @@
 #include "Placement.hpp"
 #include "SligInit.hpp"
 #include "SlogInit.hpp"
+#include "GreeterInit.hpp"
+#include "CrawlingSligInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -86,16 +88,11 @@ namespace Placement
         }
         else if (name == "crawling_slig" && ae)
         {
-            // AliveLibAE/CrawlingSlig.cpp:117 and :150: x = (left + right) / 2, ray 37 from the top, no snap.
-            rule.mRayLength = 37;
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
+            rule = CrawlingSligInit::Rule();
         }
         else if (name == "greeter" && ae)
         {
-            // AliveLibAE/Greeter.cpp:76-91: x = (left + right) / 2, ray 24 from the top, no snap.
-            rule.mSnapsToGrid = false;
-            rule.mOriginalXFromMiddle = true;
+            rule = GreeterInit::Rule();
         }
         else if (name == "mine_car" && ae)
         {

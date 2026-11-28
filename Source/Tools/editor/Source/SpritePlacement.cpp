@@ -2,6 +2,7 @@
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/ObjectInit/SligInit.hpp"
 #include "../../relive_lib/ObjectInit/SlogInit.hpp"
+#include "../../relive_lib/ObjectInit/GreeterInit.hpp"
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
@@ -730,7 +731,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         {
             // Greeter_Moving: AliveLibAE/Greeter.cpp:42. Position = the bottom centre of the placed rectangle. Flip: Greeter.cpp:62-68.
             const auto& tlv = static_cast<const relive::Path_Greeter&>(base);
-            spec = {"greeter", "Greeter_Moving", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            const GreeterInit::Result init = GreeterInit::Run(tlv, Placement::Game::eAe, GreeterInit::RunTime(), CollisionLineView());
+            spec = {"greeter", "Greeter_Moving", midX, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eBoneBag:

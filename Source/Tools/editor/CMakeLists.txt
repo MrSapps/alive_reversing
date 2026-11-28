@@ -66,6 +66,8 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/PathPlacement.cpp
     ../../relive_lib/ObjectInit/SligInit.cpp
     ../../relive_lib/ObjectInit/SlogInit.cpp
+    ../../relive_lib/ObjectInit/CrawlingSligInit.cpp
+    ../../relive_lib/ObjectInit/GreeterInit.cpp
     ../../relive_lib/ObjectInit/DisplayPlacement.cpp
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp
