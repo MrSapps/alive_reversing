@@ -45,6 +45,7 @@
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/SaveGame.hpp"
 #include <SDL3/SDL_timer.h>
 #include <sstream>
 
@@ -1574,8 +1575,8 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         }
         if (GetGameType() != GameType::eAe)
         {
-            Fail(command, "save_game is AE only");
-            return false;
+            // AO's save is the game's own save file format (AO::SaveData), written as its json
+            return SaveText(args[0], AO::SaveGame::SaveToJson(map));
         }
         QuikSave::DoQuicksave(map);
         nlohmann::json j;
@@ -1844,15 +1845,18 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             // (load_game: the quicksave from a file save_game wrote, then the same as quickload)
             if (name == "load_game")
             {
-                if (GetGameType() != GameType::eAe)
-                {
-                    Fail(command, "load_game is AE only");
-                    return false;
-                }
                 const std::string text = mFs.LoadToString(args[0].c_str());
                 if (text.empty())
                 {
                     Fail(command, "can't read " + args[0]);
+                    return false;
+                }
+                if (GetGameType() != GameType::eAe)
+                {
+                    // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
+                    AO::SaveGame::LoadFromJson(text, map);
+                    mRestoring = true;
+                    mStep = 1;
                     return false;
                 }
                 QuikSave::gActiveQuicksaveData = {};

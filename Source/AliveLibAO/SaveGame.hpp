@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "PathData.hpp"
 #include "../relive_lib/Psx.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -87,6 +89,9 @@ public:
     static void SaveToMemory(SaveData* pSaveData, BaseMap& map);
     static s16 LoadFromFile(const char_type* name, BaseMap& map);
     static bool SaveToFile(const char_type* name);
+    // The same as the file functions, with the json in a string (the automation's save_game and load_game)
+    static s16 LoadFromJson(const std::string& jsonStr, BaseMap& map);
+    static std::string SaveToJson(BaseMap& map);
 
     static s16 GetPathId(s16 pathToFind, s16* outFoundPathRow = nullptr);
 };
