@@ -11,6 +11,7 @@
 class PropertyTreeItemBase;
 class EditorTab;
 class PropertyTreeObserver;
+class LevelDocument;
 enum class ThemedType;
 
 inline const QString kIndent("    ");
@@ -30,6 +31,10 @@ public:
     using FieldChange = PropertyChange;
 
     void Init(EditorTab* pTab);
+    // A panel with no tab behind it: it shows a level's values (ShowLevel)
+    void InitForLevel();
+    // Shows the values of a level (nullptr: nothing); edits go to that document, with its own undo stack
+    void ShowLevel(LevelDocument* pLevel);
     // Stops listening to the model. The tab calls it while the model is still there: the widget is
     // destroyed after the tab's own members, the model among them.
     void StopFollowingModel();
@@ -51,10 +56,13 @@ public:
 private:
     friend class PropertyTreeObserver;
     void RefreshRows();
+    void SetUp();
 
     EditorTab* mTab = nullptr;
     SelectionHandle mShown;
     // Nothing is selected: the rows are the path's own properties
     bool mShowingPath = false;
+    LevelDocument* mLevel = nullptr;
+    QMetaObject::Connection mLevelConnection;
     std::unique_ptr<PropertyTreeObserver> mObserver;
 };

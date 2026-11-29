@@ -43,6 +43,11 @@ public:
     void NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName);
     void NotifyTabClosed(EditorTab* pTab);
 
+    // A level's own values have (or have not) unsaved changes: the level's node says so
+    void SetLevelDirty(const QString& levelDir, bool dirty);
+    // Selects a level's node (which shows its values in the Level panel)
+    void SelectLevel(const QString& levelDir);
+
 private slots:
     void FlushTabUpdates();
     void onItemDoubleClicked(QTreeWidgetItem* pItem, int column);

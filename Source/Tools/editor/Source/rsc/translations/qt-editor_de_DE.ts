@@ -823,6 +823,62 @@ Its last lines:
         <source>Keep a recovery copy of unsaved work, and how long after a change it is written</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level undo history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level %1*</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read only: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The values of level %1 have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Do you want to save them (to its level_info.json)?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level&apos;s values are read only: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some paths or levels have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show this path&apos;s level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show the level values (level_info.json) of the level this path is in in the Level panel: editable for a level of the open mod, otherwise read only with the reason</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -951,6 +1007,10 @@ Overwrite them with the ones of this path?</source>
     <message>
         <source>Edit camera</source>
         <translation type="unfinished">Kamera bearbeiten</translation>
+    </message>
+    <message>
+        <source>The level&apos;s values (level_info.json) have unsaved changes</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

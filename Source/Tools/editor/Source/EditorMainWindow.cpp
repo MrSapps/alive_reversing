@@ -24,6 +24,13 @@
 #include "ProgressDialog.hpp"
 #include "RecoveryDialogs.hpp"
 #include "PlayFromHere.hpp"
+#include "LevelDocument.hpp"
+#include "PropertyTreeWidget.hpp"
+#include <QDockWidget>
+#include <QUndoView>
+#include <QLabel>
+#include <QVBoxLayout>
+#include <QApplication>
 #include <QDialog>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -81,6 +88,47 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     m_ui->modTreeWidget = mModTree;
     m_ui->modTreeDockWidgetContents->layout()->addWidget(mModTree);
     addDockWidget(Qt::LeftDockWidgetArea, m_ui->modTreeDockWidget);
+    // The docks at the right ask for room too: the mod tree must keep enough to read and click
+    m_ui->modTreeDockWidget->setMinimumWidth(200);
+
+    // The Level panel: the values of the level selected in the mod tree (see LevelDocument), shown by the same property rows as a path's
+    {
+        mLevelDock = new QDockWidget(tr("Level"), this);
+        mLevelDock->setObjectName(QStringLiteral("levelDockWidget"));
+        auto* contents = new QWidget(mLevelDock);
+        auto* layout = new QVBoxLayout(contents);
+        layout->setContentsMargins(0, 0, 0, 0);
+        mLevelNote = new QLabel(contents);
+        mLevelNote->setObjectName(QStringLiteral("levelNote"));
+        mLevelNote->setWordWrap(true);
+        layout->addWidget(mLevelNote);
+        mLevelProperties = new PropertyTreeWidget(contents);
+        mLevelProperties->setObjectName(QStringLiteral("levelPropertyEditor"));
+        mLevelProperties->InitForLevel();
+        layout->addWidget(mLevelProperties, 3);
+        auto* historyLabel = new QLabel(tr("Level undo history"), contents);
+        layout->addWidget(historyLabel);
+        mLevelHistory = new QUndoView(contents);
+        mLevelHistory->setObjectName(QStringLiteral("levelUndoHistory"));
+        layout->addWidget(mLevelHistory, 1);
+        mLevelDock->setWidget(contents);
+        mLevelDock->setMinimumWidth(310);
+        addDockWidget(Qt::RightDockWidgetArea, mLevelDock);
+        resizeDocks({mLevelDock}, {400}, Qt::Horizontal);
+        mLevelDock->setVisible(false);
+        connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now)
+            {
+                // Undo, Redo and Save act on what has the focus: the Level panel, or a path's tab
+                if (now && mLevelDock && mLevelDock->isAncestorOf(now))
+                {
+                    SetLevelIsCurrent(true);
+                }
+                else if (now && m_ui->tabWidget->isAncestorOf(now))
+                {
+                    SetLevelIsCurrent(false);
+                }
+            });
+    }
 
     UpdateWindowTitle();
     setMenuActionsEnabled(false);
@@ -119,6 +167,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     // SwitchToMod (below, if the last mod auto-reopens, or later via actionOpenMod/actionNewMod)
     // is what reveals it once one actually is.
     m_ui->modTreeDockWidget->setVisible(false);
+    // The Level panel is not part of the restored layout (a saved one could leave it tabbed over the mod tree): it always starts hidden at the right
+    removeDockWidget(mLevelDock);
+    addDockWidget(Qt::RightDockWidgetArea, mLevelDock);
+    mLevelDock->setVisible(false);
 
     // Remember + auto-reopen the last mod that was open, same idiom as "last_open_dir" -
     // silently skip (no error box on boot) if the directory's gone or no longer looks like a
@@ -274,6 +326,11 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     });
 
     // Edit > Snap to floor: runs placement on the selected objects (one undo step)
+    auto* showLevelAction = m_ui->menuEdit->addAction(tr("Show this path's level"));
+    showLevelAction->setObjectName("actionShowLevelOfPath");
+    showLevelAction->setToolTip(tr("Show the level values (level_info.json) of the level this path is in in the Level panel: editable for a level of the open mod, otherwise read only with the reason"));
+    connect(showLevelAction, &QAction::triggered, this, &EditorMainWindow::ShowLevelOfCurrentTab);
+
     mSnapToFloorAction = m_ui->menuEdit->addAction(tr("Snap to floor"));
     mSnapToFloorAction->setObjectName("actionSnapToFloor");
     connect(mSnapToFloorAction, &QAction::triggered, this, [this]()
@@ -413,6 +470,27 @@ void EditorMainWindow::OfferRecovery()
 
 bool EditorMainWindow::RecoverDocument(const RecoveryInfo& info)
 {
+    if (info.mKind == QStringLiteral("level"))
+    {
+        // A level's values: back into the level's document, modified and unsaved (Save writes its level_info.json)
+        std::string text;
+        if (!mRecovery->mStore.ReadModelJson(info.mDocumentId, text) || !LevelProperties::FromJsonText(text).mKnown)
+        {
+            QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+            return false;
+        }
+        LevelDocument* pLevel = EnsureLevelDocument(info.mOriginalPath, info.mName, std::string());
+        pLevel->ApplyRecovered(text);
+        // This editor owns the copy from now on (a copy of its own is written at once; the old one goes)
+        pLevel->WriteRecoveryCopy();
+        if (pLevel->RecoveryDocumentId() != info.mDocumentId)
+        {
+            mRecovery->mStore.RemoveDocument(info.mDocumentId);
+        }
+        ShowLevelDocument(pLevel);
+        return true;
+    }
+
     std::string json;
     auto model = std::make_unique<Model>();
     try
@@ -473,6 +551,9 @@ bool EditorMainWindow::RecoverDocument(const RecoveryInfo& info)
 
 EditorMainWindow::~EditorMainWindow()
 {
+    // The Level panel looks at a document that is destroyed with the window's members
+    mLevelProperties->ShowLevel(nullptr);
+    mLevelHistory->setStack(nullptr);
     m_Settings.sync();
     delete m_ui;
 }
@@ -518,6 +599,175 @@ void EditorMainWindow::setMenuActionsEnabled(bool enable)
     }
 }
 
+
+// ---- A level's own values (see LevelDocument) ----
+
+QString EditorMainWindow::LevelInfoFileOf(const EditorTab* pTab) const
+{
+    return QDir::cleanPath(QDir(pTab->GetPathDirectory()).absoluteFilePath(QStringLiteral("../level_info.json")));
+}
+
+bool EditorMainWindow::IsInOpenMod(const QString& fileName) const
+{
+    return mCurrentMod && QDir::cleanPath(fileName).startsWith(QDir::cleanPath(mCurrentMod->mDirectory) + QLatin1Char('/'));
+}
+
+LevelDocument* EditorMainWindow::FindLevelDocument(const QString& levelInfoFile) const
+{
+    const auto it = mLevelDocs.find(QDir::cleanPath(levelInfoFile));
+    return it == mLevelDocs.end() ? nullptr : it->second.get();
+}
+
+LevelDocument* EditorMainWindow::EnsureLevelDocument(const QString& levelInfoFile, const QString& levelName, const std::string& readOnlyReason)
+{
+    const QString key = QDir::cleanPath(levelInfoFile);
+    auto it = mLevelDocs.find(key);
+    if (it == mLevelDocs.end())
+    {
+        auto doc = std::make_unique<LevelDocument>(key, levelName, readOnlyReason, mRecovery);
+        LevelDocument* raw = doc.get();
+        connect(raw, &LevelDocument::Changed, this, [this, raw]()
+            {
+                LevelDocumentChanged(raw);
+            });
+        it = mLevelDocs.emplace(key, std::move(doc)).first;
+    }
+    return it->second.get();
+}
+
+void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
+{
+    // Every open path of the level shows the new values at once
+    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    {
+        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        if (LevelInfoFileOf(pTab) == pLevel->FileName())
+        {
+            PushLevelValuesTo(pTab);
+        }
+    }
+    if (mModTree && IsInOpenMod(pLevel->FileName()))
+    {
+        mModTree->SetLevelDirty(pLevel->LevelName(), !pLevel->IsClean());
+    }
+    if (pLevel == mLevelShown)
+    {
+        mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
+    }
+    UpdateWindowTitle();
+}
+
+void EditorMainWindow::PushLevelValuesTo(EditorTab* pTab)
+{
+    const QString info = LevelInfoFileOf(pTab);
+    if (LevelDocument* pLevel = FindLevelDocument(info))
+    {
+        const std::string why = pLevel->ReadOnlyReason();
+        const std::string hint = why.empty() ? std::string("Select the level in the mod tree to edit them.") : "They cannot be edited: " + why;
+        pTab->GetModel().SetLevelFacts(pLevel->Properties(), hint);
+        return;
+    }
+    // No document: the values as the tab read them from the file, and why they are not edited
+    const std::string hint = mCurrentMod ? std::string("This path is not in a level of the open mod, so its level's values (the base game's data or another folder) are read only: the editor never writes them. Put the path in a mod's level to edit them.")
+                                         : std::string("No mod is open, so the level's values are read only. Open or create a mod and put the path in one of its levels to edit them.");
+    pTab->GetModel().SetLevelFacts(pTab->GetModel().Level(), hint);
+}
+
+void EditorMainWindow::SetLevelIsCurrent(bool current)
+{
+    if (mLevelIsCurrent != current)
+    {
+        mLevelIsCurrent = current;
+        UpdateWindowTitle();
+    }
+}
+
+void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
+{
+    mLevelShown = pLevel;
+    mLevelProperties->ShowLevel(pLevel);
+    mLevelHistory->setStack(pLevel ? &pLevel->Undo() : nullptr);
+    if (pLevel)
+    {
+        mLevelNote->setText(pLevel->ReadOnlyReason().empty() ? tr("The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.")
+                                                              : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())));
+        mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
+        mLevelDock->setVisible(true);
+        mLevelDock->raise();
+    }
+    SetLevelIsCurrent(pLevel != nullptr);
+    UpdateWindowTitle();
+}
+
+void EditorMainWindow::ShowLevel(const QString& levelDir)
+{
+    if (!mCurrentMod)
+    {
+        return;
+    }
+    const QString file = mCurrentMod->LevelInfoFile(levelDir);
+    LevelDocument* pLevel = EnsureLevelDocument(file, levelDir, std::string());
+    pLevel->ReloadIfClean();
+    ShowLevelDocument(pLevel);
+}
+
+void EditorMainWindow::ShowLevelOfCurrentTab()
+{
+    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
+    if (!pTab)
+    {
+        return;
+    }
+    const QString info = LevelInfoFileOf(pTab);
+    if (LevelDocument* existing = FindLevelDocument(info))
+    {
+        existing->ReloadIfClean();
+        ShowLevelDocument(existing);
+        return;
+    }
+    const std::string reason = IsInOpenMod(info) ? std::string() : (mCurrentMod ? "this path is not in a level of the open mod: the base game's data is never written" : "no mod is open: the base game's data is never written");
+    ShowLevelDocument(EnsureLevelDocument(info, QFileInfo(info).dir().dirName(), reason));
+}
+
+bool EditorMainWindow::AnyLevelDirty() const
+{
+    for (const auto& [key, doc] : mLevelDocs)
+    {
+        if (!doc->IsClean())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool EditorMainWindow::ResolveUnsavedLevels()
+{
+    for (auto& [key, doc] : mLevelDocs)
+    {
+        if (doc->IsClean())
+        {
+            continue;
+        }
+        QMessageBox box(this);
+        box.setText(tr("The values of level %1 have unsaved changes.").arg(doc->LevelName()));
+        box.setInformativeText(tr("Do you want to save them (to its level_info.json)?"));
+        box.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        box.setDefaultButton(QMessageBox::Save);
+        const int ret = box.exec();
+        if (ret == QMessageBox::Cancel)
+        {
+            return false;
+        }
+        if (ret == QMessageBox::Save && !doc->Save())
+        {
+            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
+            return false;
+        }
+    }
+    return true;
+}
+
 bool EditorMainWindow::CloseAllTabs()
 {
     while (m_ui->tabWidget->count() > 0)
@@ -535,10 +785,14 @@ bool EditorMainWindow::CloseAllTabs()
 
 bool EditorMainWindow::SwitchToMod(std::unique_ptr<EditorMod> pMod)
 {
-    if (!CloseAllTabs())
+    if (!CloseAllTabs() || !ResolveUnsavedLevels())
     {
         return false;
     }
+    // The level documents belong to the mod that closes (an unsaved one was resolved above)
+    ShowLevelDocument(nullptr);
+    mLevelDocs.clear();
+    mLevelDock->setVisible(false);
 
     mCurrentMod = std::move(pMod);
     mSprites->SetLocation(mCurrentMod ? mCurrentMod->mDirectory : QString(), mGameDataDir);
@@ -631,6 +885,14 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     // A no-op if fileName doesn't belong to the currently open mod (classic File > Open/New
     // Path, or no mod open at all) - see ModTreeWidget::NotifyTabOpened.
     mModTree->NotifyTabOpened(view, fileName);
+
+    // The level's values: the level's document where the path is in a level of the open mod, else as read from the file
+    if (IsInOpenMod(LevelInfoFileOf(view)))
+    {
+        EnsureLevelDocument(LevelInfoFileOf(view), QFileInfo(LevelInfoFileOf(view)).dir().dirName(), std::string());
+    }
+    PushLevelValuesTo(view);
+    SetLevelIsCurrent(false);
 
     return view;
 }
@@ -803,6 +1065,7 @@ EditorTab* EditorMainWindow::CurrentTab() const
 void EditorMainWindow::MakeTabCurrent(EditorTab* pTab)
 {
     m_ui->tabWidget->setCurrentWidget(pTab);
+    SetLevelIsCurrent(false);
 }
 
 void EditorMainWindow::on_action_zoom_reset_triggered()
@@ -834,6 +1097,11 @@ void EditorMainWindow::on_action_zoom_out_triggered()
 
 void EditorMainWindow::on_action_undo_triggered()
 {
+    if (mLevelIsCurrent && mLevelShown)
+    {
+        mLevelShown->Undo().undo();
+        return;
+    }
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);
     if (pTab)
     {
@@ -843,6 +1111,11 @@ void EditorMainWindow::on_action_undo_triggered()
 
 void EditorMainWindow::on_action_redo_triggered()
 {
+    if (mLevelIsCurrent && mLevelShown)
+    {
+        mLevelShown->Undo().redo();
+        return;
+    }
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);
     if (pTab)
     {
@@ -861,6 +1134,22 @@ void EditorMainWindow::on_action_delete_selected_items_triggered()
 
 void EditorMainWindow::on_action_save_path_triggered()
 {
+    if (mLevelIsCurrent && mLevelShown)
+    {
+        if (!mLevelShown->ReadOnlyReason().empty())
+        {
+            statusBar()->showMessage(tr("The level's values are read only: %1").arg(QString::fromStdString(mLevelShown->ReadOnlyReason())), 6000);
+        }
+        else if (!mLevelShown->Save())
+        {
+            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(mLevelShown->FileName()));
+        }
+        else
+        {
+            statusBar()->showMessage(tr("Saved %1").arg(mLevelShown->FileName()), 4000);
+        }
+        return;
+    }
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);
     if (pTab)
     {
@@ -875,10 +1164,18 @@ void EditorMainWindow::on_actionSave_all_triggered()
         EditorTab* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
         pTab->Save();
     }
+    for (auto& [key, doc] : mLevelDocs)
+    {
+        if (!doc->IsClean() && doc->ReadOnlyReason().empty() && !doc->Save())
+        {
+            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
+        }
+    }
 }
 
 void EditorMainWindow::on_tabWidget_currentChanged(int /*index*/)
 {
+    SetLevelIsCurrent(false);
     UpdateWindowTitle();
 }
 
@@ -886,7 +1183,16 @@ void EditorMainWindow::UpdateWindowTitle()
 {
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);
     QString title = tr("Oddysee/Exoddus editor by Relive Team [https://aliveteam.github.io]");
-    if (pTab)
+    if (mLevelIsCurrent && mLevelShown)
+    {
+        title += " (level " + mLevelShown->LevelName();
+        if (!mLevelShown->IsClean())
+        {
+            title += "*";
+        }
+        title += ")";
+    }
+    else if (pTab)
     {
         title += " (" + pTab->GetJsonFileName();
         if (!pTab->IsClean())
@@ -900,9 +1206,9 @@ void EditorMainWindow::UpdateWindowTitle()
 
 void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
 {
-    if (m_ui->tabWidget->count() > 0)
+    if (m_ui->tabWidget->count() > 0 || AnyLevelDirty())
     {
-        bool anyTabsNeedSaving = false;
+        bool anyTabsNeedSaving = AnyLevelDirty();
         for (int i = 0; i < m_ui->tabWidget->count(); i++)
         {
             if (!static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->IsClean())
@@ -922,7 +1228,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         }
 
         QMessageBox msgBox;
-        QString strToShow = tr("Some paths have unsaved changes.");
+        QString strToShow = AnyLevelDirty() ? tr("Some paths or levels have unsaved changes.") : tr("Some paths have unsaved changes.");
         msgBox.setText(strToShow);
         msgBox.setInformativeText(tr("Do you want to save your changes?"));
         msgBox.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
@@ -936,6 +1242,14 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
             for (int i = 0; i < m_ui->tabWidget->count(); i++)
             {
                 if (!static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->Save())
+                {
+                    pEvent->ignore();
+                    return;
+                }
+            }
+            for (auto& [key, doc] : mLevelDocs)
+            {
+                if (!doc->IsClean() && !doc->Save())
                 {
                     pEvent->ignore();
                     return;
@@ -1211,6 +1525,14 @@ void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool
     request.mPath = model.GetPathId();
     request.mPathDirectory = tab->GetPathDirectory();
     request.mPathJson = QString::fromStdString(model.ToJson());
+    // The level's values as they are now, saved or not
+    if (LevelDocument* pLevel = FindLevelDocument(LevelInfoFileOf(tab)))
+    {
+        if (!pLevel->IsClean())
+        {
+            request.mLevelInfoJson = QByteArray::fromStdString(pLevel->TextToSave());
+        }
+    }
     tab->CollectCameraFiles(request.mImages, request.mTexts);
 
     const int cellX = static_cast<int>(std::floor(scenePos.x() / model.CameraGridWidth()));

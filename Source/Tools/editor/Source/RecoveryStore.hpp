@@ -18,6 +18,8 @@ struct RecoveryInfo final
     // What the tab was called ("New Path 0.json" for a never saved path).
     QString mName;
     QString mGame;
+    // "path" (a path.json), or "level" (the values of a level_info.json: model.json holds that file's text)
+    QString mKind = QStringLiteral("path");
     // When the copy was written, milliseconds since the epoch.
     qint64 mTimeMs = 0;
     // The editor that wrote it: its process id and a token that tells that process from another one

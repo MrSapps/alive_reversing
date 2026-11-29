@@ -15,6 +15,8 @@
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
+#include "LevelDocument.hpp"
+#include <QUndoStack>
 #include <QCoreApplication>
 #include <QGraphicsView>
 #include <QScrollBar>
@@ -380,6 +382,61 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "show_level")
+        {
+            // What selecting a level's node in the mod tree does ("level": the level's folder in the open mod), or, with "of_tab": true, the level of the current tab's path
+            if (request.value("of_tab", false))
+            {
+                mainWindow->ShowLevelOfCurrentTab();
+            }
+            else
+            {
+                mainWindow->ShowLevel(QString::fromStdString(request.at("level").get<std::string>()));
+            }
+            return nlohmann::json::object();
+        }
+        if (cmd == "level_state")
+        {
+            // The level shown in the Level panel: its file, values, dirty state, read only reason and undo stack (view state), and whether Undo and Save act on it
+            const LevelDocument* doc = mainWindow->ShownLevel();
+            nlohmann::json result = nlohmann::json::object();
+            result["shown"] = doc != nullptr;
+            result["current"] = mainWindow->LevelIsCurrent();
+            if (doc)
+            {
+                result["file"] = doc->FileName().toStdString();
+                result["level"] = doc->LevelName().toStdString();
+                result["dirty"] = !doc->IsClean();
+                result["readOnlyReason"] = doc->ReadOnlyReason();
+                result["recoveryId"] = doc->RecoveryDocumentId().toStdString();
+                const LevelProperties& p = doc->Properties();
+                result["reverb"] = p.mReverb;
+                result["backgroundMusic"] = p.mBackgroundMusic;
+                result["mudsTotal"] = p.mMudsTotal;
+                result["mudsGoodEnding"] = p.mMudsGoodEnding;
+                result["mudsBadEnding"] = p.mMudsBadEnding;
+                result["mudsInLevel"] = p.mMudsInLevel;
+                result["undoText"] = const_cast<LevelDocument*>(doc)->Undo().undoText().toStdString();
+                result["redoText"] = const_cast<LevelDocument*>(doc)->Undo().redoText().toStdString();
+                result["undoCount"] = const_cast<LevelDocument*>(doc)->Undo().count();
+            }
+            return result;
+        }
+        if (cmd == "level_values")
+        {
+            // The level values a path of the current tab shows (its model's), whatever the Level panel shows
+            const EditorTab* tab = RequireCurrentTab(mainWindow);
+            const LevelProperties& p = tab->GetModel().Level();
+            nlohmann::json result = nlohmann::json::object();
+            result["known"] = p.mKnown;
+            result["reverb"] = p.mReverb;
+            result["backgroundMusic"] = p.mBackgroundMusic;
+            result["mudsTotal"] = p.mMudsTotal;
+            result["mudsGoodEnding"] = p.mMudsGoodEnding;
+            result["mudsBadEnding"] = p.mMudsBadEnding;
+            result["hint"] = tab->GetModel().LevelEditHint();
+            return result;
         }
         if (cmd == "motion_preview")
         {

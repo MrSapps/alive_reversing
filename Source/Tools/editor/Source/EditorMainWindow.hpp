@@ -4,6 +4,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <memory>
+#include <map>
 #include "EditorTab.hpp"
 #include "ClipBoard.hpp"
 #include "GridSnapSettings.hpp"
@@ -21,6 +22,11 @@ class EditorMainWindow;
 class AutomationServer;
 class EditorMod;
 class ModTreeWidget;
+class LevelDocument;
+class PropertyTreeWidget;
+class QDockWidget;
+class QUndoView;
+class QLabel;
 
 class EditorMainWindow final : public QMainWindow
 {
@@ -53,6 +59,23 @@ public:
     // (private) is the only thing that constructs an EditorTab, so this is the same kind of
     // public wrapper OpenPath() already is for onOpenPath().
     bool CreateAndOpenNewPath(QString jsonFileName, s32 pathId, GameType game, u32 xSize = 4, u32 ySize = 4);
+
+    // A level's own values (its level_info.json) are a document of their own: shown in the Level panel when the level is selected in the mod tree, with their own undo stack, save and recovery.
+    // Shows the values of the level `levelDir` of the open mod (what selecting its node in the mod tree does)
+    void ShowLevel(const QString& levelDir);
+    // Shows the values of the level the current tab's path is in: editable if it is a level of the open mod, else read only with the reason said
+    void ShowLevelOfCurrentTab();
+    // The level shown in the Level panel (nullptr: none), and whether Undo, Redo and Save act on it (it is what was selected last) rather than on the current tab
+    LevelDocument* ShownLevel() const
+    {
+        return mLevelShown;
+    }
+    bool LevelIsCurrent() const
+    {
+        return mLevelIsCurrent;
+    }
+    // The document of a level_info.json that has one (a level shown, or with a path open in the open mod)
+    LevelDocument* FindLevelDocument(const QString& levelInfoFile) const;
 
 private slots:
     void on_actionNewMod_triggered();
@@ -149,7 +172,26 @@ private:
     // "windowState" already use) so it can be auto-reopened on next launch. Returns false (mod
     // left unchanged) if CloseAllTabs was cancelled.
     bool SwitchToMod(std::unique_ptr<EditorMod> pMod);
+
+    LevelDocument* EnsureLevelDocument(const QString& levelInfoFile, const QString& levelName, const std::string& readOnlyReason);
+    void LevelDocumentChanged(LevelDocument* pLevel);
+    void PushLevelValuesTo(EditorTab* pTab);
+    void ShowLevelDocument(LevelDocument* pLevel);
+    void SetLevelIsCurrent(bool current);
+    // Asks what to do with each level whose values have unsaved changes (Save, Discard or Cancel). False: cancelled (or a save failed).
+    bool ResolveUnsavedLevels();
+    bool AnyLevelDirty() const;
+    // Where the level_info.json of a tab's path is, and whether it is in the open mod
+    QString LevelInfoFileOf(const EditorTab* pTab) const;
+    bool IsInOpenMod(const QString& fileName) const;
 private:
+    std::map<QString, std::unique_ptr<LevelDocument>> mLevelDocs;
+    LevelDocument* mLevelShown = nullptr;
+    bool mLevelIsCurrent = false;
+    QDockWidget* mLevelDock = nullptr;
+    PropertyTreeWidget* mLevelProperties = nullptr;
+    QUndoView* mLevelHistory = nullptr;
+    QLabel* mLevelNote = nullptr;
     Ui::EditorMainWindow* m_ui;
     QSettings m_Settings;
     ClipBoard mClipBoard;

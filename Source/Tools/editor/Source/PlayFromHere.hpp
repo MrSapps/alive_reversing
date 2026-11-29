@@ -35,6 +35,8 @@ public:
         // there is none, so a picture changed or added and not saved is the one the game shows
         std::vector<std::pair<QString, QImage>> mImages;
         std::vector<std::pair<QString, QByteArray>> mTexts;
+        // The level's level_info.json as the editor has it, when it has unsaved changes (empty: the file on disk is used): written into the temporary mod beside the path
+        QByteArray mLevelInfoJson;
     };
 
     struct Prepared final

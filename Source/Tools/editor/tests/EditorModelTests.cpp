@@ -1,6 +1,7 @@
 // Unit tests for Model: no widgets, no editor process. See REFACTOR_PLAN.md.
 
 #include "Model.hpp"
+#include "LevelProperties.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -2472,4 +2473,66 @@ TEST(ModelLoad, AnOlderPathWithAHiddenStatusBoardLoadsWithoutIt)
     EXPECT_TRUE(camera->mHasArea) << loaded.ToJson();
     EXPECT_EQ(camera->mZulagNumber, 2);
     EXPECT_EQ(camera->mMudsInArea, 5);
+}
+
+TEST(ModelEdits, AnEnderPathsOwnLevelValuesArePropertiesThatEditAndSave)
+{
+    // An ender path carries reverb, background_music and mudokons of its own in the path file: they are path properties that replace the level's
+    Model made;
+    made.CreateAsNewPath(1, GameType::eAe, 1, 1);
+    nlohmann::json json = nlohmann::json::parse(made.ToJson());
+    json["map"]["reverb"] = 24;
+    json["map"]["background_music"] = 7;
+    json["map"]["mudokons"] = {{"bad_ending", 255}, {"good_ending", 150}, {"in_level", 49}, {"total", 300}, {"extra", 1}};
+    Model loaded;
+    loaded.LoadJsonFromString(json.dump());
+    EXPECT_TRUE(loaded.Properties().mHasOwnReverb);
+    EXPECT_EQ(loaded.Properties().mOwnReverb, 24);
+    EXPECT_EQ(loaded.Properties().mOwnBackgroundMusic, 7);
+    EXPECT_EQ(loaded.Properties().mOwnMudsInLevel, 49);
+    // The path as the editor holds it, with those values (the harness keeps the model's rules)
+    Harness h;
+    h.M().MutableProperties() = loaded.Properties();
+    // A path without the keys has no override
+    Model plain;
+    plain.LoadJsonFromString(made.ToJson());
+    EXPECT_FALSE(plain.Properties().mHasOwnReverb);
+    EXPECT_FALSE(plain.Properties().mHasOwnMuds);
+    EXPECT_EQ(plain.ToJson().find("\"reverb\""), std::string::npos) << "no override is invented";
+
+    auto edit = h.Do("Change property Reverb (this path) from 24 to 9", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mOwnReverb = 9;
+                    p.mOwnMudsGoodEnding = 120;
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    const nlohmann::json saved = nlohmann::json::parse(h.M().ToJson());
+    EXPECT_EQ(saved["map"]["reverb"], 9);
+    EXPECT_EQ(saved["map"]["background_music"], 7);
+    EXPECT_EQ(saved["map"]["mudokons"]["good_ending"], 120);
+    EXPECT_EQ(saved["map"]["mudokons"]["total"], 300);
+}
+
+TEST(LevelProperties, TheFilesOtherKeysAreKeptAndADefaultIsNotWrittenForAKeyTheFileLacks)
+{
+    const std::string existing = R"({"paths":[{"path_id":"1"}],"reverb":5,"future":{"a":1},"mudokons":{"total":10,"unknown":2}})";
+    LevelProperties p = LevelProperties::FromJsonText(existing);
+    ASSERT_TRUE(p.mKnown);
+    EXPECT_EQ(p.mReverb, 5);
+    EXPECT_EQ(p.mBackgroundMusic, -1);
+    p.mReverb = 8;
+    p.mMudsGoodEnding = 40;
+    const nlohmann::json out = nlohmann::json::parse(p.ToJsonText(existing));
+    EXPECT_EQ(out["reverb"], 8);
+    EXPECT_EQ(out["paths"][0]["path_id"], "1");
+    EXPECT_EQ(out["future"]["a"], 1);
+    EXPECT_EQ(out["mudokons"]["unknown"], 2);
+    EXPECT_EQ(out["mudokons"]["good_ending"], 40);
+    EXPECT_FALSE(out.contains("background_music")) << "the file had none and the value is the default";
+    EXPECT_FALSE(out["mudokons"].contains("bad_ending"));
+    // Not a json object: it is not known
+    EXPECT_FALSE(LevelProperties::FromJsonText("nonsense").mKnown);
 }

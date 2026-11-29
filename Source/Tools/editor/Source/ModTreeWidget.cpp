@@ -10,6 +10,7 @@
 #include "ResizeableArrowItem.hpp"
 #include "SetSelectionCommand.hpp"
 #include <QTreeWidgetItemIterator>
+#include <QDebug>
 #include <QMenu>
 #include <QAction>
 #include <QInputDialog>
@@ -67,6 +68,14 @@ ModTreeWidget::ModTreeWidget(QWidget* pParent, EditorMainWindow* pMainWindow)
     connect(this, &QTreeWidget::itemExpanded, this, &ModTreeWidget::onItemExpanded);
     connect(this, &QTreeWidget::customContextMenuRequested, this, &ModTreeWidget::onCustomContextMenuRequested);
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ModTreeWidget::onItemSelectionChanged);
+    // Clicking the level's node again (it stays selected) brings its Level panel back to what Undo, Redo and Save act on
+    connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* pItem, int)
+        {
+            if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
+            {
+                mMainWindow->ShowLevel(pLevelItem->LevelDir());
+            }
+        });
 }
 
 void ModTreeWidget::SetMod(EditorMod* pMod)
@@ -474,12 +483,51 @@ void ModTreeWidget::SyncTreeSelectionFromScene(PathTreeItem* pPathItem)
     blockSignals(wasBlocked);
 }
 
+void ModTreeWidget::SetLevelDirty(const QString& levelDir, bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                pLevelItem->setText(0, dirty ? levelDir + QStringLiteral(" *") : levelDir);
+                pLevelItem->setToolTip(0, dirty ? tr("The level's values (level_info.json) have unsaved changes") : QString());
+            }
+        }
+    }
+}
+
+void ModTreeWidget::SelectLevel(const QString& levelDir)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                setCurrentItem(pLevelItem);
+            }
+        }
+    }
+}
+
 void ModTreeWidget::onItemSelectionChanged()
 {
     const QList<QTreeWidgetItem*> selected = selectedItems();
     if (selected.isEmpty())
     {
         return;
+    }
+
+    // A level: its own values are shown in the Level panel (a document of their own, not a path's)
+    if (selected.size() == 1)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(selected.first()))
+        {
+            mMainWindow->ShowLevel(pLevelItem->LevelDir());
+            return;
+        }
     }
 
     // A selection only ever makes sense within one open path at a time - use whichever path the

@@ -66,8 +66,9 @@ public:
 
     QString LevelDir(const QString& levelDir) const;
     QString PathJsonFile(const QString& levelDir, int pathId) const;
+    // <mod>/levels/<levelDir>/level_info.json
+    QString LevelInfoFile(const QString& levelDir) const;
 
 private:
     QString ModInfoFile() const;
-    QString LevelInfoFile(const QString& levelDir) const;
 };

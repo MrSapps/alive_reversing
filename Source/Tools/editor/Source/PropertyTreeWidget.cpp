@@ -1,6 +1,7 @@
 #include "PropertyTreeWidget.hpp"
 #include "PropertyTreeItemBase.hpp"
 #include "EditorTab.hpp"
+#include "LevelDocument.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "PendingEdit.hpp"
 #include "CollisionObject.hpp"
@@ -171,6 +172,15 @@ public:
             mTree.RefreshRows();
         }
     }
+    void OnLevelFactsChanged() override
+    {
+        // The level's values are rows of the path's own panel (facts): made again, which is safe here as no editor of this panel is mid-edit when a level document changes
+        if (mTree.mShowingPath)
+        {
+            mTree.clear();
+            mTree.Populate(SelectionHandle());
+        }
+    }
     void OnCameraChanged(int, int) override
     {
         if (mTree.mShown.mCamera)
@@ -213,6 +223,8 @@ PropertyTreeWidget::~PropertyTreeWidget()
 
 void PropertyTreeWidget::StopFollowingModel()
 {
+    QObject::disconnect(mLevelConnection);
+    mLevel = nullptr;
     if (mObserver && mTab)
     {
         mTab->GetModel().RemoveObserver(mObserver.get());
@@ -286,6 +298,11 @@ void PropertyTreeWidget::DePopulate()
 
 bool PropertyTreeWidget::EditShown(const std::function<void()>& write, const std::function<FieldChange()>& describe, std::uintptr_t mergeKey)
 {
+    if (mLevel)
+    {
+        // A level's values: its own document and undo stack
+        return mLevel->Edit(write, describe, mergeKey);
+    }
     Model& model = mTab->GetModel();
     const bool isObject = mShown.mObject && model.HasObject(mShown.mObject);
     const bool isLine = mShown.mLine && model.HasCollision(mShown.mLine);
@@ -339,7 +356,45 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
     mTab = pTab;
     mObserver = std::make_unique<PropertyTreeObserver>(*this);
     mTab->GetModel().AddObserver(mObserver.get());
+    SetUp();
+}
 
+void PropertyTreeWidget::InitForLevel()
+{
+    SetUp();
+    header()->resizeSection(0, 170);
+}
+
+void PropertyTreeWidget::ShowLevel(LevelDocument* pLevel)
+{
+    mLevelConnection = QMetaObject::Connection();
+    clear();
+    mShown = SelectionHandle();
+    mShowingPath = false;
+    mLevel = pLevel;
+    if (!mLevel)
+    {
+        return;
+    }
+    mLevelConnection = connect(mLevel, &LevelDocument::Changed, this, [this]()
+        {
+            RefreshRows();
+        });
+    PropertyCreator pc(this);
+    VisitLevelProperties(mLevel->LevelName().toStdString(), mLevel->MutableProperties(), mLevel->ReadOnlyReason(), pc);
+    const QList<PropertyTreeItemBase*> created = pc.CreatedProperties();
+    for (s32 i = 0; i < created.count(); i++)
+    {
+        insertTopLevelItem(i, created[i]);
+        if (QWidget* pPersistentWidget = created[i]->GetPersistentEditorWidget(this))
+        {
+            setItemWidget(created[i], 1, pPersistentWidget);
+        }
+    }
+}
+
+void PropertyTreeWidget::SetUp()
+{
     // Two columns, property and value
     setColumnCount(2);
 
@@ -364,10 +419,10 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
         if (current && col == 1)
         {
             auto pDerived = static_cast<PropertyTreeItemBase*>(current);
-            if (!itemWidget(current, 1))
+                if (!itemWidget(current, 1))
             {
                 auto pEditorWidget = pDerived->GetEditorWidget(this);
-                if (pEditorWidget)
+                        if (pEditorWidget)
                 {
                     setItemWidget(current, 1, pEditorWidget);
                 }
@@ -394,5 +449,9 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
 
 std::vector<std::string> PropertyTreeWidget::ThemeNames(ThemedType type) const
 {
+    if (!mTab)
+    {
+        return {};
+    }
     return mTab->GetSpriteContext()->ThemeNames(mTab->GetModel().Game(), type);
 }

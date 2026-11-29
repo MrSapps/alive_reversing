@@ -11,13 +11,17 @@ void VisitPathProperties(const Model& model, PathProperties& properties, IReflec
     r.VisitReadOnly("Level", model.LevelName().empty() ? std::string("(not known: the file is not in a level's folder)") : model.LevelName());
     r.VisitReadOnly("Path id", std::to_string(model.GetPathId()));
     r.VisitReadOnly("Size in cameras", std::to_string(model.XSize()) + " x " + std::to_string(model.YSize()));
-    const LevelFacts& level = model.Level();
+    const LevelProperties& level = model.Level();
     if (level.mKnown)
     {
+        // The level's values: facts here, they follow the level (select the level in the mod tree to edit them)
+        const std::string why = "These are the level's values (level_info.json), shared by every path of the level. " + model.LevelEditHint();
         r.VisitReadOnly("Level: reverb", std::to_string(level.mReverb));
         r.VisitReadOnly("Level: background music", level.mBackgroundMusic < 0 ? std::string("none") : std::to_string(level.mBackgroundMusic));
         r.VisitReadOnly("Level: Mudokons", std::to_string(level.mMudsTotal) + " (good ending " + std::to_string(level.mMudsGoodEnding) + ", bad ending " + std::to_string(level.mMudsBadEnding) + ")");
-        r.Describe("Level: Mudokons", "From level_info.json: the level's Mudokons in all, and how many saved make the good ending and how many killed the bad one. Shared by every path of the level: not edited here");
+        r.Describe("Level: reverb", why.c_str());
+        r.Describe("Level: background music", why.c_str());
+        r.Describe("Level: Mudokons", why.c_str());
     }
     if (properties.mGridWidth > 0 && properties.mGridHeight > 0)
     {
@@ -27,6 +31,29 @@ void VisitPathProperties(const Model& model, PathProperties& properties, IReflec
     // Properties
     r.VisitChoice("Throwable", properties.mThrowable, PathThrowableNames());
     r.Describe("Throwable", "What Abe finds to throw on this path: the throwable the game makes where a path has a throwable object (rock, meat, bone, grenade), or none");
+    // An ender path's own values replace the level's
+    const char* overrides = "This path has its own value in its path file: it replaces the level's for this path (the ender paths do)";
+    if (properties.mHasOwnReverb)
+    {
+        r.Visit("Reverb (this path)", properties.mOwnReverb);
+        r.Describe("Reverb (this path)", overrides);
+    }
+    if (properties.mHasOwnMusic)
+    {
+        r.Visit("Background music (this path)", properties.mOwnBackgroundMusic);
+        r.Describe("Background music (this path)", overrides);
+    }
+    if (properties.mHasOwnMuds)
+    {
+        r.Visit("Mudokons in all (this path)", properties.mOwnMudsTotal);
+        r.Visit("Good ending at (this path)", properties.mOwnMudsGoodEnding);
+        r.Visit("Bad ending at (this path)", properties.mOwnMudsBadEnding);
+        r.Visit("Mudokons in this level (this path)", properties.mOwnMudsInLevel);
+        for (const char* name : {"Mudokons in all (this path)", "Good ending at (this path)", "Bad ending at (this path)", "Mudokons in this level (this path)"})
+        {
+            r.Describe(name, overrides);
+        }
+    }
     r.Visit("Overlay id", properties.mOverlayId);
     r.Describe("Overlay id", "The original level record's id this path was made from. Nothing in the game reads it now (the converter and the editor keep it); it stays a fact of where the path came from");
 }

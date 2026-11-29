@@ -41,8 +41,10 @@ Hover over a menu entry or a property row: most have a tooltip that says what it
 **The path:** click an empty place of the map (or press Escape) and the Property editor shows the path itself.
 
 * Game, Level, Path id, Size in cameras, Camera size: facts, not editable.
-* **Level: reverb, background music, Mudokons:** the values of the level's `level_info.json`, shown as read only facts
-  (they belong to the whole level, not to one path).
+* **Level: reverb, background music, Mudokons:** the values of the level's `level_info.json`, shown as facts here (they belong to
+  the whole level, not to one path, and follow the level at once when it is edited: see 3a). The tooltip says how to edit them, or why they cannot be.
+* **Reverb (this path), Background music (this path), Mudokons... (this path):** only on the ender paths, which carry values of
+  their own in the path file. They replace the level's for this path and are edited here.
 * **Throwable:** which throwable the path gives Abe at the start (none, rock, meat, bone, grenade; the game's own list).
   A drop-down: pick one and it is one undo step.
 * **Overlay id:** only a record of where the path came from; nothing in the game reads it.
@@ -58,6 +60,27 @@ Clicking anywhere else in the camera selects objects or starts a rubber band, as
   has. Turning "Has Mudokon area" off removes both numbers from the file. These replace the old hidden status boards.
 
 ![A camera selected by its label, with its Mudokon area fields](../../../build-ui/shots/tour_ae_camera_area_window.png)
+
+## 3a. The level's own values
+
+Click a **level** in the mod tree (a mod's level, left side) and the **Level** panel opens at the right with that level's
+values from its `level_info.json`: reverb, background music, how many Mudokons in all, the good and bad ending thresholds and how
+many are in the level. Tooltips say what each is. A level is a document of its own:
+
+* Its edits have their own undo history (the "Level undo history" under the rows) with the usual texts ("Change property Reverb
+  from 32 to 41"). **Undo, Redo and Save act on the level while the Level panel (or the level's node) is what you used last**, and on the
+  path when you click into a path again.
+* A level with unsaved values shows a star on its node in the mod tree ("mines *"), on the panel's title and in the window title.
+  Save writes its `level_info.json` (every key the editor does not edit is kept); Save all does it too, and the editor asks before
+  you close it or change the mod with unsaved level values. The level's values are never written into a path.
+* Every open path of the level shows the new values at once (the "Level:" rows), and **Play from here** starts the game with
+  them, saved or not.
+* A recovery copy is kept like a path's: after a crash the editor offers to recover the level's values too.
+* Only levels of the open mod can be edited. The base game's levels (a path opened from the game's data, or a folder outside the
+  mod) show their values as facts that say why they are read only: the editor never writes the base data. Put the path in a mod's
+  level to edit them (Edit > Show this path's level shows such a level's panel).
+
+![The Level panel of a mod's level with an unsaved change](../../../build-ui/shots/tour_ae_level_panel_window.png)
 
 ## 4. Placing and the displays
 

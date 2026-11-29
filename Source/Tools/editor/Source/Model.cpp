@@ -144,6 +144,26 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
             }
         }
         mEngineMapKeys = kept.dump();
+        // ... and shown and edited as the path's properties
+        if (map.contains("reverb") && map["reverb"].is_number_integer())
+        {
+            mProperties.mHasOwnReverb = true;
+            mProperties.mOwnReverb = map["reverb"].get<s32>();
+        }
+        if (map.contains("background_music") && map["background_music"].is_number_integer())
+        {
+            mProperties.mHasOwnMusic = true;
+            mProperties.mOwnBackgroundMusic = map["background_music"].get<s32>();
+        }
+        if (map.contains("mudokons") && map["mudokons"].is_object())
+        {
+            const nlohmann::json& muds = map["mudokons"];
+            mProperties.mHasOwnMuds = true;
+            mProperties.mOwnMudsTotal = muds.value("total", 0);
+            mProperties.mOwnMudsGoodEnding = muds.value("good_ending", 0);
+            mProperties.mOwnMudsBadEnding = muds.value("bad_ending", 0);
+            mProperties.mOwnMudsInLevel = muds.value("in_level", 0);
+        }
     }
 
     nlohmann::json cameras = ReadArray(map, "cameras");
@@ -285,6 +305,27 @@ std::string Model::ToJson() const
     for (const auto& item : engineMapKeys.items())
     {
         map[item.key()] = item.value();
+    }
+    // The values the panel edits go over the kept ones (a key is only written where the file had it)
+    if (mProperties.mHasOwnReverb)
+    {
+        map["reverb"] = mProperties.mOwnReverb;
+    }
+    if (mProperties.mHasOwnMusic)
+    {
+        map["background_music"] = mProperties.mOwnBackgroundMusic;
+    }
+    if (mProperties.mHasOwnMuds)
+    {
+        nlohmann::json muds = map.contains("mudokons") && map["mudokons"].is_object() ? map["mudokons"] : nlohmann::json::object();
+        for (const auto& [key, value] : {std::pair<const char*, s32>{"total", mProperties.mOwnMudsTotal}, {"good_ending", mProperties.mOwnMudsGoodEnding}, {"bad_ending", mProperties.mOwnMudsBadEnding}, {"in_level", mProperties.mOwnMudsInLevel}})
+        {
+            if (muds.contains(key) || value != 0)
+            {
+                muds[key] = value;
+            }
+        }
+        map["mudokons"] = muds;
     }
     // The grid's own dimensions weren't persisted at all until now - LoadJsonFromString instead
     // re-derived them from the highest x/y among the cameras that actually got saved below
