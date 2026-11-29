@@ -60,6 +60,8 @@ public:
     std::vector<std::vector<QString>> TableText(const std::string& table) const;
     // What the table widget shows (cell by cell): equal to TableText when the view follows the document
     std::vector<std::vector<QString>> ShownText(const std::string& table) const;
+    // Whether the table's own horizontal scroll bar has something to scroll (the rules table is meant to fit the panel)
+    bool TableNeedsHorizontalScroll(const std::string& table) const;
     // What the flow widgets show, in the order of FlowKeys()
     std::vector<QString> ShownFlow() const;
     static const std::vector<std::string>& FlowKeys();

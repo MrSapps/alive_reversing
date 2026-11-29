@@ -584,6 +584,7 @@ namespace Automation
                 };
                 r["rows"] = toJson(panel->TableText(str("table")));
                 r["shown"] = toJson(panel->ShownText(str("table")));
+                r["hscroll"] = panel->TableNeedsHorizontalScroll(str("table"));
             }
             else if (cmd == "game_flow")
             {

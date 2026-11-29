@@ -1127,3 +1127,37 @@ TEST(EditorGame, ARecoveredGameConfigKnowsWhatWasRenamedBeforeTheCrashSoTheNextS
     StopEditor(second);
     ASSERT_TRUE(second.waitForFinished(5000));
 }
+
+TEST(EditorGame, TheRulesTableOfTheShippedConfigsFitsThePanelAt1900WideWithoutAHorizontalScroll)
+{
+    for (const char* shipped : {"game/shipped_ae_game_config.json", "game/shipped_ao_game_config.json"})
+    {
+        SCOPED_TRACE(shipped);
+        QTemporaryDir tempDir;
+        ASSERT_TRUE(tempDir.isValid());
+        const QString modDir = tempDir.filePath("FitMod");
+        EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+        ASSERT_TRUE(CreateNewMod(client, modDir, "Fit Mod", "Tester"));
+        {
+            QFile f(modDir + "/game_config.json");
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write(FixtureBytes(shipped));
+        }
+        ASSERT_TRUE(client.Call({{"cmd", "resize_window"}, {"width", 1900}, {"height", 1150}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "game_show"}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameTabs"}, {"value", 1}}).value("ok", false));
+        for (int i = 0; i < 5; ++i)
+        {
+            client.Call({{"cmd", "ping"}});
+            QThread::msleep(40);
+        }
+        const nlohmann::json t = Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}});
+        EXPECT_FALSE(t.at("hscroll").get<bool>()) << "the rules table needs a horizontal scroll bar at 1900 wide";
+        EXPECT_EQ(t.at("rows").dump(), t.at("shown").dump());
+        StopEditor(editor);
+        ASSERT_TRUE(editor.waitForFinished(5000));
+    }
+}

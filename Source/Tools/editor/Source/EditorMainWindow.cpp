@@ -172,7 +172,7 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mGameDock->setWidget(contents);
         mGameDock->setMinimumWidth(420);
         addDockWidget(Qt::RightDockWidgetArea, mGameDock);
-        resizeDocks({mGameDock}, {520}, Qt::Horizontal);
+        resizeDocks({mGameDock}, {760}, Qt::Horizontal);
         mGameDock->setVisible(false);
         GameConfigPanel::PathHooks hooks;
         hooks.mUsagesInPaths = [this](const std::string& name, std::vector<QString>* where)

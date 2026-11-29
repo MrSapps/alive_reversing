@@ -13,6 +13,7 @@
 #include <QSpinBox>
 #include <QStyledItemDelegate>
 #include <QTabWidget>
+#include <QScrollBar>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -547,10 +548,6 @@ void GameConfigPanel::RebuildTable(const std::string& name)
         for (std::size_t c = 0; c < cells.size(); ++c)
         {
             auto* item = new QTableWidgetItem(cells[c]);
-            if (name == "rules" && c == GameConfigRows::kEffect)
-            {
-                item->setToolTip(GameConfigRows::EffectHelp());
-            }
             table->setItem(r, static_cast<int>(c), item);
         }
         ++r;
@@ -561,8 +558,31 @@ void GameConfigPanel::RebuildTable(const std::string& name)
         {
             table->horizontalHeaderItem(c)->setToolTip(GameConfigRows::RuleColumnHelp(c));
         }
+        // Narrow columns, so the table fits the panel: short ones fit their text, the long text of the others is cut off and in the tooltip, and the effect takes what is left
+        static const int widths[GameConfigRows::kRuleColumnCount] = {90, 118, 118, 44, 64, 62, 98, 98, 98, 98, 100};
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+        table->setTextElideMode(Qt::ElideRight);
+        for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+        {
+            table->setColumnWidth(c, widths[c]);
+        }
+        table->horizontalHeader()->setSectionResizeMode(GameConfigRows::kEffect, QHeaderView::Stretch);
+        for (int r = 0; r < table->rowCount(); ++r)
+        {
+            for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+            {
+                if (QTableWidgetItem* item = table->item(r, c))
+                {
+                    const QString text = item->text();
+                    item->setToolTip(c == GameConfigRows::kEffect ? (text.isEmpty() ? GameConfigRows::EffectHelp() : text + "\n\n" + GameConfigRows::EffectHelp()) : text);
+                }
+            }
+        }
     }
-    table->resizeColumnsToContents();
+    else
+    {
+        table->resizeColumnsToContents();
+    }
     if (name == "endings" && mSelectedEnding >= 0 && mSelectedEnding < table->rowCount())
     {
         table->setCurrentCell(mSelectedEnding, 0);
@@ -816,6 +836,12 @@ bool GameConfigPanel::SetFlow(const std::string& key, const QString& text, std::
                 j[key] = value;
             }
         });
+}
+
+bool GameConfigPanel::TableNeedsHorizontalScroll(const std::string& table) const
+{
+    const QTableWidget* t = TableOf(table);
+    return t && t->horizontalScrollBar()->maximum() > 0;
 }
 
 QString GameConfigPanel::FlowText(const std::string& key) const
