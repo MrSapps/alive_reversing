@@ -139,6 +139,40 @@ sets it and who reads it. The connect and disconnect tools leave a global name a
 
 ![A Glukkon's Done Switch set to a global name, with the tag under him](../../../build-ui/shots/tour_game_ae_switch_field_view.png)
 
+## 3e. Colours: tints and palettes of a level and of an ender path
+
+The objects of the games are made with a colour that depends on the level (the original games had a table of it in each object's code):
+the level says it now, in `level_info.json` (`tints`: a class of objects and a colour; `palettes`: a class and a `.pal` file), and the
+engine and the editor read it with the same code (`LevelColours`). Select a **level** in the mod tree: under its values the Level panel has
+a **Tints** table and a **Palettes** table.
+
+![The Level panel's tint and palette tables](../../../build-ui/shots/tour_tint_level_panel.png)
+
+* **Tints.** One row per class ("slig", "mudokon", "lift_point", "abe"...). The class is chosen from the classes the games ask a level
+  about (a class the file has that the editor does not know is kept and shown). **Red, Green, Blue** are 0 to 255 and **127 means "no
+  change"** (the renderer multiplies a sprite by colour / 127.5: 255 is twice as bright, 64 half). The **Colour** cell is a swatch; click it
+  for a colour picker. **A class with no row has no tint**: the object is made as it is. Add tint / Remove tint add and remove rows.
+* **Palettes.** One row per class and the name of a `.pal` file of the mod's or the game's data (the drop-down lists them). **The editor's
+  previews show the tints but not the palette swaps** (the sprites in the editor are the converted pictures, not paletted ones); the file
+  and the game have the palettes.
+* Like the level's other values, every change is **one undo step of the level** ("Change tint slig to 255, 40, 40", "Add tint abe"), the star
+  on the level's node and the panel says it is not saved, **Save writes `level_info.json`** and keeps every key the editor has no table for.
+* **The previews follow at once.** An object on the path view is drawn with the level's tint for its class, then the shadow zones add theirs on
+  top, as the game does; edit a row (or undo it) and the sprites change in the view.
+
+![The slig's preview before a tint](../../../build-ui/shots/tour_tint_before_view.png)
+
+![After a tint for the class "slig" of 255, 40, 40](../../../build-ui/shots/tour_tint_after_view.png)
+
+**AE ender paths.** An ender path (the paths of the Mudomo Vault, Mudanchee Vault, FeeCo, Barracks, Bonewerkz and Brewery enders, and
+the game's ender) carries values of its own in its path file, and the colours too. Open one: under its properties the same two tables
+appear, marked **"This path's OWN colours: they replace the level's colours for this path"**. They replace the level's tables as a whole
+(a class that the path's table does not have has no tint on this path, whatever the level says). Tick or clear "This path has colours of
+its own": clearing takes them away (the path then uses the level's, shown read only), ticking gives it a copy of the level's to change. A
+path that is not an ender path shows no tables: its colours are the level's.
+
+![An ender path's own tables, next to the level's](../../../build-ui/shots/tour_tint_ender_path.png)
+
 ## 3b. Links: switches, doors and wells
 
 Switch ids and exits are drawn **on the path view** (the level is the graph's layout), not in a window of their own.

@@ -83,7 +83,7 @@ ColoursEditor::ColoursEditor(QWidget* parent)
     mTints->setHorizontalHeaderLabels({tr("Class"), tr("Red"), tr("Green"), tr("Blue"), tr("Colour")});
     mTints->horizontalHeader()->setStretchLastSection(true);
     mTints->setItemDelegateForColumn(0, new ColoursChoiceDelegate(ClassNames, mTints));
-    mTints->setMinimumHeight(110);
+    mTints->setMinimumHeight(170);
     body->addWidget(mTints, 2);
     auto* tintButtons = new QHBoxLayout();
     auto* addTint = new QPushButton(tr("Add tint"), mBody);
@@ -151,7 +151,7 @@ ColoursEditor::ColoursEditor(QWidget* parent)
         {
             return mPaletteChoices ? mPaletteChoices() : QStringList();
         }, mPalettes));
-    mPalettes->setMinimumHeight(90);
+    mPalettes->setMinimumHeight(80);
     body->addWidget(mPalettes, 1);
     auto* palNote = new QLabel(tr("The editor's previews show the tints but not the palette swaps (the sprites are the converted pictures, not paletted ones)."), mBody);
     palNote->setObjectName("coloursPaletteNote");
