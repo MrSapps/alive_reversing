@@ -648,7 +648,8 @@ data converted from the originals) write them; path version 33. Done:
 | Factory.cpp: seven empty `if level == Stock Yards / Forest or Desert` blocks | deleted |
 
 Placement entry points answer "not found" for positions outside the game's coordinates (+/-30000) before any ray is cast (`Placement::InRange`).
-Not in this step: the AO Elum's path rule (it needs the next path's data), the Mines-only death drop and greeting, the story hacks (the data branch's), the lift wheel render rules, and the tints and palettes (12b).
+The leftovers (path version 34): `death_drop` `silent_for_mine_car` (the Mines), an AO trial or hub door's `exit_half_scale` (Abe's scale coming out of it), an AE lift's `wheel_squeaks_every_frame` and `wheel_in_front_of_lift` (Necrum and the two vaults), the AO path map's `kills_elum` (Monsaic Lines' paths and the Desert's path 9: read from the destination path, `BaseMap::NextPathKillsElum`), and the menu/credits checks of the objects ask `BaseMap::IsMenuLevel/IsCreditsLevel`.
+Not in 12a: the Mines greeting (the data branch's `entry_greeting`), AO `Abe.cpp` respawn that keeps the Shrykull ring timer at Rupture Farms return path 6 (it needs a field in the AO save), the AO save slot name table (`PauseMenu.cpp`), the story hacks (the data branch's), the starting animation names in the `*Init::Result` structs (each constructor mixes the choice with its state), and the tints and palettes (12b).
 
 ## 5. Finished means
 

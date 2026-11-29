@@ -136,7 +136,7 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     {
         nlohmann::json kept = nlohmann::json::object();
         // An ender path's own level values (reverb, background_music, mudokons) and the keys the engine reads that the editor has no property for (sound environment, world rules, the story's switches): kept as they are
-        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches"})
+        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches", "kills_elum"})
         {
             if (map.contains(key))
             {

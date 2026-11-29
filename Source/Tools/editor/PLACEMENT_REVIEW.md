@@ -310,3 +310,15 @@ Reference: the data branch c2ec01eca (`alive_reversing-ref/build-ref`, `build-ed
 * Placed-objects test (`editor_game_data_q`): AE 232 and AO 116 placements, 0 mismatches.
 * `check_pended_animations.py --convert` (a from-scratch conversion by `relive_q`): 608 requests, 0 missing.
 * The data agent's story scripts (`Source/Tools/editor/repro`, run on both engines): 9 of 11 identical; `ao_portal_all_done_movies` (the `loading` flag at frame 2000 differs from run to run on each engine) and `ao_lines_well_to_temple_aborts_start_commit` (`script_frame` counts frames of a movie) are timing dependent.
+
+## 18. The merge of editor-work-data (907361938) and the 12a leftovers: proof
+
+Reference: the data branch 907361938 (`relive_ref4`, `editor_game_data_s2`); new: editor-work with it merged (no conflicts) and the leftovers of 12a, path version 34 (`relive_q2`, `editor_game_data_q2`). Both data directories are from-scratch conversions of `editor_game_data_raw` by their own engine. 72 AE and 120 AO cameras (the 12a hack cameras, the Mines death drops, the Necrum and vault lifts, the AO trial, hub and other doors of the temples and Rupture Farms return, and the earlier list).
+
+* Spawn dump AE 7641 rows, AO 3305: identical but for the three Fleech rows of `mudanchee_vault` 9:4 (see section 17 and the next paragraph).
+* The enders started under their own level names (`start mudanchee_vault_ender 9 4` and the other four AE enders, 75 cameras, 560 rows): reference and new identical on every row, hash of 34 cameras identical, pixels 0, `restore_check` 34 of 34; the reference makes no Fleech at 9:4 there (its level test fires) and neither does the new engine (the key). Started under the vault's name the harness gets the three Fleeches in both; started under their own names the ender paths also differ from the parent-named start in: Mudanchee ender 3 Fleeches (the test), Barracks ender 3 shadow zones and 1 boom machine less, Bonewerkz ender 2 lifts more. Path 9 of the Mudanchee Vault is entered only by one door, in path 7, whose target level is `mudanchee_vault_ender`: no door or well goes into path 9 of the vault itself.
+* World hash: AE 70 of 72 identical (`mudanchee_vault` 9:4 and the explosion set's save blob at `mines` 6:1); AO 120 of 120. Pixels 0 but 9:4. `restore_check`: AE 71 of 72 (`mudomo_vault` 1:10, a known failure), AO 103 of 120 (the AO::Well counter of section 12; the new ones among them I ran on the reference: they fail there too).
+* The data agent's story scripts: 10 of 11 identical, the other one a frame counter.
+* `check_pended_animations.py --convert`: 608 requests, 0 missing.
+* ctest: the one failure it had, `EditorRoundTripAO` (the editor dropped the path map's `kills_elum`: its kept keys list had the old text and my edit of it had not applied after the merge), is fixed; the rest as in section 17. Placed-objects test AE 232 and AO 116, 0 mismatches.
+* The `Rope_Themed` warning of the second `start rupture_farms_return 7 5`: the data branch tip and this tree both log the same two warnings (animation ids 24 and 690) at that second start: nothing extra in the merged tree.
