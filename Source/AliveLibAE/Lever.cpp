@@ -2,6 +2,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Lever.hpp"
+#include "../relive_lib/ObjectInit/LeverInit.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Events.hpp"
@@ -66,24 +67,13 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
     }
 
     SetTint(kLeverTints, mMap.mCurrentLevel);
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    mXPos = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(mXPos)));
+    // Where a lever is (x on the grid, then the floor under it) is LeverInit's
+    const LeverInit::Result init = LeverInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
-
-    PathLine* pPathLine = nullptr;
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &pPathLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     mOnSound = pTlv->mOnSound;

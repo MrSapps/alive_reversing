@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Fleech.hpp"
+#include "../relive_lib/ObjectInit/FleechInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "Engine.hpp"
@@ -112,9 +113,11 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
         SetSpriteScale(FP_FromInteger(1));
     }
 
-    Init();
+    // Where a Fleech is, the floor under it and its facing are FleechInit's
+    const FleechInit::Result init = FleechInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    Init(init.mStanding);
 
-    GetAnimation().SetFlipX(pTlv->mFacing == relive::reliveXDirection::eLeft);
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
     if (pTlv->mAsleep)
     {
@@ -139,7 +142,8 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
     {
         mHoistX = (pTlv->mBottomRightX + pTlv->mTopLeftX) / 2;
         mAngle = Fleech_NextRandom();
-        mYPos -= FP_FromInteger(pTlv->mTopLeftY - pTlv->mBottomRightY);
+        // Where it hangs (the floor y plus the height of the rectangle) is FleechInit's
+        mYPos = FP_FromRaw(FleechInit::HangingSpot(init.mStanding, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}).mYRaw);
         TongueHangingFromWall((pTlv->mBottomRightX + pTlv->mTopLeftX) / 2, pTlv->mTopLeftY);
         mCurrentMotion = eFleechMotions::Motion_17_SleepingWithTongue;
         SetAnim();
@@ -1504,7 +1508,7 @@ void Animation_OnFrame_Fleech(BaseGameObject* pObj, u32&, const IndexedPoint& po
     reinterpret_cast<Fleech*>(pObj)->VOnFrame(point.mPoint);
 }
 
-void Fleech::Init()
+void Fleech::Init(const Placement::Standing& standing)
 {
     Animation_Init(GetAnimRes(AnimId::Fleech_Idle));
 
@@ -1541,23 +1545,14 @@ void Fleech::Init()
         SetScale(Scale::Bg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray and the grid snap are FleechInit's; MapFollowMe is the camera edge handling
+    BaseAliveGameObjectCollisionLine = standing.mFound ? &gCollisions->mCollisionArray[standing.mLineIndex] : nullptr;
+    if (standing.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(standing.mYFixed);
     }
-
-    MapFollowMe(true);
+    mXPos = FP_FromInteger(standing.mX);
+    MapFollowMe(false);
 
     VStackOnObjectsOfType(ReliveTypes::eFleech);
 

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "PullRingRope.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/GameObjects/Rope.hpp"
 #include "../relive_lib/Function.hpp"
@@ -53,6 +54,8 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
     SetTint(sPullRingRopeTints, mMap.mCurrentLevel);
 
     GetAnimation().SetSemiTrans(true);
+    // Where a pull ring rope hangs is PullRingRopeInit's (AE: x on the grid of its scale)
+    const FixedSpot ringPosition = PullRingRopeInit::Position(*pTlv, Placement::Game::eAe);
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
     mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
 
@@ -77,7 +80,7 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
         SetScale(Scale::Fg);
     }
 
-    mXPos = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(mXPos)));
+    mXPos = FP_FromInteger(ringPosition.mX);
 
     mOnSound = pTlv->mOnSound;
     mOffSound = pTlv->mOffSound;

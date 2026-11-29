@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
-#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
+#include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
 #include "../../../relive_lib/data_conversion/file_system.hpp"

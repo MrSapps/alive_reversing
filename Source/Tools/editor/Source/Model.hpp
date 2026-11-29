@@ -9,7 +9,7 @@
 #include "../../relive_lib/GameType.hpp"
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
-#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
+#include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
 #include "../../relive_lib/Themes.hpp"
 
 #include "EditorCamera.hpp"
@@ -326,7 +326,7 @@ public:
     // cannot get closer to the opposite edge than kMinObjectSize.
     void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
 
-    // Placement (data_conversion/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
+    // Placement (ObjectInit/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
     // The path's engine data kept as it was read (see mEngineMapKeys)
@@ -347,7 +347,7 @@ public:
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
     // Where the game will put an object this editor does not place (a track line type, a hanging Fleech, a lift, a trap door ...): display only, never saved
-    // (relive_lib/data_conversion/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
+    // (relive_lib/ObjectInit/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
     DisplayPlacement::Spot DisplaySpot(const MapObjectBase& object) const;
     // Where a theme's animations are and what its data says (relive_lib/Themes.hpp): the editor's data roots read, set by whoever knows them. None set: no theme is known
     using ThemeFactsFn = std::function<ThemeFacts(ThemedType, const std::string&)>;

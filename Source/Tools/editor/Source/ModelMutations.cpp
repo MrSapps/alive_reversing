@@ -2,7 +2,7 @@
 
 #include "Model.hpp"
 #include "GridPlacement.hpp"
-#include "../../relive_lib/data_conversion/Placement.hpp"
+#include "../../relive_lib/ObjectInit/Placement.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cassert>

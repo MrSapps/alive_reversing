@@ -3,6 +3,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Lever.hpp"
+#include "../relive_lib/ObjectInit/LeverInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "../relive_lib/Events.hpp"
@@ -33,12 +34,11 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     GetAnimation().SetSemiTrans(true);
 
-    mXPos = FP_FromInteger((pTlv->mBottomRightX
-                                    + pTlv->mTopLeftX)
-                                   / 2);
-
+    // Where a lever is is LeverInit's
+    const LeverInit::Result init = LeverInit::Run(*pTlv, Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mSwitchId = pTlv->mSwitchId;
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
     mAction = pTlv->mAction;
 
     if (pTlv->mScale == relive::reliveScale::eHalf)

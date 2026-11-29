@@ -33,6 +33,13 @@ def Filter(lines):
 
 for spec in cams:
     level, path, cam = spec.split(':')[:3]
+    resfile = os.path.join(out, '%s_%s_%s.result' % (level, path, cam))
+    if os.path.exists(resfile):
+        # resumable: a camera already done is not run again
+        line = open(resfile).read().strip()
+        print(line + ' (done before)', flush=True)
+        bad += 1 if 'DIFFERENT' in line else 0
+        continue
     logs = {}
     for tag, binary in (('base', base), ('new', new)):
         log = os.path.join(out, '%s_%s_%s_%s.hash' % (level, path, cam, tag))
@@ -46,6 +53,8 @@ for spec in cams:
     same = logs['base'] is not None and logs['base'] == logs['new'] and len(logs['base']) > 100
     if not same:
         bad += 1
-    print('%s %s %s: %s (%s lines)' % (level, path, cam, 'same' if same else 'DIFFERENT', len(logs['base'] or [])), flush=True)
+    line = '%s %s %s: %s (%s lines)' % (level, path, cam, 'same' if same else 'DIFFERENT', len(logs['base'] or []))
+    open(resfile, 'w').write(line)
+    print(line, flush=True)
 print('cameras', len(cams), 'different', bad)
 sys.exit(1 if bad else 0)

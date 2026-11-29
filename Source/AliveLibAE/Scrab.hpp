@@ -227,7 +227,6 @@ public:
 private:
     void HandleDDCheat();
     void vUpdateAnim();
-    s16 OnFloor();
     void Update_Slurg_Step_Watch_Points();
 
 public:

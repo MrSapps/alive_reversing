@@ -63,11 +63,32 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/relive_tlvs_serialization.cpp
     ../../relive_lib/data_conversion/CommonTypesSerialization.cpp
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
-    ../../relive_lib/data_conversion/Placement.cpp
+    ../../relive_lib/ObjectInit/Placement.cpp
     ../../relive_lib/data_conversion/PathPlacement.cpp
-    ../../relive_lib/data_conversion/SligInit.cpp
+    ../../relive_lib/ObjectInit/SligInit.cpp
+    ../../relive_lib/ObjectInit/SlogInit.cpp
+    ../../relive_lib/ObjectInit/FixedPositionInit.cpp
+    ../../relive_lib/ObjectInit/TrackLineInit.cpp
+    ../../relive_lib/ObjectInit/DoorInit.cpp
+    ../../relive_lib/ObjectInit/MudokonInit.cpp
+    ../../relive_lib/ObjectInit/ScrabInit.cpp
+    ../../relive_lib/ObjectInit/ParamiteInit.cpp
+    ../../relive_lib/ObjectInit/FleechInit.cpp
+    ../../relive_lib/ObjectInit/GlukkonInit.cpp
+    ../../relive_lib/ObjectInit/StatusLightInit.cpp
+    ../../relive_lib/ObjectInit/LeverInit.cpp
+    ../../relive_lib/ObjectInit/MineCarInit.cpp
+    ../../relive_lib/ObjectInit/WellInit.cpp
+    ../../relive_lib/ObjectInit/LiftInit.cpp
+    ../../relive_lib/ObjectInit/WorkWheelInit.cpp
+    ../../relive_lib/ObjectInit/SlamDoorInit.cpp
+    ../../relive_lib/ObjectInit/SlurgInit.cpp
+    ../../relive_lib/ObjectInit/UxbInit.cpp
+    ../../relive_lib/ObjectInit/MineInit.cpp
+    ../../relive_lib/ObjectInit/CrawlingSligInit.cpp
+    ../../relive_lib/ObjectInit/GreeterInit.cpp
+    ../../relive_lib/ObjectInit/DisplayPlacement.cpp
     ../../relive_lib/data_conversion/PathMeta.cpp
-    ../../relive_lib/data_conversion/DisplayPlacement.cpp
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp
     ../../relive_lib/MeterLayout.cpp

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SlamDoor.hpp"
+#include "../relive_lib/ObjectInit/SlamDoorInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
@@ -67,10 +68,9 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     SetType(ReliveTypes::eSlamDoor);
 
-    mXPos = FP_FromInteger(((pTlv->mTopLeftX
-                                     + pTlv->mBottomRightX)
-                                    / 2));
-
+    // Where a slam door is and the floor it is on is SlamDoorInit's
+    const SlamDoorInit::Result init = SlamDoorInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
     mTlvInfo = tlvId;
 
@@ -107,21 +107,10 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     SetTint(sSlamDoorTints, mMap.mCurrentLevel);
 
-    FP hitX;
-    FP hitY;
-
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromDouble(24.0),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     if (GetAnimation().GetFlipX())

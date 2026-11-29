@@ -118,7 +118,7 @@ TEST(EditorAutomationSprites, ASpriteThatCannotBeLoadedKeepsItsRectangleAndSaysW
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }
 
-// A moving bomb is placed by the game on the track line under its rectangle (relive_lib/data_conversion/DisplayPlacement.cpp): the sprite follows the line, an edit of the line
+// A moving bomb is placed by the game on the track line under its rectangle (relive_lib/ObjectInit/DisplayPlacement.cpp): the sprite follows the line, an edit of the line
 // that leaves no line to find shows the error outline, and undo puts it back.
 TEST(EditorAutomationSprites, ATrackLineObjectFollowsItsLineAndShowsTheErrorWhenTheLineIsGone)
 {

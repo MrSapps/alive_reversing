@@ -16,7 +16,7 @@ namespace AO {
 class Well final : public BaseAnimatedWithPhysicsGameObject
 {
 public:
-    Well(relive::Path_WellBase* pTlv, FP xpos, FP ypos, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
+    Well(relive::Path_WellBase* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~Well();
 
     virtual void VUpdate() override;
@@ -24,8 +24,8 @@ public:
     virtual void VScreenChanged() override;
 
 private:
-    void WellExpress_Init(relive::Path_WellExpress* pTlv, FP xpos, FP ypos);
-    void WellLocal_Init(relive::Path_WellLocal* pTlv, FP xpos, FP ypos);
+    void WellExpress_Init(relive::Path_WellExpress* pTlv);
+    void WellLocal_Init(relive::Path_WellLocal* pTlv);
     void InitBgAnim(s16 bgAnimId);
     void InitBakedLayer(bool halfScale);
     

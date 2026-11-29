@@ -1,4 +1,5 @@
 #pragma once
+#include "../relive_lib/ObjectInit/FleechInit.hpp"
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
@@ -388,7 +389,7 @@ private:
 
     void RenderEx(OrderingTable& ot);
     s16 IsScrabOrParamiteNear(FP radius);
-    void Init();
+    void Init(const Placement::Standing& standing);
     void InitTonguePolys();
     void SetAnim();
     void ResetTarget();

@@ -3,7 +3,7 @@
 #include "AmbientSound.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Slig.hpp"
-#include "../relive_lib/data_conversion/SligInit.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Lever.hpp"
 #include "../AliveLibAE/stdlib.hpp"
@@ -258,17 +258,11 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     // What the TLV and the level's lines make of a Slig is the shared SligInit's (the editor calls the same); this applies it to the object
     PSX_Point camCoords = {};
     mMap.GetCurrentCamCoords(&camCoords);
-    SligInit::Input initInput;
-    initInput.mGame = Placement::Game::eAo;
-    initInput.mRect = {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY};
-    initInput.mScale = pTlv->mScale == relive::reliveScale::eFull ? SligInit::Scale::eFull : pTlv->mScale == relive::reliveScale::eHalf ? SligInit::Scale::eHalf : SligInit::Scale::eAny;
-    initInput.mFacingLeft = pTlv->mFacing == relive::reliveXDirection::eLeft;
-    initInput.mStartsSleeping = pTlv->mStartState == relive::Path_Slig::StartState::Sleeping;
-    initInput.mWokenAndStaysAwake = pTlv->mTlvSpecificMeaning && pTlv->mStayAwake;
-    initInput.mCameraLeft = camCoords.x;
-    const SligInit::Result init = SligInit::Run(initInput, gCollisions->mCollisionArray, gCollisions->mMaxCount);
+    SligInit::RunTime runTime;
+    runTime.mCameraLeft = camCoords.x;
+    const SligInit::Result init = SligInit::Run(*pTlv, Placement::Game::eAo, runTime, gCollisions->Lines());
 
-    if (init.mScale == SligInit::Scale::eFull)
+    if (init.mScale == relive::reliveScale::eFull)
     {
         SetSpriteScale(FP_FromInteger(1));
         GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);

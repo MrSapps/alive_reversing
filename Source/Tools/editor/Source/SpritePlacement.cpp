@@ -2,7 +2,9 @@
 #include "../../relive_lib/LightLayout.hpp"
 #include "../../relive_lib/SpriteDrawOffset.hpp"
 #include "SpriteLoader.hpp"
-#include "../../relive_lib/data_conversion/SligInit.hpp"
+#include "../../relive_lib/ObjectInit/SligInit.hpp"
+#include "../../relive_lib/ObjectInit/SlogInit.hpp"
+#include "../../relive_lib/ObjectInit/GreeterInit.hpp"
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
@@ -238,13 +240,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             const auto& tlv = static_cast<const relive::Path_Slig&>(base);
             // What the constructor makes of the TLV is the shared SligInit's: the scale, which way it faces, whether it starts asleep (Slig_Sleeping) or standing. Without lines the floor is not asked
             // (the rectangle is already its placement: the bottom centre).
-            SligInit::Input input;
-            input.mGame = isAe ? Placement::Game::eAe : Placement::Game::eAo;
-            input.mScale = tlv.mScale == relive::reliveScale::eFull ? SligInit::Scale::eFull : tlv.mScale == relive::reliveScale::eHalf ? SligInit::Scale::eHalf : SligInit::Scale::eAny;
-            input.mFacingLeft = tlv.mFacing == relive::reliveXDirection::eLeft;
-            input.mStartsSleeping = tlv.mStartState == relive::Path_Slig::StartState::Sleeping;
-            input.mWokenAndStaysAwake = tlv.mTlvSpecificMeaning && tlv.mStayAwake;
-            const SligInit::Result init = SligInit::Run(input, nullptr, 0);
+            SligInit::RunTime runTime;
+            const SligInit::Result init = SligInit::Run(tlv, isAe ? Placement::Game::eAe : Placement::Game::eAo, runTime, CollisionLineView());
             spec = {"slig", init.mAsleep ? "Slig_Sleeping" : "Slig_Idle", x + static_cast<int>(w) / 2, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
@@ -254,7 +251,9 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             // (Placement.hpp). Scale: != full is half (AE Slog.cpp:142-148). Flip: AE Slog.cpp:162, AO Slog.cpp:111.
             // An asleep Slog starts on Slog_Sleeping: AE Slog.cpp:172-174, AO Slog.cpp:118-121.
             const auto& tlv = static_cast<const relive::Path_Slog&>(base);
-            spec = {"slog", tlv.mAsleep ? "Slog_Sleeping" : "Slog_Idle", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // The asleep, facing and scale are SlogInit's (the constructor's): without lines the floor is not asked (the rectangle is already its placement)
+            const SlogInit::Result init = SlogInit::Run(tlv, isAe ? Placement::Game::eAe : Placement::Game::eAo, SlogInit::RunTime(), CollisionLineView());
+            spec = {"slog", init.mAsleep ? "Slog_Sleeping" : "Slog_Idle", midX, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eMudokon:
@@ -362,7 +361,7 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             break;
     }
 
-    // ---- types the saved rectangle does not place: drawn where the game will put them (Model::DisplaySpot, relive_lib/data_conversion/DisplayPlacement.cpp) ----
+    // ---- types the saved rectangle does not place: drawn where the game will put them (Model::DisplaySpot, relive_lib/ObjectInit/DisplayPlacement.cpp) ----
     if (pModel)
     {
         const DisplayPlacement::Spot spot = pModel->DisplaySpot(object);
@@ -784,7 +783,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         {
             // Greeter_Moving: AliveLibAE/Greeter.cpp:42. Position = the bottom centre of the placed rectangle. Flip: Greeter.cpp:62-68.
             const auto& tlv = static_cast<const relive::Path_Greeter&>(base);
-            spec = {"greeter", "Greeter_Moving", midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            const GreeterInit::Result init = GreeterInit::Run(tlv, Placement::Game::eAe, GreeterInit::RunTime(), CollisionLineView());
+            spec = {"greeter", "Greeter_Moving", midX, y + h, ScaleOf(tlv.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eBoneBag:

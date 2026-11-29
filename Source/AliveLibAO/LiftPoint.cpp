@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "LiftPoint.hpp"
+#include "../relive_lib/ObjectInit/LiftInit.hpp"
 #include "Map.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -71,8 +72,11 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         mPlatformBaseCollisionLine->mLineType = eLineTypes::eBackgroundDynamicCollision_36;
     }
 
+    // The x on the grid is LiftInit's (the editor's display of a lift calls the same)
     const FP oldX = mXPos;
-    MapFollowMe(true);
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    mXPos = FP_FromInteger(LiftInit::XOf(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), camCoords.x));
     const FP newX = mXPos;
 
     const s16 xMovedBy = FP_GetExponent(newX - oldX);

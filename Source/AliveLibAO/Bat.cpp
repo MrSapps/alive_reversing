@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Bat.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "Math.hpp"
 #include "../relive_lib/Events.hpp"
@@ -35,26 +36,16 @@ Bat::Bat(relive::Path_Bat* pTlv, const Guid& tlvId, ResourceManager& resMan, Bas
 
     GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
 
-    FP hitX = {};
-    FP hitY = {};
-    // OG Bug fix, if bat isn't spawned on a line then we crash
-    // so mBatLine is checked here and in VUpdate
-    gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &mBatLine,
-        &hitX,
-        &hitY,
-        CollisionMask(eTrackLine_8));
+    // Where a bat is put on its track line is BatInit's (a bat that is not on one is checked here and in VUpdate: the original crashed)
+    const TrackPoint init = BatInit::Run(*pTlv, gCollisions->Lines());
+    mBatLine = init.mFound ? &gCollisions->mCollisionArray[init.mLineIndex] : nullptr;
 
     mTlvInfo = tlvId;
 
     if (mBatLine)
     {
-        mXPos = FP_FromInteger(mBatLine->mRect.x);
-        mYPos = FP_FromInteger(mBatLine->mRect.y);
+        mXPos = FP_FromRaw(init.mXRaw);
+        mYPos = FP_FromRaw(init.mYRaw);
     }
 
     mTimeBeforeMoving = pTlv->mTimeBeforeMoving;

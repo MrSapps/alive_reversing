@@ -247,3 +247,31 @@ same numbers as old against new). The state is the same: `dump_state` is identic
 picture differs, in a 76 x 58 box around the lift's platform and rope. So it is the drawing of that object that depends on something that is not the game frame (a first run against a second: not the data,
 nothing was written in the data directory between them). Not investigated further and not fixed. `paramonia_temple 3:4` and `barracks 1:7:158` differed in one run under CPU load and never again. Pixel
 comparisons that are not 0 on such a camera need the old binary against itself as a control.
+
+## 12. `restore_check` fails on two AO cameras, before and after Stage 11 (pre-existing)
+
+`restore_check 60` (quicksave, run, restore, compare the world with what was saved, run again, compare) fails on `paramonia 1:3` and `scrabania 1:3` with the engine from before the Slig change and with the one after it (output
+below, from the engine before the change, `scrabania 1:3`; `paramonia 1:3` fails the same way). The difference is in AO's Well (`AO::Well raw` words: a counter that the restored well holds as a different value), not in
+anything a Slig does: the other 29 Slig cameras pass. Not looked into further and not fixed.
+
+```
+[restore_check] scrabania 1 2: restored world differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 57879); now lacks 1 AO::Well raw (hash 55879); 
+[restore_check] scrabania 1 2: 60 frames on it differs: AO::Well raw words: +752 cf5->f4a, +784 cf6->f4b, +816 cf7->f4c, +848 cf8->f4d, ; now has 1 AO::Well raw (hash 12244); now lacks 1 AO::Well raw (hash 91868); 
+```
+
+## 13. More `restore_check` failures in the floor-group proof (all pre-existing)
+
+Chain5 (floor group binary, 58 AE and 38 AO cameras) had 6 failures; each also fails, with the same message, on the engine from before Stage 11 (`stage11/relive_base`, same data, same script):
+- AE `mudomo_vault 1:10`: `restored world differs: guid_counter differs; order differs; (first at 20: TimerTrigger A1160487 vs ParamiteWeb 00000031 ...)`, and the same after 60 frames. The object order and guid counter differ after a restore; no placement or position field is involved.
+- AO `paramonia 1:3`, `scrabania 1:3`, `scrabania 1:2`, `monsaic_lines 1:10`, `paramonia_temple 6:4`: all `AO::Well raw words` (a counter word of the Well), the failure of section 12.
+Not investigated further and not fixed. The other 57 AE and 33 AO cameras pass.
+
+Next group proof (door, track line, fixed position, platform components; 37 AE and 32 AO cameras): three more `restore_check` failures, all also failing with the same message on `relive_base`: AE `mudomo_vault 1:4` (guid_counter and order differ, ParamiteWeb first), AO `scrabania_temple 10:1` and `monsaic_lines 1:11` (`AO::Well raw words`). The other 36 AE and 30 AO cameras pass.
+
+Last group proof (wells, lift point, hanging Fleech, Dove, Meat saw, doors; 27 AE and 24 AO cameras): AE all 27 pass. AO 10 of 24 fail, every one with the `AO::Well raw words` difference of section 12 (they are the cameras with wells), and all 10 fail the same way on `relive_base`: `paramonia_temple_escape 9:1`, `monsaic_lines 1:10`, `1:11`, `1:16`, `2:10`, `paramonia 1:1`, `1:3`, `9:1`, `paramonia_temple 1:2`, `6:4`.
+
+## 14. The merged tree (editor-work with editor-work-ui b5ec90c05), proof
+
+Reference engine: `editor-work-ui` at b5ec90c05 (the commit merged), built in `alive_reversing-ref/build-ref`, copied to `build-editor/stage11/relive_ref`. New engine: the merged `editor-work` build (`build-editor/Source/relive/relive`). Data: chain8 (spawn dumps, hash, pixels, restore_check on 100 AE and 76 AO cameras) ran both engines on `editor_game_data3/{ae,ao}` (path version 30, converted by `relive_ref`; the directory turned out to be the third agent's, which is a mistake of mine); everything after it (the 8 cameras chain8 could not run, the level-change hash scripts, the drill, world and meter proofs, the placed-objects test) used `editor_game_data_m/{ae,ao}`, a copy of my own converted data converted by the merged binary (path version 30), for both engines. ctest and the editor tests use `editor_game_data_m` too (`RELIVE_AE_DATA_DIR`, `RELIVE_AO_DATA_DIR`).
+
+Results: spawn dump AE 7641 rows (85 types) and AO 3305 rows (74 types), reference against merged, identical on every row and field; world hash 200 frames identical on 96 AE and 72 AO cameras of chain8 and the 3 AE and 4 AO that chain8 could not run (glued camera names, my union list) on `editor_game_data_m`; pixels 0 on all; restore_check: the failures are the AO::Well counter of section 12 and AE `mudomo_vault 1:10`, `1:4` (section 13), all failing on the reference engine too. ctest 17 of 18 (only `relive_lib_tests`: the 4 known bot tests), `EditorDisplayPlacementDump` passes; placed-objects test AE and AO 0 mismatches; level-change hash scripts AE `bonewerkz` 1:18, 4:25 and `barracks` 11:4 and AO `rupture_farms` 15:8 identical (AO `board_room` 6:1 and `rupture_farms_return` 11:4 abort at `start` under ASan in both engines: not exercised); drill proof 28 cameras identical hash and pixels; world proof 4 AE and 3 AO cameras identical; meter check 0 pixels.

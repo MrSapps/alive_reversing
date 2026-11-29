@@ -2,6 +2,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "MotionDetector.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "Sfx.hpp"
@@ -56,8 +57,10 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
     mTopLeftY = FP_FromInteger(pTlv->mTopLeftY);
     mBottomRightY = FP_FromInteger(pTlv->mBottomRightY);
 
-    mXPos = FP_FromInteger(pTlv->mDeviceX);
-    mYPos = FP_FromInteger(pTlv->mDeviceY);
+    // Where a motion detector's device is is MotionDetectorInit's
+    const FixedSpot devicePosition = MotionDetectorInit::Position(*pTlv, Placement::Game::eAo);
+    mXPos = FP_FromInteger(devicePosition.mX);
+    mYPos = FP_FromInteger(devicePosition.mY);
 
     mSpeed = FP_FromRaw(pTlv->mSpeedx256 << 8);
 

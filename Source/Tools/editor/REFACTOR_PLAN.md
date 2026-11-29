@@ -625,6 +625,9 @@ The constructor calls it and applies the result; the editor calls the same one. 
 in the object, the run time inputs, the proof) are in `COMPONENTS.md`. Proof per type: spawn dump identical, the per frame world hash old against new on cameras with the type, `compare_shots.py` 0 pixels,
 replay tests, `restore_check`; and the editor's anchor, display and placed-in-game tests unchanged.
 
+Status: every type that has a game constructor with a derived position has its component (the table in `COMPONENTS.md`), including wells, the lift point's start-point choice, the hanging Fleech, the Dove and the Meat saw.
+The converter's `PlaceOriginal` is in `data_conversion` (`PathPlacement::PlaceOriginal`); `Placement::RuleFor` only maps a type name to its component's rule. What is left and why is at the end of `COMPONENTS.md`.
+
 ## 5. Finished means
 
 - Every model change goes through a `Model` method inside a transaction; grep shows no other

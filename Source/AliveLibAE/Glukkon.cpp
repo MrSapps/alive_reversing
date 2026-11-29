@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Glukkon.hpp"
+#include "../relive_lib/ObjectInit/GlukkonInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Abe.hpp"
 #include "stdlib.hpp"
@@ -1951,26 +1952,15 @@ void Glukkon::Init()
     SetDrawable(true);
 
     SetTint(kGlukkonTints, mMap.mCurrentLevel);
-    mXPos = FP_FromInteger((mTlvData.mTopLeftX + mTlvData.mBottomRightX) / 2);
+    // Where a Glukkon is (a grid to the side for one that spawns out of a switch), the floor under it, its facing and whether it waits to spawn are GlukkonInit's
+    const GlukkonInit::Result init = GlukkonInit::Run(mTlvData, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(mTlvData.mTopLeftY);
 
-    if (mTlvData.mFacing == relive::Path_Glukkon::Facing::eLeft)
-    {
-        GetAnimation().SetFlipX(true);
-    }
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
-    if (mTlvData.mSpawnSwitchId)
+    if (init.mWaitsToSpawn)
     {
-        if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft)
-        {
-            mXPos -= ScaleToGridSize(GetSpriteScale());
-            GetAnimation().SetFlipX(false);
-        }
-        else if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight)
-        {
-            mXPos += ScaleToGridSize(GetSpriteScale());
-            GetAnimation().SetFlipX(true);
-        }
         SetCanBePossessed(false);
         SetDrawable(false);
         SetBrain(&Glukkon::Brain_5_WaitToSpawn);
@@ -1998,20 +1988,10 @@ void Glukkon::Init()
         GetAnimation().SetRenderLayer(Layer::eLayer_27);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(79),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     SetAnim(eGlukkonMotions::Motion_0_Idle, true);

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "DoorFlame.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "stdlib.hpp"
@@ -327,8 +328,10 @@ DoorFlame::DoorFlame(relive::Path_DoorFlame* pTlv, const Guid& tlvId, ResourceMa
         SetSpriteScale(FP_FromDouble(0.5));
     }
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX) + (FP_FromInteger(12) * GetSpriteScale());
-    mYPos = FP_FromInteger(pTlv->mTopLeftY) + (FP_FromInteger(15) * GetSpriteScale());
+    // Where a door flame is is DoorFlameInit's
+    const FixedSpotRaw flamePosition = DoorFlameInit::Position(Placement::Game::eAe, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, pTlv->mScale != relive::reliveScale::eFull);
+    mXPos = FP_FromRaw(flamePosition.mXRaw);
+    mYPos = FP_FromRaw(flamePosition.mYRaw);
 
     if (SwitchStates_Get(mSwitchId))
     {
