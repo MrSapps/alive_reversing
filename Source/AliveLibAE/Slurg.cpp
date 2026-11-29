@@ -38,23 +38,6 @@ void Slurg::Clear_Slurg_Step_Watch_Points()
     }
 }
 
-static const TintEntry sSlurgTints[16] = {
-    {EReliveLevelIds::eMenu, 102u, 127u, 118u},
-    {EReliveLevelIds::eMines, 102u, 127u, 118u},
-    {EReliveLevelIds::eNecrum, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eCredits, 102u, 127u, 118u}};
 
 Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseAliveGameObject(0, resMan, map)
@@ -90,7 +73,7 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
     mMovingTimer = pTlv->mMovingTimer;
     mRngForMovingTimer = pTlv->mMovingTimer;
 
-    SetTint(sSlurgTints, mMap.mCurrentLevel);
+    SetLevelTint("slurg");
 
     mSlurgLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
     if (init.mStanding.mFound)

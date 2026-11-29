@@ -157,23 +157,6 @@ void Animation_OnFrame_Slig(BaseGameObject* pObj, u32&, const IndexedPoint& poin
     return;
 }
 
-static const TintEntry sSligTint[16] = {
-    {EReliveLevelIds::eMenu, 102u, 127u, 118u},
-    {EReliveLevelIds::eMines, 102u, 127u, 118u},
-    {EReliveLevelIds::eNecrum, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eCredits, 102u, 127u, 118u}};
 
 WorldStatic<s16> sSligsUnderControlCount_BAF7E8("AE.Slig.sSligsUnderControlCount_BAF7E8", 0);
 
@@ -385,7 +368,7 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetScale(Scale::Fg);
     }
 
-    SetBaseAnimPaletteTint(&sSligTint[0], mMap.mCurrentLevel, PalId::Default); // Note: seemingly pointless pal override removed
+    SetBaseAnimPaletteTint("slig");
 
     if (init.mStanding.mFound)
     {

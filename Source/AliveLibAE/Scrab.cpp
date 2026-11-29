@@ -26,23 +26,6 @@
 #include "../relive_lib/FixedPoint.hpp"
 #include "QuikSave.hpp"
 
-static const TintEntry sScrabTints_560260[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 // TODO: repetition with `MainMenu.cpp`
 static const relive::SfxDefinition scrab_sScrabSfx_560330[9] = {
@@ -180,7 +163,7 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, relive::Path_ScrabSpaw
         SetUpdateDelay(30);
     }
 
-    SetTint(sScrabTints_560260, mMap.mCurrentLevel);
+    SetLevelTint("scrab");
 
     SetDoPurpleLightEffect(true);
 

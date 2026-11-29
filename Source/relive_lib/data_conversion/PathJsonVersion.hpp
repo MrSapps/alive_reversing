@@ -20,4 +20,5 @@
 // 32: the story switches (see DATA_DRIVEN.md section 13).
 // 33: the TLV fields of the single-level hacks (see DataVersions::kPathVersion 33).
 // 34: more TLV fields of the single-level hacks, and the AO path map's "kills_elum" (see DataVersions::kPathVersion 34).
-constexpr s32 kPathJsonVersion = 34;
+// 35: the level's "tints" and "palettes" (see DataVersions::kPathVersion 35).
+constexpr s32 kPathJsonVersion = 35;

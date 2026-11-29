@@ -651,6 +651,25 @@ Placement entry points answer "not found" for positions outside the game's coord
 The leftovers (path version 34): `death_drop` `silent_for_mine_car` (the Mines), an AO trial or hub door's `exit_half_scale` (Abe's scale coming out of it), an AE lift's `wheel_squeaks_every_frame` and `wheel_in_front_of_lift` (Necrum and the two vaults), the AO path map's `kills_elum` (Monsaic Lines' paths and the Desert's path 9: read from the destination path, `BaseMap::NextPathKillsElum`), and the menu/credits checks of the objects ask `BaseMap::IsMenuLevel/IsCreditsLevel`.
 Not in 12a: the Mines greeting (the data branch's `entry_greeting`), AO `Abe.cpp` respawn that keeps the Shrykull ring timer at Rupture Farms return path 6 (it needs a field in the AO save), the AO save slot name table (`PauseMenu.cpp`), the story hacks (the data branch's), the starting animation names in the `*Init::Result` structs (each constructor mixes the choice with its state), and the tints and palettes (12b).
 
+### Stage 12b: per-level tints and palettes are data
+
+Each object's colour by the level it is made in (a `TintEntry` table in 33 object files, `SetTint(table, level)`) and the Stock Yards' palettes and colours are in the level's data. Path version 35.
+
+* `level_info.json` (and an AE ender path's `map`, which replaces the level's) has `"tints": {class: [r, g, b]}` and `"palettes": {class: "<name>.pal"}`. A class is a lower case name ("abe", "slig", "lift_point", "rock", "dove"...). A level that has no entry for a class leaves the object as it is made (no tint): an unknown (mod) level no longer gets the credits row of the AE tables or the terminator row of the AO ones, which was an accident of the original's tables.
+* The tables of the originals live only in `data_conversion/original_tables/OriginalTints.{hpp,cpp}` (conversion only, like the music tables): the converter writes them for every level (`PathMeta::WriteLevelKeys`), an older converted level_info.json or ender path gets them in memory when loaded (`UpgradeLevelInfo`, the ender path's upgrade).
+* One engine free reader, `relive_lib/LevelColours.{hpp,cpp}` (`Read`, `Tint`, `Palette`, over `LevelInfo::mTints` / `mPalettes`), is what the objects (`SetLevelTint("class")`, `SetLevelTintOfLevel("abe", mNextLevel)` for what Abe takes on the way into the next level, read before it is loaded by `ResourceManager::PeekLevelColours`, `LevelPalette("class")`) and the editor's preview both ask. The shadow zones then scale an object's colour as before (`ShadowZoneColour.hpp`, shared).
+* The Stock Yards' looks that were level tests in the objects are data: the AO Sligs' and timed mines' palettes (only a level with a row, as the original), the blue rocks and rock sacks, the Abe, Mudokon and Slog gibs' palettes, the doves' and the particle bursts' colour.
+* Objects with a tint table: 33 files lost their table; `TintEntry`, `SetTint(table)` and `SetTintTerminated` are gone.
+
+### Known warnings (not changed)
+
+A from-scratch start of `rupture_farms_return 7 5` twice logs two "wasn't pended" warnings, for animation ids 24 (`Meat_Gib` by the enum order) and 690 (`Explosion_Stick`): they are the same on the data branch before the merges and on this tree, and the AE `Explosion_Stick` ones are older. Not changed on purpose.
+
+### Deferred
+
+* The starting animation names in the `*Init::Result` structs (so the editor can drop its copy for Mudokon, Fleech, Glukkon, UXB, Crawling Slig, lever, slurg, work wheel, status light, mine car, slam door, the draw offsets, flying Slig and sling Mudokon): each constructor mixes the choice of the animation with its state machine and its resources (UXB's four branches, the Mudokon's job and emotion), so it needs a restructure per type with the proof of Stage 11 each: not done. Slig and Slog already share their sleeping choice.
+* AO `Abe.cpp` respawn that keeps the ring timer at Rupture Farms return path 6 (needs a field in the AO save game) and the AO save slot name table (`PauseMenu.cpp`): documented gaps.
+
 ## 5. Finished means
 
 - Every model change goes through a `Model` method inside a transaction; grep shows no other

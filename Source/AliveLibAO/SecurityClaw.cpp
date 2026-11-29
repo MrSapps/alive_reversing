@@ -26,16 +26,7 @@
 
 namespace AO {
 
-static const TintEntry kSecurityClawTints[] = {
-    {EReliveLevelIds::eStockYards, 105u, 55u, 55u},
-    {EReliveLevelIds::eStockYardsReturn, 105u, 55u, 55u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u},
-};
 
-static const TintEntry kClawTints[3] = {
-    {EReliveLevelIds::eStockYards, 80u, 55u, 55u},
-    {EReliveLevelIds::eStockYardsReturn, 80u, 55u, 55u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
 Claw::Claw(ResourceManager& resMan, BaseMap& map)
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map)
@@ -92,7 +83,7 @@ SecurityClaw::SecurityClaw(relive::Path_SecurityClaw* pTlv, const Guid& tlvId, R
 
     mXPos = mClawX + ((Math_Sine(0) * GetSpriteScale()) * FP_FromInteger(8)) * FP_FromDouble(0.25);
     mYPos = mClawY + ((Math_Cosine(0) * GetSpriteScale()) * FP_FromInteger(8));
-    SetTint(kSecurityClawTints, mMap.mCurrentLevel);
+    SetLevelTint("security_claw");
 
     mTlvTopLeft.x = pTlv->mTopLeftX;
     mTlvTopLeft.y = pTlv->mTopLeftY;
@@ -112,7 +103,7 @@ SecurityClaw::SecurityClaw(relive::Path_SecurityClaw* pTlv, const Guid& tlvId, R
 
         pClaw->mXPos = mClawX;
         pClaw->mYPos = mClawY;
-        pClaw->SetTint(kClawTints, mMap.mCurrentLevel);
+        pClaw->SetLevelTint("security_claw_arm");
         mClawId = pClaw->mBaseGameObjectId;
     }
 

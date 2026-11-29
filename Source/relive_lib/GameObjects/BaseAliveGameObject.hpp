@@ -127,7 +127,7 @@ public:
     Guid BaseAliveGameObject_PlatformId = Guid{};
 
 protected:
-    s16 SetBaseAnimPaletteTint(const TintEntry* pTintArray, EReliveLevelIds level_id, PalId resourceID);
+    void SetBaseAnimPaletteTint(const char* tintClass);
 
 private:
     bool mCanBePossessed = false;
