@@ -18,6 +18,8 @@ CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseM
     mFmvs{ pFmv1, pFmv2, pFmv3 },
     mPutDispEnv{ bPutDispEnv1, bPutDispEnv2, bPutDispEnv3 }
 {
+    // Every movie a screen change is given, as the caller named them (what the proofs read)
+    LOG_INFO("CameraSwapper movies: [%s] [%s] [%s]", pFmv1.c_str(), pFmv2.c_str(), pFmv3.c_str());
     if (!mFmvs[0].empty() && !mFmvs[1].empty() && !mFmvs[2].empty())
     {
         Init(camRes, CameraSwapEffects::ePlay3FMVs_10);

@@ -1622,6 +1622,8 @@ void ResourceManager::FlushMissingResourceReports()
         }
     }
 
+    LOG_ERROR("%s", message.c_str());
+
     // A batch listing every location searched for several missing resources can easily be
     // longer than ALIVE_FATAL's stack buffer - it falls back to a heap one sized to fit rather
     // than truncating, so passing the whole message through here is safe.

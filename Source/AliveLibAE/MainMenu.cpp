@@ -2110,7 +2110,7 @@ MainMenuNextCam MainMenuController::Options_Update_4D1AB0(u32 input)
             field_254 = FP_FromInteger(0);
             field_258 = FP_FromInteger(0);
             EnsureMenuLists(mMap);
-        pDemosOrFmvs_BB4414.mDemoRec = sDemoList.data();
+            pDemosOrFmvs_BB4414.mDemoRec = sDemoList.data();
             sMenuItemCount_561538 = static_cast<s16>(sDemoList.size());
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MenuAbeSpeak_Idle));
             Load_Anim_Pal_4D06A0(&GetAnimation());
