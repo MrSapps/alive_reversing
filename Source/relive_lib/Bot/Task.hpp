@@ -2164,6 +2164,10 @@ private:
     std::array<s32, 4> mAmbushKey{};
     std::vector<std::array<s32, 4>> mAmbushed;
     s32 mFoeThrown = 0;
+    // The frame it last threw at another flying Slig, and where it was: held there while the grenade comes down
+    s32 mFoeThrowAt = -1000;
+    s32 mFoeThrowX = 0;
+    s32 mFoeThrowY = 0;
     // Where it last was with no other on its screen (to go back to out of the other's sight), and the other as
     // last seen from in front: its place, the way it faced, and whether it is to be come at from behind
     s32 mSafeX = 0;

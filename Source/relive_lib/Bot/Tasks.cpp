@@ -16,6 +16,10 @@ static const s32 kLightSleeper = 10;
 static const s32 kZWatchMost = 1500;
 // From up pressed under a hoist to hanging from its ledge (measured, AE: ten frames of the crouch, eight in the air)
 static const s32 kHoistToHang = 18;
+// The frames a flying Slig that has thrown at another holds where it threw from: the grenade's fall and blast
+static const s32 kFoeGrenadeFrames = 45;
+// And the least it throws at another from: the blast of the other as it goes up (from 78 it got the one that threw)
+static const s32 kFoeThrowFrom = 100;
 // From crouched under a hoist to stood on its ledge
 static const s32 kHoistPastDrill = 56;
 
@@ -17134,6 +17138,17 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     // 1195..1400 bombed the one taken over each time it came by)
     if (lock || lever || !targets.empty())
     {
+        // (thrown at another flying Slig: held where it threw from while the grenade comes down, and not thrown
+        // again. Zulag 11: the one by the lever got by the first, it flew on into where the second came down.)
+        const s32 nowFrame = static_cast<s32>(bot.Abe().mFrame);
+        if (mFoeThrowAt > nowFrame)
+        {
+            mFoeThrowAt = -1000;
+        }
+        if (nowFrame - mFoeThrowAt < kFoeGrenadeFrames)
+        {
+            return steerTo(mFoeThrowX, mFoeThrowY);
+        }
         const s32 myCam = nav.CameraOf(bx, by - 20);
         const FlierAt* foe = nullptr;
         for (const FlierAt& f : world.mFliers)
@@ -17179,10 +17194,13 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     FlierFlight::GrenadeAt(bx, by, flown.mFacingLeft, t, gx, gy);
                     const s32 fx = foe->mX + foe->mVelX * t / 256;
                     const s32 fy = foe->mY + foe->mVelY * t / 256;
-                    if (std::abs(gx - fx) <= 16 && gy >= fy - 22 && gy <= fy + 8 && std::abs(fx - bx) >= 70)
+                    if (std::abs(gx - fx) <= 16 && gy >= fy - 22 && gy <= fy + 8 && std::abs(fx - bx) >= kFoeThrowFrom)
                     {
                         mFoeThrown++;
                         mFoeSaid = 3;
+                        mFoeThrowAt = static_cast<s32>(bot.Abe().mFrame);
+                        mFoeThrowX = bx;
+                        mFoeThrowY = by;
                         bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + ": a grenade from " + std::to_string(bx) + "," + std::to_string(by) + " to meet it in " + std::to_string(t) + " frames");
                         return TaskStep::Do(Prim::Wait(1, Btn::eThrow));
                     }
@@ -17201,8 +17219,10 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 s32 px = foe->mX + (east ? 100 : -100);
                 s32 py = foe->mY;
                 bool found = false;
-                // (no nearer than 70: its blast reaches it, Zulag 11's thrown at from 60)
-                for (s32 dx = 70; dx <= 150 && !found; dx += 10)
+                // (no nearer than 100: its blast reaches it, Zulag 11's thrown at from 60, and the blast of the other
+                // as it goes up, from 78: the grenade gets it at the near side of its box, 31 on from it. From 110, so
+                // that got to as near as it is gone to it is not under 100 still.)
+                for (s32 dx = 110; dx <= 180 && !found; dx += 10)
                 {
                     for (s32 dy = 0; dy >= -70 && !found; dy -= 10)
                     {
@@ -17232,6 +17252,16 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                         bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + ": behind it, to " + std::to_string(px) + "," + std::to_string(py));
                     }
                     return corners.empty() ? steerTo(px, py) : steerTo(corners[0].first, corners[0].second);
+                }
+                // (there: held there, facing it, for the throw above as it comes right. Let go to wait at its height,
+                // it was gone back to that place and back again, and never thrown.)
+                if (found && std::abs(px - bx) + std::abs(py - by) <= 12)
+                {
+                    if (still && flown.mMotion == 0 && flown.mFacingLeft != (foe->mX < bx))
+                    {
+                        return TaskStep::Do(Prim::Wait(1, towards));
+                    }
+                    return steerTo(px, py);
                 }
             }
             // In front of it, and it is not coming at him (then it is waited for with a grenade, at about its
