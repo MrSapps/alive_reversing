@@ -3855,11 +3855,8 @@ TEST(Colours, AnEnderPathsOwnTablesReplaceTheLevelsKeyByKeyAndRoundTrip)
     EXPECT_EQ(r, 50) << "the path's own tint replaces the level's";
     EXPECT_FALSE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b)) << "the path's tints replace the level's table as a whole, as LevelColours::Read does";
     EXPECT_EQ(LevelColours::Palette(model.ColourInfo(), "slig"), "level.pal") << "the palettes are the level's: the path has no key for them";
-    // edit and undo-able through the model's properties, and the file keeps the keys the path had
-    model.EditProperties([&](PathProperties& p)
-        {
-            p.mOwnColours.mTints["abe"] = {9, 9, 9};
-        });
+    // the table is changed (through the model's properties: the real edit is a transaction of the tab, tested in EditorColours), and the file keeps the keys the path had
+    model.MutableProperties().mOwnColours.mTints["abe"] = {9, 9, 9};
     ASSERT_TRUE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b));
     EXPECT_EQ(r, 9);
     const nlohmann::json saved = nlohmann::json::parse(model.ToJson());
