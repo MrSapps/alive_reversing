@@ -3116,6 +3116,7 @@ struct Domain::Builder final
     void FollowersBelow();
     void LiftCalls();
     void ShrykullZaps();
+    void FartsFirstToHand();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
@@ -3178,6 +3179,9 @@ struct Domain::Builder final
     std::vector<Release> mReleases;
     std::vector<char> mPackAt;
     std::vector<GrenadeTarget> mGrenadeTargets;
+    // What a crossing onto a Slig's floor by it was given to want first (BrewMachines: that Slig farted dead), by
+    // the action's index: let go again by FartsFirstToHand where nothing known gets that without the crossing
+    std::vector<std::pair<std::size_t, Goap::Fact>> mFartFirst;
     std::vector<Goap::Fact> mEatenAll;
     std::set<s32> mLinesAll;
 };
@@ -3325,6 +3329,30 @@ Domain Domain::Build(const NavGraph& nav, const World& world, s32 abeNode, const
     return b.Run();
 }
 
+// A crossing given a Slig farted dead first (BrewMachines) where the only farts at it are flown from past that crossing:
+// wanted first, it is never crossed. Let go of where nothing known gets the Slig dead without it. (Zulag 9's first
+// executive office: its door lands 250 from Slig#8008, which a fart only gets from inside the office, and which the
+// guide has the Glukkon back into the electric fence. The door was never gone through.)
+void Domain::Builder::FartsFirstToHand()
+{
+    Domain& d = mD;
+    for (const std::pair<std::size_t, Goap::Fact>& first : mFartFirst)
+    {
+        std::vector<Goap::Action> without = d.mActions;
+        without.erase(without.begin() + static_cast<std::ptrdiff_t>(first.first));
+        if (Goap::Planner::Short(d.mStart, {first.second}, without) >= 0)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact>& pre = d.mActions[first.first].mPre;
+        const auto it = std::find(pre.begin(), pre.end(), first.second);
+        if (it != pre.end())
+        {
+            pre.erase(it);
+        }
+    }
+}
+
 Domain Domain::Builder::Run()
 {
     Start();
@@ -3360,6 +3388,7 @@ Domain Domain::Builder::Run()
     FollowersBelow();
     LiftCalls();
     ShrykullZaps();
+    FartsFirstToHand();
     // Mudokons led to work wheels together past a Slog that a ring can drop: with it dead, not fed. A bone keeps it
     // a short while, which does for Abe on his own but not for leading a group by. (Zulag 5: the big Slog by the
     // bone sack, fed, was taken as out of the way of the wheels' Mudokons.) Only once no Slogs by a ring are left:
@@ -8820,6 +8849,7 @@ void Domain::Builder::BrewMachines()
                         std::abs(nav.Nodes()[node].mX - target.CentreX()) <= kFartSligZone)
                     {
                         a.mPre.push_back(done);
+                        mFartFirst.push_back({static_cast<std::size_t>(&a - d.mActions.data()), done});
                     }
                 }
             }
@@ -9027,6 +9057,7 @@ void Domain::Builder::BrewMachines()
                                 std::abs(nav.Nodes()[into].mX - orb.CentreX()) <= kFartSligZone)
                             {
                                 a.mPre.push_back({Key::Mud(orb.mId), 2});
+                                mFartFirst.push_back({ai, {Key::Mud(orb.mId), 2}});
                             }
                         }
                     }
