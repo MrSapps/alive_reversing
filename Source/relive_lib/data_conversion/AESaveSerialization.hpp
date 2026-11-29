@@ -3463,6 +3463,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(GameEnderControllerStates, {
     {GameEnderControllerStates::eGoodEnding_4, "good_ending"},
     {GameEnderControllerStates::eAngelicEnding_5, "angelic_ending"},
     {GameEnderControllerStates::eAngelicEndingCredits_6, "angelic_ending_credits"},
+    {GameEnderControllerStates::eStep_7, "step"},
     })
 
 inline void to_json(nlohmann::json& j, const GameEnderControllerSaveState& p)
