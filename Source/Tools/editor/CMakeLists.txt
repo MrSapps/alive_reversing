@@ -317,6 +317,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationMemoryTests.cpp
     tests/EditorAutomationGameTests.cpp
     tests/EditorAutomationColourTests.cpp
+    tests/EditorAutomationModLevelTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)

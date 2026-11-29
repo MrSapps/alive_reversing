@@ -89,9 +89,8 @@ TEST(SwitchRoles, EverySwitchIdFieldHasARoleAndNoFieldWithASwitchRoleIsStillAPla
             {
                 problems.push_back(fields.mTlv + " / " + label + ": a SwitchId field with no role");
             }
-            else if (role->mRole == SwitchRole::NotAnId && !(fields.mTlv == "lift_mudokon" && label == "Lift Switch ID"))
+            else if (role->mRole == SwitchRole::NotAnId)
             {
-                // (the one exception, found by this test: a lift mudokon's "Lift Switch ID" is the id of a lift, a pairing number the role table says is not a switch, but the data side gave it the SwitchId type; the widget shows it like a switch field)
                 problems.push_back(fields.mTlv + " / " + label + ": a SwitchId field whose role says it is not a switch id");
             }
         }

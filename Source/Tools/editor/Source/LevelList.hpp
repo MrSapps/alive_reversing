@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QString>
 #include <QStringList>
@@ -43,4 +44,5 @@ private:
     std::vector<LevelRegistry::ListedLevel> mEntries;
     bool mValid = false;
     QElapsedTimer mAge;
+    QString mModLevelsKey; // when the mod's levels/ folder last changed and how many levels it has: a level made or removed shows up at once
 };

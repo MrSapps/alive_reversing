@@ -340,6 +340,10 @@ namespace Automation
             j["text"] = item->text(0).toStdString();
             j["expanded"] = item->isExpanded();
             j["selected"] = item->isSelected();
+            // the second column (a property row's value) and whether it is drawn in red (an unknown level, an undeclared switch)
+            j["text1"] = item->columnCount() > 1 ? item->text(1).toStdString() : std::string();
+            const QColor fg = item->columnCount() > 1 ? item->foreground(1).color() : QColor();
+            j["red1"] = item->columnCount() > 1 && item->foreground(1).style() != Qt::NoBrush && fg.red() > 200 && fg.green() < 100;
             nlohmann::json children = nlohmann::json::array();
             for (int i = 0; i < item->childCount(); ++i)
             {

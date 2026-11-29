@@ -34,6 +34,7 @@ bool ModLevels::Create(const QString& modDirectory, const QString& name, const Q
     if (!copyInfoFile.isEmpty())
     {
         QFile f(copyInfoFile);
+        info = nlohmann::json();
         if (f.open(QIODevice::ReadOnly))
         {
             info = nlohmann::json::parse(f.readAll().toStdString(), nullptr, false);

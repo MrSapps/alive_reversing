@@ -1,6 +1,7 @@
 #include "LevelList.hpp"
 #include "../../relive_lib/data_conversion/file_system.hpp"
 #include <QDir>
+#include <QFileInfo>
 #include <algorithm>
 
 void LevelList::SetRoots(const QString& dataRoot, const QString& modDirectory)
@@ -16,8 +17,11 @@ void LevelList::SetRoots(const QString& dataRoot, const QString& modDirectory)
 const std::vector<LevelRegistry::ListedLevel>& LevelList::Entries()
 {
     // (read again when it is old: a level made by hand in the mod's folder)
-    if (!mValid || !mAge.isValid() || mAge.elapsed() > 3000)
+    // (the folder's time and how many levels it has: a level made or removed shows up at once, even within the file system's time resolution)
+    const QString modKey = mModDirectory.isEmpty() ? QString() : QFileInfo(mModDirectory + "/levels").lastModified().toString(Qt::ISODateWithMs) + QString::number(QDir(mModDirectory + "/levels").count());
+    if (!mValid || !mAge.isValid() || mAge.elapsed() > 3000 || modKey != mModLevelsKey)
     {
+        mModLevelsKey = modKey;
         std::vector<std::string> bases;
         if (!mDataRoot.isEmpty())
         {

@@ -3244,6 +3244,9 @@ TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothin
 #include "GameConfigDocument.hpp"
 #include "GameConfigRows.hpp"
 #include "LevelDocument.hpp"
+#include "ModLevels.hpp"
+#include "LevelList.hpp"
+#include "../../relive_lib/data_conversion/file_system.hpp"
 #include "../../relive_lib/LevelColours.hpp"
 
 static std::string BaseConfigText()
@@ -3894,4 +3897,172 @@ TEST(Colours, ALevelDocumentEditsTheTablesAsUndoStepsAndSavesThem)
     const nlohmann::json saved = nlohmann::json::parse(f.readAll().toStdString());
     EXPECT_EQ(saved.at("tints").at("abe"), nlohmann::json::array({7, 8, 9}));
     EXPECT_EQ(saved.at("paths").size(), 1u) << "the level's other keys are kept";
+}
+
+// ---- The levels of a mod ----------------------------------------------------------------------------
+
+static void WriteLevelInfo(const QString& modDir, const QString& level, const char* text = "{\"paths\": []}")
+{
+    QDir().mkpath(modDir + "/levels/" + level);
+    QFile f(modDir + "/levels/" + level + "/level_info.json");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(text);
+}
+
+TEST(ModLevels, ALevelIsMadeAllAtOnceFromTheDefaultsOrACopyAndRefusedWhenTheNameIsBad)
+{
+    QTemporaryDir dir;
+    QString error;
+    EXPECT_TRUE(ModLevels::IsValidName("alpha_2"));
+    EXPECT_TRUE(ModLevels::IsValidName("MI"));
+    EXPECT_FALSE(ModLevels::IsValidName(""));
+    EXPECT_FALSE(ModLevels::IsValidName("has space"));
+    EXPECT_FALSE(ModLevels::IsValidName("a/b"));
+    EXPECT_FALSE(ModLevels::IsValidName("none"));
+    ASSERT_TRUE(ModLevels::Create(dir.path(), "alpha", QString(), &error)) << error.toStdString();
+    QFile f(dir.filePath("levels/alpha/level_info.json"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const nlohmann::json info = nlohmann::json::parse(f.readAll().toStdString());
+    EXPECT_TRUE(info.at("paths").empty());
+    EXPECT_TRUE(info.contains("mudokons"));
+    EXPECT_FALSE(QDir(dir.filePath("levels/.alpha.new")).exists()) << "no temporary folder is left";
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "alpha", QString(), &error)) << "a level of that name exists";
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "bad name", QString(), &error));
+    EXPECT_FALSE(QDir(dir.filePath("levels/bad name")).exists());
+    // a copy: its values, none of its paths, its own files
+    WriteLevelInfo(dir.path(), "source", "{\"paths\": [{\"path_id\": \"1\"}], \"reverb\": 9, \"files_in\": \"alpha\", \"tints\": {\"slig\": [1,2,3]}}");
+    ASSERT_TRUE(ModLevels::Create(dir.path(), "copy", dir.filePath("levels/source/level_info.json"), &error)) << error.toStdString();
+    QFile c(dir.filePath("levels/copy/level_info.json"));
+    ASSERT_TRUE(c.open(QIODevice::ReadOnly));
+    const nlohmann::json copied = nlohmann::json::parse(c.readAll().toStdString());
+    EXPECT_EQ(copied.at("reverb"), 9);
+    EXPECT_EQ(copied.at("tints").at("slig"), nlohmann::json::array({1, 2, 3}));
+    EXPECT_TRUE(copied.at("paths").empty());
+    EXPECT_FALSE(copied.contains("files_in"));
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "x", dir.filePath("levels/nothing/level_info.json"), &error)) << "nothing to copy";
+    EXPECT_FALSE(QDir(dir.filePath("levels/x")).exists());
+}
+
+TEST(ModLevels, TheLevelsAJsonNamesAreTheStringsUnderKeysWithLevelInThemAndCanBeRenamed)
+{
+    nlohmann::json j = nlohmann::json::parse(R"({"map": {"level": "beta", "cameras": [{"map_objects": [{"tlv_type": "door", "next_level": "beta", "theme": "beta"}, {"tlv_type": "well_express", "off_dest_level": "gamma", "on_dest_level": "beta"}]}]},
+        "rules": [{"on_arrive": {"level": "beta", "from": "gamma"}}], "start": {"level": "beta", "path": 1}, "name": "beta"})");
+    EXPECT_EQ(ModLevels::CountLevel(j, "beta"), 5) << "map.level, the door, the well, the rule and the start; not a theme or a name";
+    EXPECT_EQ(ModLevels::CountLevel(j, "gamma"), 2);
+    EXPECT_EQ(ModLevels::RewriteLevel(j, "beta", "delta"), 5);
+    EXPECT_EQ(j.at("map").at("cameras")[0].at("map_objects")[0].at("next_level"), "delta");
+    EXPECT_EQ(j.at("map").at("cameras")[0].at("map_objects")[0].at("theme"), "beta") << "another key is left alone";
+    EXPECT_EQ(j.at("name"), "beta");
+    EXPECT_EQ(ModLevels::CountLevel(j, "beta"), 0);
+    // on disk: which files name it
+    QTemporaryDir dir;
+    WriteLevelInfo(dir.path(), "a");
+    QDir().mkpath(dir.filePath("levels/a/1"));
+    { QFile f(dir.filePath("levels/a/1/path.json")); ASSERT_TRUE(f.open(QIODevice::WriteOnly)); f.write(R"({"map": {"cameras": [{"map_objects": [{"next_level": "b"}]}]}})"); }
+    { QFile f(dir.filePath("game_config.json")); ASSERT_TRUE(f.open(QIODevice::WriteOnly)); f.write(R"({"start": {"level": "b"}, "rules": [{"while_in": {"level": "b"}}]})"); }
+    const auto uses = ModLevels::UsesOnDisk(dir.path(), "b");
+    ASSERT_EQ(uses.size(), 2u);
+    EXPECT_EQ(uses[0].mCount + uses[1].mCount, 3);
+    EXPECT_TRUE(ModLevels::UsesOnDisk(dir.path(), "zzz").empty());
+    // delete = move out of levels/, never delete
+    QString moved, error;
+    ASSERT_TRUE(ModLevels::MoveToDeleted(dir.path(), "a", &moved, &error)) << error.toStdString();
+    EXPECT_FALSE(QDir(dir.filePath("levels/a")).exists());
+    EXPECT_TRUE(QFile::exists(moved + "/1/path.json")) << "its files are in deleted_levels";
+    WriteLevelInfo(dir.path(), "a");
+    ASSERT_TRUE(ModLevels::MoveToDeleted(dir.path(), "a", &moved, &error));
+    EXPECT_TRUE(moved.endsWith("a_2")) << "a second one of the same name does not replace the first";
+}
+
+TEST(LevelListTest, TheOriginalsComeFirstThenTheDataAndTheModLevelsEachNameOnceAndANewLevelShowsAtOnce)
+{
+    QTemporaryDir data, mod;
+    WriteLevelInfo(data.path(), "mines");
+    WriteLevelInfo(data.path(), "from_data");
+    WriteLevelInfo(mod.path(), "beta");
+    WriteLevelInfo(mod.path(), "alpha");
+    WriteLevelInfo(mod.path(), "mines"); // a mod's own mines: still one "mines"
+    WriteLevelInfo(mod.path(), "my_ender", "{\"paths\": [], \"files_in\": \"alpha\"}");
+    LevelList list(std::make_shared<FileSystem>());
+    list.SetRoots(data.path(), mod.path());
+    const auto& entries = list.Entries();
+    ASSERT_GE(entries.size(), 28u);
+    EXPECT_EQ(entries.front().mName, "menu") << "the original 28 first";
+    EXPECT_TRUE(entries.front().mOriginal);
+    int mines = 0;
+    for (const auto& e : entries)
+    {
+        mines += e.mName == "mines" ? 1 : 0;
+    }
+    EXPECT_EQ(mines, 1);
+    const QStringList names = list.Names();
+    EXPECT_LT(names.indexOf("mines"), names.indexOf("from_data"));
+    EXPECT_LT(names.indexOf("from_data"), names.indexOf("alpha")) << "the data's, then the mod's";
+    EXPECT_LT(names.indexOf("alpha"), names.indexOf("beta")) << "in name order";
+    EXPECT_TRUE(list.Contains("my_ender"));
+    for (const auto& e : list.Entries())
+    {
+        if (e.mName == "my_ender")
+        {
+            EXPECT_EQ(e.mFilesIn, "alpha");
+        }
+    }
+    EXPECT_TRUE(list.IsModLevel("beta"));
+    EXPECT_FALSE(list.IsModLevel("from_data"));
+    EXPECT_FALSE(list.Contains("gamma"));
+    QString error;
+    ASSERT_TRUE(ModLevels::Create(mod.path(), "gamma", QString(), &error));
+    EXPECT_TRUE(list.Contains("gamma")) << "a level made in the mod's folder is in the list at once";
+}
+
+TEST(GameConfigDocument, ARenamedLevelIsChangedInEveryRuleEndingAndListThatNamesIt)
+{
+    QTemporaryDir dir;
+    const std::string base = R"({"version": 5, "global_switches": [], "start": {"level": "beta", "path": 1, "camera": 1}, "menu_level": "menu",
+      "rules": [{"on_arrive": {"level": "beta", "from": "mines"}}, {"while_in": {"level": "gamma"}}],
+      "endings": [{"name": "e", "go": {"level": "beta", "path": 1, "camera": 1}, "then": [{"go": {"level": "beta"}}]}],
+      "level_select": [{"name": "Beta", "level": "beta", "path": 1, "camera": 1}]})";
+    GameConfigDocument doc(dir.filePath("game_config.json"), base, std::string(), nullptr);
+    EXPECT_EQ(doc.CountLevel("beta"), 5) << "start, the rule, the ending and its screen, the level select";
+    EXPECT_EQ(doc.CountLevel("gamma"), 1);
+    ASSERT_TRUE(doc.RenameLevel("beta", "delta"));
+    EXPECT_EQ(doc.CountLevel("beta"), 0);
+    EXPECT_EQ(doc.CountLevel("delta"), 5);
+    EXPECT_EQ(doc.Json()["rules"][0]["on_arrive"]["from"], "mines");
+    EXPECT_EQ(doc.Undo().undoText(), "Rename level beta to delta");
+    doc.Undo().undo();
+    EXPECT_EQ(doc.CountLevel("beta"), 5) << "one undo step";
+    EXPECT_FALSE(doc.RenameLevel("beta", "not a name"));
+}
+
+TEST(ModLevels, ALevelFieldIsReflectedWithWhereItIsAndANameNobodyDeclaredIsKeptAsTyped)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixtureText("switches/path.json"), "feeco_depot");
+    bool found = false;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const ReflectedFields fields = ReflectedFields::Of(*object);
+            if (fields.mTlv != "door")
+            {
+                continue;
+            }
+            ASSERT_FALSE(fields.mLevels.empty()) << "a door's next level is a level field";
+            const nlohmann::json now = *fields.mLevels[0].mPtr;
+            EXPECT_EQ(now, "feeco_depot");
+            // set by name: any name (a mod level, or one nobody has declared), written back as the name
+            const nlohmann::json name = "atlantis_of_the_mod";
+            *fields.mLevels[0].mPtr = name.get<EReliveLevelIds>();
+            found = true;
+        }
+    }
+    ASSERT_TRUE(found);
+    const std::string text = nlohmann::json::parse(model.ToJson()).dump();
+    EXPECT_NE(text.find("\"next_level\":\"atlantis_of_the_mod\""), std::string::npos);
+    // and it round trips
+    Model again;
+    again.LoadJsonFromString(model.ToJson(), "feeco_depot");
+    EXPECT_EQ(nlohmann::json::parse(again.ToJson()), nlohmann::json::parse(model.ToJson()));
 }

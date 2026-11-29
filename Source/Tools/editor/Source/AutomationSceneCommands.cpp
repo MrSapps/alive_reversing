@@ -736,6 +736,11 @@ namespace Automation
             }
             return r;
         }
+        if (cmd == "open_mod")
+        {
+            // Opens a mod's folder (File > Mod > Open): "dir"
+            return nlohmann::json{{"opened", mainWindow->OpenModDirectory(QString::fromStdString(request.at("dir").get<std::string>()))}};
+        }
         if (cmd == "mod_level")
         {
             // The mod's levels (the mod tree's New Level, Rename and Delete) and what the level drop-downs offer, as commands
