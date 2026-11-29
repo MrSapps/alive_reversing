@@ -2261,6 +2261,8 @@ public:
     }
     // The game's number for a Slig that walks (Slig.hpp: Motion_2_Walking)
     static const s32 kSligWalking = 2;
+    // How much of its beat a Slig that has passed him has still to walk for him to go down behind it
+    static const s32 kShowRoom = 35;
     // And for one that says "Freeze!" as it sees him (Motion_30_SpeakAIFreeze)
     static const s32 kSligFreeze = 30;
 
@@ -2290,6 +2292,9 @@ private:
     s32 mShowWaits = 0;
     // (frames waited for a Slig by where he comes down onto its floor to walk on past)
     s32 mShowNearWaits = 0;
+    // The stretch of its floor the Slig has been seen to walk while he waited above it (mShowLo > mShowHi: none yet)
+    s32 mShowLo = 1;
+    s32 mShowHi = 0;
     // Seen there: off its screen at a run first, this way
     s32 mFleeCam = -1;
     bool mFleeRight = false;

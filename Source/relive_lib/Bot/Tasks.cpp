@@ -18751,9 +18751,18 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     const bool there = !s.mPossessed && !s.mAsleep && s.mHalf == showAt.mHalf && std::abs(s.mY - showAt.mY) <= 45;
                     any = any || there;
-                    // (one that has passed him and walks on away from the way he is to go is behind him)
+                    // (one that has passed him and walks on away from the way he is to go is behind him: with a cell
+                    // and more of its beat still ahead of it, by the stretch it has been seen to walk. The brewery's
+                    // Zulag 4: a beat of 837..937 under the ledge at 887, down as it passed at 930, and it had turned
+                    // before he was off its floor.)
+                    if (there && s.mMotion == kSligWalking)
+                    {
+                        mShowLo = mShowLo > mShowHi ? s.mX : std::min(mShowLo, s.mX);
+                        mShowHi = std::max(mShowHi, s.mX);
+                    }
                     const bool perchLeft = nav.Nodes()[mPerch].mX < abe.mX;
-                    const bool passed = s.mMotion == kSligWalking && (perchLeft ? (s.mX > abe.mX && !s.mFacingLeft) : (s.mX < abe.mX && s.mFacingLeft));
+                    const s32 ahead = mShowLo > mShowHi ? kShowRoom : perchLeft ? mShowHi - s.mX : s.mX - mShowLo;
+                    const bool passed = s.mMotion == kSligWalking && ahead >= kShowRoom && (perchLeft ? (s.mX > abe.mX && !s.mFacingLeft) : (s.mX < abe.mX && s.mFacingLeft));
                     near = near || (there && !passed && std::abs(s.mX - abe.mX) < 200);
                 }
                 // (only while he stands up there: once on his way down, hung from the ledge, he is let go at once,
