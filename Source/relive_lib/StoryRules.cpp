@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "StoryRules.hpp"
+#include "LevelRegistry.hpp"
 #include "SwitchStates.hpp"
 #include "data_conversion/EnumSerialization.hpp"
 #include "nlohmann/json.hpp"
@@ -10,7 +11,9 @@ static EReliveLevelIds LevelFromJson(const nlohmann::json& j, const char* key)
     {
         return EReliveLevelIds::eNone;
     }
-    const EReliveLevelIds level = j[key].get<EReliveLevelIds>();
+    // A level of the game or of a mod (the registry has them from the data's folders); a typo is no level
+    EReliveLevelIds level = EReliveLevelIds::eNone;
+    LevelRegistry::Find(j[key].get<std::string>(), level);
     if (level == EReliveLevelIds::eNone)
     {
         LOG_ERROR("game_config.json: \"%s\" is not a level", j[key].get<std::string>().c_str());

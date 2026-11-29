@@ -1773,7 +1773,7 @@ struct Path_LiftMudokon final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     s16 mHowFarToWalk = 0;
-    SwitchId mLiftSwitchId;
+    s16 mLiftSwitchId = 0; // AO: the number of the lift this Mudokon rides (compared with the lift point's mLiftPointId), not a switch
     enum class Direction : s16
     {
         eRight,

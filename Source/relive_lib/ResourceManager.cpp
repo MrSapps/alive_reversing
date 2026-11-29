@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ResourceManager.hpp"
 #include "LevelColours.hpp"
+#include "LevelRegistry.hpp"
 #include "Sound/Ps1SoundData.hpp"
 #include "GameType.hpp"
 #include "Psx.hpp"
@@ -96,6 +97,11 @@ void ResourceManager::AddSearchPaths(const std::string& modPath)
 {
     mModPath = modPath;
     mSearchPaths = BuildSearchPaths(GetGameType(), modPath);
+    // Every folder of levels/ in the data or in the mod is a level (the registry numbers the ones the game has not got from 3000)
+    for (const std::string& searchPath : mSearchPaths)
+    {
+        LevelRegistry::Scan(mFs, searchPath);
+    }
 }
 
 
@@ -107,35 +113,16 @@ void ResourceManager::SetPs1SoundData(std::unique_ptr<Ps1SoundData> pData)
 // Out of line so unique_ptr<ThreadPool> can be destroyed with an incomplete ThreadPool type
 ResourceManager::~ResourceManager() = default;
 
-// AE's "ender" levels that share a .lvl file with their main level are converted into the main
-// level's folder (see IterateAELvls in data_conversion.cpp), so their paths and cameras are there.
+// A level whose paths and cameras are in another level's folder (AE's "ender" levels that share a .lvl file with their main level are
+// converted into the main level's folder, see IterateAELvls in data_conversion.cpp) is sent there by the level registry
 static EReliveLevelIds LvlWithData(EReliveLevelIds lvlId)
 {
-    switch (lvlId)
-    {
-        case EReliveLevelIds::eMudancheeVault_Ender:
-            return EReliveLevelIds::eMudancheeVault;
-        case EReliveLevelIds::eMudomoVault_Ender:
-            return EReliveLevelIds::eMudomoVault;
-        case EReliveLevelIds::eFeeCoDepot_Ender:
-            return EReliveLevelIds::eFeeCoDepot;
-        case EReliveLevelIds::eBarracks_Ender:
-            return EReliveLevelIds::eBarracks;
-        case EReliveLevelIds::eBonewerkz_Ender:
-            return EReliveLevelIds::eBonewerkz;
-        default:
-            return lvlId;
-    }
+    return LevelRegistry::DataLevel(lvlId);
 }
 
 static std::string LvlDirName(EReliveLevelIds lvlId)
 {
-    lvlId = LvlWithData(lvlId);
-    if (GetGameType() == GameType::eAe)
-    {
-        return ToString(MapWrapper::ToAE(lvlId));
-    }
-    return ToString(MapWrapper::ToAO(lvlId));
+    return LevelRegistry::DataFolder(lvlId);
 }
 
 static FileSystem::Path PerLvlBasePath(const std::string& basePath, EReliveLevelIds lvlId)

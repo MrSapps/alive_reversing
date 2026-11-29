@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include "AESaveConverter.hpp"
 #include "CommonTypesSerialization.hpp"
+#include "../LevelRegistry.hpp"
 #include "../../AliveLibAE/GameSpeak.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../Events.hpp"
@@ -344,7 +345,6 @@ inline void to_json(nlohmann::json& j, const AnimatedObjectSaveState& p)
         {"xpos", p.mXPos},
         {"ypos", p.mYPos},
         {"path", p.mCurrentPath},
-        {"level", p.mCurrentLevel},
         {"vel_x", p.mVelX},
         {"vel_y", p.mVelY},
         {"red", p.mRed},
@@ -357,6 +357,7 @@ inline void to_json(nlohmann::json& j, const AnimatedObjectSaveState& p)
         {"apply_shadow_zone_colour", p.mApplyShadowZoneColour},
         {"do_purple_light_effect", p.mDoPurpleLightEffect},
     };
+    LevelRegistry::SaveNumber(j, "level", p.mCurrentLevel);
 }
 
 inline void from_json(const nlohmann::json& j, AnimatedObjectSaveState& p)
@@ -365,7 +366,7 @@ inline void from_json(const nlohmann::json& j, AnimatedObjectSaveState& p)
     j.at("xpos").get_to(p.mXPos);
     j.at("ypos").get_to(p.mYPos);
     j.at("path").get_to(p.mCurrentPath);
-    j.at("level").get_to(p.mCurrentLevel);
+    p.mCurrentLevel = LevelRegistry::LoadNumber(j, "level");
     j.at("vel_x").get_to(p.mVelX);
     j.at("vel_y").get_to(p.mVelY);
     j.at("red").get_to(p.mRed);
@@ -385,12 +386,12 @@ inline void to_json(nlohmann::json& j, const EffectBaseSaveState& p)
         {"blend_mode", p.mBlendMode},
         {"layer", p.mLayer},
         {"path", p.mPathId},
-        {"level", p.mLevelId},
         {"red", p.mRed},
         {"green", p.mGreen},
         {"blue", p.mBlue},
         {"semi_trans", p.mSemiTrans},
     };
+    LevelRegistry::SaveNumber(j, "level", p.mLevelId);
 }
 
 inline void from_json(const nlohmann::json& j, EffectBaseSaveState& p)
@@ -398,7 +399,7 @@ inline void from_json(const nlohmann::json& j, EffectBaseSaveState& p)
     j.at("blend_mode").get_to(p.mBlendMode);
     j.at("layer").get_to(p.mLayer);
     j.at("path").get_to(p.mPathId);
-    j.at("level").get_to(p.mLevelId);
+    p.mLevelId = LevelRegistry::LoadNumber(j, "level");
     j.at("red").get_to(p.mRed);
     j.at("green").get_to(p.mGreen);
     j.at("blue").get_to(p.mBlue);

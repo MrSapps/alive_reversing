@@ -53,6 +53,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/CamDecompressor.cpp
     ../../relive_lib/AnimResources.cpp
     ../../relive_lib/MapWrapper.cpp
+    ../../relive_lib/LevelRegistry.cpp
     ../../relive_lib/data_conversion/PNGFile.cpp
     ../../relive_lib/data_conversion/file_system.cpp
     ../../relive_lib/data_conversion/AutoFile.cpp
