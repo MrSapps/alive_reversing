@@ -267,3 +267,5 @@ Chain5 (floor group binary, 58 AE and 38 AO cameras) had 6 failures; each also f
 Not investigated further and not fixed. The other 57 AE and 33 AO cameras pass.
 
 Next group proof (door, track line, fixed position, platform components; 37 AE and 32 AO cameras): three more `restore_check` failures, all also failing with the same message on `relive_base`: AE `mudomo_vault 1:4` (guid_counter and order differ, ParamiteWeb first), AO `scrabania_temple 10:1` and `monsaic_lines 1:11` (`AO::Well raw words`). The other 36 AE and 30 AO cameras pass.
+
+Last group proof (wells, lift point, hanging Fleech, Dove, Meat saw, doors; 27 AE and 24 AO cameras): AE all 27 pass. AO 10 of 24 fail, every one with the `AO::Well raw words` difference of section 12 (they are the cameras with wells), and all 10 fail the same way on `relive_base`: `paramonia_temple_escape 9:1`, `monsaic_lines 1:10`, `1:11`, `1:16`, `2:10`, `paramonia 1:1`, `1:3`, `9:1`, `paramonia_temple 1:2`, `6:4`.
