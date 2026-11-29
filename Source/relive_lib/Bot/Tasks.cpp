@@ -17869,7 +17869,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     {
                         sligsKnown += sl.mAsleep || sl.mPossessed ? 0 : 1;
                     }
-                    if ((mCoverPlan.empty() && (std::abs(mCoverPlanX - bx) > 10 || std::abs(mCoverPlanY - by) > 10)) || mCoverPlanGoal != shot.mWaitX * 4096 + shot.mWaitY || mCoverPlanBudget != budget || mCoverPlanSligs != sligsKnown || mCoverPlanWatch != watchSum)
+                    // (not for what more is known of them while it waits in cover for them to give it the time, for a
+                    // while: planned again from there each time, it went back to the crate before and then on to this
+                    // one again. Zulag 11: between 1926,1431 and 1976,1380 under the lever at 2008,1173 for 38000 frames.)
+                    const bool waiting = mZHeld > 0 && mZHeld < 600;
+                    if ((mCoverPlan.empty() && (std::abs(mCoverPlanX - bx) > 10 || std::abs(mCoverPlanY - by) > 10)) || mCoverPlanGoal != shot.mWaitX * 4096 + shot.mWaitY ||
+                        (!waiting && (mCoverPlanBudget != budget || mCoverPlanWatch != watchSum)) || mCoverPlanSligs != sligsKnown)
                     {
                         mCoverPlanBudget = budget;
                         mCoverPlanSligs = sligsKnown;
