@@ -168,6 +168,8 @@ public:
     const LevelInfo& GetLevelInfo() const { return mCurrentLevelInfo; }
     // The throwable the next path says (path.json "throwable"), known at the start of a screen change as the compiled table was
     PathThrowable NextThrowable();
+    // Whether the path the map is changing to is one the Elum is killed on the way into (path.json "kills_elum"): both paths are of the same level
+    bool NextPathKillsElum();
 
     // The engine specific Path object this map walks.
     virtual BasePath& GetPath() = 0;

@@ -39,6 +39,12 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
 
+bool BaseMap::NextPathKillsElum()
+{
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+    return pPath && pPath->KillsElum();
+}
+
 PathThrowable BaseMap::NextThrowable()
 {
     if (mNextLevel == mCurrentLevel)

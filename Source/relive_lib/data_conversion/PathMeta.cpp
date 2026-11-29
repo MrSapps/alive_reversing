@@ -106,6 +106,11 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
     map["grid_height"] = pData->mGridHeight;
     map["overlay_id"] = overlayId;
     map["throwable"] = ThrowableForOverlayId(isAo, overlayId);
+    if (isAo)
+    {
+        // The Elum is killed on the way into every path of Monsaic Lines and into the Desert's path 9 (Elum.cpp's old tests)
+        map["kills_elum"] = level == EReliveLevelIds::eLines || (level == EReliveLevelIds::eDesert && pathId == 9);
+    }
     if (level != folderLevel)
     {
         WriteLevelKeys(map, isAo, level);
@@ -235,6 +240,10 @@ bool PathMeta::WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevel
                     changed |= SetKey(object, "tint_g", 120, onlyMissing);
                     changed |= SetKey(object, "tint_b", 190, onlyMissing);
                 }
+                else if (type == "door" && level != EReliveLevelIds::eRuptureFarmsReturn && (object.value("door_type", std::string()) == "trial_door" || object.value("door_type", std::string()) == "hub_door"))
+                {
+                    changed |= SetKey(object, "exit_half_scale", true, onlyMissing);
+                }
                 else if (type == "gas_countdown" && onlyMissing && object.value("gas_countdown_timer", 0) == 0 && object.value("stop_timer_switch_id", 0) == 0)
                 {
                     // An older file: AO's TLV had neither (the board room's values)
@@ -254,6 +263,17 @@ bool PathMeta::WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevel
                 {
                     changed |= SetKey(object, "disabled", true, onlyMissing);
                 }
+                else if (type == "lift_point" && (level == EReliveLevelIds::eNecrum || level == EReliveLevelIds::eMudomoVault || level == EReliveLevelIds::eMudomoVault_Ender || level == EReliveLevelIds::eMudancheeVault
+                                                  || level == EReliveLevelIds::eMudancheeVault_Ender))
+                {
+                    // The wheel of these levels' lifts squeaks on every frame of its turn, and in Necrum's it is drawn in front of the platform
+                    changed |= SetKey(object, "wheel_squeaks_every_frame", true, onlyMissing);
+                    changed |= SetKey(object, "wheel_in_front_of_lift", level == EReliveLevelIds::eNecrum, onlyMissing);
+                }
+                else if (type == "death_drop" && level == EReliveLevelIds::eMines)
+                {
+                    changed |= SetKey(object, "silent_for_mine_car", true, onlyMissing);
+                }
                 else if (type == "explosion_set" && level == EReliveLevelIds::eMines)
                 {
                     changed |= SetKey(object, "air_explosions", true, onlyMissing);
@@ -271,7 +291,7 @@ static bool UpgradePathKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds
     const u16 pathId = map.at("path_id").get<u16>();
     // An ender's path says its own level's music too
     const bool needsLevelKeys = !isAo && PathMeta::RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
-    if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable"))
+    if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable") && (!isAo || map.contains("kills_elum")))
     {
         return storyChanged;
     }

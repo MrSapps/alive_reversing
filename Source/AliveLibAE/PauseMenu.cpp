@@ -349,7 +349,7 @@ std::vector<BaseGameObject::NotStateMemory> PauseMenu::VNotStateMemory()
 
 void PauseMenu::VScreenChanged()
 {
-    if (mMap.mNextLevel == EReliveLevelIds::eCredits)
+    if (mMap.IsCreditsLevel(mMap.mNextLevel))
     {
         SetDead(true);
     }

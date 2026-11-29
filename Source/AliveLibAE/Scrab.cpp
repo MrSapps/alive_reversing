@@ -450,7 +450,7 @@ Scrab::~Scrab()
     if (sControlledCharacter == this)
     {
         sControlledCharacter = gAbe;
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

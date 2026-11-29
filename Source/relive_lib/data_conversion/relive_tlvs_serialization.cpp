@@ -181,6 +181,8 @@ void to_json(nlohmann::json& j, const Path_LiftPoint& p)
         {"lift_point_stop_type", p.mLiftPointStopType},
         {"scale", p.mScale},
         {"ignore_lift_mover", p.mIgnoreLiftMover},
+        {"wheel_squeaks_every_frame", p.mWheelSqueaksEveryFrame},
+        {"wheel_in_front_of_lift", p.mWheelInFrontOfLift},
     };
 }
 
@@ -193,6 +195,8 @@ void from_json(const nlohmann::json& j, Path_LiftPoint& p)
     j.at("lift_point_stop_type").get_to(p.mLiftPointStopType);
     j.at("scale").get_to(p.mScale);
     j.at("ignore_lift_mover").get_to(p.mIgnoreLiftMover);
+    p.mWheelSqueaksEveryFrame = j.value("wheel_squeaks_every_frame", p.mWheelSqueaksEveryFrame);
+    p.mWheelInFrontOfLift = j.value("wheel_in_front_of_lift", p.mWheelInFrontOfLift);
 }
 
 // Path_Dove
@@ -1209,13 +1213,15 @@ void to_json(nlohmann::json& j, const Path_DeathDrop& p)
 {
     j = nlohmann::json{
         {"tlv_type", "death_drop"},
-        {"base", ToBase(p)}
+        {"base", ToBase(p)},
+        {"silent_for_mine_car", p.mSilentForMineCar},
     };
 }
 
 void from_json(const nlohmann::json& j, Path_DeathDrop& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mSilentForMineCar = j.value("silent_for_mine_car", p.mSilentForMineCar);
 }
 
 // Path_ChimeLock
@@ -1541,7 +1547,8 @@ void to_json(nlohmann::json& j, const Path_Door& p)
         {"exit_direction", p.mExitDirection},
         {"close_on_exit", p.mCloseOnExit},
         {"clear_throwables", p.mClearThrowables},
-        {"theme", p.mTheme}
+        {"theme", p.mTheme},
+        {"exit_half_scale", p.mExitHalfScale},
     };
 }
 
@@ -1575,6 +1582,7 @@ void from_json(const nlohmann::json& j, Path_Door& p)
     j.at("close_on_exit").get_to(p.mCloseOnExit);
     j.at("clear_throwables").get_to(p.mClearThrowables);
     j.at("theme").get_to(p.mTheme);
+    p.mExitHalfScale = j.value("exit_half_scale", p.mExitHalfScale);
 }
 
 // Path_AbeStart

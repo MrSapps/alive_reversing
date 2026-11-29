@@ -169,7 +169,8 @@ public:
         // of the game's story, see DATA_DRIVEN.md section 13); the map has "story_switches".
         // 33: the single-level hacks of objects are TLV fields: a Slig's "no_eyes_x_offset", a Fleech's "disabled", a rolling ball's "ends_as_crushed_bees" with its place, a z ball's
         // "use_start_pos_effects", an explosion set's "air_explosions" and "falling_item_theme", a hoist's "rocks", a falling item's tint, and AO's gas countdown has its time and stop switch (see PathMeta.hpp).
-        static constexpr u32 kPathVersion = 33;
+        // 34: more of them: a death drop's "silent_for_mine_car", an AO trial or hub door's "exit_half_scale", an AE lift's "wheel_squeaks_every_frame" and "wheel_in_front_of_lift", and AO's path map has "kills_elum".
+        static constexpr u32 kPathVersion = 34;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

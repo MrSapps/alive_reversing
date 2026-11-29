@@ -51,6 +51,9 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
     mBaseGameObjectTlvInfo = tlvId;
     SetType(ReliveTypes::eLiftPoint);
 
+    mWheelSqueaksEveryFrame = pTlv->mWheelSqueaksEveryFrame;
+    mWheelInFrontOfLift = pTlv->mWheelInFrontOfLift;
+
     LoadAnimations(pTlv, tlvId);
 
     pTlv->mTlvSpecificMeaning = 3;
@@ -482,11 +485,7 @@ void LiftPoint::VUpdate()
         mPulleyAnim.SetLoopBackwards(false);
     }
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eNecrum ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
+    if (mWheelSqueaksEveryFrame)
     {
         if (mLiftWheelAnim.GetCurrentFrame() == 1 && mLiftWheelAnim.GetAnimate())
         {
@@ -573,7 +572,7 @@ void LiftPoint::VRender(OrderingTable& ot)
             const FP xOff = (FP_FromInteger(3) * GetSpriteScale());
             const FP yOff = (FP_FromInteger(-5) * GetSpriteScale());
 
-            const bool bRenderWheelBehindLift = mMap.mCurrentLevel != EReliveLevelIds::eNecrum;
+            const bool bRenderWheelBehindLift = !mWheelInFrontOfLift;
             if (bRenderWheelBehindLift && Is_In_Current_Camera() == CameraPos::eCamCurrent_0)
             {
                 mLiftWheelAnim.VRender(

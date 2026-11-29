@@ -19,4 +19,5 @@
 // 22: the placement is in the json (see PathPlacement.hpp); the same number as DataVersions::kPathVersion, as converted paths and the editor's share the format.
 // 32: the story switches (see DATA_DRIVEN.md section 13).
 // 33: the TLV fields of the single-level hacks (see DataVersions::kPathVersion 33).
-constexpr s32 kPathJsonVersion = 33;
+// 34: more TLV fields of the single-level hacks, and the AO path map's "kills_elum" (see DataVersions::kPathVersion 34).
+constexpr s32 kPathJsonVersion = 34;

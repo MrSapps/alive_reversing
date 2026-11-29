@@ -145,7 +145,7 @@ void DDCheat::VUpdate()
         field_18_backInputPressed = 0;
     }
 
-    if (mMap.mCurrentLevel != EReliveLevelIds::eMenu)
+    if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
     {
         if (Input().IsAnyPressed(InputCommands::eCheatMode))
         {

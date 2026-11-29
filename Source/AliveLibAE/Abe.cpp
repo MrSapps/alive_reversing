@@ -2039,7 +2039,7 @@ void Abe::VOnTlvCollision(TlvIterator tlvIterator)
         }
         else if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eDeathDrop)
         {
-            if (sControlledCharacter->Type() != ReliveTypes::eMineCar || mMap.mCurrentLevel != EReliveLevelIds::eMines)
+            if (sControlledCharacter->Type() != ReliveTypes::eMineCar || !tlvIterator.GetTlv<relive::Path_DeathDrop>()->mSilentForMineCar)
             {
                 Mudokon_SFX(MudSounds::eDeathDropScream_15, 0, 0, this, mMap);
                 EventBroadcast(Event::kEventNoise, this);

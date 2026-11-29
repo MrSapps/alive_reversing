@@ -229,7 +229,7 @@ void DDCheat::VUpdate()
         mUnknown1 = false;
     }
 
-    if ((mMap.mCurrentLevel != EReliveLevelIds::eMenu && mMap.mCurrentLevel != EReliveLevelIds::eNone) && activePadPressed & InputCommands::eCheatMode)
+    if ((!mMap.IsMenuLevel(mMap.mCurrentLevel) && mMap.mCurrentLevel != EReliveLevelIds::eNone) && activePadPressed & InputCommands::eCheatMode)
     {
         switch (sControlledCharacter->Type())
         {

@@ -211,6 +211,8 @@ struct Path_LiftPoint final : public Path_TLV
     LiftPointStopType mLiftPointStopType = LiftPointStopType::eTopFloor;
     reliveScale mScale = reliveScale::eFull;
     bool mIgnoreLiftMover = false;
+    bool mWheelSqueaksEveryFrame = false;
+    bool mWheelInFrontOfLift = false;
     static constexpr char kClassName[] = "lift_point";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLiftPoint;
 
@@ -1140,7 +1142,8 @@ struct Path_ZSligCover final : public Path_TLV
 
 struct Path_DeathDrop final : public Path_TLV
 {
-    // No fields
+    // AE: a mine car that falls does not make Abe scream (the Mines' death drops): the controlled character is a mine car and this is set
+    bool mSilentForMineCar = false;
     Path_DeathDrop()
     {
         mTlvType = ReliveTypes::eDeathDrop;
@@ -1431,6 +1434,8 @@ struct Path_Door final : public Path_TLV
     // AE only
     bool mCloseOnExit = false;
     bool mClearThrowables = false;
+    // AO: Abe comes out of a trial or hub door at half scale (the original did outside Rupture Farms return, whatever the door's own scale)
+    bool mExitHalfScale = false;
     static constexpr char kClassName[] = "door";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eDoor;
 };

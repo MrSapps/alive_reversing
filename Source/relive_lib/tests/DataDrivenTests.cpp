@@ -632,3 +632,53 @@ TEST(DataDriven, TheEndingsAreChosenByTheLevelsCountsInTheOrderOfTheConfig)
     // a mod's config without endings has none
     EXPECT_EQ(StoryConfig::Parse(R"({"global_switches": []})")->ChooseEnding(1, 1, 1, 1, 1), nullptr);
 }
+
+TEST(DataDriven, TheMinesDeathDropsAreSilentForAMineCarAndTheLiftsOfTheVaultsHaveTheirWheelKeys)
+{
+    nlohmann::json drop = PathWithObject(1, "1", "death_drop");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(drop, false, EReliveLevelIds::eMines, true));
+    EXPECT_EQ(FirstObject(drop)["silent_for_mine_car"], true);
+    nlohmann::json dropElsewhere = PathWithObject(1, "1", "death_drop");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(dropElsewhere, false, EReliveLevelIds::eBonewerkz, true));
+
+    // Necrum's lifts: the wheel squeaks every frame and is in front; the vaults' squeak every frame only; Mines' have neither
+    nlohmann::json necrum = PathWithObject(1, "1", "lift_point");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(necrum, false, EReliveLevelIds::eNecrum, true));
+    EXPECT_EQ(FirstObject(necrum)["wheel_squeaks_every_frame"], true);
+    EXPECT_EQ(FirstObject(necrum)["wheel_in_front_of_lift"], true);
+    nlohmann::json vault = PathWithObject(1, "1", "lift_point");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(vault, false, EReliveLevelIds::eMudomoVault, true));
+    EXPECT_EQ(FirstObject(vault)["wheel_squeaks_every_frame"], true);
+    EXPECT_EQ(FirstObject(vault)["wheel_in_front_of_lift"], false);
+    nlohmann::json mines = PathWithObject(1, "1", "lift_point");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(mines, false, EReliveLevelIds::eMines, true));
+}
+
+TEST(DataDriven, AoTrialAndHubDoorsExitAtHalfScaleOutsideRuptureFarmsReturnAndTheElumPathsAreMarked)
+{
+    const auto aoDoor = [](const char* doorType)
+    {
+        nlohmann::json path = PathWithObject(1, "1", "door");
+        path["game"] = "AO";
+        path["map"]["cameras"][0]["map_objects"][0]["door_type"] = doorType;
+        return path;
+    };
+    for (const char* type : {"trial_door", "hub_door"})
+    {
+        nlohmann::json inTemple = aoDoor(type);
+        EXPECT_TRUE(PathMeta::WriteObjectKeys(inTemple, true, EReliveLevelIds::eForestTemple, true));
+        EXPECT_EQ(FirstObject(inTemple)["exit_half_scale"], true);
+        nlohmann::json inReturn = aoDoor(type);
+        EXPECT_FALSE(PathMeta::WriteObjectKeys(inReturn, true, EReliveLevelIds::eRuptureFarmsReturn, true));
+    }
+    nlohmann::json basic = aoDoor("basic_door");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(basic, true, EReliveLevelIds::eForestTemple, true));
+
+    // The paths the Elum is killed on the way into: every path of Monsaic Lines, and path 9 of the Desert
+    nlohmann::json lines = OldPath("AO", 3);
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(lines, "monsaic_lines"));
+    EXPECT_EQ(lines["map"]["kills_elum"], true);
+    nlohmann::json other = OldPath("AO", 15);
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(other, "rupture_farms"));
+    EXPECT_EQ(other["map"]["kills_elum"], false);
+}

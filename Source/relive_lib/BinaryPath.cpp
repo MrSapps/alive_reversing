@@ -284,6 +284,7 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
     mGeometry.mBottom = static_cast<s16>(mYSize * gridHeight);
 
     mThrowable = PathThrowableFromString(map.value("throwable", std::string("none")), ("path " + std::to_string(mPathId)).c_str());
+    mKillsElum = map.value("kills_elum", false);
 }
 
 void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)

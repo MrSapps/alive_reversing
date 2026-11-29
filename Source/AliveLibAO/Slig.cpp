@@ -307,7 +307,7 @@ Slig::~Slig()
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eType0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eNone)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel) && mMap.mNextLevel != EReliveLevelIds::eNone)
             mMap.SetActiveCam(
                 mAbeLevel,
                 mAbePath,

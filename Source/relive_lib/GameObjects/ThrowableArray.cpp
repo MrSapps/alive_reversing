@@ -51,7 +51,7 @@ void ThrowableArray::VUpdate()
 
 void ThrowableArray::VScreenChanged()
 {
-    if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eCredits)
+    if (!mMap.IsMenuLevel(mMap.mNextLevel) && !mMap.IsCreditsLevel(mMap.mNextLevel))
     {
         const bool typeChanged = mMap.NextThrowable() != mMap.mThrowable;
 

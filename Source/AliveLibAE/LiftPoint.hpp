@@ -91,4 +91,6 @@ private:
     bool mMoveToFloorLevel = false;
     bool mKeepOnMiddleFloor = false;
     bool mIgnoreLiftMover = false;
+    bool mWheelSqueaksEveryFrame = false;
+    bool mWheelInFrontOfLift = false;
 };

@@ -2361,7 +2361,7 @@ void Abe::VScreenChanged()
         // Set the correct tint for this map
         SetTint(sAbeTintTable, mMap.mNextLevel);
 
-        if (mMap.mCurrentLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
         {
             if (field_19C_throwable_count > 0)
             {
@@ -9135,7 +9135,7 @@ void Abe::Motion_156_DoorEnter()
             }
             else if (doorIterator.GetTlv<relive::Path_Door>()->mDoorType == relive::Path_Door::DoorTypes::eTrialDoor || doorIterator.GetTlv<relive::Path_Door>()->mDoorType == relive::Path_Door::DoorTypes::eHubDoor)
             {
-                if (mMap.mCurrentLevel != EReliveLevelIds::eRuptureFarmsReturn)
+                if (doorIterator.GetTlv<relive::Path_Door>()->mExitHalfScale)
                 {
                     SetSpriteScale(FP_FromDouble(0.5));
                     SetScale(Scale::Bg);

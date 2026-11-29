@@ -3422,11 +3422,8 @@ void Elum::VScreenChanged()
     }
     else if (mMap.PathChanged())
     {
-        if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
-        {
-            SetDead(true);
-        }
-        else if (mMap.mCurrentLevel == EReliveLevelIds::eDesert && mMap.mNextPath == 9)
+        // Whether the Elum goes into the path with Abe is the path's: Monsaic Lines' and the Desert's path 9 say it does not
+        if (mMap.NextPathKillsElum())
         {
             SetDead(true);
         }

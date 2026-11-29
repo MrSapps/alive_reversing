@@ -314,6 +314,7 @@ public:
         r.Visit("(AE) Close On Exit", mTlv.mCloseOnExit);
         r.Visit("(AE) Clear Throwables", mTlv.mClearThrowables);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eDoor);
+        r.Visit("(AO) Exit Half Scale", mTlv.mExitHalfScale);
     }
 
     std::string GetIconPath() const override
@@ -1030,6 +1031,8 @@ public:
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Ignore Lift Mover", mTlv.mIgnoreLiftMover);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eLiftPoint);
+        r.Visit("(AE) Wheel Squeaks Every Frame", mTlv.mWheelSqueaksEveryFrame);
+        r.Visit("(AE) Wheel In Front Of Lift", mTlv.mWheelInFrontOfLift);
     }
 
     std::string GetIconPath() const override
@@ -1330,6 +1333,7 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("(AE) Silent For Mine Car", mTlv.mSilentForMineCar);
     }
 
     std::string GetIconPath() const override
