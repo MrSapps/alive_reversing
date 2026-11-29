@@ -472,9 +472,14 @@ void GameConfigDocument::ReloadIfClean()
         return;
     }
     const nlohmann::json fromFile = Parse(f.readAll().toStdString());
-    if (!fromFile.is_null() && fromFile != mState.mJson)
+    if (!fromFile.is_null() && (fromFile != mState.mJson || mInherited))
     {
+        // (a file the mod got since: by hand, or from a copy of another mod)
+        const State before = mState;
         mState.mJson = fromFile;
+        AssignIds(before, mState);
+        mSavedNames = CurrentNames();
+        mInherited = false;
         emit Changed();
     }
 }

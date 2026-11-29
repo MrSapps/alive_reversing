@@ -1,0 +1,741 @@
+{
+  "backstory_movie": "BACKSTRY.DDV",
+  "credits_level": "credits",
+  "demos": [
+    {
+      "camera": 5,
+      "demo_id": 0,
+      "level": "mines",
+      "name": "Mudokons 1",
+      "path": 8
+    },
+    {
+      "camera": 32,
+      "demo_id": 1,
+      "level": "mines",
+      "name": "Mudokons 2",
+      "path": 8
+    },
+    {
+      "camera": 21,
+      "demo_id": 2,
+      "level": "mines",
+      "name": "Mudokons 3",
+      "path": 8
+    },
+    {
+      "camera": 18,
+      "demo_id": 4,
+      "level": "mines",
+      "name": "Flying Slig",
+      "path": 9
+    },
+    {
+      "camera": 27,
+      "demo_id": 5,
+      "level": "mines",
+      "name": "Blind Mudokons 1",
+      "path": 11
+    },
+    {
+      "camera": 22,
+      "demo_id": 3,
+      "level": "mines",
+      "name": "Blind Mudokons 2",
+      "path": 11
+    },
+    {
+      "camera": 2,
+      "demo_id": 6,
+      "level": "mines",
+      "name": "Minecar",
+      "path": 12
+    },
+    {
+      "camera": 1,
+      "demo_id": 7,
+      "level": "necrum",
+      "name": "Fleeches",
+      "path": 7
+    },
+    {
+      "camera": 13,
+      "demo_id": 8,
+      "level": "mudomo_vault",
+      "name": "Paramite Chase",
+      "path": 2
+    },
+    {
+      "camera": 8,
+      "demo_id": 27,
+      "level": "mudomo_vault",
+      "name": "Paramites Talk",
+      "path": 6
+    },
+    {
+      "camera": 2,
+      "demo_id": 9,
+      "level": "mudanchee_vault",
+      "name": "Scrab and Fleeches",
+      "path": 12
+    },
+    {
+      "camera": 5,
+      "demo_id": 10,
+      "level": "mudanchee_vault",
+      "name": "Invisibility",
+      "path": 13
+    },
+    {
+      "camera": 3,
+      "demo_id": 12,
+      "level": "feeco_depot",
+      "name": "Farts-a-poppin'",
+      "path": 6
+    },
+    {
+      "camera": 1,
+      "demo_id": 14,
+      "level": "feeco_depot",
+      "name": "Flying Sligs 2",
+      "path": 12
+    },
+    {
+      "camera": 1,
+      "demo_id": 15,
+      "level": "feeco_depot_ender",
+      "name": "Baggage Claim",
+      "path": 13
+    },
+    {
+      "camera": 10,
+      "demo_id": 16,
+      "level": "barracks",
+      "name": "Shrykull",
+      "path": 3
+    },
+    {
+      "camera": 6,
+      "demo_id": 17,
+      "level": "barracks",
+      "name": "Crawling Sligs",
+      "path": 4
+    },
+    {
+      "camera": 7,
+      "demo_id": 18,
+      "level": "bonewerkz",
+      "name": "Slogs Attack",
+      "path": 11
+    },
+    {
+      "camera": 9,
+      "demo_id": 19,
+      "level": "bonewerkz_ender",
+      "name": "Glukkon",
+      "path": 13
+    },
+    {
+      "camera": 10,
+      "demo_id": 22,
+      "level": "brewery",
+      "name": "Angry Mudokons",
+      "path": 13
+    },
+    {
+      "camera": 4,
+      "demo_id": 23,
+      "level": "brewery",
+      "name": "Sligs",
+      "path": 26
+    },
+    {
+      "camera": 7,
+      "demo_id": 24,
+      "level": "brewery",
+      "name": "Tortured Mudokons",
+      "path": 27
+    },
+    {
+      "camera": 4,
+      "demo_id": 25,
+      "level": "brewery",
+      "name": "Greeters Go Boom",
+      "path": 28
+    }
+  ],
+  "endings": [
+    {
+      "abe_invincible": false,
+      "go": {
+        "camera": 17,
+        "level": "brewery_ender",
+        "movies": [
+          "GDENDING.DDV"
+        ],
+        "path": 1
+      },
+      "name": "perfect",
+      "remove_pause_menu": true,
+      "then": [
+        {
+          "go": {
+            "camera": 20,
+            "level": "brewery_ender",
+            "path": 1
+          }
+        },
+        {
+          "free_all_anim": true,
+          "go": {
+            "camera": 1,
+            "level": "credits",
+            "path": 2
+          }
+        }
+      ],
+      "when": {
+        "rescued_at_least": "total"
+      }
+    },
+    {
+      "abe_invincible": false,
+      "go": {
+        "camera": 18,
+        "level": "brewery_ender",
+        "movies": [
+          "GDENDING.DDV"
+        ],
+        "path": 1
+      },
+      "name": "good",
+      "remove_pause_menu": true,
+      "then": [
+        {
+          "go": {
+            "camera": 1,
+            "level": "credits",
+            "path": 1
+          }
+        }
+      ],
+      "when": {
+        "rescued_at_least": "good"
+      }
+    },
+    {
+      "abe_invincible": true,
+      "clears": [
+        "visited_bonewerkz",
+        "visited_barracks",
+        "visited_feeco_ender"
+      ],
+      "go": {
+        "camera": 15,
+        "level": "brewery_ender",
+        "movies": [
+          "BDENDING.DDV"
+        ],
+        "path": 1
+      },
+      "name": "very_bad",
+      "then": [
+        {
+          "go": {
+            "camera": 1,
+            "level": "feeco_depot",
+            "path": 1
+          }
+        }
+      ],
+      "when": {
+        "killed_at_least": "bad"
+      }
+    },
+    {
+      "abe_invincible": false,
+      "clears": [
+        "visited_bonewerkz",
+        "visited_barracks",
+        "visited_feeco_ender"
+      ],
+      "go": {
+        "camera": 16,
+        "level": "brewery_ender",
+        "movies": [
+          "BDENDING.DDV"
+        ],
+        "path": 1
+      },
+      "name": "bad",
+      "restore_tally": true,
+      "then": [
+        {
+          "go": {
+            "camera": 1,
+            "level": "feeco_depot",
+            "path": 1
+          }
+        }
+      ]
+    }
+  ],
+  "entry_greeting": {
+    "level": "mines"
+  },
+  "global_switches": [
+    "mudanchee_done",
+    "mudomo_done",
+    "visited_bonewerkz",
+    "visited_barracks",
+    "visited_feeco_ender"
+  ],
+  "level_select": [
+    {
+      "abe_x": 837,
+      "abe_y": 1300,
+      "camera": 4,
+      "level": "mines",
+      "name": "Mines",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 2560,
+      "abe_y": 1225,
+      "camera": 10,
+      "level": "mines",
+      "name": "Mines Ender",
+      "path": 6,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1010,
+      "abe_y": 868,
+      "camera": 1,
+      "level": "necrum",
+      "name": "Necrum",
+      "path": 2,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 110,
+      "abe_y": 397,
+      "camera": 1,
+      "level": "mudomo_vault",
+      "name": "Mudomo Vault",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 437,
+      "abe_y": 454,
+      "camera": 1,
+      "level": "mudomo_vault_ender",
+      "name": "Mudomo Vault Ender",
+      "path": 13,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 836,
+      "abe_y": 613,
+      "camera": 3,
+      "level": "mudanchee_vault",
+      "name": "Mudanchee Vault",
+      "path": 6,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1225,
+      "abe_y": 290,
+      "camera": 4,
+      "level": "mudanchee_vault_ender",
+      "name": "Mudanchee Vault Ender",
+      "path": 9,
+      "start_scale": -2
+    },
+    {
+      "abe_x": 1188,
+      "abe_y": 452,
+      "camera": 1,
+      "level": "feeco_depot",
+      "name": "FeeCo Depot",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1590,
+      "abe_y": 1390,
+      "camera": 5,
+      "level": "feeco_depot_ender",
+      "name": "FeeCo Depot Ender",
+      "path": 11,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1187,
+      "abe_y": 1651,
+      "camera": 4,
+      "level": "barracks",
+      "name": "Barracks",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 961,
+      "abe_y": 1132,
+      "camera": 5,
+      "level": "barracks_ender",
+      "name": "Barracks Ender",
+      "path": 11,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 813,
+      "abe_y": 451,
+      "camera": 1,
+      "level": "bonewerkz",
+      "name": "Bonewerkz",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 60,
+      "abe_y": 190,
+      "camera": 10,
+      "level": "bonewerkz_ender",
+      "name": "Bonewerkz Ender",
+      "path": 14,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 837,
+      "abe_y": 452,
+      "camera": 6,
+      "level": "brewery",
+      "name": "Brewery",
+      "path": 16,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 85,
+      "abe_y": 968,
+      "camera": 1,
+      "level": "brewery_ender",
+      "name": "Game Ender",
+      "path": 1,
+      "start_scale": -1
+    }
+  ],
+  "menu_level": "menu",
+  "movie_select": [
+    {
+      "movie": "GTILOGO.DDV",
+      "name": "GT Logo"
+    },
+    {
+      "movie": "LOGO.DDV",
+      "name": "Oddworld Intro"
+    },
+    {
+      "movie": "INTRO.DDV",
+      "name": "Abe's Exoddus"
+    },
+    {
+      "movie": "BACKSTRY.DDV",
+      "name": "Backstory"
+    },
+    {
+      "movie": "PROPHECY.DDV",
+      "name": "Prophecy"
+    },
+    {
+      "movie": "VISION.DDV",
+      "name": "Vision"
+    },
+    {
+      "movie": "V1A4S01.DDV",
+      "name": "Game Opening"
+    },
+    {
+      "movie": "BREW.DDV",
+      "name": "Brew"
+    },
+    {
+      "movie": "BREWCAMT.DDV",
+      "name": "Brew Transition"
+    },
+    {
+      "movie": "ESCAPE.DDV",
+      "name": "Escape"
+    },
+    {
+      "movie": "REWARD.DDV",
+      "name": "Reward"
+    },
+    {
+      "movie": "FEECO.DDV",
+      "name": "FeeCo"
+    },
+    {
+      "movie": "INFBOOTH.DDV",
+      "name": "Information Booth"
+    },
+    {
+      "movie": "TRAIN1.DDV",
+      "name": "Train 1"
+    },
+    {
+      "movie": "TRAIN2.DDV",
+      "name": "Train 2"
+    },
+    {
+      "movie": "TRAIN3.DDV",
+      "name": "Train 3"
+    },
+    {
+      "movie": "ASLIKINF.DDV",
+      "name": "Aslik Info"
+    },
+    {
+      "movie": "ASLIKEXP.DDV",
+      "name": "Aslik Explodes"
+    },
+    {
+      "movie": "DRIPINF.DDV",
+      "name": "Dripek Info"
+    },
+    {
+      "movie": "DRIPEXP.DDV",
+      "name": "Dripek Explodes"
+    },
+    {
+      "movie": "PHLEGINF.DDV",
+      "name": "Phleg Info"
+    },
+    {
+      "movie": "PHLEGEXP.DDV",
+      "name": "Phleg Explodes"
+    },
+    {
+      "movie": "SSINFO.DDV",
+      "name": "Soulstorm Info"
+    },
+    {
+      "movie": "INGRDNT.DDV",
+      "name": "Ingredient"
+    },
+    {
+      "movie": "CONFRNCE.DDV",
+      "name": "Conference"
+    },
+    {
+      "movie": "GDENDING.DDV",
+      "name": "Happy Ending"
+    },
+    {
+      "movie": "BDENDING.DDV",
+      "name": "Sad Ending"
+    },
+    {
+      "movie": "",
+      "name": "Credits"
+    }
+  ],
+  "rules": [
+    {
+      "on_arrive": {
+        "from": "mudanchee_vault_ender",
+        "level": "necrum"
+      },
+      "sets": [
+        "mudanchee_done"
+      ]
+    },
+    {
+      "on_arrive": {
+        "from": "mudomo_vault_ender",
+        "level": "necrum"
+      },
+      "sets": [
+        "mudomo_done"
+      ]
+    },
+    {
+      "abilities": [
+        {
+          "name": "healing",
+          "ring_frames": 200000
+        }
+      ],
+      "clears": [
+        "mudomo_done",
+        "mudanchee_done"
+      ],
+      "when": [
+        "mudanchee_done",
+        "mudomo_done"
+      ],
+      "while_in": {
+        "level": "necrum"
+      }
+    },
+    {
+      "go": {
+        "camera": 10,
+        "level": "necrum",
+        "movie": "REWARD.DDV",
+        "path": 3,
+        "x": 2287,
+        "y": 800
+      },
+      "on_camera": {
+        "camera": 14,
+        "level": "mudomo_vault_ender",
+        "path": 13
+      },
+      "when": [
+        "mudanchee_done"
+      ]
+    },
+    {
+      "go": {
+        "camera": 10,
+        "level": "necrum",
+        "movie": "REWARD.DDV",
+        "path": 3,
+        "x": 2287,
+        "y": 800
+      },
+      "on_camera": {
+        "camera": 2,
+        "level": "mudanchee_vault_ender",
+        "path": 11
+      },
+      "when": [
+        "mudomo_done"
+      ]
+    },
+    {
+      "door": "closed",
+      "on_door": {
+        "door_id": 30000,
+        "level": "feeco_depot"
+      },
+      "when": [
+        "visited_bonewerkz"
+      ]
+    },
+    {
+      "door": "closed",
+      "on_door": {
+        "door_id": 30001,
+        "level": "feeco_depot"
+      },
+      "when": [
+        "visited_barracks"
+      ]
+    },
+    {
+      "door": "closed",
+      "on_door": {
+        "door_id": 30004,
+        "level": "feeco_depot"
+      },
+      "when": [
+        "visited_barracks"
+      ]
+    },
+    {
+      "on_door": {
+        "door_id": 30002,
+        "level": "feeco_depot"
+      },
+      "sets": [
+        255
+      ],
+      "when": [
+        "visited_bonewerkz"
+      ]
+    },
+    {
+      "on_door": {
+        "door_id": 30002,
+        "level": "feeco_depot"
+      },
+      "sets": [
+        254
+      ],
+      "when": [
+        "visited_barracks"
+      ]
+    },
+    {
+      "clears": [
+        255,
+        254
+      ],
+      "on_door": {
+        "door_id": 30002,
+        "level": "feeco_depot"
+      },
+      "when": [
+        "visited_feeco_ender"
+      ]
+    },
+    {
+      "door": "open",
+      "on_door": {
+        "door_id": 30003,
+        "level": "feeco_depot"
+      },
+      "when": [
+        "visited_bonewerkz",
+        "visited_barracks",
+        "visited_feeco_ender"
+      ]
+    },
+    {
+      "on_door": {
+        "door_id": 30003,
+        "level": "feeco_depot"
+      },
+      "sets": [
+        250
+      ],
+      "when": [
+        "visited_bonewerkz"
+      ]
+    },
+    {
+      "on_door": {
+        "door_id": 30003,
+        "level": "feeco_depot"
+      },
+      "sets": [
+        251
+      ],
+      "when": [
+        "visited_barracks"
+      ]
+    },
+    {
+      "on_door": {
+        "door_id": 30003,
+        "level": "feeco_depot"
+      },
+      "sets": [
+        253
+      ],
+      "when": [
+        "visited_feeco_ender"
+      ]
+    }
+  ],
+  "start": {
+    "camera": 25,
+    "level": "menu",
+    "path": 1
+  },
+  "version": 5
+}

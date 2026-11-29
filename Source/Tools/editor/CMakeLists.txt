@@ -161,6 +161,7 @@ set(PROJECT_SOURCES
         Source/AutomationServer.hpp
         Source/AutomationServer.cpp
         Source/GameConfigPanel.cpp
+        Source/GameConfigRows.cpp
         Source/SwitchIdProperty.cpp
         Source/Dialogs.cpp
         Source/AutomationCommands.hpp
@@ -347,6 +348,7 @@ add_executable(EditorModelTests
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
     Source/GameConfigDocument.cpp
+    Source/GameConfigRows.cpp
     Source/SwitchRoles.cpp
     Source/ReflectedFields.cpp
     Source/SwitchGraph.cpp

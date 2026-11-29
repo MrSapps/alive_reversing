@@ -1,5 +1,6 @@
 #include "GameConfigPanel.hpp"
 #include "GameConfigDocument.hpp"
+#include "GameConfigRows.hpp"
 #include "Dialogs.hpp"
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -19,13 +20,6 @@
 
 namespace
 {
-    // The rule triggers, in the order the engine documents them
-    const std::vector<std::string>& TriggerKinds()
-    {
-        static const std::vector<std::string> kinds = {"on_arrive", "while_going_to", "while_in", "on_camera", "on_door"};
-        return kinds;
-    }
-
     // A cell that is chosen from a list: a drop-down in the cell
     class ChoiceDelegate final : public QStyledItemDelegate
     {
@@ -69,262 +63,105 @@ namespace
         return out;
     }
 
-    bool IsLevel(const QString& name)
+} // namespace
+
+static QString Str(const nlohmann::json& j, const char* key)
+{
+    return j.contains(key) && j[key].is_string() ? QString::fromStdString(j[key].get<std::string>()) : QString();
+}
+
+static QString Num(const nlohmann::json& j, const char* key)
+{
+    return j.contains(key) && j[key].is_number_integer() ? QString::number(j[key].get<int>()) : QString();
+}
+
+static void Fail(std::string* error, const std::string& text)
+{
+    if (error)
+    {
+        *error = text;
+    }
+}
+
+// The JSON array a table shows: the document's key, or the `then` of the selected ending
+nlohmann::json* GameConfigPanel::ArrayOf(nlohmann::json& j, const std::string& table, bool create) const
+{
+    if (table == "ending_steps")
+    {
+        if (!j.contains("endings") || !j["endings"].is_array() || mSelectedEnding < 0 || mSelectedEnding >= static_cast<int>(j["endings"].size()))
+        {
+            return nullptr;
+        }
+        nlohmann::json& ending = j["endings"][static_cast<std::size_t>(mSelectedEnding)];
+        if (create && (!ending.contains("then") || !ending["then"].is_array()))
+        {
+            ending["then"] = nlohmann::json::array();
+        }
+        return ending.contains("then") && ending["then"].is_array() ? &ending["then"] : nullptr;
+    }
+    if (create && (!j.contains(table) || !j[table].is_array()))
+    {
+        j[table] = nlohmann::json::array();
+    }
+    return j.contains(table) && j[table].is_array() ? &j[table] : nullptr;
+}
+
+static std::vector<QString> RowText(const std::string& table, const nlohmann::json& row)
+{
+    if (table == "rules")
+    {
+        return GameConfigRows::RuleRowText(row);
+    }
+    if (table == "endings")
+    {
+        return GameConfigRows::EndingRowText(row);
+    }
+    if (table == "ending_steps")
+    {
+        return GameConfigRows::StepRowText(row);
+    }
+    return GameConfigRows::ListRowText(table, row);
+}
+
+static bool FromRow(const std::string& table, const std::vector<QString>& cells, const nlohmann::json& base, const std::vector<std::string>& declared, nlohmann::json& out, std::string& error)
+{
+    if (table == "rules")
+    {
+        return GameConfigRows::RuleFromRow(cells, base, declared, out, error);
+    }
+    if (table == "endings")
+    {
+        return GameConfigRows::EndingFromRow(cells, base, declared, out, error);
+    }
+    if (table == "ending_steps")
+    {
+        return GameConfigRows::StepFromRow(cells, base, out, error);
+    }
+    return GameConfigRows::ListRowFromText(table, cells, base, out, error);
+}
+
+static nlohmann::json NewRow(const std::string& table)
+{
+    if (table == "rules")
     {
         const auto levels = GameConfigDocument::LevelNames();
-        return std::find(levels.begin(), levels.end(), name.toStdString()) != levels.end();
+        return {{"on_arrive", {{"level", levels.empty() ? "mines" : levels.front()}}}};
     }
-
-    bool ParseInt(const QString& text, int& out)
+    if (table == "endings")
     {
-        bool ok = false;
-        out = text.trimmed().toInt(&ok);
-        return ok;
+        return GameConfigRows::NewEnding();
     }
-
-    // "a, 12, b" -> a switch list (a number is a level switch, a name must be a declared global switch)
-    bool ParseSwitches(const QString& text, const std::vector<std::string>& declared, nlohmann::json& out, std::string& error)
+    if (table == "ending_steps")
     {
-        out = nlohmann::json::array();
-        for (const QString& part : text.split(QRegularExpression("[,;\\s]+"), Qt::SkipEmptyParts))
-        {
-            int number = 0;
-            if (ParseInt(part, number))
-            {
-                if (number < 2 || number > 255)
-                {
-                    error = "A level switch is 2 to 255: " + part.toStdString();
-                    return false;
-                }
-                out.push_back(number);
-                continue;
-            }
-            if (std::find(declared.begin(), declared.end(), part.toStdString()) == declared.end())
-            {
-                error = "No global switch is declared with the name " + part.toStdString() + " (add it in the Switches tab)";
-                return false;
-            }
-            out.push_back(part.toStdString());
-        }
-        return true;
+        return GameConfigRows::NewStep();
     }
-
-    QString SwitchesText(const nlohmann::json& j, const char* key)
+    nlohmann::json row = nlohmann::json::object();
+    for (const GameConfigRows::ListColumn& col : GameConfigRows::SpecOf(table).mColumns)
     {
-        QStringList parts;
-        if (j.contains(key) && j[key].is_array())
-        {
-            for (const auto& v : j[key])
-            {
-                parts << (v.is_string() ? QString::fromStdString(v.get<std::string>()) : QString::number(v.get<int>()));
-            }
-        }
-        return parts.join(", ");
+        row[col.mKey] = col.mType == GameConfigRows::ListColumn::Int ? nlohmann::json(0) : nlohmann::json(col.mType == GameConfigRows::ListColumn::Level ? GameConfigDocument::LevelNames().front() : std::string());
     }
-
-    QString Str(const nlohmann::json& j, const char* key)
-    {
-        return j.contains(key) && j[key].is_string() ? QString::fromStdString(j[key].get<std::string>()) : QString();
-    }
-    QString Num(const nlohmann::json& j, const char* key)
-    {
-        return j.contains(key) && j[key].is_number_integer() ? QString::number(j[key].get<int>()) : QString();
-    }
-
-    // The effect of a rule as one line: "give shrykull 60; go necrum 3 10 REWARD.DDV 2287 800; door open"
-    QString EffectText(const nlohmann::json& r)
-    {
-        QStringList parts;
-        if (r.contains("abilities") && r["abilities"].is_array())
-        {
-            for (const auto& a : r["abilities"])
-            {
-                QString p = "give " + Str(a, "name");
-                if (a.contains("ring_frames"))
-                {
-                    p += " " + Num(a, "ring_frames");
-                }
-                parts << p;
-            }
-        }
-        if (r.contains("go") && r["go"].is_object())
-        {
-            const auto& g = r["go"];
-            const QString movie = Str(g, "movie");
-            parts << QString("go %1 %2 %3 %4 %5 %6").arg(Str(g, "level"), Num(g, "path"), Num(g, "camera"), movie.isEmpty() ? QString("-") : movie, Num(g, "x"), Num(g, "y"));
-        }
-        if (r.contains("door") && r["door"].is_string())
-        {
-            parts << "door " + Str(r, "door");
-        }
-        return parts.join("; ");
-    }
-
-    bool ParseEffect(const QString& text, nlohmann::json& rule, std::string& error)
-    {
-        for (const QString& raw : text.split(';', Qt::SkipEmptyParts))
-        {
-            const QStringList t = raw.simplified().split(' ', Qt::SkipEmptyParts);
-            if (t.isEmpty())
-            {
-                continue;
-            }
-            if (t[0] == "give" && t.size() >= 2)
-            {
-                nlohmann::json a = {{"name", t[1].toStdString()}};
-                int ring = 0;
-                if (t.size() >= 3 && ParseInt(t[2], ring))
-                {
-                    a["ring_frames"] = ring;
-                }
-                if (!rule.contains("abilities"))
-                {
-                    rule["abilities"] = nlohmann::json::array();
-                }
-                rule["abilities"].push_back(a);
-            }
-            else if (t[0] == "go" && t.size() == 7)
-            {
-                int p = 0, c = 0, x = 0, y = 0;
-                if (!IsLevel(t[1]) || !ParseInt(t[2], p) || !ParseInt(t[3], c) || !ParseInt(t[5], x) || !ParseInt(t[6], y))
-                {
-                    error = "go needs: go <level> <path> <camera> <movie or -> <x> <y>";
-                    return false;
-                }
-                nlohmann::json g = {{"level", t[1].toStdString()}, {"path", p}, {"camera", c}, {"x", x}, {"y", y}};
-                if (t[4] != "-")
-                {
-                    g["movie"] = t[4].toStdString();
-                }
-                rule["go"] = g;
-            }
-            else if (t[0] == "door" && t.size() == 2 && (t[1] == "open" || t[1] == "closed"))
-            {
-                rule["door"] = t[1].toStdString();
-            }
-            else
-            {
-                error = "An effect is: give <ability> [frames]; go <level> <path> <camera> <movie or -> <x> <y>; door open|closed";
-                return false;
-            }
-        }
-        return true;
-    }
-
-    const char* const kRuleColumns[] = {"Trigger", "Level", "From", "Path", "Camera", "Door id", "When", "Unless", "Sets", "Clears", "Effect"};
-
-    enum RuleColumn { kKind, kLevel, kFrom, kPath, kCamera, kDoor, kWhen, kUnless, kSets, kClears, kEffect, kRuleColumnCount };
-
-    std::string KindOf(const nlohmann::json& r)
-    {
-        for (const std::string& k : TriggerKinds())
-        {
-            if (r.contains(k))
-            {
-                return k;
-            }
-        }
-        return std::string();
-    }
-
-    std::vector<QString> RuleRowText(const nlohmann::json& r)
-    {
-        const std::string kind = KindOf(r);
-        const nlohmann::json t = kind.empty() ? nlohmann::json::object() : r[kind];
-        return {QString::fromStdString(kind), Str(t, "level"), Str(t, "from"), Num(t, "path"), Num(t, "camera"), Num(t, "door_id"), SwitchesText(r, "when"), SwitchesText(r, "unless"), SwitchesText(r, "sets"), SwitchesText(r, "clears"), EffectText(r)};
-    }
-
-    // A row's texts back into the rule `base`; false and an error text if a cell is wrong
-    bool RuleFromRow(const std::vector<QString>& c, const nlohmann::json& base, const std::vector<std::string>& declared, nlohmann::json& out, std::string& error)
-    {
-        out = base.is_object() ? base : nlohmann::json::object();
-        for (const std::string& k : TriggerKinds())
-        {
-            out.erase(k);
-        }
-        for (const char* k : {"when", "unless", "sets", "clears", "abilities", "go", "door"})
-        {
-            out.erase(k);
-        }
-        const std::string kind = c[kKind].toStdString();
-        if (std::find(TriggerKinds().begin(), TriggerKinds().end(), kind) == TriggerKinds().end())
-        {
-            error = "The trigger is one of on_arrive, while_going_to, while_in, on_camera, on_door";
-            return false;
-        }
-        if (!IsLevel(c[kLevel]))
-        {
-            error = "Not a level: " + c[kLevel].toStdString();
-            return false;
-        }
-        nlohmann::json t = {{"level", c[kLevel].toStdString()}};
-        if (kind == "on_arrive" && !c[kFrom].isEmpty())
-        {
-            if (!IsLevel(c[kFrom]))
-            {
-                error = "Not a level: " + c[kFrom].toStdString();
-                return false;
-            }
-            t["from"] = c[kFrom].toStdString();
-        }
-        if (kind == "on_camera")
-        {
-            int p = 0, cam = 0;
-            if (!ParseInt(c[kPath], p) || !ParseInt(c[kCamera], cam))
-            {
-                error = "An on_camera rule needs a path and a camera";
-                return false;
-            }
-            t["path"] = p;
-            t["camera"] = cam;
-        }
-        if (kind == "on_door")
-        {
-            int d = 0;
-            if (!ParseInt(c[kDoor], d))
-            {
-                error = "An on_door rule needs a door id";
-                return false;
-            }
-            t["door_id"] = d;
-        }
-        out[kind] = t;
-        const std::pair<RuleColumn, const char*> lists[] = {{kWhen, "when"}, {kUnless, "unless"}, {kSets, "sets"}, {kClears, "clears"}};
-        for (const auto& [col, key] : lists)
-        {
-            nlohmann::json list;
-            if (!ParseSwitches(c[col], declared, list, error))
-            {
-                return false;
-            }
-            if (!list.empty())
-            {
-                out[key] = list;
-            }
-        }
-        return ParseEffect(c[kEffect], out, error);
-    }
-
-    // The menus' lists
-    struct ListColumn final
-    {
-        const char* mTitle;
-        const char* mKey;
-        enum Type { Text, Int, Level } mType;
-    };
-    struct ListSpec final
-    {
-        const char* mName;
-        std::vector<ListColumn> mColumns;
-    };
-    const ListSpec& SpecOf(const std::string& name)
-    {
-        static const ListSpec levelSelect = {"level_select", {{"Name", "name", ListColumn::Text}, {"Level", "level", ListColumn::Level}, {"Path", "path", ListColumn::Int}, {"Camera", "camera", ListColumn::Int}, {"Start scale", "start_scale", ListColumn::Int}, {"Abe x", "abe_x", ListColumn::Int}, {"Abe y", "abe_y", ListColumn::Int}}};
-        static const ListSpec demos = {"demos", {{"Name", "name", ListColumn::Text}, {"Level", "level", ListColumn::Level}, {"Path", "path", ListColumn::Int}, {"Camera", "camera", ListColumn::Int}, {"Demo id", "demo_id", ListColumn::Int}}};
-        static const ListSpec movies = {"movie_select", {{"Name", "name", ListColumn::Text}, {"Movie", "movie", ListColumn::Text}}};
-        return name == "level_select" ? levelSelect : (name == "demos" ? demos : movies);
-    }
-} // namespace
+    return row;
+}
 
 GameConfigPanel::GameConfigPanel(QWidget* parent)
     : QWidget(parent)
@@ -411,7 +248,8 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         buttons->addWidget(add);
         buttons->addWidget(del);
         l->addLayout(buttons);
-        const std::string name = std::string(objectName) == "gameRulesTable" ? "rules" : (std::string(objectName) == "gameLevelSelectTable" ? "level_select" : (std::string(objectName) == "gameDemosTable" ? "demos" : "movie_select"));
+        const std::string objectNameText = objectName;
+        const std::string name = objectNameText == "gameRulesTable" ? "rules" : (objectNameText == "gameLevelSelectTable" ? "level_select" : (objectNameText == "gameDemosTable" ? "demos" : (objectNameText == "gameEndingsTable" ? "endings" : (objectNameText == "gameEndingStepsTable" ? "ending_steps" : "movie_select"))));
         connect(add, &QPushButton::clicked, this, [this, name]()
             {
                 std::string error;
@@ -444,23 +282,23 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
     };
     {
         QStringList headers;
-        for (const char* h : kRuleColumns)
+        for (int i = 0; i < GameConfigRows::kRuleColumnCount; ++i)
         {
-            headers << tr(h);
+            headers << GameConfigRows::RuleColumnTitle(i);
         }
         auto [page, table] = makeTable("gameRulesTable", headers);
         mRules = table;
-        table->setItemDelegateForColumn(kKind, new ChoiceDelegate([]
+        table->setItemDelegateForColumn(GameConfigRows::kKind, new ChoiceDelegate([]
             {
                 QStringList kinds;
-                for (const std::string& k : TriggerKinds())
+                for (const std::string& k : GameConfigRows::TriggerKinds())
                 {
                     kinds << QString::fromStdString(k);
                 }
                 return kinds;
             }(), false, table));
-        table->setItemDelegateForColumn(kLevel, new ChoiceDelegate(LevelList(), false, table));
-        table->setItemDelegateForColumn(kFrom, new ChoiceDelegate(LevelList(), true, table));
+        table->setItemDelegateForColumn(GameConfigRows::kLevel, new ChoiceDelegate(LevelList(), false, table));
+        table->setItemDelegateForColumn(GameConfigRows::kFrom, new ChoiceDelegate(LevelList(), true, table));
         mTabs->addTab(page, tr("Story rules"));
     }
     // Flow
@@ -540,13 +378,13 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         for (const std::string name : {"level_select", "demos", "movie_select"})
         {
             QTableWidget* t = TableOf(name);
-            const ListSpec& spec = SpecOf(name);
+            const GameConfigRows::ListSpec& spec = GameConfigRows::SpecOf(name);
             t->setColumnCount(static_cast<int>(spec.mColumns.size()));
             QStringList headers;
             for (std::size_t i = 0; i < spec.mColumns.size(); ++i)
             {
                 headers << tr(spec.mColumns[i].mTitle);
-                if (spec.mColumns[i].mType == ListColumn::Level)
+                if (spec.mColumns[i].mType == GameConfigRows::ListColumn::Level)
                 {
                     t->setItemDelegateForColumn(static_cast<int>(i), new ChoiceDelegate(LevelList(), false, t));
                 }
@@ -554,23 +392,50 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             t->setHorizontalHeaderLabels(headers);
         }
     }
-    // Endings
+    // Endings: one row each, and below the screens that follow a key press for the selected one
     {
         auto* page = new QWidget(mTabs);
         auto* l = new QVBoxLayout(page);
-        l->addWidget(new QLabel(tr("The endings, in the order they are tried, as JSON (see DATA_DRIVEN.md section 13)."), page));
-        mEndings = new QPlainTextEdit(page);
-        mEndings->setObjectName("gameEndingsText");
-        l->addWidget(mEndings, 1);
-        auto* apply = new QPushButton(tr("Apply endings"), page);
-        apply->setObjectName("gameEndingsApply");
-        l->addWidget(apply);
-        connect(apply, &QPushButton::clicked, this, [this]()
+        l->addWidget(new QLabel(tr("The endings, in the order they are tried: the first whose condition holds is played."), page));
+        auto [endingsPage, endings] = makeTable("gameEndingsTable", {});
+        mEndings = endings;
+        QStringList headers;
+        for (int i = 0; i < GameConfigRows::EndingColumnCount(); ++i)
+        {
+            headers << GameConfigRows::EndingColumnTitle(i);
+            mEndings->setHorizontalHeaderItem(i, nullptr);
+        }
+        mEndings->setColumnCount(GameConfigRows::EndingColumnCount());
+        mEndings->setHorizontalHeaderLabels(headers);
+        for (int i = 0; i < GameConfigRows::EndingColumnCount(); ++i)
+        {
+            mEndings->horizontalHeaderItem(i)->setToolTip(GameConfigRows::EndingColumnHelp(i));
+        }
+        mEndings->setItemDelegateForColumn(3, new ChoiceDelegate(LevelList(), true, mEndings));
+        for (int i = 8; i < 16; ++i)
+        {
+            mEndings->setItemDelegateForColumn(i, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndings));
+        }
+        mEndings->setItemDelegateForColumn(7, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndings));
+        l->addWidget(endingsPage, 3);
+        l->addWidget(new QLabel(tr("Screens after each key press, for the selected ending:"), page));
+        auto [stepsPage, steps] = makeTable("gameEndingStepsTable", {});
+        mEndingSteps = steps;
+        mEndingSteps->setColumnCount(GameConfigRows::StepColumnCount());
+        QStringList stepHeaders;
+        for (int i = 0; i < GameConfigRows::StepColumnCount(); ++i)
+        {
+            stepHeaders << GameConfigRows::StepColumnTitle(i);
+        }
+        mEndingSteps->setHorizontalHeaderLabels(stepHeaders);
+        mEndingSteps->setItemDelegateForColumn(0, new ChoiceDelegate(LevelList(), true, mEndingSteps));
+        mEndingSteps->setItemDelegateForColumn(4, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndingSteps));
+        l->addWidget(stepsPage, 2);
+        connect(mEndings, &QTableWidget::currentCellChanged, this, [this](int row)
             {
-                std::string error;
-                if (!SetEndings(mEndings->toPlainText(), &error))
+                if (!mRebuilding && row != mSelectedEnding)
                 {
-                    emit Message(QString::fromStdString(error));
+                    SelectEnding(row);
                 }
             });
         mTabs->addTab(page, tr("Endings"));
@@ -583,7 +448,7 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
 
 QTableWidget* GameConfigPanel::TableOf(const std::string& table) const
 {
-    return table == "rules" ? mRules : (table == "level_select" ? mLevelSelect : (table == "demos" ? mDemos : (table == "movie_select" ? mMovieSelect : nullptr)));
+    return table == "rules" ? mRules : (table == "level_select" ? mLevelSelect : (table == "demos" ? mDemos : (table == "movie_select" ? mMovieSelect : (table == "endings" ? mEndings : (table == "ending_steps" ? mEndingSteps : nullptr)))));
 }
 
 void GameConfigPanel::SetDocument(GameConfigDocument* doc)
@@ -604,12 +469,11 @@ void GameConfigPanel::Rebuild()
 {
     mRebuilding = true;
     RebuildSwitches();
-    for (const char* t : {"rules", "level_select", "demos", "movie_select"})
+    for (const char* t : {"rules", "level_select", "demos", "movie_select", "endings", "ending_steps"})
     {
         RebuildTable(t);
     }
     RebuildFlow();
-    mEndings->setPlainText(mDoc && mDoc->Json().contains("endings") ? QString::fromStdString(mDoc->Json()["endings"].dump(2)) : QString());
     mRebuilding = false;
     setEnabled(mDoc != nullptr);
 }
@@ -665,34 +529,53 @@ void GameConfigPanel::RebuildTable(const std::string& name)
 {
     QTableWidget* table = TableOf(name);
     table->setRowCount(0);
-    if (!mDoc || !mDoc->Json().contains(name) || !mDoc->Json()[name].is_array())
+    if (!mDoc)
     {
         return;
     }
-    const auto& rows = mDoc->Json()[name];
-    table->setRowCount(static_cast<int>(rows.size()));
-    int r = 0;
-    for (const auto& row : rows)
+    nlohmann::json copy = mDoc->Json();
+    const nlohmann::json* rows = ArrayOf(copy, name, false);
+    if (!rows)
     {
-        std::vector<QString> cells;
-        if (name == "rules")
-        {
-            cells = RuleRowText(row);
-        }
-        else
-        {
-            for (const ListColumn& col : SpecOf(name).mColumns)
-            {
-                cells.push_back(col.mType == ListColumn::Int ? Num(row, col.mKey) : Str(row, col.mKey));
-            }
-        }
+        return;
+    }
+    table->setRowCount(static_cast<int>(rows->size()));
+    int r = 0;
+    for (const auto& row : *rows)
+    {
+        const std::vector<QString> cells = RowText(name, row);
         for (std::size_t c = 0; c < cells.size(); ++c)
         {
-            table->setItem(r, static_cast<int>(c), new QTableWidgetItem(cells[c]));
+            auto* item = new QTableWidgetItem(cells[c]);
+            if (name == "rules" && c == GameConfigRows::kEffect)
+            {
+                item->setToolTip(GameConfigRows::EffectHelp());
+            }
+            table->setItem(r, static_cast<int>(c), item);
         }
         ++r;
     }
+    if (name == "rules")
+    {
+        for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+        {
+            table->horizontalHeaderItem(c)->setToolTip(GameConfigRows::RuleColumnHelp(c));
+        }
+    }
     table->resizeColumnsToContents();
+    if (name == "endings" && mSelectedEnding >= 0 && mSelectedEnding < table->rowCount())
+    {
+        table->setCurrentCell(mSelectedEnding, 0);
+    }
+}
+
+void GameConfigPanel::SelectEnding(int row)
+{
+    mSelectedEnding = row;
+    const bool was = mRebuilding;
+    mRebuilding = true;
+    RebuildTable("ending_steps");
+    mRebuilding = was;
 }
 
 void GameConfigPanel::RebuildFlow()
@@ -749,14 +632,6 @@ bool GameConfigPanel::DeleteSwitch(const std::string& name, std::string* error)
     return mDoc->DeleteSwitch(name, inPaths > 0, error);
 }
 
-static void Fail(std::string* error, const std::string& text)
-{
-    if (error)
-    {
-        *error = text;
-    }
-}
-
 bool GameConfigPanel::AddRow(const std::string& table, std::string* error)
 {
     if (!mDoc || !TableOf(table))
@@ -764,50 +639,48 @@ bool GameConfigPanel::AddRow(const std::string& table, std::string* error)
         Fail(error, "No such table");
         return false;
     }
+    if (table == "ending_steps" && mSelectedEnding < 0)
+    {
+        Fail(error, "Select an ending first");
+        return false;
+    }
     return mDoc->Edit(tr("Add a row to %1").arg(QString::fromStdString(table)), [&](nlohmann::json& j)
         {
-            if (!j.contains(table) || !j[table].is_array())
+            if (nlohmann::json* rows = ArrayOf(j, table, true))
             {
-                j[table] = nlohmann::json::array();
-            }
-            if (table == "rules")
-            {
-                const auto levels = GameConfigDocument::LevelNames();
-                j[table].push_back({{"on_arrive", {{"level", levels.empty() ? "mines" : levels.front()}}}});
-            }
-            else
-            {
-                nlohmann::json row = nlohmann::json::object();
-                for (const ListColumn& col : SpecOf(table).mColumns)
-                {
-                    row[col.mKey] = col.mType == ListColumn::Int ? nlohmann::json(0) : nlohmann::json(col.mType == ListColumn::Level ? GameConfigDocument::LevelNames().front() : std::string());
-                }
-                j[table].push_back(row);
+                rows->push_back(NewRow(table));
             }
         });
 }
 
 bool GameConfigPanel::DeleteRow(const std::string& table, int row, std::string* error)
 {
-    if (!mDoc || !TableOf(table) || !mDoc->Json().contains(table) || row < 0 || row >= static_cast<int>(mDoc->Json()[table].size()))
+    nlohmann::json copy = mDoc ? mDoc->Json() : nlohmann::json::object();
+    const nlohmann::json* rows = mDoc && TableOf(table) ? ArrayOf(copy, table, false) : nullptr;
+    if (!rows || row < 0 || row >= static_cast<int>(rows->size()))
     {
         Fail(error, "No such row");
         return false;
     }
     return mDoc->Edit(tr("Delete row %1 of %2").arg(row + 1).arg(QString::fromStdString(table)), [&](nlohmann::json& j)
         {
-            j[table].erase(j[table].begin() + row);
+            if (nlohmann::json* r = ArrayOf(j, table, false))
+            {
+                r->erase(r->begin() + row);
+            }
         });
 }
 
 bool GameConfigPanel::SetCell(const std::string& table, int row, int column, const QString& text, std::string* error)
 {
-    if (!mDoc || !TableOf(table) || !mDoc->Json().contains(table) || row < 0 || row >= static_cast<int>(mDoc->Json()[table].size()))
+    nlohmann::json copy = mDoc ? mDoc->Json() : nlohmann::json::object();
+    const nlohmann::json* rows = mDoc && TableOf(table) ? ArrayOf(copy, table, false) : nullptr;
+    if (!rows || row < 0 || row >= static_cast<int>(rows->size()))
     {
         Fail(error, "No such row");
         return false;
     }
-    std::vector<QString> cells = TableText(table).at(static_cast<std::size_t>(row));
+    std::vector<QString> cells = RowText(table, (*rows)[static_cast<std::size_t>(row)]);
     if (column < 0 || column >= static_cast<int>(cells.size()))
     {
         Fail(error, "No such column");
@@ -816,57 +689,18 @@ bool GameConfigPanel::SetCell(const std::string& table, int row, int column, con
     cells[static_cast<std::size_t>(column)] = text.trimmed();
     nlohmann::json newRow;
     std::string err;
-    const nlohmann::json& oldRow = mDoc->Json()[table][static_cast<std::size_t>(row)];
-    if (table == "rules")
+    if (!FromRow(table, cells, (*rows)[static_cast<std::size_t>(row)], mDoc->SwitchNames(), newRow, err))
     {
-        if (!RuleFromRow(cells, oldRow, mDoc->SwitchNames(), newRow, err))
-        {
-            Fail(error, err);
-            Rebuild();
-            return false;
-        }
-    }
-    else
-    {
-        newRow = oldRow;
-        const ListSpec& spec = SpecOf(table);
-        for (std::size_t c = 0; c < spec.mColumns.size(); ++c)
-        {
-            const ListColumn& col = spec.mColumns[c];
-            if (col.mType == ListColumn::Int)
-            {
-                int v = 0;
-                if (!ParseInt(cells[c], v))
-                {
-                    Fail(error, std::string(col.mTitle) + " is a number");
-                    Rebuild();
-                    return false;
-                }
-                newRow[col.mKey] = v;
-            }
-            else if (col.mType == ListColumn::Level)
-            {
-                if (!IsLevel(cells[c]))
-                {
-                    Fail(error, "Not a level: " + cells[c].toStdString());
-                    Rebuild();
-                    return false;
-                }
-                newRow[col.mKey] = cells[c].toStdString();
-            }
-            else if (cells[c].isEmpty() && std::string(col.mKey) == "movie")
-            {
-                newRow[col.mKey] = "";
-            }
-            else
-            {
-                newRow[col.mKey] = cells[c].toStdString();
-            }
-        }
+        Fail(error, err);
+        Rebuild();
+        return false;
     }
     return mDoc->Edit(tr("Change %1 row %2").arg(QString::fromStdString(table)).arg(row + 1), [&](nlohmann::json& j)
         {
-            j[table][static_cast<std::size_t>(row)] = newRow;
+            if (nlohmann::json* r = ArrayOf(j, table, false))
+            {
+                (*r)[static_cast<std::size_t>(row)] = newRow;
+            }
         },
         reinterpret_cast<std::uintptr_t>(this) + static_cast<std::uintptr_t>(row * 64 + column));
 }
@@ -874,25 +708,19 @@ bool GameConfigPanel::SetCell(const std::string& table, int row, int column, con
 std::vector<std::vector<QString>> GameConfigPanel::TableText(const std::string& name) const
 {
     std::vector<std::vector<QString>> out;
-    if (!mDoc || !mDoc->Json().contains(name) || !mDoc->Json()[name].is_array())
+    if (!mDoc)
     {
         return out;
     }
-    for (const auto& row : mDoc->Json()[name])
+    nlohmann::json copy = mDoc->Json();
+    const nlohmann::json* rows = ArrayOf(copy, name, false);
+    if (!rows)
     {
-        std::vector<QString> cells;
-        if (name == "rules")
-        {
-            cells = RuleRowText(row);
-        }
-        else
-        {
-            for (const ListColumn& col : SpecOf(name).mColumns)
-            {
-                cells.push_back(col.mType == ListColumn::Int ? Num(row, col.mKey) : Str(row, col.mKey));
-            }
-        }
-        out.push_back(std::move(cells));
+        return out;
+    }
+    for (const auto& row : *rows)
+    {
+        out.push_back(RowText(name, row));
     }
     return out;
 }
@@ -924,10 +752,6 @@ std::vector<QString> GameConfigPanel::ShownFlow() const
     return {mStartLevel->currentText(), QString::number(mStartPath->value()), QString::number(mStartCamera->value()), mMenuLevel->currentText(), mCreditsLevel->currentText(), mEntryGreeting->currentText()};
 }
 
-QString GameConfigPanel::ShownEndings() const
-{
-    return mEndings->toPlainText();
-}
 
 bool GameConfigPanel::SetFlow(const std::string& key, const QString& text, std::string* error)
 {
@@ -936,13 +760,13 @@ bool GameConfigPanel::SetFlow(const std::string& key, const QString& text, std::
         return false;
     }
     const bool isLevelKey = key == "start.level" || key == "menu_level" || key == "credits_level" || key == "entry_greeting";
-    if (isLevelKey && !text.isEmpty() && !IsLevel(text))
+    if (isLevelKey && !text.isEmpty() && !GameConfigRows::IsLevel(text))
     {
         Fail(error, "Not a level: " + text.toStdString());
         return false;
     }
     int number = 0;
-    if ((key == "start.path" || key == "start.camera") && !ParseInt(text, number))
+    if ((key == "start.path" || key == "start.camera") && !GameConfigRows::ParseInt(text, number))
     {
         Fail(error, "A number is needed");
         return false;
@@ -1014,22 +838,4 @@ QString GameConfigPanel::FlowText(const std::string& key) const
         return j.contains(key) && j[key].is_object() ? Str(j[key], "level") : QString();
     }
     return Str(j, key.c_str());
-}
-
-bool GameConfigPanel::SetEndings(const QString& jsonText, std::string* error)
-{
-    if (!mDoc)
-    {
-        return false;
-    }
-    const nlohmann::json parsed = nlohmann::json::parse(jsonText.toStdString(), nullptr, false);
-    if (parsed.is_discarded() || !parsed.is_array())
-    {
-        Fail(error, "The endings are a JSON list");
-        return false;
-    }
-    return mDoc->Edit(tr("Change the endings"), [&](nlohmann::json& j)
-        {
-            j["endings"] = parsed;
-        });
 }

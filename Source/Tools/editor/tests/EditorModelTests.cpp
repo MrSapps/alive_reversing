@@ -3242,6 +3242,7 @@ TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothin
 // ---- The game node: game_config.json as a document ---------------------------------------------
 
 #include "GameConfigDocument.hpp"
+#include "GameConfigRows.hpp"
 
 static std::string BaseConfigText()
 {
@@ -3594,4 +3595,128 @@ TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheD
     EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}}, N{{1, "a"}, {2, "n"}}), R{}) << "added";
     EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "n"}}, N{{1, "a"}}), R{}) << "deleted";
     EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "b"}}, N{{1, "b"}, {2, "a"}}).size(), 2u) << "a swap";
+}
+
+// ---- The shipped game_config.json of both games through the tables -------------------------------
+
+static std::vector<std::pair<std::string, std::string>> ShippedConfigs()
+{
+    std::vector<std::pair<std::string, std::string>> out = {{"AE fixture", ReadFixtureText("game/shipped_ae_game_config.json")}, {"AO fixture", ReadFixtureText("game/shipped_ao_game_config.json")}};
+    // and the converted data of this machine, when the cache variable names them (RELIVE_EDITOR_SHIPPED_CONFIGS, colon separated): a reconversion that changes the file is caught
+    const QByteArray env = qgetenv("RELIVE_EDITOR_SHIPPED_CONFIGS");
+    for (const QByteArray& file : env.split(':'))
+    {
+        QFile f(QString::fromUtf8(file));
+        if (!file.isEmpty() && f.open(QIODevice::ReadOnly))
+        {
+            out.push_back({file.toStdString(), f.readAll().toStdString()});
+        }
+    }
+    return out;
+}
+
+TEST(GameConfigRows, EveryRuleEndingStepAndListRowOfTheShippedConfigsComesBackEqualThroughTheTables)
+{
+    int rules = 0;
+    int endings = 0;
+    int steps = 0;
+    int listRows = 0;
+    for (const auto& [name, text] : ShippedConfigs())
+    {
+        SCOPED_TRACE(name);
+        const nlohmann::json j = nlohmann::json::parse(text);
+        std::vector<std::string> declared;
+        for (const auto& n : j.at("global_switches"))
+        {
+            declared.push_back(n.get<std::string>());
+        }
+        const auto check = [&](const char* what, bool ok, const std::string& error, const nlohmann::json& before, const nlohmann::json& after)
+        {
+            EXPECT_TRUE(ok) << what << ": " << error << "\n" << before.dump();
+            EXPECT_EQ(before.dump(), after.dump()) << what << " did not come back equal";
+        };
+        for (const auto& rule : j.at("rules"))
+        {
+            nlohmann::json out;
+            std::string error;
+            const bool ok = GameConfigRows::RuleFromRow(GameConfigRows::RuleRowText(rule), rule, declared, out, error);
+            check("rule", ok, error, rule, out);
+            ++rules;
+        }
+        for (const auto& ending : j.at("endings"))
+        {
+            nlohmann::json out;
+            std::string error;
+            const bool ok = GameConfigRows::EndingFromRow(GameConfigRows::EndingRowText(ending), ending, declared, out, error);
+            check("ending", ok, error, ending, out);
+            ++endings;
+            if (ending.contains("then"))
+            {
+                for (const auto& step : ending.at("then"))
+                {
+                    nlohmann::json stepOut;
+                    const bool stepOk = GameConfigRows::StepFromRow(GameConfigRows::StepRowText(step), step, stepOut, error);
+                    check("step", stepOk, error, step, stepOut);
+                    ++steps;
+                }
+            }
+        }
+        for (const char* list : {"level_select", "demos", "movie_select"})
+        {
+            if (!j.contains(list))
+            {
+                continue;
+            }
+            for (const auto& row : j.at(list))
+            {
+                nlohmann::json out;
+                std::string error;
+                const bool ok = GameConfigRows::ListRowFromText(list, GameConfigRows::ListRowText(list, row), row, out, error);
+                check(list, ok, error, row, out);
+                ++listRows;
+            }
+        }
+    }
+    EXPECT_GT(rules, 10) << "the shipped configs have rules";
+    EXPECT_GT(endings, 5);
+    EXPECT_GT(steps, 5);
+    EXPECT_GT(listRows, 30);
+}
+
+TEST(GameConfigRows, ACellThatIsWrongIsRefusedWithAReasonAndLeavesTheRowAlone)
+{
+    const nlohmann::json rule = nlohmann::json::parse(R"({"on_arrive": {"level": "necrum"}, "sets": ["mudanchee_done"], "unknown_key": 5})");
+    const std::vector<std::string> declared = {"mudanchee_done", "x"};
+    nlohmann::json out;
+    std::string error;
+    auto cells = GameConfigRows::RuleRowText(rule);
+    cells[GameConfigRows::kSets] = "nobody";
+    EXPECT_FALSE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error));
+    EXPECT_NE(error.find("No global switch is declared"), std::string::npos);
+    cells = GameConfigRows::RuleRowText(rule);
+    cells[GameConfigRows::kSets] = "x, 77";
+    cells[GameConfigRows::kEffect] = "give healing 20; door closed";
+    ASSERT_TRUE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error)) << error;
+    EXPECT_EQ(out.at("sets"), nlohmann::json::array({"x", 77}));
+    EXPECT_EQ(out.at("unknown_key"), 5) << "a key with no column is kept";
+    EXPECT_EQ(out.at("door"), "closed");
+    cells[GameConfigRows::kEffect] = "fly";
+    EXPECT_FALSE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error));
+    EXPECT_NE(GameConfigRows::EffectHelp().indexOf("give <ability>"), -1);
+    for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+    {
+        EXPECT_FALSE(GameConfigRows::RuleColumnTitle(c).isEmpty());
+    }
+    // An ending keeps keys it has no cell for, and a condition it does not edit
+    const nlohmann::json ending = nlohmann::json::parse(R"({"name": "x", "when": {"rescued_at_least": 3, "future": 1}, "go": {"level": "mines", "path": 1, "camera": 2}, "extra": [1, 2]})");
+    auto ec = GameConfigRows::EndingRowText(ending);
+    ec[1] = "total";
+    ASSERT_TRUE(GameConfigRows::EndingFromRow(ec, ending, declared, out, error)) << error;
+    EXPECT_EQ(out.at("when").at("rescued_at_least"), "total");
+    EXPECT_EQ(out.at("when").at("future"), 1);
+    EXPECT_EQ(out.at("extra"), nlohmann::json::array({1, 2}));
+    ec[1] = "";
+    ASSERT_TRUE(GameConfigRows::EndingFromRow(ec, ending, declared, out, error));
+    EXPECT_FALSE(out.at("when").contains("rescued_at_least"));
+    EXPECT_TRUE(out.at("when").contains("future"));
 }

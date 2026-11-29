@@ -128,8 +128,28 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "level_select"}, {"row", 0}, {"column", 1}, {"text", "mines"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "level_select"}, {"row", 0}, {"column", 5}, {"text", "2712"}}));
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "level_select"}, {"row", 0}, {"column", 5}, {"text", "far"}}, &error));
-    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_endings"}, {"text", "[{\"name\":\"good\",\"clears\":[\"beat_b\"],\"go\":{\"level\":\"credits\",\"path\":1,\"camera\":1}}]"}}));
-    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_endings"}, {"text", "not json"}}, &error));
+    // An ending: a row, a condition, a first screen, flags, switches it clears, and a screen after a key press
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_row"}, {"table", "endings"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 0}, {"text", "good"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 1}, {"text", "good"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 3}, {"text", "credits"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 6}, {"text", "A.DDV, B.DDV"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 8}, {"text", "no"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 16}, {"text", "beat_b"}}));
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 1}, {"text", "lots"}}, &error)) << "a condition is a number, total or good";
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", 0}, {"column", 16}, {"text", "unknown_one"}}, &error));
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_add_row"}, {"table", "ending_steps"}}, &error)) << "no ending is selected";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_select_ending"}, {"row", 0}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_row"}, {"table", "ending_steps"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "ending_steps"}, {"row", 0}, {"column", 0}, {"text", "mines"}}));
+    state = GameState(client);
+    const nlohmann::json ending = state.at("json").at("endings")[0];
+    EXPECT_EQ(ending.at("when").at("rescued_at_least"), "good");
+    EXPECT_EQ(ending.at("go").at("level"), "credits");
+    EXPECT_EQ(ending.at("go").at("movies"), nlohmann::json::array({"A.DDV", "B.DDV"}));
+    EXPECT_EQ(ending.at("abe_invincible"), false);
+    EXPECT_EQ(ending.at("clears"), nlohmann::json::array({"beat_b"}));
+    EXPECT_EQ(ending.at("then")[0].at("go").at("level"), "mines");
 
     // Rename updates every usage; delete is refused while used, allowed when not
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_z"}}));
@@ -404,7 +424,7 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
                 }
             }
         }
-        for (const char* table : kTables)
+        for (const char* table : {"rules", "level_select", "demos", "movie_select", "endings", "ending_steps"})
         {
             const nlohmann::json t = Cmd(client, {{"cmd", "game_table"}, {"table", table}});
             EXPECT_EQ(t.at("rows"), t.at("shown")) << "the " << table << " table does not show what the document has";
@@ -605,8 +625,47 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
                 break;
             }
             default:
-                Accepted(client, {{"cmd", "game_set_endings"}, {"text", rnd(0, 1) ? "[{\"name\":\"a\",\"clears\":[]}]" : "[]"}});
+            {
+                // endings: a row, a cell of it, or a screen after a key press
+                const int rows = static_cast<int>(j.contains("endings") ? j.at("endings").size() : 0);
+                const int what2 = rnd(0, 3);
+                if (what2 == 0 || rows == 0)
+                {
+                    Accepted(client, {{"cmd", "game_add_row"}, {"table", "endings"}});
+                }
+                else if (what2 == 1)
+                {
+                    const int col = rnd(0, 16);
+                    std::string text = std::to_string(rnd(1, 20));
+                    if (col == 0)
+                    {
+                        text = "e" + std::to_string(rnd(0, 5));
+                    }
+                    else if (col == 1)
+                    {
+                        text = std::vector<std::string>{"", "good", "total", "3", "lots"}[static_cast<size_t>(rnd(0, 4))];
+                    }
+                    else if (col == 3)
+                    {
+                        text = pickLevel();
+                    }
+                    else if (col == 16)
+                    {
+                        text = pickName();
+                    }
+                    else if (col >= 7 && col <= 15)
+                    {
+                        text = std::vector<std::string>{"", "yes", "no", "maybe"}[static_cast<size_t>(rnd(0, 3))];
+                    }
+                    Accepted(client, {{"cmd", "game_set_cell"}, {"table", "endings"}, {"row", rnd(0, rows - 1)}, {"column", col}, {"text", text}});
+                }
+                else
+                {
+                    Accepted(client, {{"cmd", "game_select_ending"}, {"row", rnd(0, rows - 1)}});
+                    Accepted(client, {{"cmd", "game_add_row"}, {"table", "ending_steps"}});
+                }
                 desc += " endings";
+            }
                 break;
         }
         trace.push_back(desc);
@@ -754,4 +813,71 @@ TEST(EditorGame, ASwitchFieldTakesANumberOrAGlobalNameAndTheLinksAndThePanelShow
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// ---- The shipped configs of both games in the real panel ------------------------------------------
+
+TEST(EditorGame, TheShippedGameConfigsOfBothGamesShowInTheTablesAndEveryCellSetToItsOwnTextChangesNothing)
+{
+    for (const char* shipped : {"game/shipped_ae_game_config.json", "game/shipped_ao_game_config.json"})
+    {
+        SCOPED_TRACE(shipped);
+        QTemporaryDir tempDir;
+        ASSERT_TRUE(tempDir.isValid());
+        const QString modDir = tempDir.filePath("ShippedMod");
+        EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+        ASSERT_TRUE(CreateNewMod(client, modDir, "Shipped Mod", "Tester"));
+        {
+            QFile f(modDir + "/game_config.json");
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write(FixtureBytes(shipped));
+        }
+        ASSERT_TRUE(client.Call({{"cmd", "game_show"}}).value("ok", false));
+        const nlohmann::json expected = nlohmann::json::parse(FixtureBytes(shipped).toStdString());
+        nlohmann::json state = GameState(client);
+        EXPECT_EQ(state.at("json").dump(), expected.dump());
+        EXPECT_FALSE(state.at("inherited").get<bool>());
+        EXPECT_FALSE(state.at("dirty").get<bool>());
+
+        int cells = 0;
+        for (const char* table : {"rules", "level_select", "demos", "movie_select", "endings"})
+        {
+            const nlohmann::json t = Cmd(client, {{"cmd", "game_table"}, {"table", table}});
+            EXPECT_EQ(t.at("rows").dump(), t.at("shown").dump()) << table << ": the table does not show the document";
+            for (size_t r = 0; r < t.at("rows").size(); ++r)
+            {
+                if (std::string(table) == "endings")
+                {
+                    ASSERT_TRUE(Accepted(client, {{"cmd", "game_select_ending"}, {"row", static_cast<int>(r)}}));
+                    const nlohmann::json steps = Cmd(client, {{"cmd", "game_table"}, {"table", "ending_steps"}});
+                    EXPECT_EQ(steps.at("rows").dump(), steps.at("shown").dump());
+                    for (size_t sr = 0; sr < steps.at("rows").size(); ++sr)
+                    {
+                        for (size_t c = 0; c < steps.at("rows")[sr].size(); ++c)
+                        {
+                            ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "ending_steps"}, {"row", static_cast<int>(sr)}, {"column", static_cast<int>(c)}, {"text", steps.at("rows")[sr][c]}}));
+                            ++cells;
+                        }
+                    }
+                }
+                for (size_t c = 0; c < t.at("rows")[r].size(); ++c)
+                {
+                    std::string error;
+                    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", table}, {"row", static_cast<int>(r)}, {"column", static_cast<int>(c)}, {"text", t.at("rows")[r][c]}}, &error)) << table << " " << r << "," << c << ": " << error;
+                    ++cells;
+                }
+            }
+        }
+        EXPECT_GT(cells, 150);
+        state = GameState(client);
+        EXPECT_EQ(state.at("json").dump(), expected.dump()) << "setting cells to their own text changed the document";
+        EXPECT_FALSE(state.at("dirty").get<bool>()) << "and no undo step was made";
+        const nlohmann::json flow = Cmd(client, {{"cmd", "game_flow"}});
+        EXPECT_EQ(flow.at("document").dump(), flow.at("shown").dump());
+        StopEditor(editor);
+        ASSERT_TRUE(editor.waitForFinished(5000));
+    }
 }

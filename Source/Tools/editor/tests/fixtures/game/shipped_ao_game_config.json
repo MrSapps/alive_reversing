@@ -1,0 +1,347 @@
+{
+  "credits_level": "credits",
+  "endings": [
+    {
+      "clear_restart_tally": true,
+      "go": {
+        "camera": 11,
+        "level": "board_room",
+        "movies": [
+          "DRAG.DDV",
+          "GOODEND.DDV"
+        ],
+        "path": 6
+      },
+      "infinite_throwables": false,
+      "kill_abe": true,
+      "name": "perfect",
+      "remove_pause_menu": true,
+      "stop_gas": true,
+      "then": [
+        {
+          "free_all_anim": true,
+          "go": {
+            "camera": 30,
+            "level": "menu",
+            "path": 1
+          }
+        }
+      ],
+      "when": {
+        "rescued_at_least": "total"
+      }
+    },
+    {
+      "clear_restart_tally": true,
+      "go": {
+        "camera": 1,
+        "level": "credits",
+        "movies": [
+          "DRAG.DDV",
+          "GOODEND.DDV"
+        ],
+        "path": 1
+      },
+      "infinite_throwables": false,
+      "name": "good",
+      "remove_pause_menu": true,
+      "stop_gas": true,
+      "when": {
+        "rescued_at_least": "good"
+      }
+    },
+    {
+      "give_throwable": true,
+      "go": {
+        "camera": 9,
+        "level": "board_room",
+        "movies": [
+          "DRAG.DDV",
+          "BADEND.DDV"
+        ],
+        "path": 6
+      },
+      "infinite_throwables": true,
+      "kill_abe": true,
+      "name": "very_bad",
+      "restore_tally": true,
+      "then": [
+        {
+          "go": {
+            "camera": 3,
+            "level": "rupture_farms_return",
+            "path": 19
+          }
+        }
+      ],
+      "when": {
+        "killed_at_least": "bad"
+      }
+    },
+    {
+      "go": {
+        "camera": 10,
+        "level": "board_room",
+        "movies": [
+          "DRAG.DDV",
+          "BADEND.DDV"
+        ],
+        "path": 6
+      },
+      "infinite_throwables": false,
+      "kill_abe": true,
+      "name": "bad",
+      "restore_tally": true,
+      "then": [
+        {
+          "go": {
+            "camera": 3,
+            "level": "rupture_farms_return",
+            "path": 19
+          }
+        }
+      ]
+    }
+  ],
+  "global_switches": [
+    "paramonia_done",
+    "scrabania_done",
+    "shrykull_to_give",
+    "got_shrykull"
+  ],
+  "level_select": [
+    {
+      "abe_x": 1390,
+      "abe_y": 245,
+      "camera": 1,
+      "level": "rupture_farms",
+      "name": "RuptureFarms",
+      "path": 15,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 5656,
+      "abe_y": 133,
+      "camera": 6,
+      "level": "stock_yards",
+      "name": "Stockyard Escape",
+      "path": 6,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 11810,
+      "abe_y": 681,
+      "camera": 14,
+      "level": "monsaic_lines",
+      "name": "Monsaic Lines",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 330,
+      "abe_y": 660,
+      "camera": 1,
+      "level": "paramonia",
+      "name": "Paramonia",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 565,
+      "abe_y": 170,
+      "camera": 1,
+      "level": "paramonia_temple",
+      "name": "Paramonian Temple",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 2439,
+      "abe_y": 2621,
+      "camera": 1,
+      "level": "paramonia_temple_escape",
+      "name": "Paramonian Nests",
+      "path": 9,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 4677,
+      "abe_y": 750,
+      "camera": 1,
+      "level": "scrabania",
+      "name": "Scrabania",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 4410,
+      "abe_y": 203,
+      "camera": 1,
+      "level": "scrabania_temple",
+      "name": "Scrabanian Temple",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 466,
+      "abe_y": 2124,
+      "camera": 1,
+      "level": "scrabania_temple_escape",
+      "name": "Scrabanian Nests",
+      "path": 11,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 540,
+      "abe_y": 640,
+      "camera": 7,
+      "level": "stock_yards_return",
+      "name": "Stockyards",
+      "path": 4,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 2589,
+      "abe_y": 193,
+      "camera": 3,
+      "level": "rupture_farms_return",
+      "name": "Rescue Zulag 1",
+      "path": 19,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1514,
+      "abe_y": 705,
+      "camera": 1,
+      "level": "rupture_farms_return",
+      "name": "Rescue Zulag 2",
+      "path": 1,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1389,
+      "abe_y": 694,
+      "camera": 1,
+      "level": "rupture_farms_return",
+      "name": "Rescue Zulag 3",
+      "path": 13,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 1390,
+      "abe_y": 700,
+      "camera": 1,
+      "level": "rupture_farms_return",
+      "name": "Rescue Zulag 4",
+      "path": 14,
+      "start_scale": -1
+    },
+    {
+      "abe_x": 592,
+      "abe_y": 157,
+      "camera": 1,
+      "level": "board_room",
+      "name": "The Boardroom",
+      "path": 6,
+      "start_scale": -1
+    }
+  ],
+  "menu_level": "menu",
+  "movie_select": [
+    {
+      "movie": "LOGOINT.DDV",
+      "name": "Oddworld Intro"
+    },
+    {
+      "movie": "BEGIN.DDV",
+      "name": "This is RuptureFarms"
+    },
+    {
+      "movie": "BARRELS.DDV",
+      "name": "Barrel Ride"
+    },
+    {
+      "movie": "MOON.DDV",
+      "name": "Abe's Moon"
+    },
+    {
+      "movie": "PARSCAR.DDV",
+      "name": "Paramite Scar"
+    },
+    {
+      "movie": "SCRSCAR.DDV",
+      "name": "Scrab Scar"
+    },
+    {
+      "movie": "ABEMORPH.DDV",
+      "name": "Shrykull Revealed"
+    },
+    {
+      "movie": "MOLLOCK.DDV",
+      "name": "Mullock Watches"
+    },
+    {
+      "movie": "HALTS.DDV",
+      "name": "The Factory Halts"
+    },
+    {
+      "movie": "DRAG.DDV",
+      "name": "What a Drag"
+    },
+    {
+      "movie": "BADEND.DDV",
+      "name": "Bad Ending"
+    },
+    {
+      "movie": "GOODEND.DDV",
+      "name": "Good Ending"
+    },
+    {
+      "movie": "",
+      "name": "Credits"
+    }
+  ],
+  "rules": [
+    {
+      "sets": [
+        "shrykull_to_give"
+      ],
+      "unless": [
+        "shrykull_to_give"
+      ],
+      "when": [
+        "paramonia_done",
+        "scrabania_done"
+      ],
+      "while_going_to": {
+        "level": "monsaic_lines"
+      }
+    },
+    {
+      "abilities": [
+        {
+          "name": "shrykull",
+          "ring_frames": 32000
+        }
+      ],
+      "sets": [
+        "got_shrykull"
+      ],
+      "unless": [
+        "got_shrykull"
+      ],
+      "when": [
+        "shrykull_to_give"
+      ],
+      "while_in": {
+        "level": "monsaic_lines"
+      }
+    }
+  ],
+  "start": {
+    "camera": 10,
+    "level": "menu",
+    "path": 1
+  },
+  "version": 5
+}

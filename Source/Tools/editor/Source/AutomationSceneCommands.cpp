@@ -561,9 +561,9 @@ namespace Automation
             {
                 ok = panel->SetFlow(str("key"), QString::fromStdString(str("text")), &error);
             }
-            else if (cmd == "game_set_endings")
+            else if (cmd == "game_select_ending")
             {
-                ok = panel->SetEndings(QString::fromStdString(str("text")), &error);
+                panel->SelectEnding(request.at("row").get<int>());
             }
             else if (cmd == "game_table")
             {

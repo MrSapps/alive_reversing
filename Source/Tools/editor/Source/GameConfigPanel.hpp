@@ -51,7 +51,7 @@ public:
     // Every use of the switch: the document's rules and endings, then the paths
     std::vector<QString> UsagesOf(const std::string& name) const;
 
-    // The tables by name: "rules", "level_select", "demos", "movie_select"
+    // The tables by name: "rules", "level_select", "demos", "movie_select", "endings", and "ending_steps" (the screens after a key press of the selected ending)
     bool AddRow(const std::string& table, std::string* error);
     bool DeleteRow(const std::string& table, int row, std::string* error);
     // Sets a cell by the text a user would type
@@ -63,12 +63,16 @@ public:
     // What the flow widgets show, in the order of FlowKeys()
     std::vector<QString> ShownFlow() const;
     static const std::vector<std::string>& FlowKeys();
-    QString ShownEndings() const;
 
     // The flow keys: "start.level", "start.path", "start.camera", "menu_level", "credits_level", "entry_greeting", "backstory_movie"
     bool SetFlow(const std::string& key, const QString& text, std::string* error);
     QString FlowText(const std::string& key) const;
-    bool SetEndings(const QString& jsonText, std::string* error);
+    // The ending whose screens (`then`) the second endings table shows (-1: none)
+    void SelectEnding(int row);
+    int SelectedEnding() const
+    {
+        return mSelectedEnding;
+    }
 
 signals:
     void Message(const QString& text);
@@ -80,6 +84,7 @@ private:
     void RebuildFlow();
     void ShowUsages();
     QTableWidget* TableOf(const std::string& table) const;
+    nlohmann::json* ArrayOf(nlohmann::json& j, const std::string& table, bool create) const;
 
     GameConfigDocument* mDoc = nullptr;
     PathHooks mHooks;
@@ -99,6 +104,8 @@ private:
     QComboBox* mMenuLevel = nullptr;
     QComboBox* mCreditsLevel = nullptr;
     QComboBox* mEntryGreeting = nullptr;
-    QPlainTextEdit* mEndings = nullptr;
+    QTableWidget* mEndings = nullptr;
+    QTableWidget* mEndingSteps = nullptr;
+    int mSelectedEnding = -1;
     QMetaObject::Connection mDocConnection;
 };
