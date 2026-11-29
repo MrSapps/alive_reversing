@@ -240,6 +240,7 @@ private:
     u32 mStartTicks = 0;
     // The timeout clock starts with the first command, not with the process: a first run on data that is still converting (the movies) took more than the default 120 seconds before the script began
     bool mClockStarted = false;
+    bool mSpawnPended = false; // the spawn command has asked for the animations of what it makes and waits for the loading wait
     u32 mTimeoutMs = 120 * 1000;
     // Frames started since the script began
     u32 mFrames = 0;
