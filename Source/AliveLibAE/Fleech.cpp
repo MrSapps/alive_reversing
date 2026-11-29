@@ -142,7 +142,8 @@ Fleech::Fleech(relive::Path_Fleech* pTlv, const Guid& tlvId, ResourceManager& re
     {
         mHoistX = (pTlv->mBottomRightX + pTlv->mTopLeftX) / 2;
         mAngle = Fleech_NextRandom();
-        mYPos -= FP_FromInteger(pTlv->mTopLeftY - pTlv->mBottomRightY);
+        // Where it hangs (the floor y plus the height of the rectangle) is FleechInit's
+        mYPos = FP_FromRaw(FleechInit::HangingSpot(init.mStanding, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}).mYRaw);
         TongueHangingFromWall((pTlv->mBottomRightX + pTlv->mTopLeftX) / 2, pTlv->mTopLeftY);
         mCurrentMotion = eFleechMotions::Motion_17_SleepingWithTongue;
         SetAnim();

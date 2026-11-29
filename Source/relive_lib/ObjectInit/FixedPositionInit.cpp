@@ -17,6 +17,35 @@ FixedSpotRaw PlatformInit::Position(const Placement::Rect& rect, bool halfScale,
     return point;
 }
 
+bool DoveInit::NeedsRandom(bool pixelPerfect)
+{
+    return !pixelPerfect;
+}
+
+FixedSpotRaw DoveInit::Position(const Placement::Rect& rect, bool pixelPerfect, s32 randomX, s32 randomY)
+{
+    FixedSpotRaw point;
+    s32 x = rect.mX;
+    s32 y = rect.mY;
+    if (!pixelPerfect)
+    {
+        // The width and the height as the TLV's s16 holds them, times a number of 0 to 255, over 256
+        x = rect.mX + static_cast<s16>(rect.mW) * randomX / 256;
+        y = rect.mY + static_cast<s16>(rect.mH) * randomY / 256;
+    }
+    point.mXRaw = FP_FromInteger(x).fpValue;
+    point.mYRaw = (FP_FromInteger(static_cast<s16>(y)) + FP_FromInteger(10)).fpValue;
+    return point;
+}
+
+FixedSpotRaw MeatSawInit::Position(const Placement::Rect& rect, s32 yTravelDistance)
+{
+    FixedSpotRaw point;
+    point.mXRaw = FP_FromInteger(rect.mX + 8).fpValue;
+    point.mYRaw = FP_FromInteger(rect.mY - yTravelDistance).fpValue;
+    return point;
+}
+
 FixedSpotRaw DoorFlameInit::Position(Placement::Game game, const Placement::Rect& rect, bool halfScale)
 {
     FixedSpotRaw point;

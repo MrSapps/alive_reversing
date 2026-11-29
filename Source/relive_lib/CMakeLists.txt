@@ -583,6 +583,10 @@ SET(data_conversion_src
     ObjectInit/LeverInit.cpp
     ObjectInit/MineCarInit.hpp
     ObjectInit/MineCarInit.cpp
+    ObjectInit/WellInit.hpp
+    ObjectInit/LiftInit.hpp
+    ObjectInit/LiftInit.cpp
+    ObjectInit/WellInit.cpp
     ObjectInit/WorkWheelInit.hpp
     ObjectInit/WorkWheelInit.cpp
     ObjectInit/SlamDoorInit.hpp

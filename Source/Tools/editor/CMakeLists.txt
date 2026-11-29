@@ -77,6 +77,8 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/ObjectInit/StatusLightInit.cpp
     ../../relive_lib/ObjectInit/LeverInit.cpp
     ../../relive_lib/ObjectInit/MineCarInit.cpp
+    ../../relive_lib/ObjectInit/WellInit.cpp
+    ../../relive_lib/ObjectInit/LiftInit.cpp
     ../../relive_lib/ObjectInit/WorkWheelInit.cpp
     ../../relive_lib/ObjectInit/SlamDoorInit.cpp
     ../../relive_lib/ObjectInit/SlurgInit.cpp

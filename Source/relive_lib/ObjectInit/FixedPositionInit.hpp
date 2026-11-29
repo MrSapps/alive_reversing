@@ -33,6 +33,22 @@ public:
     static FixedSpotRaw Position(const Placement::Rect& rect, bool halfScale, s32 boundDrop);
 };
 
+// A dove of a Dove TLV (AE and AO, one per mDoveCount): at the top left of the rectangle plus 10 when the TLV is pixel perfect, otherwise somewhere in the rectangle by two
+// random numbers (the game's Math_NextRandom, x first; they are inputs, so a test or a mod can say which)
+class DoveInit final
+{
+public:
+    static bool NeedsRandom(bool pixelPerfect);
+    static FixedSpotRaw Position(const Placement::Rect& rect, bool pixelPerfect, s32 randomX, s32 randomY);
+};
+
+// The Meat saw (AO): x = left + 8, y = top less the distance it travels. Its motion (up and down by that distance) is the object's.
+class MeatSawInit final
+{
+public:
+    static FixedSpotRaw Position(const Placement::Rect& rect, s32 yTravelDistance);
+};
+
 class DoorFlameInit final
 {
 public:

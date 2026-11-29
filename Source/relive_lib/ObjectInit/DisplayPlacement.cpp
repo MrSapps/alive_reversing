@@ -1,4 +1,6 @@
 #include "DisplayPlacement.hpp"
+#include "LiftInit.hpp"
+#include "FleechInit.hpp"
 #include "DoorInit.hpp"
 #include "TrackLineInit.hpp"
 #include "FixedPositionInit.hpp"
@@ -223,26 +225,14 @@ namespace DisplayPlacement
         const std::vector<Placement::Platform> platforms = Placement::PlatformsOf(o.mGame, tlvs);
         const std::vector<PathLine> lines = Placement::LinesSeenBy(scene.mLines, platforms, o.mKey, true);
 
-        FP hitX;
-        FP hitY;
-        const FP scale = ScaleOf(o);
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        FP floorY = y;
-        std::string reason;
-        if (Cast(lines, x, y, x, y + FP_FromInteger(24), o.mHalfScale ? kBgFloor : kFgFloor, hitX, hitY) >= 0)
-        {
-            floorY = hitY;
-        }
-        else
-        {
-            reason = "No floor within 24 below its top left (it hangs from the top of its rectangle)";
-        }
-        Spot spot = AtFp(FP_FromInteger(SnapToXGrid_AE(scale, o.mRect.mX)), floorY + FP_FromInteger(o.mRect.mH));
-        if (!reason.empty())
+        // The ray, the floor y and the grid are FleechInit's (the constructor's), and so is where the tongue hangs it
+        const Placement::Standing standing = Placement::StandingOfLines(o.mGame, FleechInit::Rule(), o.mHalfScale, o.mRect, 0, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
+        const FixedSpotRaw hang = FleechInit::HangingSpot(standing, o.mRect);
+        Spot spot = AtFp(FP_FromRaw(hang.mXRaw), FP_FromRaw(hang.mYRaw));
+        if (!standing.mFound)
         {
             // The game still hangs it there; it is only a failure of the floor lookup the game itself does not report, so it is not an error outline
-            spot.mReason = reason;
+            spot.mReason = "No floor within 24 below its top left (it hangs from the top of its rectangle)";
         }
         return spot;
     }
@@ -251,32 +241,17 @@ namespace DisplayPlacement
     // x on the grid); AO Factory.cpp:317-330, AliveLibAO/LiftPoint.cpp:154 (x on the grid only inside the camera it is made from).
     size_t LiftSourceOf(Game game, const Placement::PlatformTlv& lift, const std::vector<PlatformTlv>& platforms)
     {
-        static const s32 rows[] = {0, 1, -1, 2, -2, 3, -3};
+        std::vector<Placement::PlatformTlv> tlvs;
         size_t self = platforms.size();
         for (size_t i = 0; i < platforms.size(); i++)
         {
+            tlvs.push_back(platforms[i].mTlv);
             if (platforms[i].mTlv.mKey == lift.mKey)
             {
                 self = i;
             }
         }
-        if (lift.mIsStartPoint)
-        {
-            return self;
-        }
-        for (s32 row : rows)
-        {
-            for (size_t j = 0; j < platforms.size(); j++)
-            {
-                const Placement::PlatformTlv& other = platforms[j].mTlv;
-                if (other.mIsLift && other.mIsStartPoint && other.mCameraX == lift.mCameraX && other.mCameraY == lift.mCameraY + row
-                    && std::abs(other.mRect.mX - lift.mRect.mX) < 5 && (game == Game::eAo || other.mLiftId == lift.mLiftId))
-                {
-                    return j;
-                }
-            }
-        }
-        return self;
+        return Placement::LiftSourceOf(game, lift, tlvs, self);
     }
 
     static Spot LiftPoint(const Object& o, const Scene& scene)
@@ -292,23 +267,8 @@ namespace DisplayPlacement
         me.mCameraY = o.mCameraY;
         const size_t source = LiftSourceOf(o.mGame, me, scene.mPlatforms);
         const Placement::PlatformTlv& s = source < scene.mPlatforms.size() ? scene.mPlatforms[source].mTlv : me;
-        const FP scale = s.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
-        const s32 mid = s.mRect.mX + s.mRect.mW / 2;
-        s32 x = mid;
-        if (IsAe(o))
-        {
-            x = SnapToXGrid_AE(scale, mid);
-        }
-        else
-        {
-            const s32 camLeft = o.mCameraX * 1024;
-            if (mid > camLeft && mid < camLeft + 1024)
-            {
-                x = camLeft + SnapToXGrid_AO(scale, mid - camLeft);
-            }
-        }
-        const FP y = FP_FromInteger(s.mRect.mY) + DropOf(source < scene.mPlatforms.size() ? scene.mPlatforms[source].mBoundMinY : IntFact(o.mFacts, "bound_min_y"), s.mHalfScale);
-        return AtFp(FP_FromInteger(x), y);
+        const FixedSpotRaw point = LiftInit::Position(o.mGame, s.mRect, s.mHalfScale, source < scene.mPlatforms.size() ? scene.mPlatforms[source].mBoundMinY : IntFact(o.mFacts, "bound_min_y"), o.mCameraX * 1024);
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // TrapDoor: relive_lib/GameObjects/PlatformBase.cpp:117-118 (x = the middle, y = top + the closed animation's bound), TrapDoor.cpp:177-243.
@@ -363,7 +323,8 @@ namespace DisplayPlacement
     // MeatSaw (AO): AliveLibAO/MeatSaw.cpp:66-67,135: x = left + 8, y = top - the travel distance
     static Spot MeatSaw(const Object& o, const Scene&)
     {
-        return At(o.mRect.mX + 8, o.mRect.mY - IntFact(o.mFacts, "y_travel_distance"));
+        const FixedSpotRaw saw = MeatSawInit::Position(o.mRect, IntFact(o.mFacts, "y_travel_distance"));
+        return AtFp(FP_FromRaw(saw.mXRaw), FP_FromRaw(saw.mYRaw));
     }
 
     // DoorFlame: AE AliveLibAE/DoorFlame.cpp:330-331 (x = left + 12 * scale, y = top + 15 * scale); AO AliveLibAO/DoorFlame.cpp:297-304 (left + 12, top + 15 at either scale)
@@ -471,8 +432,9 @@ namespace DisplayPlacement
         }
         if (t == "dove" && Fact(o.mFacts, "pixel_perfect", "true"))
         {
-            // Dove.cpp (Factory.cpp:1865-1890 AE, :354-390 AO): a pixel perfect dove is at (left, top + 10)
-            return At(o.mRect.mX, o.mRect.mY + 10);
+            // Factory.cpp DoveAE and DoveAO: a pixel perfect dove is at (left, top + 10): DoveInit's (the other doves take random numbers, so the editor does not place them)
+            const FixedSpotRaw dove = DoveInit::Position(o.mRect, true, 0, 0);
+            return AtFp(FP_FromRaw(dove.mXRaw), FP_FromRaw(dove.mYRaw));
         }
         Spot spot;
         std::string reason;

@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "MeatSaw.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "../AliveLibAE/stdlib.hpp"
@@ -63,8 +64,10 @@ MeatSaw::MeatSaw(relive::Path_MeatSaw* pTlv, const Guid& tlvId, ResourceManager&
         SetScale(Scale::Fg);
     }
 
-    mXPos = FP_FromInteger(pTlv->mTopLeftX + 8);
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    // Where it is (left + 8, the top less its travel) is MeatSawInit's; the editor's display of a Meat saw calls the same
+    const FixedSpotRaw sawPosition = MeatSawInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, pTlv->mYTravelDistance);
+    mXPos = FP_FromRaw(sawPosition.mXRaw);
+    mYPos = FP_FromRaw(sawPosition.mYRaw);
 
     mSwitchMinTimeOff = pTlv->mSwitchMinTimeOff;
     mSwitchMaxTimeOff = pTlv->mSwitchMaxTimeOff;
@@ -132,7 +135,6 @@ MeatSaw::MeatSaw(relive::Path_MeatSaw* pTlv, const Guid& tlvId, ResourceManager&
     mIdleTimer = 0;
     mState = MeatSawStates::eIdle_0;
     mFrameCountForSfx = 0;
-    mYPos -= FP_FromInteger(pTlv->mYTravelDistance);
     mTlvId = tlvId;
 
     if (pTlv->mStartAtBottom)

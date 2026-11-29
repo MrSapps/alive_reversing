@@ -1,5 +1,6 @@
 #include "FleechInit.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
+#include "../FixedPoint.hpp"
 
 Placement::FloorRule FleechInit::Rule()
 {
@@ -16,6 +17,14 @@ bool FleechInit::IsPlaced(bool hanging)
 bool FleechInit::Result::IsHalfScale() const
 {
     return mScale == relive::reliveScale::eHalf;
+}
+
+FixedSpotRaw FleechInit::HangingSpot(const Placement::Standing& standing, const Placement::Rect& rect)
+{
+    FixedSpotRaw spot;
+    spot.mXRaw = FP_FromInteger(standing.mX).fpValue;
+    spot.mYRaw = (standing.mFound ? standing.mYFixed : FP_FromInteger(rect.mY).fpValue) + FP_FromInteger(rect.mH).fpValue;
+    return spot;
 }
 
 FleechInit::Result FleechInit::Run(const relive::Path_Fleech& tlv, Placement::Game game, const RunTime& runTime, const CollisionLineView& lines)
