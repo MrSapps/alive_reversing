@@ -879,6 +879,12 @@ public:
     {
         mHurry = hurry;
     }
+    // The way down onto a floor Sligs walk is timed by whoever runs this walk, by their beats: none of its own waits
+    // for them (SligLockTask, down behind the Slig it is to be seen by)
+    void SetDropTimed()
+    {
+        mDropTimed = true;
+    }
     // With Mudokons in tow: by a way they can come along (they walk and drop off ledges, nothing else), never
     // far ahead of them, never faster than a walk
     void SetLeading(bool leading)
@@ -932,6 +938,7 @@ private:
     s32 mToAndFroWaits = 0;
     s32 mReflexes = -1;
     bool mHurry = false;
+    bool mDropTimed = false;
     // Turned away from a running jump with a one-cell run-up, so that its run starts out of the turn
     bool mJumpTurned = false;
     // The frames waited at the top of a hoist for the Sligs below to walk away
@@ -2261,8 +2268,10 @@ public:
     }
     // The game's number for a Slig that walks (Slig.hpp: Motion_2_Walking)
     static const s32 kSligWalking = 2;
-    // How much of its beat a Slig that has passed him has still to walk for him to go down behind it
-    static const s32 kShowRoom = 35;
+    // How much of its beat a Slig that walks away from where he is to go has still to walk for him to go down behind
+    // it: hung, dropped and stood up again (some 48 frames) and three cells off by the time it has walked that, stood
+    // at the end and turned (the brewery's Zulag 4: 2.75 a frame, 24 frames stood, 8 to turn)
+    static const s32 kShowRoom = 70;
     // And for one that says "Freeze!" as it sees him (Motion_30_SpeakAIFreeze)
     static const s32 kSligFreeze = 30;
 

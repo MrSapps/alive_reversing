@@ -2137,7 +2137,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // or only one far longer: waited for where he is until the Slig has turned or gone. The Barracks' path 9:
     // out of the tunnel at 712,340 down to the Mudokons, "when the patrolling Slig below has left"; sent round
     // the other way he rolled back up the tunnel, which the Slig heard each time, and it never walked its beat.
-    if (!atGoal && !led && !zOther && nav.Input().mIsAe && mFacingWaits < 800 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible)
+    // (and with the way down timed by whoever runs this walk, the way is the one that goes down there, faced or not)
+    if (!atGoal && !led && !zOther && !mDropTimed && nav.Input().mIsAe && mFacingWaits < 800 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible)
     {
         std::vector<s32> now;
         std::vector<s32> later;
@@ -2154,7 +2155,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(3));
         }
     }
-    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(false, true), path) || path.empty()))
+    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(false, true, mDropTimed), path) || path.empty()))
     {
         // With a lift on its way to a stop the way goes onto: that is waited for (one a timer sends, after the
         // lever that dropped him here: the Mudomo hub at 3187,1260)
@@ -5397,7 +5398,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
             shadeBy = shadeBy || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
         }
     }
-    if (shadeBy && std::abs(abe.mX - nav.Nodes()[cur].mX) <= 3 && !behindGate && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 3000)
+    if (shadeBy && !mDropTimed && std::abs(abe.mX - nav.Nodes()[cur].mX) <= 3 && !behindGate && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 3000)
     {
         const NavNode& to = nav.Nodes()[first.mTo];
         for (const SligAt& slig : bot.GetWorld().mSligs)
@@ -5432,7 +5433,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
             }
         }
     }
-    if (!behindGate && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 700 && (hears || SligComes(bot, nav, nav.Nodes()[first.mTo], true) < 135))
+    if (!behindGate && !mDropTimed && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 700 && (hears || SligComes(bot, nav, nav.Nodes()[first.mTo], true) < 135))
     {
         if (mFallWaits++ == 0)
         {
@@ -5868,7 +5869,7 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
     // (any landing in the open: not while an awake Slig of that floor and screen faces it. Hung from the ledge he is
     // not seen; down on the floor he is. Zulag 9's third executive office: "When the Slig leaves, go down and drink a
     // Brew"; let down with the two walking his way, he was shot as he landed.)
-    if (nav.Input().mIsAe && !land.mHidden && !beside && !bot.GetWorld().mInvisible && mDropWait < 3000)
+    if (nav.Input().mIsAe && !mDropTimed && !land.mHidden && !beside && !bot.GetWorld().mInvisible && mDropWait < 3000)
     {
         for (const SligAt& s : bot.GetWorld().mSligs)
         {
@@ -18751,10 +18752,10 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     const bool there = !s.mPossessed && !s.mAsleep && s.mHalf == showAt.mHalf && std::abs(s.mY - showAt.mY) <= 45;
                     any = any || there;
-                    // (one that has passed him and walks on away from the way he is to go is behind him: with a cell
-                    // and more of its beat still ahead of it, by the stretch it has been seen to walk. The brewery's
-                    // Zulag 4: a beat of 837..937 under the ledge at 887, down as it passed at 930, and it had turned
-                    // before he was off its floor.)
+                    // (one that walks away from the way he is to go is behind him by the time he is down, with enough
+                    // of its beat still ahead of it, by the stretch it has been seen to walk: under him or not yet, as
+                    // he hangs from the ledge he is not on its floor. The brewery's Zulag 4: a beat of 837..937 under
+                    // the ledge at 887, down as it passed at 892, and it had turned 50 from him as he landed.)
                     if (there && s.mMotion == kSligWalking)
                     {
                         mShowLo = mShowLo > mShowHi ? s.mX : std::min(mShowLo, s.mX);
@@ -18762,7 +18763,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                     const bool perchLeft = nav.Nodes()[mPerch].mX < abe.mX;
                     const s32 ahead = mShowLo > mShowHi ? kShowRoom : perchLeft ? mShowHi - s.mX : s.mX - mShowLo;
-                    const bool passed = s.mMotion == kSligWalking && ahead >= kShowRoom && (perchLeft ? (s.mX > abe.mX && !s.mFacingLeft) : (s.mX < abe.mX && s.mFacingLeft));
+                    const bool passed = s.mMotion == kSligWalking && ahead >= kShowRoom && (perchLeft ? !s.mFacingLeft : s.mFacingLeft);
                     near = near || (there && !passed && std::abs(s.mX - abe.mX) < 200);
                 }
                 // (only while he stands up there: once on his way down, hung from the ledge, he is let go at once,
@@ -18778,6 +18779,9 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                     const s32 show = mShow;
                     mToShow = std::make_unique<GoToTask>("to where the Slig sees him", [show](s32 n)
                                                          { return n == show; });
+                    // (down when this says so, by the Slig's beat: held up there by the walk's own waits for the Slig
+                    // to leave, which it never does, he went down when they ran out, as it turned)
+                    mToShow->SetDropTimed();
                 }
                 const TaskStep step = mToShow->Next(bot, lastFailed);
                 if (step.mKind == TaskStep::Kind::ePrim || step.mKind == TaskStep::Kind::eFailed)
