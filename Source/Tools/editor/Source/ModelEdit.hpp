@@ -31,6 +31,9 @@ struct CameraState final
     int mId = 0;
     std::string mName;
     EditorCamera::CameraImageAndLayers mImages;
+    bool mHasArea = false;
+    int mZulagNumber = 0;
+    int mMudsInArea = 0;
 
     // What the camera holds now.
     static CameraState From(const EditorCamera& camera);

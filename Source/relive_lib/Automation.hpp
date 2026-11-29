@@ -51,6 +51,8 @@ class Bot;
 //   healing
 //       AE only. Gives Abe the healing power he has in Necrum once both vault trials are done (his chant
 //       then cures sick Mudokons), so that Necrum's last part can be started at without playing the trials.
+//   give_throwables <count>
+//       AE only. Abe has that many more throwables, as if he had picked them up: a throw then makes the one the path says (its "throwable").
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
@@ -58,6 +60,7 @@ class Bot;
 //       The next frame's 640x240 framebuffer, before it's scaled to the window.
 //   dump_state <file.json>
 //       The game, level/path/camera, frame numbers, whether a movie or other modal is running.
+//       (AE: also "zulag_number" and "muds_in_area", the area the camera is in.)
 //   dump_objects <file.json>
 //       Every game object, with its position and animation (blend mode, tint, layer...).
 //   fmv <name>

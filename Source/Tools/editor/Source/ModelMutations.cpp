@@ -32,7 +32,7 @@ static bool SameLine(const PathLine& a, const PathLine& b)
 
 bool CameraState::operator==(const CameraState& rhs) const
 {
-    return mId == rhs.mId && mName == rhs.mName
+    return mId == rhs.mId && mName == rhs.mName && mHasArea == rhs.mHasArea && mZulagNumber == rhs.mZulagNumber && mMudsInArea == rhs.mMudsInArea
         && mImages.mCameraImage == rhs.mImages.mCameraImage
         && mImages.mForegroundLayer == rhs.mImages.mForegroundLayer
         && mImages.mBackgroundLayer == rhs.mImages.mBackgroundLayer
@@ -46,6 +46,9 @@ CameraState CameraState::From(const EditorCamera& camera)
     state.mId = camera.mId;
     state.mName = camera.mName;
     state.mImages = camera.mCameraImageandLayers;
+    state.mHasArea = camera.mHasArea;
+    state.mZulagNumber = camera.mZulagNumber;
+    state.mMudsInArea = camera.mMudsInArea;
     return state;
 }
 
@@ -59,6 +62,9 @@ static void AssignState(EditorCamera& camera, const CameraState& state)
     camera.mId = state.mId;
     camera.mName = state.mName;
     camera.mCameraImageandLayers = state.mImages;
+    camera.mHasArea = state.mHasArea;
+    camera.mZulagNumber = state.mZulagNumber;
+    camera.mMudsInArea = state.mMudsInArea;
 }
 
 // Positions are stored as s16: keep a wild value from wrapping round into a different place.

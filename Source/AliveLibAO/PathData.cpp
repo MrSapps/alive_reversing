@@ -820,25 +820,6 @@ FmvInfo* Path_Get_FMV_Record(EReliveLevelIds levelId, u16 fmvId)
     return const_cast<FmvInfo*>(&gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(levelId))].mFmvArray.mArray[fmvId]);
 }
 
-FmvInfo* Path_Get_FMV_Record(EReliveLevelIds levelId, const std::string& fmvName)
-{
-    if (fmvName.empty())
-    {
-        return nullptr;
-    }
-
-    const relive::FmvInfoArray& fmvArray = gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(levelId))].mFmvArray;
-    for (size_t i = 0; i < fmvArray.mCount; i++)
-    {
-        if (fmvArray.mArray[i].mName && fmvName == fmvArray.mArray[i].mName)
-        {
-            return const_cast<FmvInfo*>(&fmvArray.mArray[i]);
-        }
-    }
-
-    ALIVE_FATAL("FMV record '%s' not found for lvl %d", fmvName.c_str(), static_cast<s32>(MapWrapper::ToAO(levelId)));
-}
-
 std::vector<std::string> Path_GetAllFmvNames()
 {
     return relive::CollectUniqueFmvNames({
@@ -892,19 +873,9 @@ SoundBlockInfo* Path_Get_MusicInfo(EReliveLevelIds lvlId)
     return gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(lvlId))].mMusicInfo;
 }
 
-s16 Path_Get_Reverb(EReliveLevelIds lvlId)
-{
-    return gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(lvlId))].mReverb;
-}
-
 const char_type* Path_Get_BsqFileName(EReliveLevelIds lvlId)
 {
     return gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(lvlId))].mBsqFileName;
-}
-
-s16 Path_Get_BackGroundMusicId(EReliveLevelIds lvlId)
-{
-    return gMapData_4CAB58.paths[static_cast<s32>(MapWrapper::ToAO(lvlId))].mBgMusicId;
 }
 
 s32 Path_Get_Paths_Count()

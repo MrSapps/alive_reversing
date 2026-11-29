@@ -1688,8 +1688,7 @@ s16 Glukkon::Brain_3_PlayerControlled()
         {
             gScreenManager->DisableRendering();
 
-            const relive::FmvInfoEntry* pFmvRec = Path_Get_FMV_Record(mMap.mCurrentLevel, mTlvData.mMovieName);
-            relive_new Movie(pFmvRec->mName, mResMan, mMap);
+            relive_new Movie(mResMan.LookUpFmv(mTlvData.mMovieName).mFile.c_str(), mResMan, mMap);
         }
         return Brain_3_PlayerControlled::eBrain3_WaitForMovieToFinish5;
 

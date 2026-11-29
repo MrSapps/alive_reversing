@@ -38,6 +38,25 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
 
+const LevelInfo& BaseMap::GetLevelInfo()
+{
+    static const LevelInfo kNone;
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mCurrentPath);
+    return pPath ? pPath->GetLevelInfo() : kNone;
+}
+
+PathThrowable BaseMap::NextThrowable()
+{
+    if (mNextLevel == mCurrentLevel)
+    {
+        // The paths of this level are loaded
+        const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+        return pPath ? pPath->Throwable() : PathThrowable::eNone;
+    }
+    // Another level: its paths are loaded a little later, and the game needs this now, so its path file says it on its own
+    return mResourceManager.PeekThrowable(mNextLevel, mNextPath);
+}
+
 BinaryPath* BaseMap::GetPathResourceBlockPtr(u32 pathId)
 {
     for (auto& loadedPath : mLoadedPaths)
@@ -565,7 +584,7 @@ void BaseMap::Init(EReliveLevelIds level, s16 path, s16 camera, CameraSwapEffect
         mCurrentCameras[i] = nullptr;
     }
 
-    mOverlayId = -1;
+    mThrowable = PathThrowable::eNone;
 
     mCurrentCamera = -1;
     mCurrentPath = -1;

@@ -80,6 +80,18 @@ public:
         mCreatedProperties.append(new BasicTypeProperty(IntegerType::Int_S32, &field, fieldName, mPropertyTree));
     }
 
+    void Describe(const char* fieldName, const char* text) override
+    {
+        for (QTreeWidgetItem* item : mCreatedProperties)
+        {
+            if (item->text(0) == QString::fromLatin1(fieldName))
+            {
+                item->setToolTip(0, QString::fromUtf8(text));
+                item->setToolTip(1, QString::fromUtf8(text));
+            }
+        }
+    }
+
     void VisitReadOnly(const char* fieldName, const std::string& text) override
     {
         mCreatedProperties.append(new ReadOnlyStringProperty(nullptr, fieldName, QString::fromStdString(text)));
@@ -88,6 +100,11 @@ public:
     void Visit(const char* fieldName, std::string& field) override
     {
         mCreatedProperties.append(new StringProperty(mPropertyTree, nullptr, fieldName, &field));
+    }
+
+    void VisitChoice(const char* fieldName, std::string& field, const std::vector<std::string>& choices) override
+    {
+        mCreatedProperties.append(new ThemeProperty(mPropertyTree, &field, fieldName, choices));
     }
 
     void VisitTheme(const char* fieldName, std::string& field, ThemedType type) override

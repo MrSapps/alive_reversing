@@ -4,6 +4,7 @@
 #include "../../relive_lib/Themes.hpp"
 #include <QObject>
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,8 @@ class ThemeProperty final : public QObject, public PropertyTreeItemBase
 
 public:
     ThemeProperty(PropertyTreeWidget* tree, std::string* field, const char* fieldName, ThemedType type);
+    // A fixed list (no Refresh button: nothing on disk to look for)
+    ThemeProperty(PropertyTreeWidget* tree, std::string* field, const char* fieldName, std::vector<std::string> choices);
 
     QWidget* GetEditorWidget(PropertyTreeWidget* parent) override;
     void Refresh() override;
@@ -41,7 +44,11 @@ private:
     PropertyTreeWidget* mTree = nullptr;
     std::string* mField = nullptr;
     QString mFieldName;
-    ThemedType mType;
+    ThemedType mType = ThemedType::eDoor;
+    // Set for a fixed list
+    std::vector<std::string> mChoices;
+    bool mFixed = false;
+    std::vector<std::string> Names() const;
     QComboBox* mCombo = nullptr;
     QPushButton* mRefresh = nullptr;
     bool mFilling = false;

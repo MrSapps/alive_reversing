@@ -31,6 +31,8 @@
 #include "../AliveLibAE/MainMenu.hpp"
 #include "../AliveLibAE/PauseMenu.hpp"
 #include "../AliveLibAE/QuikSave.hpp"
+#include "../AliveLibAE/LCDStatusBoard.hpp"
+#include "GameObjects/ThrowableArray.hpp"
 #include "data_conversion/AEQuicksaveJson.hpp"
 #include "nlohmann/json.hpp"
 #include "../AliveLibAO/Abe.hpp"
@@ -464,6 +466,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "healing")
     {
         return expectArgs(0, "healing");
+    }
+
+    if (name == "give_throwables")
+    {
+        return expectArgs(1, "give_throwables <count>") && expectNumber(command.mArgs[0], 0);
     }
 
     if (name == "switch")
@@ -1059,6 +1066,28 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         gAbe->mHaveShrykull = 0;
         gAbe->mHaveInvisibility = 0;
         gAbe->mRingPulseTimer = static_cast<s32>(sGnFrame) + 200000;
+        return true;
+    }
+
+    if (name == "give_throwables")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (!gAbe || GetGameType() != GameType::eAe)
+        {
+            Fail(command, "give_throwables needs AE and Abe");
+            return true;
+        }
+        // What picking up that many from the floor does: Abe's own count and the throwable array's
+        const s16 count = static_cast<s16>(std::stoi(args[0]));
+        gAbe->mBaseThrowableCount = static_cast<s16>(gAbe->mBaseThrowableCount + count);
+        if (!gThrowableArray)
+        {
+            gThrowableArray = relive_new ThrowableArray(mResMan, map);
+        }
+        gThrowableArray->Add(count);
         return true;
     }
 
@@ -2199,6 +2228,12 @@ std::string Automation::StateJson(BaseMap& map) const
     state["script_frame"] = mFrames;
     state["movie_playing"] = Movie::gMovieRefCount > 0;
     state["loading"] = mResMan.IsLoading();
+    if (GetGameType() == GameType::eAe)
+    {
+        // The area the camera put Abe in (what a status board's constructor sets, or the camera's "zulag_number" and "muds_in_area")
+        state["zulag_number"] = gZulagNumber;
+        state["muds_in_area"] = gMudokonsInArea;
+    }
 
     BaseGameObject* pModal = map.GetActiveModal();
     state["modal"] = pModal ? nlohmann::json(TypeName(pModal->Type())) : nlohmann::json();

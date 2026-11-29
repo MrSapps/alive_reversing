@@ -267,7 +267,6 @@ public:
         MapObjectBase::Visit(r);
         r.Visit("(AE) Number of Mudokons", mTlv.mNumberOfMuds);
         r.Visit("(AE) Zulag Number", mTlv.mZulagNumber);
-        r.Visit("(AE) Hide Board", mTlv.mHideBoard);
     }
 
     std::string GetIconPath() const override

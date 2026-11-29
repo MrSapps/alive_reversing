@@ -2,6 +2,7 @@
 #include "BinaryPath.hpp"
 #include <algorithm>
 #include "FatalError.hpp"
+#include "GameType.hpp"
 #include "data_conversion/relive_tlvs_serialization.hpp"
 #include "../AliveLibAO/Path.hpp"
 #include "nlohmann/json.hpp"
@@ -222,6 +223,12 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
         camEntry->mY = cam["y"];
         camEntry->mId = cam["id"];
         camEntry->mName = cam["name"];
+        if (cam.contains("zulag_number") && cam.contains("muds_in_area"))
+        {
+            camEntry->mHasArea = true;
+            camEntry->mZulagNumber = cam["zulag_number"];
+            camEntry->mMudsInArea = cam["muds_in_area"];
+        }
 
         auto& mapObjects = cam["map_objects"];
         for (auto i = 0u; i < mapObjects.size(); i++)
@@ -239,6 +246,65 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
 
     mSoundInfo = std::make_shared<PathSoundInfo>();
     from_json(pathJson["map"]["sound_info"], *mSoundInfo);
+
+    // A path that has no size says so (a file from before the grid was in it is given one when it is loaded, see PathMeta.hpp); a camera's size is the game's own if the file has none
+    const nlohmann::json& map = pathJson["map"];
+    const bool isAo = GetGameType() == GameType::eAo;
+    if (!map.contains("grid_width") || !map.contains("grid_height"))
+    {
+        LOG_INFO("Path %u (%s) has no camera size: %d x %d, the game's, is used", mPathId, mJsonFileName.c_str(), isAo ? 1024 : 375, isAo ? 480 : 260);
+    }
+    if (!map.contains("throwable"))
+    {
+        LOG_INFO("Path %u (%s) has no throwable: none is used", mPathId, mJsonFileName.c_str());
+    }
+    const s32 gridWidth = map.value("grid_width", isAo ? 1024 : 375);
+    const s32 gridHeight = map.value("grid_height", isAo ? 480 : 260);
+    if (gridWidth <= 0 || gridHeight <= 0)
+    {
+        ALIVE_FATAL("Path %u (%s) has a camera size of %d x %d: it must be more than 0", mPathId, mJsonFileName.c_str(), gridWidth, gridHeight);
+    }
+    mXSize = map.value("x_size", 0);
+    mYSize = map.value("y_size", 0);
+    if (!map.contains("x_size") || !map.contains("y_size"))
+    {
+        // A file from before the size was in it: the cameras it has say how far it goes (as the editor reads one)
+        for (const auto& camEntry : mCameras)
+        {
+            mXSize = std::max(mXSize, camEntry->mX + 1);
+            mYSize = std::max(mYSize, camEntry->mY + 1);
+        }
+        LOG_INFO("Path %u (%s) has no size: %d x %d cameras, as its cameras say", mPathId, mJsonFileName.c_str(), mXSize, mYSize);
+    }
+    mGeometry.mLeft = 0;
+    mGeometry.mRight = 0;
+    mGeometry.mGridWidth = static_cast<s16>(gridWidth);
+    mGeometry.mGridHeight = static_cast<s16>(gridHeight);
+    mGeometry.mTop = static_cast<s16>(mXSize * gridWidth);
+    mGeometry.mBottom = static_cast<s16>(mYSize * gridHeight);
+
+    mThrowable = PathThrowableFromString(map.value("throwable", std::string("none")), ("path " + std::to_string(mPathId)).c_str());
+}
+
+void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
+{
+    // Only what the json has: it may be the level's, or a path's own (an ender's) laid over it
+    if (levelInfo.contains("reverb"))
+    {
+        mLevelInfo.mReverb = levelInfo["reverb"].get<s16>();
+    }
+    if (levelInfo.contains("background_music"))
+    {
+        mLevelInfo.mBackgroundMusic = levelInfo["background_music"].get<s16>();
+    }
+    if (levelInfo.contains("mudokons"))
+    {
+        const nlohmann::json& muds = levelInfo["mudokons"];
+        mLevelInfo.mMudsTotal = muds.value("total", mLevelInfo.mMudsTotal);
+        mLevelInfo.mMudsGoodEnding = muds.value("good_ending", mLevelInfo.mMudsGoodEnding);
+        mLevelInfo.mMudsBadEnding = muds.value("bad_ending", mLevelInfo.mMudsBadEnding);
+        mLevelInfo.mMudsInLevel = muds.value("in_level", mLevelInfo.mMudsInLevel);
+    }
 }
 
 TlvIterator BinaryPath::TlvById(const Guid& id)
@@ -296,4 +362,14 @@ void BinaryPath::ClearSpawnedFlags()
             pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
         }
     }
+}
+
+PathThrowable PathThrowableFromString(const std::string& name, const char* where)
+{
+    PathThrowable result = PathThrowable::eNone;
+    if (!PathThrowableByName(name, result))
+    {
+        LOG_ERROR("%s has throwable \"%s\", which is not rock, meat, bone, grenade or none: none is used", where, name.c_str());
+    }
+    return result;
 }

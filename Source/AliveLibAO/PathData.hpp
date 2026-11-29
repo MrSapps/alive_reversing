@@ -50,7 +50,6 @@ struct PathRootContainer final
 const PathBlyRec* Path_Get_Bly_Record(EReliveLevelIds level, u16 path);
 
 FmvInfo* Path_Get_FMV_Record(EReliveLevelIds levelId, u16 fmvId);
-FmvInfo* Path_Get_FMV_Record(EReliveLevelIds levelId, const std::string& fmvName);
 
 // All real, unique FMV (.DDV) filenames referenced by any level's FmvInfo table -
 // used to drive FMV data conversion without a separately-maintained hardcoded list.
@@ -71,11 +70,9 @@ const char_type* Path_Get_BndName(EReliveLevelIds lvlId);
 // note: has to be writable
 SoundBlockInfo* Path_Get_MusicInfo(EReliveLevelIds lvlId);
 
-s16 Path_Get_Reverb(EReliveLevelIds lvlId);
 
 const char_type* Path_Get_BsqFileName(EReliveLevelIds lvlId);
 
-s16 Path_Get_BackGroundMusicId(EReliveLevelIds lvlId);
 
 s32 Path_Get_Paths_Count();
 

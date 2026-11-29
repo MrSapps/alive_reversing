@@ -1960,7 +1960,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
-    MarkSlogPens(&input, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkSlogPens(&input, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     return true;
 }
 
@@ -2003,7 +2003,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         {
             NavInput in = BuildNavInput(map);
             NavInput scratch = in;
-            MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+            MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
         }
         if (fliers || lockers)
         {
@@ -2011,7 +2011,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             if (slogs)
             {
                 NavInput scratch = in;
-                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
             }
             if (fliers)
             {
@@ -2913,7 +2913,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);
-    MarkSlogPens(&in, things, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkSlogPens(&in, things, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     return in;
 }
 

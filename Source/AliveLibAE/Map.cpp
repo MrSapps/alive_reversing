@@ -12,6 +12,8 @@
 #include "../relive_lib/GameObjects/BackgroundMusic.hpp"
 #include "stdlib.hpp"
 #include "QuikSave.hpp"
+#include "LCDStatusBoard.hpp"
+#include "MainMenu.hpp"
 #include "Sfx.hpp"
 #include "CameraSwapper.hpp"
 #include "../relive_lib/Events.hpp"
@@ -39,12 +41,6 @@ Map::Map(ResourceManager& resMan, relive::Factory& factory)
 Map::~Map()
 {
     Shutdown();
-}
-
-s16 Map::GetOverlayId()
-{
-    // TODO: Probably need to redo field_C data as 1 bytes instead of a word
-    return Path_Get_Bly_Record(mNextLevel, mNextPath)->mOverlayId & 0xFF;
 }
 
 CameraPos Map::Rect_Location_Relative_To_Active_Camera(const PSX_RECT* pRect, s16 /*width*/)
@@ -191,9 +187,10 @@ ScreenChangeResult Map::StartLoadCamera()
         }
     }
 
+    // From the next path's data, as the compiled table was read here
     if (LevelChanged() || PathChanged() || mForceLoad)
     {
-        mOverlayId = GetOverlayId();
+        mThrowable = NextThrowable();
     }
 
 
@@ -252,13 +249,13 @@ void Map::ContinueLoadCamera()
     {
         if (mNextLevel != mCurrentLevel)
         {
-            // Sound files pended by LoadPathsAndPendSounds
+            // Sound files pended by LoadPathsAndPendSounds. The reverb and the music are the level's (level_info.json), as the next path carries them
             BinaryPath* pNextPath = GetPathResourceBlockPtr(mNextPath);
-            SND_Load_VABS(pNextPath->GetSoundInfo(), Path_Get_Reverb(mNextLevel), mResourceManager); // TODO: Remove hard coded data
+            LOG_INFO("Level changed: reverb %d, background music %d, Mudokons %d (in the level %d)", pNextPath->GetLevelInfo().mReverb, pNextPath->GetLevelInfo().mBackgroundMusic, pNextPath->GetLevelInfo().mMudsTotal, pNextPath->GetLevelInfo().mMudsInLevel);
+            SND_Load_VABS(pNextPath->GetSoundInfo(), pNextPath->GetLevelInfo().mReverb, mResourceManager);
             SND_Load_Seqs(gSeqData.mSeqs, pNextPath->GetSoundInfo(), mResourceManager);
 
-            // TODO: Remove hard coded data
-            relive_new BackgroundMusic(Path_Get_BackGroundMusicId(mNextLevel), mResourceManager, *this);
+            relive_new BackgroundMusic(pNextPath->GetLevelInfo().mBackgroundMusic, mResourceManager, *this);
         }
 
         if (!mForceLoad)
@@ -284,10 +281,8 @@ void Map::ContinueLoadCamera()
     mCurrentLevel = mNextLevel;
     mCurrentCamera = mNextCamera;
 
-    const relive::PathBlyRec* pPathRec_1 = Path_Get_Bly_Record(mNextLevel, mNextPath);
-
     mPath.Init(
-        pPathRec_1->mPathData,
+        GetPathResourceBlockPtr(mNextPath)->Geometry(),
         mNextLevel,
         mNextPath,
         mNextCamera,
@@ -383,6 +378,20 @@ void Map::FinishLoadCamera()
     if (!gScreenManager)
     {
         gScreenManager = relive_new ScreenManager(mCurrentCameras[0]->mCamRes, &mCameraOffset, GetResourceManager(), *this);
+    }
+
+    // The area the camera is in: what its (hidden) status board used to set when it was made
+    if (const BinaryPath::CamEntry* pCam = GetPathResourceBlockPtr(mCurrentPath)->CameraAt(mCamIdxOnX, mCamIdxOnY))
+    {
+        if (pCam->mHasArea)
+        {
+            gMudokonsInArea = static_cast<s16>(pCam->mMudsInArea);
+            gZulagNumber = static_cast<s8>(pCam->mZulagNumber);
+            if (gZulagNumber > ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData))
+            {
+                ALIVE_FATAL("A camera has Zulag number %d, the most is %d", gZulagNumber, static_cast<s32>(ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData)));
+            }
+        }
     }
 
     mPath.Loader(mCamIdxOnX, mCamIdxOnY, relive::Factory::LoadMode::ConstructObject_0, ReliveTypes::eNone); // none = load all
@@ -727,16 +736,17 @@ s32 Map::VPurpleLightFrameCount(s16 /*bMakeInvisible*/)
     return 12;
 }
 
-BaseGameObject* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds lvlId)
+BaseGameObject* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds /*lvlId*/)
 {
-    relive::FmvInfoEntry* pFmvRec1 = Path_Get_FMV_Record(lvlId, pMap->mFmvIds.mFmv1);
-    relive::FmvInfoEntry* pFmvRec2 = Path_Get_FMV_Record(lvlId, pMap->mFmvIds.mFmv2);
-    relive::FmvInfoEntry* pFmvRec3 = Path_Get_FMV_Record(lvlId, pMap->mFmvIds.mFmv3);
+    // Each movie is what fmvs.json says it is (a name it does not list is a plain movie)
+    const ResourceManager::FmvEntry fmv1 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv1);
+    const ResourceManager::FmvEntry fmv2 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv2);
+    const ResourceManager::FmvEntry fmv3 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv3);
 
     return relive_new CameraSwapper(ppBits, pMap->mResourceManager, *pMap,
-                                     pFmvRec1 && pFmvRec1->mFlags == 1, pFmvRec1 ? pFmvRec1->mName : nullptr,
-                                     pFmvRec2 && pFmvRec2->mFlags == 1, pFmvRec2 ? pFmvRec2->mName : nullptr,
-                                     pFmvRec3 && pFmvRec3->mFlags == 1, pFmvRec3 ? pFmvRec3->mName : nullptr);
+                                     fmv1.mPutDispEnv, pMap->mFmvIds.mFmv1.empty() ? std::string() : fmv1.mFile,
+                                     fmv2.mPutDispEnv, pMap->mFmvIds.mFmv2.empty() ? std::string() : fmv2.mFile,
+                                     fmv3.mPutDispEnv, pMap->mFmvIds.mFmv3.empty() ? std::string() : fmv3.mFile);
 }
 
 

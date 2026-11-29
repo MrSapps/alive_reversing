@@ -57,7 +57,6 @@ struct SeqHandleTable final
 
 // note: has to be writable
 relive::FmvInfoEntry* Path_Get_FMV_Record(EReliveLevelIds lvlId, u16 fmvId);
-relive::FmvInfoEntry* Path_Get_FMV_Record(EReliveLevelIds lvlId, const std::string& fmvName);
 
 // All real, unique FMV (.DDV) filenames referenced by any level's FmvInfo table -
 // used to drive FMV data conversion without a separately-maintained hardcoded list.
@@ -78,11 +77,9 @@ const char_type* Path_Get_BndName(EReliveLevelIds lvlId);
 // note: has to be writable
 relive::SoundBlockInfo* Path_Get_MusicInfo(EReliveLevelIds lvlId);
 
-s16 Path_Get_Reverb(EReliveLevelIds lvlId);
 
 const char_type* Path_Get_BsqFileName(EReliveLevelIds lvlId);
 
-s16 Path_Get_BackGroundMusicId(EReliveLevelIds lvlId);
 
 s32 Path_Get_Paths_Count();
 
@@ -92,8 +89,6 @@ CollisionInfo* GetCollisions(s32 lvlId);
 
 relive::PathData* GetPathData(s32 lvlId);
 
-void Path_SetMudsInLevel(EReliveLevelIds lvlId, u32 pathId, u32 count);
 
-s16 Path_GetMudsInLevel(EReliveLevelIds lvlId, u32 pathId);
 
 extern SeqHandleTable gSeqData;

@@ -1191,7 +1191,6 @@ void to_json(nlohmann::json& j, const Path_LCDStatusBoard& p)
         {"base", ToBase(p)},
         {"number_of_muds", p.mNumberOfMuds},
         {"zulag_number", p.mZulagNumber},
-        {"hide_board", p.mHideBoard},
     };
 }
 
@@ -1200,7 +1199,6 @@ void from_json(const nlohmann::json& j, Path_LCDStatusBoard& p)
     j.at("base").get_to(ToBase(p));
     j.at("number_of_muds").get_to(p.mNumberOfMuds);
     j.at("zulag_number").get_to(p.mZulagNumber);
-    j.at("hide_board").get_to(p.mHideBoard);
 }
 
 // Path_CreditsController

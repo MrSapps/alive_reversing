@@ -28,7 +28,6 @@ public:
     Guid mTlvId;
     s16 mXPos = 0;
     s16 mYPos = 0;
-    s16 mHideBoard = 0;
     s16 mMudsLeftInArea = 0;
 };
 

@@ -54,6 +54,38 @@ TEST(Model, NewPathRoundTripsThroughJson)
     EXPECT_EQ(loaded.ToJson(), json);
 }
 
+// The engine's data of a path (see DATA_DRIVEN.md) is kept by the editor although it has no widget for it: the camera grid, the throwable, an ender path's
+// music, and a camera's area
+TEST(Model, EngineDataOfAPathAndOfACameraSurvivesALoadAndSave)
+{
+    Model model;
+    model.CreateAsNewPath(1, GameType::eAe, 2, 1);
+    nlohmann::json root = nlohmann::json::parse(model.ToJson());
+    auto& map = root["map"];
+    map["grid_width"] = 400;
+    map["grid_height"] = 300;
+    map["throwable"] = "bone";
+    map["reverb"] = 17;
+    map["background_music"] = 4;
+    map["mudokons"] = nlohmann::json{{"total", 10}, {"good_ending", 5}, {"bad_ending", 7}, {"in_level", 3}};
+    map["cameras"] = nlohmann::json::array({nlohmann::json{{"name", "1"}, {"id", 101}, {"x", 0}, {"y", 0}, {"zulag_number", 4}, {"muds_in_area", 12}, {"map_objects", nlohmann::json::array()}},
+                                            nlohmann::json{{"name", ""}, {"id", 0}, {"x", 1}, {"y", 0}, {"zulag_number", 5}, {"muds_in_area", 2}, {"map_objects", nlohmann::json::array()}}});
+    Model loaded;
+    loaded.LoadJsonFromString(root.dump(4));
+    const nlohmann::json saved = nlohmann::json::parse(loaded.ToJson());
+    EXPECT_EQ(saved["map"]["grid_width"], 400);
+    EXPECT_EQ(saved["map"]["grid_height"], 300);
+    EXPECT_EQ(saved["map"]["throwable"], "bone");
+    EXPECT_EQ(saved["map"]["reverb"], 17);
+    EXPECT_EQ(saved["map"]["background_music"], 4);
+    EXPECT_EQ(saved["map"]["mudokons"]["in_level"], 3);
+    ASSERT_EQ(saved["map"]["cameras"].size(), 2u);
+    EXPECT_EQ(saved["map"]["cameras"][0]["zulag_number"], 4);
+    EXPECT_EQ(saved["map"]["cameras"][0]["muds_in_area"], 12);
+    // A camera with no picture and no objects but an area is kept
+    EXPECT_EQ(saved["map"]["cameras"][1]["zulag_number"], 5);
+}
+
 TEST(Model, LoadSaveKeepsObjectsCollisionsAndCameras)
 {
     Model model;
@@ -2238,7 +2270,10 @@ TEST(ModelPlacement, ConvertedGameDataRoundTripsAndPlacementIsStable)
         nlohmann::json savedWithoutSize = saved;
         savedWithoutSize["map"].erase("x_size");
         savedWithoutSize["map"].erase("y_size");
-        const std::string difference = FirstDifference(original, savedWithoutSize, "");
+        nlohmann::json originalWithoutSize = original;
+        originalWithoutSize["map"].erase("x_size");
+        originalWithoutSize["map"].erase("y_size");
+        const std::string difference = FirstDifference(originalWithoutSize, savedWithoutSize, "");
         if (!difference.empty())
         {
             ADD_FAILURE() << "does not round trip: " << file.toStdString() << " first difference " << difference;
@@ -2341,4 +2376,100 @@ TEST(ModelEdits, APathPropertyAndACameraPropertyAreOneUndoableEditEach)
     EXPECT_EQ(camera->mId, oldId + 7);
     // Two path edits do not merge into one entry (so each has its own history text)
     EXPECT_FALSE(edit->CanMergeWith(*edit));
+}
+
+// ---- The data driven keys (DATA_DRIVEN.md): throwable, the camera grid, a camera's Mudokon area ----
+
+#include "../../relive_lib/PathInfoTypes.hpp"
+
+TEST(ModelEdits, ThrowableAndACamerasAreaAreEditableUndoableAndSaved)
+{
+    Harness h;
+    EXPECT_EQ(h.M().Properties().mThrowable, "none");
+    auto edit = h.Do("Change property Throwable from none to meat", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mThrowable = "meat";
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    Model loaded;
+    loaded.LoadJsonFromString(h.M().ToJson());
+    EXPECT_EQ(loaded.Properties().mThrowable, "meat");
+    EXPECT_NE(h.M().ToJson().find("\"throwable\": \"meat\""), std::string::npos);
+
+    EditorCamera* camera = h.M().CameraAt(0, 0);
+    ASSERT_NE(camera, nullptr);
+    EXPECT_FALSE(camera->mHasArea);
+    EXPECT_EQ(h.M().ToJson().find("zulag_number"), std::string::npos) << "a camera without an area writes neither key";
+    auto areaEdit = h.Do("Change property Zulag number", [&](Model& m)
+        {
+            m.EditCamera(camera, [&](EditorCamera& c)
+                {
+                    c.mHasArea = true;
+                    c.mZulagNumber = 3;
+                    c.mMudsInArea = 7;
+                });
+        });
+    ASSERT_NE(areaEdit, nullptr);
+    Model again;
+    again.LoadJsonFromString(h.M().ToJson());
+    const EditorCamera* reloaded = again.CameraAt(0, 0);
+    ASSERT_NE(reloaded, nullptr);
+    EXPECT_TRUE(reloaded->mHasArea);
+    EXPECT_EQ(reloaded->mZulagNumber, 3);
+    EXPECT_EQ(reloaded->mMudsInArea, 7);
+}
+
+TEST(PathThrowables, TheListIsTheEnginesAndEveryNameParsesBack)
+{
+    const auto names = PathThrowableNames();
+    EXPECT_EQ(names, (std::vector<std::string>{"none", "rock", "meat", "bone", "grenade"}));
+    for (const std::string& name : names)
+    {
+        PathThrowable value = PathThrowable::eGrenade;
+        ASSERT_TRUE(PathThrowableByName(name, value)) << name;
+        EXPECT_STREQ(PathThrowableName(value), name.c_str());
+    }
+    PathThrowable ignored;
+    EXPECT_FALSE(PathThrowableByName("sword", ignored));
+}
+
+TEST(ModelLoad, AnOlderPathWithAHiddenStatusBoardLoadsWithoutIt)
+{
+    // A path of the older format: a status board with hide_board in it. It loads (upgraded: the hidden board becomes its camera's area) and the board has no such field now.
+    Model made;
+    made.CreateAsNewPath(1, GameType::eAe, 1, 1);
+    nlohmann::json json = nlohmann::json::parse(made.ToJson());
+    ASSERT_TRUE(json["map"]["cameras"].is_array()) << json.dump();
+    if (json["map"]["cameras"].empty())
+    {
+        json["map"]["cameras"].push_back({{"id", 1}, {"name", "1"}, {"x", 0}, {"y", 0}, {"map_objects", nlohmann::json::array()}});
+    }
+    json["path_version"] = 27;
+    nlohmann::json board = {{"base", {{"bottom_right_x", 100}, {"bottom_right_y", 80}, {"id", {{"guid", "{0A06109A-00000000-00000000-00000000}"}}}, {"length", 0}, {"tlv_flags", 0}, {"tlv_specific_meaning", 0}, {"top_left_x", 20}, {"top_left_y", 20}}},
+        {"tlv_type", "lcd_status_board"}, {"hide_board", true}, {"zulag_number", 2}, {"number_of_muds", 5}};
+    json["map"]["cameras"][0]["map_objects"] = nlohmann::json::array({board});
+    json["map"]["cameras"][0]["name"] = "1";
+    Model loaded;
+    try
+    {
+        loaded.LoadJsonFromString(json.dump(), "mines");
+    }
+    catch (const std::exception& e)
+    {
+        FAIL() << e.what();
+    }
+    catch (...)
+    {
+        FAIL() << "not a std exception";
+    }
+    EXPECT_EQ(loaded.ToJson().find("hide_board"), std::string::npos) << "a status board is always shown now";
+    // The hidden board is the camera's area now (the upgrade of the older file)
+    const EditorCamera* camera = loaded.CameraAt(0, 0);
+    ASSERT_NE(camera, nullptr);
+    EXPECT_TRUE(camera->mHasArea) << loaded.ToJson();
+    EXPECT_EQ(camera->mZulagNumber, 2);
+    EXPECT_EQ(camera->mMudsInArea, 5);
 }

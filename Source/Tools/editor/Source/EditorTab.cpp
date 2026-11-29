@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include "ResizeableArrowItem.hpp"
 #include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
@@ -215,6 +216,29 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
 
+    // The level's own values (level_info.json, one folder above the path's): facts shown with the path's properties
+    {
+        QFile levelInfo(QDir(mPathDirectory).absoluteFilePath(QStringLiteral("../level_info.json")));
+        if (levelInfo.open(QIODevice::ReadOnly))
+        {
+            const nlohmann::json info = nlohmann::json::parse(levelInfo.readAll().toStdString(), nullptr, false);
+            if (info.is_object())
+            {
+                LevelFacts facts;
+                facts.mKnown = true;
+                facts.mReverb = info.value("reverb", 0);
+                facts.mBackgroundMusic = info.value("background_music", -1);
+                if (info.contains("mudokons") && info["mudokons"].is_object())
+                {
+                    facts.mMudsTotal = info["mudokons"].value("total", 0);
+                    facts.mMudsGoodEnding = info["mudokons"].value("good_ending", 0);
+                    facts.mMudsBadEnding = info["mudokons"].value("bad_ending", 0);
+                    facts.mMudsInLevel = info["mudokons"].value("in_level", 0);
+                }
+                mModel->SetLevelFacts(facts);
+            }
+        }
+    }
     mScene->SetLayersShown(LayersWanted());
     SyncPropertyEditor();
 }

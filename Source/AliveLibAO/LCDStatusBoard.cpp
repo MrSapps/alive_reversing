@@ -4,7 +4,6 @@
 #include "../relive_lib/Events.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "DDCheat.hpp"
-#include "PathDataExtensions.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
 #include "../relive_lib/LcdLayout.hpp"
@@ -52,7 +51,7 @@ void LCDStatusBoard::VUpdate()
 void LCDStatusBoard::VRender(OrderingTable& ot)
 {
     // Drawn in this order: the muds left (the employees), killed, rescued
-    const std::vector<LcdLayout::Row> rows = LcdLayout::StatusBoardAo(mXPos, mYPos, Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath) - gRescuedMudokons - gKilledMudokons, gKilledMudokons, gRescuedMudokons);
+    const std::vector<LcdLayout::Row> rows = LcdLayout::StatusBoardAo(mXPos, mYPos, mMap.GetLevelInfo().mMudsTotal - gRescuedMudokons - gKilledMudokons, gKilledMudokons, gRescuedMudokons);
     AliveFont* fonts[3] = {&mEmployeesFont, &mKilledMudsFont, &mRescuedMudsFont};
     for (size_t i = 0; i < rows.size(); i++)
     {

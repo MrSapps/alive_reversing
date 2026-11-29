@@ -8,6 +8,7 @@
 
 #include "data_conversion/data_conversion.hpp"
 #include "data_conversion/PathPlacement.hpp"
+#include "data_conversion/PathMeta.hpp"
 #include "data_conversion/AnimConversionInfo.hpp"
 #include "data_conversion/PNGFile.hpp"
 #include "data_conversion/SpritePageWriter.hpp"
@@ -532,9 +533,99 @@ bool ResourceManager::IsLoading()
     return !mPendingAnimations.empty() || !mPendingCams.empty() || !mPendingFg1s.empty() || !mPendingLevelPaths.empty() || !mPendingSoundFiles.empty() || !mPendingFonts.empty();
 }
 
+PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
+{
+    const auto key = std::make_pair(static_cast<s32>(level), pathId);
+    auto cached = mPeekedThrowables.find(key);
+    if (cached != mPeekedThrowables.end())
+    {
+        return cached->second;
+    }
+
+    PathThrowable result = PathThrowable::eNone;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path pathDir = PerLvlBasePath(basePath, level);
+        FileSystem::Path levelInfo = pathDir;
+        levelInfo.Append("level_info.json");
+        if (mFs.LoadToString(levelInfo).empty())
+        {
+            continue;
+        }
+        // The level the loader takes is the first with a level_info.json, and its path files are next to it
+        FileSystem::Path pathFile = pathDir;
+        pathFile.Append(std::to_string(pathId)).Append("path.json");
+        const std::string text = mFs.LoadToString(pathFile);
+        if (!text.empty())
+        {
+            const nlohmann::json whole = nlohmann::json::parse(text, nullptr, false);
+            if (!whole.is_discarded() && whole.contains("map"))
+            {
+                // Just what the throwable needs, and what the loader would add to a file from before it was there
+                nlohmann::json small = {{"game", GetGameType() == GameType::eAo ? "AO" : "AE"}, {"map", {{"path_id", pathId}}}};
+                if (whole["map"].contains("throwable"))
+                {
+                    small["map"]["throwable"] = whole["map"]["throwable"];
+                }
+                else
+                {
+                    PathMeta::UpgradePathByFolderName(small, LvlDirName(level), basePath != mModPath);
+                }
+                result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
+            }
+        }
+        break;
+    }
+    mPeekedThrowables[key] = result;
+    return result;
+}
+
+ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
+{
+    if (!mFmvEntriesLoaded)
+    {
+        mFmvEntriesLoaded = true;
+        // The last search path first, so the first one overwrites what the others say
+        for (auto it = mSearchPaths.rbegin(); it != mSearchPaths.rend(); ++it)
+        {
+            FileSystem::Path file(*it);
+            file.Append("fmvs.json");
+            const std::string text = mFs.LoadToString(file);
+            if (text.empty())
+            {
+                continue;
+            }
+            const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_discarded() || !j.contains("fmvs") || !j["fmvs"].is_object())
+            {
+                LOG_ERROR("%s is not a movie list: ignored", file.GetPath().c_str());
+                continue;
+            }
+            for (auto& [name, v] : j["fmvs"].items())
+            {
+                FmvEntry e;
+                e.mFile = v.value("file", name);
+                e.mStopMusic = v.value("stop_music", false);
+                e.mPutDispEnv = v.value("put_disp_env", false);
+                mFmvEntries[name] = std::move(e);
+            }
+        }
+    }
+
+    auto it = mFmvEntries.find(fmvName);
+    if (it != mFmvEntries.end())
+    {
+        return it->second;
+    }
+    FmvEntry e;
+    e.mFile = fmvName;
+    return e;
+}
+
 std::string ResourceManager::FmvPath(const std::string& fmvName)
 {
     const std::string webmName = relive::FmvNameWithoutExtension(fmvName) + ".webm";
+    std::vector<std::string> searched;
     for (const auto& basePath : mSearchPaths)
     {
         FileSystem::Path filePath(basePath);
@@ -544,6 +635,7 @@ std::string ResourceManager::FmvPath(const std::string& fmvName)
         {
             return filePath.GetPath();
         }
+        searched.push_back(filePath.GetPath());
     }
 
     // The game's own movie, as the conversion copied it
@@ -556,6 +648,22 @@ std::string ResourceManager::FmvPath(const std::string& fmvName)
         {
             return filePath.GetPath();
         }
+        searched.push_back(filePath.GetPath());
+    }
+
+    // The original file in the working directory, or no movie at all: said once, and the movie is skipped
+    if (!fmvName.empty() && !mFs.FileExists(fmvName.c_str()))
+    {
+        if (mReportedMissingFmvs.insert(fmvName).second)
+        {
+            std::string list;
+            for (const auto& p : searched)
+            {
+                list += "\n  " + p;
+            }
+            LOG_ERROR("Movie \"%s\" not found, skipped. Searched:%s", fmvName.c_str(), list.c_str());
+        }
+        return {};
     }
     return fmvName;
 }
@@ -1152,6 +1260,13 @@ private:
             if (!jsonStr.empty())
             {
                 nlohmann::json j = nlohmann::json::parse(jsonStr);
+                // A level from before its music, reverb and Mudokon counts were in it: they are what the original game had for it, added here in memory
+                // Only the files that were converted from the original game are filled in from its tables; a mod's level without them gets the defaults
+                const bool fromOriginalData = basePath != mResMan->mModPath;
+                if (fromOriginalData && PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(mLvlId)))
+                {
+                    LOG_INFO("Level info of %s is of an older version: its music, reverb and Mudokon counts were added on loading", LvlDirName(mLvlId).c_str());
+                }
                 const auto& paths = j["paths"];
                 for (const auto& path : paths)
                 {
@@ -1178,7 +1293,7 @@ private:
                     // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
                     try
                     {
-                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId)))
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData))
                         {
                             LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
                         }
@@ -1192,6 +1307,9 @@ private:
 
                     auto pathBuffer = std::make_unique<BinaryPath>(pathJsonFile.GetPath(), pathJson["map"]["path_id"]);
                     pathBuffer->CreateFromJson(pathJson);
+                    // The level's own, then what the path says of itself (an ender's path has its own music)
+                    pathBuffer->SetLevelInfo(j);
+                    pathBuffer->SetLevelInfo(pathJson["map"]);
 
                     PathSoundInfo& soundInfo = *pathBuffer->GetSoundInfo();
                     const ResourceManager::SoundThemeInfo& themeInfo = mResMan->LoadSoundThemeInfo(soundInfo.mSoundTheme);

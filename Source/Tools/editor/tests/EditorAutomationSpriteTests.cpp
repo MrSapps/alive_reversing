@@ -951,3 +951,71 @@ TEST(EditorAutomationProperties, ThePathAndACameraHavePropertiesInThePanelAndEdi
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// Throwable and a camera's Mudokon area through the property panel, and the level's values as facts.
+TEST(EditorAutomationProperties, ThrowableAndAMudokonAreaEditThroughTheModelAndTheLevelsValuesShow)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString pathDir = work.path() + "/levels/mines/10";
+    ASSERT_TRUE(QDir().mkpath(pathDir));
+    const QString pathFile = pathDir + "/path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/slig_and_door_path.json", pathFile));
+    QFile info(work.path() + "/levels/mines/level_info.json");
+    ASSERT_TRUE(info.open(QIODevice::WriteOnly));
+    info.write("{\"reverb\": 16, \"background_music\": 8, \"mudokons\": {\"total\": 99, \"good_ending\": 50, \"bad_ending\": 75, \"in_level\": 0}, \"paths\": []}");
+    info.close();
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}}).at("result").value("opened", false));
+    auto rows = [&]() { return client.Call({{"cmd", "get_tree_items"}, {"target", "treeWidget"}}).at("result").dump(); };
+    auto modelJson = [&]() { const auto j = client.Call({{"cmd", "get_model_json"}}).at("result").at("json"); return (j.is_string() ? nlohmann::json::parse(j.get<std::string>()) : j).dump(); };
+    const std::string pathRows = rows();
+    EXPECT_NE(pathRows.find("Level: reverb"), std::string::npos) << pathRows;
+    EXPECT_NE(pathRows.find("Level: Mudokons"), std::string::npos);
+    EXPECT_NE(pathRows.find("Throwable"), std::string::npos);
+
+    // Throwable: a drop-down of the engine's names
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Throwable"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Throwable"}, {"value", "meat"}}).value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Throwable from none to meat"));
+    EXPECT_NE(modelJson().find("\"throwable\":\"meat\""), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_NE(modelJson().find("\"throwable\":\"none\""), std::string::npos);
+
+    // A camera's area: select the camera by its label, turn the area on, set the numbers
+    const nlohmann::json items = GetSceneItems(client);
+    nlohmann::json camera;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera" && !item.value("camName", std::string()).empty())
+        {
+            camera = item;
+        }
+    }
+    ASSERT_FALSE(camera.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", camera.at("sceneX").get<double>() + 150}, {"y", camera.at("sceneY").get<double>() + 100}, {"scale", 2.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    ASSERT_TRUE(SendMouseEvent(client, "down", label));
+    ASSERT_TRUE(SendMouseEvent(client, "up", label));
+    ASSERT_NE(rows().find("Zulag number"), std::string::npos);
+    EXPECT_EQ(modelJson().find("zulag_number"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Has Mudokon area"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Has Mudokon area"}, {"value", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Zulag number"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Zulag number"}, {"value", 3}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Mudokons in area"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Mudokons in area"}, {"value", 12}}).value("ok", false));
+    const auto history = GetUndoWidgetTextList(client);
+    EXPECT_TRUE(UndoContains(history, "Change property Zulag number from 0 to 3"));
+    EXPECT_TRUE(UndoContains(history, "Change property Mudokons in area from 0 to 12"));
+    const std::string json = modelJson();
+    EXPECT_NE(json.find("\"zulag_number\":3"), std::string::npos);
+    EXPECT_NE(json.find("\"muds_in_area\":12"), std::string::npos);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

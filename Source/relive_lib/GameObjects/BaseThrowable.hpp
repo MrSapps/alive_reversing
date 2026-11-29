@@ -29,5 +29,3 @@ protected:
 BaseThrowable* Make_Throwable(FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map);
 
 extern bool gInfiniteThrowables; // AE
-extern const AOTypes gThrowableFromOverlayIdAO[54];
-extern const AETypes gThrowableFromOverlayIdAE[252];

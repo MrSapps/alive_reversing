@@ -35,7 +35,6 @@ public:
     Map(ResourceManager& resMan, relive::Factory& factory);
     ~Map();
 
-    s16 GetOverlayId() override;
 
     BasePath& GetPath() override
     {
