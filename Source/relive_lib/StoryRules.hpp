@@ -54,6 +54,23 @@ struct StoryRule final
     s32 mDoorState = 0;
 };
 
+// A row of one of the menu's lists (game_config.json "level_select", "demos", "movie_select")
+struct MenuRow final
+{
+    std::string mName;
+    EReliveLevelIds mLevel = EReliveLevelIds::eNone;
+    s32 mPath = 0;
+    s32 mCamera = 0;
+    // level_select: -1 full scale, -2 half, as the original menu had it; where Abe starts
+    s32 mStartScale = -1;
+    s32 mAbeX = 0;
+    s32 mAbeY = 0;
+    // demos: the number of its files (ATTR<n>.SAV, PLAYBK<n>.JOY)
+    s32 mDemoId = 0;
+    // movie_select: the movie to play, empty for none
+    std::string mMovie;
+};
+
 class StoryConfig final
 {
 public:
@@ -89,7 +106,18 @@ public:
         return mEntryGreeting != EReliveLevelIds::eNone && level == mEntryGreeting;
     }
 
+    // The menus' lists: the level select (the cheat), the demos (the attract mode and the demo list), the movie select
+    const std::vector<MenuRow>& LevelSelect() const { return mLevelSelect; }
+    const std::vector<MenuRow>& Demos() const { return mDemos; }
+    const std::vector<MenuRow>& MovieSelect() const { return mMovieSelect; }
+    // The movie of the main menu's backstory button (AE)
+    const std::string& BackstoryMovie() const { return mBackstoryMovie; }
+
 private:
+    std::vector<MenuRow> mLevelSelect;
+    std::vector<MenuRow> mDemos;
+    std::vector<MenuRow> mMovieSelect;
+    std::string mBackstoryMovie;
     std::vector<StoryRule> mRules;
     EReliveLevelIds mMenuLevel = EReliveLevelIds::eMenu;
     EReliveLevelIds mCreditsLevel = EReliveLevelIds::eCredits;

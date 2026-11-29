@@ -45,6 +45,30 @@ static std::vector<u16> SwitchesFromJson(const nlohmann::json& rule, const char*
     return out;
 }
 
+static std::vector<MenuRow> MenuRowsFromJson(const nlohmann::json& j, const char* key)
+{
+    std::vector<MenuRow> rows;
+    if (!j.contains(key) || !j[key].is_array())
+    {
+        return rows;
+    }
+    for (const auto& r : j[key])
+    {
+        MenuRow row;
+        row.mName = r.value("name", std::string());
+        row.mLevel = LevelFromJson(r, "level");
+        row.mPath = r.value("path", 1);
+        row.mCamera = r.value("camera", 1);
+        row.mStartScale = r.value("start_scale", -1);
+        row.mAbeX = r.value("abe_x", 0);
+        row.mAbeY = r.value("abe_y", 0);
+        row.mDemoId = r.value("demo_id", 0);
+        row.mMovie = r.value("movie", std::string());
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 std::shared_ptr<StoryConfig> StoryConfig::Parse(const std::string& jsonText)
 {
     auto config = std::make_shared<StoryConfig>();
@@ -65,6 +89,10 @@ std::shared_ptr<StoryConfig> StoryConfig::Parse(const std::string& jsonText)
     {
         config->mEntryGreeting = LevelFromJson(j["entry_greeting"], "level");
     }
+    config->mLevelSelect = MenuRowsFromJson(j, "level_select");
+    config->mDemos = MenuRowsFromJson(j, "demos");
+    config->mMovieSelect = MenuRowsFromJson(j, "movie_select");
+    config->mBackstoryMovie = j.value("backstory_movie", std::string());
     if (!j.contains("rules") || !j["rules"].is_array())
     {
         return config;

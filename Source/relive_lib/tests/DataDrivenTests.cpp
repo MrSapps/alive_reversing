@@ -411,3 +411,33 @@ TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCr
     EXPECT_TRUE(mod->IsMenuOrCredits(EReliveLevelIds::eMenu));
     EXPECT_FALSE(mod->IsEntryGreeting(EReliveLevelIds::eMines));
 }
+
+TEST(DataDriven, TheMenusListsAreInTheGameConfigWithTheOriginalsRows)
+{
+    const auto ae = StoryConfig::Parse(GameConfig::OriginalText(false));
+    ASSERT_EQ(ae->LevelSelect().size(), 15u);
+    ASSERT_EQ(ae->Demos().size(), 23u);
+    ASSERT_EQ(ae->MovieSelect().size(), 28u);
+    EXPECT_EQ(ae->LevelSelect()[0].mName, "Mines");
+    EXPECT_EQ(ae->LevelSelect()[0].mLevel, EReliveLevelIds::eMines);
+    EXPECT_EQ(ae->LevelSelect()[0].mPath, 1);
+    // the position the list had, less the path's own start (the menu worked that out each time)
+    s16 startX = 0;
+    s16 startY = 0;
+    ASSERT_TRUE(MenuAbeStart(EReliveLevelIds::eMines, 1, &startX, &startY));
+    EXPECT_EQ(ae->LevelSelect()[0].mAbeX, 2712 - startX);
+    EXPECT_EQ(ae->LevelSelect()[0].mAbeY, 1300 - startY);
+    EXPECT_EQ(ae->LevelSelect()[6].mStartScale, -2);
+    EXPECT_EQ(ae->Demos()[9].mName, "Paramites Talk");
+    EXPECT_EQ(ae->Demos()[9].mDemoId, 27);
+    EXPECT_EQ(ae->MovieSelect()[3].mMovie, MenuMovieName(EReliveLevelIds::eMenu, 4));
+    EXPECT_EQ(ae->BackstoryMovie(), ae->MovieSelect()[3].mMovie);
+    EXPECT_TRUE(ae->MovieSelect()[27].mMovie.empty());
+
+    const auto ao = StoryConfig::Parse(GameConfig::OriginalText(true));
+    ASSERT_EQ(ao->LevelSelect().size(), 15u);
+    ASSERT_EQ(ao->MovieSelect().size(), 13u);
+    EXPECT_TRUE(ao->Demos().empty());
+    EXPECT_EQ(ao->LevelSelect()[0].mAbeX, 1390);
+    EXPECT_EQ(ao->MovieSelect()[4].mMovie, AO::MenuMovieName(EReliveLevelIds::eLines, 3));
+}

@@ -639,7 +639,7 @@ std::string ResourceManager::GameConfigText()
         }
         // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
         const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 3)
+        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 4)
         {
             break;
         }
