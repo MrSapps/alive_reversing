@@ -5,10 +5,12 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "GameConfigRows.hpp"
 #include "nlohmann/json.hpp"
 
 class GameConfigDocument;
 class QComboBox;
+class QLineEdit;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
@@ -50,6 +52,14 @@ public:
     {
         return [this]() { return LevelChoices(); };
     }
+    // What the editor knows about the start camera (the window reads the level's path file): used for the warnings under the start form
+    using StartFactsFn = std::function<GameConfigRows::StartFacts(const std::string& level, int path, int camera)>;
+    void SetStartFactsProvider(StartFactsFn provider)
+    {
+        mStartFacts = std::move(provider);
+    }
+    // The warnings the start form shows (GameConfigRows::StartWarnings), one text each
+    QStringList StartWarnings() const;
     // Whether a cell of a table (or a flow key) holds a level name that no level has: shown in red
     bool CellHasUnknownLevel(const std::string& table, int row, int column) const;
     bool FlowHasUnknownLevel(const std::string& key) const;
@@ -106,6 +116,7 @@ private:
 
     GameConfigDocument* mDoc = nullptr;
     std::function<QStringList()> mLevelProvider;
+    StartFactsFn mStartFacts;
     PathHooks mHooks;
     bool mRebuilding = false;
 
@@ -118,6 +129,13 @@ private:
     QTableWidget* mDemos = nullptr;
     QTableWidget* mMovieSelect = nullptr;
     QComboBox* mStartLevel = nullptr;
+    QComboBox* mStartMode = nullptr;
+    QLineEdit* mStartX = nullptr;
+    QLineEdit* mStartY = nullptr;
+    QComboBox* mStartScale = nullptr;
+    QComboBox* mStartAt = nullptr;
+    QLabel* mStartWarnings = nullptr;
+    void UpdateStartWarnings();
     QSpinBox* mStartPath = nullptr;
     QSpinBox* mStartCamera = nullptr;
     QComboBox* mMenuLevel = nullptr;

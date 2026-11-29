@@ -26,6 +26,7 @@ class LevelDocument;
 class GameConfigDocument;
 class GameConfigPanel;
 class ColoursEditor;
+#include "GameConfigRows.hpp"
 class LevelList;
 struct LeadSource;
 class PropertyTreeWidget;
@@ -315,6 +316,15 @@ private:
     std::unique_ptr<LevelList> mLevelListAe;
     std::unique_ptr<LevelList> mLevelListAo;
     void RefreshLevelRoots();
+    // What the Start form of the game node knows about the start camera (its level's path file: does the camera exist, has it a continue point, a start controller); read once per file change
+    GameConfigRows::StartFacts StartFactsFor(const std::string& level, int path, int camera);
+    struct StartFileFacts final
+    {
+        qint64 mTime = 0;
+        qint64 mSize = 0;
+        std::map<int, std::pair<bool, bool>> mCameras; // camera number -> (continue point, start controller)
+    };
+    std::map<QString, StartFileFacts> mStartFileFacts;
     ColoursEditor* mLevelColours = nullptr;
     std::unique_ptr<GameConfigDocument> mGameDoc;
     bool mGameIsCurrent = false;

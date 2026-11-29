@@ -70,6 +70,25 @@ public:
     static nlohmann::json NewEnding();
     static nlohmann::json NewStep();
 
+    // The game's start (game_config.json "start", DATA_DRIVEN.md 13.15): the menu's own screens, or a new game in a level at a camera (optionally at x, y, half scale, at the camera's continue point or
+    // start controller). The keys of the form: start.mode ("menu" or "level"), start.level, start.path, start.camera, start.x, start.y (empty: not set), start.scale ("full" or "half"), start.at
+    // ("camera_default", "continue_point" or "start"). Keys of the start object the form has no field for are kept.
+    static const std::vector<std::string>& StartKeys();
+    static QString StartKeyText(const nlohmann::json& config, const std::string& key);
+    // Changes one key of the config's start. `menuLevel`: what the mode "menu" sets the level to; `firstLevel`: the level "level" mode starts from when the level is the menu or credits. False and `error` if the text is wrong.
+    static bool SetStartKey(nlohmann::json& config, const std::string& key, const QString& text, const std::string& menuLevel, const std::string& firstLevel, std::string& error);
+    // What the editor knows about the start camera (read from the level's path file)
+    struct StartFacts final
+    {
+        bool mKnown = false; // the path file was found and read
+        bool mHasCamera = false;
+        bool mHasContinuePoint = false;
+        bool mHasStartController = false;
+    };
+    // The warnings the form shows under the start (the engine's behaviour in 13.15): a menu level with a position (ignored), x without y, a continue point or start controller the camera has not (the camera's
+    // default is used), a camera the path has not, a level nobody has declared. `levels`: the names the level drop-down offers.
+    static QStringList StartWarnings(const nlohmann::json& config, const QStringList& levels, const StartFacts& facts);
+
     static bool IsLevel(const QString& name);
     static bool ParseInt(const QString& text, int& out);
 };

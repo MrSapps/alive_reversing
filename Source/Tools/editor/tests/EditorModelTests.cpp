@@ -4066,3 +4066,99 @@ TEST(ModLevels, ALevelFieldIsReflectedWithWhereItIsAndANameNobodyDeclaredIsKeptA
     again.LoadJsonFromString(model.ToJson(), "feeco_depot");
     EXPECT_EQ(nlohmann::json::parse(again.ToJson()), nlohmann::json::parse(model.ToJson()));
 }
+
+// ---- The game's start (DATA_DRIVEN.md 13.15) ---------------------------------------------------------------
+
+TEST(GameConfigRows, TheStartFormEditsTheStartObjectKeepingItsOtherKeysAndRefusesWrongValues)
+{
+    nlohmann::json config = nlohmann::json::parse(R"({"menu_level": "menu", "credits_level": "credits", "start": {"level": "menu", "path": 1, "camera": 25, "future_key": 7}})");
+    std::string error;
+    EXPECT_EQ(GameConfigRows::StartKeyText(config, "start.mode"), "menu");
+    // a level: the menu's camera numbers are not a level's
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.mode", "level", "menu", "alpha", error)) << error;
+    EXPECT_EQ(config.at("start").at("level"), "alpha");
+    EXPECT_EQ(config.at("start").at("camera"), 1);
+    EXPECT_EQ(config.at("start").at("future_key"), 7) << "a key the form has no field for is kept";
+    EXPECT_EQ(GameConfigRows::StartKeyText(config, "start.mode"), "level");
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.path", "5", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.camera", "2", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.x", "1312", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.y", "460", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.scale", "half", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.at", "continue_point", "menu", "alpha", error));
+    EXPECT_EQ(config.at("start"), nlohmann::json::parse(R"({"level": "alpha", "path": 5, "camera": 2, "x": 1312, "y": 460, "scale": "half", "at": "continue_point", "future_key": 7})"));
+    EXPECT_EQ(GameConfigRows::StartKeyText(config, "start.at"), "continue_point");
+    EXPECT_EQ(GameConfigRows::StartKeyText(config, "start.scale"), "half");
+    // wrong values are refused and say why
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.x", "far", "menu", "alpha", error));
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.camera", "-3", "menu", "alpha", error));
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.scale", "huge", "menu", "alpha", error));
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.at", "nowhere", "menu", "alpha", error));
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.level", "bad name", "menu", "alpha", error));
+    EXPECT_FALSE(GameConfigRows::SetStartKey(config, "start.mode", "both", "menu", "alpha", error));
+    // empty x and y are "not set"; full scale and the camera's default come back to the file's own keys
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.x", "", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.y", "", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.at", "camera_default", "menu", "alpha", error));
+    EXPECT_FALSE(config.at("start").contains("x"));
+    EXPECT_FALSE(config.at("start").contains("at"));
+    // back to the menu: a position, a scale and "at" mean nothing there and go
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.x", "10", "menu", "alpha", error));
+    ASSERT_TRUE(GameConfigRows::SetStartKey(config, "start.mode", "menu", "menu", "alpha", error));
+    EXPECT_EQ(config.at("start").at("level"), "menu");
+    EXPECT_FALSE(config.at("start").contains("x"));
+    EXPECT_FALSE(config.at("start").contains("scale"));
+}
+
+TEST(GameConfigRows, TheStartFormWarnsAboutWhatTheEngineIgnoresOrCannotFind)
+{
+    const QStringList levels = {"menu", "credits", "alpha", "mines"};
+    GameConfigRows::StartFacts known;
+    known.mKnown = true;
+    known.mHasCamera = true;
+    const auto warnings = [&](const char* text, const GameConfigRows::StartFacts& facts = GameConfigRows::StartFacts())
+    {
+        return GameConfigRows::StartWarnings(nlohmann::json::parse(text), levels, facts);
+    };
+    EXPECT_TRUE(warnings(R"({"start": {"level": "alpha", "path": 1, "camera": 1}})").isEmpty());
+    EXPECT_TRUE(warnings(R"({"foo": 1})").isEmpty()) << "no start: nothing to warn about";
+    // the menu or credits level with a position: ignored
+    EXPECT_EQ(warnings(R"({"start": {"level": "menu", "camera": 25, "x": 1, "y": 2}})").size(), 1);
+    EXPECT_TRUE(warnings(R"({"start": {"level": "menu", "camera": 25}})").isEmpty());
+    EXPECT_EQ(warnings(R"({"start": {"level": "credits", "at": "start"}})").size(), 1);
+    // x without y
+    EXPECT_EQ(warnings(R"({"start": {"level": "alpha", "x": 5}})").size(), 1);
+    // a level nobody has
+    EXPECT_EQ(warnings(R"({"start": {"level": "atlantis"}})").size(), 1);
+    // a continue point or a start controller the camera has not: the camera's default is used (only said when the path was read)
+    EXPECT_TRUE(warnings(R"({"start": {"level": "alpha", "at": "continue_point"}})").isEmpty()) << "the path is not known: no claim";
+    EXPECT_EQ(warnings(R"({"start": {"level": "alpha", "at": "continue_point"}})", known).size(), 1);
+    EXPECT_EQ(warnings(R"({"start": {"level": "alpha", "at": "start"}})", known).size(), 1);
+    GameConfigRows::StartFacts withBoth = known;
+    withBoth.mHasContinuePoint = true;
+    withBoth.mHasStartController = true;
+    EXPECT_TRUE(warnings(R"({"start": {"level": "alpha", "at": "continue_point"}})", withBoth).isEmpty());
+    // a camera the path has not
+    GameConfigRows::StartFacts noCamera = known;
+    noCamera.mHasCamera = false;
+    EXPECT_EQ(warnings(R"({"start": {"level": "alpha", "camera": 99}})", noCamera).size(), 1);
+    // both a position and "at": the position is used
+    EXPECT_EQ(warnings(R"({"start": {"level": "alpha", "x": 1, "y": 2, "at": "start"}})", withBoth).size(), 1);
+}
+
+TEST(GameConfigRows, SettingEveryStartKeyToItsOwnTextChangesNothingInTheShippedConfigs)
+{
+    for (const auto& [name, text] : ShippedConfigs())
+    {
+        SCOPED_TRACE(name);
+        nlohmann::json config = nlohmann::json::parse(text);
+        const nlohmann::json before = config;
+        for (const std::string& key : GameConfigRows::StartKeys())
+        {
+            std::string error;
+            ASSERT_TRUE(GameConfigRows::SetStartKey(config, key, GameConfigRows::StartKeyText(config, key), config.value("menu_level", std::string("menu")), "mines", error)) << key << ": " << error;
+        }
+        EXPECT_EQ(config.dump(), before.dump()) << "the start form changed a shipped config by being set to what it shows";
+        EXPECT_TRUE(GameConfigRows::StartWarnings(config, GameConfigDocument::LevelNames().empty() ? QStringList() : QStringList{"menu", "credits"}, GameConfigRows::StartFacts()).isEmpty()) << "a shipped start has no warning";
+    }
+}

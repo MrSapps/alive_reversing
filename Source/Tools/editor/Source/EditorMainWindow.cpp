@@ -185,6 +185,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             return GlobalSwitchUsagesInPaths(name, where);
         };
         mGamePanel->SetPathHooks(hooks);
+        mGamePanel->SetStartFactsProvider([this](const std::string& level, int path, int camera)
+            {
+                return StartFactsFor(level, path, camera);
+            });
         mGamePanel->SetLevelProvider([this]()
             {
                 return Levels(mCurrentMod ? mCurrentMod->mTargetGame : GameType::eAe).Names();
@@ -1471,6 +1475,76 @@ LevelList& EditorMainWindow::Levels(GameType game)
         RefreshLevelRoots();
     }
     return game == GameType::eAe ? *mLevelListAe : *mLevelListAo;
+}
+
+GameConfigRows::StartFacts EditorMainWindow::StartFactsFor(const std::string& level, int path, int camera)
+{
+    GameConfigRows::StartFacts facts;
+    if (!mCurrentMod)
+    {
+        return facts;
+    }
+    const GameType game = mCurrentMod->mTargetGame;
+    std::string folder = level;
+    for (const auto& entry : Levels(game).Entries())
+    {
+        if (entry.mName == level && !entry.mFilesIn.empty())
+        {
+            folder = entry.mFilesIn;
+        }
+    }
+    const QString rel = QStringLiteral("levels/%1/%2/path.json").arg(QString::fromStdString(folder)).arg(path);
+    QString file;
+    for (const QString& root : SpriteDataLocator::FindRoots(game == GameType::eAe, mCurrentMod->mDirectory, mGameDataDir))
+    {
+        if (QFileInfo(root + "/" + rel).isFile())
+        {
+            file = root + "/" + rel;
+            break; // (the mod's first, then the game's)
+        }
+    }
+    if (file.isEmpty())
+    {
+        return facts; // not known: no warning about the camera
+    }
+    const QFileInfo info(file);
+    StartFileFacts& cached = mStartFileFacts[file];
+    if (cached.mTime != info.lastModified().toMSecsSinceEpoch() || cached.mSize != info.size() || cached.mCameras.empty())
+    {
+        cached = StartFileFacts();
+        cached.mTime = info.lastModified().toMSecsSinceEpoch();
+        cached.mSize = info.size();
+        QFile f(file);
+        if (f.open(QIODevice::ReadOnly))
+        {
+            const nlohmann::json j = nlohmann::json::parse(f.readAll().toStdString(), nullptr, false);
+            if (j.is_object() && j.contains("map") && j["map"].contains("cameras"))
+            {
+                const int xSize = std::max(1, j["map"].value("x_size", 1));
+                for (const auto& cam : j["map"]["cameras"])
+                {
+                    bool cp = false;
+                    bool sc = false;
+                    for (const auto& o : cam.value("map_objects", nlohmann::json::array()))
+                    {
+                        const std::string t = o.value("tlv_type", std::string());
+                        cp = cp || t == "continue_point";
+                        sc = sc || t == "start_controller";
+                    }
+                    cached.mCameras[cam.value("y", 0) * xSize + cam.value("x", 0) + 1] = {cp, sc};
+                }
+            }
+        }
+    }
+    facts.mKnown = !cached.mCameras.empty();
+    const auto it = cached.mCameras.find(camera);
+    facts.mHasCamera = it != cached.mCameras.end();
+    if (facts.mHasCamera)
+    {
+        facts.mHasContinuePoint = it->second.first;
+        facts.mHasStartController = it->second.second;
+    }
+    return facts;
 }
 
 void EditorMainWindow::RefreshLevelRoots()
