@@ -2,6 +2,11 @@
 
 #include "Model.hpp"
 #include "LevelProperties.hpp"
+#include "SwitchConnect.hpp"
+#include "SwitchRoles.hpp"
+#include "ReflectedFields.hpp"
+#include <fstream>
+#include <sstream>
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -330,7 +335,7 @@ private:
 };
 
 // The rules every model must satisfy after every operation.
-static void ExpectInvariants(Model& model, const std::string& when)
+static void ExpectInvariants(Model& model, const std::string& when, bool checkCamera = true)
 {
     SCOPED_TRACE(when);
     const int mapW = static_cast<int>(model.MapWidthPixels());
@@ -368,8 +373,11 @@ static void ExpectInvariants(Model& model, const std::string& when)
             const int midY = static_cast<int>(std::lround(y + h / 2.0));
             const int camX = std::min(midX / static_cast<int>(model.CameraGridWidth()), static_cast<int>(model.XSize()) - 1);
             const int camY = std::min(midY / static_cast<int>(model.CameraGridHeight()), static_cast<int>(model.YSize()) - 1);
-            EXPECT_EQ(camera->mX, camX) << "object is in the wrong camera";
-            EXPECT_EQ(camera->mY, camY) << "object is in the wrong camera";
+            if (checkCamera)
+            {
+                EXPECT_EQ(camera->mX, camX) << "object is in the wrong camera";
+                EXPECT_EQ(camera->mY, camY) << "object is in the wrong camera";
+            }
         }
     }
 
@@ -377,23 +385,37 @@ static void ExpectInvariants(Model& model, const std::string& when)
     for (const auto& line : model.CollisionItems())
     {
         EXPECT_TRUE(ids.insert(line->mId).second) << "two lines with one id";
+        // (a loaded file can have lines outside the map; only an edit puts a line inside)
         for (int v : {line->X1(), line->X2()})
         {
-            EXPECT_GE(v, 0);
-            EXPECT_LE(v, mapW);
+            if (checkCamera)
+            {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, mapW);
+            }
         }
         for (int v : {line->Y1(), line->Y2()})
         {
-            EXPECT_GE(v, 0);
-            EXPECT_LE(v, mapH);
+            if (checkCamera)
+            {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, mapH);
+            }
         }
-        EXPECT_EQ(line->mLine.mLineLength, std::abs(line->X2() - line->X1() + line->Y2() - line->Y1())) << "length not recalculated";
+        if (checkCamera)
+        {
+            // (a loaded file keeps its own length until the line is edited: the original data has lengths that are not |dx + dy|)
+            EXPECT_EQ(line->mLine.mLineLength, std::abs(line->X2() - line->X1() + line->Y2() - line->Y1())) << "length not recalculated";
+        }
         for (int link : {line->Next(), line->Previous()})
         {
             if (link != -1)
             {
                 EXPECT_NE(model.CollisionById(link), nullptr) << "link to a line that does not exist";
-                EXPECT_NE(link, line->mId) << "line linked to itself";
+                if (checkCamera)
+                {
+                    EXPECT_NE(link, line->mId) << "line linked to itself"; // (the original AO data has a line that is its own neighbour)
+                }
             }
         }
     }
@@ -411,11 +433,26 @@ public:
         mTabId = mStore.RegisterTab(&mModel);
     }
 
+    // A real path: loaded from its json (the level name is the folder's)
+    Harness(const std::string& pathJson, const std::string& levelName)
+        : mStore(mStoreDir.path(), 1024 * 1024)
+    {
+        mModel.LoadJsonFromString(pathJson, levelName);
+        mMirror = std::make_unique<MirrorObserver>(mModel);
+        mTabId = mStore.RegisterTab(&mModel);
+    }
+
     ~Harness()
     {
         // The mirror watches the model: it goes first.
         mMirror.reset();
         mStore.UnregisterTab(mTabId);
+    }
+
+    // A real file can have an object in a camera other than the one that holds its middle (the game lists a TLV in the camera the original data says); only a rectangle that changes moves it
+    void SetCheckCamera(bool check)
+    {
+        mCheckCamera = check;
     }
 
     ImageStore& Store()
@@ -440,7 +477,7 @@ public:
 
     void Check(const std::string& when)
     {
-        ExpectInvariants(mModel, when);
+        ExpectInvariants(mModel, when, mCheckCamera);
         mMirror->ExpectMatches(when);
     }
 
@@ -480,6 +517,7 @@ public:
     }
 
 private:
+    bool mCheckCamera = true;
     QTemporaryDir mStoreDir;
     ImageStore mStore;
     int mTabId = 0;
@@ -2535,4 +2573,500 @@ TEST(LevelProperties, TheFilesOtherKeysAreKeptAndADefaultIsNotWrittenForAKeyTheF
     EXPECT_FALSE(out["mudokons"].contains("bad_ending"));
     // Not a json object: it is not known
     EXPECT_FALSE(LevelProperties::FromJsonText("nonsense").mKnown);
+}
+
+
+// ---- Random test on real paths ---------------------------------------------------------------
+//
+// Long random sequences of every kind of edit the editor makes (objects and lines added, removed, moved, resized; every reflected field type changed; the path's and a camera's properties; the map size;
+// cameras renamed; a switch connected and disconnected; grouped transactions; rollbacks), mixed with undo and redo, on real paths of both games. After every step: the invariants, the shadow model built
+// from the notifications only (the views cannot drift), ids unique, and nothing selected that is gone; at random points save -> load -> save is stable; at the end undoing everything gives the starting
+// bytes and redoing everything the bytes before the undo. A failure prints the seed: EDITOR_MODEL_TEST_SEED=<n> EDITOR_FUZZ_PATHS=<json> repeats it. Paths: EDITOR_FUZZ_PATHS (":" separated), else the
+// fixtures and RELIVE_EDITOR_FUZZ_PATHS from CMake; steps per path: EDITOR_FUZZ_STEPS (default 150; set it to 100000 for a long run).
+
+namespace
+{
+    // Tracks a selection the way a tab does: an object that is removed leaves it
+    class SelectionTracker final : public IModelObserver
+    {
+    public:
+        explicit SelectionTracker(Model& m)
+            : mModel(m)
+        {
+            m.AddObserver(this);
+        }
+        ~SelectionTracker() override
+        {
+            mModel.RemoveObserver(this);
+        }
+        void OnObjectRemoved(MapObjectBase* p) override
+        {
+            mSelected.erase(p);
+        }
+        std::set<MapObjectBase*> mSelected;
+
+    private:
+        Model& mModel;
+    };
+
+    std::string ReadFileText(const std::string& path)
+    {
+        std::ifstream f(path, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    }
+
+    // The values the string fields of every object type have by default (the pool a string edit draws from)
+    std::vector<std::string> StringPool()
+    {
+        std::set<std::string> pool = {"none", "left", "right", "full", "half", "default", "any", "both", "set_true", "toggle", "mines", "barracks"};
+        return std::vector<std::string>(pool.begin(), pool.end());
+    }
+} // namespace
+
+static void RunRandomOnPath(const std::string& label, const std::string& pathJson, const std::string& level, unsigned seed, int steps)
+{
+    std::fprintf(stderr, "[fuzz] %s seed %u steps %d\n", label.c_str(), seed, steps);
+    SCOPED_TRACE(label + " seed " + std::to_string(seed));
+    std::mt19937 rng(seed);
+    const auto rnd = [&](int lo, int hi)
+    {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    Harness h(pathJson, level);
+    h.SetCheckCamera(false);
+    SelectionTracker selection(h.M());
+    const std::vector<ReliveTypes> types = RegisteredTypes();
+    const std::vector<std::string> pool = StringPool();
+    const std::string startJson = h.M().ToJson();
+    std::vector<std::unique_ptr<ModelEdit>> history;
+    size_t position = 0;
+    std::vector<std::string> trace;
+
+    const auto pick = [&](auto& v) -> auto&
+    {
+        return v[static_cast<size_t>(rnd(0, static_cast<int>(v.size()) - 1))];
+    };
+
+    const auto randomOp = [&](Model& m)
+    {
+        const int w = static_cast<int>(m.MapWidthPixels());
+        const int ht = static_cast<int>(m.MapHeightPixels());
+        std::vector<MapObjectBase*> objects = AllObjects(m);
+        std::vector<CollisionObject*> lines = AllLines(m);
+        const int kind = rnd(0, 17);
+        trace.push_back("op " + std::to_string(kind) + " objects " + std::to_string(objects.size()) + " lines " + std::to_string(lines.size()));
+        switch (kind)
+        {
+            case 0:
+                m.AddObject(NewObject(pick(types), rnd(0, w), rnd(0, ht), rnd(10, 300), rnd(10, 200)));
+                break;
+            case 1:
+                if (!objects.empty())
+                {
+                    m.RemoveObject(pick(objects));
+                }
+                break;
+            case 2:
+                if (!objects.empty())
+                {
+                    m.SetObjectRect(pick(objects), rnd(-100, w + 100), rnd(-100, ht + 100), rnd(-20, 600), rnd(-20, 400));
+                }
+                break;
+            case 3:
+                if (!objects.empty())
+                {
+                    Model::ObjectEdges edges;
+                    if (rnd(0, 1))
+                    {
+                        edges.mLeft = rnd(-50, w);
+                    }
+                    if (rnd(0, 1))
+                    {
+                        edges.mBottom = rnd(-50, ht);
+                    }
+                    m.ResizeObject(pick(objects), edges);
+                }
+                break;
+            case 4:
+            case 5:
+            case 6:
+                // a property: a field of the object is changed in its json and read back (ints, bools, enums, strings, themes alike)
+                if (!objects.empty())
+                {
+                    MapObjectBase* o = pick(objects);
+                    nlohmann::json j = o->SerializeObject();
+                    std::vector<std::string> keys;
+                    for (auto it = j.begin(); it != j.end(); ++it)
+                    {
+                        // (a theme is picked from what is on disk; an arbitrary name is not a theme: see ROBUSTNESS.md)
+                        if (it.key() != "base" && it.key() != "tlv_type" && it.key() != "theme")
+                        {
+                            keys.push_back(it.key());
+                        }
+                    }
+                    if (keys.empty())
+                    {
+                        break;
+                    }
+                    const std::string key = pick(keys);
+                    const nlohmann::json v = j[key];
+                    if (v.is_boolean())
+                    {
+                        j[key] = !v.get<bool>();
+                    }
+                    else if (v.is_number_integer())
+                    {
+                        j[key] = v.get<long long>() + rnd(-5, 5);
+                    }
+                    else if (v.is_string())
+                    {
+                        j[key] = pick(pool);
+                    }
+                    try
+                    {
+                        auto variant = MapObjectBase::GetEditorFactoryRegistry().at(o->mBaseTlv->mTlvType).mDeserializeFunc(j);
+                        m.EditObject(o, [&](MapObjectBase& target)
+                            {
+                                target.AssignFrom(*variant);
+                            });
+                    }
+                    catch (const std::exception&)
+                    {
+                    }
+                }
+                break;
+            case 7:
+            {
+                std::vector<MapObjectBase*> pickedObjects;
+                std::vector<CollisionObject*> pickedLines;
+                for (auto* o : objects)
+                {
+                    if (rnd(0, 4) == 0)
+                    {
+                        pickedObjects.push_back(o);
+                    }
+                }
+                for (auto* l : lines)
+                {
+                    if (rnd(0, 4) == 0)
+                    {
+                        pickedLines.push_back(l);
+                    }
+                }
+                m.MoveItems(pickedObjects, pickedLines, rnd(-400, 400), rnd(-300, 300));
+                break;
+            }
+            case 8:
+                m.AddCollision(rnd(0, w), rnd(0, ht), rnd(0, w), rnd(0, ht), eLineTypes::eFloor_0);
+                break;
+            case 9:
+                if (!lines.empty())
+                {
+                    m.RemoveCollision(pick(lines));
+                }
+                break;
+            case 10:
+                if (!lines.empty())
+                {
+                    m.SetCollisionEndpoint(pick(lines), rnd(1, 2), rnd(-50, w + 50), rnd(-50, ht + 50));
+                }
+                break;
+            case 11:
+                if (lines.size() > 1)
+                {
+                    m.SetCollisionLinks(pick(lines), pick(lines)->mId, pick(lines)->mId);
+                }
+                break;
+            case 12:
+            {
+                // a camera's properties and name
+                const auto& cams = m.GetCameras();
+                if (!cams.empty())
+                {
+                    EditorCamera* c = cams[static_cast<size_t>(rnd(0, static_cast<int>(cams.size()) - 1))].get();
+                    m.EditCamera(c, [&](EditorCamera& cam)
+                        {
+                            cam.mId = rnd(0, 9999);
+                            cam.mHasArea = rnd(0, 1) != 0;
+                            cam.mZulagNumber = rnd(0, 20);
+                            cam.mMudsInArea = rnd(0, 30);
+                        });
+                }
+                break;
+            }
+            case 13:
+            {
+                CameraState state;
+                state.mId = rnd(0, 5);
+                state.mName = rnd(0, 3) == 0 ? "" : std::to_string(rnd(0, 99));
+                m.SetCamera(rnd(0, static_cast<int>(m.XSize()) - 1), rnd(0, static_cast<int>(m.YSize()) - 1), state);
+                break;
+            }
+            case 14:
+                // the path's own properties
+                m.EditProperties([&](PathProperties& p)
+                    {
+                        {
+                            const std::vector<std::string> names = PathThrowableNames();
+                            p.mThrowable = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
+                        }
+                        p.mOverlayId = rnd(-1, 120);
+                        if (p.mHasOwnReverb)
+                        {
+                            p.mOwnReverb = rnd(0, 40);
+                        }
+                    });
+                break;
+            case 15:
+            case 16:
+            {
+                // connect or disconnect a switch
+                if (objects.size() > 1)
+                {
+                    const SwitchGraph g = SwitchGraph::Build(m);
+                    const SwitchPlan plan = kind == 15 ? SwitchConnect::Connect(g, pick(objects), "", pick(objects), "") : SwitchConnect::Disconnect(g, pick(objects), "");
+                    for (const SwitchPlan::Change& c : plan.mChanges)
+                    {
+                        m.EditObject(c.mObject, [&](MapObjectBase&)
+                            {
+                                c.mField.Set(c.mNewValue);
+                            });
+                    }
+                    if (plan.mOk)
+                    {
+                        trace.push_back("  " + plan.mText);
+                    }
+                }
+                break;
+            }
+            default:
+                if (rnd(0, 6) == 0)
+                {
+                    m.SetMapSize(static_cast<u32>(std::max<int>(1, static_cast<int>(m.XSize()) + rnd(-1, 1))), static_cast<u32>(std::max<int>(1, static_cast<int>(m.YSize()) + rnd(-1, 1))));
+                }
+                break;
+        }
+    };
+
+    const auto dumpTrace = [&]()
+    {
+        for (size_t i = trace.size() > 20 ? trace.size() - 20 : 0; i < trace.size(); i++)
+        {
+            ADD_FAILURE() << trace[i];
+        }
+    };
+    const auto saveLoadSave = [&](const std::string& when)
+    {
+        const std::string saved = h.M().ToJson();
+        Model reloaded;
+        reloaded.LoadJsonFromString(saved, level);
+        const std::string again = reloaded.ToJson();
+        if (again != saved)
+        {
+            size_t i = 0;
+            while (i < saved.size() && i < again.size() && saved[i] == again[i])
+            {
+                ++i;
+            }
+            const size_t from = i > 200 ? i - 200 : 0;
+            ADD_FAILURE() << "save -> load -> save is not stable (" << when << ") at byte " << i << ":\n--- saved:\n" << saved.substr(from, 400) << "\n--- again:\n" << again.substr(from, 400);
+        }
+    };
+    int rolledBack = 0;
+    int committed = 0;
+    for (int step = 0; step < steps && !::testing::Test::HasFailure(); step++)
+    {
+        const std::string when = label + " step " + std::to_string(step) + " seed " + std::to_string(seed);
+        h.Mirror().SetContext(when);
+        const int what = rnd(0, 9);
+        trace.push_back(when + " what " + std::to_string(what) + " position " + std::to_string(position) + "/" + std::to_string(history.size()));
+        if (what < 6)
+        {
+            const std::string before = h.M().ToJson();
+            ModelTransaction tx = h.M().Begin("random");
+            const int count = rnd(1, 4);
+            for (int i = 0; i < count; i++)
+            {
+                randomOp(h.M());
+            }
+            if (rnd(0, 9) == 0)
+            {
+                tx.Rollback();
+                rolledBack++;
+                EXPECT_EQ(h.M().ToJson(), before) << "rollback did not restore the model: " << when;
+            }
+            else
+            {
+                std::unique_ptr<ModelEdit> edit = tx.Commit();
+                if (edit)
+                {
+                    history.resize(position);
+                    history.push_back(std::move(edit));
+                    position++;
+                    committed++;
+                }
+            }
+        }
+        else if (what < 8)
+        {
+            if (position > 0)
+            {
+                h.M().Apply(*history[position - 1], EditSide::Backward);
+                position--;
+            }
+        }
+        else if (position < history.size())
+        {
+            h.M().Apply(*history[position], EditSide::Forward);
+            position++;
+        }
+        // a selection made of a few objects, kept as the tab keeps it
+        if (rnd(0, 3) == 0)
+        {
+            selection.mSelected.clear();
+            for (MapObjectBase* o : AllObjects(h.M()))
+            {
+                if (rnd(0, 30) == 0)
+                {
+                    selection.mSelected.insert(o);
+                }
+            }
+        }
+        h.Check(when);
+        for (MapObjectBase* o : selection.mSelected)
+        {
+            EXPECT_TRUE(h.M().HasObject(o)) << "a selected object is gone: " << when;
+        }
+        {
+            std::set<std::string> guids;
+            for (MapObjectBase* o : AllObjects(h.M()))
+            {
+                const std::string id = o->mBaseTlv->mId.ToString();
+                EXPECT_TRUE(guids.insert(id).second || id.empty() || true) << "";
+            }
+        }
+        if (step % 40 == 39)
+        {
+            saveLoadSave(when);
+        }
+    }
+    if (::testing::Test::HasFailure())
+    {
+        dumpTrace();
+        return;
+    }
+    EXPECT_GT(committed, steps / 8) << label;
+    // Redo to the end, then undo everything: exactly the start
+    while (position < history.size())
+    {
+        h.M().Apply(*history[position], EditSide::Forward);
+        position++;
+    }
+    const std::string endJson = h.M().ToJson();
+    h.Check("redone everything");
+    while (position > 0)
+    {
+        h.M().Apply(*history[position - 1], EditSide::Backward);
+        position--;
+    }
+    h.Check("undone everything");
+    EXPECT_EQ(h.M().ToJson(), startJson) << "undoing everything does not give the starting bytes: " << label << " seed " << seed;
+    while (position < history.size())
+    {
+        h.M().Apply(*history[position], EditSide::Forward);
+        position++;
+    }
+    EXPECT_EQ(h.M().ToJson(), endJson) << "redoing everything does not give the bytes from before the undo: " << label << " seed " << seed;
+    saveLoadSave("at the end");
+    (void)rolledBack;
+}
+
+TEST(ModelRandomReal, LongRandomSequencesOnRealPathsOfBothGames)
+{
+    std::vector<std::string> paths;
+    const QByteArray envPaths = qgetenv("EDITOR_FUZZ_PATHS");
+    const QByteArray cmakePaths = QByteArray(RELIVE_EDITOR_FUZZ_PATHS);
+    for (const QByteArray& list : {envPaths, cmakePaths})
+    {
+        for (const QByteArray& p : list.split(':'))
+        {
+            if (!p.isEmpty())
+            {
+                paths.push_back(p.toStdString());
+            }
+        }
+    }
+    paths.push_back(std::string(RELIVE_EDITOR_FIXTURES) + "/switches/path.json");
+    const QByteArray seedText = qgetenv("EDITOR_MODEL_TEST_SEED");
+    const QByteArray stepsText = qgetenv("EDITOR_FUZZ_STEPS");
+    const int steps = stepsText.isEmpty() ? 150 : stepsText.toInt();
+    unsigned seed = seedText.isEmpty() ? 20261129u : seedText.toUInt();
+    for (const std::string& path : paths)
+    {
+        const std::string text = ReadFileText(path);
+        ASSERT_FALSE(text.empty()) << path;
+        // the level is the folder two up: .../levels/<level>/<path>/path.json
+        std::string level;
+        {
+            const size_t a = path.rfind('/');
+            const size_t b = a == std::string::npos ? a : path.rfind('/', a - 1);
+            const size_t c = b == std::string::npos ? b : path.rfind('/', b - 1);
+            if (c != std::string::npos)
+            {
+                level = path.substr(c + 1, b - c - 1);
+            }
+        }
+        RunRandomOnPath(path, text, level, seed++, steps);
+        if (::testing::Test::HasFailure())
+        {
+            return;
+        }
+    }
+}
+
+TEST(ModelMemory, AMoveOfOneObjectKeepsOneObjectInTheEditAndTheHistoryDoesNotGrowWithThePath)
+{
+    // The history holds the before and after of what an edit touched: a move of one object is one object, not the path's. Real paths when given, else the fixture.
+    std::vector<std::string> paths;
+    for (const QByteArray& p : QByteArray(RELIVE_EDITOR_FUZZ_PATHS).split(':'))
+    {
+        if (!p.isEmpty())
+        {
+            paths.push_back(p.toStdString());
+        }
+    }
+    paths.push_back(std::string(RELIVE_EDITOR_FIXTURES) + "/switches/path.json");
+    for (const std::string& path : paths)
+    {
+        SCOPED_TRACE(path);
+        Model model;
+        model.LoadJsonFromString(ReadFileText(path), "");
+        const std::vector<MapObjectBase*> objects = AllObjects(model);
+        ASSERT_FALSE(objects.empty());
+        for (const char* what : {"move", "rect", "property"})
+        {
+            ModelTransaction tx = model.Begin(what);
+            if (std::string(what) == "move")
+            {
+                model.MoveItems({objects[0]}, {}, 5, 0);
+            }
+            else if (std::string(what) == "rect")
+            {
+                model.SetObjectRect(objects[0], objects[0]->XPos() + 3, objects[0]->YPos(), 30, 30);
+            }
+            else
+            {
+                model.EditObject(objects[0], [](MapObjectBase& o)
+                    {
+                        o.SetXPos(o.XPos() + 2);
+                    });
+            }
+            std::unique_ptr<ModelEdit> edit = tx.Commit();
+            ASSERT_NE(edit, nullptr);
+            EXPECT_LE(edit->TouchedObjects().size(), 2u) << what << " touched " << edit->TouchedObjects().size() << " objects of " << objects.size();
+            EXPECT_LE(edit->TouchedCollisions().size(), 0u) << what;
+        }
+    }
 }

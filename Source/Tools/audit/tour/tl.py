@@ -14,7 +14,7 @@ class Ed:
         s.game = game; s.data = DATA[game]; s.sock = os.path.join(SCRATCH, '%s.sock' % tag)
         if os.path.exists(s.sock): os.remove(s.sock)
         rec = os.path.join(SCRATCH, 'rec_' + tag); os.makedirs(rec, exist_ok=True)
-        env = dict(os.environ, QT_QPA_PLATFORM='offscreen', ASAN_OPTIONS='detect_leaks=0')
+        env = dict(os.environ, QT_QPA_PLATFORM='offscreen', ASAN_OPTIONS=os.environ.get('TOUR_ASAN_OPTIONS','detect_leaks=0'))
         s.p = subprocess.Popen(['systemd-run','--user','--scope','-q','-p','MemoryMax=3G','-p','MemorySwapMax=0',ED,'--automation-socket='+s.sock,'--recovery-dir='+rec,'--game-data-dir='+s.data], cwd=SCRATCH, env=env, stdout=open(os.path.join(SCRATCH, '%s.log' % tag),'w'), stderr=subprocess.STDOUT)
         s.s = socket.socket(socket.AF_UNIX)
         for _ in range(300):

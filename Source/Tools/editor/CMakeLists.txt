@@ -305,6 +305,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationLevelTests.cpp
     tests/EditorAutomationLinksTests.cpp
     tests/EditorAutomationRecentTests.cpp
+    tests/EditorAutomationRandomTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
@@ -368,7 +369,9 @@ add_executable(EditorModelTests
     Source/ImageStore.hpp
     Source/EditorCamera.hpp)
 target_include_directories(EditorModelTests PRIVATE Source)
-target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+# RELIVE_EDITOR_FUZZ_PATHS: ":" separated real path files for the random test (e.g. big paths of both games); the fixtures are always used
+set(RELIVE_EDITOR_FUZZ_PATHS "" CACHE STRING "Real path.json files, separated by colons, for ModelRandomReal")
+target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" RELIVE_EDITOR_FUZZ_PATHS="${RELIVE_EDITOR_FUZZ_PATHS}")
 # QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
 target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
 add_test(NAME EditorModelTests COMMAND EditorModelTests)

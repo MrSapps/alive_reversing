@@ -4,6 +4,8 @@
 #include "GridPlacement.hpp"
 #include "../../relive_lib/ObjectInit/Placement.hpp"
 #include <nlohmann/json.hpp>
+#include "../../relive_lib/data_conversion/ThemeSelection.hpp"
+#include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -1360,6 +1362,24 @@ void Model::AssignTlvIdIfNone(MapObjectBase* pObject) const
 MapObjectBase* Model::AddObject(std::unique_ptr<MapObjectBase> pObject)
 {
     assert(pObject);
+    // A themed type that comes with no theme gets the one a file would give it on loading (ThemeSelection: by the level), so that what is saved and loaded again is the same
+    {
+        const nlohmann::json type = pObject->mBaseTlv->mTlvType;
+        if (type.is_string() && ThemeSelection::HasTheme(type.get<std::string>()))
+        {
+            nlohmann::json j = pObject->SerializeObject();
+            if (j.value("theme", std::string("x")).empty())
+            {
+                j["theme"] = ThemeSelection::For(mGame == GameType::eAo, mLevelName, type.get<std::string>());
+                const auto& registry = MapObjectBase::GetEditorFactoryRegistry();
+                const auto it = registry.find(pObject->mBaseTlv->mTlvType);
+                if (it != registry.end() && it->second.mDeserializeFunc)
+                {
+                    pObject->AssignFrom(*it->second.mDeserializeFunc(j));
+                }
+            }
+        }
+    }
     MapObjectBase* p = pObject.get();
     AssignTlvIdIfNone(p);
     ModelEdit::ObjectEntry& entry = TouchObject(p);

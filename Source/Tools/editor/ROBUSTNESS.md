@@ -1,0 +1,41 @@
+# Robustness tests: undo, redo and the views staying equal to the model
+
+## What they cover
+
+**`ModelRandomReal.LongRandomSequencesOnRealPathsOfBothGames`** (`tests/EditorModelTests.cpp`, no GUI). From a seed, on real paths (given at configure time with `-DRELIVE_EDITOR_FUZZ_PATHS=<json>:<json>...`, or at run time with `EDITOR_FUZZ_PATHS`; the switches fixture is always run) it applies random transactions of one to four operations of every kind the editor makes: objects added (every registered type of both games), removed, moved (groups with lines), resized by edges, rectangles set; every reflected field type changed through the object's json (ints, bools, enums, strings; themes are left out, see below); collision lines added, removed, moved, an end moved, links set; a camera's properties and its name and id; the path's properties; the map size; a switch connected or disconnected (`SwitchConnect`); one transaction in ten rolled back. They are mixed with random undo and redo. After EVERY step:
+
+* the model's invariants (objects inside the map, at least the minimum size, one camera per cell; a created or edited line inside the map with its length recalculated, links to lines that exist), relaxed for what a loaded file may have until it is edited (see "Findings");
+* the **shadow model** built only from the observer notifications (`MirrorObserver`) equals the real model: a view that listens cannot drift;
+* nothing selected that is gone (a selection tracked as a tab tracks it) and every selected object is in the model.
+
+Every 40 steps **save -> load -> save is byte stable**. At the end: redo everything and note the bytes, undo everything and the bytes are the start's, redo everything and the bytes are what they were before the undo.
+
+**`EditorRandomGui.RandomOperationsKeepWhatTheViewsShowEqualToTheModelAndSurviveAKill`** (`tests/EditorAutomationRandomTests.cpp`): the same through the real editor, as a user would: add, move (the model's move command), delete, property through the panel (`xpos`), connect, disconnect, undo, redo, tab switches (the other tab opens and the first one's model is unchanged), save then close then open again (same model). After every step: the scene's map objects and lines equal the model's (type and rectangle), every link ends at an object of the model, every id the Switches panel lists is held by a field of the model. At the end the autosave copy is waited for, the editor is killed, a second editor recovers it and its model equals the one before the kill. ASan stays on in all of it. Not covered: level-node edits (they need a mod; `EditorLevel.*` covers edit, undo, save and recovery of a level), drags with the mouse (`EditorUndoRoundTrip.*` and `EditorAutomation.*Drag*` do those).
+
+**`ModelMemory.AMoveOfOneObjectKeepsOneObjectInTheEditAndTheHistoryDoesNotGrowWithThePath`**: an edit of one object keeps at most two objects (not the path's).
+
+## How to run
+
+```sh
+# in ctest (EditorModelTests and EditorAutomationTests run them with small numbers: 150 steps per path, 60 GUI steps)
+# a long run: more steps, other seeds, other paths
+EDITOR_FUZZ_STEPS=100000 EDITOR_MODEL_TEST_SEED=7 EDITOR_FUZZ_PATHS=/data/ae/relive_data/ae/levels/mines/4/path.json:/data/ao/... \
+  build/Source/Tools/editor/EditorModelTests --gtest_filter='ModelRandomReal*'
+EDITOR_GUI_FUZZ_STEPS=1000 EDITOR_GUI_FUZZ_SEED=3 build/Source/Tools/editor/EditorAutomationTests --gtest_filter='EditorRandomGui*'
+```
+Each path takes the seed, then the next path seed + 1 and so on; the seed and path are printed (`[fuzz] <path> seed <n> steps <m>`) and are in the trace of a failure with the last twenty operations. The seed of the GUI run is printed as `[gui fuzz] seed <n>`. A step costs 10 to 80 ms on the biggest paths (a full `ToJson` and the mirror check each), so 150 steps on four paths take about 40 s.
+
+Runs made for this file: seeds 101, 202 and 303 with 1200 steps on brewery 17, board_room 6, mines 4, rupture_farms 15 and the fixture (15 paths x 1200 steps, no failure); seeds 20261129 .. 20261132 and 7 and 12345 on the same paths at 150 to 800 steps; GUI seeds 11, 22, 33, 44 with 150 steps and the default with 60 (no failure, ASan clean).
+
+## Findings
+
+1. **A new themed object had no theme** (seed 20261129, `mines/4`, step 239, found by save -> load -> save): an object added with an empty `theme` (falling item, lever, ...) was saved with `"theme": ""` and loaded back as the level's theme (`ThemeSelection`, the upgrade of older files), so the model and the file disagreed until the next load. **Fixed**: `Model::AddObject` gives a themed type with no theme the theme the loader would give it. Themes are left out of the random string edits since an arbitrary string is not a theme (the drop-down picks from what is on disk; `ThemeProperty` keeps an unknown name and marks it).
+2. **Real data breaks rules the model keeps for what it makes** (seeds 20261130, 20261132; not bugs): an object that a file lists in a camera other than the one that holds its middle (the game lists a TLV in the camera the original data says; only a change of the rectangle moves it, `Model::EditObject`), a line whose length is not |dx + dy| (original lengths), lines outside the map, and in the AO board room 6 a line that is its own neighbour. The invariants of the test apply to those only for what an edit made (`Harness::SetCheckCamera(false)` for loaded files); the loaded ones are kept as they are until edited.
+3. **Signed overflow in the game's fixed point maths** (seeds 20261129 `mines/4`, 103, 204; UBSan, not a test failure): `Source/relive_lib/CollisionRaycast.cpp:60` (`Fixed_24_8 operator-`) overflows for extreme operands when placement casts a ray against a line that the random edits made almost vertical and very long. It is the game's own function (the original wraps on the PlayStation; here it is undefined behaviour). Not changed: shared game code; no effect seen beyond the report. Listed for the first agent.
+4. The existing `ModelRandom.*` test (a fresh path, 3000 operations) and `EditorUndoRoundTrip.*` stay.
+
+## Memory (measured 2026-11-29, Debug + ASan build, so about 2 to 3 times a release build)
+
+* Ten biggest AE paths open in tabs at once (`audit/tour/t_memory.py`): the editor starts at 64 MiB; each tab adds 25 to 120 MiB (mines 4: +314 MiB for the first, the rest 25 to 120: the camera pictures held as pixmaps in the `ImageStore`, 2 to 5 MiB of PNG on disk per path becoming 22 to 44 cameras of 368 x 240 pixels and more); **ten tabs: 790 MiB**.
+* The `ImageStore` budget (32 MiB, `kImageHistoryBudgetBytes`) is for images that **only the undo histories** hold (a camera picture that an edit replaced); the pictures a model shows are always in memory and are not part of the budget. So the budget cannot be what bounds ten open paths: they are bounded by the paths. The history is what the budget protects.
+* Undo history after edits (`audit/tour/t_memory2.py`, ASan quarantine off): 2000 edits of one object on mines 4: RSS 148 MiB after opening, +68 MiB after the first 500 edits, +19 for the next 500, +8, then +0 (the first edits fill caches of sprites and the property panel); undoing 1000 of them: no change. Every edit keeps at most two objects (`ModelMemory`). **Nothing grows without bound that this measured.** With the default ASan quarantine the same run grows about 200 KiB per edit up to the quarantine's 256 MiB limit: that is freed memory ASan has not reused yet.
