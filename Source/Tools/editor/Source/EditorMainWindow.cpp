@@ -199,6 +199,7 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     mSprites->SetLocation(mCurrentMod ? mCurrentMod->mDirectory : QString(), mGameDataDir);
     mShowSpritesAction = m_ui->menuOptions->addAction(tr("Show sprites"));
     mShowSpritesAction->setObjectName("actionShowSprites");
+    mShowSpritesAction->setToolTip(tr("Draw each object with its picture from the game's animations instead of only a rectangle"));
     mShowSpritesAction->setCheckable(true);
     mShowSpritesAction->setChecked(mSprites->Enabled());
     connect(mShowSpritesAction, &QAction::toggled, this, [this](bool checked)
@@ -299,10 +300,12 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     m_ui->menuOptions->addAction(mPlayFromHereAction);
     auto* playSettingsAction = m_ui->menuOptions->addAction(tr("Play from here settings..."));
     playSettingsAction->setObjectName("actionPlaySettings");
+    playSettingsAction->setToolTip(tr("Where the game program and its data directory are, for Play from here"));
     connect(playSettingsAction, &QAction::triggered, this, &EditorMainWindow::ShowPlaySettings);
 
     mAutosaveSettingsAction = m_ui->menuOptions->addAction(tr("Autosave..."));
     mAutosaveSettingsAction->setObjectName("actionAutosaveSettings");
+    mAutosaveSettingsAction->setToolTip(tr("Keep a recovery copy of unsaved work, and how long after a change it is written"));
     connect(mAutosaveSettingsAction, &QAction::triggered, this, &EditorMainWindow::ShowAutosaveSettings);
 
     QStringList files;

@@ -814,6 +814,18 @@ Its last lines:
         <source>Draw the sprites inside a shadow zone with the colour the game gives them (the zone&apos;s colour, fading towards its edge); the zone&apos;s rectangle stays for sizing</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Draw each object with its picture from the game&apos;s animations instead of only a rectangle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Where the game program and its data directory are, for Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep a recovery copy of unsaved work, and how long after a change it is written</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>

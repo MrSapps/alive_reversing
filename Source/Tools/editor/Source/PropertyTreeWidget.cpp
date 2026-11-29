@@ -352,8 +352,8 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
     setAlternatingRowColors(true);
     setStyleSheet("QTreeView::item { height:23px; font:6px; padding:0px; margin:0px; }");
 
-    header()->resizeSection(0, 200);
-    header()->resizeSection(1, 90);
+    header()->resizeSection(0, 240);
+    header()->setStretchLastSection(true);
 
     setUniformRowHeights(true);
 

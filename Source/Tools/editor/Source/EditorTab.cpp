@@ -211,6 +211,10 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     addDockWidget(Qt::RightDockWidgetArea, mMotionPreview);
 
     ui->propertyDockWidget->setMinimumWidth(310);
+    // Wide enough that values such as "Abe's Exoddus" or a door type are not cut off
+    resizeDocks({ui->propertyDockWidget}, {480}, Qt::Horizontal);
+    // and tall: the undo history needs only a few rows
+    resizeDocks({ui->propertyDockWidget, ui->undoHistoryDockWidget}, {650, 150}, Qt::Vertical);
 
     setContextMenuPolicy(Qt::PreventContextMenu);
 

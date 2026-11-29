@@ -1,0 +1,150 @@
+# Editor guide: what the editor shows and does now
+
+A short guide for people who use the level editor. The pictures are real screens of the editor on converted game data;
+they are made by `Source/Tools/audit/tour/run_tour.sh` (offscreen, nothing is shown on a desktop) and are found in
+`<build dir>/shots/tour_*.png` (here: `build-ui/shots/`). The links below point there.
+
+## 1. The window
+
+![The editor with the path's properties](../../../build-ui/shots/tour_ae_path_properties_window.png)
+
+The map in the middle, the **Property editor** at the right (it shows what is selected), the **Undo history** under it.
+Everything you change is one step in the undo history with a name ("Change property Throwable from none to meat");
+Ctrl+Z and Ctrl+Y walk through them.
+
+## 2. The Options menu
+
+| Entry | What it does |
+| --- | --- |
+| Toggle grid, Toggle bring selection to front, Item transparency | Help with placing; they only change what you see |
+| **Show sprites** | Draws each object with its real picture from the game's animations, where the game would draw it, not just a rectangle. Off: rectangles and icons only |
+| **Show overlays** | Rectangles, lines and the camera outlines and names. Off shows only the camera pictures and the sprites, as the game draws them (see the third picture below) |
+| **Show camera layers** | The foreground and background layers of a camera picture are drawn over the sprites, as in the game, so an object behind a wall is hidden by it |
+| **Show shadow zone colours** | Sprites inside a shadow zone get the colour the game gives them (see 7) |
+| **Play from here** | Starts the game at the camera in the middle of the view (see 8) |
+| **Play from here settings...** | Where the game and its data are |
+| **Autosave...** | Whether a recovery copy of unsaved work is kept, and how soon after a change (see 9) |
+
+The Show options are remembered. The **Theme** menu next to Options is the editor's own colour scheme (dark), not
+the themes of the objects (see 5).
+
+Hover over a menu entry or a property row: most have a tooltip that says what it does.
+
+![A camera of AE with sprites, layers and shadow zone colours on](../../../build-ui/shots/tour_ae_busy_camera_all_on.png)
+
+![The same camera with overlays off: what the game draws](../../../build-ui/shots/tour_ae_busy_camera_overlays_off.png)
+
+![An AO camera with everything on](../../../build-ui/shots/tour_ao_busy_camera_all_on.png)
+
+## 3. Path and camera properties
+
+**The path:** click an empty place of the map (or press Escape) and the Property editor shows the path itself.
+
+* Game, Level, Path id, Size in cameras, Camera size: facts, not editable.
+* **Level: reverb, background music, Mudokons:** the values of the level's `level_info.json`, shown as read only facts
+  (they belong to the whole level, not to one path).
+* **Throwable:** which throwable the path gives Abe at the start (none, rock, meat, bone, grenade; the game's own list).
+  A drop-down: pick one and it is one undo step.
+* **Overlay id:** only a record of where the path came from; nothing in the game reads it.
+
+![Path properties, the Throwable drop-down open](../../../build-ui/shots/tour_ae_path_throwable_dropdown.png)
+
+**A camera:** click the camera's **name label** (the small box with its number in the top left corner of the camera).
+Clicking anywhere else in the camera selects objects or starts a rubber band, as before.
+
+* Name, Column, Row, Objects: facts. Id: the camera's id.
+* **Has Mudokon area**, **Zulag number**, **Mudokons in area:** a camera can be a Mudokon area. The Mudokons saved and
+  killed in it count towards the tally of that zulag (a status board shows it), and "Mudokons in area" is how many it
+  has. Turning "Has Mudokon area" off removes both numbers from the file. These replace the old hidden status boards.
+
+![A camera selected by its label, with its Mudokon area fields](../../../build-ui/shots/tour_ae_camera_area_window.png)
+
+## 4. Placing and the displays
+
+Select an object to see its properties. Some objects draw more than their picture:
+
+* **LCD screens, status boards and counters** show their text (the font the game uses).
+
+  ![An LCD screen](../../../build-ui/shots/tour_ae_lcd_screen_window.png)
+  ![A status board](../../../build-ui/shots/tour_ae_status_board_window.png)
+
+* **Colourful meters** show the bars as the game draws them (the number of bars, and "Start Filled").
+
+  ![A meter in Bonewerkz that starts filled](../../../build-ui/shots/tour_ae_bonewerkz_meter_start_filled_window.png)
+  ![A meter in Mines path 6](../../../build-ui/shots/tour_ae_mines6_meter_window.png)
+
+* **Lights** (AO) are drawn blended, as in the game.
+
+  ![A Rupture Farms camera with lights](../../../build-ui/shots/tour_ao_rupture_farms_lights.png)
+
+## 5. Themes
+
+Some objects (doors, levers, slam doors, lifts, pull rings, trap doors, falling items, foot switches) look different from
+level to level. Their look is the **Theme** row, the last row of their properties: a drop-down of every theme found in the
+game data and in the open mod, with a **Refresh** button that looks again (the value stays). A theme that does not
+exist is kept, shown as "(not found)" in red, and the object gets an orange outline (see 10); pick one from the list.
+A change is one undo step and the picture follows at once.
+
+![The Theme drop-down of a door](../../../build-ui/shots/tour_ae_door_theme_dropdown.png)
+
+**Adding a theme:** a theme is a folder. In a mod, add
+`relive_data/mods/<mod>/animations/<object type>/<NewTheme>/` with the pictures under the fixed animation names (copy
+an existing theme's folder and change the pictures) and, if the object needs one, a `theme.json` (see `THEMES.md`).
+Open the mod (Mod > Open mod), press Refresh, and `NewTheme` is in the list. No code change.
+
+## 6. Motion preview
+
+Select a drill (AE). The **Motion preview** panel shows how it moves: the period in frames and seconds, a Play button, a
+scrubber, "Switch on" for a drill that waits for a switch, and Shortest or Longest pause. In the map the drill's travel
+is drawn with white ticks every half second (closer ticks mean slower) and the drill's picture at the frame you are on.
+It updates at once when you change speed, pause, direction or the rectangle (also by dragging, undo or redo). It only
+shows; it changes nothing in the path and adds no undo step. Only things that move by themselves have a preview;
+for everything that depends on Abe or other objects use Play from here.
+
+![The motion preview of a drill](../../../build-ui/shots/tour_ae_motion_preview_window.png)
+
+## 7. Shadow zones
+
+Shadow zones darken or tint what is inside them, fading towards the edge. With **Show shadow zone colours** on, the
+sprites in a zone are drawn with the colour the game gives them, so you see the result as you size or move a zone or
+change its colour: the sprites follow at once. The zone's own rectangle stays an ordinary object you can drag and
+resize. Off shows the sprites plain (compare the two pictures).
+
+![The same AE camera with the shadow zone colours off](../../../build-ui/shots/tour_ae_busy_camera_shadow_off.png)
+
+(A few things the game never tints, such as lights, status lights, sacks, boom machines and electric walls; the editor leaves them out too. A level's own overall tint
+is not in the editor yet: sprites start from the plain colour.)
+
+## 8. Play from here
+
+Put the view over a camera and choose **Options > Play from here** (or the well icon in the toolbar). The game starts at
+that camera with the path **as it is now in the editor**, saved or not. Nothing is saved or changed on disk: the game
+gets a temporary copy that is removed when it exits. A camera picture you changed and did not save is used too.
+Each Play starts a new game; the editor's edits after that are not seen by a running game.
+
+**Play from here settings...** says where the game (`relive`) and the data directory (the one with `relive_data` in
+it) are. Empty means: next to the editor, and the editor's data directory or the open mod's. If something is missing a
+message says what to set; if the game stops with an error the last lines of its log are shown.
+
+## 9. Autosave and recovery
+
+While you work, a recovery copy of each document with unsaved changes is written a few seconds after the last change
+(**Options > Autosave...**: on or off, and how many seconds). It is removed when you save, close the document or quit
+normally. If the editor stops without that (a crash, a power cut), the next start shows **Recover unsaved work**: for
+each document, **Recover** opens it as an unsaved document (the undo history and the selection are not recovered) or
+**Discard** drops it; **Decide later** leaves them for the next start. A recovered path whose file has gone or changed
+since asks where to save, so recovering can never overwrite someone else's file.
+
+## 10. What the outlines mean
+
+* **Red dashed:** selected.
+* **Magenta:** the object is not where its type's rule puts it (for example no floor under it, or the floor moved).
+  Hover over it: the tooltip says why. **Edit > Snap to floor** with the object selected puts it right.
+* **Orange:** its picture could not be loaded (for example a theme that is not found). The tooltip says why. The object
+  and its values are kept.
+* No outline beyond the rectangle: nothing wrong.
+
+## 11. Making the pictures again
+
+`Source/Tools/audit/tour/run_tour.sh` makes all of the pictures above again on the converted data directories
+(`TOUR_AE_DATA`, `TOUR_AO_DATA`; the editor must be built in `build-ui`, or set `TOUR_BUILD`).

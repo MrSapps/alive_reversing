@@ -51,6 +51,17 @@ namespace Automation
                 return modal;
             }
 
+            // "@popup": the open pop-up (a combo box's list, a menu), which is not a child of any window
+            if (name == "@popup")
+            {
+                QWidget* popup = QApplication::activePopupWidget();
+                if (!popup)
+                {
+                    throw CommandError("no pop-up is open");
+                }
+                return popup;
+            }
+
             // "@visible:<objectName>": the one widget of that name that is shown (the open tabs each have their own graphicsView, only the current tab's is visible)
             static const std::string kVisiblePrefix = "@visible:";
             if (name.rfind(kVisiblePrefix, 0) == 0)
