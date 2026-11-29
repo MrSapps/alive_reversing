@@ -135,7 +135,7 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_z"}}));
     state = GameState(client);
     EXPECT_EQ(state.at("json").at("rules")[0].at("sets")[0], "beat_z");
-    EXPECT_EQ(state.at("pending_path_renames")[0], nlohmann::json::array({"beat_a", "beat_z"}));
+    EXPECT_TRUE(state.at("pending_path_renames").empty()) << "a switch added in this session is not in any file yet: renaming it changes no path";
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_delete_switch"}, {"name", "beat_z"}}, &error));
     EXPECT_NE(error.find("used"), std::string::npos);
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_delete_switch"}, {"name", "beat_b"}}, &error)) << "the ending clears it";
@@ -157,15 +157,102 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     state = GameState(client);
     EXPECT_TRUE(state.at("dirty").get<bool>());
     EXPECT_EQ(state.at("json").at("global_switches")[0], "beat_a") << "the undo is of the last edit: the rename";
-    EXPECT_TRUE(state.at("pending_path_renames").empty());
+    EXPECT_EQ(state.at("pending_path_renames"), nlohmann::json::array({nlohmann::json::array({"beat_z", "beat_a"})})) << "the files were saved with the new name: the next save puts the old one back";
     for (int i = 0; i < 40 && Cmd(client, {{"cmd", "game_state"}}).at("undo_text").get<std::string>() != ""; ++i)
     {
         ASSERT_TRUE(client.Call({{"cmd", "game_undo"}}).value("ok", false));
     }
     state = GameState(client);
     EXPECT_EQ(state.at("json").at("global_switches"), nlohmann::json::array()) << "everything undone back to the inherited config";
-    EXPECT_TRUE(state.at("pending_path_renames").empty());
+    EXPECT_TRUE(state.at("pending_path_renames").empty()) << "(the switch is not in the config any more: nothing to put back)";
 
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+TEST(EditorGame, APathOpenedAfterARenameShowsTheNewNameAndAnUndoAfterTheSavePutsTheFilesBack)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("LateMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Late Mod", "Tester"));
+    ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
+    const QString file = modDir + "/levels/mines/1/path.json";
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
+    const auto fileHas = [&](const char* text)
+    {
+        QFile f(file);
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+        return f.readAll().indexOf(text) != -1;
+    };
+    const auto modelHas = [&](const char* text)
+    {
+        return Cmd(client, {{"cmd", "get_model_json"}}).dump().find(text) != std::string::npos;
+    };
+
+    // The rename is not saved yet; the path is opened now: it already shows the new name (and is modified)
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", file.toStdString()}}).value("ok", false));
+    EXPECT_TRUE(modelHas("beat_x"));
+    EXPECT_FALSE(modelHas("beat_a"));
+    EXPECT_TRUE(fileHas("beat_a")) << "the file is as it was";
+    // Undoing the rename changes the open tab back
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_undo"}}));
+    EXPECT_TRUE(modelHas("beat_a"));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_redo"}}));
+    EXPECT_TRUE(modelHas("beat_x"));
+    // Close the tab without saving it (the unsaved prompt is answered by the watchdog as Cancel, so the tab is closed by discarding through the model's own undo: undo the rename step of the tab)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_save_path"}}).value("ok", false));
+    EXPECT_TRUE(fileHas("beat_x")) << "the tab was saved: the file has the new name";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    // After a save of the game config, an undo of the rename is a difference to what the files have
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_undo"}}));
+    const auto state = GameState(client);
+    EXPECT_EQ(state.at("pending_path_renames")[0], nlohmann::json::array({"beat_x", "beat_a"}));
+    EXPECT_TRUE(modelHas("beat_a")) << "the open tab follows the undo";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_redo"}}));
+    EXPECT_TRUE(state.at("pending_path_renames").size() == 1u);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+TEST(EditorGame, AnUndoOfASavedRenameWritesTheClosedFilesBackOnTheNextSave)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("BackMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Back Mod", "Tester"));
+    ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
+    const QString file = modDir + "/levels/mines/1/path.json";
+    const auto fileHas = [&](const char* text)
+    {
+        QFile f(file);
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+        return f.readAll().indexOf(text) != -1;
+    };
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    EXPECT_TRUE(fileHas("beat_x"));
+    EXPECT_FALSE(fileHas("beat_a"));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_undo"}}));
+    EXPECT_TRUE(fileHas("beat_x")) << "nothing is written before the next save";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    EXPECT_TRUE(fileHas("beat_a")) << "the file is back";
+    EXPECT_FALSE(fileHas("beat_x"));
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
@@ -192,9 +279,10 @@ TEST(EditorGame, ARenameChangesOpenPathsAtOnceAndClosedFilesWhenTheGameConfigIsS
 
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
     // path 1 is open, path 2 is only a file: the usages say where
     ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/mines/1/path.json").toStdString()}}).value("ok", false));
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game *"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
     const auto usages = Cmd(client, {{"cmd", "game_usages"}, {"name", "beat_a"}}).at("usages");
     EXPECT_EQ(usages.size(), 2u) << usages.dump() << ": the open path (done switch and movie switches: 2 places), the closed file (the same 2)";
     std::string error;
@@ -260,7 +348,21 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
     const QString recoveryDir = editor.RecoveryDirectory();
     ASSERT_TRUE(CreateNewMod(client, modDir, "Fuzz Mod", "Tester"));
+    // a path of the mod that names the global switch beat_a (a Glukkon's done switch, and the bird portal's movie switches)
+    ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
+    const QString pathFile = modDir + "/levels/mines/1/path.json";
+    bool tabOpen = false;
     ASSERT_TRUE(client.Call({{"cmd", "game_show"}}).value("ok", false));
+    // beat_a is declared and saved: the path is tied to that switch
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    int beatId = 0;
+    const nlohmann::json initial = GameState(client);
+    for (const auto& r : initial.at("names"))
+    {
+        beatId = r[1] == "beat_a" ? r[0].get<int>() : beatId;
+    }
+    ASSERT_GT(beatId, 0);
 
     static const char* const kNames[] = {"beat_a", "beat_b", "beat_c", "story_x", "story_y", "done", "q1", "q2"};
     static const char* const kLevels[] = {"mines", "necrum", "feeco_depot", "menu", "credits", "scrabania"};
@@ -317,6 +419,30 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
             }
         }
         EXPECT_EQ(doc, flow.at("shown")) << "the flow widgets do not show what the document has";
+        // The path that names beat_a: its name follows the renames, in the open tab at once
+        std::string expected = "beat_a";
+        for (const auto& r : state.at("names"))
+        {
+            if (r[0].get<int>() == beatId)
+            {
+                expected = r[1].get<std::string>();
+            }
+        }
+        if (tabOpen)
+        {
+            const auto model = Cmd(client, {{"cmd", "get_model_json"}}).at("json");
+            const nlohmann::json mj = model.is_string() ? nlohmann::json::parse(model.get<std::string>()) : model;
+            for (const auto& camera : mj.at("map").at("cameras"))
+            {
+                for (const auto& o : camera.at("map_objects"))
+                {
+                    if (o.at("tlv_type") == "glukkon")
+                    {
+                        EXPECT_EQ(o.at("done_switch").dump(), nlohmann::json(expected).dump()) << "the open path does not follow the renames";
+                    }
+                }
+            }
+        }
     };
 
     std::vector<std::string> trace;
@@ -330,10 +456,17 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
             for (const auto& n : j.at("global_switches")) { out.push_back(n.get<std::string>()); }
             return out;
         }();
-        const int what = rnd(0, 13);
+        const int what = rnd(0, 14);
         std::string desc = "step " + std::to_string(step) + " op " + std::to_string(what);
         switch (what)
         {
+            case 14:
+                if (!tabOpen && client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}}).value("ok", false))
+                {
+                    tabOpen = true;
+                    desc += " open path";
+                }
+                break;
             case 0:
             {
                 const std::string n = pickName();
@@ -439,6 +572,34 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
                     EXPECT_TRUE(f.open(QIODevice::ReadOnly));
                     EXPECT_EQ(nlohmann::json::parse(f.readAll().toStdString()), saved.at("json")) << "the file after a save is not the document";
                     EXPECT_FALSE(saved.at("dirty").get<bool>());
+                    if (!tabOpen)
+                    {
+                        // a closed path file has the current name of beat_a
+                        std::string expected = "beat_a";
+                        for (const auto& r : saved.at("names"))
+                        {
+                            if (r[0].get<int>() == beatId)
+                            {
+                                expected = r[1].get<std::string>();
+                            }
+                        }
+                        QFile pf(pathFile);
+                        EXPECT_TRUE(pf.open(QIODevice::ReadOnly));
+                        const nlohmann::json pj = nlohmann::json::parse(pf.readAll().toStdString());
+                        bool seen = false;
+                        for (const auto& camera : pj.at("map").at("cameras"))
+                        {
+                            for (const auto& o : camera.at("map_objects"))
+                            {
+                                if (o.at("tlv_type") == "glukkon")
+                                {
+                                    seen = true;
+                                    EXPECT_EQ(o.at("done_switch").dump(), nlohmann::json(expected).dump()) << "the closed path file does not have the current name after a save";
+                                }
+                            }
+                        }
+                        EXPECT_TRUE(seen);
+                    }
                     desc += " save";
                 }
                 break;
@@ -494,7 +655,14 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
             QThread::msleep(50);
         }
         ASSERT_TRUE(offered);
-        ASSERT_TRUE(secondClient.Call({{"cmd", "click"}, {"target", "recoverButton_0"}}).value("ok", false));
+        // every copy the dead editor left is offered (an open path that the renames changed has one too): recover them all
+        for (int i = 0; i < 4; ++i)
+        {
+            if (secondClient.Call({{"cmd", "get_state"}, {"target", "recoverButton_" + std::to_string(i)}}).value("ok", false))
+            {
+                ASSERT_TRUE(secondClient.Call({{"cmd", "click"}, {"target", "recoverButton_" + std::to_string(i)}}).value("ok", false));
+            }
+        }
         const nlohmann::json after = GameState(secondClient);
         EXPECT_EQ(after.at("json"), before.at("json")) << "the recovered game config is not the one before the kill";
         EXPECT_TRUE(after.at("dirty").get<bool>()) << "a recovered document starts out modified";

@@ -38,8 +38,6 @@ public:
     {
         // How many places in the mod's paths name the switch (open tabs as they are now, closed files as they are on disk), with a line per path for the usages list
         std::function<int(const std::string& name, std::vector<QString>* where)> mUsagesInPaths;
-        // Changes the open tabs to the new name (one undo step each)
-        std::function<void(const std::string& from, const std::string& to)> mRenameInOpenTabs;
     };
     void SetPathHooks(PathHooks hooks)
     {

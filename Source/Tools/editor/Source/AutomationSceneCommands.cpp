@@ -514,6 +514,11 @@ namespace Automation
                 r["inherited"] = doc->IsInherited();
                 r["file"] = doc->FileName().toStdString();
                 r["undo_text"] = doc->Undo().undoText().toStdString();
+                r["names"] = nlohmann::json::array();
+                for (const auto& [id, name] : doc->CurrentNames())
+                {
+                    r["names"].push_back({id, name});
+                }
                 r["pending_path_renames"] = nlohmann::json::array();
                 for (const auto& [from, to] : doc->PendingPathRenames())
                 {

@@ -80,6 +80,11 @@ GameConfigDocument::GameConfigDocument(QString fileName, const std::string& base
     {
         mState.mJson = {{"version", 5}, {"global_switches", nlohmann::json::array()}, {"rules", nlohmann::json::array()}};
     }
+    for (const std::string& name : SwitchNames())
+    {
+        mState.mIds.push_back(mNextId++);
+    }
+    mSavedNames = CurrentNames();
     mAutosaveTimer.setSingleShot(true);
     connect(&mAutosaveTimer, &QTimer::timeout, this, &GameConfigDocument::WriteRecoveryCopy);
     connect(&mUndo, &QUndoStack::cleanChanged, this, [this]()
@@ -131,8 +136,79 @@ bool GameConfigDocument::Edit(const QString& text, const std::function<void(nloh
     {
         return true;
     }
+    AssignIds(before, after);
     mUndo.push(new GameEditCommand(*this, std::move(before), std::move(after), text, mergeKey ? static_cast<int>(mergeKey & 0x7fffffff) : -1));
     return true;
+}
+
+GameConfigDocument::IdNames GameConfigDocument::CurrentNames() const
+{
+    IdNames out;
+    const auto names = SwitchNames();
+    for (std::size_t i = 0; i < names.size() && i < mState.mIds.size(); ++i)
+    {
+        out.push_back({mState.mIds[i], names[i]});
+    }
+    return out;
+}
+
+std::string GameConfigDocument::SavedNameOf(const std::string& currentName) const
+{
+    for (const auto& [id, name] : CurrentNames())
+    {
+        if (name == currentName)
+        {
+            for (const auto& [savedId, savedName] : mSavedNames)
+            {
+                if (savedId == id)
+                {
+                    return savedName;
+                }
+            }
+        }
+    }
+    return std::string();
+}
+
+GameConfigDocument::Renames GameConfigDocument::Difference(const IdNames& from, const IdNames& to)
+{
+    Renames out;
+    for (const auto& [id, was] : from)
+    {
+        for (const auto& [id2, now] : to)
+        {
+            if (id == id2 && was != now)
+            {
+                out.push_back({was, now});
+            }
+        }
+    }
+    return out;
+}
+
+void GameConfigDocument::AssignIds(const State& before, State& after)
+{
+    std::vector<std::string> oldNames;
+    const auto it = before.mJson.find("global_switches");
+    if (it != before.mJson.end() && it->is_array())
+    {
+        for (const auto& n : *it)
+        {
+            oldNames.push_back(n.is_string() ? n.get<std::string>() : std::string());
+        }
+    }
+    std::vector<int> ids;
+    const auto itNew = after.mJson.find("global_switches");
+    if (itNew != after.mJson.end() && itNew->is_array())
+    {
+        for (const auto& n : *itNew)
+        {
+            const std::string name = n.is_string() ? n.get<std::string>() : std::string();
+            const auto at = std::find(oldNames.begin(), oldNames.end(), name);
+            ids.push_back(at != oldNames.end() && static_cast<std::size_t>(at - oldNames.begin()) < before.mIds.size() ? before.mIds[static_cast<std::size_t>(at - oldNames.begin())] : mNextId++);
+        }
+    }
+    after.mIds = std::move(ids);
 }
 
 std::vector<std::string> GameConfigDocument::SwitchNames() const
@@ -314,20 +390,6 @@ bool GameConfigDocument::RenameSwitch(const std::string& from, const std::string
             }
         }
     }
-    // A chain of renames (a to b, then b to c) is one (a to c) for the paths
-    bool merged = false;
-    for (auto& r : after.mRenames)
-    {
-        if (r.second == from)
-        {
-            r.second = to;
-            merged = true;
-        }
-    }
-    if (!merged)
-    {
-        after.mRenames.push_back({from, to});
-    }
     if (!ReadOnlyReason().empty())
     {
         Fail(error, ReadOnlyReason());
@@ -375,7 +437,8 @@ bool GameConfigDocument::Save()
     {
         return false;
     }
-    if (!mState.mRenames.empty() && mPathRenamer && !mPathRenamer(mState.mRenames))
+    const Renames pending = PendingPathRenames();
+    if (!pending.empty() && mPathRenamer && !mPathRenamer(pending))
     {
         return false;
     }
@@ -383,8 +446,8 @@ bool GameConfigDocument::Save()
     {
         return false;
     }
-    // The renames were applied to the paths: the history before them cannot undo the files, so the steps keep their text but the pending list is empty from here on
-    mState.mRenames.clear();
+    // The files have the names of this state now; an undo after the save is a difference to it, and the next save puts the files back
+    mSavedNames = CurrentNames();
     mInherited = false;
     mStartsModified = false;
     mUndo.setClean();
@@ -421,7 +484,9 @@ void GameConfigDocument::ApplyRecovered(const std::string& jsonText)
     const nlohmann::json recovered = Parse(jsonText);
     if (!recovered.is_null())
     {
+        const State before = mState;
         mState.mJson = recovered;
+        AssignIds(before, mState);
     }
     mStartsModified = true;
     emit Changed();

@@ -23,6 +23,15 @@
 #include <string>
 #include <vector>
 
+// gtest prints a json value as a container of json values, which never ends: a failed EXPECT_EQ on json overflowed the stack. Print the text.
+namespace nlohmann
+{
+    inline void PrintTo(const json& j, std::ostream* os)
+    {
+        *os << j.dump();
+    }
+}
+
 namespace AutomationTest {
 
     // Sends JSON commands to an editor automation socket and matches responses back to

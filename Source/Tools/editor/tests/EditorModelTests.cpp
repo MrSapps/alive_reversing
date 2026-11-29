@@ -3465,15 +3465,25 @@ TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
         GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
         const nlohmann::json start = doc.Json();
         const char* const kNames[] = {"a1", "b2", "c3", "d4", "e5", "f6"};
+        // a path that names "mudomo_done": its name follows the renames by differences, as the window applies them
+        std::string pathName = "mudomo_done";
+        GameConfigDocument::IdNames pathApplied = doc.SavedNames();
+        int pathId = 0;
+        for (const auto& [id, name] : pathApplied)
+        {
+            pathId = name == "mudomo_done" ? id : pathId;
+        }
         for (int step = 0; step < 150; ++step)
         {
             std::string error;
             const auto names = doc.SwitchNames();
-            switch (rnd(0, 7))
+            const int opKind = rnd(0, 7);
+            const std::string lastOp = std::to_string(opKind);
+            switch (opKind)
             {
                 case 0: doc.AddSwitch(kNames[rnd(0, 5)], &error); break;
                 case 1: if (!names.empty()) doc.RenameSwitch(names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))], kNames[rnd(0, 5)], &error); break;
-                case 2: if (!names.empty()) doc.DeleteSwitch(names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))], rnd(0, 3) == 0, &error); break;
+                case 2: if (!names.empty()) { const std::string n = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))]; doc.DeleteSwitch(n, n == pathName, &error); } break;
                 case 3:
                     if (!names.empty())
                     {
@@ -3486,6 +3496,24 @@ TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
                 case 6: EXPECT_TRUE(doc.Save()); { GameConfigDocument again(file, std::string(), std::string(), nullptr); EXPECT_EQ(again.Json(), doc.Json()); } break;
                 default: doc.Edit("rule", [&](nlohmann::json& j) { if (!j["rules"].empty()) j["rules"].erase(j["rules"].begin()); }); break;
             }
+            for (const auto& [from, to] : GameConfigDocument::Difference(pathApplied, doc.CurrentNames()))
+            {
+                if (pathName == from)
+                {
+                    pathName = to;
+                    break; // (all at once: one rename applies to a name)
+                }
+            }
+            pathApplied = doc.CurrentNames();
+            std::string expectedName;
+            for (const auto& [id, name] : doc.CurrentNames())
+            {
+                if (id == pathId)
+                {
+                    expectedName = name;
+                }
+            }
+            EXPECT_EQ(pathName, expectedName) << "step " << step << " op " << lastOp;
             // invariants: names valid and unique; every used name is declared
             std::set<std::string> declared;
             for (const std::string& n : doc.SwitchNames())
@@ -3516,4 +3544,54 @@ TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
         }
         EXPECT_EQ(doc.Json(), start) << "undoing everything gives the starting document";
     }
+}
+
+TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheDocumentSays)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::vector<GameConfigDocument::Renames> applied;
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames& r)
+        {
+            applied.push_back(r);
+            return true;
+        });
+    using R = GameConfigDocument::Renames;
+    // rename, save: the files get it; undo after the save: the next save puts the files back
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 1u);
+    EXPECT_EQ(applied[0], (R{{"mudomo_done", "mudomo_beaten"}}));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    doc.Undo().undo();
+    EXPECT_EQ(doc.PendingPathRenames(), (R{{"mudomo_beaten", "mudomo_done"}})) << "the files have the new name, the document the old one";
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 2u);
+    EXPECT_EQ(applied[1], (R{{"mudomo_beaten", "mudomo_done"}}));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    doc.Undo().redo();
+    EXPECT_EQ(doc.PendingPathRenames(), (R{{"mudomo_done", "mudomo_beaten"}})) << "redo is a difference again";
+    // a rename and its way back is nothing at all
+    doc.Undo().undo();
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "x"));
+    ASSERT_TRUE(doc.RenameSwitch("x", "mudomo_done"));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+
+    // a swap is one difference of two entries (applied all at once by the caller)
+    GameConfigDocument doc2(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    ASSERT_TRUE(doc2.RenameSwitch("mudanchee_done", "tmp"));
+    ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "mudanchee_done"));
+    ASSERT_TRUE(doc2.RenameSwitch("tmp", "mudomo_done"));
+    const R pending = doc2.PendingPathRenames();
+    ASSERT_EQ(pending.size(), 2u);
+    EXPECT_EQ(R(pending.begin(), pending.end()).size(), 2u);
+    std::map<std::string, std::string> m(pending.begin(), pending.end());
+    EXPECT_EQ(m["mudanchee_done"], "mudomo_done");
+    EXPECT_EQ(m["mudomo_done"], "mudanchee_done");
+    // Difference of two name lists by identity: a switch in both with another name; a switch only in one is no change
+    using N = GameConfigDocument::IdNames;
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}}, N{{1, "c"}}), (R{{"a", "c"}}));
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}}, N{{1, "a"}, {2, "n"}}), R{}) << "added";
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "n"}}, N{{1, "a"}}), R{}) << "deleted";
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "b"}}, N{{1, "b"}, {2, "a"}}).size(), 2u) << "a swap";
 }

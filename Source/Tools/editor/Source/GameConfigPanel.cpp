@@ -651,6 +651,12 @@ std::vector<QString> GameConfigPanel::UsagesOf(const std::string& name) const
     if (mHooks.mUsagesInPaths)
     {
         mHooks.mUsagesInPaths(name, &out);
+        // closed files still have the name from the last save
+        const std::string inFiles = mDoc ? mDoc->SavedNameOf(name) : std::string();
+        if (!inFiles.empty() && inFiles != name)
+        {
+            mHooks.mUsagesInPaths(inFiles, &out);
+        }
     }
     return out;
 }
@@ -721,10 +727,6 @@ bool GameConfigPanel::RenameSwitch(const std::string& from, const std::string& t
     {
         return false;
     }
-    if (from != to && mHooks.mRenameInOpenTabs)
-    {
-        mHooks.mRenameInOpenTabs(from, to);
-    }
     return true;
 }
 
@@ -738,6 +740,11 @@ bool GameConfigPanel::DeleteSwitch(const std::string& name, std::string* error)
     if (mHooks.mUsagesInPaths)
     {
         inPaths = mHooks.mUsagesInPaths(name, nullptr);
+        const std::string inFiles = mDoc->SavedNameOf(name);
+        if (!inFiles.empty() && inFiles != name)
+        {
+            inPaths += mHooks.mUsagesInPaths(inFiles, nullptr);
+        }
     }
     return mDoc->DeleteSwitch(name, inPaths > 0, error);
 }

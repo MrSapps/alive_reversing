@@ -182,6 +182,15 @@ public:
     {
         return mGlobalNames && mGlobalNames().has_value();
     }
+    // The names of the global switches (by identity) that this tab's model has been given, so a later change of the game config is applied as a difference (GameConfigDocument::Difference)
+    const std::vector<std::pair<int, std::string>>& GlobalNamesGiven() const
+    {
+        return mGlobalNamesGiven;
+    }
+    void SetGlobalNamesGiven(std::vector<std::pair<int, std::string>> names)
+    {
+        mGlobalNamesGiven = std::move(names);
+    }
     ImageStore& Images() const
     {
         return *mImageStore;
@@ -285,6 +294,7 @@ private:
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
     GlobalNamesFn mGlobalNames;
+    std::vector<std::pair<int, std::string>> mGlobalNamesGiven;
     int mImageTabId = 0;
     QString mPathDirectory;
     class MotionPreviewPanel* mMotionPreview = nullptr;

@@ -178,10 +178,6 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         {
             return GlobalSwitchUsagesInPaths(name, where);
         };
-        hooks.mRenameInOpenTabs = [this](const std::string& from, const std::string& to)
-        {
-            RenameGlobalSwitchInOpenTabs(from, to);
-        };
         mGamePanel->SetPathHooks(hooks);
         connect(mGamePanel, &GameConfigPanel::Message, this, [this](const QString& text)
             {
@@ -1024,6 +1020,11 @@ void EditorMainWindow::GameDocumentChanged()
     if (mGameDoc)
     {
         mGameDock->setWindowTitle(mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
+        // an edit, an undo, a redo or a save: the open paths of the mod follow the renames
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            ReconcileTabNames(static_cast<EditorTab*>(m_ui->tabWidget->widget(i)));
+        }
     }
     UpdateWindowTitle();
 }
@@ -1126,46 +1127,57 @@ int EditorMainWindow::GlobalSwitchUsagesInPaths(const std::string& name, std::ve
     return count;
 }
 
-void EditorMainWindow::RenameGlobalSwitchInOpenTabs(const std::string& from, const std::string& to)
+void EditorMainWindow::ReconcileTabNames(EditorTab* pTab)
 {
-    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    if (!mGameDoc || !IsInOpenMod(pTab->GetJsonFileName()))
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
-        std::vector<MapObjectBase*> objects;
-        for (const auto& camera : pTab->GetModel().GetCameras())
+        return;
+    }
+    const GameConfigDocument::Renames pending = GameConfigDocument::Difference(pTab->GlobalNamesGiven(), mGameDoc->CurrentNames());
+    if (pending.empty())
+    {
+        return;
+    }
+    std::map<std::string, std::string> map;
+    for (const auto& [from, to] : pending)
+    {
+        map[from] = to;
+    }
+    std::vector<MapObjectBase*> objects;
+    for (const auto& camera : pTab->GetModel().GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
         {
-            for (const auto& object : camera->mMapObjects)
+            for (const ReflectedInt& field : ReflectedFields::Of(*object).mInts)
             {
-                for (const ReflectedInt& field : ReflectedFields::Of(*object).mInts)
+                if (map.count(field.GlobalName()))
                 {
-                    if (field.GlobalName() == from)
-                    {
-                        objects.push_back(object.get());
-                        break;
-                    }
+                    objects.push_back(object.get());
+                    break;
                 }
             }
         }
-        if (objects.empty())
-        {
-            continue;
-        }
-        PendingEdit pending = pTab->BeginEdit("Rename global switch " + from + " to " + to);
+    }
+    if (!objects.empty())
+    {
+        PendingEdit edit = pTab->BeginEdit("Rename global switches");
         for (MapObjectBase* object : objects)
         {
             pTab->GetModel().EditObject(object, [&](MapObjectBase& edited)
                 {
                     for (const ReflectedInt& field : ReflectedFields::Of(edited).mInts)
                     {
-                        if (field.GlobalName() == from)
+                        const auto it = map.find(field.GlobalName());
+                        if (it != map.end())
                         {
-                            field.SetGlobalName(to);
+                            field.SetGlobalName(it->second);
                         }
                     }
                 });
         }
-        pTab->CommitEdit(pending, pTab->GetScene().SelectedHandles());
+        pTab->CommitEdit(edit, pTab->GetScene().SelectedHandles());
     }
+    pTab->SetGlobalNamesGiven(mGameDoc->CurrentNames());
 }
 
 bool EditorMainWindow::RenameGlobalSwitchInClosedPaths(const std::vector<std::pair<std::string, std::string>>& renames)
@@ -1189,14 +1201,19 @@ bool EditorMainWindow::RenameGlobalSwitchInClosedPaths(const std::vector<std::pa
         QByteArray data = f.readAll();
         f.close();
         bool changed = false;
-        for (const auto& [from, to] : renames)
+        // All at once (a swap is possible): each old name becomes a token first, then the token its new name
+        for (std::size_t i = 0; i < renames.size(); ++i)
         {
-            const QByteArray oldText = "\"" + QByteArray::fromStdString(from) + "\"";
+            const QByteArray oldText = "\"" + QByteArray::fromStdString(renames[i].first) + "\"";
             if (data.contains(oldText))
             {
-                data.replace(oldText, "\"" + QByteArray::fromStdString(to) + "\"");
+                data.replace(oldText, "\"\x01" + QByteArray::number(static_cast<qulonglong>(i)) + "\x01\"");
                 changed = true;
             }
+        }
+        for (std::size_t i = 0; i < renames.size(); ++i)
+        {
+            data.replace("\"\x01" + QByteArray::number(static_cast<qulonglong>(i)) + "\x01\"", "\"" + QByteArray::fromStdString(renames[i].second) + "\"");
         }
         if (changed && !RecoveryStore::WriteFileAtomically(file, data.toStdString()))
         {
@@ -1801,6 +1818,11 @@ void EditorMainWindow::on_actionOpenMod_triggered()
 EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery)
 {
     EditorTab* view = new EditorTab(m_ui->tabWidget, std::move(model), fileName, isTempFile, statusBar(), mSnapSettings, mImageStore, mRecovery, mSprites, tabRecovery);
+    // The file has the names of the game config's last save: the tab is brought to what the game config says now (a rename not saved yet)
+    if (mGameDoc)
+    {
+        view->SetGlobalNamesGiven(mGameDoc->SavedNames());
+    }
     // What a switch field's drop-down offers: the global switches of the game node (none known without a mod)
     view->SetGlobalSwitchNames([this]() -> std::optional<std::vector<std::string>>
         {
@@ -1870,6 +1892,7 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     }
     PushLevelValuesTo(view);
     SetLevelIsCurrent(false);
+    ReconcileTabNames(view);
 
     return view;
 }

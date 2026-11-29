@@ -68,15 +68,28 @@ public:
     // `usedElsewhere`: it is named by a path of the mod (the caller scanned): refused
     bool DeleteSwitch(const std::string& name, bool usedElsewhere, std::string* error = nullptr);
 
-    // Renames recorded since the last save, applied to the paths' files by the callback (by name, old to new)
-    using PathRenamer = std::function<bool(const std::vector<std::pair<std::string, std::string>>&)>;
+    // The global switches have identities: a switch keeps its id when it is renamed, whatever the undo history does. What the paths' files have is the names the switches had at the last save
+    // (`SavedNames`); the names now are `CurrentNames`. The change the files need is the rename of every switch that is in both and has another name now (`Difference`), applied all at once (a swap
+    // is possible). A switch added or deleted since the save is not a change of the files (a path naming a switch that was not saved yet is not tied to it).
+    using IdNames = std::vector<std::pair<int, std::string>>;
+    using Renames = std::vector<std::pair<std::string, std::string>>;
+    IdNames CurrentNames() const;
+    const IdNames& SavedNames() const
+    {
+        return mSavedNames;
+    }
+    static Renames Difference(const IdNames& from, const IdNames& to);
+    // The name the paths' files have for the switch that has this name now (the same name unless it was renamed since the save; empty for a switch added since)
+    std::string SavedNameOf(const std::string& currentName) const;
+    // The change the files need now (saved to current), applied to the paths' files at a save by the callback
+    Renames PendingPathRenames() const
+    {
+        return Difference(mSavedNames, CurrentNames());
+    }
+    using PathRenamer = std::function<bool(const Renames&)>;
     void SetPathRenamer(PathRenamer renamer)
     {
         mPathRenamer = std::move(renamer);
-    }
-    const std::vector<std::pair<std::string, std::string>>& PendingPathRenames() const
-    {
-        return mState.mRenames;
     }
 
     static bool IsValidSwitchName(const std::string& name);
@@ -100,10 +113,10 @@ private:
     struct State final
     {
         nlohmann::json mJson;
-        std::vector<std::pair<std::string, std::string>> mRenames;
+        std::vector<int> mIds; // the identity of each global switch, in the order of the list
         bool operator==(const State& rhs) const
         {
-            return mJson == rhs.mJson && mRenames == rhs.mRenames;
+            return mJson == rhs.mJson;
         }
     };
     void SetState(const State& state);
@@ -113,6 +126,10 @@ private:
     std::string mReadOnlyReason;
     State mState;
     bool mInherited = false;
+    IdNames mSavedNames;
+    int mNextId = 1;
+    // Gives every switch of `after` its identity: a name that `before` had keeps its id, any other gets a new one
+    void AssignIds(const State& before, State& after);
     QUndoStack mUndo;
     bool mStartsModified = false;
     std::shared_ptr<RecoveryManager> mRecovery;

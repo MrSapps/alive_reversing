@@ -244,7 +244,8 @@ private:
     void GameDocumentChanged();
     // What the game node asks of the paths of the mod: where a global switch is named, and changing the name in the open tabs and the closed files
     int GlobalSwitchUsagesInPaths(const std::string& name, std::vector<QString>* where) const;
-    void RenameGlobalSwitchInOpenTabs(const std::string& from, const std::string& to);
+    // Brings the names in a tab of the mod to what the game config says they are now (one undo step in the tab), from the names the tab was last given
+    void ReconcileTabNames(EditorTab* pTab);
     bool RenameGlobalSwitchInClosedPaths(const std::vector<std::pair<std::string, std::string>>& renames);
     // Paths of the open mod, as files (open or not)
     QStringList ModPathFiles() const;
