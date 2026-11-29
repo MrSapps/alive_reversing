@@ -215,18 +215,7 @@ void TrapDoor::Remove_From_Collisions_Array()
 
 bool TrapDoor::InIndustrialLevel()
 {
-    return mMap.mCurrentLevel == EReliveLevelIds::eMines ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot ||
-           mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBarracks ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBarracks_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBrewery ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBrewery_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom ||
-           mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn;
+    return mMap.GetLevelInfo().mSound.mIndustrialMachines;
 }
 
 void TrapDoor::VUpdate()

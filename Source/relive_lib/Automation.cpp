@@ -468,6 +468,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "healing");
     }
 
+    if (name == "kill_mudokon")
+    {
+        return expectArgs(0, "kill_mudokon");
+    }
+
+    if (name == "take_damage")
+    {
+        return expectArgs(2, "take_damage <victim type> <damaging type>");
+    }
+
     if (name == "give_throwables")
     {
         return expectArgs(1, "give_throwables <count>") && expectNumber(command.mArgs[0], 0);
@@ -476,6 +486,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "switch")
     {
         return expectArgs(2, "switch <id> <0|1>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "remove_abe")
+    {
+        return expectArgs(0, "remove_abe");
+    }
+
+    if (name == "story_flag")
+    {
+        return expectArgs(2, "story_flag <name> <0|1>") && expectNumber(command.mArgs[1], 0);
     }
 
     if (name == "visited")
@@ -1069,6 +1089,103 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "take_damage")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // The nearest live object of the victim's type to the controlled character is hit by something of the other type, through its own VTakeDamage
+        auto typeByName = [](const std::string& n) {
+            for (s32 i = 7000; i < 7400; i++)
+            {
+                if (n == TypeName(static_cast<ReliveTypes>(i)))
+                {
+                    return static_cast<ReliveTypes>(i);
+                }
+            }
+            return ReliveTypes::eNone;
+        };
+        const ReliveTypes victimType = typeByName(args[0]);
+        const ReliveTypes sourceType = typeByName(args[1]);
+        BaseGameObject* pVictim = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            auto* pAlive = dynamic_cast<BaseAliveGameObject*>(pObj);
+            if (pAlive && !pObj->GetDead() && pObj->Type() == victimType)
+            {
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pVictim = pObj;
+                }
+            }
+        }
+        if (!pVictim || sourceType == ReliveTypes::eNone)
+        {
+            Fail(command, "take_damage: no such victim or damaging type");
+            return true;
+        }
+        class DamageSource final : public BaseGameObject
+        {
+        public:
+            DamageSource(ReliveTypes type, ResourceManager& resMan, BaseMap& map)
+                : BaseGameObject(true, 0, resMan, map)
+            {
+                SetType(type);
+            }
+        };
+        auto* pSource = relive_new DamageSource(sourceType, mResMan, map);
+        dynamic_cast<BaseAliveGameObject*>(pVictim)->VTakeDamage(pSource);
+        pSource->SetDead(true);
+        return true;
+    }
+
+    if (name == "kill_mudokon")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // Kills the Mudokon nearest to the controlled character the way the game counts a death: its health is 0 and it is taken away, and its destructor tallies the kill against the
+        // Zulag the camera is in (gKilledMudokons and gSavedKilledMudsPerZulag)
+        BaseAliveGameObject* pNearest = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (!pObj->GetDead() && pObj->Type() == ReliveTypes::eMudokon)
+            {
+                auto* pAlive = static_cast<BaseAliveGameObject*>(pObj);
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pNearest = pAlive;
+                }
+            }
+        }
+        if (!pNearest)
+        {
+            Fail(command, "kill_mudokon: no Mudokon");
+            return true;
+        }
+        pNearest->mHealth = FP_FromInteger(0);
+        pNearest->SetDead(true);
+        return true;
+    }
+
     if (name == "give_throwables")
     {
         if (!betweenFrames)
@@ -1091,6 +1208,49 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "remove_abe")
+    {
+        // As the menu and the credits do with him (Abe.cpp: "Remove Abe for menu/credits levels"): a game begun after it makes a new one
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            if (gAbe)
+            {
+                gAbe->SetDead(true);
+            }
+        }
+        else if (AO::gAbe)
+        {
+            AO::gAbe->SetDead(true);
+        }
+        return true;
+    }
+
+    if (name == "story_flag")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (args[0] == "healing" && GetGameType() == GameType::eAe && gAbe)
+        {
+            // an ability of Abe's, not a switch
+            gAbe->mHaveHealing = std::stoi(args[1]) != 0;
+            return true;
+        }
+        const u16 id = SwitchStates_GlobalId(args[0]);
+        if (id == SwitchStates::kNoSwitch)
+        {
+            Fail(command, "no global switch is declared with the name " + args[0]);
+            return true;
+        }
+        SwitchStates_Set(id, std::stoi(args[1]) != 0 ? 1 : 0);
+        return true;
+    }
+
     if (name == "visited")
     {
         if (!betweenFrames)
@@ -1100,15 +1260,15 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         const bool value = std::stoi(args[1]) != 0;
         if (args[0] == "barracks")
         {
-            gVisitedBarracks = value;
+            SwitchStates_Set(StorySwitch::VisitedBarracks(), value ? 1 : 0);
         }
         else if (args[0] == "bonewerkz")
         {
-            gVisitedBonewerkz = value;
+            SwitchStates_Set(StorySwitch::VisitedBonewerkz(), value ? 1 : 0);
         }
         else
         {
-            gVisitedFeecoEnder = value;
+            SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), value ? 1 : 0);
         }
         return true;
     }
@@ -2233,6 +2393,34 @@ std::string Automation::StateJson(BaseMap& map) const
         // The area the camera put Abe in (what a status board's constructor sets, or the camera's "zulag_number" and "muds_in_area")
         state["zulag_number"] = gZulagNumber;
         state["muds_in_area"] = gMudokonsInArea;
+        state["killed_mudokons"] = gKilledMudokons;
+        state["rescued_mudokons"] = gRescuedMudokons;
+        nlohmann::json perZulag = nlohmann::json::array();
+        for (s8 n : gSavedKilledMudsPerZulag.mData)
+        {
+            perZulag.push_back(n);
+        }
+        state["killed_per_zulag"] = perZulag;
+    }
+
+    {
+        // The global switches that are set, by name (a mod's own too)
+        nlohmann::json flags = nlohmann::json::array();
+        nlohmann::json globals = nlohmann::json::object();
+        for (const std::string& name : SwitchStates_GlobalNames())
+        {
+            if (SwitchStates_Get(SwitchStates_GlobalId(name)))
+            {
+                flags.push_back(name);
+                globals[name] = SwitchStates_Get(SwitchStates_GlobalId(name));
+            }
+        }
+        if (GetGameType() == GameType::eAe && gAbe && gAbe->mHaveHealing)
+        {
+            flags.push_back("healing");
+        }
+        state["story_flags"] = flags;
+        state["global_switches"] = globals;
     }
 
     BaseGameObject* pModal = map.GetActiveModal();

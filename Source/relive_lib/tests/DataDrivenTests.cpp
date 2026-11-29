@@ -2,11 +2,18 @@
 // the level's music, and a hidden status board as the camera's area.
 
 #include "data_conversion/PathMeta.hpp"
+#include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
+#include "data_conversion/GameConfig.hpp"
+#include "SwitchStates.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
 #include "../AliveLibAO/PathData.hpp"
+#include "data_conversion/original_tables/AEOriginalTables.hpp"
+#include "data_conversion/original_tables/AOOriginalTables.hpp"
 #include "MapWrapper.hpp"
+#include "../AliveLibAE/OriginalMenuTables.hpp"
+#include "../AliveLibAO/OriginalMenuTables.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -34,7 +41,7 @@ TEST(DataDriven, ThrowableByOverlayIdMatchesTheOriginalTables)
 TEST(DataDriven, AnOlderOriginalPathGetsItsGridAndThrowableFromTheOriginalTable)
 {
     nlohmann::json path = OldPath("AE", 1);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(path, "mines", true));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(path, "mines"));
     const nlohmann::json& map = path["map"];
     EXPECT_EQ(map["grid_width"], 375);
     EXPECT_EQ(map["grid_height"], 260);
@@ -42,7 +49,7 @@ TEST(DataDriven, AnOlderOriginalPathGetsItsGridAndThrowableFromTheOriginalTable)
     EXPECT_GT(map["y_size"].get<int>(), 0);
     EXPECT_TRUE(map.contains("throwable"));
     // Nothing is added twice
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(path, "mines", true));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(path, "mines"));
 }
 
 TEST(DataDriven, APathWithItsOwnValuesKeepsThemAndAPathOfNoOriginalGetsNothing)
@@ -53,20 +60,20 @@ TEST(DataDriven, APathWithItsOwnValuesKeepsThemAndAPathOfNoOriginalGetsNothing)
     own["map"]["x_size"] = 2;
     own["map"]["y_size"] = 2;
     own["map"]["throwable"] = "none";
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(own, "mines", true));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(own, "mines"));
     EXPECT_EQ(own["map"]["grid_width"], 400);
 
     nlohmann::json modPath = OldPath("AE", 98);
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines", true));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines"));
     EXPECT_FALSE(modPath["map"].contains("grid_width"));
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "no_such_level", true));
+    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "no_such_level"));
 }
 
 TEST(DataDriven, ThePathOfAModIsNeverGivenAnOriginalsValuesEvenWithTheSameId)
 {
     // Path 1 of the mines is an original's id; a mod's (or an editor's) file with that id and no keys is not data converted from the original
     nlohmann::json modPath = OldPath("AE", 1);
-    EXPECT_FALSE(PathMeta::UpgradePathByFolderName(modPath, "mines", false));
+    EXPECT_FALSE(PathPlacement::UpgradeToCurrent(modPath, nullptr, "mines"));  // no upgrader given: a file of unknown origin
     EXPECT_FALSE(modPath["map"].contains("grid_width"));
     EXPECT_FALSE(modPath["map"].contains("throwable"));
     EXPECT_FALSE(modPath["map"].contains("x_size"));
@@ -75,11 +82,11 @@ TEST(DataDriven, ThePathOfAModIsNeverGivenAnOriginalsValuesEvenWithTheSameId)
 TEST(DataDriven, AnEnderPathOfASharedFolderHasItsOwnLevelsMusic)
 {
     nlohmann::json ender = OldPath("AE", 13);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(ender, "mudomo_vault", true));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(ender, "mudomo_vault"));
     EXPECT_TRUE(ender["map"].contains("background_music"));
     EXPECT_TRUE(ender["map"].contains("reverb"));
     nlohmann::json main = OldPath("AE", 1);
-    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(main, "mudomo_vault", true));
+    ASSERT_TRUE(PathMeta::UpgradePathByFolderName(main, "mudomo_vault"));
     EXPECT_FALSE(main["map"].contains("reverb"));
 }
 
@@ -110,7 +117,7 @@ TEST(DataDriven, AHiddenStatusBoardBecomesTheCamerasAreaAndAShownOneLosesItsFlag
     cameras.push_back({{"name", "1"}, {"map_objects", nlohmann::json::array({Board(true, 3, 40), nlohmann::json{{"tlv_type", "hoist"}}})}});
     cameras.push_back({{"name", "2"}, {"map_objects", nlohmann::json::array({Board(false, 4, 41)})}});
     cameras.push_back({{"name", "3"}, {"map_objects", nlohmann::json::array({Board(true, 5, 42), Board(false, 6, 43)})}});
-    ASSERT_TRUE(PathMeta::AreaBoardsToCameras(cameras, 1));
+    ASSERT_TRUE(PathAreaBoards::ToCameras(cameras, 1));
     EXPECT_EQ(cameras[0]["zulag_number"], 3);
     EXPECT_EQ(cameras[0]["muds_in_area"], 40);
     EXPECT_EQ(cameras[0]["map_objects"].size(), 1u);
@@ -120,14 +127,14 @@ TEST(DataDriven, AHiddenStatusBoardBecomesTheCamerasAreaAndAShownOneLosesItsFlag
     // Hidden, then shown: the shown one wins in the game as before, and the camera's own is set first
     EXPECT_EQ(cameras[2]["zulag_number"], 5);
     EXPECT_EQ(cameras[2]["map_objects"].size(), 1u);
-    EXPECT_FALSE(PathMeta::AreaBoardsToCameras(cameras, 1));
+    EXPECT_FALSE(PathAreaBoards::ToCameras(cameras, 1));
 }
 
 TEST(DataDriven, AHiddenBoardAfterAShownOneCannotBeACameraProperty)
 {
     nlohmann::json cameras = nlohmann::json::array();
     cameras.push_back({{"name", "1"}, {"map_objects", nlohmann::json::array({Board(false, 6, 43), Board(true, 5, 42)})}});
-    EXPECT_THROW(PathMeta::AreaBoardsToCameras(cameras, 1), std::runtime_error);
+    EXPECT_THROW(PathAreaBoards::ToCameras(cameras, 1), std::runtime_error);
 }
 
 TEST(DataDriven, AMovieTwoListsTreatDifferentlyIsAnEntryOfItsOwn)
@@ -153,4 +160,155 @@ TEST(DataDriven, AMovieTwoListsTreatDifferentlyIsAnEntryOfItsOwn)
     }
     EXPECT_EQ(plain, "R1P18P1.DDV");
     EXPECT_EQ(stops, "R1P18P1.DDV~STOP");
+}
+
+// The original menus' own tables (AliveLibA?/OriginalMenuTables.*) are copies of the original tables' values: they are the same
+TEST(DataDriven, TheAEMenuTablesAreTheOriginalTablesValues)
+{
+    for (s32 lvl = 0; lvl < 17; lvl++)
+    {
+        if (lvl == 15)
+        {
+            continue; // the test level has no EReliveLevelIds
+        }
+        const EReliveLevelIds level = MapWrapper::FromAE(static_cast<::LevelIds>(lvl));
+        const relive::FmvInfoArray& list = ::Path_Get_PathRoot(lvl)->mFmvArray;
+        EXPECT_EQ(MenuMovieCount(level), list.mCount ? list.mCount : 1u) << "level " << lvl;
+        for (size_t i = 0; i < list.mCount + 2; i++)
+        {
+            const char* want = i < list.mCount ? list.mArray[i].mName : nullptr;
+            const char* got = MenuMovieName(level, static_cast<u16>(i));
+            EXPECT_EQ(want == nullptr, got == nullptr) << "level " << lvl << " movie " << i;
+            if (want && got)
+            {
+                EXPECT_STREQ(want, got);
+            }
+        }
+    }
+    // The level select's Abe starts: the record of the path
+    s32 found = 0;
+    for (s32 lvl = 1; lvl < 15; lvl++)
+    {
+        const EReliveLevelIds level = MapWrapper::FromAE(static_cast<::LevelIds>(lvl));
+        for (u16 path = 1; path < 30; path++)
+        {
+            s16 x = 0;
+            s16 y = 0;
+            if (MenuAbeStart(level, path, &x, &y))
+            {
+                const relive::PathBlyRec* pRec = ::Path_Get_Bly_Record(level, path);
+                EXPECT_EQ(x, pRec->mPathData->mAbeStartXPos);
+                EXPECT_EQ(y, pRec->mPathData->mAbeStartYPos);
+                found++;
+            }
+        }
+    }
+    EXPECT_EQ(found, 15);
+}
+
+TEST(DataDriven, TheAOMenuTablesAreTheOriginalTablesValues)
+{
+    for (s32 lvl = 0; lvl < 16; lvl++)
+    {
+        if (lvl == 7 || lvl == 11)
+        {
+            continue;
+        }
+        const EReliveLevelIds level = MapWrapper::FromAO(static_cast<AO::LevelIds>(lvl));
+        const relive::FmvInfoArray& list = AO::Path_Get_PathRoot(lvl)->mFmvArray;
+        for (size_t i = 0; i < list.mCount + 2; i++)
+        {
+            const char* want = i < list.mCount ? list.mArray[i].mName : nullptr;
+            const char* got = AO::MenuMovieName(level, static_cast<u16>(i));
+            // (an entry with an empty name is an entry without a movie)
+            EXPECT_EQ(want == nullptr || *want == 0, got == nullptr || *got == 0) << "level " << lvl << " movie " << i;
+            if (want && got && *want)
+            {
+                EXPECT_STREQ(want, got);
+            }
+        }
+        for (u16 path = 1; path < 30; path++)
+        {
+            const relive::PathBlyRec* pRec = &AO::Path_Get_PathRoot(lvl)->mBlyArrayPtr[path];
+            const bool real = pRec->mBlyName && pRec->mPathData && pRec->mCollisionData;
+            EXPECT_EQ(real, AO::MenuPathExists(level, path)) << "level " << lvl << " path " << path;
+        }
+    }
+}
+
+TEST(DataDriven, TheMusicTablesOfALevelAreWrittenAsItsSoundEnvironment)
+{
+    // AE mines: the ambient rows, the beat and the tension record of the original tables
+    nlohmann::json ae = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(ae, false, EReliveLevelIds::eMines);
+    const nlohmann::json& env = ae["sound_environment"];
+    EXPECT_EQ(env["ambient"][0], nlohmann::json::array({320, 103, 103}));
+    EXPECT_EQ(env["ambient"][2], nlohmann::json::array({-1, 101, 101}));
+    EXPECT_EQ(env["ambient_repeat"], 1);
+    EXPECT_EQ(env["beat"], 20);
+    EXPECT_EQ(env["records"]["tension"][1], 20);
+    EXPECT_EQ(env["records"].size(), 6u);
+
+    // AO: the Lines level has Abe on Elum play 86 after 16 beats, Rupture Farms has no such override
+    nlohmann::json ao = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(ao, true, EReliveLevelIds::eLines);
+    EXPECT_EQ(ao["sound_environment"]["overrides"]["abe_on_elum"], nlohmann::json::array({86, 16}));
+    nlohmann::json farms = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(farms, true, EReliveLevelIds::eRuptureFarms);
+    EXPECT_TRUE(farms["sound_environment"]["overrides"].empty());
+    nlohmann::json board = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(board, true, EReliveLevelIds::eBoardRoom);
+    EXPECT_EQ(board["sound_environment"]["overrides"]["intense_chase"], nlohmann::json::array({102, 1}));
+
+    // An older level_info gets the environment added, and only when the data was converted from the original
+    nlohmann::json old = nlohmann::json::parse(R"({"reverb": 32, "background_music": 1, "mudokons": {"total": 300}, "paths": []})");
+    EXPECT_TRUE(PathMeta::UpgradeLevelInfo(old, false, EReliveLevelIds::eMines));
+    EXPECT_TRUE(old.contains("sound_environment"));
+}
+
+TEST(DataDriven, GlobalSwitchesAreDeclaredByNameAndSurviveWhatClearsTheLevelOnes)
+{
+    const std::vector<std::string> saved = SwitchStates_GlobalNames();
+    SwitchStates_DeclareGlobals({"beat_a", "beat_b"});
+    ASSERT_EQ(SwitchStates_GlobalId("beat_a"), SwitchStates::GlobalId(0));
+    ASSERT_EQ(SwitchStates_GlobalId("beat_b"), SwitchStates::GlobalId(1));
+    EXPECT_TRUE(SwitchStates::IsGlobal(SwitchStates_GlobalId("beat_b")));
+    EXPECT_FALSE(SwitchStates::IsGlobal(255));
+    EXPECT_EQ(SwitchStates_GlobalId("not_declared"), SwitchStates::kNoSwitch);
+
+    SwitchStates_Set(SwitchStates_GlobalId("beat_a"), 1);
+    SwitchStates_Set(70, 1);
+    // what a level change does
+    SwitchStates_ClearRange(2, 255);
+    EXPECT_EQ(SwitchStates_Get(70), 0);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("beat_a")), 1);
+
+    // a switch the game does not declare reads 0 and ignores writes
+    SwitchStates_Set(SwitchStates_GlobalId("not_declared"), 1);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("not_declared")), 0);
+    // the story's switches of the original games are those of a game that does not declare them
+    EXPECT_EQ(StorySwitch::Mudanchee(), SwitchStates::kNoSwitch);
+
+    // the engine start clears all of it
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("beat_a")), 0);
+    SwitchStates_DeclareGlobals(saved);
+}
+
+TEST(DataDriven, TheOriginalGamesDeclareTheStoryFlagsTheirCodeKept)
+{
+    const nlohmann::json ae = nlohmann::json::parse(GameConfig::OriginalText(false));
+    const nlohmann::json ao = nlohmann::json::parse(GameConfig::OriginalText(true));
+    EXPECT_EQ(ae["global_switches"].size(), 5u);
+    EXPECT_EQ(ao["global_switches"].size(), 4u);
+    std::vector<std::string> names;
+    for (const auto& n : ae["global_switches"])
+    {
+        names.push_back(n.get<std::string>());
+    }
+    SwitchStates_DeclareGlobals(names);
+    EXPECT_NE(StorySwitch::Mudanchee(), SwitchStates::kNoSwitch);
+    EXPECT_NE(StorySwitch::VisitedFeecoEnder(), SwitchStates::kNoSwitch);
+    EXPECT_EQ(StorySwitch::Paramonia(), SwitchStates::kNoSwitch);
+    SwitchStates_DeclareGlobals({});
 }

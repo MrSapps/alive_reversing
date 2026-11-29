@@ -330,6 +330,10 @@ public:
     // conversion, else the name as it is (the original file in the working directory)
     std::string FmvPath(const std::string& fmvName);
 
+    // The names of the game's global switches (game_config.json: the first search path that has one, so a mod's own list replaces the
+    // game's). Converted data from before the file gets the original game's list.
+    std::vector<std::string> GlobalSwitchNames();
+
     // What a movie named in a TLV (or by the game) is: the file to play and how the camera swapper treats it.
     // Read from the "fmvs.json" of the data directories (the converter writes the originals' movies there; a mod
     // can add its own, or change one). A name no fmvs.json has is a movie as it is, with no flags: its file is

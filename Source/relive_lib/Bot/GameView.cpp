@@ -2031,14 +2031,14 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
     if (isAe && map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot)
     {
-        if (!gVisitedFeecoEnder)
+        if (!(SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
         {
-            world.mSwitches[255] = gVisitedBonewerkz ? 1 : world.mSwitches[255];
-            world.mSwitches[254] = gVisitedBarracks ? 1 : world.mSwitches[254];
+            world.mSwitches[255] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[255];
+            world.mSwitches[254] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[254];
         }
-        world.mSwitches[250] = gVisitedBonewerkz ? 1 : world.mSwitches[250];
-        world.mSwitches[251] = gVisitedBarracks ? 1 : world.mSwitches[251];
-        world.mSwitches[253] = gVisitedFeecoEnder ? 1 : world.mSwitches[253];
+        world.mSwitches[250] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[250];
+        world.mSwitches[251] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[251];
+        world.mSwitches[253] = (SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0) ? 1 : world.mSwitches[253];
     }
     world.mRescued = isAe ? gRescuedMudokons : AO::gRescuedMudokons;
     world.mGasClock = isAe && gDeathGasTimer != 0;

@@ -2,6 +2,8 @@
 #include "FmvList.hpp"
 #include "../../AliveLibAE/PathData.hpp"
 #include "../../AliveLibAO/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "nlohmann/json.hpp"
 #include <functional>
 #include <set>

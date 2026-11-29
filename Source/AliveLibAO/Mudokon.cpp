@@ -2249,10 +2249,8 @@ void Mudokon::Motion_46_FallLandDie()
         Environment_SFX(EnvironmentSfx::eKnockback_13, 0, 0x7FFF, this, mMap);
     }
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 7)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }
@@ -2271,10 +2269,8 @@ void Mudokon::Motion_47_Knockback()
     EventBroadcast(Event::kEventNoise, this);
     EventBroadcast(Event::kEventSuspiciousNoise, this);
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 7)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }

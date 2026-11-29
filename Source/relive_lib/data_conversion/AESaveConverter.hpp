@@ -5,6 +5,8 @@
 #include "../FixedPoint.hpp"
 #include "../BitField.hpp"
 #include "../../AliveLibAE/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../FatalError.hpp"
 #include "../Collisions.hpp"
 #include "../ResourceManager.hpp"

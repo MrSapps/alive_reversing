@@ -121,7 +121,7 @@ void PullRingRope::VUpdate()
                 mVelY = FP_FromInteger(0);
                 mState = States::eTriggerEvent_2;
 
-                if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+                if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
                 {
                     SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 0);
                 }

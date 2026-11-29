@@ -1,10 +1,14 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
 #include "FmvList.hpp"
+#include "GameConfig.hpp"
 #include "PathMeta.hpp"
+#include "PathAreaBoards.hpp"
 #include "PathPlacement.hpp"
 #include "file_system.hpp"
 #include "../../AliveLibAO/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../../AliveLibAO/Path.hpp"
 #include "../../relive_lib/Font.hpp"
 #include "../AnimResources.hpp"
@@ -456,7 +460,7 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
 
     if (!isAo)
     {
-        PathMeta::AreaBoardsToCameras(camerasArray, pathBndChunk.Id());
+        PathAreaBoards::ToCameras(camerasArray, pathBndChunk.Id());
     }
 
     nlohmann::json j = {
@@ -1648,6 +1652,7 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, true);
+        GameConfig::Write(fs, dataDir, true);
     }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
@@ -1754,6 +1759,7 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, false);
+        GameConfig::Write(fs, dataDir, false);
     }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {

@@ -136,37 +136,31 @@ a camera with only an area is kept).
 
 ## 6. Original-game tables kept for conversion
 
-The compiled tables of the originals are needed for one reason only: the original data files do not contain these values. After this work:
+The compiled tables of the originals are needed for one reason only: the original data files do not contain these values. **They now live in conversion-only files and
+no game code includes their headers.** The check: `grep -rl OriginalTables.hpp Source` lists only files under `relive_lib/data_conversion/` (the converter, `PathMeta`, `FmvList`, `AESaveConverter`, the two table files) and one test (`tests/DataDrivenTests.cpp`); no file under `AliveLibAE`, `AliveLibAO`, `relive` or the rest of `relive_lib` is in it.
+This is about the two `*OriginalTables.hpp` headers. The small menu table headers `AliveLibAE/OriginalMenuTables.hpp` and `AliveLibAO/OriginalMenuTables.hpp` are runtime (the original menus' own data, see the table below), and `relive_lib/CMakeLists.txt` lists all of these files.
+The game exe still links them (the game converts the original data at its first start, in the same exe), but only conversion code and the upgrade of older converted data call them.
 
-| table | where it is | who reads it | what replaced it at run time |
+| table | where it lives | who reads it | what replaced it at run time |
 | --- | --- | --- | --- |
-| throwable by overlay id (`gThrowableFromOverlayIdAE[252]`, `...AO[54]`) | `data_conversion/PathMeta.cpp` (as strings) | `PathMeta::WritePathKeys` (converter, and the upgrade of older files) | `path.json map.throwable` |
-| camera grid rows `PathData` (`[level][path]`) and overlay id (`PathBlyRec`) | `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp` | `PathMeta` (converter, upgrade), `AESaveConverter` (original saves) | `path.json map.x_size, y_size, grid_width, grid_height, overlay_id` |
-| reverb and music id (`PathRoot::mReverb`, `mBgMusicId`) | same | `PathMeta::WriteLevelKeys` | `level_info.json reverb, background_music` |
-| Mudokon counts (`sMudExtData`, `sMudsInLevelCount`) | `PathMeta.cpp` (`kAeMudsInLevel` and the constants); the two `PathDataExtensions` files are deleted | `PathMeta::WriteLevelKeys` | `level_info.json mudokons` |
-| movie lists (`*_FmvInfo`) and their flags | `PathData.cpp` of each game | `FmvList` (converter), `ResolveFmvName_*` (TLV conversion), `Path_GetAllFmvNames` (which movies are converted) | `fmvs.json`, the movie name in the TLV |
-| hidden board values | the original TLVs | the converter | the camera's `zulag_number`, `muds_in_area` |
+| camera grid rows `PathData`, level records `PathBlyRec` (overlay id), `PathRoot` (reverb, music id, sound blocks, BSQ names, CD names), collision roots, the roots `Path_Get_*` | `data_conversion/original_tables/AEOriginalTables.{cpp,hpp}`, `AOOriginalTables.{cpp,hpp}` (moved out of `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp`) | `PathMeta` (writes the keys, upgrades older files), `data_conversion.cpp`, `AESaveConverter` (original saves), `relive_tlvs_conversion.hpp` (`GetPathData` for TLV conversion) | `path.json map.x_size, y_size, grid_width, grid_height, overlay_id`, `level_info.json reverb, background_music`, `sound_info` of the path |
+| throwable by overlay id | `data_conversion/PathMeta.cpp` (as strings) | `PathMeta::WritePathKeys` | `path.json map.throwable` |
+| Mudokon counts | `data_conversion/PathMeta.cpp` (`kAeMudsInLevel`, the constants) | `PathMeta::WriteLevelKeys` | `level_info.json mudokons` |
+| movie lists with flags (`*_FmvInfo`) | in the two `OriginalTables.cpp` | `FmvList` (writes `fmvs.json`), `ResolveFmvName_*` (names in TLVs), `Path_GetAllFmvNames` (which movies are converted) | `fmvs.json`, the movie name in the TLV |
+| hidden status board values | the original TLVs | the converter (`TLVConverter.hpp`, `PathAreaBoards::ToCameras`) | the camera's `zulag_number`, `muds_in_area` |
+| level short codes (`"MI"`, `"\\MI.LVL;1"`) | `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp` (what is left of them: a 17 / 16 row table) | `Path_Get_Lvl_Name`, `CdLvlName`, `Path_Format_CameraName` (save names, pause menu captions, demo file names, the conversion's folder names): decision 7, left alone | stays: decision 7 |
+| SEQ table (`gSeqData`, AO's `g_SeqTable_4C9E70` in `AliveLibAO/Map.cpp`) | `AliveLibAE/PathData.cpp` | `Map`, `MusicController`, `Paramite`, the sound tools | stays: a table of the engine's SEQ ids (file, volume), not per level. The converted `sound_info` (`seq_files` of a path's theme) lists the files of a level's SEQs; `SND_Load_Seqs` already combines the two, and replacing the id table is a sound change not done here |
+| menus' movie lists by (level, index) | `AliveLibAE/OriginalMenuTables.{cpp,hpp}`, `AliveLibAO/OriginalMenuTables.{cpp,hpp}` (names only, copied from the lists above) | the original menus: AE `MainMenu` movie select and backstory, AE `DDCheat` movie select, AO `MainMenu` movie select | stays: UI of the original games' menus. The AE debug cheat no longer changes the movie list's numbers (`Path_Get_FMV_Record(...)->mId--`) and no longer prints a frame count |
+| the level select's Abe start (AE `mAbeStartXPos`, `mAbeStartYPos` of the 17 menu paths) | `AliveLibAE/OriginalMenuTables.cpp` (`kAbeStarts`) | AE `MainMenu` level select | stays: UI of the original menu (it puts Abe before the path is loaded, so it cannot read the path json) |
 
-These are in `data_conversion/` (`PathMeta.*`, `FmvList.*`) or still in `PathData.cpp` of each game (the tables themselves were not moved: the files also hold
-other tables, see below). Everything above that reads them is conversion; no game object, `Map`, `Path` or `MusicController` reads one of these values.
+What changed for the code that read them:
+* `AliveLibAE/PathData.{hpp,cpp}` and `AliveLibAO/PathData.{hpp,cpp}` are now the runtime part only: `LevelIds`, the level codes, `Path_Format_CameraName`, `CdLvlName`, `Path_Get_Lvl_Name`, and (AE) the SEQ table. The conversion accessors (`Path_Get_Bly_Record`, `Path_Get_FMV_Record(level, id)`, `Path_Get_PathRoot`, `GetCollisions`, `GetPathData`, ...) are declared in the `OriginalTables.hpp` headers.
+* AO `DDCheat`'s teleport no longer checks that the path exists in the original tables (a path that is not there is reported by the loader).
+* Removed from the engine in the earlier rounds: `Path_Get_FMV_Record(level, name)`, `Path_Get_Reverb`, `Path_Get_BackGroundMusicId`, `Path_GetMudsInLevel`, `Path_SetMudsInLevel`, `Path_GetTotalMuds`, `Path_GoodEndingMuds`, `Path_BadEndingMuds`, the throwable tables, `Map::GetOverlayId`.
+* **Editor glue** (`editor_glue_dynamic_crt`): no original tables at all now. `PathPlacement::UpgradeToCurrent` takes the table upgrade as a function pointer (`OriginalUpgrade`) which the game's loader passes for the base data directory's files and the editor does not, so the editor links `PathPlacement.cpp` and `PathAreaBoards.cpp` (the hidden board migration, no tables) but not `PathData.cpp`, `PathMeta.cpp` or `FmvInfo.cpp`: checked on the linked `relive-editor` (`nm`: no `Path_Get_PathRoot`, `PathMeta::` or `Path_Get_Bly_Record`).
 
-**What was done to make it checkable.** The runtime files that read these tables are gone or changed (`Map.cpp` of both games, `Path.cpp`, `QuikSave.cpp`,
-`ThrowableArray.cpp`, `BaseThrowable.cpp`, the status boards, both `GameEnderController`s, the AE pause menu, `Abe`/`Glukkon` movie calls, `Bot/GameView.cpp`).
-**Not done: moving the tables out of the two `PathData.cpp` files.** They hold the level roots (sound blocks, SEQ names, level codes, the menus' lists) in the same arrays as the conversion tables, and the runtime still reads those: splitting them is a separate piece of work. The editor's glue gets `PathMeta.cpp` and `FmvInfo.cpp`: `PathPlacement.cpp` (needed by the editor) calls `PathMeta`, which reads the tables in `PathData.cpp`; `FmvInfo.cpp` because `PathData.cpp` calls `CollectUniqueFmvNames`. The editor passes `fromOriginalData = false`, so it never uses a table at run time, but the link needs them. Not trimmed (the converter's functions that `PathPlacement.cpp` now calls); it already had `PathData.cpp`.
-Include sites of `AliveLibAE/PathData.hpp` / `AliveLibAO/PathData.hpp` (grep `PathData.hpp`) at the end of this work:
-
-* conversion: `relive_lib/data_conversion/{PathMeta.cpp, FmvList.cpp, fmv_converter.cpp, data_conversion.cpp, data_conversion.hpp, relive_tlvs_conversion.hpp, AESaveConverter.hpp}`;
-  tests `relive_lib/tests/{DataDrivenTests.cpp, SoundGoldTests.cpp}`, `Tools/sound_gold/Main.cpp`, `relive_lib/Sound/SoundGold.cpp` (the sound tool).
-* still in the engine (so NOT fully isolated; each says why): `relive_lib/MapWrapper.cpp` (level enum conversions); `AliveLibAE/Map.cpp`, `AliveLibAO/Map.cpp`
-  (`gSeqData`, the SEQ tables, level codes); `AliveLibAE/MusicController.cpp`, `Paramite.cpp` (`gSeqData`: the SEQ table, a per level thing of the sound: audit S-findings, not done);
-  `AliveLibAE/LCDScreen.hpp`, `AliveLibAO/LCDScreen.hpp` (both: the header uses the types it pulls in); (the include lines of `AE/{Bone, Meat, FootSwitch, LiftPoint, Path, QuikSave}.cpp` and `AO/{Meat, HintFly, LCDScreen}.cpp` were removed: they built without it); `AliveLibAE/MainMenu.*`, `DDCheat.cpp`, `AliveLibAO/MainMenu.cpp`, `DDCheat.cpp`
-  (the cheat menus: `Path_Get_Bly_Record` for the Abe start of the level select (AE `mAbeStartXPos`), `Path_Get_FMV_Record(level, id)` for the movie select, `Path_Get_Lvl_Name`:
-  audit P5/D1); `AliveLibAE/PauseMenu.cpp`, `AliveLibAO/PauseMenu.cpp` (`Path_Format_CameraName`, decision 7); `AliveLibAO/Path.hpp`, `SaveGame.hpp`.
-* removed from the engine in this work: `Path_Get_FMV_Record(level, name)`, `Path_Get_Reverb`, `Path_Get_BackGroundMusicId`, `Path_GetMudsInLevel`, `Path_SetMudsInLevel`,
-  `Path_GetTotalMuds`, `Path_GoodEndingMuds`, `Path_BadEndingMuds`, the two throwable tables, `Map::GetOverlayId` (now `BaseMap`, from the path's data).
-
-Needed at run time for a reason other than conversion: the menus' movie/level lists (`Path_Get_FMV_Record(level, index)`, the Abe start of the level select),
-the SEQ tables (`gSeqData`, AO `g_SeqTable_4C9E70`), the level short codes (decision 7).
+Runtime users of `AliveLibA?/PathData.hpp` that remain, and why: `MapWrapper.cpp` (the level numbers), `Map.cpp` of both games and `MusicController`, `Paramite` (the SEQ table, `LevelIds`), the menus and `DDCheat` (level codes, `LevelIds`, the menu tables above), `LCDScreen.hpp` of both games, AO `Path.hpp` and `SaveGame.hpp`
+(`LevelIds`), the sound tool `relive_lib/Sound/SoundGold.cpp`.
 
 ## 7. What is left for the level enum to be removable
 
@@ -259,3 +253,226 @@ same build (first differing sample 161408 of about 261000 between two runs of th
 * The hidden board as a camera property was argued, not run, for kills and quick loads across it (5).
 * `ae_before` and `ao_before` data were reconverted twice by this branch's engine by mistake while comparing, and by the start engine again; the before dumps and the old path jsons used above were taken before that.
 * The path json version is 30 for items 2 to 6 together: they were built and proven in one tree, so they are committed together (see the commit message), not as five series.
+
+## 9. Found on the way, not fixed
+
+Both are in the engine as it was at the start commit, and both were seen with that commit's own build too.
+
+**The audio dump varies from run to run (`-dump_audio`).** The run-game notes say the WAV is rendered offline and locked to game time. Measured with `mines 1 1`, 240 frames, `SDL_AUDIO_DRIVER=dummy`:
+* The length is one sound frame per game frame it renders: 298410, 285180 and 261660 sample frames in three runs of the same script and build in one session, and 299880 twice in a later pair (when no load took longer). So it follows how many game frames the script's `wait_frames` took.
+* The first non-silent sample is not at the same place: 161408, 185222 and 187868 in the earlier runs, 198452 and 189632 in the later pair (6 frames apart).
+* Yet `hash_log` of those two later runs is identical for every one of the 241 frames: the world is the same while the sound starts 6 frames apart. So what moves is not the game state: it follows the wall clock somewhere between the game and the mixer (the sound files are loaded on the worker threads, and the music is started when they are in).
+* Aligned on the first non-silent sample, two runs of the same build differ after 45568 samples (about a second) in the later pair, 45862 in an earlier pair, and an old build against a new one after 41452. A shift of up to +-3000 samples does not make the later part equal (the difference is as large as the signal), so it is content, not delay.
+* Not found: whether it is the music or the effects that differ (the dump is one mixed stream), whether the dummy driver matters (the offline render does not use the device: `SDLSoundSystem::RenderDumpFrame` calls `RenderAudio` directly), or which sound varies. One thing to try: dump the SEQ playback (the Libsnd port) and the SPU voice keys per frame beside the WAV and compare two runs.
+
+**An engine bug for the user to decide on: objects keep an iterator to a TLV of a path that has been freed (`BaseAliveGameObjectPathTLV`), and anything that saves or hashes object state then reads freed memory.**
+Not a harness problem: `FreePathResourceBlocks` (called from `StartLoadCamera` when the level changes) destroys the old paths and their TLVs (`BinaryPath::~BinaryPath`, `TlvList::~TlvList`, `Path_Door::~Path_Door`) while a live object's `BaseAliveGameObjectPathTLV` (a `TlvIterator`: a raw pointer into the old `TlvList`) still points at the TLV it stood at (the door Abe used). `BaseAliveGameObject::GetPathTlvId()` (`BaseAliveGameObject.cpp:445`, `return BaseAliveGameObjectPathTLV.GetTlv()->mId`), called by `BaseGameObject::SaveState`, reads it.
+It is the same kind of fault as the one another agent found, an Abe death motion reading a freed TLV after a level change (the pointer outlives the path it points into).
+* Minimal script (AO, the start commit's build and this one):
+```
+start board_room 6 1 565 231
+hash_log hashes.txt full
+wait_frames 40
+hold up 10
+wait_frames 60
+```
+* ASan: `heap-use-after-free ... READ of size 16 in BaseAliveGameObject::GetPathTlvId() (BaseAliveGameObject.cpp:445) <- BaseGameObject::SaveState (BaseGameObject.cpp:146) <- HashObject (StateHash.cpp:380) <- StateHash::Compute <- Automation::LogHash <- Automation::Update <- Engine::Game_Loop`; freed by `relive::Path_Door::~Path_Door <- TlvList::~TlvList <- BinaryPath::CamEntry::~CamEntry <- BinaryPath::~BinaryPath <- BaseMap::FreePathResourceBlocks (BaseMap.cpp:55) <- AO::Map::StartLoadCamera (AO/Map.cpp:392) <- GoTo_Camera`.
+* The same script without `hash_log` runs and reaches `rupture_farms_return 11 4` (checked on the start commit's build).
+* The hash saves the state of every object including the ones already marked dead; a quicksave skips the dead (`SaveToMemory_4C91A0`: `if (!pObj->GetDead())`). With the `quicksave` command run on every one of 150 frames across a door (AE: `bonewerkz` path 4 to `bonewerkz_ender`, a level change; AO: `rupture_farms` path 15 to 16, a path change) nothing crashed. So in those two doors a real quicksave did not hit it, a hash did.
+* A quicksave CAN hit it: in AE, running `start` (which quicksaves) for many levels one after another in one script crashed in `Automation::Start -> DoQuicksave -> SaveState -> GetPathTlvId` (the objects of the level before were still alive with TLVs of the freed paths).
+* Can the player quicksave in the frames of a door transition? The key (F5 AE, the pause menu's save AO) only sets `gQuicksave_SaveNextFrame`, and `PauseMenu::VUpdate` (AE and AO) does the save on the next frame, and the pause menu is an object that updates during a camera change; so in principle yes, in the frames between `FreePathResourceBlocks` and the old objects being destroyed. Whether such a frame exists for a live object (not a dead one) was not shown here by a keypress; only by the harness' `start` chain and the hash.
+* Not fixed (the user decides). Two ways: clear (`Invalid()`) every object's TLV iterator when the paths are freed, or resolve the TLV by id (`GetPathTlvId` is already an id) instead of holding a pointer.
+
+**Pixels and the phase of a transition are not repeatable when a movie is in it.** A door change with a movie (the Board Room's door to Rupture Farms return, wipe `unknown_8` with `R1P6P11.DDV`), 40 screenshots every 2 frames. Four runs of the start commit's own tree differ pairwise in 2, 23, 23, 22, 22 and 4 frames (two groups of runs, one screenshot of shift apart); runs of this tree differ in 21 (two runs) and 26, 27, 17 (three more). So the new tree does NOT vary more than the old one: my earlier "2 against 21" was two old runs that happened to be in the same group. Without a movie the transition is exact: a path change (Rupture Farms 15 to 16, 30 screenshots) and a level change (AE Bonewerkz to its ender, 40 screenshots) give 0 differing frames between three old runs, three new runs and old against new. What moves is the movie: it runs at its own pace on the wall clock (`Movie.cpp`: a modal that waits for the decoder and the audio), and the script's frames land on a different part of the camera swapper's work. A candidate cause in this change, the first-use parse of `fmvs.json`, was tested by reading it with the level (`PendPaths`) instead: the variance did not change (26, 27, 17), so that change was reverted.
+
+## 10. Hidden boards, quick loads and kills: what was run in the third round
+
+* `kill_mudokon` (new automation command: health 0 and taken away, so the destructor tallies it as the game does) and `dump_state` fields `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag`. First measured on this build only; compared with the start commit's engine in 10b below. The first measurement: `mines 1 33` (area 1/31 from a former hidden board): after `kill_mudokon`, `killed_per_zulag[1]` is 1 and `killed_mudokons` is 1; running right into camera 34 keeps area 1/31 and the tally. (The start commit's engine had neither the command nor the fields at that time, so only the argument was available then: the tally is `gSavedKilledMudsPerZulag[gZulagNumber]++` in `Mudokon::~Mudokon`, and `gZulagNumber` was measured equal at 185 of the 187 board cameras (section 8).)
+* `restore_check 200 up` (save, run 200 frames holding up, so the door is taken to another area, restore, check the restored world, run again and check it equals the first run) from `feeco_depot 14 2` (area 14/10) through the door to `2 8` (area 2/3): `OK` in the start commit's engine and in this one. This is a quick load across two areas; it does not print the areas in between. The `quicksave` + `quickload` commands could not be used for it: `quickload` after a door returned with the camera still in the second area in this build (`dump_state` showed `2 8`), and that was not looked into.
+* A Mudokon saved (not killed) in such a camera was not scripted: it needs a bird portal.
+* The throwable across a level change with a throwable picked up from a sack: not done (the sacks drop their rocks only to a character that jumps into them, and no compared old run was possible). With `give_throwables` on this build only: holding a bone in `bonewerkz` path 4 and going through the door to `bonewerkz_ender` path 14 (both `bone`) Abe had no throwable on the other side (`Mudokon_DunnoBegin` on a throw), whatever the door's `clear_throwables` says; not compared with the old engine.
+
+## 11. Third round: proofs of the table split (measured, on the build `relive_m9`; each line says against what)
+
+After the split (section 6): spawn dumps AO 3317 rows identical, AE 7737 rows identical except the 87 hidden-board rows (same five cameras fail to start); per-frame world hash AE mines 312003 lines, AO rupture_farms 200693 lines, AE `bonewerkz` door to the ender 295737 lines, AO path change 221983 lines: all identical to the start commit's runs; the reverb/music/Mudokon log line at the first camera of all 21 levels identical to the start commit's;
+`relive_lib_tests` 614 pass (the 4 known failures); `ctest` 13 of 14 (`relive_render_test` not built); `relive-editor` has no original tables in it.
+An earlier run of these checks in this round was on a binary that had not been relinked after the split (an include path error in a new file was missed by the build log); they were all repeated on the verified build (`nm` shows `MenuMovieName` in it).
+
+### 10b. Old against new for the Mudokon tally (measured, both engines, third round)
+
+The start commit's tree was rebuilt (throwaway, not committed) with the same `kill_mudokon` command and the same `dump_state` fields. Script: `start`, 40 frames, `kill_mudokon`, 10 frames, `quicksave`, `kill_mudokon`, 10 frames, `quickload`, 300 frames, `dump_state` at each step; path, camera, `zulag_number`, `muds_in_area`, `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag` compared:
+
+| area | steps a, b, c, d (start, first kill, second kill after the save, after the restore) |
+| --- | --- |
+| `mines 1 33`, area 1/31 from a former hidden board | all four equal; tally in zulag 1: 0, 1, 2, 1 |
+| `barracks 10 5`, area 10/6 from a board that is shown | all four equal; tally in zulag 10: 0, 1, 2, 1 |
+| `mines 4 27`, area 5/11, door to `4 26` (area 4/2) | all four equal, but the door stayed closed (a closed door with switch 0 does not open by `switch 0 1`), so **no crossing from one area to another was exercised with a kill**; there is no Mudokon in the cameras the open doors lead to |
+
+The restore returns the tally of the save (1) in both engines. A rescue (bird portal) was not scripted.
+
+### 10c. `quickload` after a door (found: the game, not the harness)
+After a door, `quickload` came back in the second area because the game saves by itself there: `Abe::VUpdate` on touching a continue point sets `mDoQuicksave` (`Abe.cpp:2043`), and the next update runs `QuikSave::DoQuicksave` (`Abe.cpp:1154-1161`), which overwrites `gActiveQuicksaveData`. `feeco_depot` path 2 camera 8, where the door from path 14 leads, has a continue point right at the arrival (`continue_point` at 1175,1381). Seen in the run: after the restore Abe is at (1187, 1499), the point's place, not at the door in path 14. The harness' `quicksave` and `quickload` do what they say (`DoQuicksave` and `LoadActive`). So a script, and the bot, that relies on its own save must take a new one after a continue point is touched, or choose a door whose arrival has none. The bot (`Bot/Checkpoint.cpp`) saves for itself, and the game's own saves are the continue points.
+
+### 10d. The three debug and menu changes of the table split, looked at again
+* AE debug movie select (`DDCheat::Menu_Movies`): the old code wrapped to entry 1 when the record's `mId` was 0 or below, `Down` decremented that `mId` (editing the compiled table), `Up` played the movie, and the line showed the index, `mId` (a frame count) and the name. Now: it wraps when the entry has no name, `Up` plays, the line shows the index and the name. The `Down` edit and the frame count are gone: the edit changed a table entry only to make the entry wrap, and the frame count is conversion data (not in the menu tables). Acceptable for a developer tool; not restored.
+* AO debug teleport: the check that the path exists in the original game is restored, with the same answer: `MenuPathExists` (`AliveLibAO/OriginalMenuTables.cpp`), a table of the paths of each level, and a unit test that it equals the original records (`TheAOMenuTablesAreTheOriginalTablesValues`).
+* AE level select's Abe start: the same values as before, in `MenuAbeStart`; a unit test compares every one of the 15 paths against the original record (`TheAEMenuTablesAreTheOriginalTablesValues`).
+* That test found a real error of the table split: the AE movie lists in `OriginalMenuTables.cpp` had been generated one entry short at the front and missed the unnamed entries, so the menu's movie numbers (the Backstory, the movie select) pointed at the next movie. Fixed and covered by the test; the commit `475339f57` has it.
+
+## 12. Audit items a-d, fourth round: findings (survey of what in the compiled engine still asks which level)
+
+Method: `grep` of `ToAE(`/`ToAO(`, of `mCurrentLevel ==`/`!=`, and of `field_18_level`/`field_24_currentLevelID` over `AliveLibAE`, `AliveLibAO`, `relive_lib` (without conversion, tests, tools, the dead `AliveLibAE/Door.cpp` and `AliveLibAO/Door.cpp`, the menus and `DDCheat`). Everything below is the full list of what is left; items marked OUT are tints, palettes, animation or object setup, which this round is told to stay out of.
+
+### a. Arrays indexed by the level number
+* `AliveLibAO/FlintLockFire.cpp:28` `sFlintLockFireData[14]`, read at 72, 90-96, 103, 144-159, 179-222, 240 (animation ids per level and `mIsFire`): OUT (animation and object setup). The only part that is not animation is `mIsFire` in the destructor (72): derive it from a member set in the constructor, which is the constructor; left for the single-level hacks round.
+* `AliveLibAE/DDCheat.cpp:51` `sTeleportLevelNameTable[17]` and `AliveLibAO/DDCheat.cpp:43` `[16]`: indexed by the cheat's own counter, which the cheat bounds (`< eCredits_16` and `< 15u`): safe, they are the debug menus of the original games (decision 7 / P5).
+* `AliveLibAO/PauseMenu.cpp:70` `gLevelNames_4CE1D4[20]` (save names) and the level codes `kLevelCodes[17|16]` (`PathData.cpp`): decision 7.
+* The music tables `stru_55D1E0[17]`, `tension_55D2D0[17]`, `chase_55D314`, `possessed_55D358`, `slogTension_55D39C`, `slogChase_55D3E0`, `slogChaseTension_55D424`, `kPs1DefaultBeat[17]` (AE `MusicController.cpp`); `rec3s_4CD798[16]`, `array_1/2/3_stru_*` (AO): item b.
+* Nothing else: the Mudokon tables, the throwable tables and the path rows are gone (rounds 1-3). `MapWrapper::ToAE`/`ToAO` abort on a level they do not know: that is the enum itself (R1), not done.
+Result for a: no code change is left that this round may make; FlintLockFire waits for the round that is allowed into constructors.
+
+### b. Sound and music keyed by level (to do: data in `level_info.json` `sound_environment`; proof by logging the requests)
+* Music tables (above): `AliveLibAE/MusicController.cpp:701, 801, 808, 869-904` (`field_24_currentLevelID`, copied from `mMap.mCurrentLevel` at 603), `AliveLibAO/MusicController.cpp:749, 760, 969-996` (`field_18_level`, 407). Becomes: each table's row for the level, `"sound_environment": {"ambient": [[count, min, max] x3], "ambient_repeat": n, "beat": n, "records": {"tension": [seq, beat, ambient], ...}}`, copied into the controller when it sees the level change, as it copies the level now.
+* AO special cases in `AliveLibAO/MusicController.cpp`: 706-720 (Abe on Elum: Lines 86/16, Forest 58/20, Desert 19/20, else none/20), 784 (intense chase in the Board Room 102/1), 819-824 and 850-855 (types 11 and 12: Forest Chase, Desert Escape). Becomes: `"overrides": {"abe_on_elum": {"seq": 86, "sync": 16}, ...}`, absent = the code's default branch.
+* Industrial sounds, two sets that differ: machines (AE `FootSwitch.cpp:124`, `Lever.cpp:127-135` with the enders, `PullRingRope.cpp:145`, `relive_lib/GameObjects/TrapDoor.cpp:218-229` both games; AO `Lever.cpp:93`, `PullRingRope.cpp:121`) and footsteps/knockback (AE `Abe.cpp:275, 5457`, `Mudokon.cpp:6292, 6318`; AO `Abe.cpp:395, 6952`, `Mudokon.cpp:2239, 2261`, `Slig.cpp:3304`), plus the Rupture Farms door sound (`relive_lib/GameObjects/Door.cpp:355`). Becomes: `"sound_environment": {"industrial_machines": bool, "industrial_footsteps": bool, "door_alarm": bool}`; two flags because the sets are not the same (the enders are in one and not the other).
+* `relive_lib/GameObjects/BackgroundMusic.cpp:21`: the music of "level none, path 1, camera 10" is not started (the AO menu's first screen): a `background_music: -1` of the menu level, as R6 says.
+* Proof planned: a log line in the places that ask for a sound (`SND_SEQ_Play`, `SFX_Play*`, `Environment_SFX`, with id, volume, pitch) in both trees, scripted runs over several levels (a lever, a trap door, steps, a chase), the logs compared. Needs a user decision? No: the sets are reproduced exactly.
+
+### c. World rules keyed by level
+* `AliveLibAE/Map.cpp:504`, `AliveLibAO/Map.cpp:655`: no purple light effect when leaving the Board Room: `"world_rules": {"purple_light": false}` (level_info).
+* `relive_lib/GameObjects/Alarm.cpp:49`: no red screen flash in the Stock Yards: `"alarm_flash": false`.
+* AO `Abe.cpp:448`, `Mudokon.cpp` (RFReturn / BoardRoom), `HoistRocksEffect.cpp:21,143-180` (Rupture Farms and return: the falling rocks), `ParticleBurst.cpp:185`, `Dove.cpp:88,139`, `Gibs.cpp:223`, `Mine.cpp:92`, `Factory.cpp:371,469,491,729,755,1173` (Stock Yards), `RockSack.cpp:67`, `Rock.cpp:48`, `Factory.cpp:628` (Forest, Desert), `Factory.cpp:2493, 2660`: effects and object setup of single levels: OUT (placement, palettes, animation) except `HoistRocksEffect`, which is an effect object; these are the "single-level hacks" the other round does.
+* Needs the user: which of these should be a level flag a mod can set and which should become a TLV property of the object (`FallingItem` primary item, `Mine` in the Stock Yards): a design choice, not a data move.
+
+### d. Progression and story keyed by level
+* `AliveLibAE/Abe.cpp:1289` (`mNextLevel == eMines`: the first game start), `1318-1331, 7023-7030` (Necrum and the vault enders: what the level change does to Abe), `5850` (a well to Feeco), `9036` (the Brewery ender), `2050` (the mine car only in the Mines), `1122` (Necrum); AO `Abe.cpp:947-963` (the Shrykull from the big face in Lines), `2373-2425` (continue points, the Rupture Farms return), `6479`, `7342-7358` (the hand stone's levels), `9165`; `GameEnderController` (both), `CheatController.cpp:170`, `Map.cpp` (AE 546-564, AO 719-721: the credits and the menu as the next level), `Engine.cpp:1050-1062` (the start screen), the menus' tables. Becomes: `game_config.json` in the data directory: `start`, `menu_level`, `credits_level`, `ending_levels`, `level_select`, `demos`.
+* Needs the user: these are story rules (what happens in the Necrum, which level is the credits): which are a mod's to define and what a new level order should do is a design decision. Listed, not decided.
+
+a needed no code. b and c are done (section 14). d is a design only (section 13).
+
+## 13. Story progress as switches (d): level switches and global switches
+
+The first design (a flag store) is dropped: the game already has the mechanism, the switch ids. "Beat X to unlock Y; Z needs X and A" is what a level designer does with switch ids inside a path; story progress is the same across levels. The first flag-store version was written, measured equal to the old tree, and is kept only as a patch outside the repository (`build-data/proof/d1_flagstore.patch`).
+
+### 13.1 What the switches were (code facts)
+* `gSwitchStates` (`relive_lib/SwitchStates.hpp`): 256 `s8`. `Get(0)` is 0 and `Get(1)` is 1 always. Ops: set, clear, toggle, increment, decrement.
+* Lifetime. AE clears ids 2..255 when the LEVEL changes, not on a path or camera change and not when a quick load forces a reload (`AliveLibAE/Map.cpp:261-263`). AO clears ids 0..235 on a level change (`AliveLibAO/Map.cpp:423-426`), so AO's 236..255 survive one. The engine clears all at start and every `Abe` constructor calls `Engine::Init_GameStates` (`AliveLibAE/Abe.cpp:452`, `AliveLibAO/Abe.cpp:561`), which clears 0..255 (`Engine.cpp:282`). That quirk (AE 0 and 1 fixed, AO's 236..255 surviving) stays as it is.
+* Saving. The quicksave holds `mSwitchStates` and `mRestartPathSwitchStates` (AE `QuikSave.cpp:1427`, `Abe.cpp:1156`; AO `QuikSave.cpp:160, 896`), put back by a load (AE `QuikSave.cpp:1354, 1405`, `PauseMenu.cpp:423`; AO `QuikSave.cpp:227, 929`).
+* What already combines switches in a level: `Path_MultiSwitchController` (up to six inputs, all on, then sets an output; with a delay), `Path_WheelSyncer` (all on, 1 on and 2 off, 1 or 2 on, ...), `Path_TimerTrigger`, `Path_InvisibleSwitch`. A door's `switch_id` flips its start state (`Door.cpp:105-115`).
+
+### 13.2 Two scopes, one number (BUILT in d1)
+* **Level switches** are ids 0..255, exactly as before in both games.
+* **Global switches** are never cleared by a level change and are saved. Global id `n` is stored as `256 + n` in the second array of the one `SwitchStates` object (`mGlobal[256]`); `SwitchStates::IsGlobal(id)`, `GlobalId(n)`, `GlobalIndex(id)` are the whole mapping, so an editor can show a field as "Level 12" or "Global 3" without knowing the encoding. `SwitchStates_Get/Set/Add/Do_Operation/ClearRange` take that one number, there is no second set of functions. An id that is neither (above 511) logs and reads 0; `SwitchStates::kNoSwitch` (a name no game declares) reads 0 and ignores writes without a log.
+* **Global switches have names, not numbers.** `game_config.json` declares them as a list (`"global_switches": ["mudanchee_done", ...]`); the engine gives each the slot of its place in the list when the game starts (`SwitchStates_DeclareGlobals`, `Engine.cpp`) and code uses plain ids internally. A mod's own `game_config.json` (the first search path that has one) replaces the list; a mod without one gets the game's. Converted data from before the file gets the original game's list in memory (`GameConfig::OriginalText`, conversion code only); the converter writes the file next to `fmvs.json` (`data_conversion/GameConfig.{hpp,cpp}`, `FmvList::Write`'s neighbours).
+* **Saves hold globals by name** (AE json: `global_switch_states` and `restart_path_global_switch_states`, objects name to value). Reordering or adding switches does not break a save; a name a save has that the game no longer declares is dropped with a log line; a declared name a save lacks is 0. `kSaveFileVersion` 3 to 4. A save from before has no such key: the story's switches are built from the fields it has (`UpgradeStorySwitches`: the world info's three `visited_*`, Abe's two trial flags found in the object state). The old fields keep being written from the switches, so an older engine reads a new save. AO's quicksaves are in memory only, there is nothing to upgrade.
+* Hash and dumps: `StateHash` adds a `global_switches` part only while one is set (a run that sets none hashes as before); the automation's `dump_state` lists `story_flags` (names, plus `healing`) and `global_switches`; `story_flag <name> <0|1>` sets one by name; `remove_abe` removes Abe as the menu does.
+
+### 13.3 The nine story flags (declared by the converter, in this order)
+AE: `mudanchee_done`, `mudomo_done` (was Abe's saved members), `visited_bonewerkz`, `visited_barracks`, `visited_feeco_ender` (was `gVisited*` globals). AO: `paramonia_done`, `scrabania_done`, `shrykull_to_give`, `got_shrykull` (was Abe's saved members). `mHaveHealing` is an ability Abe holds (like `mHaveShrykull`), not progress: it stays in Abe's state. The engine sites that still ask are `StorySwitch::Mudanchee()` etc. (`SwitchStates.hpp`), resolved by name at game start; a game that does not declare one gets `kNoSwitch` and the site never fires (so a mod that declares `beat_a` at slot 0 cannot be mistaken for `mudanchee_done`).
+
+CORRECTION of the earlier text: the `visited_*` globals ARE saved today: AE's quicksave world info holds `mVisitedBonewerkz/Barracks/FeecoEnder` (`QuikSave.hpp:24-26`; written `QuikSave.cpp:1586-1588`, read `1554-1556`, in the restart-path copy too; the original save converter carries them, `AESaveConverter.hpp:5168, 5198`). Moving them to switches changes no behaviour; the question to the user about saving them is closed.
+
+### 13.4 When the global switches change wholesale, and what today's flags did (d1: each matched, measured on the old tree)
+| moment | today | now | measured |
+| --- | --- | --- | --- |
+| process start | `gVisited*` false (static init), Abe members false (not constructed) | all zero (static init) | n/a |
+| a new game from the menu (`MainMenu.cpp:1615, 1679, 1872` and `AliveLibAO/MainMenu.cpp:1674, 2933`, `Factory.cpp:1888` make `gAbe` when there is none) | a new `Abe` has his members false: the trials and the AO four are cleared. The `gVisited*` globals are NOT touched: they keep what the last game left (they are cleared only at process start and in a bad ending, `GameEnderController.cpp:166-168`) | the `Abe` constructors clear the trial and AO switches (`AliveLibAE/Abe.cpp` ctor, `AliveLibAO/Abe.cpp` ctor); the three `visited_*` are left, as today. `Engine::Init_GameStates` clears only 0..255, as before | script `ng_*`: flags set, `remove_abe` (as the menu and the credits do, `Abe.cpp:1331`), `start`: old and new both end with the trials/AO four cleared and the three `visited_*` set. **This is a pre-existing quirk: a second game in the same process keeps `visited_*` from the first.** Clearing them where a new game begins would be one line in the AE `Abe` constructor; it is not done, because the rule was to reproduce today exactly |
+| while Abe is gone (menu, credits) | his members die with him | the switches stay until the next `Abe` constructor clears them; nothing reads them meanwhile | `ng_* B`: the old dump sees no flags (no Abe), the new one still lists them; no gameplay reads either |
+| a level change | members and globals untouched | global switches untouched; 0..255 cleared as before | `sf/ae_*`, `sf/ao_*` hashes identical |
+| quickload / load a save | `Abe::CreateFromSaveState` sets his members, `RestoreWorldInfo` sets `gVisited*` | the same calls set the switches (`CreateFromSaveState`, `RestoreWorldInfo`), and the saved global array replaces them after the camera objects (`QuikSave.cpp:1354`) | `sf/*`: flags after quickload equal; old save (no `global_switch_states`) loaded by the new build and a new save by the old build, both ways (AE `save_game`/`load_game`, `xs_*`) |
+| dying, restart path | `Abe::CreateFromSaveState(mRestartPathAbeState)` and `RestoreWorldInfo(mRestartPathWorldInfo)`: the flags go back to the restart-path snapshot | `mRestartPathSwitchStates` (with the globals) is put back (`PauseMenu.cpp:423`) and the same two calls run | `death_*`: equal old and new (see the note below) |
+| the automation `start` | does not construct a new `Abe` if one exists: flags stay | the same | `sf/ae_*` D lines |
+| bad ending of the game ender | `gVisited*` cleared | the three switches cleared (`GameEnderController.cpp`) | argued, not run (the ending takes too long to script) |
+| demo playback, attract mode | the demos play levels with the player's own `Abe`/menu objects; nothing in them touches the flags | nothing changed | argued: no site in the demo code reads or writes any of the nine |
+Note: in the `death_*` script Abe was hit by a security orb, the flags were equal before and after in both builds, but I did not check that the restart path was actually taken (the dump shows level/path/camera unchanged since the continue point is the start): it is a weaker proof than the others.
+
+### 13.5 The rest of the design (d2, d3: not built)
+Sites, rewritten as "sets switch N when ..." / "when switch N then ..." (names are the global names above):
+| site | rewritten |
+| --- | --- |
+| AE `Abe.cpp:1318-1325` (to Necrum from the two enders) | config rule `on_arrive {level necrum, from mudanchee_vault_ender}` sets `mudanchee_done` (and `mudomo_done` from the other) |
+| AE `Abe.cpp:1119-1128` (healing in Necrum with both done) | `on_arrive necrum when [mudanchee_done, mudomo_done]`: give healing, clear both |
+| AE `Glukkon.cpp:1617-1625` (visited by the story Glukkon) | Glukkon TLV `done_switch`: the name of a global switch (below), set by the converter by his type |
+| AE `GameEnderController.cpp:166-168` | clears the three names (a field of the ender TLV, or the restart rule) |
+| AE `Abe.cpp:7015-7040` (Mudomo ender path 13 camera 14, Mudanchee ender path 11 camera 2 send Abe to Necrum path 3 camera 10 with REWARD.DDV when the other trial is done) | config rule `on_camera {level mudomo_vault_ender, path 13, camera 14} when [mudanchee_done] then go {necrum, 3, 10, movie REWARD.DDV, x 2287, y 800}` and the same for the other. Not a door TLV: Abe arriving at a camera, as today |
+| AE `Door.cpp:196-260` (FeeCo doors 30000-30004) | a config rule `on_arrive feeco_depot` that sets the level switches 250, 251, 253, 254, 255 and the doors' start states from the three names, **evaluated where the door constructors ran, so the timing is today's exactly** (decided: not converter-inserted controllers, which would be a frame later; a mod author can still build those) |
+| AO `Abe.cpp:7342-7365` (wells into Lines) | express well TLV `once_switch`: a global name; first use sets it, a use when it is set is the local well |
+| AO `Abe.cpp:943-968` (Shrykull) | config rules: `on_arrive` lines `when [paramonia_done, scrabania_done]` sets `shrykull_to_give`; in Lines `when [shrykull_to_give] unless [got_shrykull]`: give shrykull, set `got_shrykull` |
+| AO `BirdPortal.cpp:693` (all-done movies) | portal TLV `movie_switch`: a name; the portal's path holds the `paramonia_done` AND `scrabania_done` as a controller, or the config rule sets a level switch |
+| menu / credits / start / entry greeting / level select / demos | `game_config.json`: `start`, `menu_level`, `credits_level`, `entry_greeting`, `level_select`, `demos` |
+Rules refer to global switches by name. A condition of several switches needs no new concept in a level (MultiSwitchController, WheelSyncer already AND); the config's `when [names]` is for the three effects no object can do: arrival, giving an ability, sending Abe to a camera.
+
+**The switch id type of a TLV field (design; the three new fields use it from the start).** A TLV switch field is a number (a level switch, as always) or a string (a global switch name), resolved when the path loads: a small type `SwitchId` with its own json reader that accepts either and holds the resolved id (`kNoSwitch` plus a log line for a name no game declares). The three new fields (`done_switch`, `once_switch`, `movie_switch`) are built with it. Adopting it in the others is one mechanical step for later, after the first agent's merge: 66 of the 128 TLV structs in `relive_tlvs.hpp` have a switch field (106 fields), and `relive_tlvs_serialization.cpp` has 218 lines that read or write them; the step replaces each field's `s16/u16` with `SwitchId` and each line with the type's reader and writer, and the editor's model shows the field by its scope.
+
+**Config tables, as an editor would show them** (columns): `global_switches`: one column, name (order = slot, not shown). `rules`: kind (`on_arrive`, `on_camera`), level, from (optional), path and camera (for `on_camera`), when (names), unless (names), sets (names), clears (names), effect (give ability: name; send Abe to: level, path, camera, movie, x, y). `start`: level, path, camera. `menu_level`, `credits_level`, `entry_greeting`: one level each. `level_select`, `demos`: rows of level, path, camera, movie.
+
+### 13.6 A mod author's three-level chain, with global names
+```json
+// game_config.json in the mod
+{"global_switches": ["beat_a", "beat_b"],
+ "start": {"level": "a", "path": 1, "camera": 1},
+ "rules": [{"on_arrive": {"level": "b", "from": "a"}, "sets": ["beat_a"]},
+           {"on_arrive": {"level": "c", "from": "b"}, "sets": ["beat_b"]}]}
+// level b path 1: a door to level c, open when both are beaten, by a controller that sees the global names
+{"tlv_type": "multi_switch_controller", "input_switch_id_1": "beat_a", "input_switch_id_2": "beat_b", "output_switch_id": 20}
+{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "start_state": "closed", "switch_id": 20}
+```
+(This needs the `SwitchId` type adopted by those two TLVs; until then a mod can use the three new fields, or `on_arrive` rules.) Nothing about a, b or c is in the engine; `beat_a` survives level changes and saves.
+
+### 13.7 What does NOT fit, left as it is
+The game ender's states and destinations (a state machine over cameras: fields of its TLV); AO Rupture Farms return restart counters (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423, 6479`: counters, not switches); AE `Abe.cpp:5850, 2050`, `BaseAliveGameObject.cpp:724`, `Factory.cpp:2493, 2660`, `Map.cpp:721` and AO `Elum.cpp:3425-3429` (placement and object setup of single levels, the other round's); abilities (healing, Shrykull, invisibility) stay in Abe's state.
+
+### 13.8 d1 proofs (measured, old tree = the start commit with the same hooks)
+Scripts `build-data/proof/sf/`: per-frame world hash AE 179479 lines and AO 63571 lines identical with the `global_switches` part left out (`cmp_hf2.py`); story flags equal after set, quicksave, quickload and a second `start` in both games; restore checks 4 of 4 runs exit 0; old save into the new build and the new save into the old build, AE; new game after a finished game (13.4); death (weak). `relive_lib_tests`: 619 pass, the 4 known failures (`BotVault.AToggleFootSwitch...`, three `BotFart.*`); ctest (all but `relive_render_test`): 13 of 14, only `relive_lib_tests` failing, on those four. Not measured: a reconversion writing `game_config.json` (the file's text is what `GameConfig::OriginalText` gives, which a unit test and every run here exercise as the in-memory default), AO save file loading (AO's quicksaves are in memory), the bad-ending clear.
+
+## 14. b and c, built (fourth round)
+
+### 14.1 The data
+`level_info.json` (and, for an AE ender level that shares the folder of the level before it, the ender path's `map`, which replaces the level's):
+```json
+"sound_environment": {
+  "ambient": [[320, 103, 103], [1280, 102, 102], [-1, 101, 101]], "ambient_repeat": 1, "beat": 20,
+  "records": {"tension": [seq, beat, ambient], "chase": [..], "possessed": [..], "slog_tension": [..], "slog_chase": [..], "slog_chase_tension": [..]},
+  "overrides": {"abe_on_elum": [86, 16], "intense_chase": [102, 1], "type11": [69, 16], "type12": [70, 16]},
+  "industrial_machines": true, "industrial_steps": true, "door_alarm": false, "laugh_variant": false},
+"world_rules": {"purple_light": true, "alarm_flash": true}
+```
+* `ambient`: three rows (count, min, max), `ambient_repeat`, `beat` (AE): the ambient sequences and the default beat period. `records`: one row per music type (sequence, beat or beats to wait, ambient music on). `overrides` (AO): a music type that plays another sequence on this level; absent means the code's default branch. Both controllers copy the level's `sound_environment` into themselves at the moment they copy the level (`MusicController` AE `field_24_currentLevelID`, AO `field_18_level`), so what they play lags the map exactly as it did.
+* `industrial_machines`: the metal clank of levers and trap doors (AE with the four ender levels; AO's Rupture Farms, Board Room and Rupture Farms return); AO pull rings too. `industrial_steps`: the metal footfalls, knockbacks and hits on the ground of Abe, Mudokons and Slig, and AE's foot switch and pull ring clank (the AE set has no enders). `door_alarm`: the Rupture Farms door sound (AO Rupture Farms and its return). `laugh_variant`: AO Abe's other laugh (Board Room, Rupture Farms return).
+* `world_rules.purple_light`: false in the Board Room; `alarm_flash`: false in the two Stock Yards levels.
+* `BaseMap::GetLevelInfo()` is now the info of the current level and path, taken in `ContinueLoadCamera` where `mCurrentLevel` and `mCurrentPath` become the current ones (`BaseMap::mCurrentLevelInfo`), so a flag changes at the moment the old `mCurrentLevel` test did.
+* Converter: `data_conversion/original_tables/AEOriginalMusic.cpp`, `AOOriginalMusic.cpp` hold the tables moved out of the two `MusicController.cpp`; `PathMeta::WriteLevelKeys` writes the keys; `UpgradeLevelInfo` (and an ender path's upgrade) adds them to data converted before. Path version 31. Older data in a mod gets none (defaults: no music record, no flags, purple light and alarm flash on).
+* The editor's model keeps `sound_environment` and `world_rules` of an ender path through a save (`Model.cpp`).
+
+### 14.2 Files touched in object code (for the merge: each edit replaces the level test with a flag read, nothing else)
+`AliveLibAE/{Abe.cpp (2 sites), FootSwitch.cpp, Lever.cpp, Mudokon.cpp (2), PullRingRope.cpp}`, `AliveLibAO/{Abe.cpp (3), Lever.cpp, Mudokon.cpp (2), PullRingRope.cpp, Slig.cpp}`, `relive_lib/GameObjects/{TrapDoor.cpp, Door.cpp (PlaySound), Alarm.cpp (constructor: the one test that hides the alarm's drawing)}`, `AliveLibA?/Map.cpp` (`mCurrentLevelInfo`, the purple light test), `AliveLibA?/MusicController.{cpp,hpp}`. Not touched: constructors' placement and animation code, tints, palettes.
+
+### 14.3 Proof (all against the start commit's own tree, built with the same log lines)
+The music and SFX requests are logged by the existing `RELIVE_MUSIC_LOG` (the controller's `MUSIC`, `FIND`, `VUPDATE`, `RAND`, `PLAY`, `STOP`, `SETVOL`, `SFXM`/`SFXS` with id, volume and pitch). Noise found and excluded: `KEYON` and `PITCH` lines (which SPU voice a note got) and `DBG` lines (they carry the music clock, which starts from the wall clock): two runs of the start commit's own tree differ in exactly those (136 lines in one script); nothing else varies.
+* Music: 27 scripts (every AE level incl. all five ender levels and the Mines ender, every AO level incl. the Forest Chase and Desert Escape levels, the Board Room), each asking for every music type 0 to 13 / 16 for 150 frames: 144630 lines identical with `DBG` (data converted before: upgraded in memory) and 110317 without, on the freshly converted data too.
+* Sound: 87 scripts (steps and runs in every level and ender, and a lever, a foot switch, a pull ring and a trap door where the level has one, AE 14 levels, AO 12) plus 15 (the AO doors of Rupture Farms, the Board Room and Rupture Farms return, speaking, AE speaking in 6 levels): 45024 + 7955 lines identical. The coverage of the branches is partial: the footfall branch fired in one of the AE logs; the lever, foot switch, pull ring and trap door scripts produce 4000 SFX lines in all, the door script the alarm door sound; the AE Mudokon steps and the AO laugh variant were not seen to fire (they are in the scripts' reach, the log did not show them).
+* World hash: AE mines 312003 lines, AO rupture_farms 200693, the AE door to the Bonewerkz ender 295737, the AO path change 221983: identical to the start commit's. Spawn dumps on freshly converted data: AO 3317 rows identical; AE 7737 rows identical except the 87 hidden-board rows, the same five cameras failing to start.
+* c, alarm: a hash over 120 frames in Stock Yards (an alarm made by an invisible switch: 55849 lines) and in Rupture Farms (90807 lines): identical, and the alarm existed in both. c, purple light: 40 screenshots over the Board Room's door change, old against new: 36 to 38 of the new run's frames are exactly among the old runs' frames; the others fall in the transition, whose phase moves between runs of the same tree (two runs of the old tree differ in 2 frames, two of the new in 21, by one screenshot of shift): not an exact proof.
+* Tests: `relive_lib_tests` 617 pass (+4 known failures), `ctest` as before, `EditorRoundTripAE/AO` (the ender path's new keys had to be kept by the editor's model: found by that test).
+
+### 14.4 Mod demos (throwaway mods on the data copy, headless)
+* `snddemo` (AE mines): `sound_environment.records.tension[0]` 100 instead of the original: `music 4` plays `PLAY 126` instead of `PLAY 131` in the log; the flags `industrial_machines`/`industrial_steps` were set false in the same mod but their effect was not shown by a log (the mines lever script did not reach the clank).
+* `worlddemo` (AO rupture farms): `world_rules.alarm_flash` false: with the alarm set off, the screen's mean red is 122 to 148 on the red frames of the game and 47.8 (no flash) in the mod, 153 thousand pixels differing in each of those frames.
+
+### 14.5 Closing what was unproven in 14.3 (fifth round)
+A new automation command, `take_damage <victim type> <damaging type>` (the nearest object of the first type is hit through its own `VTakeDamage` by a dummy object of the second), made the knockbacks scriptable; the start commit's tree got the same command (throwaway). 88 scripts, old against new, `KEYON`/`PITCH`/`DBG` left out as before: all identical (the first run had 3 diffs that were my script starting `mudanchee_vault` on an ender path with the base level's name: the data gives an ender path its own level's music, the old code went by the level enum; the game only enters those paths as the ender level; rerun with `mudanchee_vault_ender`, identical).
+Branches that were seen to fire, in a level where the flag is true and in one where it is false, with the logged request (equal in old and new):
+* `industrial_steps`, AE: Abe hit by a `eSecurityOrb` and a Mudokon hit by a `eScrab` (knock forward): the soft hit on the ground (`SFXM ... 80 -200`) is logged once in Mines, Barracks, FeeCo and Brewery and not in Necrum, Mudomo, Mudanchee or the Bonewerkz ender path. Mod: `snddemo` (Mines, `industrial_steps` false): 1 hit sound in the game, 0 in the mod.
+* `door_alarm`: a closed door opened by its switch (`switch <id> 1`): the door effect SFX has volume 127 in Rupture Farms and Rupture Farms return, 90 in the Board Room and Lines.
+* `laugh_variant`: Abe's laugh (`speak8`): sound 61 in the Board Room and Rupture Farms return, 60 in Rupture Farms and Lines.
+Not seen to fire: AO's step branches (Abe, Mudokon, Slig knockbacks never reach frame 7 of their knockback in 120 frames, with four damaging types for Abe: the old tree shows the same), AE `Motion_46_Knockback` of a Mudokon (a Fleech hit), and `industrial_machines`: the levers, trap doors, pull rings and foot switches of the logs (all identical old and new) never showed a sound that differs by that flag (the SFX that exist only in the industrial levels also come from other things), so it has no mod demo.
+
+### 14.6 Purple light: state, not pixels
+The flag is `world_rules.purple_light`, false only in the Board Room (data checked), read where the old `!= eBoardRoom` was. A state proof was tried: `dump_objects` every 3 frames over a Board Room door change, old against new. The only Board Room door that makes the effect (`play_1_fmv`, path 6 camera 2) makes the START COMMIT'S tree abort with `std::logic_error: basic_string: construction from null` (a camera swapper made with a null movie name: this tree's `CameraSwapper` takes strings), so there is no old run to compare with; in the new tree the transition makes two `eParticle`s, a camera swapper and a movie. The Rupture Farms scripts did not cross their doors (no camera swapper in either tree). Not proven by state.
+
+### 14.7 Risks of b and c: what was never exercised, and a crash of the start commit that this tree does not have
+Code sites whose flag was never seen to change anything in any run, old or new:
+* `industrial_machines`: `AliveLibAE/Lever.cpp` (the push of a lever: `IndustrialTrigger` sound), `relive_lib/GameObjects/TrapDoor.cpp` `InIndustrialLevel()` (trap door opening and closing sounds), `AliveLibAO/Lever.cpp`, `AliveLibAO/PullRingRope.cpp`. No mod demo for it.
+* `industrial_steps` in AO: `AliveLibAO/Abe.cpp` (`Environment_SFX` knockback index, and the hit at frame 7 in `Motion_70_Knockback`), `AliveLibAO/Mudokon.cpp` (`Motion_46_FallLandDie` and `Motion_47_Knockback`), `AliveLibAO/Slig.cpp` (`Motion_35_Knockback`): the knockback animations did not reach the frame in 120 frames in a script. In AE: `Mudokon.cpp` `Motion_46_Knockback` (a Fleech hit) did not log the sound; `FootSwitch.cpp` and `PullRingRope.cpp` (AE) use the same flag and were not told apart in a log.
+* `world_rules.purple_light` (both `Map.cpp`): proven by the data (false only in the Board Room) and by the one-to-one code replacement, not by a run: the only Board Room door that makes the effect aborts the start commit's tree.
+That abort is a pre-existing crash of the start commit that this tree happens not to have: `AO::Map::FMV_Camera_Change` calls `AO::Path_Get_FMV_Record(level, "")` for the door's empty movie name, which returns null, and passes `nullptr` as the movie name to `CameraSwapper` and so to `Movie(const char_type*)`, whose `ResourceManager::FmvPath(const std::string&)` then makes a `std::string` from null: `terminate called after throwing an instance of 'std::logic_error' (basic_string: construction from null is not valid)`, reached from `start board_room 6 2 1590 330`, `switch 68 1`, `hold up 10`. This tree passes strings, so an empty name is "no movie".

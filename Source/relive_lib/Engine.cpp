@@ -318,6 +318,7 @@ void Engine::Init_Sound_DynamicArrays_And_Others()
         SND_Init_Ambiance();
         AO::MusicController::Create(*mResMan, *mMap);
     }
+    SwitchStates_DeclareGlobals(mResMan->GlobalSwitchNames());
     Init_GameStates(); // Init other vars + switch states
 
 }

@@ -61,6 +61,7 @@
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "RollingBall.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 
 Abe* gAbe = nullptr;
 
@@ -272,11 +273,7 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, BaseAliveGam
             break;
 
         case EnvironmentSfx::eKnockback_13:
-            if (map.mCurrentLevel == EReliveLevelIds::eMines
-                || map.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                || map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                || map.mCurrentLevel == EReliveLevelIds::eBarracks
-                || map.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (map.GetLevelInfo().mSound.mIndustrialSteps)
             {
                 sndIndex = 2;
             }
@@ -443,6 +440,9 @@ void Abe::PendResources(ResourceManager& resMan)
 Abe::Abe(ResourceManager& resMan, BaseMap& map) :
     BaseAbe(kResourceArraySize, resMan, map)
 {
+    // A new Abe has not done the trials (the switches outlive him)
+    SwitchStates_Set(StorySwitch::Mudanchee(), 0);
+    SwitchStates_Set(StorySwitch::Mudomo(), 0);
     SetType(ReliveTypes::eAbe);
 
     SetSurviveDeathReset(true);
@@ -713,8 +713,8 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mHaveHealing = pData.mHaveHealing;
     gAbe->SetTeleporting(pData.mTeleporting);
 
-    gAbe->mMudancheeDone = pData.mMudancheeDone;
-    gAbe->mMudomoDone = pData.mMudomoDone;
+    SwitchStates_Set(StorySwitch::Mudanchee(), pData.mMudancheeDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::Mudomo(), pData.mMudomoDone ? 1 : 0);
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
@@ -1115,17 +1115,17 @@ void Abe::VUpdate()
         }
 
         // After the trials give Abe the healing power for the Necrum muds.
-        if (mMudancheeDone)
+        if ((SwitchStates_Get(StorySwitch::Mudanchee()) != 0))
         {
-            if (mMudomoDone)
+            if ((SwitchStates_Get(StorySwitch::Mudomo()) != 0))
             {
                 if (mMap.mCurrentLevel == EReliveLevelIds::eNecrum)
                 {
                     mRingPulseTimer = MakeTimer(200000);
                     mHaveShrykull = 0;
                     mHaveInvisibility = 0;
-                    mMudomoDone = false;
-                    mMudancheeDone = false;
+                    SwitchStates_Set(StorySwitch::Mudomo(), 0);
+                    SwitchStates_Set(StorySwitch::Mudanchee(), 0);
                     mHaveHealing = true;
                 }
             }
@@ -1319,12 +1319,12 @@ void Abe::VScreenChanged()
         {
             if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
             {
-                mMudancheeDone = true;
+                SwitchStates_Set(StorySwitch::Mudanchee(), 1);
             }
 
             if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
             {
-                mMudomoDone = true;
+                SwitchStates_Set(StorySwitch::Mudomo(), 1);
             }
         }
 
@@ -1594,8 +1594,8 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mPlayLedgeGrabSounds = mPlayLedgeGrabSounds;
     pSaveState.mHaveHealing = mHaveHealing;
     pSaveState.mTeleporting = GetTeleporting();
-    pSaveState.mMudancheeDone = mMudancheeDone;
-    pSaveState.mMudomoDone = mMudomoDone;
+    pSaveState.mMudancheeDone = (SwitchStates_Get(StorySwitch::Mudanchee()) != 0);
+    pSaveState.mMudomoDone = (SwitchStates_Get(StorySwitch::Mudomo()) != 0);
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
@@ -5454,11 +5454,7 @@ void Abe::Motion_71_Knockback_455090()
 
             MoveWithVelocity_450FA0(FP_FromDouble(0.67));
 
-            if ((mMap.mCurrentLevel == EReliveLevelIds::eMines
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                 || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBarracks
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (mMap.GetLevelInfo().mSound.mIndustrialSteps
                 && GetAnimation().GetCurrentFrame() == 7)
             {
                 Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
@@ -7022,14 +7018,14 @@ void Abe::Motion_114_DoorEnter()
             bool hackChange = false;
             if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
             {
-                if (mMap.mCurrentPath == 13 && mMap.mCurrentCamera == 14 && mMudancheeDone)
+                if (mMap.mCurrentPath == 13 && mMap.mCurrentCamera == 14 && (SwitchStates_Get(StorySwitch::Mudanchee()) != 0))
                 {
                     hackChange = true;
                 }
             }
             else if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
             {
-                if (mMap.mCurrentPath == 11 && mMap.mCurrentCamera == 2 && mMudomoDone)
+                if (mMap.mCurrentPath == 11 && mMap.mCurrentCamera == 2 && (SwitchStates_Get(StorySwitch::Mudomo()) != 0))
                 {
                     hackChange = true;
                 }

@@ -3,6 +3,7 @@
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/MenuFmv.hpp"
 #include "MainMenu.hpp"
+#include "OriginalMenuTables.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "Map.hpp"
@@ -666,8 +667,7 @@ void Menu::FMV_Select_Update()
                 {
                     SND_StopAll();
 
-                    const FmvInfo* pFmvRec = Path_Get_FMV_Record(sActiveList[mSelectedButtonIndex.raw].mLevel, sActiveList[mSelectedButtonIndex.raw].mFmvId);
-                    auto pMovie = relive_new Movie(pFmvRec->mName, mResMan, mMap);
+                    auto pMovie = relive_new Movie(MenuMovieName(sActiveList[mSelectedButtonIndex.raw].mLevel, static_cast<u16>(sActiveList[mSelectedButtonIndex.raw].mFmvId)), mResMan, mMap);
                     mRestoreAfterMovie = true;
 
                     // Start it now rather than when the object loop gets to it, like the

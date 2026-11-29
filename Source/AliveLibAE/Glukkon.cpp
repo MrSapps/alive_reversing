@@ -1615,15 +1615,15 @@ s16 Glukkon::Brain_3_PlayerControlled()
 
             if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryAslik)
             {
-                gVisitedFeecoEnder = true;
+                SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), 1);
             }
             else if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryDripik)
             {
-                gVisitedBarracks = true;
+                SwitchStates_Set(StorySwitch::VisitedBarracks(), 1);
             }
             else
             {
-                gVisitedBonewerkz = true;
+                SwitchStates_Set(StorySwitch::VisitedBonewerkz(), 1);
             }
 
             auto pFadeMem = relive_new Fade(Layer::eLayer_FadeFlash_40, FadeOptions::eFadeIn, 0, 8, relive::TBlendModes::eBlend_2, mResMan, mMap);

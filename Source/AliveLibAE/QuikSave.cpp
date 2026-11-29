@@ -133,6 +133,7 @@
 
 #include "nlohmann/json.hpp" // TODO: temp
 #include "../relive_lib/data_conversion/AESaveSerialization.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 
 extern u8 sRandomSeed; // Math.cpp
 
@@ -1551,9 +1552,9 @@ void QuikSave::RestoreWorldInfo(const Quicksave_WorldInfo& rInfo)
     gbDrawMeterCountDown = rInfo.field_30_bDrawMeterCountDown;
     gDeathGasTimer = rInfo.mGasTimer;
     gAbeInvincible = rInfo.mAbeInvincible;
-    gVisitedBonewerkz = rInfo.mVisitedBonewerkz;
-    gVisitedBarracks = rInfo.mVisitedBarracks;
-    gVisitedFeecoEnder = rInfo.mVisitedFeecoEnder;
+    SwitchStates_Set(StorySwitch::VisitedBonewerkz(), rInfo.mVisitedBonewerkz != 0 ? 1 : 0);
+    SwitchStates_Set(StorySwitch::VisitedBarracks(), rInfo.mVisitedBarracks != 0 ? 1 : 0);
+    SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), rInfo.mVisitedFeecoEnder != 0 ? 1 : 0);
     sGnFrame = rInfo.mGnFrame;
     sRandomSeed = rInfo.mRandomSeed;
     Leaf::SetRandIdx(rInfo.mLeafRandIdx);
@@ -1583,9 +1584,9 @@ void QuikSave::SaveWorldInfo(Quicksave_WorldInfo* pInfo, BaseMap& map)
     pInfo->mTotalMeterBars = gTotalMeterBars;
     pInfo->field_30_bDrawMeterCountDown = gbDrawMeterCountDown;
     pInfo->mAbeInvincible = gAbeInvincible;
-    pInfo->mVisitedBonewerkz = gVisitedBonewerkz;
-    pInfo->mVisitedBarracks = gVisitedBarracks;
-    pInfo->mVisitedFeecoEnder = gVisitedFeecoEnder;
+    pInfo->mVisitedBonewerkz = SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0 ? 1 : 0;
+    pInfo->mVisitedBarracks = SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0 ? 1 : 0;
+    pInfo->mVisitedFeecoEnder = SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0 ? 1 : 0;
     pInfo->mGasTimer = gDeathGasTimer;
     pInfo->mRandomSeed = sRandomSeed;
     pInfo->mLeafRandIdx = Leaf::GetRandIdx();
