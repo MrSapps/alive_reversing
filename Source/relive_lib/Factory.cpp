@@ -2643,16 +2643,10 @@ void Factory::ExplosionSetAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
 
-        if (map.mCurrentLevel == EReliveLevelIds::eBonewerkz)
-        {
-            resMan.PendAnimation(AnimId::FallingCrate_Falling);
-            resMan.PendAnimation(AnimId::FallingCrate_Waiting);
-        }
-        else
-        {
-            resMan.PendAnimation(AnimId::AE_FallingRock_Falling);
-            resMan.PendAnimation(AnimId::AE_FallingRock_Waiting);
-        }
+        // The rocks the explosion set drops are falling items of the default theme (ExplosionSet.cpp makes them with it)
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, Themes::DefaultTheme(ThemedType::eFallingItem, false), "Explosion set", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
         resMan.PendAnimation(AnimId::HoistRock1);
         resMan.PendAnimation(AnimId::HoistRock2);
         resMan.PendAnimation(AnimId::HoistRock3);

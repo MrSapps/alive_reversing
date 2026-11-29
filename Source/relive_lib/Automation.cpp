@@ -811,6 +811,12 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         mBot->Update(map, betweenFrames);
     }
 
+    if (!mClockStarted)
+    {
+        mClockStarted = true;
+        mStartTicks = static_cast<u32>(SDL_GetTicks());
+    }
+
     // Commands that finish straight away all run now, e.g. a dump then a screenshot
     while (mNextCommand < mCommands.size())
     {

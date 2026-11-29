@@ -238,6 +238,8 @@ private:
 
     bool mPlayMode = false;
     u32 mStartTicks = 0;
+    // The timeout clock starts with the first command, not with the process: a first run on data that is still converting (the movies) took more than the default 120 seconds before the script began
+    bool mClockStarted = false;
     u32 mTimeoutMs = 120 * 1000;
     // Frames started since the script began
     u32 mFrames = 0;
