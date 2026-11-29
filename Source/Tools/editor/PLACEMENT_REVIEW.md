@@ -265,3 +265,5 @@ Chain5 (floor group binary, 58 AE and 38 AO cameras) had 6 failures; each also f
 - AE `mudomo_vault 1:10`: `restored world differs: guid_counter differs; order differs; (first at 20: TimerTrigger A1160487 vs ParamiteWeb 00000031 ...)`, and the same after 60 frames. The object order and guid counter differ after a restore; no placement or position field is involved.
 - AO `paramonia 1:3`, `scrabania 1:3`, `scrabania 1:2`, `monsaic_lines 1:10`, `paramonia_temple 6:4`: all `AO::Well raw words` (a counter word of the Well), the failure of section 12.
 Not investigated further and not fixed. The other 57 AE and 33 AO cameras pass.
+
+Next group proof (door, track line, fixed position, platform components; 37 AE and 32 AO cameras): three more `restore_check` failures, all also failing with the same message on `relive_base`: AE `mudomo_vault 1:4` (guid_counter and order differ, ParamiteWeb first), AO `scrabania_temple 10:1` and `monsaic_lines 1:11` (`AO::Well raw words`). The other 36 AE and 30 AO cameras pass.
