@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QImage>
 #include "ImageStore.hpp"
+#include "SwitchGraph.hpp"
+#include "ReflectedFields.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
 #include "RecoveryStore.hpp"
@@ -3073,6 +3075,13 @@ TEST(ModelMemory, AMoveOfOneObjectKeepsOneObjectInTheEditAndTheHistoryDoesNotGro
 
 // ---- The decoded budget: one bounded store for every picture the editor shows ------------------
 
+static std::string ReadFixtureText(const std::string& relative)
+{
+    QFile f(QString(RELIVE_EDITOR_FIXTURES) + "/" + QString::fromStdString(relative));
+    f.open(QIODevice::ReadOnly);
+    return f.readAll().toStdString();
+}
+
 static QString WritePng(const QString& dir, const QString& name, int seed)
 {
     const QString file = dir + "/" + name;
@@ -3228,4 +3237,283 @@ TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothin
     EXPECT_EQ(store.PlaceholderCount(), 0);
     EXPECT_EQ(store.SyncDecodeCount(), 4);
     store.UnregisterTab(tab);
+}
+
+// ---- The game node: game_config.json as a document ---------------------------------------------
+
+#include "GameConfigDocument.hpp"
+
+static std::string BaseConfigText()
+{
+    return R"({"version": 5, "global_switches": ["mudanchee_done", "mudomo_done"], "start": {"level": "mines", "path": 1, "camera": 4}, "menu_level": "menu", "movie_select": [{"name": "Intro", "movie": "x"}],
+ "rules": [{"on_arrive": {"level": "necrum", "from": "mudanchee_vault_ender"}, "sets": ["mudanchee_done"]},
+           {"on_arrive": {"level": "necrum"}, "when": ["mudanchee_done", "mudomo_done"], "abilities": [{"name": "healing"}], "clears": ["mudanchee_done", "mudomo_done"]}],
+ "endings": [{"name": "bad", "clears": ["mudomo_done"]}], "future_key": {"kept": true}})";
+}
+
+TEST(GameConfigDocument, AModWithoutAFileStartsFromTheBaseAndTheFirstSaveWritesItsOwn)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("game_config.json");
+    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+    EXPECT_TRUE(doc.IsInherited());
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_EQ(doc.SwitchNames(), (std::vector<std::string>{"mudanchee_done", "mudomo_done"}));
+    ASSERT_TRUE(doc.AddSwitch("beat_a"));
+    EXPECT_FALSE(doc.IsClean());
+    ASSERT_TRUE(doc.Save());
+    EXPECT_TRUE(QFile::exists(file));
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_FALSE(doc.IsInherited());
+
+    GameConfigDocument again(file, std::string(), std::string(), nullptr);
+    EXPECT_FALSE(again.IsInherited());
+    EXPECT_EQ(again.Json(), doc.Json()) << "the file round trips";
+    EXPECT_TRUE(again.Json().contains("future_key")) << "a key the editor has no table for is kept";
+    EXPECT_EQ(again.Json()["start"]["camera"], 4);
+}
+
+TEST(GameConfigDocument, SwitchesAreAddedRenamedAndDeletedAsUndoSteps)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::string error;
+    EXPECT_FALSE(doc.AddSwitch("mudomo_done", &error)) << "a name that exists";
+    EXPECT_FALSE(doc.AddSwitch("1bad", &error));
+    EXPECT_FALSE(doc.AddSwitch("has space", &error));
+    EXPECT_FALSE(doc.AddSwitch("", &error));
+    EXPECT_TRUE(doc.IsClean()) << "a refused edit changes nothing";
+
+    ASSERT_TRUE(doc.AddSwitch("beat_a", &error));
+    EXPECT_EQ(doc.SwitchNames().back(), "beat_a");
+    EXPECT_EQ(doc.Undo().count(), 1);
+
+    // Rename: every usage in the rules and the endings follows, and the paths are told
+    EXPECT_EQ(doc.UsagesIn("mudanchee_done").size(), 3u) << "sets, when and clears";
+    ASSERT_TRUE(doc.RenameSwitch("mudanchee_done", "mudanchee_beaten", &error)) << error;
+    EXPECT_EQ(doc.SwitchNames().front(), "mudanchee_beaten") << "the slot (its place in the list) is kept";
+    EXPECT_TRUE(doc.UsagesIn("mudanchee_done").empty());
+    EXPECT_EQ(doc.UsagesIn("mudanchee_beaten").size(), 3u);
+    EXPECT_EQ(doc.Json()["rules"][1]["when"][0], "mudanchee_beaten");
+    EXPECT_EQ(doc.Json()["rules"][1]["clears"][0], "mudanchee_beaten");
+    ASSERT_EQ(doc.PendingPathRenames().size(), 1u);
+    EXPECT_EQ(doc.PendingPathRenames()[0], (std::pair<std::string, std::string>{"mudanchee_done", "mudanchee_beaten"}));
+    // A second rename of the same switch is one rename for the paths
+    ASSERT_TRUE(doc.RenameSwitch("mudanchee_beaten", "m3", &error));
+    ASSERT_EQ(doc.PendingPathRenames().size(), 1u);
+    EXPECT_EQ(doc.PendingPathRenames()[0].second, "m3");
+    EXPECT_FALSE(doc.RenameSwitch("m3", "mudomo_done", &error)) << "onto a name that exists";
+    EXPECT_FALSE(doc.RenameSwitch("nope", "x", &error));
+
+    // Delete: only an unused one
+    EXPECT_FALSE(doc.DeleteSwitch("m3", false, &error)) << "used by the rules";
+    EXPECT_FALSE(doc.DeleteSwitch("beat_a", true, &error)) << "used by a path";
+    ASSERT_TRUE(doc.DeleteSwitch("beat_a", false, &error)) << error;
+    EXPECT_EQ(doc.SwitchNames().size(), 2u);
+
+    // Undo everything: the document is as it was, and clean again
+    while (doc.Undo().canUndo())
+    {
+        doc.Undo().undo();
+    }
+    EXPECT_EQ(doc.Json(), nlohmann::json::parse(BaseConfigText()));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    EXPECT_TRUE(doc.IsClean());
+    while (doc.Undo().canRedo())
+    {
+        doc.Undo().redo();
+    }
+    EXPECT_EQ(doc.SwitchNames(), (std::vector<std::string>{"m3", "mudomo_done"}));
+}
+
+TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::vector<std::pair<std::string, std::string>> applied;
+    doc.SetPathRenamer([&](const std::vector<std::pair<std::string, std::string>>& renames)
+        {
+            applied = renames;
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 1u);
+    EXPECT_EQ(applied[0].first, "mudomo_done");
+    EXPECT_TRUE(doc.PendingPathRenames().empty()) << "applied: not applied again by the next save";
+    applied.clear();
+    ASSERT_TRUE(doc.AddSwitch("another"));
+    ASSERT_TRUE(doc.Save());
+    EXPECT_TRUE(applied.empty());
+
+    // A failing path write keeps the file as it was
+    GameConfigDocument doc2(dir.filePath("other.json"), BaseConfigText(), std::string(), nullptr);
+    doc2.SetPathRenamer([](const std::vector<std::pair<std::string, std::string>>&)
+        {
+            return false;
+        });
+    ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "x"));
+    EXPECT_FALSE(doc2.Save());
+    EXPECT_FALSE(QFile::exists(dir.filePath("other.json")));
+    EXPECT_FALSE(doc2.IsClean());
+}
+
+TEST(GameConfigDocument, TheLevelNamesAreTheEnginesAndAReadOnlyDocumentRefusesEdits)
+{
+    const auto levels = GameConfigDocument::LevelNames();
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "mines"), levels.end());
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "feeco_depot"), levels.end());
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "scrabania_temple_escape"), levels.end());
+    EXPECT_EQ(std::find(levels.begin(), levels.end(), "none"), levels.end());
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("g.json"), BaseConfigText(), "read only for a test", nullptr);
+    EXPECT_FALSE(doc.AddSwitch("x"));
+    EXPECT_TRUE(doc.IsClean());
+}
+
+// ---- Switch fields that take a global name ------------------------------------------------------
+
+TEST(GlobalSwitchFields, TheThreeSwitchIdFieldsAreReflectedAndTheLinksShowTheirNames)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixtureText("game/path.json"), "mines");
+    std::multimap<std::string, std::string> names; // field -> what it holds
+    MapObjectBase* glukkon = nullptr;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const ReflectedFields fields = ReflectedFields::Of(*object);
+            for (const ReflectedInt& field : fields.mInts)
+            {
+                if (field.mKind == ReflectedInt::Kind::Switch)
+                {
+                    names.emplace(fields.mTlv + "/" + field.mName, field.Ref().ToString());
+                }
+            }
+            if (fields.mTlv == "glukkon")
+            {
+                glukkon = object.get();
+            }
+        }
+    }
+    const auto has = [&](const std::string& field, const std::string& value)
+    {
+        const auto range = names.equal_range(field);
+        for (auto it = range.first; it != range.second; ++it)
+        {
+            if (it->second == value)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(has("glukkon/Done Switch", "beat_a"));
+    EXPECT_TRUE(has("well_express/(AO) Once Switch", "12"));
+    EXPECT_TRUE(has("bird_portal/(AO) Movie Switches", "beat_a"));
+    EXPECT_TRUE(has("bird_portal/(AO) Movie Switches", "12"));
+    ASSERT_TRUE(glukkon);
+
+    const SwitchGraph g = SwitchGraph::Build(model);
+    const auto beatA = g.Uses().find(SwitchRef::FromName("beat_a"));
+    ASSERT_NE(beatA, g.Uses().end()) << "a global name is a use";
+    EXPECT_EQ(beatA->second.mWriters.size(), 1u) << "the Glukkon sets it";
+    EXPECT_EQ(beatA->second.mReaders.size(), 1u) << "the portal reads it";
+    EXPECT_TRUE(g.LinksOf(glukkon).empty()) << "a global switch is not drawn as a link";
+    for (const auto& problem : g.Problems())
+    {
+        EXPECT_EQ(problem.mText.find("beat_a"), std::string::npos) << "a global switch is never a problem of one path: " << problem.mText;
+    }
+    // Switch 12 is read and set by the well (Both) and read by the portal
+    const auto use12 = g.Uses().find(SwitchRef::FromNumber(12));
+    ASSERT_NE(use12, g.Uses().end());
+    EXPECT_GE(use12->second.mReaders.size(), 2u);
+
+    // The name round trips through the save and a number stays a number
+    const std::string text = nlohmann::json::parse(model.ToJson()).dump();
+    EXPECT_NE(text.find("\"done_switch\":\"beat_a\""), std::string::npos);
+    EXPECT_NE(text.find("\"once_switch\":12"), std::string::npos);
+}
+
+TEST(GlobalSwitchFields, ASetSwitchNumberClearsTheNameAndTheOtherWayRound)
+{
+    SwitchId id;
+    id.mName = "beat_a";
+    ReflectedInt field;
+    field.mKind = ReflectedInt::Kind::Switch;
+    field.mPtr = &id;
+    EXPECT_EQ(field.Ref(), SwitchRef::FromName("beat_a"));
+    EXPECT_EQ(field.GlobalName(), "beat_a");
+    field.Set(14);
+    EXPECT_EQ(id.mName, "");
+    EXPECT_EQ(field.Ref(), SwitchRef::FromNumber(14));
+    field.SetGlobalName("x");
+    EXPECT_EQ(id.mId, 0);
+    EXPECT_EQ(field.Ref(), SwitchRef::FromName("x"));
+}
+
+TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
+{
+    for (unsigned seed = 1; seed <= 20; ++seed)
+    {
+        SCOPED_TRACE("seed " + std::to_string(seed));
+        std::mt19937 rng(seed);
+        const auto rnd = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); };
+        QTemporaryDir dir;
+        const QString file = dir.filePath("game_config.json");
+        GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+        const nlohmann::json start = doc.Json();
+        const char* const kNames[] = {"a1", "b2", "c3", "d4", "e5", "f6"};
+        for (int step = 0; step < 150; ++step)
+        {
+            std::string error;
+            const auto names = doc.SwitchNames();
+            switch (rnd(0, 7))
+            {
+                case 0: doc.AddSwitch(kNames[rnd(0, 5)], &error); break;
+                case 1: if (!names.empty()) doc.RenameSwitch(names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))], kNames[rnd(0, 5)], &error); break;
+                case 2: if (!names.empty()) doc.DeleteSwitch(names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))], rnd(0, 3) == 0, &error); break;
+                case 3:
+                    if (!names.empty())
+                    {
+                        const std::string n = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
+                        doc.Edit("use", [&](nlohmann::json& j) { j["rules"].push_back({{"while_in", {{"level", "mines"}}}, {"sets", {n}}}); });
+                    }
+                    break;
+                case 4: if (doc.Undo().canUndo()) doc.Undo().undo(); break;
+                case 5: if (doc.Undo().canRedo()) doc.Undo().redo(); break;
+                case 6: EXPECT_TRUE(doc.Save()); { GameConfigDocument again(file, std::string(), std::string(), nullptr); EXPECT_EQ(again.Json(), doc.Json()); } break;
+                default: doc.Edit("rule", [&](nlohmann::json& j) { if (!j["rules"].empty()) j["rules"].erase(j["rules"].begin()); }); break;
+            }
+            // invariants: names valid and unique; every used name is declared
+            std::set<std::string> declared;
+            for (const std::string& n : doc.SwitchNames())
+            {
+                EXPECT_TRUE(GameConfigDocument::IsValidSwitchName(n)) << n;
+                EXPECT_TRUE(declared.insert(n).second) << "duplicate " << n;
+            }
+            for (const char* arrayKey : {"rules", "endings"})
+            {
+                for (const auto& item : doc.Json()[arrayKey])
+                {
+                    for (const char* key : {"when", "unless", "sets", "clears"})
+                    {
+                        if (item.contains(key))
+                        {
+                            for (const auto& v : item[key])
+                            {
+                                EXPECT_TRUE(declared.count(v.get<std::string>())) << v << " used but not declared";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        while (doc.Undo().canUndo())
+        {
+            doc.Undo().undo();
+        }
+        EXPECT_EQ(doc.Json(), start) << "undoing everything gives the starting document";
+    }
 }

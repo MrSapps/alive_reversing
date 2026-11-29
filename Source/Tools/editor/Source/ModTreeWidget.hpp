@@ -45,6 +45,10 @@ public:
 
     // A level's own values have (or have not) unsaved changes: the level's node says so
     void SetLevelDirty(const QString& levelDir, bool dirty);
+    // The game node's values (game_config.json) have (or have not) unsaved changes
+    void SetGameDirty(bool dirty);
+    // Selects the game node (which shows the game config in the Game panel)
+    void SelectGame();
     // Selects a level's node (which shows its values in the Level panel)
     void SelectLevel(const QString& levelDir);
 

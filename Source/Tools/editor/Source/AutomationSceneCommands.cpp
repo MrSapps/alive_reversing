@@ -16,6 +16,8 @@
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
 #include "LevelDocument.hpp"
+#include "GameConfigDocument.hpp"
+#include "GameConfigPanel.hpp"
 #include "LinkOverlay.hpp"
 #include "ImageStore.hpp"
 #include <QFile>
@@ -475,6 +477,136 @@ namespace Automation
             {
                 MapObjectBase* o = find(request.at("object"));
                 r["ok"] = o && tab->DisconnectSwitch(o, request.at("object").value("field", std::string()));
+            }
+            return r;
+        }
+        if (cmd.rfind("game_", 0) == 0)
+        {
+            // The game node (the open mod's game_config.json): what the Game panel does, as commands
+            GameConfigPanel* panel = mainWindow->GamePanel();
+            if (cmd == "game_show")
+            {
+                mainWindow->ShowGame();
+            }
+            GameConfigDocument* doc = mainWindow->GameDocument();
+            if (!doc || !panel)
+            {
+                throw CommandError("no mod is open, so there is no game config");
+            }
+            std::string error;
+            const auto str = [&](const char* key) { return request.at(key).get<std::string>(); };
+            nlohmann::json r = nlohmann::json::object();
+            bool ok = true;
+            if (cmd == "game_state")
+            {
+                r["json"] = doc->Json();
+                r["dirty"] = !doc->IsClean();
+                r["inherited"] = doc->IsInherited();
+                r["file"] = doc->FileName().toStdString();
+                r["undo_text"] = doc->Undo().undoText().toStdString();
+                r["pending_path_renames"] = nlohmann::json::array();
+                for (const auto& [from, to] : doc->PendingPathRenames())
+                {
+                    r["pending_path_renames"].push_back({from, to});
+                }
+            }
+            else if (cmd == "game_add_switch")
+            {
+                ok = panel->AddSwitch(str("name"), &error);
+            }
+            else if (cmd == "game_rename_switch")
+            {
+                ok = panel->RenameSwitch(str("from"), str("to"), &error);
+            }
+            else if (cmd == "game_delete_switch")
+            {
+                ok = panel->DeleteSwitch(str("name"), &error);
+            }
+            else if (cmd == "game_usages")
+            {
+                r["usages"] = nlohmann::json::array();
+                for (const QString& u : panel->UsagesOf(str("name")))
+                {
+                    r["usages"].push_back(u.toStdString());
+                }
+            }
+            else if (cmd == "game_add_row")
+            {
+                ok = panel->AddRow(str("table"), &error);
+            }
+            else if (cmd == "game_delete_row")
+            {
+                ok = panel->DeleteRow(str("table"), request.at("row").get<int>(), &error);
+            }
+            else if (cmd == "game_set_cell")
+            {
+                ok = panel->SetCell(str("table"), request.at("row").get<int>(), request.at("column").get<int>(), QString::fromStdString(str("text")), &error);
+            }
+            else if (cmd == "game_set_flow")
+            {
+                ok = panel->SetFlow(str("key"), QString::fromStdString(str("text")), &error);
+            }
+            else if (cmd == "game_set_endings")
+            {
+                ok = panel->SetEndings(QString::fromStdString(str("text")), &error);
+            }
+            else if (cmd == "game_table")
+            {
+                // The cells the document says and the cells the widget shows (they must be equal)
+                const auto toJson = [](const std::vector<std::vector<QString>>& rows)
+                {
+                    nlohmann::json out = nlohmann::json::array();
+                    for (const auto& row : rows)
+                    {
+                        nlohmann::json cells = nlohmann::json::array();
+                        for (const QString& c : row)
+                        {
+                            cells.push_back(c.toStdString());
+                        }
+                        out.push_back(cells);
+                    }
+                    return out;
+                };
+                r["rows"] = toJson(panel->TableText(str("table")));
+                r["shown"] = toJson(panel->ShownText(str("table")));
+            }
+            else if (cmd == "game_flow")
+            {
+                r["document"] = nlohmann::json::array();
+                for (const std::string& key : GameConfigPanel::FlowKeys())
+                {
+                    r["document"].push_back(panel->FlowText(key).toStdString());
+                }
+                r["shown"] = nlohmann::json::array();
+                for (const QString& text : panel->ShownFlow())
+                {
+                    r["shown"].push_back(text.toStdString());
+                }
+            }
+            else if (cmd == "game_save")
+            {
+                ok = doc->Save();
+                if (!ok)
+                {
+                    error = doc->ReadOnlyReason().empty() ? "could not write the file" : doc->ReadOnlyReason();
+                }
+            }
+            else if (cmd == "game_undo")
+            {
+                doc->Undo().undo();
+            }
+            else if (cmd == "game_redo")
+            {
+                doc->Undo().redo();
+            }
+            else if (cmd != "game_show")
+            {
+                throw CommandError("unknown game command: " + cmd);
+            }
+            r["ok"] = ok;
+            if (!ok)
+            {
+                r["error"] = error;
             }
             return r;
         }

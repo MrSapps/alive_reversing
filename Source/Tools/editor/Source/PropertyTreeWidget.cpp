@@ -1,4 +1,5 @@
 #include "PropertyTreeWidget.hpp"
+#include "SwitchIdProperty.hpp"
 #include "PropertyTreeItemBase.hpp"
 #include "EditorTab.hpp"
 #include "LevelDocument.hpp"
@@ -79,6 +80,16 @@ public:
     void Visit(const char* fieldName, s32& field) override
     {
         mCreatedProperties.append(new BasicTypeProperty(IntegerType::Int_S32, &field, fieldName, mPropertyTree));
+    }
+
+    void Visit(const char* fieldName, SwitchId& field) override
+    {
+        mCreatedProperties.append(new SwitchIdProperty(mPropertyTree, &field, nullptr, fieldName));
+    }
+
+    void Visit(const char* fieldName, std::vector<SwitchId>& field) override
+    {
+        mCreatedProperties.append(new SwitchIdProperty(mPropertyTree, nullptr, &field, fieldName));
     }
 
     void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) override
@@ -463,6 +474,16 @@ void PropertyTreeWidget::SetUp()
                 setItemWidget(prev, 1, pDerived->GetPersistentEditorWidget(this));
             }
         });
+}
+
+std::vector<std::string> PropertyTreeWidget::GlobalSwitchNames() const
+{
+    return mTab ? mTab->GlobalSwitchNames() : std::vector<std::string>();
+}
+
+bool PropertyTreeWidget::HasGlobalSwitchNames() const
+{
+    return mTab && mTab->HasGlobalSwitchNames();
 }
 
 std::vector<std::string> PropertyTreeWidget::ThemeNames(ThemedType type) const

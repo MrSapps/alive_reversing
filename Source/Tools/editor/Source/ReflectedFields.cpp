@@ -11,6 +11,7 @@ s32 ReflectedInt::Get() const
         case Kind::S16: return *static_cast<s16*>(mPtr);
         case Kind::U32: return static_cast<s32>(*static_cast<u32*>(mPtr));
         case Kind::S32: return *static_cast<s32*>(mPtr);
+        case Kind::Switch: return static_cast<SwitchId*>(mPtr)->mName.empty() ? static_cast<SwitchId*>(mPtr)->mId : 0;
     }
     return 0;
 }
@@ -23,6 +24,33 @@ void ReflectedInt::Set(s32 value) const
         case Kind::S16: *static_cast<s16*>(mPtr) = static_cast<s16>(value); break;
         case Kind::U32: *static_cast<u32*>(mPtr) = static_cast<u32>(value); break;
         case Kind::S32: *static_cast<s32*>(mPtr) = value; break;
+        case Kind::Switch:
+            static_cast<SwitchId*>(mPtr)->mId = static_cast<u16>(value);
+            static_cast<SwitchId*>(mPtr)->mName.clear();
+            break;
+    }
+}
+
+SwitchRef ReflectedInt::Ref() const
+{
+    if (mKind == Kind::Switch && !static_cast<SwitchId*>(mPtr)->mName.empty())
+    {
+        return SwitchRef::FromName(static_cast<SwitchId*>(mPtr)->mName);
+    }
+    return SwitchRef::FromNumber(Get());
+}
+
+std::string ReflectedInt::GlobalName() const
+{
+    return mKind == Kind::Switch ? static_cast<SwitchId*>(mPtr)->mName : std::string();
+}
+
+void ReflectedInt::SetGlobalName(const std::string& name) const
+{
+    if (mKind == Kind::Switch)
+    {
+        static_cast<SwitchId*>(mPtr)->mName = name;
+        static_cast<SwitchId*>(mPtr)->mId = 0;
     }
 }
 
@@ -68,6 +96,15 @@ public:
     void Visit(const char* n, u32& f) override { Add(n, &f, ReflectedInt::Kind::U32); }
     void Visit(const char* n, s32& f) override { Add(n, &f, ReflectedInt::Kind::S32); }
     void Visit(const char* n, std::string& f) override { mOut.mStrings[n] = f; }
+    void Visit(const char* n, SwitchId& f) override { Add(n, &f, ReflectedInt::Kind::Switch); }
+    void Visit(const char* n, std::vector<SwitchId>& f) override
+    {
+        mOut.mSwitchLists.push_back(n);
+        for (SwitchId& id : f)
+        {
+            Add(n, &id, ReflectedInt::Kind::Switch);
+        }
+    }
     void Describe(const char*, const char*) override {}
     void Role(const char* n, SwitchRole role, const char* source, const char* note) override { mOut.mRoles[n] = {role, source, note}; }
     void VisitReadOnly(const char*, const std::string&) override {}

@@ -2,6 +2,7 @@
 
 #include "../../relive_lib/Types.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "SwitchRef.hpp"
 #include <map>
 #include <string>
 #include <vector>
@@ -12,19 +13,27 @@ class MapObjectBase;
 // strings. Used by the switch links and the door targets, which need to know "which fields of this object are switches, doors, wells" without a copy of each TLV's layout.
 struct ReflectedInt final
 {
-    enum class Kind { U16, S16, U32, S32 };
+    // Switch: the field is a SwitchId (a level switch number, or the name of a global switch). Get is the number (0 for a name), Set writes a number and clears the name.
+    enum class Kind { U16, S16, U32, S32, Switch };
     std::string mName;
     void* mPtr = nullptr;
     Kind mKind = Kind::S32;
 
     s32 Get() const;
     void Set(s32 value) const;
+    // The switch the field names: a global name, or the level switch number
+    SwitchRef Ref() const;
+    // The name of a global switch (empty if the field is a number or not a SwitchId)
+    std::string GlobalName() const;
+    void SetGlobalName(const std::string& name) const;
 };
 
 struct ReflectedFields final
 {
     std::string mTlv; // the TLV's json name
     std::vector<ReflectedInt> mInts;
+    // The labels of the switch lists (std::vector<SwitchId> fields): their elements are in mInts, an empty list has none
+    std::vector<std::string> mSwitchLists;
     std::map<std::string, std::string> mEnums; // enum field label -> the string the file has
     std::map<std::string, std::string> mStrings;
     std::map<std::string, bool> mBools;

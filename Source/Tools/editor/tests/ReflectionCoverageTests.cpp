@@ -23,7 +23,7 @@ namespace
         }
         for (size_t i = 0; i < a.mInts.size(); ++i)
         {
-            if (a.mInts[i].mName != b.mInts[i].mName || a.mInts[i].Get() != b.mInts[i].Get())
+            if (a.mInts[i].mName != b.mInts[i].mName || a.mInts[i].Get() != b.mInts[i].Get() || a.mInts[i].GlobalName() != b.mInts[i].GlobalName())
             {
                 return false;
             }
@@ -78,7 +78,12 @@ TEST(ReflectionCoverage, EverySerializedFieldOfEveryTlvIsShownOrOnTheListWithARe
             }
             else if (v.is_object() || v.is_array())
             {
-                // a colour ({r,g,b}) or a list: each member is tried
+                // a list of switches grows by one (a number, then a name); a colour ({r,g,b}): each member is tried
+                if (v.is_array())
+                {
+                    variants.push_back(nlohmann::json::array({5}));
+                    variants.push_back(nlohmann::json::array({"zz"}));
+                }
                 if (v.is_object())
                 {
                     for (auto m = v.begin(); m != v.end(); ++m)

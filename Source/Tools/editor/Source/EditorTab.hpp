@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QCloseEvent>
@@ -165,6 +167,21 @@ public:
     {
         return mImageTabId;
     }
+    // The game node's global switch names (set by the window; empty with no mod open)
+    using GlobalNamesFn = std::function<std::optional<std::vector<std::string>>()>;
+    void SetGlobalSwitchNames(GlobalNamesFn fn)
+    {
+        mGlobalNames = std::move(fn);
+    }
+    std::vector<std::string> GlobalSwitchNames() const
+    {
+        const auto names = mGlobalNames ? mGlobalNames() : std::nullopt;
+        return names ? *names : std::vector<std::string>();
+    }
+    bool HasGlobalSwitchNames() const
+    {
+        return mGlobalNames && mGlobalNames().has_value();
+    }
     ImageStore& Images() const
     {
         return *mImageStore;
@@ -267,6 +284,7 @@ private:
 
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
+    GlobalNamesFn mGlobalNames;
     int mImageTabId = 0;
     QString mPathDirectory;
     class MotionPreviewPanel* mMotionPreview = nullptr;

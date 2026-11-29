@@ -51,7 +51,7 @@ SwitchGraph SwitchGraph::Build(const Model& model)
                 {
                     continue;
                 }
-                const SwitchId id = SwitchId::FromNumber(field.Get());
+                const SwitchRef id = field.Ref();
                 for (const SwitchRole side : {SwitchRole::Reads, SwitchRole::Writes})
                 {
                     if (side == SwitchRole::Reads ? !SwitchRoles::Reads(entry->mRole) : !SwitchRoles::Writes(entry->mRole))

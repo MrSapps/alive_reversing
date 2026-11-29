@@ -76,6 +76,10 @@ ModTreeWidget::ModTreeWidget(QWidget* pParent, EditorMainWindow* pMainWindow)
             {
                 mMainWindow->ShowLevel(pLevelItem->LevelDir());
             }
+            else if (dynamic_cast<GameTreeItem*>(pItem))
+            {
+                mMainWindow->ShowGame();
+            }
         });
 }
 
@@ -107,6 +111,7 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
 
     auto* pRoot = new GroupTreeItem(ModTreeItem::eType::eModRoot, mMod->mName);
     addTopLevelItem(pRoot);
+    pRoot->addChild(new GameTreeItem());
     for (const QString& levelDir : mMod->DiscoverLevels())
     {
         auto* pLevelItem = new LevelTreeItem(levelDir);
@@ -499,6 +504,29 @@ void ModTreeWidget::SetLevelDirty(const QString& levelDir, bool dirty)
     }
 }
 
+void ModTreeWidget::SetGameDirty(bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            (*it)->setText(0, dirty ? QStringLiteral("Game *") : QStringLiteral("Game"));
+            (*it)->setToolTip(0, dirty ? tr("The game config (game_config.json) has unsaved changes") : tr("The game config: global switches, story rules, start, menus (game_config.json)"));
+        }
+    }
+}
+
+void ModTreeWidget::SelectGame()
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            setCurrentItem(*it);
+        }
+    }
+}
+
 void ModTreeWidget::SelectLevel(const QString& levelDir)
 {
     for (QTreeWidgetItemIterator it(this); *it; ++it)
@@ -524,6 +552,11 @@ void ModTreeWidget::onItemSelectionChanged()
     // A level: its own values are shown in the Level panel (a document of their own, not a path's)
     if (selected.size() == 1)
     {
+        if (dynamic_cast<GameTreeItem*>(selected.first()))
+        {
+            mMainWindow->ShowGame();
+            return;
+        }
         if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(selected.first()))
         {
             mMainWindow->ShowLevel(pLevelItem->LevelDir());

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "SwitchId.hpp"
+#include "SwitchRef.hpp"
 #include "SwitchRoles.hpp"
 #include "ReflectedFields.hpp"
 #include <map>
@@ -18,7 +18,7 @@ struct SwitchEndpoint final
     std::string mTlv;     // the TLV's json name
     std::string mField;   // the field's label
     SwitchRole mRole = SwitchRole::Reads;
-    SwitchId mId;
+    SwitchRef mId;
     std::string mOperation; // "set_true", "set_false", "toggle", "increment", "decrement" for a writer that has one (an Action field or a fixed one), else empty
     ReflectedInt mInt;      // where the id is (to change it)
 };
@@ -39,7 +39,7 @@ public:
     };
     struct Problem final
     {
-        SwitchId mId;
+        SwitchRef mId;
         MapObjectBase* mObject = nullptr;
         std::string mText;
     };
@@ -53,7 +53,7 @@ public:
     SwitchGraph& operator=(SwitchGraph&&) = default;
 
     // Every id that is used (a number of 2 or more, or a name)
-    const std::map<SwitchId, Use>& Uses() const
+    const std::map<SwitchRef, Use>& Uses() const
     {
         return mUses;
     }
@@ -77,6 +77,6 @@ public:
 
 private:
     std::vector<std::unique_ptr<SwitchEndpoint>> mEndpoints;
-    std::map<SwitchId, Use> mUses;
+    std::map<SwitchRef, Use> mUses;
     std::vector<Problem> mProblems;
 };

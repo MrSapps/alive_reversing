@@ -88,6 +88,11 @@ SwitchPlan SwitchConnect::Connect(const SwitchGraph& g, MapObjectBase* writer, c
         return plan;
     }
     plan.mError.clear();
+    if (w->mId.IsGlobal() || r->mId.IsGlobal())
+    {
+        plan.mError = "A global switch is named in the property panel: " + (w->mId.IsGlobal() ? w->mId.Name() : r->mId.Name()) + " cannot be connected by drawing a link";
+        return plan;
+    }
     int id = w->mId.IsNone() ? (r->mId.IsNone() ? g.LowestFreeId() : r->mId.Number()) : w->mId.Number();
     if (id < 2)
     {
@@ -134,6 +139,11 @@ SwitchPlan SwitchConnect::Disconnect(const SwitchGraph& g, MapObjectBase* object
     if (count > 1)
     {
         plan.mError = NameOf(object) + " reads several switches: say which one";
+        return plan;
+    }
+    if (pick->mId.IsGlobal())
+    {
+        plan.mError = NameOf(object) + " reads the global switch " + pick->mId.Name() + ": change it in the property panel";
         return plan;
     }
     // "none" is what a new object of the type has in that field (0, or 1 for a hub or an input)

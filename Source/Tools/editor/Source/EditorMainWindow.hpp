@@ -23,6 +23,8 @@ class AutomationServer;
 class EditorMod;
 class ModTreeWidget;
 class LevelDocument;
+class GameConfigDocument;
+class GameConfigPanel;
 struct LeadSource;
 class PropertyTreeWidget;
 class QDockWidget;
@@ -77,6 +79,21 @@ public:
     {
         return mLevelIsCurrent;
     }
+    // The game node: the open mod's game_config.json as a document of its own (global switches, story rules, start, menus), shown in the Game panel when its node is selected in the mod tree. Undo, Redo
+    // and Save act on it while it is what was selected last. Null with no mod open.
+    GameConfigDocument* GameDocument() const
+    {
+        return mGameDoc.get();
+    }
+    GameConfigPanel* GamePanel() const
+    {
+        return mGamePanel;
+    }
+    bool GameIsCurrent() const
+    {
+        return mGameIsCurrent;
+    }
+    void ShowGame();
     // The document of a level_info.json that has one (a level shown, or with a path open in the open mod)
     LevelDocument* FindLevelDocument(const QString& levelInfoFile) const;
 
@@ -220,6 +237,15 @@ private:
     void PushLevelValuesTo(EditorTab* pTab);
     void ShowLevelDocument(LevelDocument* pLevel);
     void SetLevelIsCurrent(bool current);
+    void SetGameIsCurrent(bool current);
+    void EnsureGameDocument();
+    void GameDocumentChanged();
+    // What the game node asks of the paths of the mod: where a global switch is named, and changing the name in the open tabs and the closed files
+    int GlobalSwitchUsagesInPaths(const std::string& name, std::vector<QString>* where) const;
+    void RenameGlobalSwitchInOpenTabs(const std::string& from, const std::string& to);
+    bool RenameGlobalSwitchInClosedPaths(const std::vector<std::pair<std::string, std::string>>& renames);
+    // Paths of the open mod, as files (open or not)
+    QStringList ModPathFiles() const;
     // Asks what to do with each level whose values have unsaved changes (Save, Discard or Cancel). False: cancelled (or a save failed).
     bool ResolveUnsavedLevels();
     bool AnyLevelDirty() const;
@@ -254,6 +280,12 @@ private:
     PropertyTreeWidget* mLevelProperties = nullptr;
     QUndoView* mLevelHistory = nullptr;
     QLabel* mLevelNote = nullptr;
+    std::unique_ptr<GameConfigDocument> mGameDoc;
+    bool mGameIsCurrent = false;
+    QDockWidget* mGameDock = nullptr;
+    GameConfigPanel* mGamePanel = nullptr;
+    QUndoView* mGameHistory = nullptr;
+    QLabel* mGameNote = nullptr;
     Ui::EditorMainWindow* m_ui;
     QSettings m_Settings;
     ClipBoard mClipBoard;

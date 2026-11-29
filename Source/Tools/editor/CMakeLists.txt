@@ -160,6 +160,8 @@ set(PROJECT_SOURCES
         Source/AutomationProtocol.hpp
         Source/AutomationServer.hpp
         Source/AutomationServer.cpp
+        Source/GameConfigPanel.cpp
+        Source/SwitchIdProperty.cpp
         Source/Dialogs.cpp
         Source/AutomationCommands.hpp
         Source/AutomationCommands.cpp
@@ -187,6 +189,7 @@ set(PROJECT_SOURCES
         Source/PathProperties.cpp
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
+    Source/GameConfigDocument.cpp
     Source/SwitchRoles.cpp
     Source/ReflectedFields.cpp
     Source/SwitchGraph.cpp
@@ -305,6 +308,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationRecentTests.cpp
     tests/EditorAutomationRandomTests.cpp
     tests/EditorAutomationMemoryTests.cpp
+    tests/EditorAutomationGameTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
@@ -342,6 +346,7 @@ add_executable(EditorModelTests
     Source/PathProperties.cpp
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
+    Source/GameConfigDocument.cpp
     Source/SwitchRoles.cpp
     Source/ReflectedFields.cpp
     Source/SwitchGraph.cpp

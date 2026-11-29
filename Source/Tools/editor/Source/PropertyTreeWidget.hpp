@@ -44,6 +44,9 @@ public:
 
     // The themes the data has for a type (the game's and the open mod's, scanned on each call: Refresh looks again)
     std::vector<std::string> ThemeNames(ThemedType type) const;
+    // The game node's global switch names (what a switch field's drop-down offers); HasGlobalSwitchNames: the game node's list is known (a mod is open)
+    std::vector<std::string> GlobalSwitchNames() const;
+    bool HasGlobalSwitchNames() const;
 
     // One undo step that changes the shown entity. `write` writes the field (through a pointer into
     // the entity, which stays valid for as long as the entity lives); the model keeps the result

@@ -5,19 +5,19 @@
 
 // A switch id. Today a number (the level's own switches, 0..255 in the game: ids 0 and 1 are "no switch", see SWITCH_ROLES.md); another agent adds named global switches that are never cleared, so a field will
 // later hold a number or a name. Everything in the editor that talks about a switch uses this type (not an int), so a name fits without changing the links, the panel or the labels.
-class SwitchId final
+class SwitchRef final
 {
 public:
-    SwitchId() = default;
-    static SwitchId FromNumber(s32 number)
+    SwitchRef() = default;
+    static SwitchRef FromNumber(s32 number)
     {
-        SwitchId id;
+        SwitchRef id;
         id.mNumber = number;
         return id;
     }
-    static SwitchId FromName(std::string name)
+    static SwitchRef FromName(std::string name)
     {
-        SwitchId id;
+        SwitchRef id;
         id.mName = std::move(name);
         return id;
     }
@@ -48,15 +48,15 @@ public:
     {
         return IsName() ? mName : std::to_string(mNumber);
     }
-    bool operator==(const SwitchId& rhs) const
+    bool operator==(const SwitchRef& rhs) const
     {
         return mNumber == rhs.mNumber && mName == rhs.mName;
     }
-    bool operator!=(const SwitchId& rhs) const
+    bool operator!=(const SwitchRef& rhs) const
     {
         return !(*this == rhs);
     }
-    bool operator<(const SwitchId& rhs) const
+    bool operator<(const SwitchRef& rhs) const
     {
         return mName != rhs.mName ? mName < rhs.mName : mNumber < rhs.mNumber;
     }

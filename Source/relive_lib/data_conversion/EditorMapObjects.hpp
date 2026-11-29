@@ -47,6 +47,10 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+    // A switch field that takes a level switch number or the name of a global switch (SwitchId), and a list of them. Every TLV field of the type is reflected through these: nothing else to write when a
+    // field's type changes to SwitchId.
+    virtual void Visit(const char* fieldName, SwitchId& field) = 0;
+    virtual void Visit(const char* fieldName, std::vector<SwitchId>& field) = 0;
     // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
     // What the field just visited does (its tooltip)
     virtual void Describe(const char* fieldName, const char* text) = 0;

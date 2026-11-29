@@ -1,0 +1,122 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QUndoStack>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include "RecoveryManager.hpp"
+#include "nlohmann/json.hpp"
+
+// The story of a mod's game as a document of its own (its game_config.json, DATA_DRIVEN.md section 13): the global switch names, the story rules, where the game starts, which levels are its menu and
+// credits, the menus' lists. Like a level's document it has its own undo stack, dirty state, save and recovery copy; it is not part of any path tab. The file is kept as JSON (what the engine reads, every
+// key the editor has no table for kept as it is), and every edit is one undo step that swaps the whole text: the file is small.
+//
+// A mod with no game_config.json gets the game's (the base data's file, else an empty one) as the starting point; the first save writes the mod's own file, which then REPLACES the game's lists in the
+// engine (a mod's own game_config.json is the first search path that has one).
+class GameConfigDocument final : public QObject
+{
+    Q_OBJECT
+public:
+    // `fileName`: the mod's game_config.json (may not exist yet). `baseText`: what a mod without one starts from (empty: a config with nothing in it).
+    GameConfigDocument(QString fileName, const std::string& baseText, std::string readOnlyReason, std::shared_ptr<RecoveryManager> recovery, const QString& recoveryId = QString());
+    ~GameConfigDocument() override;
+
+    const QString& FileName() const
+    {
+        return mFileName;
+    }
+    const nlohmann::json& Json() const
+    {
+        return mState.mJson;
+    }
+    std::string ReadOnlyReason() const;
+    QUndoStack& Undo()
+    {
+        return mUndo;
+    }
+    bool IsClean() const
+    {
+        return mUndo.isClean() && !mStartsModified;
+    }
+    const QString& RecoveryDocumentId() const
+    {
+        return mRecoveryId;
+    }
+    // True when the mod has no game_config.json of its own yet (the values are the game's: a save creates the mod's)
+    bool IsInherited() const
+    {
+        return mInherited;
+    }
+
+    // One undo step: `mutate` changes a copy of the JSON; nothing is recorded if it ends up as it was. Edits with the same non-zero mergeKey within a second merge. False if read only.
+    bool Edit(const QString& text, const std::function<void(nlohmann::json&)>& mutate, std::uintptr_t mergeKey = 0);
+
+    // The names of the global switches, in slot order
+    std::vector<std::string> SwitchNames() const;
+    // Every place of this document that names the global switch (rules and endings), as text for a list
+    std::vector<QString> UsagesIn(const std::string& name) const;
+
+    // The switch edits: each one an undo step. Rename updates every usage in the document, and records the rename so that paths of the mod that name it are changed when this is saved (closed paths are
+    // rewritten then; open tabs are changed by the window as one undo step in each).
+    bool AddSwitch(const std::string& name, std::string* error = nullptr);
+    bool RenameSwitch(const std::string& from, const std::string& to, std::string* error = nullptr);
+    // `usedElsewhere`: it is named by a path of the mod (the caller scanned): refused
+    bool DeleteSwitch(const std::string& name, bool usedElsewhere, std::string* error = nullptr);
+
+    // Renames recorded since the last save, applied to the paths' files by the callback (by name, old to new)
+    using PathRenamer = std::function<bool(const std::vector<std::pair<std::string, std::string>>&)>;
+    void SetPathRenamer(PathRenamer renamer)
+    {
+        mPathRenamer = std::move(renamer);
+    }
+    const std::vector<std::pair<std::string, std::string>>& PendingPathRenames() const
+    {
+        return mState.mRenames;
+    }
+
+    static bool IsValidSwitchName(const std::string& name);
+    // The level names the config may use ("mines", "feeco_depot", ...), in the game's order
+    static std::vector<std::string> LevelNames();
+
+    // Writes the file (by a temporary file and a rename); applies the recorded renames to the paths; the recovery copy goes. False if it could not.
+    bool Save();
+    std::string TextToSave() const;
+    void ReloadIfClean();
+    void ApplyRecovered(const std::string& jsonText);
+
+    void ScheduleAutosave();
+    void WriteRecoveryCopy();
+
+signals:
+    void Changed();
+
+private:
+    friend class GameEditCommand;
+    struct State final
+    {
+        nlohmann::json mJson;
+        std::vector<std::pair<std::string, std::string>> mRenames;
+        bool operator==(const State& rhs) const
+        {
+            return mJson == rhs.mJson && mRenames == rhs.mRenames;
+        }
+    };
+    void SetState(const State& state);
+    static nlohmann::json Parse(const std::string& text);
+
+    QString mFileName;
+    std::string mReadOnlyReason;
+    State mState;
+    bool mInherited = false;
+    QUndoStack mUndo;
+    bool mStartsModified = false;
+    std::shared_ptr<RecoveryManager> mRecovery;
+    QString mRecoveryId;
+    QTimer mAutosaveTimer;
+    PathRenamer mPathRenamer;
+};

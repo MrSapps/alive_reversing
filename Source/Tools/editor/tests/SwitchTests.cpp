@@ -32,6 +32,10 @@ TEST(SwitchRoles, EveryFieldNamedLikeASwitchInEitherGameHasARoleAndEveryRoleHasA
         }
         auto object = funcs.mNewFunc();
         const ReflectedFields fields = ReflectedFields::Of(*object);
+        for (const std::string& list : fields.mSwitchLists)
+        {
+            reflected.insert({fields.mTlv, list});
+        }
         for (const ReflectedInt& i : fields.mInts)
         {
             reflected.insert({fields.mTlv, i.mName});
@@ -54,12 +58,12 @@ TEST(SwitchRoles, EveryFieldNamedLikeASwitchInEitherGameHasARoleAndEveryRoleHasA
 
 TEST(SwitchRoles, TheEnginesIdsAndTheValueTypeBehave)
 {
-    EXPECT_TRUE(SwitchId::FromNumber(0).IsNone());
-    EXPECT_TRUE(SwitchId::FromNumber(1).IsNone());
-    EXPECT_FALSE(SwitchId::FromNumber(2).IsNone());
-    EXPECT_FALSE(SwitchId::FromName("tomb_done").IsNone());
-    EXPECT_TRUE(SwitchId::FromName("tomb_done").IsGlobal());
-    EXPECT_EQ(SwitchId::FromNumber(12).ToString(), "12");
+    EXPECT_TRUE(SwitchRef::FromNumber(0).IsNone());
+    EXPECT_TRUE(SwitchRef::FromNumber(1).IsNone());
+    EXPECT_FALSE(SwitchRef::FromNumber(2).IsNone());
+    EXPECT_FALSE(SwitchRef::FromName("tomb_done").IsNone());
+    EXPECT_TRUE(SwitchRef::FromName("tomb_done").IsGlobal());
+    EXPECT_EQ(SwitchRef::FromNumber(12).ToString(), "12");
     EXPECT_NE(SwitchRoles::GameSetId(100), "");
     EXPECT_EQ(SwitchRoles::GameSetId(12), "");
     const SwitchRoleEntry* lever = SwitchRoles::Find("lever", "Switch ID");
@@ -99,7 +103,7 @@ TEST(SwitchGraph, ALeverLinksToTheDoorAndTheControllerAndUnconnectedIdsAreProble
 
     // Switch 12: the lever writes it (set true), the door (which also writes its own id) and the controller read it
     const auto& uses = g.Uses();
-    const auto use12 = uses.find(SwitchId::FromNumber(12));
+    const auto use12 = uses.find(SwitchRef::FromNumber(12));
     ASSERT_NE(use12, uses.end());
     ASSERT_EQ(use12->second.mWriters.size(), 2u) << "the lever, and the door that also sets its own switch";
     EXPECT_EQ(use12->second.mReaders.size(), 2u);
@@ -109,7 +113,7 @@ TEST(SwitchGraph, ALeverLinksToTheDoorAndTheControllerAndUnconnectedIdsAreProble
     {
         EXPECT_EQ(link.mWriter->mObject, lever);
         EXPECT_EQ(link.mWriter->mOperation, "set_true");
-        EXPECT_EQ(link.mWriter->mId, SwitchId::FromNumber(12));
+        EXPECT_EQ(link.mWriter->mId, SwitchRef::FromNumber(12));
     }
     // The controller reads 12 and 13 and writes 20 (toggle) that the second door reads
     bool controllerToDoor2 = false;
@@ -119,13 +123,13 @@ TEST(SwitchGraph, ALeverLinksToTheDoorAndTheControllerAndUnconnectedIdsAreProble
         {
             controllerToDoor2 = true;
             EXPECT_EQ(link.mWriter->mOperation, "toggle");
-            EXPECT_EQ(link.mWriter->mId, SwitchId::FromNumber(20));
+            EXPECT_EQ(link.mWriter->mId, SwitchRef::FromNumber(20));
         }
     }
     EXPECT_TRUE(controllerToDoor2);
     // Ids 0 and 1 are not switches: the controller's unused inputs (1) and the doors with no switch (0) make no use
-    EXPECT_EQ(uses.count(SwitchId::FromNumber(0)), 0u);
-    EXPECT_EQ(uses.count(SwitchId::FromNumber(1)), 0u);
+    EXPECT_EQ(uses.count(SwitchRef::FromNumber(0)), 0u);
+    EXPECT_EQ(uses.count(SwitchRef::FromNumber(1)), 0u);
     // Problems: 30 is set by a foot switch and read by nothing, 99 is read by the status light and set by nothing
     std::set<std::string> problems;
     for (const auto& p : g.Problems())

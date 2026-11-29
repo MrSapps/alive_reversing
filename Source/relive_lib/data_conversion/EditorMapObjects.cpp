@@ -240,6 +240,8 @@ public:
         r.Role("(AE) Create Portal Switch ID", SwitchRole::Reads, "lib Factory.cpp:1983", "Read once when the portal is created: the portal exists only if it is set.");
         r.Visit("(AE) Delete Portal Switch ID", mTlv.mDeletePortalSwitchId);
         r.Role("(AE) Delete Portal Switch ID", SwitchRole::Reads, "AE BirdPortal.cpp:129", "The portal goes away when it is set.");
+        r.Visit("(AO) Movie Switches", mTlv.mMovieSwitches);
+        r.Role("(AO) Movie Switches", SwitchRole::Reads, "AO BirdPortal.cpp:696", "The 'all done' movies play when every one of these switches is on (level switch numbers or global switch names).");
     }
 
     std::string GetIconPath() const override
@@ -840,6 +842,8 @@ public:
         r.Visit("(AO) Animation ID", mTlv.mAnimId);  // leftover from AO well FG hack
 
         // Path_WellExpress
+        r.Visit("(AO) Once Switch", mTlv.mOnceSwitch);
+        r.Role("(AO) Once Switch", SwitchRole::Both, "AO Abe.cpp:7342-7365", "The first use of the well sets it (a global name: story progress); with it set the well leads nowhere.");
         r.Visit("Exit X", mTlv.mExitX);
         r.Visit("Exit Y", mTlv.mExitY);
         r.Visit("(AO) Disabled XPos", mTlv.mOffDestX);
@@ -2579,6 +2583,8 @@ public:
         r.Visit("Play Movie Switch ID", mTlv.mPlayMovieSwitchId);
         r.Role("Play Movie Switch ID", SwitchRole::Reads, "AE Glukkon.cpp:1603,1639,2795", "Plays its movie when set.");
         r.Visit("Movie To Play (Name)", mTlv.mMovieName);
+        r.Visit("Done Switch", mTlv.mDoneSwitch);
+        r.Role("Done Switch", SwitchRole::Writes, "AE Glukkon.cpp:1617-1625", "Set when his movie is over: the story's progress (a global switch name; the original story Glukkons set theirs).");
     }
 
     std::string GetIconPath() const override

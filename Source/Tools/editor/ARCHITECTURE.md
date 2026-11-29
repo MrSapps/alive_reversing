@@ -209,3 +209,23 @@ the screens scroll are the engine's own tables, `LcdMessages.hpp` (there is no m
 cmake --build build -j5 --target relive-editor EditorModelTests EditorAutomationTests GridPlacementTests
 QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -R 'Editor|GridPlacement'
 ```
+
+## The game node (game_config.json)
+
+`Source/GameConfigDocument.*`, `Source/GameConfigPanel.*`. The mod tree has a "Game" node above the levels. It is the open mod's `game_config.json` (DATA_DRIVEN.md section 13) as a document of its own,
+like a level's values (`LevelDocument`): its own undo stack (every edit swaps the whole JSON text, which is small), dirty state (`Game *` on the node and in the dock title), save (a temporary file and a
+rename), autosave and recovery copy (kind `game`). Undo, Redo and Save act on it while its panel is what was selected last (`mGameIsCurrent`, as `mLevelIsCurrent`). A mod with no `game_config.json` starts
+from the game's (the first data root that has one) and its first save writes the mod's own, which then replaces the game's lists. Keys the editor has no table for are kept as they are.
+
+The panel has tabs: Switches (add, rename, delete only when unused, usages), Story rules (a table: trigger, level, from, path, camera, door id, when, unless, sets, clears, effect; effect is text:
+`give <ability> [frames]; go <level> <path> <camera> <movie or -> <x> <y>; door open|closed`), Start and flow (start, menu, credits, entry greeting), Level select, Demos, Movie select (tables) and
+Endings (JSON). Everything a click does is a public member taking plain values (`SetCell`, `AddSwitch`, ...) that the automation commands `game_*` call too; a refused edit says why and the table goes back
+to the document. Rename updates every usage in the document and records the rename; open tabs are changed at once (one undo step each), closed path files are rewritten when the game config is saved.
+
+## Switch fields that take a global name
+
+`SwitchId` (relive_lib/SwitchId.hpp) is a switch field that holds a level switch number or a global switch name. `IReflector::Visit(name, SwitchId&)` and `Visit(name, std::vector<SwitchId>&)` exist, so a TLV
+field that changes its type to `SwitchId` is shown with no edit in `EditorMapObjects.cpp` (the three that exist today, the Glukkon's `done_switch`, the AO well's `once_switch` and the bird portal's
+`movie_switches`, are reflected with roles). The property row is `SwitchIdProperty`: a drop-down you can type into that lists the game node's names (`EditorTab::GlobalSwitchNames`, set by the window); a
+name the game does not declare is shown in red and kept. The editor's own switch id type for links is `SwitchRef` (a number or a name); `ReflectedInt::Kind::Switch` makes the switch machinery see these fields
+(`Ref()`, `GlobalName()`). A global name is a use in the Switches panel but is not drawn as a link across the path.
