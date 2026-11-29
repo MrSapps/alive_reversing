@@ -29,7 +29,7 @@ public:
     void Close();
     
 protected:
-    void HandleFeeCoDepotSwitches();
+    void HandleStoryRules();
     void SetDoorPosition(relive::Path_Door* pTlv);
 
     void SetOpen();

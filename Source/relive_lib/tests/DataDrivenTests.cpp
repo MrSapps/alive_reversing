@@ -6,6 +6,7 @@
 #include "data_conversion/FmvList.hpp"
 #include "data_conversion/GameConfig.hpp"
 #include "SwitchStates.hpp"
+#include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
 #include "../AliveLibAO/PathData.hpp"
@@ -310,5 +311,57 @@ TEST(DataDriven, TheOriginalGamesDeclareTheStoryFlagsTheirCodeKept)
     EXPECT_NE(StorySwitch::Mudanchee(), SwitchStates::kNoSwitch);
     EXPECT_NE(StorySwitch::VisitedFeecoEnder(), SwitchStates::kNoSwitch);
     EXPECT_EQ(StorySwitch::Paramonia(), SwitchStates::kNoSwitch);
+    SwitchStates_DeclareGlobals({});
+}
+
+static void DeclareOriginalAe()
+{
+    std::vector<std::string> names;
+    const nlohmann::json config = nlohmann::json::parse(GameConfig::OriginalText(false));
+    for (const auto& n : config["global_switches"])
+    {
+        names.push_back(n.get<std::string>());
+    }
+    SwitchStates_DeclareGlobals(names);
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+}
+
+TEST(DataDriven, TheOriginalAeStoryRulesSetTheTrialsAndGiveHealingWhenBothAreDone)
+{
+    DeclareOriginalAe();
+    const auto story = StoryConfig::Parse(GameConfig::OriginalText(false));
+    // from the Mudanchee ender to Necrum: that trial is done; from elsewhere nothing
+    story->OnArrive(EReliveLevelIds::eMines, EReliveLevelIds::eNecrum);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 0);
+    story->OnArrive(EReliveLevelIds::eMudancheeVault_Ender, EReliveLevelIds::eNecrum);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 1);
+    EXPECT_TRUE(story->While(StoryRule::Kind::eWhileIn, EReliveLevelIds::eNecrum).empty());
+    story->OnArrive(EReliveLevelIds::eMudomoVault_Ender, EReliveLevelIds::eNecrum);
+    const auto abilities = story->While(StoryRule::Kind::eWhileIn, EReliveLevelIds::eNecrum);
+    ASSERT_EQ(abilities.size(), 1u);
+    EXPECT_EQ(abilities[0].mName, "healing");
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 0);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudomo()), 0);
+
+    // the vault enders' door sends Abe back to Necrum only with the other trial done
+    EXPECT_EQ(story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 14), nullptr);
+    SwitchStates_Set(StorySwitch::Mudanchee(), 1);
+    const StoryRule* pRule = story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 14);
+    ASSERT_NE(pRule, nullptr);
+    EXPECT_EQ(pRule->mGo.mMovie, "REWARD.DDV");
+    EXPECT_EQ(story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 15), nullptr);
+
+    // FeeCo's doors: shut with the Bonewerkz Glukkon dealt with, and the switches of the walls
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30000), 0);
+    SwitchStates_Set(StorySwitch::VisitedBonewerkz(), 1);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30000), 2);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30003), 0);
+    EXPECT_EQ(SwitchStates_Get(250), 1);
+    SwitchStates_Set(StorySwitch::VisitedBarracks(), 1);
+    SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), 1);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30003), 1);
+    story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30002);
+    EXPECT_EQ(SwitchStates_Get(255), 0);
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
     SwitchStates_DeclareGlobals({});
 }

@@ -49,6 +49,7 @@
 #include "../AliveLibAE/ColourfulMeter.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "StoryRules.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/GameObjects/PlatformBase.hpp"
 
@@ -319,6 +320,7 @@ void Engine::Init_Sound_DynamicArrays_And_Others()
         AO::MusicController::Create(*mResMan, *mMap);
     }
     SwitchStates_DeclareGlobals(mResMan->GlobalSwitchNames());
+    mMap->mStory = StoryConfig::Parse(mResMan->GameConfigText());
     Init_GameStates(); // Init other vars + switch states
 
 }

@@ -715,6 +715,8 @@ SET(relive_lib_src
     MenuFmv.hpp
     FmvInfo.hpp
     PathInfoTypes.hpp
+    StoryRules.hpp
+    StoryRules.cpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp

@@ -63,6 +63,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/GameObjects/Electrocute.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/StoryRules.hpp"
 #include "../relive_lib/Psx.hpp"
 #include "Path.hpp"
 #include "../relive_lib/data_conversion/PathTlvsAO.hpp"
@@ -945,30 +946,17 @@ void Abe::VUpdate()
                 field_130_say = -1;
             }
 
-            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0) && (SwitchStates_Get(StorySwitch::Scrabania()) != 0))
+            // The Shrykull from the big face in Lines, once both temples are done (rules of game_config.json)
+            if (mMap.mStory)
             {
-                if (!(SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0) && mMap.mNextLevel == EReliveLevelIds::eLines)
+                mMap.mStory->While(StoryRule::Kind::eWhileGoingTo, mMap.mNextLevel);
+                for (const StoryRule::Ability& ability : mMap.mStory->While(StoryRule::Kind::eWhileIn, mMap.mCurrentLevel))
                 {
-                    LOG_INFO("Set shrykull_to_give");
-                    SwitchStates_Set(StorySwitch::ShrykullToGive(), 1);
-                }
-            }
-
-            if ((SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0))
-            {
-                static bool bLogged = false;
-                if (!bLogged)
-                {
-                    LOG_INFO("Have shrykull_to_give %d", static_cast<s32>(mMap.mCurrentLevel));
-                    bLogged = true;
-                }
-
-                if (!(SwitchStates_Get(StorySwitch::GotShrykull()) != 0) && mMap.mCurrentLevel == EReliveLevelIds::eLines)
-                {
-                    LOG_INFO("Set mHaveShrykull true");
-                    mHaveShrykull = true;
-                    mRingPulseTimer = MakeTimer(32000);
-                    SwitchStates_Set(StorySwitch::GotShrykull(), 1);
+                    if (ability.mName == "shrykull")
+                    {
+                        mHaveShrykull = true;
+                        mRingPulseTimer = MakeTimer(ability.mRingFrames);
+                    }
                 }
             }
         }
