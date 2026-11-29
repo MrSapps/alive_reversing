@@ -132,6 +132,26 @@ public:
     // before the global switches are declared.
     static bool ParseStart(const std::string& jsonText, EReliveLevelIds& level, s32& path, s32& camera);
 
+    // The whole "start" of the config: where the game opens, and (when it is not a menu or credits level) where Abe stands and how
+    struct StartSpec final
+    {
+        EReliveLevelIds mLevel = EReliveLevelIds::eNone;
+        s32 mPath = 1;
+        s32 mCamera = 1;
+        bool mHasPosition = false; // "x" and "y"
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mHalf = false;            // "scale": "half"
+        enum class At
+        {
+            eCameraDefault,
+            eContinuePoint, // "at": "continue_point"
+            eStart,         // "at": "start"
+        };
+        At mAt = At::eCameraDefault;
+    };
+    static bool ParseStartSpec(const std::string& jsonText, StartSpec& spec);
+
     // The levels the game's flow treats as its menu and its credits (game_config.json "menu_level", "credits_level"; the menu and the credits when it names none)
     bool IsMenuOrCredits(EReliveLevelIds level) const
     {

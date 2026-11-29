@@ -763,6 +763,8 @@ SET(relive_lib_src
     ResourceManager.cpp
     MapWrapper.hpp
     MapWrapper.cpp
+    NewGame.hpp
+    NewGame.cpp
     LevelRegistry.hpp
     LevelRegistry.cpp
     MenuFmv.hpp

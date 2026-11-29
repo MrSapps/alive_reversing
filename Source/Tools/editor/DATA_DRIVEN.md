@@ -566,6 +566,16 @@ Compared with the tree before it (the merge of `editor-work` 12b, path version 3
 * A mod `game_config.json` that starts in a mod level in a camera with a door (`gamma 11 2`) crashed before the Door fix and runs after it. AO `save_game`/`load_game` (automation) now exist: the 4 converted original AO saves tried (`ATTR0000`, `0003`, `0007`, `0012`) load with the world hash identical to the tree before the registry (given the same two commands), and a save made in AO loads back.
 * Not tried: the editor's level widgets.
 
+### 13.15 A mod's new game: the `start` of `game_config.json`
+```json
+"start": {"level": "alpha", "path": 5, "camera": 2, "x": 1312, "y": 460, "scale": "half", "at": "continue_point"}  // or "at": "start"
+```
+* `level` (required, a level the game or a mod has), `path` and `camera` (default 1): where the game opens. If the level is the config's `menu_level` or `credits_level` (the original games: the menu, camera 25 in AE and 10 in AO) nothing else happens: the menu's own screens begin the game as they always did.
+* Any other level begins a NEW GAME there, in `Engine::Game_Run` (the engine's loading wait, no loop of its own), with `NewGame` (`relive_lib/NewGame.{hpp,cpp}`), the same pieces the automation's `start` uses: both switch ranges (level and global) are cleared; Abe's resources are pended with the first camera; once the camera's path is loaded and before its objects are made (`BaseMap::mBeforeCameraObjects`, called from both games' `FinishLoadCamera`) the pause menu and Abe are made, so every object finds him; once the camera is up Abe is put where the config says and the first checkpoint is taken (AE: `QuikSave::DoQuicksave` + `RequestQuicksave` + `StashStart`; AO: `SaveCheckpoint` + `StashStart`), so dying respawns there and F5/quickload work.
+* Where he stands: `x` and `y` (both, world position, the grid is the game's; Abe falls to the floor below) or `"at": "continue_point"` (the middle of the first continue point of the start camera, on its floor, at its scale) or `"at": "start"` (the same at the camera's first start controller, the TLV where a path begins) or neither (the camera's default, as the automation's `start` without a position: AE camera x + 184, y + 60; AO + 448, + 180). `"scale": "half"` puts him in the background (sprite scale 0.5), as a door out into the background does. If the camera has no such TLV the camera's default is used.
+* Not changed: the menus' new game (`MainMenu.cpp`) does these steps in its own order, as the original does; the shared pieces are used by the automation's `start` and the config start only.
+* FOR THE UI AGENT (the game node's Start form): `level` (a drop-down of `LevelRegistry::List`), `path`, `camera` (numbers; the editor has the path's cameras), a choice "Menu (the original screens)" vs "A level (new game)", which shows `x`/`y` (optional pair; a click in the camera view can fill it), `scale` (full or half) and `at` (camera default, continue point, start). Warn when the level is a menu/credits level and a position is set (it is ignored), and when `at` is `continue_point` or `start` and the camera has none (the default is used).
+
 ## 14. b and c, built (fourth round)
 
 ### 14.1 The data

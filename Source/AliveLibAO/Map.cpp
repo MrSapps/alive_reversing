@@ -571,6 +571,13 @@ void Map::FinishLoadCamera()
         gScreenManager = relive_new ScreenManager(mCurrentCameras[0]->mCamRes, &mCameraOffset, mResourceManager, *this);
     }
 
+    if (mBeforeCameraObjects)
+    {
+        std::function<void()> before = std::move(mBeforeCameraObjects);
+        mBeforeCameraObjects = nullptr;
+        before();
+    }
+
     mPath.Loader(mCamIdxOnX, mCamIdxOnY, relive::Factory::LoadMode::ConstructObject_0, ReliveTypes::eNone); // none = load all
 
     for (const auto& afterObjects : mAfterCameraObjects)
