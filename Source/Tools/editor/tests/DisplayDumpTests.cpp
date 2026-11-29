@@ -170,6 +170,13 @@ TEST(DisplayPlacementDump, EveryRuleMatchesEveryRowOfTheSpawnDump)
                 // The themes' animations are the converted data's (the original path files have no themes: the model gives them the ones the old code did): the directory next to the original
                 {
                     const std::string root = (QDir(data).absoluteFilePath(QStringLiteral("../") + QString::fromStdString(game)) + "/relive_data/" + QString::fromStdString(game)).toStdString();
+                    if (!QDir(QString::fromStdString(root)).exists())
+                    {
+                        // Without them every themed row (lifts, doors, trap doors...) fails with a wrong position: say what is wrong instead
+                        ADD_FAILURE() << "The theme facts are read from <RELIVE_EDITOR_ORIGINAL_DATA>/../" << game << "/relive_data/" << game << ", which is not there (" << root
+                                      << "): RELIVE_EDITOR_ORIGINAL_DATA must be a directory whose sibling " << game << " is the converted data of the same conversion";
+                        return;
+                    }
                     pModel->SetThemeFacts([&fs, root](ThemedType type, const std::string& theme)
                     {
                         return Themes::ReadFacts(fs, {root}, type, theme);

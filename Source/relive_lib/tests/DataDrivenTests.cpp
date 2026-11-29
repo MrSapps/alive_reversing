@@ -430,6 +430,7 @@ TEST(DataDriven, AnOlderAoGasCountdownGetsTheBoardRoomsValues)
     EXPECT_EQ(FirstObject(path)["stop_timer_switch_id"], 70);
     // Done once: a second upgrade changes nothing
     EXPECT_FALSE(PathMeta::WriteObjectKeys(path, true, EReliveLevelIds::eBoardRoom, true));
+}
 
 static void DeclareOriginalAe()
 {

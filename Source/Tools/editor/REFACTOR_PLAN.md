@@ -628,6 +628,28 @@ replay tests, `restore_check`; and the editor's anchor, display and placed-in-ga
 Status: every type that has a game constructor with a derived position has its component (the table in `COMPONENTS.md`), including wells, the lift point's start-point choice, the hanging Fleech, the Dove and the Meat saw.
 The converter's `PlaceOriginal` is in `data_conversion` (`PathPlacement::PlaceOriginal`); `Placement::RuleFor` only maps a type name to its component's rule. What is left and why is at the end of `COMPONENTS.md`.
 
+### Stage 12a: single-level hacks inside game objects become TLV fields
+
+Each test an object made of the level it is in (`mCurrentLevel == ...`, with a path and camera sometimes) is a field of the TLV the converter writes with the original value, so a mod's objects and the editor
+say what they want. The converter (`PathMeta::WriteObjectKeys`, called when a path is converted) and the in-memory upgrade of an older original path file (the same function, only for the missing keys, only for
+data converted from the originals) write them; path version 33. Done:
+
+| Was | Now |
+| --- | --- |
+| AE Slig.cpp: Bonewerkz path 2 camera 5, the Sligs have no eyes x offset | `no_eyes_x_offset` on `slig` and on the `slig_bound_left/right` and `slig_persist` of that camera (the Sligs are made by the bounds) |
+| AE Factory: no Fleech in the Mudanchee Vault ender path 9 camera 4 | Fleech `disabled` |
+| AO RollingBall: Forest Temple path 2 ends crushed under the bees at (2522, 1300) | `ends_as_crushed_bees`, `crushed_bees_x`, `crushed_bees_y` |
+| AO ZBall: Forest Temple start frames, pitches, the centre and out ball ids | `use_start_pos_effects` |
+| AE ExplosionSet: air explosions in the Mines; the preloaded falling item art by level (Bonewerkz crate, but the rock was spawned) | `air_explosions`; `falling_item_theme` (the preload and the spawn use the same one now); both saved in the object's save state |
+| AO HoistAO / HoistRocksEffect: Rupture Farms rocks | hoist `rocks` ("RuptureFarms" or default) |
+| AO FallingItem: blue tint in Monsaic Lines | `tinted`, `tint_r`, `tint_g`, `tint_b` |
+| AO GasCountDown: the board room's stop switch 70 and 3600 ticks | the TLV's `stop_timer_switch_id` and `gas_countdown_timer` (AO's converter writes them) |
+| AO FlintLockFire `sFlintLockFireData[14]` | gone: it is always a fire (the only three levels it exists in had a row) |
+| Factory.cpp: seven empty `if level == Stock Yards / Forest or Desert` blocks | deleted |
+
+Placement entry points answer "not found" for positions outside the game's coordinates (+/-30000) before any ray is cast (`Placement::InRange`).
+Not in this step: the AO Elum's path rule (it needs the next path's data), the Mines-only death drop and greeting, the story hacks (the data branch's), the lift wheel render rules, and the tints and palettes (12b).
+
 ## 5. Finished means
 
 - Every model change goes through a `Model` method inside a transaction; grep shows no other
