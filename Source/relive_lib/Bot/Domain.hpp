@@ -351,6 +351,8 @@ struct Domain final
     // and a trap door it is to drop through open: those are needs as a gate is.
     static bool GlukkonWayTo(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, s32 x1, s32 x2, s32 toY, std::vector<Goap::Fact>* needs = nullptr, std::vector<s32>* nodes = nullptr,
                              std::vector<bool>* hops = nullptr, std::vector<bool>* lifts = nullptr, bool bringLifts = false);
+    // The name of the action that takes way out x
+    static std::string ExitName(const NavGraph& nav, const NavExit& x);
     // Nothing solid that is shut between two places of a floor (a slam door)
     static bool FloorOpen(const NavInput& in, const World& world, s32 x1, s32 x2, s32 y, bool half);
     // Whether a grenade that goes off there gets an orb at (x, y). By what was seen: one that lay on the floor 60

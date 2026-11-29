@@ -6119,7 +6119,7 @@ void Domain::Builder::Exits()
             add("Throw meat for the Paramites on the way to the exit at " + std::to_string(nav.Nodes()[x.mNode].mX) + "," + std::to_string(nav.Nodes()[x.mNode].mY), {regionFact(x.mNode), {Key::kMeat, 1}}, {{Key::kPackFed, 1}}, 300, feed);
             d.mActions.back().mSpend = {Key::kMeat, 1};
         }
-        add("Exit " + std::to_string(nav.Nodes()[x.mNode].mX) + "," + std::to_string(nav.Nodes()[x.mNode].mY) + " to path " + std::to_string(f.mDestPath), pre, {{Key::kExited, 1}},
+        add(ExitName(nav, x), pre, {{Key::kExited, 1}},
             // (one that says it leads to this very path, in another level: dear, the last of the ways out to be tried.
             // Bonewerkz' Executive Office, the door Abe comes out of: it leads back in.)
             // (and dearer each time it has been gone for: of the ways to one path the one not tried yet is next.
@@ -10525,6 +10525,11 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         }
     }
     return targets;
+}
+
+std::string Domain::ExitName(const NavGraph& nav, const NavExit& x)
+{
+    return "Exit " + std::to_string(nav.Nodes()[x.mNode].mX) + "," + std::to_string(nav.Nodes()[x.mNode].mY) + " to path " + std::to_string(nav.Input().mFeatures[x.mFeature].mDestPath);
 }
 
 bool Domain::FloorOpen(const NavInput& in, const World& world, s32 x1, s32 x2, s32 y, bool half)

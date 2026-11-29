@@ -1292,11 +1292,27 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                                                { return mWorld.Switch(sw) == 0 && mErrandsLeft.count({mAbe.mLevel * 1000 + path, sw}) == 0; });
     // (not by a door that is shut for good, one that a switch on has shut: Hub 2's doors to the Zulags it has done.
     // With none left, the errand is no bar to the other ways out.)
+    // (nor by one given up as no way out at all: Brewery path 18, the door Abe falls in by. Only that way back to
+    // the hub was allowed, it never leads out, and the way on to path 19 was never planned.)
+    std::set<s32> givenUp;
+    for (std::size_t i = 0; mKnow && i < mKnow->mNav.Exits().size(); i++)
+    {
+        const NavExit& x = mKnow->mNav.Exits()[i];
+        const auto total = mFailedTotal.find(Domain::ExitName(mKnow->mNav, x));
+        if (total != mFailedTotal.end() && total->second >= 6)
+        {
+            givenUp.insert(x.mFeature);
+        }
+    }
     for (auto it = errands.begin(); mKnow && it != errands.end();)
     {
         bool open = false;
         for (const NavFeature& f : mKnow->mNav.Input().mFeatures)
         {
+            if (givenUp.count(static_cast<s32>(&f - mKnow->mNav.Input().mFeatures.data())) != 0)
+            {
+                continue;
+            }
             if (f.mKind == FeatureKind::eDoor && f.mDestPath == *it && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel))
             {
                 open = open || f.mSwitch <= 1 || f.mSwitch >= 256 || mWorld.Switch(f.mSwitch) == (f.mStartClosed ? 1 : 0);
