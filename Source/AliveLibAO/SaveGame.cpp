@@ -309,6 +309,11 @@ s16 SaveGame::LoadFromFile(const char_type* name, BaseMap& map)
         ALIVE_FATAL("Save file is empty");
     }
 
+    return LoadFromJson(jsonStr, map);
+}
+
+s16 SaveGame::LoadFromJson(const std::string& jsonStr, BaseMap& map)
+{
     nlohmann::json j = nlohmann::json::parse(jsonStr);
     from_json(j, sSaveToLoadBuffer);
     gSaveBuffer = sSaveToLoadBuffer;
@@ -319,6 +324,14 @@ s16 SaveGame::LoadFromFile(const char_type* name, BaseMap& map)
     gSaveBuffer.mCurrentLevel = gSaveBuffer.mAbe_ContinuePointLevel;
     gSaveBuffer.mCurrentPath = gSaveBuffer.mAbe_ContinuePointPath;
     return 1;
+}
+
+std::string SaveGame::SaveToJson(BaseMap& map)
+{
+    SaveToMemory(&gSaveBuffer, map);
+    nlohmann::json j;
+    to_json(j, gSaveBuffer);
+    return j.dump();
 }
 
 bool SaveGame::SaveToFile(const char_type* name)

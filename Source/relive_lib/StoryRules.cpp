@@ -346,19 +346,43 @@ s32 StoryConfig::OnDoor(EReliveLevelIds level, s32 doorId) const
 
 bool StoryConfig::ParseStart(const std::string& jsonText, EReliveLevelIds& level, s32& path, s32& camera)
 {
+    StartSpec spec;
+    if (!ParseStartSpec(jsonText, spec))
+    {
+        return false;
+    }
+    level = spec.mLevel;
+    path = spec.mPath;
+    camera = spec.mCamera;
+    return true;
+}
+
+bool StoryConfig::ParseStartSpec(const std::string& jsonText, StartSpec& spec)
+{
     const nlohmann::json j = nlohmann::json::parse(jsonText, nullptr, false);
     if (j.is_discarded() || !j.contains("start") || !j["start"].is_object())
     {
         return false;
     }
-    const EReliveLevelIds start = LevelFromJson(j["start"], "level");
-    if (start == EReliveLevelIds::eNone)
+    const nlohmann::json& start = j["start"];
+    const EReliveLevelIds level = LevelFromJson(start, "level");
+    if (level == EReliveLevelIds::eNone)
     {
         return false;
     }
-    level = start;
-    path = j["start"].value("path", 1);
-    camera = j["start"].value("camera", 1);
+    spec = StartSpec();
+    spec.mLevel = level;
+    spec.mPath = start.value("path", 1);
+    spec.mCamera = start.value("camera", 1);
+    spec.mHasPosition = start.contains("x") && start.contains("y") && start["x"].is_number() && start["y"].is_number();
+    if (spec.mHasPosition)
+    {
+        spec.mX = start["x"].get<s32>();
+        spec.mY = start["y"].get<s32>();
+    }
+    spec.mHalf = start.value("scale", std::string("full")) == "half";
+    const std::string at = start.value("at", std::string());
+    spec.mAt = at == "continue_point" ? StartSpec::At::eContinuePoint : at == "start" ? StartSpec::At::eStart : StartSpec::At::eCameraDefault;
     return true;
 }
 

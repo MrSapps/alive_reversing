@@ -107,6 +107,9 @@ class Bot;
 //       Skipped when the controlled character is dead, as a quicksave isn't taken then.
 //   expect_restore_checks
 //       Fail if any restore_check did.
+//   save_game <file.json> / load_game <file.json>
+//       Write the game as a file the way the pause menu saves (AE: the quicksave; AO: the game's save file, AO::SaveData) and start from one
+//       (what the menu's load does). A save of a mod level carries the level's name.
 //   quicksave
 //       Take a quicksave (AE's DoQuicksave, AO's quicksave) into memory.
 //   quickload

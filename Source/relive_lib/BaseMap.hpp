@@ -368,6 +368,8 @@ public:
     std::vector<Guid> mRestorePlatformsOrder;
     // What a restore has for the objects the camera's TLVs make, which come after the saved ones: run once they are made
     std::vector<std::function<void()>> mAfterCameraObjects;
+    // Run once, just before the camera's TLVs make their objects (the camera and its path are the loaded ones): a new game made in a level makes Abe here (NewGame.hpp)
+    std::function<void()> mBeforeCameraObjects;
 
 
     Camera* mCurrentCameras[5] = {};

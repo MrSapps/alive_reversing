@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "DDCheat.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "OriginalMenuTables.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "PathData.hpp"
@@ -313,7 +314,11 @@ void DDCheat::Teleport()
     else if (input & InputCommands::eThrowItem)
     {
         sTeleport_Path = mMap.mCurrentPath;
-        sTeleport_Level = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
+        // The cheat's level list is the original game's: a mod level leaves the last one
+        if (!LevelRegistry::IsModLevel(mMap.mCurrentLevel))
+        {
+            sTeleport_Level = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
+        }
         sTeleport_Cam = mMap.mCurrentCamera;
     }
     else if (input & InputCommands::eDoAction)

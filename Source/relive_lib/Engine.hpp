@@ -4,6 +4,7 @@
 #include "Ipc/Ipc.hpp"
 #include "ResourceManager.hpp"
 #include "Factory.hpp"
+#include "NewGame.hpp"
 
 class FileSystem;
 struct CommandLineOptions;
@@ -84,6 +85,10 @@ private:
     std::vector<u8> mRestoreStatics;
     u32 mRestoreGuidCounter = 0;
     bool mPauseMenuObjectFound = false;
+    // A start in a level (not a menu or the credits) from the game's config begins a new game there (NewGame.hpp): 0 none, 1 Abe's resources
+    // are loading, 2 Abe is made and the camera is coming up
+    s32 mNewGameStage = 0;
+    NewGame::Where mNewGameWhere;
     // The current loading wait, see Game_Loop
     bool mLoadingWaitStarted = false;
     u32 mLoadingWaitStartTicks = 0;
