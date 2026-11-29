@@ -8,7 +8,10 @@
 #include "data_conversion/GameConfig.hpp"
 #include "data_conversion/LegacyOutputs.hpp"
 #include <filesystem>
+#include <fstream>
 #include "SwitchStates.hpp"
+#include "LevelRegistry.hpp"
+#include "data_conversion/file_system.hpp"
 #include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
@@ -527,6 +530,96 @@ TEST(DataDriven, ASwitchFieldOfATlvIsANumberOrTheNameOfAGlobalSwitch)
     EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kGlobalFirst);
     SwitchStates_DeclareGlobals({});
     EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kNoSwitch);
+}
+
+TEST(DataDriven, TheOriginalLevelsKeepTheirNumbersAndAModLevelIsNumberedFrom3000ByItsName)
+{
+    LevelRegistry::Reset();
+    EXPECT_EQ(LevelRegistry::FromName("mines"), EReliveLevelIds::eMines);
+    EXPECT_EQ(LevelRegistry::FromName("scrabania_temple_escape"), EReliveLevelIds::eDesertEscape);
+    EXPECT_EQ(LevelRegistry::FromName("none"), EReliveLevelIds::eNone);
+    EXPECT_EQ(LevelRegistry::Name(EReliveLevelIds::eLines), "monsaic_lines");
+    EXPECT_FALSE(LevelRegistry::IsModLevel(EReliveLevelIds::eDesertEscape));
+
+    EReliveLevelIds found = EReliveLevelIds::eNone;
+    EXPECT_FALSE(LevelRegistry::Find("my_mod_level", found));
+    const EReliveLevelIds mod = LevelRegistry::FromName("my_mod_level");
+    EXPECT_EQ(static_cast<s32>(mod), 3000);
+    EXPECT_TRUE(LevelRegistry::IsModLevel(mod));
+    EXPECT_EQ(LevelRegistry::FromName("my_mod_level"), mod);
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("another")), 3001);
+    EXPECT_EQ(LevelRegistry::Name(mod), "my_mod_level");
+
+    // the json of a level is its name, and a name read makes the level
+    EXPECT_EQ(nlohmann::json(mod), "my_mod_level");
+    EXPECT_EQ(nlohmann::json(EReliveLevelIds::eMines), "mines");
+    EXPECT_EQ(nlohmann::json("third").get<EReliveLevelIds>(), static_cast<EReliveLevelIds>(3002));
+
+    // an ender's files are in the level before it; a mod's level can say the same
+    EXPECT_EQ(LevelRegistry::DataFolder(EReliveLevelIds::eBarracks_Ender), "barracks");
+    EXPECT_EQ(LevelRegistry::DataFolder(EReliveLevelIds::eBrewery_Ender), "brewery_ender");
+    const EReliveLevelIds modEnder = LevelRegistry::Declare("my_ender", "my_mod_level");
+    EXPECT_EQ(LevelRegistry::DataLevel(modEnder), mod);
+    EXPECT_EQ(LevelRegistry::DataFolder(mod), "my_mod_level");
+    LevelRegistry::Reset();
+}
+
+TEST(DataDriven, TheLevelsOfADataRootAndAModAreListedWithoutTheRegistryAndScannedInto)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "relive_level_list_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "data" / "levels" / "mines");
+    fs::create_directories(root / "mod" / "levels" / "zeta");
+    fs::create_directories(root / "mod" / "levels" / "alpha_ender");
+    fs::create_directories(root / "mod" / "levels" / "no_info");
+    std::ofstream(root / "data" / "levels" / "mines" / "level_info.json") << "{}";
+    std::ofstream(root / "mod" / "levels" / "zeta" / "level_info.json") << "{}";
+    std::ofstream(root / "mod" / "levels" / "alpha_ender" / "level_info.json") << R"({"files_in": "zeta"})";
+
+    FileSystem files;
+    LevelRegistry::Reset();
+    const auto list = LevelRegistry::List(files, {(root / "data").string(), (root / "mod").string()});
+    // the registry was not touched
+    EReliveLevelIds found = EReliveLevelIds::eNone;
+    EXPECT_FALSE(LevelRegistry::Find("zeta", found));
+    ASSERT_EQ(list.size(), 30u);
+    EXPECT_EQ(list[0].mName, "menu");
+    EXPECT_TRUE(list[0].mOriginal);
+    EXPECT_EQ(list[7].mName, "mudanchee_vault_ender");
+    EXPECT_EQ(list[7].mFilesIn, "mudanchee_vault");
+    EXPECT_EQ(list[28].mName, "alpha_ender");
+    EXPECT_EQ(list[28].mFilesIn, "zeta");
+    EXPECT_FALSE(list[28].mOriginal);
+    EXPECT_EQ(list[29].mName, "zeta");
+
+    // the game's scan declares the same
+    LevelRegistry::Scan(files, (root / "mod").string());
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("alpha_ender")), 3000);
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("zeta")), 3001);
+    EXPECT_EQ(LevelRegistry::DataFolder(LevelRegistry::FromName("alpha_ender")), "zeta");
+    LevelRegistry::Reset();
+    fs::remove_all(root);
+}
+
+TEST(DataDriven, ALevelNumberOfASaveIsKeptByNameWhenItIsAModLevel)
+{
+    LevelRegistry::Reset();
+    nlohmann::json original;
+    LevelRegistry::SaveNumber(original, "level", static_cast<s16>(EReliveLevelIds::eMines));
+    // the original's levels are saved as the number only, as they always were
+    EXPECT_EQ(original.size(), 1u);
+    EXPECT_EQ(LevelRegistry::LoadNumber(original, "level"), static_cast<s16>(EReliveLevelIds::eMines));
+
+    const s16 mod = static_cast<s16>(LevelRegistry::FromName("my_mod_level"));
+    nlohmann::json saved;
+    LevelRegistry::SaveNumber(saved, "level", mod);
+    EXPECT_EQ(saved["level_name"], "my_mod_level");
+    // a session where the mod level got another number reads the name
+    LevelRegistry::Reset();
+    LevelRegistry::FromName("first_other");
+    EXPECT_EQ(LevelRegistry::LoadNumber(saved, "level"), 3001);
+    LevelRegistry::Reset();
 }
 
 TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCredits)

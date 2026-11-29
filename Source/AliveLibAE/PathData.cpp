@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "PathData.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "../relive_lib/MapWrapper.hpp"
 #include <stdio.h>
 
@@ -182,6 +183,13 @@ SeqHandleTable gSeqData = sSeqData;
 
 void Path_Format_CameraName(char_type* pStrBuffer, EReliveLevelIds levelId, s16 pathId, s16 cameraId)
 {
+    if (LevelRegistry::IsModLevel(levelId))
+    {
+        // A mod level has no code of the original game: its name's first two letters
+        const std::string name = LevelRegistry::Name(levelId);
+        sprintf(pStrBuffer, "%c%cP%02dC%02d.CAM", static_cast<char_type>(toupper(name[0])), static_cast<char_type>(toupper(name.size() > 1 ? name[1] : '_')), pathId, cameraId);
+        return;
+    }
     sprintf(pStrBuffer, "%sP%02dC%02d.CAM", Path_Get_Lvl_Name(levelId), pathId, cameraId);
 }
 

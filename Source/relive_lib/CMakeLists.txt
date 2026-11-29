@@ -763,6 +763,8 @@ SET(relive_lib_src
     ResourceManager.cpp
     MapWrapper.hpp
     MapWrapper.cpp
+    LevelRegistry.hpp
+    LevelRegistry.cpp
     MenuFmv.hpp
     FmvInfo.hpp
     PathInfoTypes.hpp

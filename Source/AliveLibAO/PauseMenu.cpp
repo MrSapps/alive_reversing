@@ -3,6 +3,7 @@
 #include "Input.hpp"
 #include "Midi.hpp"
 #include "PauseMenu.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "../relive_lib/Primitives.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "SaveGame.hpp"
@@ -237,7 +238,9 @@ ModalState PauseMenu::VModalUpdate()
                         field_12C = 0;
                         field_134 = 1;
                         SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
-                        s32 tmp = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
+                        // A mod level is saved under its own name (the table is the original game's levels)
+                        const bool modLevel = LevelRegistry::IsModLevel(mMap.mCurrentLevel);
+                        s32 tmp = modLevel ? 0 : static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
                         if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
                         {
                             s16 row = 0;
@@ -252,7 +255,7 @@ ModalState PauseMenu::VModalUpdate()
                         auto curPathId = mMap.mCurrentPath;
                         char_type curPathIdNumBuf[12] = {};
 
-                        strncpy(&saveNameBuffer_5080C6.characters[2], gLevelNames_4CE1D4[tmp], 19);
+                        strncpy(&saveNameBuffer_5080C6.characters[2], modLevel ? LevelRegistry::Name(mMap.mCurrentLevel).c_str() : gLevelNames_4CE1D4[tmp], 19);
                         if (tmp != 12 && tmp != 14 && tmp != 15)
                         {
                             strcat(&saveNameBuffer_5080C6.characters[2], " ");

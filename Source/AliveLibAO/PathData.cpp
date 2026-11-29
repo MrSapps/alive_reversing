@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "PathData.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "../relive_lib/MapWrapper.hpp"
 #include <stdio.h>
 
@@ -33,6 +34,12 @@ static const LevelCodes kLevelCodes[16] = {
 
 s32 Path_Format_CameraName(char_type* pNameBuffer, EReliveLevelIds level, s16 path, s16 camera)
 {
+    if (LevelRegistry::IsModLevel(level))
+    {
+        // A mod level has no code of the original game: its name's first two letters
+        const std::string name = LevelRegistry::Name(level);
+        return ::sprintf(pNameBuffer, "%c%cP%02dC%02d.CAM", static_cast<char_type>(toupper(name[0])), static_cast<char_type>(toupper(name.size() > 1 ? name[1] : '_')), path, camera);
+    }
     return ::sprintf(pNameBuffer, "%sP%02dC%02d.CAM", kLevelCodes[static_cast<s32>(MapWrapper::ToAO(level))].mCode, path, camera);
 }
 
