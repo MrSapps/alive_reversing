@@ -520,7 +520,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eSweep, tlv, camera, id);
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
                     // (one that is still until its switch is on: Domain::SligWay goes under it while it is off)
-                    f.mSwitch = t.mDrillBehavior == relive::Path_Drill::DrillBehavior::eToggle && !t.mStartStateOn ? t.mSwitchId : 0;
+                    f.mSwitch = t.mDrillBehavior == relive::Path_Drill::DrillBehavior::eToggle && !t.mStartStateOn ? t.mSwitchId.Resolve() : 0;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -1099,7 +1099,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (and with them all on it sets its own switch, Door.cpp: what a door of the hub wants of
                     // this block)
                     e.mState = t.mSwitchId;
-                    const s16 hubs[8] = {t.mHub1, t.mHub2, t.mHub3, t.mHub4, t.mHub5, t.mHub6, t.mHub7, t.mHub8};
+                    const s16 hubs[8] = {static_cast<s16>(t.mHub1), static_cast<s16>(t.mHub2), static_cast<s16>(t.mHub3), static_cast<s16>(t.mHub4), static_cast<s16>(t.mHub5), static_cast<s16>(t.mHub6), static_cast<s16>(t.mHub7), static_cast<s16>(t.mHub8)};
                     s32 count = 0;
                     for (s32 i = 0; i < 8 && count < 6; i++)
                     {
@@ -1132,7 +1132,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     keep = t.mOutputRequirement == relive::Path_WheelSyncer::OutputRequirement::eAllOn;
                     e.mKind = EntityKind::eSwitchLogic;
                     e.mSwitch = t.mOutputSwitchId;
-                    const s16 inputs[6] = {t.mInputSwitchId1, t.mInputSwitchId2, t.mInputSwitchId3, t.mInputSwitchId4, t.mInputSwitchId5, t.mInputSwitchId6};
+                    const s16 inputs[6] = {static_cast<s16>(t.mInputSwitchId1), static_cast<s16>(t.mInputSwitchId2), static_cast<s16>(t.mInputSwitchId3), static_cast<s16>(t.mInputSwitchId4), static_cast<s16>(t.mInputSwitchId5), static_cast<s16>(t.mInputSwitchId6)};
                     for (s32 i = 0; i < 6; i++)
                     {
                         e.mInputs[i] = inputs[i];
@@ -1147,7 +1147,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     const auto& t = static_cast<const relive::Path_TimerTrigger&>(tlv);
                     e.mKind = EntityKind::eSwitchLogic;
                     e.mInputs[0] = t.mInputSwitchId;
-                    const s16 outs[4] = {t.mOutputSwitchId1, t.mOutputSwitchId2, t.mOutputSwitchId3, t.mOutputSwitchId4};
+                    const s16 outs[4] = {static_cast<s16>(t.mOutputSwitchId1), static_cast<s16>(t.mOutputSwitchId2), static_cast<s16>(t.mOutputSwitchId3), static_cast<s16>(t.mOutputSwitchId4)};
                     keep = false;
                     for (s32 i = 0; i < 4; i++)
                     {
@@ -1230,7 +1230,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     const auto& t = static_cast<const relive::Path_SlapLock&>(tlv);
                     e.mKind = EntityKind::eSlapLock;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mHasGhost ? t.mTargetTombSwitchId2 : 0;
+                    e.mSwitch = t.mHasGhost ? t.mTargetTombSwitchId2.Resolve() : 0;
                     // (one whose ghost goes nowhere: the switch the slap sets is all it does. The Mudanchee
                     // trial's last, which turns off the electric walls.)
                     if (e.mSwitch <= 1 && t.mSlapOutputSwitchId > 1 && !t.mGiveInvisibilityPowerup)

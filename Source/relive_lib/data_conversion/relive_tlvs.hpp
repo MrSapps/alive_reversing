@@ -287,7 +287,7 @@ struct Path_FallingItem final : public Path_TLV
         mTlvType = ReliveTypes::eFallingItem;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveScale mScale = reliveScale::eFull;
     s16 mFallInterval = 0;
     s16 mMaxFallingItems = 0;
@@ -325,7 +325,7 @@ struct Path_PullRingRope final : public Path_TLV
         eRight,
     };
 
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     u16 mRopeLength = 0;
     reliveScale mScale = reliveScale::eFull;
@@ -388,7 +388,7 @@ struct Path_TrapDoor final : public Path_TLV
         mTlvType = ReliveTypes::eTrapDoor;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     enum StartState : s16
     {
         eOpen,
@@ -422,7 +422,7 @@ struct Path_LCDScreen final : public Path_TLV
 
     // AE only
     s16 mMessageId2 = 0;
-    s32 mToggleMessageSwitchId = 0;
+    SwitchId mToggleMessageSwitchId;
     static constexpr char kClassName[] = "lcd_screen";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLCDScreen;
 };
@@ -447,7 +447,7 @@ struct Path_InvisibleSwitch final : public Path_TLV
         mTlvType = ReliveTypes::eInvisibleSwitch;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     s16 mActivationDelay = 0;
     bool mSetOffAlarm = false;
@@ -470,7 +470,7 @@ struct Path_ElectricWall final : public Path_TLV
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     enum ElectricWallStartState : s16
     {
         eOff,
@@ -531,7 +531,7 @@ struct Path_MeatSaw final : public Path_TLV
     s16 mSwitchMinTimeOff = 0;
     s16 mSwitchMaxTimeOff = 0;
     s16 mYTravelDistance = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     enum class Type : s16
     {
         eAutomaticPersistOffscreen,
@@ -584,7 +584,7 @@ struct Path_Lever final : public Path_TLV
     LeverSoundType mOnSound = LeverSoundType::eNone;
     LeverSoundType mOffSound = LeverSoundType::eNone;
     LeverSoundDirection mSoundDirection = LeverSoundDirection::eLeftAndRight;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
 
     // AE only
     bool mPersistOffscreen = true;
@@ -661,8 +661,8 @@ struct Path_BirdPortal final : public Path_TLV
     s16 mMudCountForShrykull = 0;
 
     // AE only
-    s16 mCreatePortalSwitchId = 0;
-    s16 mDeletePortalSwitchId = 0;
+    SwitchId mCreatePortalSwitchId;
+    SwitchId mDeletePortalSwitchId;
     static constexpr char kClassName[] = "bird_portal";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eBirdPortal;
 };
@@ -698,7 +698,7 @@ struct Path_LightEffect final : public Path_TLV
     };
     Type mType = Type::GreenGlow;
     s16 mSize = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveXDirection mDirection = reliveXDirection::eRight;
     static constexpr char kClassName[] = "light_effect";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLightEffect;
@@ -733,7 +733,7 @@ struct Path_MusicTrigger final : public Path_TLV
     };
     MusicTriggerMusicType mMusicType = MusicTriggerMusicType::eSecretAreaLong;
     TriggeredBy mTriggeredBy = TriggeredBy::eTouching;
-    s16 mSwitchId = 0; // AO only
+    SwitchId mSwitchId; // AO only
     s16 mMusicDelay = 0;
     static constexpr char kClassName[] = "music_trigger";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eMusicTrigger;
@@ -747,7 +747,7 @@ struct Path_SoftLanding final : public Path_TLV
         mAttribute = QuiksaveAttribute::eDoNothing_0;
     }
     // AE only
-    s32 mSwitchId = 0;
+    SwitchId mSwitchId;
     static constexpr char kClassName[] = "soft_landing";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSoftLanding;
 };
@@ -759,7 +759,7 @@ struct Path_LiftMover final : public Path_TLV
         mTlvType = ReliveTypes::eLiftMover;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mLiftMoverSwitchId = 0;
+    SwitchId mLiftMoverSwitchId;
     s16 mTargetLiftPointId = 0;
     enum class YDirection : s16
     {
@@ -789,12 +789,12 @@ struct Path_TimerTrigger final : public Path_TLV
         mTlvType = ReliveTypes::eTimerTrigger;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mInputSwitchId = 0;
+    SwitchId mInputSwitchId;
     u16 mActivationDelay = 0;
-    s16 mOutputSwitchId1 = 0;
-    s16 mOutputSwitchId2 = 0;
-    s16 mOutputSwitchId3 = 0;
-    s16 mOutputSwitchId4 = 0;
+    SwitchId mOutputSwitchId1;
+    SwitchId mOutputSwitchId2;
+    SwitchId mOutputSwitchId3;
+    SwitchId mOutputSwitchId4;
     static constexpr char kClassName[] = "timer_trigger";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eTimerTrigger;
 };
@@ -806,7 +806,7 @@ struct Path_FlintLockFire final : public Path_TLV
         mTlvType = ReliveTypes::eFlintLockFire;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     static constexpr char kClassName[] = "flint_lock_fire";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFlintLockFire;
 };
@@ -852,9 +852,9 @@ struct Path_RollingBallStopper final : public Path_TLV
     {
         mTlvType = ReliveTypes::eRollingBallStopper;
     }
-    s16 mStopperSwitchId = 0;
+    SwitchId mStopperSwitchId;
     reliveScale mScale = reliveScale::eFull;
-    s16 mBallSwitchId = 0;
+    SwitchId mBallSwitchId;
     reliveXDirection mStopDirection = reliveXDirection::eRight;
     static constexpr char kClassName[] = "rolling_ball_stopper";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eRollingBallStopper;
@@ -870,7 +870,7 @@ struct Path_RollingBall final : public Path_TLV
     }
     reliveScale mScale = reliveScale::eFull;
     reliveXDirection mRollDirection = reliveXDirection::eRight;
-    s16 mReleaseSwitchId = 0;
+    SwitchId mReleaseSwitchId;
     u16 mMaxSpeed = 0;
     u16 mAcceleration = 0;
     bool mEndsAsCrushedBees = false;
@@ -898,8 +898,8 @@ struct Path_MotionDetector final : public Path_TLV
     };
     InitialMoveDirection mInitialMoveDirection = InitialMoveDirection::eRight;
     bool mDrawFlare = false;
-    s16 mDisableSwitchId = 0;
-    s16 mAlarmSwitchId = 0;
+    SwitchId mDisableSwitchId;
+    SwitchId mAlarmSwitchId;
     s16 mAlarmDuration = 0;
     static constexpr char kClassName[] = "motion_detector";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eMotionDetector;
@@ -912,7 +912,7 @@ struct Path_BellHammer final : public Path_TLV
         mTlvType = ReliveTypes::eBellHammer;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     reliveScale mScale = reliveScale::eFull;
     reliveXDirection mDirection = reliveXDirection::eRight;
@@ -1160,10 +1160,10 @@ struct Path_ChimeLock final : public Path_TLV
         mTlvType = ReliveTypes::eChimeLock;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSolveSwitchId = 0;
+    SwitchId mSolveSwitchId;
     s16 mCode1 = 0;
     s16 mCode2 = 0;
-    s16 mPasswordSwitchId = 0;
+    SwitchId mPasswordSwitchId;
     static constexpr char kClassName[] = "chime_lock";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eChimeLock;
 };
@@ -1238,7 +1238,7 @@ struct Path_BeeNest final : public Path_TLV
         mTlvType = ReliveTypes::eBeeNest;
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mSwarmSize = 0;
     s16 mChaseTime = 0;
     s16 mSpeed = 0;
@@ -1262,7 +1262,7 @@ struct Path_BellsongStone final : public Path_TLV
     BellsongTypes mType = BellsongTypes::eWhistle;
     s16 mCode1 = 0;
     s16 mCode2 = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     static constexpr char kClassName[] = "bellsong_stone";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eBellSongStone;
 };
@@ -1278,7 +1278,7 @@ struct Path_MovieStone final : public Path_TLV
     reliveScale mScale = reliveScale::eFull;
 
     // AE only
-    s32 mTriggerSwitchId = 0;
+    SwitchId mTriggerSwitchId;
     static constexpr char kClassName[] = "movie_stone";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eMovieHandStone;
 };
@@ -1296,7 +1296,7 @@ struct Path_HandStone final : public Path_TLV
     s16 mCameraId3 = 0;
 
     // AE only
-    s32 mTriggerSwitchId = 0;
+    SwitchId mTriggerSwitchId;
 
     // Additional path and level data is only required for AO
     EReliveLevelIds mLevel1 = EReliveLevelIds::eNone;
@@ -1405,20 +1405,20 @@ struct Path_Door final : public Path_TLV
     s16 mNextCamera = 0;
     reliveScale mScale = reliveScale::eFull;
     s16 mDoorId = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mTargetDoorId = 0;
     DoorTypes mDoorType = DoorTypes::eBasicDoor;
 
     DoorStates mStartState = DoorStates::eOpen;
 
-    s16 mHub1 = 0;
-    s16 mHub2 = 0;
-    s16 mHub3 = 0;
-    s16 mHub4 = 0;
-    s16 mHub5 = 0;
-    s16 mHub6 = 0;
-    s16 mHub7 = 0;
-    s16 mHub8 = 0;
+    SwitchId mHub1;
+    SwitchId mHub2;
+    SwitchId mHub3;
+    SwitchId mHub4;
+    SwitchId mHub5;
+    SwitchId mHub6;
+    SwitchId mHub7;
+    SwitchId mHub8;
     reliveScreenChangeEffects mWipeEffect = reliveScreenChangeEffects::eBoxOut;
     // Empty mMovie1 means no movie. mMovie2/3 are only ever populated when the original
     // packed id was a double/triple FMV chain - see DecodeFmvChain_AE/AO.
@@ -1467,7 +1467,7 @@ struct Path_EnemyStopper final : public Path_TLV
         Both,
     };
     StopDirection mStopDirection = StopDirection::Both;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     static constexpr char kClassName[] = "enemy_stopper";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eEnemyStopper;
 };
@@ -1499,7 +1499,7 @@ struct Path_DoorFlame final : public Path_TLV
         eGreen,
         eBlue,
     };
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveScale mScale = reliveScale::eFull;
     Colour mColour = Colour::eDefault;
     static constexpr char kClassName[] = "door_flame";
@@ -1535,13 +1535,13 @@ struct Path_Mudokon final : public Path_TLV
     MudJobs mJob = MudJobs::eChisle;
     reliveXDirection mFacing = reliveXDirection::eRight;
     s16 mVoicePitch = 0;
-    s16 mRescueSwitchId = 0;
+    SwitchId mRescueSwitchId;
     bool mDeaf = false;
     s16 mDisabledResources = 0;
     bool mPersistAndResetOffscreen = false; // check if this is the same in AO and AE
     Mud_TLV_Emotion mEmotion = Mud_TLV_Emotion::eNormal;
     bool mBlind = false;
-    s16 mAngrySwitchId = 0;
+    SwitchId mAngrySwitchId;
     bool mWorkAfterTurningWheel = true;
     bool mGetsDepressed = false;
     s16 mRingPulseInterval = 0;
@@ -1558,7 +1558,7 @@ struct Path_MovingBomb final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     u16 mSpeed = 0;
-    s16 mStartMovingSwitchId = 0;
+    SwitchId mStartMovingSwitchId;
     bool mTriggeredByAlarm = false;
     reliveScale mScale = reliveScale::eFull;
     u16 mStartSpeed = 0;
@@ -1601,7 +1601,7 @@ struct Path_SecurityClaw final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mAlarmSwitchId = 0;
+    SwitchId mAlarmSwitchId;
     s16 mAlarmDuration = 0;
     static constexpr char kClassName[] = "security_claw";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSecurityClaw;
@@ -1633,7 +1633,7 @@ struct Path_FootSwitch final : public Path_TLV
         eAbe,
         eAnyone,
     };
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveScale mScale = reliveScale::eFull;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     FootSwitchTriggerBy mTriggeredBy = FootSwitchTriggerBy::eAbe;
@@ -1663,7 +1663,7 @@ struct Path_Paramite final : public Path_TLV
     s16 mSurpriseWebDelayTimer = 0;
     s16 mMeatEatingTime = 0;
     u16 mGroupChaseDelay = 0;
-    s16 mSurpriseWebSwitchId = 0;
+    SwitchId mSurpriseWebSwitchId;
     bool mHissBeforeAttack = true;
     bool mDeleteWhenOutOfSight = false;
 
@@ -1681,7 +1681,7 @@ struct Path_ZzzSpawner final : public Path_TLV
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mZzzInterval = 0;
     static constexpr char kClassName[] = "zzz_spawner";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eZzzSpawner;
@@ -1715,7 +1715,7 @@ struct Path_GasEmitter final : public Path_TLV
         eBlue,
         eWhite,
     };
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     GasColour mColour = GasColour::eYellow;
     static constexpr char kClassName[] = "gas_emitter";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eGasEmitter;
@@ -1728,11 +1728,11 @@ struct Path_GasCountDown final : public Path_TLV
         mTlvType = ReliveTypes::eGasCountDown;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mStartTimerSwitchId = 0;
+    SwitchId mStartTimerSwitchId;
 
     // AE only
     u16 mGasCountdownTimer = 0;
-    s16 mStopTimerSwitchId = 0;
+    SwitchId mStopTimerSwitchId;
     static constexpr char kClassName[] = "gas_countdown";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eGasCountDown;
 };
@@ -1756,7 +1756,7 @@ struct Path_SecurityDoor final : public Path_TLV
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mCode1 = 0;
     s16 mCode2 = 0;
     s16 mXPos = 0;
@@ -1773,7 +1773,7 @@ struct Path_LiftMudokon final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     s16 mHowFarToWalk = 0;
-    s16 mLiftSwitchId = 0;
+    SwitchId mLiftSwitchId;
     enum class Direction : s16
     {
         eRight,
@@ -1816,7 +1816,7 @@ struct Path_RingMudokon final : public Path_TLV
 struct Path_WellBase : public Path_TLV
 {
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
 
     // Only used in AO
     s16 mOtherWellId = 0; 
@@ -1890,7 +1890,7 @@ struct Path_Slog final : public Path_TLV
     s16 mBarkAnger = 0;
     s16 mChaseAnger = 0;
     s16 mChaseDelay = 0;
-    s16 mAngerSwitchId = 0;
+    SwitchId mAngerSwitchId;
 
     // AE only
     s16 mBoneEatingTime = 0;
@@ -1915,7 +1915,7 @@ struct Path_SlogSpawner final : public Path_TLV
     s16 mMaxSlogsAtATime = 0;
     StartDirection mStartDirection = StartDirection::eRight;
     s16 mSlogSpawnInterval = 0;
-    s16 mSpawnerSwitchId = 0;
+    SwitchId mSpawnerSwitchId;
 
     // AE only
     bool mListenToSligs = false;
@@ -1976,7 +1976,7 @@ struct Path_ScrabSpawner : public Path_Scrab
         eLeft,
         eRight,
     };
-    s16 mSpawnerSwitchId = 0;
+    SwitchId mSpawnerSwitchId;
     SpawnDirection mFacing = SpawnDirection::eNone;
     static constexpr char kClassName[] = "scrab_spawner";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eScrabSpawner;
@@ -2036,7 +2036,7 @@ struct Path_Slig : public Path_TLV
     s16 mZShootDelay = 0;
     bool mStayAwake = true;
     s16 mNoiseWakeUpDistance = 0;
-    s16 mSligSpawnerSwitchId = 0;
+    SwitchId mSligSpawnerSwitchId;
 
     // TODO: Remove disabled resources after anim loading fixed
     BitField16<AO::SligFlags_DisabledRes> mDisabledResourcesAO;
@@ -2083,8 +2083,8 @@ struct Path_TorturedMudokon final : public Path_TLV
         mTlvType = ReliveTypes::eTorturedMud;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mKillSwitchId = 0;
-    s16 mReleaseSwitchId = 0;
+    SwitchId mKillSwitchId;
+    SwitchId mReleaseSwitchId;
     static constexpr char kClassName[] = "tortured_mudokon";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eTorturedMud;
 };
@@ -2097,7 +2097,7 @@ struct Path_DoorBlocker final : public Path_TLV
         mAttribute = QuiksaveAttribute::eDoNothing_0;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     static constexpr char kClassName[] = "door_blocker";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eDoorBlocker;
 };
@@ -2110,8 +2110,8 @@ struct Path_GlukkonSwitch final : public Path_TLV
         mAttribute = QuiksaveAttribute::eDoNothing_0;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mOkSwitchId = 0;
-    s16 mFailSwitchId = 0;
+    SwitchId mOkSwitchId;
+    SwitchId mFailSwitchId;
     u16 mXPos = 0;
     u16 mYPos = 0;
     static constexpr char kClassName[] = "glukkon_switch";
@@ -2151,7 +2151,7 @@ struct Path_Alarm final : public Path_TLV
         mTlvType = ReliveTypes::eAlarm;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     u16 mAlarmDuration = 0;
     static constexpr char kClassName[] = "alarm";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eAlarm;
@@ -2177,12 +2177,12 @@ struct Path_SlapLock final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mTargetTombSwitchId1 = 0;
-    s16 mTargetTombSwitchId2 = 0;
+    SwitchId mTargetTombSwitchId1;
+    SwitchId mTargetTombSwitchId2;
     bool mHasGhost = false;
     bool mGiveInvisibilityPowerup = false;
     s16 mInvisibilityDuration = 0;
-    s16 mSlapOutputSwitchId = 0;
+    SwitchId mSlapOutputSwitchId;
     static constexpr char kClassName[] = "slap_lock";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlapLock;
 };
@@ -2194,13 +2194,13 @@ struct Path_StatusLight final : public Path_TLV
         mTlvType = ReliveTypes::eStatusLight;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mInputSwitchId = 0;
+    SwitchId mInputSwitchId;
     reliveScale mScale = reliveScale::eFull;
-    s16 mLinkedStatusLightSwitchId1 = 0;
-    s16 mLinkedStatusLightSwitchId2 = 0;
-    s16 mLinkedStatusLightSwitchId3 = 0;
-    s16 mLinkedStatusLightSwitchId4 = 0;
-    s16 mLinkedStatusLightSwitchId5 = 0;
+    SwitchId mLinkedStatusLightSwitchId1;
+    SwitchId mLinkedStatusLightSwitchId2;
+    SwitchId mLinkedStatusLightSwitchId3;
+    SwitchId mLinkedStatusLightSwitchId4;
+    SwitchId mLinkedStatusLightSwitchId5;
     bool mIgnoreGridSnapping = false;
     static constexpr char kClassName[] = "status_light";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eStatusLight;
@@ -2213,15 +2213,15 @@ struct Path_MultiSwitchController final : public Path_TLV
         mTlvType = ReliveTypes::eMultiSwitchController;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mOutputSwitchId = 0;
+    SwitchId mOutputSwitchId;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     u16 mOnOffDelay = 0;
-    u16 mInputSwitchId1 = 0;
-    u16 mInputSwitchId2 = 0;
-    u16 mInputSwitchId3 = 0;
-    u16 mInputSwitchId4 = 0;
-    u16 mInputSwitchId5 = 0;
-    u16 mInputSwitchId6 = 0;
+    SwitchId mInputSwitchId1;
+    SwitchId mInputSwitchId2;
+    SwitchId mInputSwitchId3;
+    SwitchId mInputSwitchId4;
+    SwitchId mInputSwitchId5;
+    SwitchId mInputSwitchId6;
     static constexpr char kClassName[] = "multi_switch_controller";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eMultiSwitchController;
 };
@@ -2234,7 +2234,7 @@ struct Path_ExplosionSet final : public Path_TLV
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
     bool mStartEnabled = false;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     bool mSpawnAssets = false;
     s16 mStartDelay = 0;
     reliveXDirection mStartDirection = reliveXDirection::eRight;
@@ -2283,7 +2283,7 @@ struct Path_ColourfulMeter final : public Path_TLV
         mTlvType = ReliveTypes::eColourfulMeter;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mNumberOfMeterBars = 0;
     s16 mMinesAlarmCountdown = 0;
     bool mStartFilled = false;
@@ -2310,7 +2310,7 @@ struct Path_LevelLoader final : public Path_TLV
         mTlvType = ReliveTypes::eLevelLoader;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     EReliveLevelIds mDestLevel = EReliveLevelIds::eNone;
     s16 mDestPath = 0;
     s16 mDestCamera = 0;
@@ -2332,7 +2332,7 @@ struct Path_SlamDoor final : public Path_TLV
     }
     bool mStartClosed = false;
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     bool mFlipY = false;
     bool mDelete = false;
     static constexpr char kClassName[] = "slam_door";
@@ -2352,7 +2352,7 @@ struct Path_Slurg : public Path_TLV
     s16 mMovingTimer = 0;
     reliveXDirection mFacing = reliveXDirection::eRight;
     reliveScale mScale = reliveScale::eFull;
-    s16 mSlurgSwitchId = 0;
+    SwitchId mSlurgSwitchId;
     static constexpr char kClassName[] = "slurg";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlurg;
 };
@@ -2364,7 +2364,7 @@ struct Path_LaughingGas final : public Path_TLV
         mTlvType = ReliveTypes::eLaughingGas;
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    s16 mLaughingGasSwitchId = 0;
+    SwitchId mLaughingGasSwitchId;
     static constexpr char kClassName[] = "laughing_gas";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLaughingGas;
 };
@@ -2377,7 +2377,7 @@ struct Path_WorkWheel final : public Path_TLV
         mAttribute = QuiksaveAttribute::eKeepTlvFlags_2;
     }
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mActivationTime = 0;
     s16 mTurnOffTime = 0;
     bool mTurnOffWhenStopped = false;
@@ -2393,7 +2393,7 @@ struct Path_Water final : public Path_TLV
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
     s16 mMaxDrops = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     s16 mSplashTime = 0;
     s16 mSplashVelX = 0;
     s16 mWaterDuration = 0;
@@ -2415,14 +2415,14 @@ struct Path_WheelSyncer final : public Path_TLV
         e1Or2On,
         e1OnOr2Off
     };
-    s16 mInputSwitchId1 = 0;
-    s16 mInputSwitchId2 = 0;
-    s16 mOutputSwitchId = 0;
+    SwitchId mInputSwitchId1;
+    SwitchId mInputSwitchId2;
+    SwitchId mOutputSwitchId;
     OutputRequirement mOutputRequirement = OutputRequirement::eAllOn;
-    s16 mInputSwitchId3 = 0;
-    s16 mInputSwitchId4 = 0;
-    s16 mInputSwitchId5 = 0;
-    s16 mInputSwitchId6 = 0;
+    SwitchId mInputSwitchId3;
+    SwitchId mInputSwitchId4;
+    SwitchId mInputSwitchId5;
+    SwitchId mInputSwitchId6;
     static constexpr char kClassName[] = "wheel_syncer";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eWheelSyncer;
 };
@@ -2438,13 +2438,13 @@ struct Path_Fleech final : public Path_TLV
     reliveXDirection mFacing = reliveXDirection::eRight;
     bool mAsleep = false;
     s16 mAttackAngerIncreaser = 0;
-    s16 mWakeUpSwitchId = 0;
+    SwitchId mWakeUpSwitchId;
     bool mHanging = false;
     s16 mLostTargetTimeout = 0;
     bool mGoesToSleep = false;
     s16 mPatrolRangeInGrids = 0;
     s16 mWakeUpSwitchAngerValue = 0;
-    s16 mCanWakeUpSwitchId = 0;
+    SwitchId mCanWakeUpSwitchId;
     bool mPersistant = false;
     bool mDisabled = false;
     static constexpr char kClassName[] = "fleech";
@@ -2460,7 +2460,7 @@ struct Path_SlurgSpawner final : public Path_Slurg
     }
     s16 mSpawnInterval = 0;
     s16 mMaxSlurgs = 0;
-    s16 mSpawnerSwitchId = 0;
+    SwitchId mSpawnerSwitchId;
     static constexpr char kClassName[] = "slurg_spawner";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlurgSpawner;
 };
@@ -2488,7 +2488,7 @@ struct Path_Drill final : public Path_TLV
     reliveScale mScale = reliveScale::eFull;
     s16 mOnMinPauseTime = 0;
     s16 mOnMaxPauseTime = 0;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     DrillBehavior mDrillBehavior = DrillBehavior::eNotInteractable;
     s16 mOnSpeed = 0;
     bool mStartStateOn = false;
@@ -2513,7 +2513,7 @@ struct Path_Teleporter final : public Path_TLV
     s16 mDestCamera = 0;
     s16 mDestPath = 0;
     EReliveLevelIds mDestLevel = EReliveLevelIds::eNone;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveScale mScale = reliveScale::eFull;
     reliveScreenChangeEffects mWipeEffect = reliveScreenChangeEffects::eBoxOut;
     // Empty mMovie1 means no movie. mMovie2/3 are only ever populated when the original
@@ -2548,9 +2548,9 @@ struct Path_Glukkon final : public Path_TLV
     };
     Behavior mBehavior = Behavior::eCheckForWalls;
     s16 mScreamHelpDelay = 0;
-    s16 mHelpSwitchId = 0;
+    SwitchId mHelpSwitchId;
     s16 mToCalmDelay = 0;
-    s16 mSpawnSwitchId = 0;
+    SwitchId mSpawnSwitchId;
     enum class SpawnType : s16
     {
         eRegularSpawn,
@@ -2568,8 +2568,8 @@ struct Path_Glukkon final : public Path_TLV
         eStoryPhleg,
     };
     GlukkonTypes mGlukkonType = GlukkonTypes::eNormal;
-    s16 mDeathSwitchId = 0;
-    s16 mPlayMovieSwitchId = 0;
+    SwitchId mDeathSwitchId;
+    SwitchId mPlayMovieSwitchId;
     std::string mMovieName; // Empty means no movie
     // The story's progress this Glukkon sets when his movie is over (the game config's global switch: the original games' story Glukkons set theirs)
     SwitchId mDoneSwitch;
@@ -2595,7 +2595,7 @@ struct Path_CrawlingSligButton final : public Path_TLV
         AbeGenericMovement,
     };
     reliveScale mScale = reliveScale::eFull;
-    s16 mSwitchId = 0;
+    SwitchId mSwitchId;
     reliveSwitchOp mAction = reliveSwitchOp::eSetTrue;
     ButtonSounds mOnSound = ButtonSounds::None;
     ButtonSounds mOffSound = ButtonSounds::None;
@@ -2628,10 +2628,10 @@ struct Path_FlyingSlig : public Path_TLV
     s16 mPrechaseDelay = 0;
     s16 mSligBoundId = 0;
     s16 mAlertedListenTime = 0;
-    s16 mSpawnerSwitchId = 0;
+    SwitchId mSpawnerSwitchId;
     s16 mGrenadeDelay = 0;
     s16 mMaxVelocity = 0;
-    s16 mLaunchGrenadeSwitchId = 0;
+    SwitchId mLaunchGrenadeSwitchId;
     bool mPersistant = false;
 
     static constexpr char kClassName[] = "flying_slig";
@@ -2672,7 +2672,7 @@ struct Path_CrawlingSlig final : public Path_TLV
         eRandom,
     };
     CrawlDirection mCrawlDirection = CrawlDirection::eRight;
-    s16 mPanicSwitchId = 0;
+    SwitchId mPanicSwitchId;
     bool mRespawnOnDeath = false;
     static constexpr char kClassName[] = "crawling_slig";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eCrawlingSlig;

@@ -37,6 +37,19 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+
+    // A switch field: a switch number, or the name of a global switch. Until a reflector has a widget for the name it shows the number as the u16 it was and a
+    // name read-only, so a reflector that does not know SwitchId keeps working (Source/Tools/editor/DATA_DRIVEN.md 13.5)
+    virtual void Visit(const char* fieldName, SwitchId& field)
+    {
+        if (!field.mName.empty())
+        {
+            VisitReadOnly(fieldName, field.mName);
+            return;
+        }
+        // The field itself, not a copy: a reflector can keep the reference (the property tree reads and writes it later)
+        Visit(fieldName, field.mId);
+    }
     // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
     // What the field just visited does (its tooltip)
     virtual void Describe(const char* fieldName, const char* text) = 0;
