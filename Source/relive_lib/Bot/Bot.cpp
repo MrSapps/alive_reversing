@@ -4089,6 +4089,15 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                 uxb = uxb || (!slig.mAsleep && !slig.mPossessed && slig.mHalf == f.mHalf && std::abs(slig.mY - f.mY2) <= 30 && std::abs(slig.mX - gateX) < 400 && (slig.mX - gateX) * (mAbe.mX - gateX) < 0);
             }
         }
+        // (nor is a Slig called to see what that does when it is called for a Slig lock or a lever: called on its
+        // own it is out on its floor by the time that is done, not where it is taken over from. Brewery path 19:
+        // Lever#2002 pulled to see, its Slig walked the floor under the lock's ledge, and shot him there.)
+        for (const Goap::Action& a : actions)
+        {
+            const DomainStep& st = domain.mSteps[a.mTag];
+            const Entity* lever = st.mKind == StepKind::eSligLock ? mWorld.Find(static_cast<u32>(st.mEdge)) : nullptr;
+            uxb = uxb || (lever && lever->mSwitch > 1 && Key::Switch(lever->mSwitch) == fact.mKey);
+        }
         if (uxb)
         {
             continue;
