@@ -263,13 +263,14 @@ void Engine::Init_GameStates()
 {
     if (GetGameType() == GameType::eAo)
     {
-        gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
-        gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
+        // AO's tally is its own pair, not AE's (this used to write AE's, so a new Abe left AO's tally as it was)
+        AO::gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
+        AO::gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
     }
     else
     {
-        gKilledMudokons = gFeeco_Restart_KilledMudCount;
-        gRescuedMudokons = gFeecoRestart_SavedMudCount;
+        gKilledMudokons = 0;
+        gRescuedMudokons = 0;
     }
 
     gDeathGasOn = false; // GasCountDown

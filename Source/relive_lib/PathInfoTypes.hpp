@@ -80,6 +80,7 @@ struct LevelInfo final
     // Rules of the whole level ("world_rules" in level_info.json)
     bool mPurpleLight = true; // a screen change out of it shows the purple light effect (the Board Room has none)
     bool mAlarmFlash = true;  // the alarm flashes the screen red (the Stock Yards' does not)
+    bool mKeepSoundChannels = false; // going into it from another level the sound channels (the music) go on: the screen change does not silence them (AO's escapes and return)
 };
 
 // "rock", "meat", "bone", "grenade" or "none" (anything else is logged as being from `where` and is none)

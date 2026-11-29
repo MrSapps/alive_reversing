@@ -28,6 +28,9 @@
 #include "data_conversion/file_system.hpp"
 #include "../AliveLibAE/Abe.hpp"
 #include "../AliveLibAE/DDCheat.hpp"
+#include "GameObjects/BaseThrowable.hpp"
+#include "../AliveLibAE/GameEnderController.hpp"
+#include "../AliveLibAO/DDCheat.hpp"
 #include "../AliveLibAE/Input.hpp"
 #include "../AliveLibAE/MainMenu.hpp"
 #include "../AliveLibAE/PauseMenu.hpp"
@@ -498,6 +501,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "set_tally")
     {
         return expectArgs(2, "set_tally <killed> <rescued>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "end_game")
+    {
+        return expectArgs(0, "end_game");
     }
 
     if (name == "story_flag")
@@ -1248,8 +1256,55 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             return false;
         }
-        gKilledMudokons = static_cast<s16>(std::stoi(args[0]));
-        gRescuedMudokons = static_cast<s16>(std::stoi(args[1]));
+        // AO keeps its tally in its own pair (AO::gKilledMudokons), apart from AE's
+        const s16 killed = static_cast<s16>(std::stoi(args[0]));
+        const s16 rescued = static_cast<s16>(std::stoi(args[1]));
+        if (GetGameType() == GameType::eAo)
+        {
+            AO::gKilledMudokons = killed;
+            AO::gRescuedMudokons = rescued;
+        }
+        else
+        {
+            gKilledMudokons = killed;
+            gRescuedMudokons = rescued;
+        }
+        return true;
+    }
+
+    if (name == "end_game")
+    {
+        // The game ender decides the ending now (as when Abe's bird portal collapses), from the tally
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            CreateGameEnderController(mResMan, map);
+            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+                if (pObj && pObj->Type() == ReliveTypes::eGameEnderController)
+                {
+                    static_cast<::GameEnderController*>(pObj)->ForceEnding();
+                }
+            }
+        }
+        else
+        {
+            AO::GameEnderController::CreateGameEnderController(mResMan, map);
+            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+                if (pObj && pObj->Type() == ReliveTypes::eGameEnderController)
+                {
+                    auto* pEnder = static_cast<AO::GameEnderController*>(pObj);
+                    pEnder->mState = AO::GameEnderControllerStates::eDetermineEnding_1;
+                    pEnder->mTimer = 0;
+                }
+            }
+        }
         return true;
     }
 
@@ -2444,7 +2499,9 @@ std::string Automation::StateJson(BaseMap& map) const
             flags.push_back("healing");
         }
         state["story_flags"] = flags;
-        state["tally"] = {{"killed", gKilledMudokons}, {"rescued", gRescuedMudokons}};
+        state["abe_invincible"] = gAbeInvincible;
+        state["infinite_throwables"] = gInfiniteThrowables;
+        state["tally"] = GetGameType() == GameType::eAo ? nlohmann::json({{"killed", AO::gKilledMudokons}, {"rescued", AO::gRescuedMudokons}}) : nlohmann::json({{"killed", gKilledMudokons}, {"rescued", gRescuedMudokons}});
         if (GetGameType() == GameType::eAo)
         {
             if (AO::gAbe)

@@ -301,6 +301,7 @@ void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
     {
         mLevelInfo.mPurpleLight = levelInfo["world_rules"].value("purple_light", true);
         mLevelInfo.mAlarmFlash = levelInfo["world_rules"].value("alarm_flash", true);
+        mLevelInfo.mKeepSoundChannels = levelInfo["world_rules"].value("keep_sound_channels", false);
     }
     if (levelInfo.contains("sound_environment"))
     {

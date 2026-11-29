@@ -249,7 +249,9 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
         levelInfo["background_music"] = pRoot->mBgMusicId;
         levelInfo["sound_environment"] = OriginalMusic::AoEnvironment(static_cast<s32>(MapWrapper::ToAO(level)));
         // The Board Room has no purple light effect; the Stock Yards' alarm does not flash
-        levelInfo["world_rules"] = {{"purple_light", level != EReliveLevelIds::eBoardRoom}, {"alarm_flash", level != EReliveLevelIds::eStockYards && level != EReliveLevelIds::eStockYardsReturn}};
+        levelInfo["world_rules"] = {{"purple_light", level != EReliveLevelIds::eBoardRoom}, {"alarm_flash", level != EReliveLevelIds::eStockYards && level != EReliveLevelIds::eStockYardsReturn},
+                                    // The music goes on into the return to Rupture Farms and the two nests
+                                    {"keep_sound_channels", level == EReliveLevelIds::eRuptureFarmsReturn || level == EReliveLevelIds::eForestChase || level == EReliveLevelIds::eDesertEscape}};
         levelInfo["mudokons"] = {{"total", 99}, {"good_ending", 50}, {"bad_ending", 75}, {"in_level", 0}};
     }
     else
@@ -266,7 +268,7 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
 
 bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLevelIds level)
 {
-    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules"))
+    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules") && (!isAo || levelInfo["world_rules"].contains("keep_sound_channels")))
     {
         return false;
     }
@@ -280,6 +282,12 @@ bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLev
             levelInfo[it.key()] = it.value();
             changed = true;
         }
+    }
+    // A key of the rules that were written before it
+    if (isAo && levelInfo["world_rules"].is_object() && !levelInfo["world_rules"].contains("keep_sound_channels") && original.contains("world_rules"))
+    {
+        levelInfo["world_rules"]["keep_sound_channels"] = original["world_rules"].value("keep_sound_channels", false);
+        changed = true;
     }
     return changed;
 }

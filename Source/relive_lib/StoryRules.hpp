@@ -54,6 +54,43 @@ struct StoryRule final
     s32 mDoorState = 0;
 };
 
+// One ending of the game (game_config.json "endings"): the first whose condition holds is the one that plays (GameEnderController). The state machine that waits
+// for the portal and for a key between the steps is code; what it says is data: the thresholds are the level's (level_info.json "mudokons"), the screens, the
+// movies and what each ending does to the world are here.
+struct StoryEnding final
+{
+    std::string mName;
+    // "rescued_at_least": a number, or "total" and "good" (the level's Mudokon counts); "killed_at_least": a number or "bad". -1: no such condition
+    s32 mRescuedAtLeast = -1;
+    s32 mKilledAtLeast = -1;
+    bool mRescuedIsTotal = false;
+    bool mRescuedIsGood = false;
+    bool mKilledIsBad = false;
+
+    struct Step final
+    {
+        EReliveLevelIds mLevel = EReliveLevelIds::eNone;
+        s32 mPath = 1;
+        s32 mCamera = 1;
+        std::vector<std::string> mMovies;
+        bool mFreeAnimations = false;
+    };
+    // The first screen, with its movies, and what follows each press of a key
+    Step mGo;
+    std::vector<Step> mThen;
+
+    // What the ending does as it begins (absent: it leaves it as it is)
+    s32 mAbeInvincible = -1;      // 0 or 1
+    s32 mInfiniteThrowables = -1; // 0 or 1
+    bool mKillAbe = false;
+    bool mClearRestartTally = false;
+    bool mRestoreTally = false;
+    bool mRemovePauseMenu = false;
+    bool mStopGas = false;
+    bool mGiveThrowable = false; // a throwable if Abe has none (AO's very bad ending)
+    std::vector<u16> mClears;     // switches set to 0
+};
+
 // A row of one of the menu's lists (game_config.json "level_select", "demos", "movie_select")
 struct MenuRow final
 {
@@ -118,10 +155,18 @@ public:
     const std::vector<MenuRow>& LevelSelect() const { return mLevelSelect; }
     const std::vector<MenuRow>& Demos() const { return mDemos; }
     const std::vector<MenuRow>& MovieSelect() const { return mMovieSelect; }
+    // The endings, in the order they are tried (empty: the game has none in its config)
+    const std::vector<StoryEnding>& Endings() const { return mEndings; }
+    // The first ending whose condition holds for the tally and the level's counts, null if none
+    const StoryEnding* ChooseEnding(s32 rescued, s32 killed, s32 total, s32 good, s32 bad) const;
+    // The ending of that name, null if none (an old save names its ending by the original game's tiers)
+    const StoryEnding* FindEnding(const std::string& name) const;
+
     // The movie of the main menu's backstory button (AE)
     const std::string& BackstoryMovie() const { return mBackstoryMovie; }
 
 private:
+    std::vector<StoryEnding> mEndings;
     std::vector<MenuRow> mLevelSelect;
     std::vector<MenuRow> mDemos;
     std::vector<MenuRow> mMovieSelect;

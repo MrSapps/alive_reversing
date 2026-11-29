@@ -584,6 +584,40 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
     return result;
 }
 
+bool ResourceManager::PeekKeepSoundChannels(EReliveLevelIds level)
+{
+    const auto key = static_cast<s32>(level);
+    auto cached = mPeekedKeepSoundChannels.find(key);
+    if (cached != mPeekedKeepSoundChannels.end())
+    {
+        return cached->second;
+    }
+    bool keep = false;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path levelInfo = PerLvlBasePath(basePath, level);
+        levelInfo.Append("level_info.json");
+        const std::string text = mFs.LoadToString(levelInfo);
+        if (text.empty())
+        {
+            continue;
+        }
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded())
+        {
+            // Level info from before the key is the original game's
+            if (basePath != mModPath)
+            {
+                PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(level));
+            }
+            keep = j.contains("world_rules") && j["world_rules"].value("keep_sound_channels", false);
+        }
+        break;
+    }
+    mPeekedKeepSoundChannels[key] = keep;
+    return keep;
+}
+
 ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
 {
     if (!mFmvEntriesLoaded)
@@ -639,7 +673,7 @@ std::string ResourceManager::GameConfigText()
         }
         // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
         const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 4)
+        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 5)
         {
             break;
         }

@@ -718,9 +718,10 @@ void Map::NotifyObjectsOfScreenChange()
         }
 
         // TODO: Re-check this logic
-        if (mNextLevel != EReliveLevelIds::eMenu)
+        if (!IsMenuLevel(mNextLevel))
         {
-            if ((mNextLevel != EReliveLevelIds::eRuptureFarmsReturn && mNextLevel != EReliveLevelIds::eForestChase && mNextLevel != EReliveLevelIds::eDesertEscape) || (mNextLevel == EReliveLevelIds::eBoardRoom && mCurrentLevel == EReliveLevelIds::eBoardRoom))
+            // Going into some levels the music goes on (their level_info.json says so: world_rules keep_sound_channels)
+            if (!mResourceManager.PeekKeepSoundChannels(mNextLevel))
             {
                 mSoundChannelsMask = 0;
             }

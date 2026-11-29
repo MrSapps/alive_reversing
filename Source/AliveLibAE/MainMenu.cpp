@@ -481,8 +481,6 @@ MainMenuController::MainMenuController(relive::Path_TLV* /*pTlv*/, const Guid& t
     gRescuedMudokons = 0;
     gAttract = 0;
     gSavedKilledMudsPerZulag.mData[ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData) - 1] = 0;
-    gFeeco_Restart_KilledMudCount = 0;
-    gFeecoRestart_SavedMudCount = 0;
 
     if (mMap.mCurrentCamera == MainMenuCams::eCheatMenu_SelectFMVCam)
     {
