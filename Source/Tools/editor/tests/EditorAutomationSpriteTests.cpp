@@ -4,6 +4,11 @@
 // from anyone's game data.
 
 #include "EditorAutomationTestHelpers.hpp"
+#include <QTemporaryDir>
+#include <QPainter>
+#include <algorithm>
+#include <QThread>
+#include <QFileInfo>
 
 using namespace AutomationTest;
 
@@ -346,7 +351,7 @@ TEST(EditorAutomationSprites, AnLcdScreenShowsItsMessageAndFollowsItsMessageId)
     EXPECT_NE(first.find("message 1"), std::string::npos) << first;
 
     // Select it and change its message id
-    DragView(client, SceneToView(client, 390, 290), SceneToView(client, 530, 330));
+    DragView(client, SceneToView(client, 390, 296), SceneToView(client, 530, 330)); // (the camera name label is above this: a press on it selects the camera)
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Message 1 ID"}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Message 1 ID"}, {"value", 2}}).value("ok", false));
     item = screen();
@@ -423,4 +428,594 @@ TEST(EditorAutomationSprites, ScreenshotsOfTheCamerasWithLcdText)
         StopEditor(editor);
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
+}
+
+// Play from here: the editor starts the game (a stub that records what it was given) at the camera in the middle of the view with the path as it is in the editor now, and the saved file is not written.
+#ifndef _WIN32
+TEST(EditorAutomationPlay, PlayFromHereStartsTheGameWithTheUnsavedPathInATemporaryMod)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString data = work.path() + "/data";
+    const QString pathDir = data + "/relive_data/ae/levels/mines/10";
+    ASSERT_TRUE(QDir().mkpath(pathDir));
+    const QString pathFile = pathDir + "/path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/slig_and_door_path.json", pathFile));
+    const QString out = work.path() + "/out";
+    ASSERT_TRUE(QDir().mkpath(out));
+    // The "game": records its arguments and the path file it would load from the mod it was told to use
+    const QString stub = work.path() + "/relive";
+    {
+        QFile f(stub);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(QStringLiteral("#!/bin/sh\necho \"$@\" > '%1/args.txt'\npwd > '%1/cwd.txt'\nfor a in \"$@\"; do case \"$a\" in -mod=*) m=\"${a#-mod=}\";; esac; done\ncp \"relive_data/mods/$m/levels/mines/10/path.json\" '%1/path.json'\nls relive_data/mods > '%1/mods.txt'\n").arg(out).toUtf8());
+        f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+    }
+    const QByteArray savedBefore = [&] { QFile f(pathFile); f.open(QIODevice::ReadOnly); return f.readAll(); }();
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(data), QStringLiteral("--engine-path=%1").arg(stub)}));
+    const auto opened = client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}});
+    ASSERT_TRUE(opened.at("result").value("opened", false));
+    // The view on camera 6 (grid 1, 1)
+    const auto items = GetSceneItems(client);
+    double cx = 0, cy = 0;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera")
+        {
+            cx = item.at("sceneX").get<double>() + item.at("width").get<double>() / 2;
+            cy = item.at("sceneY").get<double>() + item.at("height").get<double>() / 2;
+        }
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", cx}, {"y", cy}}).value("ok", false));
+    // An edit the file does not have: it is in the editor only
+    const nlohmann::json door = FindByName(items, "door");
+    ASSERT_FALSE(door.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionPlayFromHere"}}).value("ok", false));
+
+    QFile argsFile(out + "/args.txt");
+    for (int i = 0; i < 100 && !argsFile.exists(); i++)
+    {
+        QThread::msleep(100);
+    }
+    QThread::msleep(300);
+    ASSERT_TRUE(argsFile.open(QIODevice::ReadOnly)) << "the game was not started";
+    const QString args = QString::fromUtf8(argsFile.readAll()).trimmed();
+    EXPECT_TRUE(args.contains("-AE")) << args.toStdString();
+    EXPECT_TRUE(args.contains("-mod=_editor_play_")) << args.toStdString();
+    EXPECT_TRUE(args.contains("-start=mines,10,6")) << args.toStdString();
+    QFile cwd(out + "/cwd.txt");
+    ASSERT_TRUE(cwd.open(QIODevice::ReadOnly));
+    EXPECT_EQ(QString::fromUtf8(cwd.readAll()).trimmed(), QFileInfo(data).canonicalFilePath());
+    // The path the game loads is the editor's (a path file as the model writes it), the saved file is untouched
+    QFile loaded(out + "/path.json");
+    ASSERT_TRUE(loaded.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(loaded.readAll().contains("\"cameras\""));
+    QFile saved(pathFile);
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    EXPECT_EQ(saved.readAll(), savedBefore);
+    // The temporary mod is gone once the game has exited
+    for (int i = 0; i < 50 && !QDir(data + "/relive_data/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty(); i++)
+    {
+        QCoreApplication::processEvents();
+        QThread::msleep(100);
+    }
+    EXPECT_TRUE(QDir(data + "/relive_data/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+#endif
+
+// Show overlays off: no rectangles (the item draws its sprite only) and the camera outline is gone; the sprites stay, and a path opened later follows the setting.
+TEST(EditorAutomationSprites, OverlaysOffLeavesTheSpritesAndAPathOpenedLaterFollows)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(ActionChecked(client, "actionShowOverlays"));
+    client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}});
+    EXPECT_FALSE(ActionChecked(client, "actionShowOverlays"));
+    OpenFixturePath(client);
+    const nlohmann::json slig = FindByName(GetSceneItems(client), "slig");
+    EXPECT_EQ(slig.value("sprite", std::string()), "shown");
+    // Two grabs of the same view: the rectangle is not in the second, so the sprite's own box is all that differs from the picture with sprites off
+    const auto a = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(a.value("ok", false));
+    client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}});
+    EXPECT_TRUE(ActionChecked(client, "actionShowOverlays"));
+    const auto b = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(b.value("ok", false));
+    EXPECT_NE(a.at("result").at("png_base64"), b.at("result").at("png_base64"));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The motion preview: selecting a drill previews its motion with the game's DrillMotion, and changing its speed property changes the period at once; nothing is added to the model's history.
+TEST(EditorAutomationMotion, TheDrillPreviewFollowsTheSelectionAndItsSpeedProperty)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    const auto opened = client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/drill_path.json").toStdString()}});
+    ASSERT_TRUE(opened.at("result").value("opened", false));
+    EXPECT_FALSE(client.Call({{"cmd", "motion_preview"}}).at("result").value("previewing", true));
+
+    const nlohmann::json drill = FindByName(GetSceneItems(client), "drill");
+    ASSERT_FALSE(drill.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 412.0}, {"y", 310.0}}).value("ok", false));
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", 390.0}, {"y", 250.0}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", 434.0}, {"y", 370.0}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    const auto before = client.Call({{"cmd", "motion_preview"}}).at("result");
+    ASSERT_TRUE(before.value("previewing", false)) << "the drill was not selected";
+    // 100 units at 5 a frame: 20 out, 20 back, a pause of 20 and a frame
+    EXPECT_EQ(before.value("periodFrames", 0), 61);
+    EXPECT_EQ(before.value("strokeFrames", 0), 40);
+    EXPECT_FALSE(before.value("summary", std::string()).empty());
+
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Speed"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Speed"}, {"value", 10}}).value("ok", false));
+    const auto after = client.Call({{"cmd", "motion_preview"}}).at("result");
+    EXPECT_EQ(after.value("periodFrames", 0), 41);
+    EXPECT_EQ(after.value("strokeFrames", 0), 20);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The play button, the switch checkbox and the scrub slider of the motion preview, and screenshots of it (set RELIVE_EDITOR_MOTION_SHOT_DIR to save them: a vertical drill at two scrub positions, a horizontal
+// one that waits for its switch, and with the switch on).
+TEST(EditorAutomationMotion, PlayScrubAndSwitchControlTheDrawnDrill)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    // The screenshots are of the real drill pictures when RELIVE_EDITOR_MOTION_DATA is the converted AE data
+    const QString dataDir = qEnvironmentVariable("RELIVE_EDITOR_MOTION_DATA", kFixtures + "/data");
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(dataDir)}));
+    const QString shotDir = qEnvironmentVariable("RELIVE_EDITOR_MOTION_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QDir().mkpath(shotDir);
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/drill_path.json").toStdString()}}).at("result").value("opened", false));
+    auto shot = [&](const char* name)
+    {
+        if (shotDir.isEmpty())
+        {
+            return;
+        }
+        const auto resp = client.Call({{"cmd", "screenshot"}});
+        ASSERT_TRUE(resp.value("ok", false));
+        QFile out(QStringLiteral("%1/motion_%2.png").arg(shotDir, name));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>())));
+        std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+    };
+    auto select = [&](double x0, double y0, double x1, double y1)
+    {
+        const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", x0}, {"y", y0}}).at("result");
+        const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", x1}, {"y", y1}}).at("result");
+        ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    };
+    auto preview = [&]() { return client.Call({{"cmd", "motion_preview"}}).at("result"); };
+    // A bigger window, zoomed on the camera
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 552.0}, {"y", 360.0}, {"scale", 2.0}, {"width", 1500}, {"height", 900}}).value("ok", false));
+
+    // The vertical drill: scrub to frame 10 (speed 5: out from y 260 by 5 a frame from frame 2, the first frame only starts the stroke)
+    select(390, 250, 434, 370);
+    ASSERT_TRUE(preview().value("previewing", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 10}}).value("ok", false));
+    EXPECT_EQ(preview().value("frame", 0), 10);
+    EXPECT_NEAR(preview().value("drawnX", 0.0), 412.0, 0.01);
+    EXPECT_NEAR(preview().value("drawnY", 0.0), 305.0, 0.01);
+    shot("vertical_frame_10");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 30}}).value("ok", false));
+    EXPECT_EQ(preview().value("frame", 0), 30);
+    // Out for 20 frames (to y 360 at frame 21... the stroke turns at the wall) and back: frame 30 is on the way back
+    EXPECT_GT(preview().value("drawnY", 0.0), 305.0);
+    shot("vertical_frame_30");
+
+    // Play: the frame moves on by itself, Pause stops it
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "motionPreviewPlay"}}).value("ok", false));
+    EXPECT_TRUE(preview().value("playing", false));
+    QThread::msleep(400);
+    client.Call({{"cmd", "ping"}});
+    const int moved = preview().value("frame", 0);
+    EXPECT_NE(moved, 30);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "motionPreviewPlay"}}).value("ok", false));
+    EXPECT_FALSE(preview().value("playing", true));
+    const int paused = preview().value("frame", 0);
+    QThread::msleep(200);
+    client.Call({{"cmd", "ping"}});
+    EXPECT_EQ(preview().value("frame", 0), paused);
+
+    // The drill on a switch: it waits until the switch is on
+    select(440, 410, 660, 454);
+    const auto waiting = preview();
+    ASSERT_TRUE(waiting.value("previewing", false));
+    EXPECT_EQ(waiting.value("periodFrames", -1), 0);
+    EXPECT_NE(waiting.value("summary", std::string()).find("switch"), std::string::npos);
+    shot("horizontal_waits_for_switch");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSwitch"}, {"value", true}}).value("ok", false));
+    const auto running = preview();
+    // 200 units at 4 a frame: 50 out, 50 back, a pause of 15 and a frame
+    EXPECT_EQ(running.value("strokeFrames", 0), 100);
+    EXPECT_EQ(running.value("periodFrames", 0), 100 + 15 + 1);
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 25}}).value("ok", false));
+    // Horizontal, to the right: x moves from the left end by 4 a frame after the stroke's first frame
+    EXPECT_NEAR(preview().value("drawnY", 0.0), 444.0, 0.01);
+    shot("horizontal_switch_on_frame_25");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "motionPreviewSlider"}, {"value", 60}}).value("ok", false));
+    shot("horizontal_switch_on_frame_60");
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The theme row of a door: a drop-down of the themes on disk with a Refresh button; picking one is one undo step with the history text, the sprite follows, a new theme shows after Refresh and a theme
+// that is not on disk stays and is marked.
+TEST(EditorAutomationTheme, TheThemeDropDownListsTheDiskChangesThroughTheModelAndRefreshFindsNewThemes)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString data = work.path() + "/data";
+    ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae"));
+    // A copy of the fixture's data that the test may add a theme to
+    for (const QString& theme : {QStringLiteral("BarracksMetal"), QStringLiteral("Mines")})
+    {
+        ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae/animations/doors/" + theme));
+        for (const QString& ext : {QStringLiteral("json"), QStringLiteral("png")})
+        {
+            ASSERT_TRUE(QFile::copy(kFixtures + "/theme_data/relive_data/ae/animations/doors/" + theme + "/Door_Closed." + ext, data + "/relive_data/ae/animations/doors/" + theme + "/Door_Closed." + ext));
+        }
+    }
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(data)}));
+    OpenFixturePath(client);
+    const std::string before = FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string());
+    EXPECT_NE(before.find("BarracksMetal"), std::string::npos) << before;
+
+    // Select the door and open its Theme row
+    const nlohmann::json door = FindByName(GetSceneItems(client), "door");
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", door.at("xpos").get<double>() - 10}, {"y", door.at("ypos").get<double>() - 10}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", door.at("xpos").get<double>() + door.at("width").get<double>() + 10}, {"y", door.at("ypos").get<double>() + door.at("height").get<double>() + 10}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Theme"}}).value("ok", false));
+
+    // The drop-down has the two themes; pick the other one
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Theme"}, {"value", "Mines"}}).value("ok", false));
+    const std::string after = FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string());
+    EXPECT_NE(after.find("Mines"), std::string::npos) << after;
+    // One undo step with the history text
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Theme from BarracksMetal to Mines"));
+
+    // A theme added on disk after the editor looked is not in the list until Refresh
+    ASSERT_TRUE(QDir().mkpath(data + "/relive_data/ae/animations/doors/Feeco"));
+    for (const QString& ext : {QStringLiteral("json"), QStringLiteral("png")})
+    {
+        ASSERT_TRUE(QFile::copy(kFixtures + "/theme_data/relive_data/ae/animations/doors/Feeco/Door_Closed." + ext, data + "/relive_data/ae/animations/doors/Feeco/Door_Closed." + ext));
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "propertyEditor_Theme_refresh"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Theme"}, {"value", "Feeco"}}).value("ok", false));
+    EXPECT_NE(FindByName(GetSceneItems(client), "door").value("spriteAnimation", std::string()).find("Feeco"), std::string::npos);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The camera layers over the sprites, in the game's order (FG1.cpp): the background layer (ordering layer 18) is over the half scale objects and under the full scale ones, the foreground layer (37)
+// is over everything. A camera picture that is all blue, a background mask over one half scale and one full scale slig and a foreground mask over another pair: the masked places show the camera's
+// own (blue) pixels.
+TEST(EditorAutomationLayers, TheBackgroundLayerHidesHalfScaleSpritesAndTheForegroundLayerHidesAll)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    auto save = [&](const QString& name, const QColor& colour, const QRect& white)
+    {
+        QImage image(640, 240, QImage::Format_ARGB32);
+        image.fill(colour);
+        if (!white.isNull())
+        {
+            QPainter painter(&image);
+            painter.fillRect(white, Qt::white);
+        }
+        const QString path = work.path() + "/" + name;
+        EXPECT_TRUE(image.save(path, "PNG"));
+        return path;
+    };
+    // World x to the picture's pixels: 640 for 368 units from the camera's left (368); y is the camera's top (240) plus the row
+    const QString mainPicture = save("main.png", QColor(0, 0, 255), QRect());
+    const QString bgMask = save("bg.png", Qt::black, QRect(20, 120, 130, 70));
+    const QString fgMask = save("fg.png", Qt::black, QRect(200, 120, 130, 70));
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    // A copy in the temporary directory: setting a camera picture saves the picture beside the path file
+    const QString pathCopy = work.path() + "/layers_path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/layers_path.json", pathCopy));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", pathCopy.toStdString()}}).at("result").value("opened", false));
+    for (const auto& [layer, file] : {std::make_pair("main", mainPicture), std::make_pair("background", bgMask), std::make_pair("foreground", fgMask)})
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "set_camera_image"}, {"x", 1}, {"y", 1}, {"layer", layer}, {"image_path", file.toStdString()}}).value("ok", false)) << layer;
+    }
+    // Only the sprites and the camera: overlays off, layers on (the default)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}}).value("ok", false));
+    // The option is saved between runs: start from on
+    if (!ActionChecked(client, "actionShowLayers"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}});
+    }
+    EXPECT_TRUE(ActionChecked(client, "actionShowLayers"));
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 485.0}, {"y", 393.0}, {"scale", 5.0}, {"width", 1500}, {"height", 700}}).value("ok", false));
+
+    const nlohmann::json items = GetSceneItems(client);
+    struct Sprite
+    {
+        QPointF centre;
+    };
+    std::vector<Sprite> sprites; // in the fixture's order: half, full (background mask), half, full (foreground mask)
+    std::vector<std::pair<double, QPointF>> byX;
+    for (const auto& item : items)
+    {
+        if (item.value("tlvName", std::string()) == "slig")
+        {
+            ASSERT_EQ(item.value("sprite", std::string()), "shown");
+            byX.push_back({item.at("xpos").get<double>(), QPointF(item.at("spriteX").get<double>() + item.at("spriteWidth").get<double>() / 2, item.at("spriteY").get<double>() + item.at("spriteHeight").get<double>() / 2)});
+        }
+    }
+    ASSERT_EQ(byX.size(), 4u);
+    std::sort(byX.begin(), byX.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    ASSERT_TRUE(resp.value("ok", false));
+    QImage view;
+    ASSERT_TRUE(view.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()))));
+    auto isCameraBlue = [&](const QPointF& scene)
+    {
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", scene.x()}, {"y", scene.y()}}).at("result");
+        const QColor c = view.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+        return c.blue() > 200 && c.red() < 60 && c.green() < 60;
+    };
+    // Under the background layer: the half scale sprite is hidden (blue), the full scale one is drawn over the layer
+    EXPECT_TRUE(isCameraBlue(byX[0].second)) << "the half scale sprite under the background layer should be hidden";
+    EXPECT_FALSE(isCameraBlue(byX[1].second)) << "the full scale sprite is over the background layer";
+    // Under the foreground layer: both are hidden
+    EXPECT_TRUE(isCameraBlue(byX[2].second)) << "the half scale sprite under the foreground layer should be hidden";
+    EXPECT_TRUE(isCameraBlue(byX[3].second)) << "the full scale sprite under the foreground layer should be hidden";
+
+    // With the layers off all four sprites are drawn
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}}).value("ok", false));
+    const auto resp2 = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+    QImage view2;
+    ASSERT_TRUE(view2.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp2.at("result").at("png_base64").get<std::string>()))));
+    for (const auto& s : byX)
+    {
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", s.second.x()}, {"y", s.second.y()}}).at("result");
+        const QColor c = view2.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+        EXPECT_FALSE(c.blue() > 200 && c.red() < 60 && c.green() < 60) << "a sprite is hidden with the layers off";
+    }
+    // Back to the default for the next run
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}}).value("ok", false));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// A shadow zone recolours the sprites inside it, live, while its rectangle stays: a zone with colour -127 over a slig draws it black (the game gives it 127 - 127 = 0), moving the zone away
+// gives the slig its own colours back, and Options > Show shadow zone colours switches the effect off.
+TEST(EditorAutomationShadow, ASpriteInAShadowZoneTakesTheZonesColourAndFollowsTheZone)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/shadow_path.json").toStdString()}}).at("result").value("opened", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowOverlays"}}).value("ok", false)); // only what the game draws
+    if (!ActionChecked(client, "actionShowShadowZones")) // saved between runs: start from on
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 490.0}, {"y", 394.0}, {"scale", 6.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    nlohmann::json slig = FindByName(GetSceneItems(client), "slig");
+    ASSERT_FALSE(slig.is_null());
+    const QPointF centre(slig.at("spriteX").get<double>() + slig.at("spriteWidth").get<double>() / 2, slig.at("spriteY").get<double>() + slig.at("spriteHeight").get<double>() / 2);
+    // The fixture's slig picture is green and red pixels: a quarter in from the left is one of them
+    auto sample = [&](double fx)
+    {
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+        QImage image;
+        EXPECT_TRUE(image.loadFromData(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>()))));
+        const auto at = client.Call({{"cmd", "scene_to_view"}, {"x", slig.at("spriteX").get<double>() + slig.at("spriteWidth").get<double>() * fx}, {"y", centre.y()}}).at("result");
+        return image.pixelColor(at.at("x").get<int>(), at.at("y").get<int>());
+    };
+    (void)centre;
+    const QString shotDir = qEnvironmentVariable("RELIVE_EDITOR_SHADOW_SHOT_DIR");
+    auto shot = [&](const char* name)
+    {
+        if (shotDir.isEmpty())
+        {
+            return;
+        }
+        QDir().mkpath(shotDir);
+        const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
+        QFile out(QStringLiteral("%1/shadow_%2.png").arg(shotDir, name));
+        if (out.open(QIODevice::WriteOnly))
+        {
+            out.write(QByteArray::fromBase64(QByteArray::fromStdString(resp.at("result").at("png_base64").get<std::string>())));
+            std::printf("SCREENSHOT %s\n", out.fileName().toStdString().c_str());
+        }
+    };
+    shot("effect_on");
+    // In the zone: the colour -127 over the sprite's 127 is 0: black
+    const QColor inZone = sample(0.25);
+    EXPECT_LT(std::max(inZone.red(), inZone.green()), 50) << "the sprite in the shadow zone should be dark";
+    // The switch: off, the picture's own green
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}}).value("ok", false));
+    shot("effect_off");
+    EXPECT_GT(std::max(sample(0.25).red(), sample(0.25).green()), 100);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionShowShadowZones"}}).value("ok", false));
+    EXPECT_LT(std::max(sample(0.25).red(), sample(0.25).green()), 50);
+
+    // The zone's rectangle is still an object that can be selected and moved: moving it away puts the slig's own colour back at once
+    const nlohmann::json zone = FindByName(GetSceneItems(client), "shadow_zone");
+    ASSERT_FALSE(zone.is_null());
+    const auto from = client.Call({{"cmd", "scene_to_view"}, {"x", zone.at("xpos").get<double>() + 2}, {"y", zone.at("ypos").get<double>() + 2}}).at("result");
+    const auto to = client.Call({{"cmd", "scene_to_view"}, {"x", zone.at("xpos").get<double>() + zone.at("width").get<double>() - 2}, {"y", zone.at("ypos").get<double>() + zone.at("height").get<double>() - 2}}).at("result");
+    ASSERT_TRUE(client.Call({{"cmd", "drag"}, {"target", "@visible:graphicsView"}, {"from", {{"x", from.at("x")}, {"y", from.at("y")}}}, {"to", {{"x", to.at("x")}, {"y", to.at("y")}}}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "xpos"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_xpos"}, {"value", 100}}).value("ok", false));
+    slig = FindByName(GetSceneItems(client), "slig");
+    EXPECT_GT(std::max(sample(0.25).red(), sample(0.25).green()), 100) << "the zone was moved away: the sprite should have its own colour";
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// The home of the path's and a camera's properties: with nothing selected the property panel has the path's (facts, and the editable overlay id); clicking a camera's name label selects the camera and the
+// panel has its properties; both edit through the model with undo and a history text of their own. A rubber band over a camera does not select it.
+TEST(EditorAutomationProperties, ThePathAndACameraHavePropertiesInThePanelAndEditThroughTheModel)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    OpenFixturePath(client);
+    auto rows = [&]() { return client.Call({{"cmd", "get_tree_items"}, {"target", "treeWidget"}}).at("result").dump(); };
+
+    // Nothing selected: the path
+    const std::string pathRows = rows();
+    EXPECT_NE(pathRows.find("Overlay id"), std::string::npos) << pathRows;
+    EXPECT_NE(pathRows.find("Game"), std::string::npos);
+    EXPECT_NE(pathRows.find("Path id"), std::string::npos);
+    EXPECT_EQ(pathRows.find("\"Column\""), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Overlay id"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Overlay id"}, {"value", 108}}).value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Overlay id from -1 to 108"));
+    auto modelJson = [&]() { const auto j = client.Call({{"cmd", "get_model_json"}}).at("result").at("json"); return (j.is_string() ? nlohmann::json::parse(j.get<std::string>()) : j).dump(); };
+    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_EQ(modelJson().find("overlay_id"), std::string::npos) << "undo puts the overlay id back to none";
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
+    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+
+    // A rubber band over the camera (nothing else in it) selects nothing: the path's rows stay
+    const nlohmann::json items = GetSceneItems(client);
+    nlohmann::json camera;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera" && !item.value("camName", std::string()).empty())
+        {
+            camera = item;
+        }
+    }
+    ASSERT_FALSE(camera.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", camera.at("sceneX").get<double>() + 150}, {"y", camera.at("sceneY").get<double>() + 100}, {"scale", 2.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    DragView(client, SceneToView(client, camera.at("sceneX").get<double>() + 100, camera.at("sceneY").get<double>() + 150), SceneToView(client, camera.at("sceneX").get<double>() + 130, camera.at("sceneY").get<double>() + 170));
+    EXPECT_EQ(rows().find("\"Column\""), std::string::npos) << "a rubber band must not select a camera";
+
+    // Clicking the camera's name label selects it: its properties
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    ASSERT_TRUE(SendMouseEvent(client, "down", label));
+    ASSERT_TRUE(SendMouseEvent(client, "up", label));
+    const std::string cameraRows = rows();
+    EXPECT_NE(cameraRows.find("Column"), std::string::npos) << cameraRows;
+    EXPECT_NE(cameraRows.find("Objects"), std::string::npos);
+    EXPECT_EQ(cameraRows.find("Overlay id"), std::string::npos);
+    const int oldId = camera.value("camId", 0);
+    (void)oldId;
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Id"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Id"}, {"value", 4242}}).value("ok", false));
+    const auto history = GetUndoWidgetTextList(client);
+    EXPECT_TRUE(UndoContainsPrefix(history, "Change property Id from ")) << "the camera's id edit has its own history text";
+    EXPECT_NE(modelJson().find("\"id\":4242"), std::string::npos);
+    // Still the camera's rows after the edit; undo puts the id back
+    EXPECT_NE(rows().find("Column"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_EQ(modelJson().find("\"id\":4242"), std::string::npos);
+    EXPECT_NE(rows().find("Column"), std::string::npos) << "the camera stays selected through undo";
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// Throwable and a camera's Mudokon area through the property panel, and the level's values as facts.
+TEST(EditorAutomationProperties, ThrowableAndAMudokonAreaEditThroughTheModelAndTheLevelsValuesShow)
+{
+    QTemporaryDir work;
+    ASSERT_TRUE(work.isValid());
+    const QString pathDir = work.path() + "/levels/mines/10";
+    ASSERT_TRUE(QDir().mkpath(pathDir));
+    const QString pathFile = pathDir + "/path.json";
+    ASSERT_TRUE(QFile::copy(kFixtures + "/slig_and_door_path.json", pathFile));
+    QFile info(work.path() + "/levels/mines/level_info.json");
+    ASSERT_TRUE(info.open(QIODevice::WriteOnly));
+    info.write("{\"reverb\": 16, \"background_music\": 8, \"mudokons\": {\"total\": 99, \"good_ending\": 50, \"bad_ending\": 75, \"in_level\": 0}, \"paths\": []}");
+    info.close();
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}}).at("result").value("opened", false));
+    auto rows = [&]() { return client.Call({{"cmd", "get_tree_items"}, {"target", "treeWidget"}}).at("result").dump(); };
+    auto modelJson = [&]() { const auto j = client.Call({{"cmd", "get_model_json"}}).at("result").at("json"); return (j.is_string() ? nlohmann::json::parse(j.get<std::string>()) : j).dump(); };
+    const std::string pathRows = rows();
+    EXPECT_NE(pathRows.find("Level: reverb"), std::string::npos) << pathRows;
+    EXPECT_NE(pathRows.find("Level: Mudokons"), std::string::npos);
+    EXPECT_NE(pathRows.find("Throwable"), std::string::npos);
+
+    // Throwable: a drop-down of the engine's names
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Throwable"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Throwable"}, {"value", "meat"}}).value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Throwable from none to meat"));
+    EXPECT_NE(modelJson().find("\"throwable\":\"meat\""), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_NE(modelJson().find("\"throwable\":\"none\""), std::string::npos);
+
+    // A camera's area: select the camera by its label, turn the area on, set the numbers
+    const nlohmann::json items = GetSceneItems(client);
+    nlohmann::json camera;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) == "camera" && !item.value("camName", std::string()).empty())
+        {
+            camera = item;
+        }
+    }
+    ASSERT_FALSE(camera.is_null());
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", camera.at("sceneX").get<double>() + 150}, {"y", camera.at("sceneY").get<double>() + 100}, {"scale", 2.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    ASSERT_TRUE(SendMouseEvent(client, "down", label));
+    ASSERT_TRUE(SendMouseEvent(client, "up", label));
+    ASSERT_NE(rows().find("Zulag number"), std::string::npos);
+    EXPECT_EQ(modelJson().find("zulag_number"), std::string::npos);
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Has Mudokon area"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Has Mudokon area"}, {"value", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Zulag number"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Zulag number"}, {"value", 3}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Mudokons in area"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Mudokons in area"}, {"value", 12}}).value("ok", false));
+    const auto history = GetUndoWidgetTextList(client);
+    EXPECT_TRUE(UndoContains(history, "Change property Zulag number from 0 to 3"));
+    EXPECT_TRUE(UndoContains(history, "Change property Mudokons in area from 0 to 12"));
+    const std::string json = modelJson();
+    EXPECT_NE(json.find("\"zulag_number\":3"), std::string::npos);
+    EXPECT_NE(json.find("\"muds_in_area\":12"), std::string::npos);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
 }

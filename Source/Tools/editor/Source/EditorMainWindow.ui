@@ -194,9 +194,6 @@
     <addaction name="action_add_new_map_object"/>
     <addaction name="action_delete_selected_items"/>
     <addaction name="separator"/>
-    <addaction name="actionEdit_HintFly_messages"/>
-    <addaction name="actionEdit_LCDScreen_messages"/>
-    <addaction name="actionEdit_path_data"/>
     <addaction name="actionEdit_map_size"/>
     <addaction name="separator"/>
     <addaction name="actionAdd_object"/>
@@ -845,24 +842,6 @@
    </property>
    <property name="iconVisibleInMenu">
     <bool>false</bool>
-   </property>
-  </action>
-  <action name="actionEdit_HintFly_messages">
-   <property name="text">
-    <string>Edit HintFly messages</string>
-   </property>
-  </action>
-  <action name="actionEdit_LCDScreen_messages">
-   <property name="text">
-    <string>Edit LCDScreen messages</string>
-   </property>
-  </action>
-  <action name="actionEdit_path_data">
-   <property name="text">
-    <string>Edit path data</string>
-   </property>
-   <property name="shortcut">
-    <string>Shift+P</string>
    </property>
   </action>
   <action name="actionEdit_map_size">

@@ -1,4 +1,6 @@
 #include "SpritePlacement.hpp"
+#include "../../relive_lib/LightLayout.hpp"
+#include "../../relive_lib/SpriteDrawOffset.hpp"
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/ObjectInit/SligInit.hpp"
 #include "../../relive_lib/ObjectInit/SlogInit.hpp"
@@ -204,6 +206,16 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
             spec.mObjX = x;
             spec.mObjY = standing->mY;
         }
+    }
+    // AO draws an animated object's picture a few units lower than its y (5, or 0 for the classes that reset it): the same function the game objects take their value from. Not for the lights, whose
+    // picture is drawn from explicit coordinates (DoorLight::VRender).
+    if (game == GameType::eAo && object.mBaseTlv->mTlvType != ReliveTypes::eLightEffect)
+    {
+        spec.mDrawYOffset = SpriteDrawOffset::AoY(object.mBaseTlv->mTlvType);
+    }
+    else if (game == GameType::eAe)
+    {
+        spec.mDrawYOffset = SpriteDrawOffset::AeY(object.mBaseTlv->mTlvType, spec.mScale < 0.75);
     }
     return true;
 }
@@ -461,6 +473,12 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         double ox = midX;
         double oy = y + h;
         bool flip = false;
+        double stretchW = 0.0;
+        double stretchH = 0.0;
+        bool ignoreOffset = false;
+        int blend = -1;
+        std::string groupStorage;
+        std::string animStorage;
         auto topLeft = [&]
         { ox = x; oy = y; };
         auto topMiddle = [&]
@@ -615,11 +633,39 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             }
             case ReliveTypes::eBackgroundAnimation:
             {
-                // The animation the TLV names, at the top left: relive_lib/GameObjects/BackgroundAnimation.cpp:30-35 (its blend mode and layer are not drawn)
-                const char* name = BgAnimName(isAe, static_cast<const relive::Path_BackgroundAnimation&>(base).mAnimId);
+                // The animation the TLV names, at the top left: relive_lib/GameObjects/BackgroundAnimation.cpp:30-45. Blended as the TLV says (semi transparent with its mode); its layer is not drawn
+                const auto& tlv = static_cast<const relive::Path_BackgroundAnimation&>(base);
+                const char* name = BgAnimName(isAe, tlv.mAnimId);
                 group = "background_animation";
                 anim = name ? name : "BG_unknown_animation_id";
+                blend = tlv.mIsSemiTrans ? static_cast<int>(tlv.mSemiTransMode) : -1;
                 topLeft();
+                break;
+            }
+            case ReliveTypes::eLightEffect:
+            {
+                // AO's lights: LightLayout says which, the same call the game's DoorLight makes. The Star is made but never drawn (LightEffect::VRender is empty): no sprite
+                if (isAe)
+                {
+                    break;
+                }
+                const auto& tlv = static_cast<const relive::Path_LightEffect&>(base);
+                const LightLayout::Light light = LightLayout::For(static_cast<s32>(tlv.mType), false, tlv.mDirection == relive::reliveXDirection::eLeft, static_cast<s32>(x), static_cast<s32>(y), tlv.mSize);
+                if (!light.mDrawn)
+                {
+                    break;
+                }
+                groupStorage = light.mAnimGroup;
+                animStorage = light.mAnimName;
+                group = groupStorage.c_str();
+                anim = animStorage.c_str();
+                stretchW = light.mWidth;
+                stretchH = light.mHeight;
+                ox = light.mX - light.mWidth / 2;
+                oy = light.mY - light.mHeight / 2;
+                flip = light.mFlipX;
+                ignoreOffset = light.mIgnorePosOffset;
+                blend = light.mSemiTrans ? light.mBlendMode : -1;
                 break;
             }
             case ReliveTypes::eHintFly:
@@ -711,11 +757,17 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         {
             spec.mGroupStorage = group;
             spec.mGroup = spec.mGroupStorage.c_str();
-            spec.mAnim = anim;
             spec.mObjX = ox;
             spec.mObjY = oy;
             spec.mScale = scale;
             spec.mFlipX = flip;
+            spec.mStretchW = stretchW;
+            spec.mStretchH = stretchH;
+            spec.mIgnoreOffset = ignoreOffset;
+            spec.mBlend = blend;
+            // anim points at storage that goes with this function: keep its own copy
+            spec.mAnimStorage = anim;
+            spec.mAnim = spec.mAnimStorage.c_str();
             return true;
         }
     }
@@ -799,8 +851,13 @@ QRectF SpritePlacement::SceneRect(const SpriteSpec& spec, const SpriteFrame& fra
 {
     // relive_lib/Animation.cpp:49-195 (VRender). The picture is PC pixels, the level is PSX units: x * 23 / 40.
     const double k = 23.0 / 40.0;
-    const double width = frame.mWidth * k * spec.mScale;
-    const double height = frame.mHeight * spec.mScale;
+    const double width = spec.mStretchW > 0 ? spec.mStretchW : frame.mWidth * k * spec.mScale;
+    const double height = spec.mStretchH > 0 ? spec.mStretchH : frame.mHeight * spec.mScale;
+    if (spec.mIgnoreOffset)
+    {
+        // Drawn from its own corner, with no frame offsets (Animation::VRender with IgnorePosOffset)
+        return QRectF(spec.mFlipX ? spec.mObjX - width : spec.mObjX, spec.mObjY + spec.mDrawYOffset, width, height);
+    }
 
     // AE offsets are in picture pixels (Animation.cpp:100-101, 150-161: added after the object's x is converted),
     // AO's are already in level units (the whole x is converted at the end, :177-181).
@@ -809,5 +866,5 @@ QRectF SpritePlacement::SceneRect(const SpriteSpec& spec, const SpriteFrame& fra
     const double yOffset = frame.mYOffset * spec.mScale - (spec.mScale != 1.0 ? 1.0 : 0.0);
 
     const double left = spec.mFlipX ? spec.mObjX - (xOffset + width) : spec.mObjX + xOffset;
-    return QRectF(left, spec.mObjY + yOffset, width, height);
+    return QRectF(left, spec.mObjY + yOffset + spec.mDrawYOffset, width, height);
 }

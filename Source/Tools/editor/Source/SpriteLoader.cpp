@@ -1,4 +1,5 @@
 #include "SpriteLoader.hpp"
+#include <algorithm>
 #include "../../relive_lib/data_conversion/file_system.hpp"
 #include <QDebug>
 #include <QDir>
@@ -13,14 +14,14 @@ SpriteLoader::SpriteLoader(QStringList roots)
 {
 }
 
-const SpriteFrame& SpriteLoader::Get(const QString& group, const QString& animName)
+const SpriteFrame& SpriteLoader::Get(const QString& group, const QString& animName, int frameIndex)
 {
-    const QString key = group + QLatin1Char('/') + animName;
+    const QString key = group + QLatin1Char('/') + animName + (frameIndex > 0 ? QStringLiteral("#%1").arg(frameIndex) : QString());
     auto it = mCache.find(key);
     if (it == mCache.end())
     {
         ++mLoadAttempts;
-        SpriteFrame frame = Load(group, animName);
+        SpriteFrame frame = Load(group, animName, frameIndex);
         if (!frame.mOk)
         {
             // Once per animation: the cache keeps the failure, so this is the only place it is logged.
@@ -55,7 +56,7 @@ const QImage& SpriteLoader::Sheet(const QString& name)
     return it->second;
 }
 
-SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName) const
+SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, int frameIndex) const
 {
     SpriteFrame frame;
     const QString relative = QStringLiteral("animations/") + group + QLatin1Char('/') + animName;
@@ -92,7 +93,7 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName) co
         return frame;
     }
 
-    const QJsonObject first = frames.at(0).toObject();
+    const QJsonObject first = frames.at(std::min(std::max(frameIndex, 0), static_cast<int>(frames.size()) - 1)).toObject();
     const int sheetX = first.value(QStringLiteral("sprite_sheet_x")).toInt();
     const int sheetY = first.value(QStringLiteral("sprite_sheet_y")).toInt();
     const int spriteW = first.value(QStringLiteral("sprite_width")).toInt();
@@ -111,6 +112,10 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName) co
     }
 
     frame.mImage = sheet.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    frame.mBoundMinX = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("x")).toInt();
+    frame.mBoundMinY = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("y")).toInt();
+    frame.mBoundMaxX = first.value(QStringLiteral("bound_max")).toObject().value(QStringLiteral("x")).toInt();
+    frame.mBoundMaxY = first.value(QStringLiteral("bound_max")).toObject().value(QStringLiteral("y")).toInt();
     frame.mXOffset = first.value(QStringLiteral("x_offset")).toInt();
     frame.mYOffset = first.value(QStringLiteral("y_offset")).toInt();
     frame.mWidth = first.value(QStringLiteral("width")).toInt(spriteW);

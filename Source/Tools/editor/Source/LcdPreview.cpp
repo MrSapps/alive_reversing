@@ -1,8 +1,11 @@
 #include "LcdPreview.hpp"
 #include "../../relive_lib/LcdLayout.hpp"
 #include "../../relive_lib/LcdMessages.hpp"
+#include "../../relive_lib/MeterLayout.hpp"
+#include <QPolygonF>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <QObject>
+#include <algorithm>
 
 // The font is drawn in PC pixels (640 wide) for the 368 world units of a screen (relive_lib/LcdLayout.hpp)
 static const double kWorldPerPc = 23.0 / 40.0;
@@ -32,6 +35,20 @@ static QString RowsText(const std::vector<LcdLayout::Row>& rows)
         parts << QString::fromStdString(row.mText).trimmed();
     }
     return parts.join(QStringLiteral(" / "));
+}
+
+QRectF LcdPreview::Bounds() const
+{
+    QRectF all;
+    for (const Quad& q : mQuads)
+    {
+        all = all.united(q.mDest);
+    }
+    for (const Poly& p : mPolys)
+    {
+        all = all.united(QPolygonF(QVector<QPointF>{p.mPoints[0], p.mPoints[1], p.mPoints[2], p.mPoints[3]}).boundingRect());
+    }
+    return all;
 }
 
 bool LcdPreview::For(const MapObjectBase& object, GameType game, LcdPreview& out)
@@ -105,11 +122,36 @@ bool LcdPreview::For(const MapObjectBase& object, GameType game, LcdPreview& out
         }
         case ReliveTypes::eColourfulMeter:
         {
+            // AliveLibAE/ColourfulMeter.cpp: the gauge (bars along an arc above the TLV) is MeterLayout's, which the game object calls; a start-filled meter starts full and drains when its switch
+            // comes on, the others fill as the switches of the group come on; the mines alarm's countdown is only ever shown by one that is not start-filled
             const auto& tlv = static_cast<const relive::Path_ColourfulMeter&>(base);
-            const LcdLayout::Row row = LcdLayout::MeterCountdown(left, top, static_cast<u32>(tlv.mMinesAlarmCountdown));
-            AddRow(out, game, row);
-            out.mSheet = QStringLiteral("ledfont_colourful_meter");
-            out.mTooltip = QObject::tr("Colourful meter countdown %1\nThe game counts it down while it runs, from the mines alarm countdown in the object (%2 frames).").arg(QString::fromStdString(row.mText)).arg(tlv.mMinesAlarmCountdown);
+            const s32 perMeter = MeterLayout::BarsPerMeter(tlv.mNumberOfMeterBars > 0 ? tlv.mNumberOfMeterBars : 1);
+            const s32 bars = std::min(MeterLayout::kBarsXCount - 1, tlv.mStartFilled ? MeterLayout::InitialBars(true, false, perMeter, 0) : MeterLayout::InitialBars(false, false, perMeter, tlv.mNumberOfMeterBars));
+            for (s32 i = 0; i < bars; i++)
+            {
+                const MeterLayout::Bar bar = MeterLayout::BarAt(i, left, top, 4, 4);
+                Poly poly;
+                for (int c = 0; c < 4; c++)
+                {
+                    poly.mPoints[c] = QPointF(bar.mX[c] * kWorldPerPc, bar.mY[c]);
+                    // The game's colours are halves of 255 (127 is full)
+                    poly.mColours[c] = QColor(std::min(255, bar.mR[c] * 2), std::min(255, bar.mG[c] * 2), 0);
+                }
+                out.mPolys.push_back(poly);
+            }
+            QString tip = QObject::tr("Colourful meter (%1 meters in the group): %2\nThe gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on.").arg(tlv.mNumberOfMeterBars).arg(tlv.mStartFilled ? QObject::tr("start filled: full, and it drains when its switch comes on") : QObject::tr("starts empty and fills as the switches come on"));
+            if (MeterLayout::CanShowCountdown(tlv.mStartFilled))
+            {
+                const LcdLayout::Row row = LcdLayout::MeterCountdown(left, top, static_cast<u32>(tlv.mMinesAlarmCountdown) * 30);
+                AddRow(out, game, row);
+                out.mSheet = QStringLiteral("ledfont_colourful_meter");
+                tip += QObject::tr("\nWhen all %1 meters are on it shows the mines alarm countdown (%2 seconds) beside the gauge: %3").arg(tlv.mNumberOfMeterBars).arg(tlv.mMinesAlarmCountdown).arg(QString::fromStdString(row.mText));
+            }
+            else
+            {
+                tip += QObject::tr("\nA start-filled meter never shows the countdown.");
+            }
+            out.mTooltip = tip;
             return true;
         }
         default:

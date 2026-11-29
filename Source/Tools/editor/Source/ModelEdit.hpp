@@ -9,6 +9,7 @@
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "CollisionObject.hpp"
 #include "EditorCamera.hpp"
+#include "PathProperties.hpp"
 
 class Model;
 class IModelObserver;
@@ -30,6 +31,9 @@ struct CameraState final
     int mId = 0;
     std::string mName;
     EditorCamera::CameraImageAndLayers mImages;
+    bool mHasArea = false;
+    int mZulagNumber = 0;
+    int mMudsInArea = 0;
 
     // What the camera holds now.
     static CameraState From(const EditorCamera& camera);
@@ -188,6 +192,14 @@ private:
     EditSide mSide = EditSide::Forward;
     std::vector<ObjectEntry> mObjects;
     std::vector<CollisionEntry> mCollisions;
+    // The path's own properties, before and after (set when the edit changed them)
+    struct PathChange final
+    {
+        PathProperties mOld;
+        PathProperties mNew;
+    };
+
     std::vector<CameraEntry> mCameras;
     std::optional<SizeChange> mSize;
+    std::optional<PathChange> mPath;
 };

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "RockSack.hpp"
@@ -32,7 +33,7 @@ RockSack::RockSack(relive::Path_RockSack* pTlv, const Guid& tlvId, ResourceManag
 
     GetAnimation().SetSemiTrans(false);
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eRockSack, GetGameType() == GameType::eAe));
 
     mTlvId = tlvId;
     mHasBeenHit = false;

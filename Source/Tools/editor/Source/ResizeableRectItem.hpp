@@ -34,6 +34,10 @@ public:
 
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();
+    void PaintLcd(QPainter* aPainter) const;
+    void DrawSprite(QPainter* aPainter) const;
+    // The sprite as the game draws it where it stands: with the colour the shadow zones around it give it (the picture itself when no zone touches it)
+    const QImage& ColouredSprite() const;
 
     // What the item shows besides its rectangle: "off" (sprites are switched off), "none" (the type has
     // no sprite), "shown" or "error" (the sprite could not be loaded; the tooltip says why).
@@ -64,6 +68,9 @@ public:
     }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
+    // The animation the sprite is drawn from ("group/name") and whether it is flipped; empty when no sprite is shown
+    QString SpriteAnimation() const;
+    bool SpriteFlipped() const;
 
 
 private:  // From QGraphicsItem
@@ -160,6 +167,18 @@ private:
     mutable QRectF mSpriteRect;
     mutable QImage mSpriteImage;
     mutable bool mSpriteFlipX = false;
+    mutable QString mSpriteAnimation;
+    mutable double mSpriteScale = 1.0;
+    // The PSX semi transparency mode the sprite is drawn with (0 to 3), or -1 for none
+    mutable int mSpriteBlend = -1;
+    // Where the object is and the middle of its frame's bounding box, for the shadow zones (what the game's VRender looks up), and the sprite with a zone's colour applied (kept while the colour is the same)
+    mutable double mSpriteObjX = 0.0;
+    mutable double mSpriteObjY = 0.0;
+    mutable int mSpriteBoundMinY = 0;
+    mutable int mSpriteBoundMaxY = 0;
+    mutable QImage mTintedImage;
+    mutable qint64 mTintedFor = 0;
+    mutable int mTintRgb = -1;
     mutable unsigned mSpriteGeneration = 0;
     mutable QString mSpriteError;
     mutable QString mProblem;

@@ -1899,7 +1899,7 @@ ledge and toss it to the Slig at the top ... Climb up, turn the wheel and enter 
       Slig a fart is for stands by it (what is done on that Slig's floor waits for the fart, as its door does),
       and a path with a bag is not left without bones where they can be had (`Bot::Replan`, the goal with
       the bag's count in it first). Four bones, and four are used.
-    - In a level whose sacks give bones (`gThrowableFromOverlayIdAE`), the stretch of floor from wall to wall
+    - In a level whose sacks give bones (`PathThrowable::eBone`, the path json's `throwable`), the stretch of floor from wall to wall
       of each Slog that is awake is one nothing is crossed onto until a bone is on it or in the air over it
       (`MarkSlogPens`, `EntityKind::eSlog`, `World::Switch`, `World::mBones`).
     - "Throw a bone to the Slogs at .. from ..": from a cell 50 or more over their floor, the throw that has

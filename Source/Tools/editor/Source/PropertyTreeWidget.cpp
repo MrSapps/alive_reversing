@@ -10,6 +10,10 @@
 #include "BasicTypeProperty.hpp"
 #include "BoolProperty.hpp"
 #include "EnumProperty.hpp"
+#include "ThemeProperty.hpp"
+#include "PathProperties.hpp"
+#include "EditorCamera.hpp"
+#include "SpriteLoader.hpp"
 #include <QHeaderView>
 #include <QDebug>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
@@ -76,9 +80,36 @@ public:
         mCreatedProperties.append(new BasicTypeProperty(IntegerType::Int_S32, &field, fieldName, mPropertyTree));
     }
 
+    void Describe(const char* fieldName, const char* text) override
+    {
+        for (QTreeWidgetItem* item : mCreatedProperties)
+        {
+            if (item->text(0) == QString::fromLatin1(fieldName))
+            {
+                item->setToolTip(0, QString::fromUtf8(text));
+                item->setToolTip(1, QString::fromUtf8(text));
+            }
+        }
+    }
+
+    void VisitReadOnly(const char* fieldName, const std::string& text) override
+    {
+        mCreatedProperties.append(new ReadOnlyStringProperty(nullptr, fieldName, QString::fromStdString(text)));
+    }
+
     void Visit(const char* fieldName, std::string& field) override
     {
         mCreatedProperties.append(new StringProperty(mPropertyTree, nullptr, fieldName, &field));
+    }
+
+    void VisitChoice(const char* fieldName, std::string& field, const std::vector<std::string>& choices) override
+    {
+        mCreatedProperties.append(new ThemeProperty(mPropertyTree, &field, fieldName, choices));
+    }
+
+    void VisitTheme(const char* fieldName, std::string& field, ThemedType type) override
+    {
+        mCreatedProperties.append(new ThemeProperty(mPropertyTree, &field, fieldName, type));
     }
 
     QList<PropertyTreeItemBase*>& CreatedProperties()
@@ -132,6 +163,20 @@ public:
     void OnObjectDestroyed(MapObjectBase* pObject) override
     {
         OnObjectRemoved(pObject);
+    }
+    void OnPathPropertiesChanged() override
+    {
+        if (mTree.mShowingPath)
+        {
+            mTree.RefreshRows();
+        }
+    }
+    void OnCameraChanged(int, int) override
+    {
+        if (mTree.mShown.mCamera)
+        {
+            mTree.RefreshRows();
+        }
     }
     void OnCollisionChanged(CollisionObject* pLine) override
     {
@@ -189,6 +234,7 @@ void PropertyTreeWidget::Populate(const SelectionHandle& handle)
     QList<PropertyTreeItemBase*> createdProperties;
 
     mShown = SelectionHandle();
+    mShowingPath = false;
     if (handle.mObject && mTab->GetModel().HasObject(handle.mObject))
     {
         mShown = handle;
@@ -201,6 +247,21 @@ void PropertyTreeWidget::Populate(const SelectionHandle& handle)
         mShown = handle;
         PropertyCreator pc(this);
         VisitCollision(*handle.mLine, pc);
+        createdProperties = pc.CreatedProperties();
+    }
+    else if (handle.mCamera && mTab->GetModel().HasCamera(handle.mCamera))
+    {
+        mShown = handle;
+        PropertyCreator pc(this);
+        VisitCameraProperties(*handle.mCamera, pc);
+        createdProperties = pc.CreatedProperties();
+    }
+    else
+    {
+        // Nothing (or something that is gone) is shown: the path's own properties
+        mShowingPath = true;
+        PropertyCreator pc(this);
+        VisitPathProperties(mTab->GetModel(), mTab->GetModel().MutableProperties(), pc);
         createdProperties = pc.CreatedProperties();
     }
 
@@ -219,6 +280,7 @@ void PropertyTreeWidget::Populate(const SelectionHandle& handle)
 void PropertyTreeWidget::DePopulate()
 {
     mShown = SelectionHandle();
+    mShowingPath = false;
     clear();
 }
 
@@ -227,7 +289,8 @@ bool PropertyTreeWidget::EditShown(const std::function<void()>& write, const std
     Model& model = mTab->GetModel();
     const bool isObject = mShown.mObject && model.HasObject(mShown.mObject);
     const bool isLine = mShown.mLine && model.HasCollision(mShown.mLine);
-    if (!isObject && !isLine)
+    const bool isCamera = mShown.mCamera && model.HasCamera(mShown.mCamera);
+    if (!isObject && !isLine && !isCamera && !mShowingPath)
     {
         return false;
     }
@@ -240,9 +303,23 @@ bool PropertyTreeWidget::EditShown(const std::function<void()>& write, const std
                 write();
             });
     }
-    else
+    else if (isLine)
     {
         model.EditCollision(mShown.mLine, [&](CollisionObject&)
+            {
+                write();
+            });
+    }
+    else if (isCamera)
+    {
+        model.EditCamera(mShown.mCamera, [&](EditorCamera&)
+            {
+                write();
+            });
+    }
+    else
+    {
+        model.EditProperties([&](PathProperties&)
             {
                 write();
             });
@@ -251,7 +328,9 @@ bool PropertyTreeWidget::EditShown(const std::function<void()>& write, const std
 
     // After the model has had its say.
     const FieldChange change = describe();
-    mTab->CommitEdit(pending, mTab->GetScene().SelectedHandles(), change.Text().toStdString(), &change);
+    // A camera stays selected through its edits (it is not a scene item); the path's properties show when nothing is
+    const std::vector<SelectionHandle> after = isCamera ? std::vector<SelectionHandle>{mShown} : mTab->GetScene().SelectedHandles();
+    mTab->CommitEdit(pending, after, change.Text().toStdString(), &change);
     return true;
 }
 
@@ -311,4 +390,9 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
                 setItemWidget(prev, 1, pDerived->GetPersistentEditorWidget(this));
             }
         });
+}
+
+std::vector<std::string> PropertyTreeWidget::ThemeNames(ThemedType type) const
+{
+    return mTab->GetSpriteContext()->ThemeNames(mTab->GetModel().Game(), type);
 }

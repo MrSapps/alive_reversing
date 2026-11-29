@@ -1,0 +1,16 @@
+# Hiding objects with show_only / hide_objects must leave them as destroyable as ever (a drill's spark, a bone bag), and a start into another level
+# while Abe is dying (the drill kills him here) must not read the TLVs of the path that was freed. Both were heap-use-after-free under AddressSanitizer.
+timeout 200
+start bonewerkz 1 14
+wait_frames 3
+show_only eBoneBag 3087 820
+wait_frames 60
+show_only eNothingAtAll
+wait_frames 40
+start barracks 1 6
+wait_frames 3
+hide_objects eBackgroundAnimation
+wait_frames 40
+start bonewerkz 4 6
+wait_frames 100
+quit

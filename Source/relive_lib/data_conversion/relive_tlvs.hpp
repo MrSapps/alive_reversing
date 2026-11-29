@@ -1154,10 +1154,9 @@ struct Path_LCDStatusBoard final : public Path_TLV
         // No state: made again from the TLV when a save is restored
         mAttribute = QuiksaveAttribute::eClearTlvFlags_1;
     }
-    // AO has no fields
+    // AO has no fields. A board is always shown; what a hidden one of the original game said is the camera's ("zulag_number", "muds_in_area")
     s16 mNumberOfMuds = 0;
     s16 mZulagNumber = 0;
-    bool mHideBoard = false;
     static constexpr char kClassName[] = "lcd_status_board";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLCDStatusBoard;
 };

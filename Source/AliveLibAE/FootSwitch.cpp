@@ -9,7 +9,6 @@
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/Spark.hpp"
 #include "../relive_lib/GameObjects/ParticleBurst.hpp"
-#include "PathData.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "Map.hpp"
 #include "Path.hpp"

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "Rope.hpp"
 #include "../Function.hpp"
 #include "../Animation.hpp"
@@ -50,7 +51,7 @@ Rope::Rope(s32 left, s32 top, s32 bottom, FP scale, const std::string& theme, Re
 {
     SetType(ReliveTypes::eRope);
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eRope));
 
     InitRopeAnimation(theme);
 

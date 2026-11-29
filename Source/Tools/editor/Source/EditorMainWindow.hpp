@@ -88,11 +88,8 @@ private slots:
 
     void on_tabWidget_currentChanged(int index);
 
-    void on_actionEdit_HintFly_messages_triggered();
 
-    void on_actionEdit_LCDScreen_messages_triggered();
 
-    void on_actionEdit_path_data_triggered();
 
     void on_actionEdit_map_size_triggered();
 
@@ -171,7 +168,16 @@ private:
     std::shared_ptr<FileSystem> mFileSystem;
     std::shared_ptr<SpriteContext> mSprites;
     QAction* mShowSpritesAction = nullptr;
+    QAction* mShowOverlaysAction = nullptr;
+    QAction* mShowLayersAction = nullptr;
+    QAction* mShowShadowZonesAction = nullptr;
     QAction* mSnapToFloorAction = nullptr;
+    QAction* mPlayFromHereAction = nullptr;
+    QString mEngineSetting;
+    // Games started by Play from here: each has a temporary mod that is removed when it exits
+    void RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool withPosition);
+    void ShowPlaySettings();
+    QString mEnginePathArgument;
     QString mGameDataDir;
     QAction* mAutosaveSettingsAction = nullptr;
     QString mUnthemedStyle;

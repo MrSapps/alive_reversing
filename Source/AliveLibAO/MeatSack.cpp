@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "MeatSack.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/data_conversion/relive_tlvs.hpp"
@@ -29,7 +30,7 @@ MeatSack::MeatSack(relive::Path_MeatSack* pTlv, const Guid& tlvId, ResourceManag
 
     Animation_Init(GetAnimRes(AnimId::MeatSack_Idle));
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eMeatSack, GetGameType() == GameType::eAe));
     mTlvId = tlvId;
 
     mHasBeenHit = false;

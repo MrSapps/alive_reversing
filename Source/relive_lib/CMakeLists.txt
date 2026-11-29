@@ -8,8 +8,6 @@ SET(AliveLibSrcAO
    ../AliveLibAO/StringFormatters.cpp
    ../AliveLibAO/GameAutoPlayer.cpp
    ../AliveLibAO/GameAutoPlayer.hpp
-   ../AliveLibAO/PathDataExtensions.hpp
-   ../AliveLibAO/PathDataExtensions.cpp
    ../AliveLibAO/Map.hpp
    ../AliveLibAO/Map.cpp
    ../AliveLibAO/SaveGame.hpp
@@ -166,8 +164,6 @@ SET(AliveLibSrcAO
 SET(AliveLibAESrc
     ../AliveLibAE/GameAutoPlayer.hpp
     ../AliveLibAE/GameAutoPlayer.cpp
-    ../AliveLibAE/PathDataExtensions.cpp
-    ../AliveLibAE/PathDataExtensions.hpp
     ../AliveLibAE/Input.cpp
     ../AliveLibAE/Input.hpp
     ../AliveLibAE/PsxRender.cpp
@@ -619,6 +615,10 @@ SET(data_conversion_src
     data_conversion/data_conversion_ui.cpp
     data_conversion/fmv_converter.cpp
     data_conversion/fmv_converter.hpp
+    data_conversion/FmvList.cpp
+    data_conversion/FmvList.hpp
+    data_conversion/PathMeta.cpp
+    data_conversion/PathMeta.hpp
     data_conversion/ConversionProgress.hpp
     data_conversion/ConversionProgress.cpp
     data_conversion/ProgressBar.hpp
@@ -721,6 +721,7 @@ SET(relive_lib_src
     SoundDebug.cpp
     BinaryPath.hpp
     BinaryPath.cpp
+    PathInfoTypes.cpp
     SwitchStates.hpp
     SwitchStates.cpp
     FG1.hpp
@@ -743,6 +744,7 @@ SET(relive_lib_src
     MapWrapper.cpp
     MenuFmv.hpp
     FmvInfo.hpp
+    PathInfoTypes.hpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp
@@ -843,6 +845,17 @@ SET(relive_lib_src
     Themes.hpp
     Themes.cpp
     LcdLayout.cpp
+    MeterLayout.hpp
+    MeterLayout.cpp
+    LightLayout.hpp
+    LightLayout.cpp
+    DrillMotion.hpp
+    DrillMotion.cpp
+    SpriteDrawOffset.hpp
+    SpriteDrawOffset.cpp
+    ShadowZoneColour.hpp
+    ShadowZoneColour.cpp
+    FixedPointMath.cpp
     LcdMessages.hpp
     LcdMessages.cpp
     ButtonGlyphs.hpp
@@ -966,7 +979,12 @@ add_executable(relive_lib_tests
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
     tests/PlacementTests.cpp
+    tests/DataDrivenTests.cpp
     tests/LcdLayoutTests.cpp
+    tests/MeterLayoutTests.cpp
+    tests/LightLayoutTests.cpp
+    tests/DrillMotionTests.cpp
+    tests/ShadowZoneColourTests.cpp
     tests/ThemesTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp

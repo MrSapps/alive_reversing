@@ -1,4 +1,6 @@
 #pragma once
+#include <QColor>
+#include <QPointF>
 #include <QRectF>
 #include <QString>
 #include <vector>
@@ -18,6 +20,13 @@ struct LcdPreview final
         // In the font sheet (pixels)
         QRectF mSource;
     };
+    // A Gouraud quad (the colourful meter's gauge: its bars), in the scene, a colour per corner
+    struct Poly final
+    {
+        QPointF mPoints[4];
+        QColor mColours[4];
+    };
+    std::vector<Poly> mPolys;
     // The coloured font sheet of the game's data the glyphs come from: "ledfont_1", "ledfont_2", "ledfont_red" or "ledfont_colourful_meter"
     QString mSheet;
     std::vector<Quad> mQuads;
@@ -27,6 +36,12 @@ struct LcdPreview final
     // For the tooltip: which message and what it says, or that the game fills the numbers in at run time
     QString mTooltip;
 
+    bool Empty() const
+    {
+        return mQuads.empty() && mPolys.empty();
+    }
+    // Everything it draws, in the scene
+    QRectF Bounds() const;
     // False for a type that shows no LCD text
     static bool For(const MapObjectBase& object, GameType game, LcdPreview& out);
 };

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "LightEffect.hpp"
@@ -26,7 +27,7 @@ LightEffect::LightEffect(relive::Path_LightEffect* pTlv, const Guid& tlvId, Reso
     mRnd3 = Math_RandomRange(96, 128);
     mRnd4 = Math_RandomRange(190, 255);
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eLightEffect, GetGameType() == GameType::eAe));
 
     GetAnimation().SetIgnorePosOffset(true);
     GetAnimation().SetSemiTrans(true);

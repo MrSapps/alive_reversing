@@ -58,7 +58,6 @@ class Map final : public BaseMap
 public:
     Map(ResourceManager& resMan, relive::Factory& factory);
 
-    s16 GetOverlayId() override;
 
     BasePath& GetPath() override
     {

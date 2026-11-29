@@ -15,7 +15,6 @@
 #include "../relive_lib/Grid.hpp"
 #include "Map.hpp"
 #include "Path.hpp"
-#include "PathData.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 #include "QuikSave.hpp"
 

@@ -99,6 +99,10 @@ CommandLineOptions CommandLineOptions::Parse(const CommandLineParser& clp)
     options.mIgnoreDesyncs = clp.HasSwitch("-ignore_desyncs");
 
     options.mAutomationScript = clp.GetValue("-automation");
+    if (const auto start = clp.GetValue("-start"))
+    {
+        options.mStart = *start;
+    }
 
     if (const auto name = clp.GetValue("-renderer"))
     {
@@ -158,6 +162,11 @@ const char* CommandLineOptions::Usage()
            "  -flush                      With -record, write to disk straight away\n"
            "  -play=<file>                Play back a recording, stopping if it desyncs\n"
            "  -ignore_desyncs             With -play, keep going after a desync\n"
+           "\n"
+           "  -start=<level>,<path>,<camera>[,<x>,<y>]\n"
+           "                              Begin the game at a camera (level name as in the editor's\n"
+           "                              paths, e.g. mines), with Abe at x, y if given, then play\n"
+           "                              as usual. Used by the editor's Play from here\n"
            "\n"
            "Automation:\n"
            "  -automation=<file>          Run the commands in a script, see Source/relive_lib/Automation.hpp\n";

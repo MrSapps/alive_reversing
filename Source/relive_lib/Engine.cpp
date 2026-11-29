@@ -41,7 +41,6 @@
 #include "../AliveLibAE/MusicController.hpp"
 #include "../relive_lib/GameObjects/CheatController.hpp"
 #include "../AliveLibAE/Slurg.hpp"
-#include "../AliveLibAE/PathDataExtensions.hpp"
 #include "../AliveLibAE/GameAutoPlayer.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/GameObjects/ShadowZone.hpp"
@@ -79,7 +78,6 @@
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/Events.hpp"
 #include "../relive_lib/Engine.hpp"
-#include "../AliveLibAO/PathDataExtensions.hpp"
 #include "../AliveLibAO/GameAutoPlayer.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
 #include "../relive_lib/GameObjects/PlatformBase.hpp"
@@ -960,6 +958,26 @@ void Engine::Init()
     }
 }
 
+// -start=<level>,<path>,<camera>[,<x>,<y>] as the automation's `start` command line
+static std::string StartCommandLine(const std::string& start)
+{
+    std::string line = "start";
+    std::string field;
+    for (const char ch : start + ",")
+    {
+        if (ch == ',')
+        {
+            line += " " + field;
+            field.clear();
+        }
+        else
+        {
+            field += ch;
+        }
+    }
+    return line;
+}
+
 void Engine::Run()
 {
     GetGameAutoPlayer().ProcessCommandLine(mFs, mOptions);
@@ -976,13 +994,29 @@ void Engine::Run()
 
         std::vector<Automation::Command> commands;
         std::string error;
-        if (!Automation::Parse(mFs.LoadToString(scriptPath.c_str()), commands, error))
+        // With -start too (a test of it): the script begins with that start
+        const std::string start = mOptions.mStart.empty() ? std::string() : StartCommandLine(mOptions.mStart) + "\n";
+        if (!Automation::Parse(start + mFs.LoadToString(scriptPath.c_str()), commands, error))
         {
             LOG_ERROR("[automation] %s: %s", scriptPath.c_str(), error.c_str());
             mAutomationFailed = true;
             return;
         }
         mAutomation = std::make_unique<Automation>(mFs, *mResMan, std::move(commands));
+    }
+    else if (!mOptions.mStart.empty())
+    {
+        // -start alone: the `start` command, then a normal session
+        std::vector<Automation::Command> commands;
+        std::string error;
+        if (!Automation::Parse(StartCommandLine(mOptions.mStart), commands, error))
+        {
+            LOG_ERROR("[start] -start=%s: %s", mOptions.mStart.c_str(), error.c_str());
+            mAutomationFailed = true;
+            return;
+        }
+        mAutomation = std::make_unique<Automation>(mFs, *mResMan, std::move(commands));
+        mAutomation->SetPlayMode();
     }
 
     // A script's screenshots must be of the frame it asked for, however loaded the machine is: with the frame skip on, a game frame that takes long is not drawn and a
@@ -994,7 +1028,7 @@ void Engine::Run()
     }
 
     CmdLineRenderInit(mActiveModDisplayName);
-    if (mAutomation)
+    if (mAutomation && mOptions.mAutomationScript)
     {
         mSys->IgnoreJoystickHotplug();
     }

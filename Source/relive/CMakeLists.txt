@@ -80,6 +80,21 @@ add_test(NAME automation_restore
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/restore.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# Hiding objects and starting elsewhere while Abe is dying: no use after free
+add_test(NAME automation_hide_and_restart
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/hide_and_restart.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# -start=<level>,<path>,<camera>,<x>,<y> begins at that camera with Abe at x
+add_test(NAME automation_start_option
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_option
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_option.cmake)
+
 # The same script run twice must hash the whole world the same on every frame
 add_test(NAME automation_determinism
     COMMAND ${CMAKE_COMMAND}

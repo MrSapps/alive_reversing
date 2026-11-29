@@ -14,7 +14,6 @@
 #include "Engine.hpp"
 #include "../relive_lib/GameObjects/Grenade.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
-#include "PathDataExtensions.hpp"
 
 namespace AO {
 
@@ -81,7 +80,7 @@ void GameEnderController::VUpdate()
                         }
                     }
 
-                    if (gRescuedMudokons >= Path_GoodEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                    if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsGoodEnding)
                     {
                         // Stop the death timer
                         gDeathGasTimer = 0;
@@ -96,7 +95,7 @@ void GameEnderController::VUpdate()
                             gPauseMenu = nullptr;
                         }
 
-                        if (gRescuedMudokons >= Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                        if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsTotal)
                         {
                             // Perfect ending
                             gAbe->SetDead(true);
@@ -112,7 +111,7 @@ void GameEnderController::VUpdate()
                     }
                     else
                     {
-                        if (gKilledMudokons >= Path_BadEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
+                        if (gKilledMudokons >= mMap.GetLevelInfo().mMudsBadEnding)
                         {
                             // Very bad ending
                             gInfiniteThrowables = true;

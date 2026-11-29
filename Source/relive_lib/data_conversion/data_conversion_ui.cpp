@@ -64,7 +64,6 @@ DataConversionUI::DataConversionUI(GameType gameType, ResourceManager& resMan, B
     mLcdStatusBoardParams.mTopLeftX = 50;
     mLcdStatusBoardParams.mTopLeftY = 110;
     mLcdStatusBoardParams.mNumberOfMuds = 123;
-    mLcdStatusBoardParams.mHideBoard = false;
     mLcdStatusBoard = std::make_unique<LCDStatusBoard>(&mLcdStatusBoardParams, g);
     */
 }

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/Function.hpp"
 #include "MeatSaw.hpp"
 #include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
@@ -75,7 +76,7 @@ MeatSaw::MeatSaw(relive::Path_MeatSaw* pTlv, const Guid& tlvId, ResourceManager&
     mYTravelDistance = pTlv->mYTravelDistance;
     mSwitchId = pTlv->mSwitchId;
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMeatSaw));
 
     if (pTlv->mType == relive::Path_MeatSaw::Type::eAutomatic)
     {

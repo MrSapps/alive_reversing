@@ -8,7 +8,7 @@ class ScreenClipper;
 class CameraSwapper final : public BaseGameObject
 {
 public:
-    CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map, bool bPutDispEnv1, const char_type* pFmv1, bool bPutDispEnv2 = false, const char_type* pFmv2 = nullptr, bool bPutDispEnv3 = false, const char_type* pFmv3 = nullptr);
+    CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map, bool bPutDispEnv1, const std::string& pFmv1, bool bPutDispEnv2 = false, const std::string& pFmv2 = {}, bool bPutDispEnv3 = false, const std::string& pFmv3 = {});
     CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map, CameraSwapEffects changeEffect, s32 xpos, s32 ypos);
     ~CameraSwapper();
 
@@ -24,7 +24,7 @@ private:
 
     CameraSwapEffects mCamChangeEffect = CameraSwapEffects::eInstantChange_0;
 
-    const char_type* mFmvs[3] = {nullptr, nullptr, nullptr};
+    std::string mFmvs[3];
     bool mPutDispEnv[3] = {false, false, false};
 
     s16 mCurrentSlice = 0;

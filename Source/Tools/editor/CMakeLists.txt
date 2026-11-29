@@ -47,6 +47,7 @@ include_directories(Source)
 add_library(editor_glue_dynamic_crt
     # The relive_lib bits the editor uses, compiled against the dynamic CRT - relive_lib
     # itself uses the static CRT so it can't be linked directly.
+    ../../relive_lib/FmvInfo.cpp
     ../../relive_lib/Grid.cpp
     ../../relive_lib/CollisionRaycast.cpp
     ../../AliveLibAE/PathData.cpp
@@ -87,8 +88,16 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/ObjectInit/CrawlingSligInit.cpp
     ../../relive_lib/ObjectInit/GreeterInit.cpp
     ../../relive_lib/ObjectInit/DisplayPlacement.cpp
+    ../../relive_lib/data_conversion/PathMeta.cpp
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp
+    ../../relive_lib/MeterLayout.cpp
+    ../../relive_lib/LightLayout.cpp
+    ../../relive_lib/DrillMotion.cpp
+    ../../relive_lib/SpriteDrawOffset.cpp
+    ../../relive_lib/PathInfoTypes.cpp
+    ../../relive_lib/ShadowZoneColour.cpp
+    ../../relive_lib/FixedPointMath.cpp
     ../../relive_lib/Themes.cpp
     ../../relive_lib/LcdMessages.cpp
 )
@@ -135,12 +144,6 @@ set(PROJECT_SOURCES
         Source/ChangeMapSizeDialog.hpp
         Source/ChangeMapSizeDialog.cpp
         Source/ChangeMapSizeDialog.ui
-        Source/PathDataEditorDialog.hpp
-        Source/PathDataEditorDialog.cpp
-        Source/PathDataEditorDialog.ui
-        Source/MessageEditorDialog.cpp
-        Source/MessageEditorDialog.hpp
-        Source/MessageEditorDialog.ui
         Source/CameraManager.cpp
         Source/CameraManager.hpp
         Source/CameraManager.ui
@@ -180,6 +183,11 @@ set(PROJECT_SOURCES
         Source/Model.cpp
         Source/Model.hpp
         Source/SpriteLoader.cpp
+        Source/PlayFromHere.cpp
+        Source/MotionPreview.cpp
+        Source/ThemeProperty.cpp
+        Source/PathProperties.cpp
+        Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
         Source/SpritePlacement.hpp
@@ -198,6 +206,7 @@ set(PROJECT_SOURCES
         Source/ImageStore.cpp
         Source/ImageStore.hpp
         Source/CameraGraphicsItem.cpp
+        Source/CameraLayersItem.cpp
         Source/CameraGraphicsItem.hpp
         Source/EditorGraphicsScene.cpp
         Source/EditorGraphicsScene.hpp
@@ -308,6 +317,9 @@ add_executable(EditorModelTests
     tests/SpriteTests.cpp
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
+    Source/PlayFromHere.cpp
+    Source/PathProperties.cpp
+    Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
     Source/SpritePlacement.hpp

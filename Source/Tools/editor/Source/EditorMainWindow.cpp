@@ -23,7 +23,17 @@
 #include "NewModDialog.hpp"
 #include "ProgressDialog.hpp"
 #include "RecoveryDialogs.hpp"
+#include "PlayFromHere.hpp"
+#include <QDialog>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QLineEdit>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QProcess>
 #include <QTimer>
+#include <cmath>
 #include <QDateTime>
 #include <QCoreApplication>
 #include <QDir>
@@ -165,6 +175,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             {
                 forceOff = true;
             }
+            else if (arg.startsWith("--engine-path="))
+            {
+                mEnginePathArgument = arg.mid(QStringLiteral("--engine-path=").size());
+            }
             else if (arg.startsWith("--game-data-dir="))
             {
                 mGameDataDir = arg.mid(QStringLiteral("--game-data-dir=").size());
@@ -200,6 +214,64 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         }
     });
 
+    // Options > Show overlays: off, only the camera pictures and the sprites are drawn (not saved: it is for comparing with the game)
+    mShowOverlaysAction = m_ui->menuOptions->addAction(tr("Show overlays"));
+    mShowOverlaysAction->setObjectName("actionShowOverlays");
+    mShowOverlaysAction->setCheckable(true);
+    mShowOverlaysAction->setChecked(true);
+    mShowOverlaysAction->setToolTip(tr("Rectangles, lines and camera outlines. Off shows the camera pictures and the sprites only, as the game draws them."));
+    connect(mShowOverlaysAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetOverlaysShown(checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
+
+    // Options > Show camera layers: the foreground and background layers of the camera pictures drawn over the sprites, as the game does (saved)
+    mShowLayersAction = m_ui->menuOptions->addAction(tr("Show camera layers"));
+    mShowLayersAction->setObjectName("actionShowLayers");
+    mShowLayersAction->setCheckable(true);
+    mSprites->SetLayersShown(m_Settings.value("sprites/layers", true).toBool());
+    mShowLayersAction->setChecked(mSprites->LayersShown());
+    mShowLayersAction->setToolTip(tr("Draw the foreground and background layers of the camera pictures over the objects' sprites, as the game does (objects behind a layer are hidden by it)"));
+    connect(mShowLayersAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetLayersShown(checked);
+        m_Settings.setValue("sprites/layers", checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
+
+    // Options > Show shadow zone colours: the sprites inside a shadow zone are drawn with the colour the game gives them there (saved, on)
+    mShowShadowZonesAction = m_ui->menuOptions->addAction(tr("Show shadow zone colours"));
+    mShowShadowZonesAction->setObjectName("actionShowShadowZones");
+    mShowShadowZonesAction->setCheckable(true);
+    mSprites->SetShadowZonesShown(m_Settings.value("sprites/shadowzones", true).toBool());
+    mShowShadowZonesAction->setChecked(mSprites->ShadowZonesShown());
+    mShowShadowZonesAction->setToolTip(tr("Draw the sprites inside a shadow zone with the colour the game gives them (the zone's colour, fading towards its edge); the zone's rectangle stays for sizing"));
+    connect(mShowShadowZonesAction, &QAction::toggled, this, [this](bool checked)
+    {
+        mSprites->SetShadowZonesShown(checked);
+        m_Settings.setValue("sprites/shadowzones", checked);
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            if (auto* pTab = dynamic_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+            {
+                pTab->SpritesChanged();
+            }
+        }
+    });
+
     // Edit > Snap to floor: runs placement on the selected objects (one undo step)
     mSnapToFloorAction = m_ui->menuEdit->addAction(tr("Snap to floor"));
     mSnapToFloorAction->setObjectName("actionSnapToFloor");
@@ -210,6 +282,24 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             pTab->SnapSelectionToFloor();
         }
     });
+
+    // Play from here: the toolbar's action starts at the camera in the middle of the view, the view's context menu at the clicked place with Abe there
+    mPlayFromHereAction = new QAction(QIcon(":/icons/rsc/icons/Well.png"), tr("Play from here"), this);
+    mPlayFromHereAction->setObjectName("actionPlayFromHere");
+    mPlayFromHereAction->setToolTip(tr("Start the game at the camera in the middle of the view, using the path as it is now (nothing is saved)"));
+    connect(mPlayFromHereAction, &QAction::triggered, this, [this]()
+    {
+        if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
+        {
+            RunGameFrom(pTab, pTab->ViewCenter(), false);
+        }
+    });
+    m_ui->toolBar->addSeparator();
+    m_ui->toolBar->addAction(mPlayFromHereAction);
+    m_ui->menuOptions->addAction(mPlayFromHereAction);
+    auto* playSettingsAction = m_ui->menuOptions->addAction(tr("Play from here settings..."));
+    playSettingsAction->setObjectName("actionPlaySettings");
+    connect(playSettingsAction, &QAction::triggered, this, &EditorMainWindow::ShowPlaySettings);
 
     mAutosaveSettingsAction = m_ui->menuOptions->addAction(tr("Autosave..."));
     mAutosaveSettingsAction->setObjectName("actionAutosaveSettings");
@@ -509,6 +599,10 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
         view, &EditorTab::CleanChanged,
         this, &EditorMainWindow::UpdateWindowTitle
     );
+    connect(view, &EditorTab::PlayFromHereRequested, this, [this, view](QPointF scenePos, bool withPosition)
+    {
+        RunGameFrom(view, scenePos, withPosition);
+    });
 
     // Keeps actionAdd_collision visibly "depressed" for exactly as long as this tab's
     // click-to-place tool is active - covers every way placement can end (the second click,
@@ -886,36 +980,6 @@ void EditorMainWindow::DisconnectTabSignals()
     }
 }
 
-void EditorMainWindow::on_actionEdit_HintFly_messages_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditHintFlyMessages();
-    }
-}
-
-
-void EditorMainWindow::on_actionEdit_LCDScreen_messages_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditLCDScreenMessages();
-    }
-}
-
-
-void EditorMainWindow::on_actionEdit_path_data_triggered()
-{
-    EditorTab* pTab = getActiveTab(m_ui->tabWidget);
-    if (pTab)
-    {
-        pTab->EditPathData();
-    }
-}
-
-
 void EditorMainWindow::on_actionEdit_map_size_triggered()
 {
     EditorTab* pTab = getActiveTab(m_ui->tabWidget);
@@ -1083,4 +1147,152 @@ void EditorMainWindow::on_action_snap_collision_objects_on_y_toggled(bool on)
 void EditorMainWindow::on_action_snap_map_objects_y_toggled(bool on)
 {
     mSnapSettings.MapObjectSnapping().mSnapY = on;
+}
+
+void EditorMainWindow::ShowPlaySettings()
+{
+    QDialog dialog(this);
+    dialog.setObjectName("playSettingsDialog");
+    dialog.setWindowTitle(tr("Play from here settings"));
+    auto* form = new QFormLayout(&dialog);
+    auto makeRow = [&](const QString& label, QLineEdit*& edit, bool directory)
+    {
+        edit = new QLineEdit(&dialog);
+        auto* browse = new QPushButton(tr("Browse..."), &dialog);
+        auto* row = new QHBoxLayout();
+        row->addWidget(edit);
+        row->addWidget(browse);
+        form->addRow(label, row);
+        connect(browse, &QPushButton::clicked, &dialog, [&dialog, edit, directory]()
+        {
+            const QString chosen = directory ? QFileDialog::getExistingDirectory(&dialog, QString(), edit->text()) : QFileDialog::getOpenFileName(&dialog, QString(), edit->text());
+            if (!chosen.isEmpty())
+            {
+                edit->setText(chosen);
+            }
+        });
+    };
+    QLineEdit* engineEdit = nullptr;
+    QLineEdit* dataEdit = nullptr;
+    makeRow(tr("Game (relive):"), engineEdit, false);
+    makeRow(tr("Game data directory (has relive_data in it):"), dataEdit, true);
+    engineEdit->setObjectName("playEngineEdit");
+    dataEdit->setObjectName("playDataEdit");
+    engineEdit->setPlaceholderText(tr("next to the editor"));
+    dataEdit->setPlaceholderText(tr("the editor's data directory or the mod's"));
+    engineEdit->setText(m_Settings.value("play/engine").toString());
+    dataEdit->setText(m_Settings.value("play/dataDir").toString());
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        m_Settings.setValue("play/engine", engineEdit->text());
+        m_Settings.setValue("play/dataDir", dataEdit->text());
+    }
+}
+
+// Runs the real game from a camera of the path as it is in the editor now. The file the user saved is never written: see PlayFromHere.hpp.
+void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool withPosition)
+{
+    Model& model = tab->GetModel();
+    const QString editorDir = QCoreApplication::applicationDirPath();
+    PlayFromHere::Request request;
+    const QString engineSetting = !mEnginePathArgument.isEmpty() ? mEnginePathArgument : m_Settings.value("play/engine").toString();
+    request.mEngine = PlayFromHere::FindEngine(engineSetting, editorDir);
+    request.mModDirectory = mCurrentMod && tab->GetPathDirectory().startsWith(mCurrentMod->mDirectory) ? mCurrentMod->mDirectory : QString();
+    request.mDataDir = PlayFromHere::FindDataDir(m_Settings.value("play/dataDir").toString(), mGameDataDir, request.mModDirectory.isEmpty() && mCurrentMod ? mCurrentMod->mDirectory : request.mModDirectory, request.mEngine);
+    request.mIsAo = model.Game() == GameType::eAo;
+    request.mLevel = QString::fromStdString(model.LevelName());
+    request.mPath = model.GetPathId();
+    request.mPathDirectory = tab->GetPathDirectory();
+    request.mPathJson = QString::fromStdString(model.ToJson());
+    tab->CollectCameraFiles(request.mImages, request.mTexts);
+
+    const int cellX = static_cast<int>(std::floor(scenePos.x() / model.CameraGridWidth()));
+    const int cellY = static_cast<int>(std::floor(scenePos.y() / model.CameraGridHeight()));
+    const EditorCamera* camera = model.CameraAt(cellX, cellY);
+    if (!withPosition && (!camera || camera->mName.empty()))
+    {
+        // The toolbar's action, with the middle of the view on a place that has no camera (or no picture): the nearest camera that has one
+        double best = 0;
+        const EditorCamera* nearest = nullptr;
+        for (const auto& candidate : model.GetCameras())
+        {
+            if (candidate->mName.empty())
+            {
+                continue;
+            }
+            const double dx = (candidate->mX + 0.5) * model.CameraGridWidth() - scenePos.x();
+            const double dy = (candidate->mY + 0.5) * model.CameraGridHeight() - scenePos.y();
+            if (!nearest || dx * dx + dy * dy < best)
+            {
+                nearest = candidate.get();
+                best = dx * dx + dy * dy;
+            }
+        }
+        camera = nearest;
+    }
+    if (!camera)
+    {
+        qWarning() << "Play from here: no camera at" << cellX << cellY;
+        statusBar()->showMessage(tr("There is no camera there to start the game at"), 4000);
+        return;
+    }
+    request.mCamera = QString::fromStdString(camera->mName);
+    if (withPosition)
+    {
+        request.mPosition = std::make_pair(static_cast<int>(scenePos.x()), static_cast<int>(scenePos.y()));
+    }
+
+    const PlayFromHere::Prepared prepared = PlayFromHere::Prepare(request);
+    if (!prepared.mOk)
+    {
+        qWarning() << "Play from here:" << prepared.mError;
+        QMessageBox::warning(this, tr("Play from here"), prepared.mError);
+        return;
+    }
+
+    auto* process = new QProcess(this);
+    process->setWorkingDirectory(request.mDataDir);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    auto lastLines = std::make_shared<QStringList>();
+    connect(process, &QProcess::readyRead, this, [process, lastLines]()
+    {
+        for (const QString& line : QString::fromUtf8(process->readAll()).split('\n', QString::SkipEmptyParts))
+        {
+            lastLines->push_back(line);
+            while (lastLines->size() > 15)
+            {
+                lastLines->pop_front();
+            }
+        }
+    });
+    const QString overlay = prepared.mOverlayDirectory;
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, process, overlay, lastLines](int exitCode, QProcess::ExitStatus status)
+    {
+        PlayFromHere::RemoveOverlay(overlay);
+        if (status == QProcess::CrashExit || exitCode != 0)
+        {
+            QMessageBox::warning(this, tr("Play from here"), tr("The game stopped with an error (exit code %1).\n\nIts last lines:\n%2").arg(exitCode).arg(lastLines->join('\n')));
+        }
+        else
+        {
+            statusBar()->showMessage(tr("The game was closed"), 3000);
+        }
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, overlay, process](QProcess::ProcessError error)
+    {
+        if (error == QProcess::FailedToStart)
+        {
+            PlayFromHere::RemoveOverlay(overlay);
+            QMessageBox::warning(this, tr("Play from here"), tr("The game could not be started: %1").arg(process->errorString()));
+            process->deleteLater();
+        }
+    });
+    process->start(request.mEngine, prepared.mArguments);
+    statusBar()->showMessage(tr("Starting the game at camera %1...").arg(request.mCamera), 4000);
+    // Hooked up for the context menu of any tab
 }

@@ -53,15 +53,7 @@ void ThrowableArray::VScreenChanged()
 {
     if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eCredits)
     {
-        bool typeChanged = false;
-        if (GetGameType() == GameType::eAo)
-        {
-            typeChanged = gThrowableFromOverlayIdAO[mMap.mOverlayId] != gThrowableFromOverlayIdAO[mMap.GetOverlayId()];
-        }
-        else
-        {
-            typeChanged = gThrowableFromOverlayIdAE[mMap.mOverlayId] != gThrowableFromOverlayIdAE[mMap.GetOverlayId()];
-        }
+        const bool typeChanged = mMap.NextThrowable() != mMap.mThrowable;
 
         if (typeChanged)
         {

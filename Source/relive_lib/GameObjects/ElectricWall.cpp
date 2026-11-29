@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ShadowZoneColour.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "ElectricWall.hpp"
@@ -43,10 +44,8 @@ ElectricWall::ElectricWall(relive::Path_ElectricWall* pTlv, const Guid& tlvId, R
         }
     }
 
-    if (GetGameType() == GameType::eAe)
-    {
-        SetApplyShadowZoneColour(false);
-    }
+    // AE's electric wall does not take the zones' colour (AO's does)
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eElectricWall, GetGameType() == GameType::eAe));
     mRGB.SetRGB(80, 80, 80);
 
     mXPos = FP_FromInteger(pTlv->mTopLeftX);

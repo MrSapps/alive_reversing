@@ -1084,39 +1084,6 @@ relive::FmvInfoEntry* Path_Get_FMV_Record(EReliveLevelIds lvlId, u16 fmvId)
     return const_cast<relive::FmvInfoEntry*>(&sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mFmvArray.mArray[fmvId]);
 }
 
-relive::FmvInfoEntry* Path_Get_FMV_Record(EReliveLevelIds lvlId, const std::string& fmvName)
-{
-    if (fmvName.empty())
-    {
-        return nullptr;
-    }
-
-    const relive::FmvInfoArray& fmvArray = sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mFmvArray;
-    for (size_t i = 0; i < fmvArray.mCount; i++)
-    {
-        if (fmvArray.mArray[i].mName && fmvName == fmvArray.mArray[i].mName)
-        {
-            return const_cast<relive::FmvInfoEntry*>(&fmvArray.mArray[i]);
-        }
-    }
-
-    // A movie that is played on the way from one level to another is listed with the level it is left from,
-    // and the caller has the one that is gone to (Necrum's well to Feeco: NEP1C13.DDV is in Necrum's list).
-    // The names are the files' own, so the same name in another level's list is the same movie.
-    for (const auto& path : sPathData_559660.paths)
-    {
-        for (size_t i = 0; i < path.mFmvArray.mCount; i++)
-        {
-            if (path.mFmvArray.mArray[i].mName && fmvName == path.mFmvArray.mArray[i].mName)
-            {
-                return const_cast<relive::FmvInfoEntry*>(&path.mFmvArray.mArray[i]);
-            }
-        }
-    }
-
-    ALIVE_FATAL("FMV record '%s' not found for lvl %d", fmvName.c_str(), static_cast<s32>(MapWrapper::ToAE(lvlId)));
-}
-
 std::vector<std::string> Path_GetAllFmvNames()
 {
     return relive::CollectUniqueFmvNames({
@@ -1172,19 +1139,9 @@ relive::SoundBlockInfo* Path_Get_MusicInfo(EReliveLevelIds lvlId)
     return sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mMusicInfo;
 }
 
-s16 Path_Get_Reverb(EReliveLevelIds lvlId)
-{
-    return sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mReverb;
-}
-
 const char_type* Path_Get_BsqFileName(EReliveLevelIds lvlId)
 {
     return sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mBsqFileName;
-}
-
-s16 Path_Get_BackGroundMusicId(EReliveLevelIds lvlId)
-{
-    return sPathData_559660.paths[static_cast<s32>(MapWrapper::ToAE(lvlId))].mBgMusicId;
 }
 
 s32 Path_Get_Paths_Count()
@@ -1244,46 +1201,4 @@ static relive::PathData* sPathDataRoots[ALIVE_COUNTOF(sPathData_559660.paths)] =
 relive::PathData* GetPathData(s32 lvlId)
 {
     return sPathDataRoots[lvlId];
-}
-
-struct ArrayOf99 final
-{
-    explicit ArrayOf99(s16 value)
-    {
-        for (auto& v : mArray)
-        {
-            v = value;
-        }
-    }
-
-    s16 mArray[99] = {};
-};
-
-static ArrayOf99 sMudsInLevelCount_55CFAC[15] = 
-{
-    ArrayOf99(0),
-    ArrayOf99(75),
-    ArrayOf99(10),
-    ArrayOf99(5),
-    ArrayOf99(14),
-    ArrayOf99(26),
-    ArrayOf99(49),
-    ArrayOf99(14),
-    ArrayOf99(31),
-    ArrayOf99(90),
-    ArrayOf99(90),
-    ArrayOf99(5),
-    ArrayOf99(26),
-    ArrayOf99(49),
-    ArrayOf99(31)
-};
-
-void Path_SetMudsInLevel(EReliveLevelIds lvlId, u32 pathId, u32 count)
-{
-    sMudsInLevelCount_55CFAC[static_cast<u32>(MapWrapper::ToAE(lvlId))].mArray[pathId] = static_cast<s16>(count);
-}
-
-s16 Path_GetMudsInLevel(EReliveLevelIds lvlId, u32 pathId)
-{
-    return sMudsInLevelCount_55CFAC[static_cast<u32>(MapWrapper::ToAE(lvlId))].mArray[pathId];
 }

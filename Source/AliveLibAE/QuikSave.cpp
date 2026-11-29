@@ -3,7 +3,6 @@
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "ResourceManager.hpp"
-#include "PathData.hpp"
 #include "Map.hpp"
 #include "Abe.hpp"
 #include "Glukkon.hpp"

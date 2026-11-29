@@ -31,7 +31,7 @@ void EditCommand::SelectAfterApply(const std::vector<SelectionHandle>& wanted)
     std::vector<SelectionHandle> existing;
     for (const SelectionHandle& handle : wanted)
     {
-        if ((handle.mObject && mModel.HasObject(handle.mObject)) || (handle.mLine && mModel.HasCollision(handle.mLine)))
+        if ((handle.mObject && mModel.HasObject(handle.mObject)) || (handle.mLine && mModel.HasCollision(handle.mLine)) || (handle.mCamera && mModel.HasCamera(handle.mCamera)))
         {
             existing.push_back(handle);
         }

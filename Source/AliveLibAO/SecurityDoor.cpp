@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "SecurityDoor.hpp"
@@ -48,7 +49,7 @@ SecurityDoor::SecurityDoor(relive::Path_SecurityDoor* pTlv, const Guid& tlvId, R
 
     mTlvId = tlvId;
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eSecurityDoor));
     GetAnimation().SetRenderLayer(Layer::eLayer_BeforeWell_22);
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
