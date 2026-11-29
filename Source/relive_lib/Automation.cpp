@@ -473,6 +473,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "kill_mudokon");
     }
 
+    if (name == "take_damage")
+    {
+        return expectArgs(2, "take_damage <victim type> <damaging type>");
+    }
+
     if (name == "give_throwables")
     {
         return expectArgs(1, "give_throwables <count>") && expectNumber(command.mArgs[0], 0);
@@ -1061,6 +1066,65 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         gAbe->mHaveShrykull = 0;
         gAbe->mHaveInvisibility = 0;
         gAbe->mRingPulseTimer = static_cast<s32>(sGnFrame) + 200000;
+        return true;
+    }
+
+    if (name == "take_damage")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // The nearest live object of the victim's type to the controlled character is hit by something of the other type, through its own VTakeDamage
+        auto typeByName = [](const std::string& n) {
+            for (s32 i = 7000; i < 7400; i++)
+            {
+                if (n == TypeName(static_cast<ReliveTypes>(i)))
+                {
+                    return static_cast<ReliveTypes>(i);
+                }
+            }
+            return ReliveTypes::eNone;
+        };
+        const ReliveTypes victimType = typeByName(args[0]);
+        const ReliveTypes sourceType = typeByName(args[1]);
+        BaseGameObject* pVictim = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            auto* pAlive = dynamic_cast<BaseAliveGameObject*>(pObj);
+            if (pAlive && !pObj->GetDead() && pObj->Type() == victimType)
+            {
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pVictim = pObj;
+                }
+            }
+        }
+        if (!pVictim || sourceType == ReliveTypes::eNone)
+        {
+            Fail(command, "take_damage: no such victim or damaging type");
+            return true;
+        }
+        class DamageSource final : public BaseGameObject
+        {
+        public:
+            DamageSource(ReliveTypes type, ResourceManager& resMan, BaseMap& map)
+                : BaseGameObject(true, 0, resMan, map)
+            {
+                SetType(type);
+            }
+        };
+        auto* pSource = relive_new DamageSource(sourceType, mResMan, map);
+        dynamic_cast<BaseAliveGameObject*>(pVictim)->VTakeDamage(pSource);
+        pSource->SetDead(true);
         return true;
     }
 
