@@ -275,3 +275,19 @@ Last group proof (wells, lift point, hanging Fleech, Dove, Meat saw, doors; 27 A
 Reference engine: `editor-work-ui` at b5ec90c05 (the commit merged), built in `alive_reversing-ref/build-ref`, copied to `build-editor/stage11/relive_ref`. New engine: the merged `editor-work` build (`build-editor/Source/relive/relive`). Data: chain8 (spawn dumps, hash, pixels, restore_check on 100 AE and 76 AO cameras) ran both engines on `editor_game_data3/{ae,ao}` (path version 30, converted by `relive_ref`; the directory turned out to be the third agent's, which is a mistake of mine); everything after it (the 8 cameras chain8 could not run, the level-change hash scripts, the drill, world and meter proofs, the placed-objects test) used `editor_game_data_m/{ae,ao}`, a copy of my own converted data converted by the merged binary (path version 30), for both engines. ctest and the editor tests use `editor_game_data_m` too (`RELIVE_AE_DATA_DIR`, `RELIVE_AO_DATA_DIR`).
 
 Results: spawn dump AE 7641 rows (85 types) and AO 3305 rows (74 types), reference against merged, identical on every row and field; world hash 200 frames identical on 96 AE and 72 AO cameras of chain8 and the 3 AE and 4 AO that chain8 could not run (glued camera names, my union list) on `editor_game_data_m`; pixels 0 on all; restore_check: the failures are the AO::Well counter of section 12 and AE `mudomo_vault 1:10`, `1:4` (section 13), all failing on the reference engine too. ctest 17 of 18 (only `relive_lib_tests`: the 4 known bot tests), `EditorDisplayPlacementDump` passes; placed-objects test AE and AO 0 mismatches; level-change hash scripts AE `bonewerkz` 1:18, 4:25 and `barracks` 11:4 and AO `rupture_farms` 15:8 identical (AO `board_room` 6:1 and `rupture_farms_return` 11:4 abort at `start` under ASan in both engines: not exercised); drill proof 28 cameras identical hash and pixels; world proof 4 AE and 3 AO cameras identical; meter check 0 pixels.
+
+## 15. `start` aborts at two AO cameras (pre-existing, both engines)
+
+`start rupture_farms_return 11 4 <x> <y>` and `start board_room 6 1 <x> <y>` (a position given) abort under ASan in the reference engine (editor-work-ui b5ec90c05) and in the merged tree alike when `hash_log full` is on. The stack, both times:
+
+```
+ERROR: AddressSanitizer: heap-use-after-free  READ of size 16
+  #0 BaseAliveGameObject::GetPathTlvId()  relive_lib/GameObjects/BaseAliveGameObject.cpp:445
+  #1 BaseGameObject::SaveState(SerializedObjectData&)  BaseGameObject.cpp:146
+  #2 HashObject  StateHash.cpp:380
+  #3 StateHash::Compute(BaseMap&, bool)  StateHash.cpp:668
+  #4 Automation::LogHash(BaseMap&)  Automation.cpp:2163
+  #5 Automation::Update  Automation.cpp:784
+```
+
+An object keeps the pointer of the TLV it was made from (`BaseAliveGameObjectPathTLV`) after the path's TLVs were reloaded by the `start`; the hash (and a quicksave) reads it. This is the use after free the third agent saw on the AO door cameras; it is not the null movie name in `AO::Map::FMV_Camera_Change` (`CameraSwapper`) that the data agent found: that one is a null `std::string`, this one is a dangling TLV pointer. Not fixed here.
