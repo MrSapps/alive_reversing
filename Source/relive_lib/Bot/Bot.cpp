@@ -24,6 +24,8 @@ static const s32 kPopsPerObstacleDying = 8;
 static const s32 kFramesPerObstacleDying = 60000;
 // and how many saves it goes back for a way through unhurt before that
 static const s32 kPopsPerObstacle = 2;
+// What a switch tried to see what it does costs more when nothing known takes him back from it
+static const s32 kNoWayBackCost = 200000;
 
 Bot::Bot() = default;
 
@@ -4158,7 +4160,15 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         {
             orbFact = orbFact || (e.mKind == EntityKind::eSecurityOrb && Key::Switch(World::HazardSwitch(e.mId)) == fact.mKey);
         }
-        const s32 weighed = deathFact ? sub.mCost / (wayDeaths.count(fact.mKey) ? 4 : 2) : sub.mCost + (orbFact ? 1000 : 0);
+        s32 weighed = deathFact ? sub.mCost / (wayDeaths.count(fact.mKey) ? 4 : 2) : sub.mCost + (orbFact ? 1000 : 0);
+        // (one that leaves him where nothing known takes him back to where he is now comes after all that do: what
+        // is still to be done here may be behind him. Zulag 9: the invisible switch at 1512,880 walked into through
+        // the door of the third office, whose way back wants its voice lock, and that the lever of the second.)
+        const bool noWayBack = sub.mFound && Goap::Planner::Short(Goap::Planner::Apply(domain.mStart, sub, actions), {{Key::kRegion, domain.mStart.Get(Key::kRegion)}}, actions) < 0;
+        if (noWayBack)
+        {
+            weighed += kNoWayBackCost;
+        }
         if (sub.mFound && !sub.mSteps.empty() && (!best.mFound || weighed < bestWeighed))
         {
             bestWeighed = weighed;
@@ -4166,7 +4176,8 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
             bestGoal = fact.mKey >= Key::Mud(0) ? "Get rid of Slig#" + std::to_string(fact.mKey - Key::Mud(0)) : "Try switch " + std::to_string(fact.mKey - 1000) + "=" + std::to_string(fact.mValue);
             bestFacts = {fact};
             mExploring = fact.mKey;
-            plansFound++;
+            // (and the looking goes on past it for one that does)
+            plansFound += noWayBack ? 0 : 1;
             // (planned for forty times over and still not so: it does not come of what is done for it. No
             // more of that one here. Bonewerkz' first annex with its Mudokon gone: two levers that count
             // only pulled together, pulled in turn by him alone for a million frames.)
