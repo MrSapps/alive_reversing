@@ -401,7 +401,7 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     VStackOnObjectsOfType(ReliveTypes::eSlig);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz && mMap.mCurrentPath == 2 && mMap.mCurrentCamera == 5)
+    if (pTlv->mNoEyesXOffset)
     {
         mXOffset = 0;
     }

@@ -214,6 +214,7 @@ void to_json(nlohmann::json& j, const Path_ZBall& p)
         {"start_pos", p.mStartPos},
         {"scale", p.mScale},
         {"speed", p.mSpeed},
+        {"use_start_pos_effects", p.mUseStartPosEffects},
     };
 }
 
@@ -223,6 +224,7 @@ void from_json(const nlohmann::json& j, Path_ZBall& p)
     j.at("start_pos").get_to(p.mStartPos);
     j.at("scale").get_to(p.mScale);
     j.at("speed").get_to(p.mSpeed);
+    p.mUseStartPosEffects = j.value("use_start_pos_effects", p.mUseStartPosEffects);
 }
 
 // Path_FallingItem
@@ -237,6 +239,10 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
         {"fall_interval", p.mFallInterval},
         {"max_falling_items", p.mMaxFallingItems},
         {"reset_switch_id_after_use", p.mResetSwitchIdAfterUse},
+        {"tinted", p.mTinted},
+        {"tint_r", p.mTintR},
+        {"tint_g", p.mTintG},
+        {"tint_b", p.mTintB},
     };
 }
 
@@ -249,6 +255,10 @@ void from_json(const nlohmann::json& j, Path_FallingItem& p)
     j.at("fall_interval").get_to(p.mFallInterval);
     j.at("max_falling_items").get_to(p.mMaxFallingItems);
     j.at("reset_switch_id_after_use").get_to(p.mResetSwitchIdAfterUse);
+    p.mTinted = j.value("tinted", p.mTinted);
+    p.mTintR = j.value("tint_r", p.mTintR);
+    p.mTintG = j.value("tint_g", p.mTintG);
+    p.mTintB = j.value("tint_b", p.mTintB);
 }
 
 void to_json(nlohmann::json& j, const Path_PullRingRope& p)
@@ -306,6 +316,7 @@ void to_json(nlohmann::json& j, const Path_Hoist& p)
         {"hoist_type", p.mHoistType},
         {"grab_direction", p.mGrabDirection},
         {"scale", p.mScale},
+        {"rocks", p.mRocks},
     };
 }
 
@@ -315,6 +326,7 @@ void from_json(const nlohmann::json& j, Path_Hoist& p)
     j.at("hoist_type").get_to(p.mHoistType);
     j.at("grab_direction").get_to(p.mGrabDirection);
     j.at("scale").get_to(p.mScale);
+    p.mRocks = j.value("rocks", p.mRocks);
 }
 
 void to_json(nlohmann::json& j, const Path_TrapDoor& p)
@@ -826,6 +838,9 @@ void to_json(nlohmann::json& j, const Path_RollingBall& p)
         {"release_switch_id", p.mReleaseSwitchId},
         {"max_speed", p.mMaxSpeed},
         {"acceleration", p.mAcceleration},
+        {"ends_as_crushed_bees", p.mEndsAsCrushedBees},
+        {"crushed_bees_x", p.mCrushedBeesX},
+        {"crushed_bees_y", p.mCrushedBeesY},
     };
 }
 
@@ -837,6 +852,9 @@ void from_json(const nlohmann::json& j, Path_RollingBall& p)
     j.at("release_switch_id").get_to(p.mReleaseSwitchId);
     j.at("max_speed").get_to(p.mMaxSpeed);
     j.at("acceleration").get_to(p.mAcceleration);
+    p.mEndsAsCrushedBees = j.value("ends_as_crushed_bees", p.mEndsAsCrushedBees);
+    p.mCrushedBeesX = j.value("crushed_bees_x", p.mCrushedBeesX);
+    p.mCrushedBeesY = j.value("crushed_bees_y", p.mCrushedBeesY);
 }
 
 void to_json(nlohmann::json& j, const Path_MotionDetector& p)
@@ -2272,7 +2290,8 @@ void to_json(nlohmann::json& j, const Path_Slig& p)
     j = nlohmann::json{
         {"tlv_type", "slig"},
         {"base", ToBase(p)},
-        {"slig", ToSligBase(p)}
+        {"slig", ToSligBase(p)},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -2280,6 +2299,7 @@ void from_json(const nlohmann::json& j, Path_Slig& p)
 {
     j.at("base").get_to(ToBase(p));
     FromSligBase(j.at("slig"), p);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligSpawner
@@ -2549,6 +2569,8 @@ void to_json(nlohmann::json& j, const Path_ExplosionSet& p)
         {"grid_spacing", p.mGridSpacing},
         {"increasing_grid_spacing", p.mIncreasingGridSpacing},
         {"scale", p.mScale},
+        {"air_explosions", p.mAirExplosions},
+        {"falling_item_theme", p.mFallingItemTheme},
     };
 }
 
@@ -2564,6 +2586,8 @@ void from_json(const nlohmann::json& j, Path_ExplosionSet& p)
     j.at("grid_spacing").get_to(p.mGridSpacing);
     j.at("increasing_grid_spacing").get_to(p.mIncreasingGridSpacing);
     j.at("scale").get_to(p.mScale);
+    p.mAirExplosions = j.value("air_explosions", p.mAirExplosions);
+    p.mFallingItemTheme = j.value("falling_item_theme", p.mFallingItemTheme);
 }
 
 // Path_BoneBag
@@ -2830,6 +2854,7 @@ void to_json(nlohmann::json& j, const Path_Fleech& p)
         {"wake_up_switch_anger_value", p.mWakeUpSwitchAngerValue},
         {"can_wake_up_switch_id", p.mCanWakeUpSwitchId},
         {"persistant", p.mPersistant},
+        {"disabled", p.mDisabled},
     };
 }
 
@@ -2848,6 +2873,7 @@ void from_json(const nlohmann::json& j, Path_Fleech& p)
     j.at("wake_up_switch_anger_value").get_to(p.mWakeUpSwitchAngerValue);
     j.at("can_wake_up_switch_id").get_to(p.mCanWakeUpSwitchId);
     j.at("persistant").get_to(p.mPersistant);
+    p.mDisabled = j.value("disabled", p.mDisabled);
 }
 
 // Path_SlurgSpawner

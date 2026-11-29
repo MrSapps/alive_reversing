@@ -54,6 +54,8 @@ void ExplosionSet::Init(relive::Path_ExplosionSet* pTlv)
     mStartDelay = pTlv->mStartDelay;
 
     mSpawnAssets = pTlv->mSpawnAssets;
+    mAirExplosions = pTlv->mAirExplosions;
+    mFallingItemTheme = pTlv->mFallingItemTheme;
     mFlipX = pTlv->mStartDirection == relive::reliveXDirection::eRight ? true : false;
     mAssetInterval = pTlv->mAssetInterval;
     mGridSpacing = FP_GetExponent(FP_FromInteger(pTlv->mGridSpacing) * ScaleToGridSize(mSpriteScale));
@@ -165,12 +167,12 @@ void ExplosionSet::VUpdate()
             }
         }
 
-        relive_new FallingItem(xpos, mTlvRect.y, mSpriteScale < FP_FromInteger(1), 0, 0, 1, 0, Themes::DefaultTheme(ThemedType::eFallingItem, false), mResMan, mMap);
+        relive_new FallingItem(xpos, mTlvRect.y, mSpriteScale < FP_FromInteger(1), 0, 0, 1, 0, mFallingItemTheme.empty() ? Themes::DefaultTheme(ThemedType::eFallingItem, false) : mFallingItemTheme, mResMan, mMap);
 
         mSpacingMultiplicator++;
         mStartDelay = mAssetInterval;
 
-        if (mMap.mCurrentLevel == EReliveLevelIds::eMines && Math_RandomRange(1, 5) >= 4)
+        if (mAirExplosions && Math_RandomRange(1, 5) >= 4)
         {
             const FP explodeX = FP_FromInteger(Math_RandomRange(mTlvRect.y + 20, mTlvRect.y + 230));
             const FP explodeY = FP_FromInteger(Math_RandomRange(mTlvRect.x, xpos));

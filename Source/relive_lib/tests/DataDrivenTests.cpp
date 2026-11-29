@@ -312,3 +312,115 @@ TEST(DataDriven, TheOriginalGamesDeclareTheStoryFlagsTheirCodeKept)
     EXPECT_EQ(StorySwitch::Paramonia(), SwitchStates::kNoSwitch);
     SwitchStates_DeclareGlobals({});
 }
+
+// The single-level hacks of objects are TLV fields (PathMeta::WriteObjectKeys): written for the one place the original games asked the level, nowhere else
+static nlohmann::json PathWithObject(int pathId, const char* cameraName, const char* type)
+{
+    nlohmann::json path = OldPath("AE", pathId);
+    path["map"]["cameras"] = nlohmann::json::array({nlohmann::json{{"name", cameraName}, {"map_objects", nlohmann::json::array({nlohmann::json{{"tlv_type", type}}})}}});
+    return path;
+}
+
+static const nlohmann::json& FirstObject(const nlohmann::json& path)
+{
+    return path["map"]["cameras"][0]["map_objects"][0];
+}
+
+TEST(DataDriven, ASligOfBonewerkzPath2Camera5HasNoEyesOffsetAndNoOtherSligHas)
+{
+    nlohmann::json hack = PathWithObject(2, "05", "slig");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(hack, false, EReliveLevelIds::eBonewerkz, true));
+    EXPECT_EQ(FirstObject(hack)["no_eyes_x_offset"], true);
+
+    nlohmann::json otherCamera = PathWithObject(2, "06", "slig");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherCamera, false, EReliveLevelIds::eBonewerkz, true));
+    EXPECT_FALSE(FirstObject(otherCamera).contains("no_eyes_x_offset"));
+
+    nlohmann::json otherPath = PathWithObject(3, "05", "slig");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherPath, false, EReliveLevelIds::eBonewerkz, true));
+
+    nlohmann::json otherLevel = PathWithObject(2, "05", "slig");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherLevel, false, EReliveLevelIds::eMines, true));
+
+    // A file that has the key keeps its value (onlyMissing), and the converter writes over the default
+    nlohmann::json own = PathWithObject(2, "05", "slig");
+    own["map"]["cameras"][0]["map_objects"][0]["no_eyes_x_offset"] = false;
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(own, false, EReliveLevelIds::eBonewerkz, true));
+    EXPECT_EQ(FirstObject(own)["no_eyes_x_offset"], false);
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(own, false, EReliveLevelIds::eBonewerkz, false));
+    EXPECT_EQ(FirstObject(own)["no_eyes_x_offset"], true);
+}
+
+TEST(DataDriven, TheFleechOfTheMudancheeVaultEnderCameraIsDisabledAndNoOtherIs)
+{
+    // The ender's paths are in the folder of the vault: path 9 of it is the ender
+    nlohmann::json hack = PathWithObject(9, "04", "fleech");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(hack, false, EReliveLevelIds::eMudancheeVault, true));
+    EXPECT_EQ(FirstObject(hack)["disabled"], true);
+
+    nlohmann::json otherCamera = PathWithObject(9, "05", "fleech");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherCamera, false, EReliveLevelIds::eMudancheeVault, true));
+    nlohmann::json otherLevel = PathWithObject(9, "04", "fleech");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherLevel, false, EReliveLevelIds::eMudomoVault, true));
+}
+
+TEST(DataDriven, TheMinesExplosionSetHasAirExplosionsAndNoOtherDoes)
+{
+    nlohmann::json mines = PathWithObject(1, "01", "explosion_set");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(mines, false, EReliveLevelIds::eMines, true));
+    EXPECT_EQ(FirstObject(mines)["air_explosions"], true);
+    nlohmann::json bonewerkz = PathWithObject(1, "01", "explosion_set");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(bonewerkz, false, EReliveLevelIds::eBonewerkz, true));
+}
+
+TEST(DataDriven, TheAoHacksAreWrittenForTheirLevelsOnly)
+{
+    const auto aoPath = [](int pathId, const char* type)
+    {
+        nlohmann::json path = PathWithObject(pathId, "01", type);
+        path["game"] = "AO";
+        return path;
+    };
+    nlohmann::json ball = aoPath(2, "rolling_ball");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(ball, true, EReliveLevelIds::eForestTemple, true));
+    EXPECT_EQ(FirstObject(ball)["ends_as_crushed_bees"], true);
+    EXPECT_EQ(FirstObject(ball)["crushed_bees_x"], 2522);
+    EXPECT_EQ(FirstObject(ball)["crushed_bees_y"], 1300);
+    nlohmann::json otherPath = aoPath(1, "rolling_ball");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(otherPath, true, EReliveLevelIds::eForestTemple, true));
+
+    nlohmann::json zball = aoPath(1, "z_ball");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(zball, true, EReliveLevelIds::eForestTemple, true));
+    EXPECT_EQ(FirstObject(zball)["use_start_pos_effects"], true);
+    nlohmann::json zballElsewhere = aoPath(1, "z_ball");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(zballElsewhere, true, EReliveLevelIds::eRuptureFarms, true));
+
+    for (const EReliveLevelIds level : {EReliveLevelIds::eRuptureFarms, EReliveLevelIds::eRuptureFarmsReturn})
+    {
+        nlohmann::json hoist = aoPath(1, "hoist");
+        EXPECT_TRUE(PathMeta::WriteObjectKeys(hoist, true, level, true));
+        EXPECT_EQ(FirstObject(hoist)["rocks"], "RuptureFarms");
+    }
+    nlohmann::json hoistElsewhere = aoPath(1, "hoist");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(hoistElsewhere, true, EReliveLevelIds::eStockYards, true));
+
+    nlohmann::json item = aoPath(1, "falling_item");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(item, true, EReliveLevelIds::eLines, true));
+    EXPECT_EQ(FirstObject(item)["tinted"], true);
+    EXPECT_EQ(FirstObject(item)["tint_r"], 77);
+    EXPECT_EQ(FirstObject(item)["tint_g"], 120);
+    EXPECT_EQ(FirstObject(item)["tint_b"], 190);
+    nlohmann::json itemElsewhere = aoPath(1, "falling_item");
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(itemElsewhere, true, EReliveLevelIds::eStockYards, true));
+}
+
+TEST(DataDriven, AnOlderAoGasCountdownGetsTheBoardRoomsValues)
+{
+    nlohmann::json path = OldPath("AO", 1);
+    path["map"]["cameras"] = nlohmann::json::array({nlohmann::json{{"name", "01"}, {"map_objects", nlohmann::json::array({nlohmann::json{{"tlv_type", "gas_countdown"}, {"gas_countdown_timer", 0}, {"stop_timer_switch_id", 0}}})}}});
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(path, true, EReliveLevelIds::eBoardRoom, true));
+    EXPECT_EQ(FirstObject(path)["gas_countdown_timer"], 3600);
+    EXPECT_EQ(FirstObject(path)["stop_timer_switch_id"], 70);
+    // Done once: a second upgrade changes nothing
+    EXPECT_FALSE(PathMeta::WriteObjectKeys(path, true, EReliveLevelIds::eBoardRoom, true));
+}

@@ -58,6 +58,9 @@ public:
 
     Guid mTlvInfo;
     u16 mReleaseSwitchId = 0;
+    bool mEndsAsCrushedBees = false;
+    s16 mCrushedBeesX = 0;
+    s16 mCrushedBeesY = 0;
     enum class States : s16
     {
         eInactive,

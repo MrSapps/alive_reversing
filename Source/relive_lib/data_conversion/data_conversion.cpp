@@ -490,6 +490,8 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         else
         {
             PathMeta::WritePathKeys(jmap, isAo, reliveLvl, static_cast<u16>(pathBndChunk.Id()));
+            // And the keys of the objects the original games' code treated differently in one level
+            PathMeta::WriteObjectKeys(j, isAo, reliveLvl, false);
         }
     }
 

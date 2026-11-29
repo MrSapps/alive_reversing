@@ -65,6 +65,8 @@ private:
     s16 mGridSpacing = 0;
     s16 mIncreasingGridSpacing = 0;
     bool mSpawnAssets = false;
+    bool mAirExplosions = false;
+    std::string mFallingItemTheme;
     bool mFlipX = false;
     bool mActive = false;
 };

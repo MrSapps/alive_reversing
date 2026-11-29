@@ -3205,6 +3205,9 @@ public:
         Path_GasCountDown r;
         BaseConvert(r, tlv, tlvId);
         r.mStartTimerSwitchId = tlv.mStartTimerSwitchId;
+        // AO's original TLV has neither: the game used the board room's values for every one (the only one there is)
+        r.mGasCountdownTimer = 3600;
+        r.mStopTimerSwitchId = 70;
         return r;
     }
 

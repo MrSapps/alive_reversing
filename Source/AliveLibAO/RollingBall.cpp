@@ -108,11 +108,15 @@ RollingBall::RollingBall(relive::Path_RollingBall* pTlv, const Guid& tlvId, Reso
         return;
     }
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eForestTemple && mMap.mCurrentPath == 2)
+    mEndsAsCrushedBees = pTlv->mEndsAsCrushedBees;
+    mCrushedBeesX = pTlv->mCrushedBeesX;
+    mCrushedBeesY = pTlv->mCrushedBeesY;
+
+    if (mEndsAsCrushedBees)
     {
         GetAnimation().SetAnimate(false);
-        mXPos = FP_FromInteger(2522);
-        mYPos = FP_FromInteger(1300);
+        mXPos = FP_FromInteger(mCrushedBeesX);
+        mYPos = FP_FromInteger(mCrushedBeesY);
         GetAnimation().SetRenderLayer(Layer::eLayer_RollingBallBombMineCar_35);
         mState = States::eCrushedBees;
     }
@@ -379,13 +383,12 @@ void RollingBall::VUpdate()
             {
                 if (mYPos - BaseAliveGameObjectLastLineYPos > FP_FromInteger(240))
                 {
-                    if (mMap.mCurrentLevel == EReliveLevelIds::eForestTemple
-                        && mMap.mCurrentPath == 2
+                    if (mEndsAsCrushedBees
                         && !gAbe->mShrivel)
                     {
                         GetAnimation().SetAnimate(false);
-                        mXPos = FP_FromInteger(2522);
-                        mYPos = FP_FromInteger(1300);
+                        mXPos = FP_FromInteger(mCrushedBeesX);
+                        mYPos = FP_FromInteger(mCrushedBeesY);
                         GetAnimation().SetRenderLayer(Layer::eLayer_RollingBallBombMineCar_35);
                         mState = States::eCrushedBees;
                         CrushThingsInTheWay();

@@ -43,9 +43,9 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
     Animation_Init(GetAnimRes(AnimId::FallingItem_Themed_Falling));
 
     GetAnimation().SetRenderLayer(Layer::eLayer_FallingItemDoorFlameRollingBallPortalClip_Half_31);
-    if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
+    if (pTlv->mTinted)
     {
-        mRGB.SetRGB(77, 120, 190);
+        mRGB.SetRGB(static_cast<u8>(pTlv->mTintR), static_cast<u8>(pTlv->mTintG), static_cast<u8>(pTlv->mTintB));
     }
 
     mSwitchId = pTlv->mSwitchId;

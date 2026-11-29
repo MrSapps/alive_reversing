@@ -365,6 +365,7 @@ public:
         r.Visit("Hoist Type", mTlv.mHoistType);
         r.Visit("Grab Direction", mTlv.mGrabDirection);
         r.Visit("(AE) Scale", mTlv.mScale);
+        r.VisitChoice("Rocks", mTlv.mRocks, {"", "RuptureFarms"});
     }
 
     std::string GetIconPath() const override
@@ -448,6 +449,7 @@ public:
         r.Visit("(AE) Unlimited Spawns", mTlv.mUnlimitedSpawns); // HIDDEN
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -481,6 +483,7 @@ public:
         r.Visit("Wake Up Switch Anger Value", mTlv.mWakeUpSwitchAngerValue);
         r.Visit("Can Wake Up Switch ID", mTlv.mCanWakeUpSwitchId);
         r.Visit("Persistant", mTlv.mPersistant);
+        r.Visit("Disabled", mTlv.mDisabled);
     }
 
     std::string GetIconPath() const override
@@ -1858,6 +1861,8 @@ public:
         r.Visit("Grid Spacing", mTlv.mGridSpacing);
         r.Visit("Increasing Grid Spacing", mTlv.mIncreasingGridSpacing);
         r.Visit("Scale", mTlv.mScale);
+        r.Visit("Air Explosions", mTlv.mAirExplosions);
+        r.Visit("Falling Item Theme", mTlv.mFallingItemTheme);
     }
 
     std::string GetIconPath() const override
@@ -2529,6 +2534,10 @@ public:
         r.Visit("Maximum Falling Items", mTlv.mMaxFallingItems);
         r.Visit("Reset Switch ID After Use", mTlv.mResetSwitchIdAfterUse);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eFallingItem);
+        r.Visit("Tinted", mTlv.mTinted);
+        r.Visit("Tint R", mTlv.mTintR);
+        r.Visit("Tint G", mTlv.mTintG);
+        r.Visit("Tint B", mTlv.mTintB);
     }
 
     std::string GetIconPath() const override
@@ -3425,6 +3434,9 @@ public:
         r.Visit("Release Switch ID", mTlv.mReleaseSwitchId);
         r.Visit("Max Speed", mTlv.mMaxSpeed);
         r.Visit("Acceleration", mTlv.mAcceleration);
+        r.Visit("Ends As Crushed Bees", mTlv.mEndsAsCrushedBees);
+        r.Visit("Crushed Bees X", mTlv.mCrushedBeesX);
+        r.Visit("Crushed Bees Y", mTlv.mCrushedBeesY);
     }
 
     std::string GetIconPath() const override
@@ -3500,6 +3512,7 @@ public:
         r.Visit("Start Position", mTlv.mStartPos);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Speed", mTlv.mSpeed);
+        r.Visit("Use Start Position Effects", mTlv.mUseStartPosEffects);
     }
 
     std::string GetIconPath() const override

@@ -32,6 +32,11 @@ EReliveLevelIds RecordLevel(EReliveLevelIds folderLevel, u32 pathId);
 // The throwable the original game gave a level record's overlay id ("rock", "meat", "bone", "grenade" or "none")
 const char* ThrowableForOverlayId(bool isAo, u32 overlayId);
 
+// The object keys of the original games' single-level hacks (a Slig's eyes in Bonewerkz path 2 camera 5, the Fleech that is never made in a Mudanchee Vault ender camera, the Forest Temple's
+// balls, the Mines' air explosions, the Rupture Farms hoist rocks, the Monsaic Lines' falling items' tint, the board room's gas countdown): the TLV fields the engine reads in place of asking
+// the level. onlyMissing: for an older file, which has no such key (the converter writes them all, over the defaults). True if something was written.
+bool WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds folderLevel, bool onlyMissing);
+
 // The values the converter writes for an original path of the level's folder: the path's keys, and the level's keys too (the music, the reverb, the Mudokon
 // counts) if the path belongs to another level than its folder (an ender)
 void WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds folderLevel, u16 pathId);

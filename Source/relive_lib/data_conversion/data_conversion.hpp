@@ -165,7 +165,9 @@ public:
         // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
         // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
         // 31: level_info.json (and an ender path's map) has "sound_environment": the music tables and special cases of the level (see PathInfoTypes.hpp).
-        static constexpr u32 kPathVersion = 31;
+        // 32: the single-level hacks of objects are TLV fields: a Slig's "no_eyes_x_offset", a Fleech's "disabled", a rolling ball's "ends_as_crushed_bees" with its place, a z ball's
+        // "use_start_pos_effects", an explosion set's "air_explosions" and "falling_item_theme", a hoist's "rocks", a falling item's tint, and AO's gas countdown has its time and stop switch (see PathMeta.hpp).
+        static constexpr u32 kPathVersion = 32;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

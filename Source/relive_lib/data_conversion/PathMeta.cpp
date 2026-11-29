@@ -112,18 +112,96 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
     }
 }
 
-bool PathMeta::UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
+// Sets a key of a TLV object (always, or only if the file has none)
+static bool SetKey(nlohmann::json& object, const char* key, const nlohmann::json& value, bool onlyMissing)
+{
+    if (onlyMissing && object.contains(key))
+    {
+        return false;
+    }
+    object[key] = value;
+    return true;
+}
+
+bool PathMeta::WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds folderLevel, bool onlyMissing)
+{
+    const nlohmann::json& mapJson = pathRoot.at("map");
+    const u32 pathId = mapJson.at("path_id").get<u32>();
+    const EReliveLevelIds level = isAo ? folderLevel : RecordLevel(folderLevel, pathId);
+    bool changed = false;
+    for (nlohmann::json& camera : pathRoot.at("map").at("cameras"))
+    {
+        if (!camera.contains("map_objects"))
+        {
+            continue;
+        }
+        const std::string cameraName = camera.value("name", std::string());
+        for (nlohmann::json& object : camera.at("map_objects"))
+        {
+            const std::string type = object.value("tlv_type", std::string());
+            if (isAo)
+            {
+                if (type == "rolling_ball" && level == EReliveLevelIds::eForestTemple && pathId == 2)
+                {
+                    changed |= SetKey(object, "ends_as_crushed_bees", true, onlyMissing);
+                    changed |= SetKey(object, "crushed_bees_x", 2522, onlyMissing);
+                    changed |= SetKey(object, "crushed_bees_y", 1300, onlyMissing);
+                }
+                else if (type == "z_ball" && level == EReliveLevelIds::eForestTemple)
+                {
+                    changed |= SetKey(object, "use_start_pos_effects", true, onlyMissing);
+                }
+                else if (type == "hoist" && (level == EReliveLevelIds::eRuptureFarms || level == EReliveLevelIds::eRuptureFarmsReturn))
+                {
+                    changed |= SetKey(object, "rocks", "RuptureFarms", onlyMissing);
+                }
+                else if (type == "falling_item" && level == EReliveLevelIds::eLines)
+                {
+                    changed |= SetKey(object, "tinted", true, onlyMissing);
+                    changed |= SetKey(object, "tint_r", 77, onlyMissing);
+                    changed |= SetKey(object, "tint_g", 120, onlyMissing);
+                    changed |= SetKey(object, "tint_b", 190, onlyMissing);
+                }
+                else if (type == "gas_countdown" && onlyMissing && object.value("gas_countdown_timer", 0) == 0 && object.value("stop_timer_switch_id", 0) == 0)
+                {
+                    // An older file: AO's TLV had neither (the board room's values)
+                    object["gas_countdown_timer"] = 3600;
+                    object["stop_timer_switch_id"] = 70;
+                    changed = true;
+                }
+            }
+            else
+            {
+                if (type == "slig" && level == EReliveLevelIds::eBonewerkz && pathId == 2 && cameraName == "05")
+                {
+                    changed |= SetKey(object, "no_eyes_x_offset", true, onlyMissing);
+                }
+                else if (type == "fleech" && level == EReliveLevelIds::eMudancheeVault_Ender && pathId == 9 && cameraName == "04")
+                {
+                    changed |= SetKey(object, "disabled", true, onlyMissing);
+                }
+                else if (type == "explosion_set" && level == EReliveLevelIds::eMines)
+                {
+                    changed |= SetKey(object, "air_explosions", true, onlyMissing);
+                }
+            }
+        }
+    }
+    return changed;
+}
+
+static bool UpgradePathKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
 {
     nlohmann::json& map = pathRoot.at("map");
     const u16 pathId = map.at("path_id").get<u16>();
     // An ender's path says its own level's music too
-    const bool needsLevelKeys = !isAo && RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
+    const bool needsLevelKeys = !isAo && PathMeta::RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
     if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable"))
     {
         return false;
     }
     nlohmann::json original = nlohmann::json::object();
-    WritePathKeys(original, isAo, level, pathId);
+    PathMeta::WritePathKeys(original, isAo, level, pathId);
     bool changed = false;
     for (auto it = original.begin(); it != original.end(); ++it)
     {
@@ -134,6 +212,14 @@ bool PathMeta::UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds 
         }
     }
     return changed;
+}
+
+bool PathMeta::UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
+{
+    // The path's keys, and the TLV keys of the single-level hacks (which only the original data's files get)
+    const bool pathChanged = UpgradePathKeys(pathRoot, isAo, level);
+    const bool objectsChanged = WriteObjectKeys(pathRoot, isAo, level, true);
+    return pathChanged || objectsChanged;
 }
 
 bool PathMeta::UpgradePathByFolderName(nlohmann::json& pathRoot, const std::string& folderName)

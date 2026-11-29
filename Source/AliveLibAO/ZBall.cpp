@@ -87,7 +87,7 @@ ZBall::ZBall(relive::Path_ZBall* pTlv, const Guid& tlvId, ResourceManager& resMa
     mXPos = FP_FromInteger(pTlv->mTopLeftX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eForestTemple)
+    if (pTlv->mUseStartPosEffects)
     {
         switch (pTlv->mStartPos)
         {

@@ -179,20 +179,18 @@ void Factory::HoistAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Reso
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
+        // The rocks its TLV says ("RuptureFarms", else the default ones)
+        if (static_cast<Path_Hoist*>(pTlv)->mRocks == "RuptureFarms")
         {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock1);
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock2);
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock3);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::AO_HoistRock1);
-                resMan.PendAnimation(AnimId::AO_HoistRock2);
-                resMan.PendAnimation(AnimId::AO_HoistRock3);
-                break;
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock1);
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock2);
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock3);
+        }
+        else
+        {
+            resMan.PendAnimation(AnimId::AO_HoistRock1);
+            resMan.PendAnimation(AnimId::AO_HoistRock2);
+            resMan.PendAnimation(AnimId::AO_HoistRock3);
         }
     }
     else
@@ -362,9 +360,6 @@ void Factory::RockSackAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
         resMan.PendAnimation(AnimId::RockSack_SoftHit);
         resMan.PendAnimation(AnimId::RockSack_HardHit);
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -460,9 +455,6 @@ void Factory::TimedMineAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         resMan.PendAnimation(AnimId::Bomb_RedGreenTick);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
 
     }
     else
@@ -482,9 +474,6 @@ static void LoadWalkingSligResourcesAO(Factory::LoadMode loadMode, BitField16<AO
         resMan.PendAnimation(AnimId::ShootingFire_Particle);
         resMan.PendAnimation(AnimId::Bullet_Shell);
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -619,9 +608,6 @@ void Factory::BeeSwarmHoleAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
         resMan.PendAnimation(AnimId::Bee_Swarm);
-        if (map.mCurrentLevel == EReliveLevelIds::eForest || map.mCurrentLevel == EReliveLevelIds::eDesert)
-        {
-        }
     }
     else
     {
@@ -720,9 +706,6 @@ void Factory::MineAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
         resMan.PendAnimation(AnimId::Mine_Flash);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -746,9 +729,6 @@ void Factory::UXBAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resour
         resMan.PendAnimation(AnimId::Bomb_RedGreenTick);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -1164,9 +1144,6 @@ void Factory::MovingBombAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode,
         resMan.PendAnims(kAbeGibs);
         resMan.PendAnims(kElumGibs);
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -2476,7 +2453,7 @@ void Factory::FleechAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Res
         resMan.PendAnimation(AnimId::Fleech_Head_Gib);
         resMan.PendAnimation(AnimId::Fleech_Body_Gib);
     }
-    else if (map.mCurrentLevel != EReliveLevelIds::eMudancheeVault_Ender || map.mCurrentPath != 9 || map.mCurrentCamera != 4)
+    else if (!static_cast<Path_Fleech*>(pTlv)->mDisabled)
     {
         relive_new Fleech(static_cast<Path_Fleech*>(pTlv), tlvId, resMan, map);
     }
@@ -2642,17 +2619,11 @@ void Factory::ExplosionSetAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-
-        if (map.mCurrentLevel == EReliveLevelIds::eBonewerkz)
-        {
-            resMan.PendAnimation(AnimId::FallingCrate_Falling);
-            resMan.PendAnimation(AnimId::FallingCrate_Waiting);
-        }
-        else
-        {
-            resMan.PendAnimation(AnimId::AE_FallingRock_Falling);
-            resMan.PendAnimation(AnimId::AE_FallingRock_Waiting);
-        }
+        // The falling items it spawns are of the theme its TLV says (a rock if none)
+        const std::string& fallingTheme = static_cast<Path_ExplosionSet*>(pTlv)->mFallingItemTheme;
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, fallingTheme.empty() ? Themes::DefaultTheme(ThemedType::eFallingItem, false) : fallingTheme, "Explosion set", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
         resMan.PendAnimation(AnimId::HoistRock1);
         resMan.PendAnimation(AnimId::HoistRock2);
         resMan.PendAnimation(AnimId::HoistRock3);

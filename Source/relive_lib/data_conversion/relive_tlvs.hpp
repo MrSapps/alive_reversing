@@ -268,6 +268,7 @@ struct Path_ZBall final : public Path_TLV
     StartPos mStartPos = StartPos::eCenter;
     reliveScale mScale = reliveScale::eFull;
     Speed mSpeed = Speed::eNormal;
+    bool mUseStartPosEffects = false;
     static constexpr char kClassName[] = "z_ball";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eZBall;
 };
@@ -284,6 +285,10 @@ struct Path_FallingItem final : public Path_TLV
     s16 mFallInterval = 0;
     s16 mMaxFallingItems = 0;
     bool mResetSwitchIdAfterUse = true;
+    bool mTinted = false;
+    s16 mTintR = 0;
+    s16 mTintG = 0;
+    s16 mTintB = 0;
     static constexpr char kClassName[] = "falling_item";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFallingItem;
 
@@ -364,6 +369,7 @@ struct Path_Hoist final : public Path_TLV
 
     // AE only
     reliveScale mScale = reliveScale::eFull;
+    std::string mRocks = "";
     static constexpr char kClassName[] = "hoist";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eHoist;
 };
@@ -858,6 +864,9 @@ struct Path_RollingBall final : public Path_TLV
     s16 mReleaseSwitchId = 0;
     u16 mMaxSpeed = 0;
     u16 mAcceleration = 0;
+    bool mEndsAsCrushedBees = false;
+    s16 mCrushedBeesX = 0;
+    s16 mCrushedBeesY = 0;
     static constexpr char kClassName[] = "rolling_ball";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eRollingBall;
 };
@@ -2019,6 +2028,9 @@ struct Path_Slig : public Path_TLV
     // AE only
     bool mUnlimitedSpawns = false;
 
+    // AE: the glowing eyes are drawn with no x offset (the one Slig of Bonewerkz path 2 camera 5 had one)
+    bool mNoEyesXOffset = false;
+
     static constexpr char kClassName[] = "slig";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlig;
 };
@@ -2213,6 +2225,8 @@ struct Path_ExplosionSet final : public Path_TLV
     s16 mGridSpacing = 0;
     s16 mIncreasingGridSpacing = 0;
     reliveScale mScale = reliveScale::eFull;
+    bool mAirExplosions = false;
+    std::string mFallingItemTheme = "";
     static constexpr char kClassName[] = "explosion_set";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eExplosionSet;
 };
@@ -2415,6 +2429,7 @@ struct Path_Fleech final : public Path_TLV
     s16 mWakeUpSwitchAngerValue = 0;
     s16 mCanWakeUpSwitchId = 0;
     bool mPersistant = false;
+    bool mDisabled = false;
     static constexpr char kClassName[] = "fleech";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFleech;
 };
