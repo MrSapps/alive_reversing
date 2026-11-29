@@ -15,7 +15,7 @@
 class DataConversionUI final : public BaseGameObject
 {
 public:
-    explicit DataConversionUI(GameType gameType, ResourceManager& resMan, BaseMap& map, bool encodeWebm);
+    explicit DataConversionUI(GameType gameType, ResourceManager& resMan, BaseMap& map, bool encodeWebm, u32 spritePageSizeOverride = 0);
     ~DataConversionUI();
 
     void VUpdate() override;

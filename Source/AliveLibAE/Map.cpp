@@ -177,7 +177,7 @@ ScreenChangeResult Map::GoTo_Camera()
 
 ScreenChangeResult Map::StartLoadCamera()
 {
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged()
             || mForceLoad
@@ -557,13 +557,13 @@ void Map::NotifyObjectsOfScreenChange()
 
     if (mNextLevel != EReliveLevelIds::eNone)
     {
-        if (mNextLevel == EReliveLevelIds::eCredits)
+        if (IsCreditsLevel(mNextLevel))
         {
             mSoundChannelsMask = 0;
             return;
         }
     }
-    else if (mCurrentLevel == EReliveLevelIds::eMenu)
+    else if (IsMenuLevel(mCurrentLevel))
     {
         mSoundChannelsMask = 0;
         return;

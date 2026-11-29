@@ -327,6 +327,9 @@ public:
 
     // The story of the game: game_config.json's rules (StoryRules.hpp), null before the game starts
     std::shared_ptr<const class StoryConfig> mStory;
+    // Whether the game's flow treats the level as its menu or its credits (game_config.json menu_level, credits_level; the menu and the credits before it is read)
+    bool IsMenuLevel(EReliveLevelIds level) const;
+    bool IsCreditsLevel(EReliveLevelIds level) const;
     MapDirections mMapDirection = MapDirections::eMapLeft_0;
     BaseAliveGameObject* mAliveObj = nullptr;
     CamChangeStates mCamState = CamChangeStates::eInactive_0;

@@ -115,10 +115,12 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
 bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
 {
     nlohmann::json& map = pathRoot.at("map");
-    if (map.contains("story_switches") || !map.contains("cameras"))
+    // 1: the story's switches; 2: and the continue point that remembers the Mudokon tally
+    if (map.value("story_switches", 0) >= 2 || !map.contains("cameras"))
     {
         return false;
     }
+    const u32 pathId = map.value("path_id", 0u);
     bool changed = false;
     for (nlohmann::json& camera : map["cameras"])
     {
@@ -129,7 +131,13 @@ bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLe
         for (nlohmann::json& tlv : camera["map_objects"])
         {
             const std::string type = tlv.value("tlv_type", std::string());
-            if (!isAo && type == "glukkon")
+            if (isAo && type == "continue_point" && level == EReliveLevelIds::eRuptureFarmsReturn && pathId == 19 && camera.value("name", std::string()) == "3")
+            {
+                // The Mudokons rescued and killed up to here are what a restart after a bad ending goes back to
+                tlv["snapshot_muds"] = true;
+                changed = true;
+            }
+            else if (!isAo && type == "glukkon")
             {
                 const std::string glukkonType = tlv.value("glukkon_type", std::string());
                 // Aslik, Dripik and Phleg: the FeeCo ender's, the Barracks' and the Bonewerkz's story Glukkon
@@ -172,7 +180,7 @@ bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLe
     }
     if (changed)
     {
-        map["story_switches"] = true;
+        map["story_switches"] = 2;
     }
     return changed;
 }

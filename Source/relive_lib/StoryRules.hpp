@@ -100,6 +100,14 @@ public:
     {
         return level == mMenuLevel || level == mCreditsLevel;
     }
+    bool IsMenu(EReliveLevelIds level) const
+    {
+        return level == mMenuLevel;
+    }
+    bool IsCredits(EReliveLevelIds level) const
+    {
+        return level == mCreditsLevel;
+    }
     // The level whose first screen Abe greets in (AE: the Mines; "entry_greeting")
     bool IsEntryGreeting(EReliveLevelIds level) const
     {

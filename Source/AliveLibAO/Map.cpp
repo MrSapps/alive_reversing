@@ -354,7 +354,7 @@ ScreenChangeResult Map::GoTo_Camera()
 ScreenChangeResult Map::StartLoadCamera()
 {
     // NOTE: None check changed to match AE
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged() || (PathChanged() && mCameraSwapEffect == CameraSwapEffects::ePlay1FMV_5))
         {

@@ -174,6 +174,9 @@ public:
         eLeft,
     };
     spawnDirection mAbeSpawnDir = spawnDirection::eRight;
+    // The first time Abe takes this continue point while no tally is remembered, the game remembers the Mudokons he has rescued and killed so far: a restart
+    // after a bad ending (GameEnderController) goes back to that tally (AO: the Rupture Farms return's first continue point)
+    bool mSnapshotMuds = false;
 
     // AE fields
     enum class Scale : s16

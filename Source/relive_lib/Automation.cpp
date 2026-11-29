@@ -37,6 +37,7 @@
 #include "data_conversion/AEQuicksaveJson.hpp"
 #include "nlohmann/json.hpp"
 #include "../AliveLibAO/Abe.hpp"
+#include "../AliveLibAO/GameEnderController.hpp"
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
@@ -492,6 +493,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "remove_abe")
     {
         return expectArgs(0, "remove_abe");
+    }
+
+    if (name == "set_tally")
+    {
+        return expectArgs(2, "set_tally <killed> <rescued>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
     }
 
     if (name == "story_flag")
@@ -1233,6 +1239,17 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             AO::gAbe->SetDead(true);
         }
+        return true;
+    }
+
+    if (name == "set_tally")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        gKilledMudokons = static_cast<s16>(std::stoi(args[0]));
+        gRescuedMudokons = static_cast<s16>(std::stoi(args[1]));
         return true;
     }
 
@@ -2427,6 +2444,15 @@ std::string Automation::StateJson(BaseMap& map) const
             flags.push_back("healing");
         }
         state["story_flags"] = flags;
+        state["tally"] = {{"killed", gKilledMudokons}, {"rescued", gRescuedMudokons}};
+        if (GetGameType() == GameType::eAo)
+        {
+            if (AO::gAbe)
+            {
+                state["continue_point"] = {{"zone", AO::gAbe->mContinuePointZoneNumber}, {"level", static_cast<s32>(AO::gAbe->mContinuePointLevel)}, {"path", AO::gAbe->mContinuePointPath}, {"camera", AO::gAbe->mContinuePointCamera}};
+            }
+            state["restart_tally"] = {{"killed", AO::GameEnderController::gRestartRuptureFarmsKilledMuds}, {"rescued", AO::GameEnderController::gRestartRuptureFarmsSavedMuds}};
+        }
         state["global_switches"] = globals;
     }
 

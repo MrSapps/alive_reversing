@@ -1041,7 +1041,7 @@ void Engine::Run()
     GetGameAutoPlayer().DisableRecorder();
 
     // TODO: HACK mini loop till Game.cpp is merged
-    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm);
+    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm, mOptions.mSpritePageSize);
     if (dcu.ConversionRequired())
     {
         do
