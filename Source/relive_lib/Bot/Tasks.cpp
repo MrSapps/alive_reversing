@@ -16717,9 +16717,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     {
         // (not burst with more for it to do in the plan: the next step finds him in it. The Barracks' path 14:
         // the levers of 214 and 208 with the one flying Slig the lever of 210 lets out.)
-        if (mPhase != 3 && (lever || lock) && bot.PlanLater("FlierSpawner#" + std::to_string(mSpawner) + " "))
+        // (nor once its Sligs are got: Zulag 11, the lever at 2008,1173 after the three Sligs of floor 1400, by the
+        // flying Slig at 1931,1400 by it. Burst there, the next one came from 1056,425 past the Sligs of the
+        // background and was shot each time.)
+        if (mPhase != 3 && bot.PlanLater("FlierSpawner#" + std::to_string(mSpawner) + " "))
         {
-            bot.Log(std::string(lock ? "the lock is open" : "the lever is pulled") + ": the flying Slig is kept for what the plan has for it next");
+            bot.Log(std::string(lock ? "the lock is open" : lever ? "the lever is pulled" : "no Slig left for it") + ": the flying Slig is kept for what the plan has for it next");
             return TaskStep::Done();
         }
         if (mPhase != 3)
