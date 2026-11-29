@@ -4,6 +4,7 @@
 
 // Version of the editor's path json format (its "path_version" field).
 // Increment when a breaking change to the json is made.
+// 32: the story Glukkons have "done_switch", the AO wells to the temples "once_switch", AO bird portals "movie_switches": a number (a level switch) or the name of a global switch.
 // 31: level_info.json and an ender path's map have "sound_environment" (the level's music tables).
 // 30: the path's map has "grid_width", "grid_height", "x_size", "y_size", "throwable" (and an ender path's "reverb", "background_music", "mudokons"); a camera may have
 // "zulag_number" and "muds_in_area" (AE: what a hidden status board said; no status board has "hide_board" any more).
@@ -16,4 +17,4 @@
 // 23: doors and wells are placed too (a door's rectangle is one grid position wide, its bottom on the floor; a well with a floor is one position; a well's
 // leaf position is in its fields).
 // 22: the placement is in the json (see PathPlacement.hpp); the same number as DataVersions::kPathVersion, as converted paths and the editor's share the format.
-constexpr s32 kPathJsonVersion = 31;
+constexpr s32 kPathJsonVersion = 32;

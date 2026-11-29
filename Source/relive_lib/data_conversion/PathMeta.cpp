@@ -112,19 +112,85 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
     }
 }
 
+bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
+{
+    nlohmann::json& map = pathRoot.at("map");
+    if (map.contains("story_switches") || !map.contains("cameras"))
+    {
+        return false;
+    }
+    bool changed = false;
+    for (nlohmann::json& camera : map["cameras"])
+    {
+        if (!camera.contains("map_objects"))
+        {
+            continue;
+        }
+        for (nlohmann::json& tlv : camera["map_objects"])
+        {
+            const std::string type = tlv.value("tlv_type", std::string());
+            if (!isAo && type == "glukkon")
+            {
+                const std::string glukkonType = tlv.value("glukkon_type", std::string());
+                // Aslik, Dripik and Phleg: the FeeCo ender's, the Barracks' and the Bonewerkz's story Glukkon
+                if (glukkonType == "story_aslik")
+                {
+                    tlv["done_switch"] = "visited_feeco_ender";
+                changed = true;
+                }
+                else if (glukkonType == "story_dripik")
+                {
+                    tlv["done_switch"] = "visited_barracks";
+                changed = true;
+                }
+                else if (glukkonType == "story_phleg")
+                {
+                    tlv["done_switch"] = "visited_bonewerkz";
+                changed = true;
+                }
+            }
+            else if (isAo && type == "well_express" && level == EReliveLevelIds::eLines)
+            {
+                const std::string on = tlv.value("on_dest_level", std::string());
+                if (on == "paramonia")
+                {
+                    tlv["once_switch"] = "paramonia_done";
+                changed = true;
+                }
+                else if (on == "scrabania")
+                {
+                    tlv["once_switch"] = "scrabania_done";
+                changed = true;
+                }
+            }
+            else if (isAo && type == "bird_portal" && !tlv.value("movie_all_done_1", std::string()).empty())
+            {
+                tlv["movie_switches"] = nlohmann::json::array({"paramonia_done", "scrabania_done"});
+                changed = true;
+            }
+        }
+    }
+    if (changed)
+    {
+        map["story_switches"] = true;
+    }
+    return changed;
+}
+
 bool PathMeta::UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
 {
+    const bool storyChanged = WriteStorySwitches(pathRoot, isAo, level);
     nlohmann::json& map = pathRoot.at("map");
     const u16 pathId = map.at("path_id").get<u16>();
     // An ender's path says its own level's music too
     const bool needsLevelKeys = !isAo && RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
     if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable"))
     {
-        return false;
+        return storyChanged;
     }
     nlohmann::json original = nlohmann::json::object();
     WritePathKeys(original, isAo, level, pathId);
-    bool changed = false;
+    bool changed = storyChanged;
     for (auto it = original.begin(); it != original.end(); ++it)
     {
         if (!map.contains(it.key()))

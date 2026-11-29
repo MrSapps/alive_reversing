@@ -493,6 +493,9 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         }
     }
 
+    // The switches of the story the original games' code set where a TLV was
+    PathMeta::WriteStorySwitches(j, isAo, reliveLvl);
+
     // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
     PathPlacement::Report placementReport;
     PathPlacement::PlaceOriginals(j, &placementReport);

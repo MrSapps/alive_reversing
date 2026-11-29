@@ -7328,35 +7328,19 @@ void Abe::Motion_81_InsideWellExpress()
 
     field_120_x_vel_slow_by = FP_FromInteger(0);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
+    // The first use of a well with a "once" switch, to its On destination, sets it; with it set the well is a local one (the wells from Lines to the temples)
+    if (pExpressWell->mOnceSwitch.IsSet() && SwitchStates_Get(pExpressWell->mSwitchId))
     {
-        if (field_190_level == EReliveLevelIds::eForest)
+        const u16 onceId = pExpressWell->mOnceSwitch.Resolve();
+        if (SwitchStates_Get(onceId))
         {
-            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0))
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bParamoniaDone");
-            SwitchStates_Set(StorySwitch::Paramonia(), 1);
+            mWalkToRun = true;
+            field_114_gnFrame = 0;
+            mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
+            Motion_78_InsideWellLocal();
+            return;
         }
-
-        if (field_190_level == EReliveLevelIds::eDesert)
-        {
-            if ((SwitchStates_Get(StorySwitch::Scrabania()) != 0))
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bScrabinaDone");
-            SwitchStates_Set(StorySwitch::Scrabania(), 1);
-        }
+        SwitchStates_Set(onceId, 1);
     }
     if (field_190_level != mMap.mCurrentLevel
         || field_192_path != mMap.mCurrentPath

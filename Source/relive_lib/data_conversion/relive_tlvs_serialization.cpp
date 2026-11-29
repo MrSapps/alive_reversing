@@ -4,6 +4,31 @@
 #include "EnumSerialization.hpp"
 #include "CommonTypesSerialization.hpp"
 
+void to_json(nlohmann::json& j, const SwitchId& p)
+{
+    if (p.mName.empty())
+    {
+        j = p.mId;
+    }
+    else
+    {
+        j = p.mName;
+    }
+}
+
+void from_json(const nlohmann::json& j, SwitchId& p)
+{
+    p = SwitchId();
+    if (j.is_string())
+    {
+        p.mName = j.get<std::string>();
+    }
+    else
+    {
+        p.mId = j.get<u16>();
+    }
+}
+
 void to_json(nlohmann::json& j, const PathLine& p)
 {
     j = nlohmann::json{
@@ -46,6 +71,7 @@ void from_json(const nlohmann::json& j, RGB16& p)
     j.at("b").get_to(p.b);
 }
 
+// A switch field: the number of a level switch, or the name of a global switch
 namespace relive {
 
 // Path_TLV
@@ -571,6 +597,7 @@ void to_json(nlohmann::json& j, const Path_BirdPortal& p)
         {"movie_all_done_1", p.mMovieAllDone1},
         {"movie_all_done_2", p.mMovieAllDone2},
         {"movie_all_done_3", p.mMovieAllDone3},
+        {"movie_switches", p.mMovieSwitches},
         {"portal_type", p.mPortalType},
         {"mud_count_for_shrykull", p.mMudCountForShrykull},
         {"create_portal_switch_id", p.mCreatePortalSwitchId},
@@ -592,6 +619,7 @@ void from_json(const nlohmann::json& j, Path_BirdPortal& p)
     j.at("movie_all_done_1").get_to(p.mMovieAllDone1);
     j.at("movie_all_done_2").get_to(p.mMovieAllDone2);
     j.at("movie_all_done_3").get_to(p.mMovieAllDone3);
+    p.mMovieSwitches = j.value("movie_switches", std::vector<SwitchId>());
     j.at("portal_type").get_to(p.mPortalType);
     j.at("mud_count_for_shrykull").get_to(p.mMudCountForShrykull);
     j.at("create_portal_switch_id").get_to(p.mCreatePortalSwitchId);
@@ -2042,6 +2070,7 @@ void to_json(nlohmann::json& j, const Path_WellExpress& p)
         {"on_dest_path", p.mOnDestPath},
         {"on_dest_camera", p.mOnDestCamera},
         {"on_other_well_id", p.mOnOtherWellId},
+        {"once_switch", p.mOnceSwitch},
         {"emit_leaves", p.mEmitLeaves},
         {"leaf_x", p.mLeafX},
         {"leaf_y", p.mLeafY},
@@ -2073,6 +2102,7 @@ void from_json(const nlohmann::json& j, Path_WellExpress& p)
     j.at("on_dest_path").get_to(p.mOnDestPath);
     j.at("on_dest_camera").get_to(p.mOnDestCamera);
     j.at("on_other_well_id").get_to(p.mOnOtherWellId);
+    p.mOnceSwitch = j.value("once_switch", SwitchId());
     j.at("emit_leaves").get_to(p.mEmitLeaves);
     j.at("leaf_x").get_to(p.mLeafX);
     j.at("leaf_y").get_to(p.mLeafY);
@@ -2973,6 +3003,7 @@ void to_json(nlohmann::json& j, const Path_Glukkon& p)
         {"death_switch_id", p.mDeathSwitchId},
         {"play_movie_switch_id", p.mPlayMovieSwitchId},
         {"movie_name", p.mMovieName},
+        {"done_switch", p.mDoneSwitch},
     };
 }
 
@@ -2992,6 +3023,8 @@ void from_json(const nlohmann::json& j, Path_Glukkon& p)
     j.at("death_switch_id").get_to(p.mDeathSwitchId);
     j.at("play_movie_switch_id").get_to(p.mPlayMovieSwitchId);
     j.at("movie_name").get_to(p.mMovieName);
+    // Data from before the story's switches has none
+    p.mDoneSwitch = j.value("done_switch", SwitchId());
 }
 
 void to_json(nlohmann::json& j, const Path_CrawlingSligButton& p)

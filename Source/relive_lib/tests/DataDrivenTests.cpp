@@ -365,3 +365,21 @@ TEST(DataDriven, TheOriginalAeStoryRulesSetTheTrialsAndGiveHealingWhenBothAreDon
     SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
     SwitchStates_DeclareGlobals({});
 }
+
+TEST(DataDriven, ThePathsOfBeforeTheStorySwitchesGetThemFromTheirTlvs)
+{
+    nlohmann::json path = {{"map", {{"cameras", {{{"map_objects", {{{"tlv_type", "glukkon"}, {"glukkon_type", "story_dripik"}}, {{"tlv_type", "glukkon"}, {"glukkon_type", "normal"}}}}}}}}}};
+    EXPECT_TRUE(PathMeta::WriteStorySwitches(path, false, EReliveLevelIds::eBarracks_Ender));
+    const auto& objects = path["map"]["cameras"][0]["map_objects"];
+    EXPECT_EQ(objects[0]["done_switch"], "visited_barracks");
+    EXPECT_FALSE(objects[1].contains("done_switch"));
+    // once only
+    EXPECT_FALSE(PathMeta::WriteStorySwitches(path, false, EReliveLevelIds::eBarracks_Ender));
+
+    nlohmann::json ao = {{"map", {{"cameras", {{{"map_objects", {{{"tlv_type", "well_express"}, {"on_dest_level", "paramonia"}}, {{"tlv_type", "well_express"}, {"on_dest_level", "monsaic_lines"}}, {{"tlv_type", "bird_portal"}, {"movie_all_done_1", "X.DDV"}}}}}}}}}};
+    EXPECT_TRUE(PathMeta::WriteStorySwitches(ao, true, EReliveLevelIds::eLines));
+    const auto& aoObjects = ao["map"]["cameras"][0]["map_objects"];
+    EXPECT_EQ(aoObjects[0]["once_switch"], "paramonia_done");
+    EXPECT_FALSE(aoObjects[1].contains("once_switch"));
+    EXPECT_EQ(aoObjects[2]["movie_switches"].size(), 2u);
+}

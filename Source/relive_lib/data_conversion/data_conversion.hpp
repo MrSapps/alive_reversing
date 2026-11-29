@@ -165,7 +165,9 @@ public:
         // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
         // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
         // 31: level_info.json (and an ender path's map) has "sound_environment": the music tables and special cases of the level (see PathInfoTypes.hpp).
-        static constexpr u32 kPathVersion = 31;
+        // 32: the story Glukkons have "done_switch", the AO wells from Lines to the temples "once_switch", the AO portals that play other movies "movie_switches" (global switches
+        // of the game's story, see DATA_DRIVEN.md section 13); the map has "story_switches".
+        static constexpr u32 kPathVersion = 32;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

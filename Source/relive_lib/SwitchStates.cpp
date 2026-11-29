@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SwitchStates.hpp"
+#include "SwitchId.hpp"
 #include "Function.hpp"
 
 SwitchStates gSwitchStates = {};
@@ -172,3 +173,8 @@ u16 StorySwitch::Paramonia() { return sStoryIds[eParamonia]; }
 u16 StorySwitch::Scrabania() { return sStoryIds[eScrabania]; }
 u16 StorySwitch::ShrykullToGive() { return sStoryIds[eShrykullToGive]; }
 u16 StorySwitch::GotShrykull() { return sStoryIds[eGotShrykull]; }
+
+u16 SwitchId::Resolve() const
+{
+    return mName.empty() ? mId : SwitchStates_GlobalId(mName);
+}

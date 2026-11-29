@@ -1,4 +1,6 @@
 #pragma once
+#include <vector>
+#include "../SwitchId.hpp"
 
 #include "../../AliveLibAO/Slig_DisabledResources.hpp"
 #include "../MapWrapper.hpp"
@@ -642,6 +644,8 @@ struct Path_BirdPortal final : public Path_TLV
     std::string mMovieAllDone1;
     std::string mMovieAllDone2;
     std::string mMovieAllDone3;
+    // The alternate set plays when all of these switches are on (AO: the two temples done)
+    std::vector<SwitchId> mMovieSwitches;
     PortalType mPortalType = PortalType::eWorker;
     s16 mMudCountForShrykull = 0;
 
@@ -1838,6 +1842,8 @@ struct Path_WellExpress final : public relive::Path_WellBase
     s16 mOnDestPath = 0;
     s16 mOnDestCamera = 0;
     s16 mOnOtherWellId = 0;
+    // The first use of this well, to its On destination, sets this switch; with it set the well leads nowhere (AO's wells from Lines to the two temples)
+    SwitchId mOnceSwitch;
     bool mEmitLeaves = false;
     s16 mLeafX = 0;
     s16 mLeafY = 0;
@@ -2539,6 +2545,8 @@ struct Path_Glukkon final : public Path_TLV
     s16 mDeathSwitchId = 0;
     s16 mPlayMovieSwitchId = 0;
     std::string mMovieName; // Empty means no movie
+    // The story's progress this Glukkon sets when his movie is over (the game config's global switch: the original games' story Glukkons set theirs)
+    SwitchId mDoneSwitch;
     static constexpr char kClassName[] = "glukkon";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eGlukkon;
 };
