@@ -86,6 +86,7 @@ public:
     {                                                                         \
         const nlohmann::json j = field;                                       \
         mOut.mEnums[fieldName] = j.is_string() ? j.get<std::string>() : "";   \
+        CollectLevel(fieldName, field);                                       \
     }
     RELIVE_EDITOR_ENUM_FIELD_TYPES(RELIVE_EDITOR_COLLECT_ENUM)
 #undef RELIVE_EDITOR_COLLECT_ENUM
@@ -112,6 +113,14 @@ public:
     void VisitTheme(const char* n, std::string& f, ThemedType) override { mOut.mStrings[n] = f; }
 
 private:
+    template <typename T>
+    void CollectLevel(const char*, T&)
+    {
+    }
+    void CollectLevel(const char* name, EReliveLevelIds& field)
+    {
+        mOut.mLevels.push_back({name, &field});
+    }
     void Add(const char* name, void* ptr, ReflectedInt::Kind kind)
     {
         ReflectedInt i;

@@ -381,6 +381,11 @@ void EditorTab::SyncPropertyEditor()
     }
 }
 
+QStringList EditorTab::LevelNames() const
+{
+    return mLevelNames ? mLevelNames(mModel->Game()) : QStringList();
+}
+
 void EditorTab::RefreshColours()
 {
     const PathProperties& p = mModel->Properties();

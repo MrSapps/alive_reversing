@@ -39,6 +39,22 @@ public:
         // How many places in the mod's paths name the switch (open tabs as they are now, closed files as they are on disk), with a line per path for the usages list
         std::function<int(const std::string& name, std::vector<QString>* where)> mUsagesInPaths;
     };
+    // The levels the level cells offer (the original 28 and the data's and the mod's levels): asked when a drop-down opens and when a table is shown. A level name that is not in it is accepted as typed
+    // and shown in red (the engine would make it a level with no files), as an undeclared switch is.
+    void SetLevelProvider(std::function<QStringList()> provider)
+    {
+        mLevelProvider = std::move(provider);
+    }
+    QStringList LevelChoices() const;
+    std::function<QStringList()> LevelChoicesFn()
+    {
+        return [this]() { return LevelChoices(); };
+    }
+    // Whether a cell of a table (or a flow key) holds a level name that no level has: shown in red
+    bool CellHasUnknownLevel(const std::string& table, int row, int column) const;
+    bool FlowHasUnknownLevel(const std::string& key) const;
+    // Shows the tables again (the levels changed)
+    void RefreshLevels();
     void SetPathHooks(PathHooks hooks)
     {
         mHooks = std::move(hooks);
@@ -89,6 +105,7 @@ private:
     nlohmann::json* ArrayOf(nlohmann::json& j, const std::string& table, bool create) const;
 
     GameConfigDocument* mDoc = nullptr;
+    std::function<QStringList()> mLevelProvider;
     PathHooks mHooks;
     bool mRebuilding = false;
 

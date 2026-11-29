@@ -1,5 +1,6 @@
 #include "PropertyTreeWidget.hpp"
 #include "SwitchIdProperty.hpp"
+#include "LevelNameProperty.hpp"
 #include "PropertyTreeItemBase.hpp"
 #include "EditorTab.hpp"
 #include "LevelDocument.hpp"
@@ -31,6 +32,12 @@ private:
         auto property = new EnumProperty<std::remove_reference_t<decltype(field)>>(field, fieldName, mPropertyTree);
         property->Refresh();
         mCreatedProperties.append(property);
+    }
+
+    // A level: a drop-down of the game's and the mod's levels (LevelList), not the fixed list of the original 28
+    void AddEnumProperty(const char* fieldName, EReliveLevelIds& field)
+    {
+        mCreatedProperties.append(new LevelNameProperty(mPropertyTree, &field, fieldName));
     }
 
 public:
@@ -476,6 +483,16 @@ void PropertyTreeWidget::SetUp()
                 setItemWidget(prev, 1, pDerived->GetPersistentEditorWidget(this));
             }
         });
+}
+
+QStringList PropertyTreeWidget::LevelNames() const
+{
+    return mTab ? mTab->LevelNames() : QStringList();
+}
+
+bool PropertyTreeWidget::HasLevelNames() const
+{
+    return mTab && mTab->HasLevelNames();
 }
 
 std::vector<std::string> PropertyTreeWidget::GlobalSwitchNames() const

@@ -1,5 +1,7 @@
 #include "Dialogs.hpp"
 #include "ModTreeWidget.hpp"
+#include "LevelList.hpp"
+#include "EditorMod.hpp"
 #include "ModTreeItem.hpp"
 #include "EditorMod.hpp"
 #include "EditorMainWindow.hpp"
@@ -763,6 +765,10 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewLevelAction->setObjectName("actionNewLevel");
         connect(pNewLevelAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevel);
         menu.addAction(pNewLevelAction);
+        auto* pNewBasedAction = new QAction(tr("New Level Based On..."), &menu);
+        pNewBasedAction->setObjectName("actionNewLevelBasedOn");
+        connect(pNewBasedAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevelBasedOn);
+        menu.addAction(pNewBasedAction);
     }
     else if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
     {
@@ -770,6 +776,14 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewPathAction->setObjectName("actionNewPath");
         connect(pNewPathAction, &QAction::triggered, this, [this, pLevelItem]() { PromptNewPath(pLevelItem); });
         menu.addAction(pNewPathAction);
+        auto* pRenameAction = new QAction(tr("Rename Level..."), &menu);
+        pRenameAction->setObjectName("actionRenameLevel");
+        connect(pRenameAction, &QAction::triggered, this, [this, pLevelItem]() { PromptRenameLevel(pLevelItem); });
+        menu.addAction(pRenameAction);
+        auto* pDeleteAction = new QAction(tr("Delete Level..."), &menu);
+        pDeleteAction->setObjectName("actionDeleteLevel");
+        connect(pDeleteAction, &QAction::triggered, this, [this, pLevelItem]() { PromptDeleteLevel(pLevelItem); });
+        menu.addAction(pDeleteAction);
     }
     else if (auto* pCameraItem = dynamic_cast<CameraTreeItem*>(pItem))
     {
@@ -818,8 +832,68 @@ void ModTreeWidget::PromptNewLevel()
         return;
     }
 
-    mMod->CreateLevel(levelDir);
-    SetMod(mMod);
+    // A folder with a level_info.json of the defaults, made all at once (a failure leaves nothing)
+    QString error;
+    if (!mMainWindow->AddModLevel(levelDir, QString(), &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptNewLevelBasedOn()
+{
+    bool ok = false;
+    const QString name = Dialogs::GetText(this, tr("New Level Based On..."), tr("Name of the new level"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty())
+    {
+        return;
+    }
+    QStringList choices = mMainWindow->Levels(mMod->mTargetGame).Names();
+    const QString from = Dialogs::GetItem(this, tr("New Level Based On..."), tr("Copy the values (level_info.json) of"), choices, 0, false, &ok);
+    if (!ok)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->AddModLevel(name, from, &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptRenameLevel(LevelTreeItem* pLevelItem)
+{
+    bool ok = false;
+    const QString to = Dialogs::GetText(this, tr("Rename Level"), tr("New name (the doors, wells and portals that name it and the game config follow)"), QLineEdit::Normal, pLevelItem->LevelDir(), &ok).trimmed();
+    if (!ok || to.isEmpty() || to == pLevelItem->LevelDir())
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->RenameModLevel(pLevelItem->LevelDir(), to, &error))
+    {
+        Dialogs::Warning(this, tr("Rename Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptDeleteLevel(LevelTreeItem* pLevelItem)
+{
+    const QString name = pLevelItem->LevelDir();
+    const QStringList uses = mMainWindow->ModLevelUsages(name);
+    if (!uses.isEmpty())
+    {
+        Dialogs::Warning(this, tr("Delete Level"), tr("The level is named by:\n%1\n\nRemove those first.").arg(uses.join("\n")));
+        return;
+    }
+    if (Dialogs::Question(this, tr("Delete Level"), tr("Take level %1 out of the mod? Its folder goes to deleted_levels/ in the mod: nothing is deleted.").arg(name)) != QMessageBox::Yes)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->DeleteModLevel(name, &error))
+    {
+        Dialogs::Warning(this, tr("Delete Level"), error);
+    }
 }
 
 void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)

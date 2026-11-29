@@ -11,10 +11,11 @@ const std::vector<std::string>& GameConfigRows::TriggerKinds()
 }
 
 
+// A level name as a file has it: lower case letters, digits and _. Whether a level of that name exists is not asked here: a name nobody has declared is kept as typed (the panel shows it in red).
 bool GameConfigRows::IsLevel(const QString& name)
 {
-    const auto levels = GameConfigDocument::LevelNames();
-    return std::find(levels.begin(), levels.end(), name.toStdString()) != levels.end();
+    static const QRegularExpression valid("^[A-Za-z0-9_]+$");
+    return valid.match(name).hasMatch();
 }
 
 bool GameConfigRows::ParseInt(const QString& text, int& out)
@@ -195,7 +196,7 @@ bool GameConfigRows::RuleFromRow(const std::vector<QString>& c, const nlohmann::
     }
     if (!GameConfigRows::IsLevel(c[kLevel]))
     {
-        error = "Not a level: " + c[kLevel].toStdString();
+        error = "Not a level name (lower case letters, digits and _): " + c[kLevel].toStdString();
         return false;
     }
     nlohmann::json t = {{"level", c[kLevel].toStdString()}};

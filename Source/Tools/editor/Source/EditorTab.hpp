@@ -1,6 +1,8 @@
 #pragma once
 
 #include <optional>
+#include <QStringList>
+#include "../../relive_lib/GameType.hpp"
 
 #include <QMainWindow>
 #include <QDockWidget>
@@ -179,6 +181,17 @@ public:
         const auto names = mGlobalNames ? mGlobalNames() : std::nullopt;
         return names ? *names : std::vector<std::string>();
     }
+    // The levels a level field offers (set by the window: the original 28 and the data's and the open mod's)
+    using LevelNamesFn = std::function<QStringList(GameType)>;
+    void SetLevelNames(LevelNamesFn fn)
+    {
+        mLevelNames = std::move(fn);
+    }
+    QStringList LevelNames() const;
+    bool HasLevelNames() const
+    {
+        return static_cast<bool>(mLevelNames);
+    }
     bool HasGlobalSwitchNames() const
     {
         return mGlobalNames && mGlobalNames().has_value();
@@ -306,6 +319,7 @@ private:
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
     GlobalNamesFn mGlobalNames;
+    LevelNamesFn mLevelNames;
     ColoursEditor* mColours = nullptr;
     std::function<bool(const std::function<bool()>&)> mSaveWrapper;
     bool DoSaveFile(QString fileName);

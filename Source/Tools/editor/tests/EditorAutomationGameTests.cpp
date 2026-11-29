@@ -100,7 +100,7 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 10}, {"text", "give healing 30; door open"}}));
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 8}, {"text", "nobody"}}, &error));
     EXPECT_NE(error.find("No global switch is declared"), std::string::npos) << error;
-    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 1}, {"text", "atlantis"}}, &error));
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 1}, {"text", "not a name!"}}, &error)) << "a level name is letters, digits and _";
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 8}, {"text", "300"}}, &error)) << "a level switch is 2 to 255";
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 10}, {"text", "fly away"}}, &error));
     state = GameState(client);
@@ -116,7 +116,14 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     EXPECT_NE(error.find("path"), std::string::npos) << error;
 
     // Start and flow, a list
-    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "atlantis"}}, &error));
+    // a level no level has is accepted as typed and shown in red; a name that is not even a name is refused
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "at lantis"}}, &error));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "atlantis"}}));
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_flow"}}).at("unknownLevels"), nlohmann::json::array({"start.level"}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 2}, {"text", "atlantis"}}));
+    EXPECT_FALSE(Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}}).at("unknownLevels").empty());
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 2}, {"text", "mines"}}));
+    EXPECT_TRUE(Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}}).at("unknownLevels").empty());
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "mines"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.path"}, {"text", "1"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.camera"}, {"text", "4"}}));

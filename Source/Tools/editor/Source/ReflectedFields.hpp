@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../relive_lib/MapWrapper.hpp"
 #include "../../relive_lib/Types.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "SwitchRef.hpp"
@@ -28,10 +29,19 @@ struct ReflectedInt final
     void SetGlobalName(const std::string& name) const;
 };
 
+// A field that holds a level (EReliveLevelIds): where it is, so that a rename of a level can change it
+struct ReflectedLevel final
+{
+    std::string mName;
+    EReliveLevelIds* mPtr = nullptr;
+};
+
 struct ReflectedFields final
 {
     std::string mTlv; // the TLV's json name
     std::vector<ReflectedInt> mInts;
+    // The level fields of the object, with where they are
+    std::vector<ReflectedLevel> mLevels;
     // The labels of the switch lists (std::vector<SwitchId> fields): their elements are in mInts, an empty list has none
     std::vector<std::string> mSwitchLists;
     std::map<std::string, std::string> mEnums; // enum field label -> the string the file has

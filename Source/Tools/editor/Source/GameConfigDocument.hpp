@@ -116,7 +116,12 @@ public:
         IdNames mNames;
         bool mDone = false;
     };
-    std::unique_ptr<Prepared> PrepareSave();
+    // `extra`: files that are written and put in place together with the game config (a rename of a level changes the paths that name it)
+    std::unique_ptr<Prepared> PrepareSave(const std::vector<PathWrite>& extra = {});
+
+    // The levels the config names (a string under a key with "level" in it, or "from": rules, endings, start, menu, credits, the lists), and the rename of one: an undo step
+    int CountLevel(const std::string& level) const;
+    bool RenameLevel(const std::string& from, const std::string& to, std::string* error = nullptr);
     std::string TextToSave() const;
     // What the autosave keeps: the config plus what a recovery needs to know about the renames (the identity of each switch, and the names the files have)
     std::string RecoveryText() const;

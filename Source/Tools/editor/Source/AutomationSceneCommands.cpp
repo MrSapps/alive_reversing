@@ -19,6 +19,7 @@
 #include "GameConfigDocument.hpp"
 #include "GameConfigPanel.hpp"
 #include "ColoursEditor.hpp"
+#include "LevelList.hpp"
 #include "LinkOverlay.hpp"
 #include "ImageStore.hpp"
 #include <QFile>
@@ -586,6 +587,18 @@ namespace Automation
                 r["rows"] = toJson(panel->TableText(str("table")));
                 r["shown"] = toJson(panel->ShownText(str("table")));
                 r["hscroll"] = panel->TableNeedsHorizontalScroll(str("table"));
+                // the cells that hold a level no level has (kept as typed, shown in red)
+                r["unknownLevels"] = nlohmann::json::array();
+                for (std::size_t row = 0; row < panel->ShownText(str("table")).size(); ++row)
+                {
+                    for (int col = 0; col < 12; ++col)
+                    {
+                        if (panel->CellHasUnknownLevel(str("table"), static_cast<int>(row), col))
+                        {
+                            r["unknownLevels"].push_back({static_cast<int>(row), col});
+                        }
+                    }
+                }
             }
             else if (cmd == "game_flow")
             {
@@ -593,6 +606,14 @@ namespace Automation
                 for (const std::string& key : GameConfigPanel::FlowKeys())
                 {
                     r["document"].push_back(panel->FlowText(key).toStdString());
+                }
+                r["unknownLevels"] = nlohmann::json::array();
+                for (const std::string& key : GameConfigPanel::FlowKeys())
+                {
+                    if (panel->FlowHasUnknownLevel(key))
+                    {
+                        r["unknownLevels"].push_back(key);
+                    }
                 }
                 r["shown"] = nlohmann::json::array();
                 for (const QString& text : panel->ShownFlow())
@@ -712,6 +733,53 @@ namespace Automation
             if (!ok)
             {
                 r["error"] = error;
+            }
+            return r;
+        }
+        if (cmd == "mod_level")
+        {
+            // The mod's levels (the mod tree's New Level, Rename and Delete) and what the level drop-downs offer, as commands
+            const std::string op = request.at("op").get<std::string>();
+            QString error;
+            bool ok = true;
+            nlohmann::json r = nlohmann::json::object();
+            if (op == "add")
+            {
+                ok = mainWindow->AddModLevel(QString::fromStdString(request.at("name").get<std::string>()), QString::fromStdString(request.value("copy_from", std::string())), &error);
+            }
+            else if (op == "rename")
+            {
+                ok = mainWindow->RenameModLevel(QString::fromStdString(request.at("from").get<std::string>()), QString::fromStdString(request.at("to").get<std::string>()), &error);
+            }
+            else if (op == "delete")
+            {
+                ok = mainWindow->DeleteModLevel(QString::fromStdString(request.at("name").get<std::string>()), &error);
+            }
+            else if (op == "usages")
+            {
+                r["usages"] = nlohmann::json::array();
+                for (const QString& u : mainWindow->ModLevelUsages(QString::fromStdString(request.at("name").get<std::string>())))
+                {
+                    r["usages"].push_back(u.toStdString());
+                }
+            }
+            else if (op == "names")
+            {
+                const GameType game = request.value("game", std::string("ae")) == "ao" ? GameType::eAo : GameType::eAe;
+                r["names"] = nlohmann::json::array();
+                for (const QString& n : mainWindow->Levels(game).Names())
+                {
+                    r["names"].push_back(n.toStdString());
+                }
+            }
+            else
+            {
+                throw CommandError("unknown mod_level op: " + op);
+            }
+            r["ok"] = ok;
+            if (!ok)
+            {
+                r["error"] = error.toStdString();
             }
             return r;
         }

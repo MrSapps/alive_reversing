@@ -165,6 +165,9 @@ set(PROJECT_SOURCES
         Source/GameConfigPanel.cpp
         Source/GameConfigRows.cpp
         Source/ColoursEditor.cpp
+        Source/LevelList.cpp
+        Source/ModLevels.cpp
+        Source/LevelNameProperty.cpp
         Source/SwitchIdProperty.cpp
         Source/Dialogs.cpp
         Source/AutomationCommands.hpp
@@ -351,6 +354,8 @@ add_executable(EditorModelTests
     Source/PathProperties.cpp
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
+    Source/ModLevels.cpp
+    Source/LevelList.cpp
     Source/GameConfigDocument.cpp
     Source/GameConfigRows.cpp
     Source/SwitchRoles.cpp

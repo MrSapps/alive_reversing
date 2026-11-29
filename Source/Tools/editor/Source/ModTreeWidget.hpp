@@ -76,6 +76,9 @@ private:
     void RefreshPathSubtree(PathTreeItem* pPathItem);
     void SyncTreeSelectionFromScene(PathTreeItem* pPathItem);
     void PromptNewLevel();
+    void PromptNewLevelBasedOn();
+    void PromptRenameLevel(LevelTreeItem* pLevelItem);
+    void PromptDeleteLevel(LevelTreeItem* pLevelItem);
     void PromptNewPath(LevelTreeItem* pLevelItem);
     PathTreeItem* FindPathItem(const QString& jsonFileName) const;
     PathTreeItem* FindPathItemByTab(EditorTab* pTab) const;

@@ -45,6 +45,9 @@ public:
     // The themes the data has for a type (the game's and the open mod's, scanned on each call: Refresh looks again)
     std::vector<std::string> ThemeNames(ThemedType type) const;
     // The game node's global switch names (what a switch field's drop-down offers); HasGlobalSwitchNames: the game node's list is known (a mod is open)
+    // The levels a level field offers (the game's and the open mod's); HasLevelNames: they are known (a mod is open or the data is found)
+    QStringList LevelNames() const;
+    bool HasLevelNames() const;
     std::vector<std::string> GlobalSwitchNames() const;
     bool HasGlobalSwitchNames() const;
 

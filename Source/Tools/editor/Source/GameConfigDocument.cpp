@@ -1,5 +1,6 @@
 #include "GameConfigDocument.hpp"
 #include "RecoveryStore.hpp"
+#include "ModLevels.hpp"
 #include "../../relive_lib/MapWrapper.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <QDateTime>
@@ -426,6 +427,24 @@ bool GameConfigDocument::DeleteSwitch(const std::string& name, bool usedElsewher
         });
 }
 
+int GameConfigDocument::CountLevel(const std::string& level) const
+{
+    return ModLevels::CountLevel(mState.mJson, level);
+}
+
+bool GameConfigDocument::RenameLevel(const std::string& from, const std::string& to, std::string* error)
+{
+    if (!ModLevels::IsValidName(QString::fromStdString(to)))
+    {
+        Fail(error, "A level name is letters, digits and _");
+        return false;
+    }
+    return Edit(tr("Rename level %1 to %2").arg(QString::fromStdString(from), QString::fromStdString(to)), [&](nlohmann::json& j)
+        {
+            ModLevels::RewriteLevel(j, from, to);
+        });
+}
+
 std::string GameConfigDocument::TextToSave() const
 {
     return mState.mJson.dump(2) + "\n";
@@ -437,7 +456,7 @@ bool GameConfigDocument::Save()
     return prepared && prepared->Commit();
 }
 
-std::unique_ptr<GameConfigDocument::Prepared> GameConfigDocument::PrepareSave()
+std::unique_ptr<GameConfigDocument::Prepared> GameConfigDocument::PrepareSave(const std::vector<PathWrite>& extra)
 {
     if (!ReadOnlyReason().empty())
     {
@@ -451,6 +470,7 @@ std::unique_ptr<GameConfigDocument::Prepared> GameConfigDocument::PrepareSave()
     {
         return nullptr;
     }
+    prepared->mFiles.insert(prepared->mFiles.end(), extra.begin(), extra.end());
     prepared->mFiles.push_back({mFileName, TextToSave()});
     std::size_t written = 0;
     for (; written < prepared->mFiles.size(); ++written)

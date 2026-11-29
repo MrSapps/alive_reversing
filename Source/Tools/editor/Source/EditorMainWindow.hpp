@@ -26,6 +26,7 @@ class LevelDocument;
 class GameConfigDocument;
 class GameConfigPanel;
 class ColoursEditor;
+class LevelList;
 struct LeadSource;
 class PropertyTreeWidget;
 class QDockWidget;
@@ -95,6 +96,19 @@ public:
         return mGameIsCurrent;
     }
     void ShowGame();
+    // The levels the level fields and the game node offer for a game: the original 28, the game's data and the open mod's (LevelList)
+    LevelList& Levels(GameType game);
+    // The levels of the open mod, made, renamed and deleted from the mod tree. All three change files and say why when they refuse (`error`):
+    //  * Add: levels/<name>/ with a level_info.json that is the defaults or a copy of another level's values (`copyFrom`: a level of the mod or of the game; empty: the defaults).
+    //  * Rename: the folder, and every door, well, portal and hand stone that names the level, and the game config's rules, endings and lists: in the open paths (an undo step in each, saved), in the closed path
+    //    files and in game_config.json, written together as temporary files and put in place together. Refused while a path of the level is open, while an open path of the mod, the level's own panel or the
+    //    game config has unsaved changes, or when the new name is taken.
+    //  * Delete: only a level nothing names. Its folder goes to <mod>/deleted_levels/ (nothing is deleted).
+    bool AddModLevel(const QString& name, const QString& copyFrom, QString* error);
+    bool RenameModLevel(const QString& from, const QString& to, QString* error);
+    bool DeleteModLevel(const QString& name, QString* error);
+    // Where the level is named: the open paths, the closed path files and the game config, as lines for a list (the level's own paths are left out)
+    QStringList ModLevelUsages(const QString& name);
     ColoursEditor* LevelColoursEditor() const
     {
         return mLevelColours;
@@ -298,6 +312,9 @@ private:
     PropertyTreeWidget* mLevelProperties = nullptr;
     QUndoView* mLevelHistory = nullptr;
     QLabel* mLevelNote = nullptr;
+    std::unique_ptr<LevelList> mLevelListAe;
+    std::unique_ptr<LevelList> mLevelListAo;
+    void RefreshLevelRoots();
     ColoursEditor* mLevelColours = nullptr;
     std::unique_ptr<GameConfigDocument> mGameDoc;
     bool mGameIsCurrent = false;

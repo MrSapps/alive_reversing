@@ -6,6 +6,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QRegularExpression>
@@ -26,23 +27,37 @@ namespace
     {
     public:
         ChoiceDelegate(QStringList choices, bool allowEmpty, QObject* parent)
-            : QStyledItemDelegate(parent), mChoices(std::move(choices)), mAllowEmpty(allowEmpty)
+            : QStyledItemDelegate(parent), mChoices([choices]() { return choices; }), mAllowEmpty(allowEmpty)
+        {
+        }
+        // The choices are asked when the editor opens (a list that changes: the levels of the mod); a name that is not in it can be typed
+        ChoiceDelegate(std::function<QStringList()> choices, bool allowEmpty, QObject* parent)
+            : QStyledItemDelegate(parent), mChoices(std::move(choices)), mAllowEmpty(allowEmpty), mEditable(true)
         {
         }
         QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex&) const override
         {
             auto* combo = new QComboBox(parent);
+            combo->setEditable(mEditable);
             if (mAllowEmpty)
             {
                 combo->addItem(QString());
             }
-            combo->addItems(mChoices);
+            combo->addItems(mChoices());
             return combo;
         }
         void setEditorData(QWidget* editor, const QModelIndex& index) const override
         {
             auto* combo = static_cast<QComboBox*>(editor);
-            combo->setCurrentIndex(std::max(0, combo->findText(index.data(Qt::EditRole).toString())));
+            const QString text = index.data(Qt::EditRole).toString();
+            if (mEditable)
+            {
+                combo->setCurrentText(text);
+            }
+            else
+            {
+                combo->setCurrentIndex(std::max(0, combo->findText(text)));
+            }
         }
         void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override
         {
@@ -50,8 +65,9 @@ namespace
         }
 
     private:
-        QStringList mChoices;
+        std::function<QStringList()> mChoices;
         bool mAllowEmpty;
+        bool mEditable = false;
     };
 
     QStringList LevelList()
@@ -298,8 +314,8 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
                 }
                 return kinds;
             }(), false, table));
-        table->setItemDelegateForColumn(GameConfigRows::kLevel, new ChoiceDelegate(LevelList(), false, table));
-        table->setItemDelegateForColumn(GameConfigRows::kFrom, new ChoiceDelegate(LevelList(), true, table));
+        table->setItemDelegateForColumn(GameConfigRows::kLevel, new ChoiceDelegate(LevelChoicesFn(), false, table));
+        table->setItemDelegateForColumn(GameConfigRows::kFrom, new ChoiceDelegate(LevelChoicesFn(), true, table));
         mTabs->addTab(page, tr("Story rules"));
     }
     // Flow
@@ -310,11 +326,13 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         {
             auto* c = new QComboBox(page);
             c->setObjectName(name);
+            c->setEditable(true); // a level that is not in the list can be typed (kept, shown in red)
+            c->setInsertPolicy(QComboBox::NoInsert);
             if (allowEmpty)
             {
                 c->addItem(QString());
             }
-            c->addItems(LevelList());
+            c->addItems(LevelChoices());
             return c;
         };
         mStartLevel = levelCombo("gameStartLevel", true);
@@ -336,14 +354,17 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         mTabs->addTab(page, tr("Start and flow"));
         const auto onCombo = [this](QComboBox* c, const char* key)
         {
-            connect(c, QOverload<int>::of(&QComboBox::activated), this, [this, c, key]()
+            const auto commit = [this, c, key]()
+            {
+                std::string error;
+                if (!SetFlow(key, c->currentText().trimmed(), &error))
                 {
-                    std::string error;
-                    if (!SetFlow(key, c->currentText(), &error))
-                    {
-                        emit Message(QString::fromStdString(error));
-                    }
-                });
+                    emit Message(QString::fromStdString(error));
+                    RebuildFlow();
+                }
+            };
+            connect(c, QOverload<int>::of(&QComboBox::activated), this, commit);
+            connect(c->lineEdit(), &QLineEdit::editingFinished, this, commit);
         };
         onCombo(mStartLevel, "start.level");
         onCombo(mMenuLevel, "menu_level");
@@ -387,7 +408,7 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
                 headers << tr(spec.mColumns[i].mTitle);
                 if (spec.mColumns[i].mType == GameConfigRows::ListColumn::Level)
                 {
-                    t->setItemDelegateForColumn(static_cast<int>(i), new ChoiceDelegate(LevelList(), false, t));
+                    t->setItemDelegateForColumn(static_cast<int>(i), new ChoiceDelegate(LevelChoicesFn(), false, t));
                 }
             }
             t->setHorizontalHeaderLabels(headers);
@@ -412,7 +433,7 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         {
             mEndings->horizontalHeaderItem(i)->setToolTip(GameConfigRows::EndingColumnHelp(i));
         }
-        mEndings->setItemDelegateForColumn(3, new ChoiceDelegate(LevelList(), true, mEndings));
+        mEndings->setItemDelegateForColumn(3, new ChoiceDelegate(LevelChoicesFn(), true, mEndings));
         for (int i = 8; i < 16; ++i)
         {
             mEndings->setItemDelegateForColumn(i, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndings));
@@ -429,7 +450,7 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             stepHeaders << GameConfigRows::StepColumnTitle(i);
         }
         mEndingSteps->setHorizontalHeaderLabels(stepHeaders);
-        mEndingSteps->setItemDelegateForColumn(0, new ChoiceDelegate(LevelList(), true, mEndingSteps));
+        mEndingSteps->setItemDelegateForColumn(0, new ChoiceDelegate(LevelChoicesFn(), true, mEndingSteps));
         mEndingSteps->setItemDelegateForColumn(4, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndingSteps));
         l->addWidget(stepsPage, 2);
         connect(mEndings, &QTableWidget::currentCellChanged, this, [this](int row)
@@ -445,6 +466,61 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         {
             mStatus->setText(text);
         });
+}
+
+QStringList GameConfigPanel::LevelChoices() const
+{
+    return mLevelProvider ? mLevelProvider() : LevelList();
+}
+
+void GameConfigPanel::RefreshLevels()
+{
+    Rebuild();
+}
+
+// The columns of a table that hold a level
+static std::vector<int> LevelColumnsOf(const std::string& table)
+{
+    if (table == "rules")
+    {
+        return {GameConfigRows::kLevel, GameConfigRows::kFrom};
+    }
+    if (table == "endings")
+    {
+        return {3};
+    }
+    if (table == "ending_steps")
+    {
+        return {0};
+    }
+    std::vector<int> out;
+    const GameConfigRows::ListSpec& spec = GameConfigRows::SpecOf(table);
+    for (std::size_t i = 0; i < spec.mColumns.size(); ++i)
+    {
+        if (spec.mColumns[i].mType == GameConfigRows::ListColumn::Level)
+        {
+            out.push_back(static_cast<int>(i));
+        }
+    }
+    return out;
+}
+
+bool GameConfigPanel::CellHasUnknownLevel(const std::string& table, int row, int column) const
+{
+    const QTableWidget* t = TableOf(table);
+    const auto cols = LevelColumnsOf(table);
+    if (!t || std::find(cols.begin(), cols.end(), column) == cols.end() || !t->item(row, column))
+    {
+        return false;
+    }
+    const QString name = t->item(row, column)->text();
+    return !name.isEmpty() && !LevelChoices().contains(name);
+}
+
+bool GameConfigPanel::FlowHasUnknownLevel(const std::string& key) const
+{
+    const QString name = FlowText(key);
+    return !name.isEmpty() && (key == "start.level" || key == "menu_level" || key == "credits_level" || key == "entry_greeting") && !LevelChoices().contains(name);
 }
 
 QTableWidget* GameConfigPanel::TableOf(const std::string& table) const
@@ -583,6 +659,22 @@ void GameConfigPanel::RebuildTable(const std::string& name)
     {
         table->resizeColumnsToContents();
     }
+    // A level that no level of the game or the mod has: kept as typed, in red
+    {
+        const QStringList known = LevelChoices();
+        for (const int col : LevelColumnsOf(name))
+        {
+            for (int r = 0; r < table->rowCount(); ++r)
+            {
+                QTableWidgetItem* item = table->item(r, col);
+                if (item && !item->text().isEmpty() && !known.contains(item->text()))
+                {
+                    item->setForeground(QColor(220, 60, 60));
+                    item->setToolTip(tr("No level of the game or of the open mod has this name: the engine would make a level with no files. The name is kept."));
+                }
+            }
+        }
+    }
     if (name == "endings" && mSelectedEnding >= 0 && mSelectedEnding < table->rowCount())
     {
         table->setCurrentCell(mSelectedEnding, 0);
@@ -600,9 +692,17 @@ void GameConfigPanel::SelectEnding(int row)
 
 void GameConfigPanel::RebuildFlow()
 {
-    const auto setCombo = [](QComboBox* c, const QString& text)
+    const QStringList known = LevelChoices();
+    const auto setCombo = [&](QComboBox* c, const QString& text)
     {
-        c->setCurrentIndex(std::max(0, c->findText(text)));
+        // the list as it is now (a level was made), the value as it is in the file (kept as typed; red when no level has the name)
+        c->clear();
+        c->addItem(QString());
+        c->addItems(known);
+        c->setCurrentText(text);
+        const bool unknown = !text.isEmpty() && !known.contains(text);
+        c->setStyleSheet(unknown ? QStringLiteral("QComboBox { color: rgb(220, 60, 60); }") : QString());
+        c->setToolTip(unknown ? tr("No level of the game or of the open mod has this name: the engine would make a level with no files. The name is kept.") : QString());
     };
     nlohmann::json empty = nlohmann::json::object();
     const nlohmann::json& j = mDoc ? mDoc->Json() : empty;
