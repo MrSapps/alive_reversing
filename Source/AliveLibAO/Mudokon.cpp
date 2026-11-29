@@ -132,10 +132,6 @@ const TMudBrain gMudBrains_4CD430[] = {
 };
 
 
-static const TintEntry sMudTints_4CD320[] = {
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eNone, 87u, 103u, 67u}};
 
 WorldStatic<s16> sAlertedMudCount_507B90("AO.Mudokon.sAlertedMudCount_507B90", 0);
 WorldStatic<s16> sMudRunningToPortalCount_507B94("AO.Mudokon.sMudRunningToPortalCount_507B94", 0);
@@ -171,7 +167,7 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
     field_1B6 = 0;
     field_198_abe_must_face_mud = 0;
 
-    SetTint(sMudTints_4CD320, mCurrentLevel);
+    SetLevelTint("mudokon");
 
     relive::reliveScale scale = relive::reliveScale::eFull;
     switch (pTlv->mTlvType)

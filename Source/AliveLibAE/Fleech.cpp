@@ -1485,23 +1485,6 @@ s16 Fleech::IsScrabOrParamiteNear(FP radius)
     return 0;
 }
 
-const TintEntry kFleechTints_551844[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 void Animation_OnFrame_Fleech(BaseGameObject* pObj, u32&, const IndexedPoint& point, ResourceManager&, BaseMap&)
 {
@@ -1532,7 +1515,7 @@ void Fleech::Init(const Placement::Standing& standing)
     mScrabOrParamite = Guid{};
     field_15E_lost_target_timer = 0;
 
-    SetTint(kFleechTints_551844, mMap.mCurrentLevel);
+    SetLevelTint("fleech");
 
     if (GetSpriteScale() == FP_FromInteger(1))
     {

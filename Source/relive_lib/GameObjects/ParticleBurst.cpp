@@ -182,10 +182,7 @@ ParticleBurst::ParticleBurst(FP xpos, FP ypos, u32 particleCount, FP scale, Burs
         // OG bug sign could be wrong here as it called random again to Abs() it!
         mParticleItems[i].field_14_z_speed = -FP_Abs(Random_Speed(scale));
 
-        if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-            mRGB.SetRGB(60, 60, 60);
-        }
+        SetLevelTint("particle_burst");
     }
 }
 

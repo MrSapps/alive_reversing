@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "BinaryPath.hpp"
+#include "LevelColours.hpp"
 #include <algorithm>
 #include "FatalError.hpp"
 #include "GameType.hpp"
@@ -304,6 +305,7 @@ void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
         mLevelInfo.mAlarmFlash = levelInfo["world_rules"].value("alarm_flash", true);
         mLevelInfo.mKeepSoundChannels = levelInfo["world_rules"].value("keep_sound_channels", false);
     }
+    LevelColours::Read(levelInfo, mLevelInfo);
     if (levelInfo.contains("sound_environment"))
     {
         // Replaces what the level had (a path of an ender level has its own)

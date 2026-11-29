@@ -85,10 +85,7 @@ Dove::Dove(AnimId animId, const Guid& tlvId, FP scale, ResourceManager& resMan, 
     mVelY = FP_FromInteger(-4 - (Math_NextRandom() % 4));
     GetAnimation().SetFrame(Math_NextRandom() % 8);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-    {
-        mRGB.SetRGB(30, 30, 30);
-    }
+    SetLevelTint("dove");
 
     if (bTheOneControllingTheMusic)
     {
@@ -136,10 +133,7 @@ Dove::Dove(AnimId animId, FP xpos, FP ypos, FP scale, ResourceManager& resMan, B
 
     GetAnimation().SetFrame(Math_NextRandom() % rndVal);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-    {
-        mRGB.SetRGB(30, 30, 30);
-    }
+    SetLevelTint("dove");
 
     if (bTheOneControllingTheMusic)
     {

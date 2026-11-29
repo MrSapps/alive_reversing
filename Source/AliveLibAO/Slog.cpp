@@ -430,10 +430,6 @@ void Slog::MoveOnLine()
     }
 }
 
-const TintEntry sSlogTints_4CFE10[3] = {
-    {EReliveLevelIds::eStockYards, 48u, 48u, 48u},
-    {EReliveLevelIds::eStockYardsReturn, 48u, 48u, 48u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
 void Slog::Init(const Placement::Standing& standing)
 {
@@ -457,7 +453,7 @@ void Slog::Init(const Placement::Standing& standing)
 
     mShot = 0;
 
-    SetTint(sSlogTints_4CFE10, mMap.mCurrentLevel);
+    SetLevelTint("slog");
 
     if (GetSpriteScale() == FP_FromInteger(1))
     {

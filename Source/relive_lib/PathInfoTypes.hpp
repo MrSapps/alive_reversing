@@ -3,6 +3,7 @@
 #include "Types.hpp"
 #include <string>
 #include <map>
+#include <array>
 #include <vector>
 
 // Which throwable Abe finds on a path ("throwable" in path.json). A game has the ones it has: AO has no bone
@@ -81,6 +82,9 @@ struct LevelInfo final
     bool mPurpleLight = true; // a screen change out of it shows the purple light effect (the Board Room has none)
     bool mAlarmFlash = true;  // the alarm flashes the screen red (the Stock Yards' does not)
     bool mKeepSoundChannels = false; // going into it from another level the sound channels (the music) go on: the screen change does not silence them (AO's escapes and return)
+    // What colour objects of a class get in this level ("tints": {class: [r, g, b]}) and which palette they load ("palettes": {class: "<name>.pal"}): see LevelColours.hpp
+    std::map<std::string, std::array<u8, 3>> mTints;
+    std::map<std::string, std::string> mPalettes;
 };
 
 // "rock", "meat", "bone", "grenade" or "none" (anything else is logged as being from `where` and is none)

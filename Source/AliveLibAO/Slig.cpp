@@ -51,10 +51,6 @@
 
 namespace AO {
 
-static const TintEntry sSligTints[3] = {
-    {EReliveLevelIds::eStockYards, 127u, 127u, 127u},
-    {EReliveLevelIds::eStockYardsReturn, 127u, 127u, 127u},
-    {EReliveLevelIds::eNone, 102u, 127u, 118u}};
 
 using TSligStateFunction = decltype(&Slig::Motion_0_StandIdle);
 
@@ -275,10 +271,7 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetScale(Scale::Bg);
     }
 
-    SetBaseAnimPaletteTint(
-        &sSligTints[0],
-        mMap.mCurrentLevel,
-        PalId::StockYardsSlig);
+    SetBaseAnimPaletteTint("slig");
 
     if (init.mStanding.mFound)
     {
