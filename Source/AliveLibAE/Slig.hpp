@@ -460,11 +460,12 @@ public:
         return mSligTlv.mCanZShoot;
     }
     // For the bot: whether what it does now looks for a target to shoot from the background (Brain_15_Idle,
-    // Brain_21_Walking and Brain_33_Paused do; Brain_32_Inactive and its turn do not), and it is not behind a
-    // crate itself (IsInZCover(this): then it does not shoot)
+    // Brain_21_Walking and Brain_33_Paused do; Brain_32_Inactive and its turn do not), or is about to shoot or shoots
+    // at one it has seen (Brain_30_ZSpottedEnemy, Brain_28_ZShooting), and it is not behind a crate itself
+    // (IsInZCover(this): then it does not shoot)
     bool LooksToZShoot()
     {
-        return (BrainIs(&Slig::Brain_15_Idle) || BrainIs(&Slig::Brain_21_Walking) || BrainIs(&Slig::Brain_33_Paused)) && !IsInZCover(this);
+        return (BrainIs(&Slig::Brain_15_Idle) || BrainIs(&Slig::Brain_21_Walking) || BrainIs(&Slig::Brain_33_Paused) || BrainIs(&Slig::Brain_30_ZSpottedEnemy) || BrainIs(&Slig::Brain_28_ZShooting)) && !IsInZCover(this);
     }
     // For the bot: the frames left of its pause at the end of its beat (0 when not in it)
     s32 PauseFramesLeft()
