@@ -1,4 +1,5 @@
 #pragma once
+#include "../relive_lib/ObjectInit/SlogInit.hpp"
 
 #include "../relive_lib/WorldStatic.hpp"
 
@@ -265,7 +266,7 @@ public:
 
 private:
     void SetAnimFrame();
-    void Init();
+    void Init(const Placement::Standing& standing);
 
 private:
 

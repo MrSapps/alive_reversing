@@ -9,10 +9,11 @@
 #include "../../relive_lib/GameType.hpp"
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
-#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
+#include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
 #include "../../relive_lib/Themes.hpp"
 
 #include "EditorCamera.hpp"
+#include "PathProperties.hpp"
 #include "CollisionObject.hpp"
 #include "ModelEdit.hpp"
 #include "ImageStore.hpp"
@@ -47,6 +48,8 @@ public:
     // The camera cell's id, name, images or existence changed.
     virtual void OnCameraChanged(int /*x*/, int /*y*/) {}
     virtual void OnMapSizeChanged() {}
+    // A property of the path itself changed (PathProperties)
+    virtual void OnPathPropertiesChanged() {}
 
     // The model is being destroyed: forget it (do not call RemoveObserver, the model is going).
     // A view that outlives the tab it was opened for (a dialog, the mod tree) must stop using it.
@@ -321,7 +324,7 @@ public:
     // cannot get closer to the opposite edge than kMinObjectSize.
     void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
 
-    // Placement (data_conversion/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
+    // Placement (ObjectInit/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.
     bool HasPlacementRule(const MapObjectBase& object) const;
     // The path's engine data kept as it was read (see mEngineMapKeys)
@@ -331,7 +334,7 @@ public:
     }
     s32 OverlayId() const
     {
-        return mOverlayId;
+        return mProperties.mOverlayId;
     }
     // Where the game puts the object a placed type's rectangle makes (Placement::StandingOf: the rectangle keeps its left, right and top, so this is no longer its bottom
     // centre): what its sprite is drawn at. nullopt for a type with no placement rule.
@@ -342,7 +345,7 @@ public:
     // Worked out from the model each time, never stored.
     std::string PlacementProblem(const MapObjectBase& object) const;
     // Where the game will put an object this editor does not place (a track line type, a hanging Fleech, a lift, a trap door ...): display only, never saved
-    // (relive_lib/data_conversion/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
+    // (relive_lib/ObjectInit/DisplayPlacement.hpp). eNone for a type with no rule. Worked out from the model each time.
     DisplayPlacement::Spot DisplaySpot(const MapObjectBase& object) const;
     // Where a theme's animations are and what its data says (relive_lib/Themes.hpp): the editor's data roots read, set by whoever knows them. None set: no theme is known
     using ThemeFactsFn = std::function<ThemeFacts(ThemedType, const std::string&)>;
@@ -386,6 +389,28 @@ public:
     // becomes -1.
     void SetCollisionLinks(CollisionObject* pLine, int next, int previous);
 
+    // The properties of the path itself (the property panel shows them when nothing is selected); writes go through EditProperties, inside a transaction.
+    const PathProperties& Properties() const
+    {
+        return mProperties;
+    }
+    // level_info.json of the level the path is in, read when the file is opened (facts)
+    const LevelFacts& Level() const
+    {
+        return mLevelFacts;
+    }
+    void SetLevelFacts(const LevelFacts& facts)
+    {
+        mLevelFacts = facts;
+    }
+    PathProperties& MutableProperties()
+    {
+        return mProperties;
+    }
+    void EditProperties(const std::function<void(PathProperties&)>& fn);
+    // Runs fn on the camera (a property write: its id, ...), inside a transaction.
+    void EditCamera(EditorCamera* pCamera, const std::function<void(EditorCamera&)>& fn);
+
     // Sets the id, name and images of the camera cell. False if there is no such cell.
     bool SetCamera(int x, int y, const CameraState& state);
 
@@ -405,6 +430,7 @@ public:
     // ---- Queries -------------------------------------------------------------------------
     bool HasObject(const MapObjectBase* pObject) const;
     bool HasCollision(const CollisionObject* pLine) const;
+    bool HasCamera(const EditorCamera* pCamera) const;
     CollisionObject* CollisionById(int id) const;
     u32 MapWidthPixels() const
     {
@@ -437,6 +463,7 @@ private:
     ModelEdit::CollisionEntry& TouchCollision(CollisionObject* pLine);
     ModelEdit::CameraEntry& TouchCamera(EditorCamera* pCamera);
     void TouchSize();
+    void TouchPath();
 
     ModelEdit::ObjectState SnapshotObject(const MapObjectBase* pObject) const;
     ModelEdit::CollisionState SnapshotCollision(const CollisionObject* pLine) const;
@@ -488,7 +515,8 @@ private:
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
-    s32 mOverlayId = -1;
+    PathProperties mProperties;
+    LevelFacts mLevelFacts;
     // The path's engine data this model has no editing for yet ("grid_width", "grid_height", "throwable", and an ender path's "reverb", "background_music" and
     // "mudokons"), kept as dumped json so a save keeps it
     std::string mEngineMapKeys = "{}";

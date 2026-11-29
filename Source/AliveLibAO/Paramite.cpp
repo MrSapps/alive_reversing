@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "Paramite.hpp"
+#include "../relive_lib/ObjectInit/ParamiteInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Math.hpp"
 #include "Sfx.hpp"
@@ -120,21 +121,13 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mHissBeforeAttack = pTlv->mHissBeforeAttack;
     mDeleteWhenOutOfSight = pTlv->mDeleteWhenOutOfSight;
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray is ParamiteInit's
+    const ParamiteInit::Result init = ParamiteInit::Run(*pTlv, Placement::Game::eAo, {}, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
         mCurrentMotion = eParamiteMotions::Motion_0_Idle;
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     mRGB.SetRGB(105, 105, 105);

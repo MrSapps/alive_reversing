@@ -29,6 +29,8 @@
 #include "../relive_lib/GameObjects/Door.hpp"
 
 #include "../relive_lib/Engine.hpp"
+#include "ObjectInit/LiftInit.hpp"
+#include "ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAO/Abe.hpp"
 #include "../AliveLibAO/Elum.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
@@ -270,31 +272,32 @@ void Factory::LiftPointAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         }
         else
         {
-            TlvIterator tlvIterator = TlvIterator::Invalid();
-            s16 pointNumber = 1;
-            while (pointNumber < 8)
+            // Which lift point makes the lift is LiftInit's choice (the editor calls the same); here the lift point TLVs of the rows it looks at are given to it
+            std::vector<LiftInit::Candidate> candidates;
+            std::vector<Path_LiftPoint*> candidateTlvs;
+            for (s16 pointNumber = 1; pointNumber < 8; pointNumber++)
             {
-                tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(
-                    0,
-                    pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1));
+                const s32 row = pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1);
+                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(0, static_cast<s16>(row));
                 while (tlvIterator.GetTlv())
                 {
                     if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eLiftPoint)
                     {
-                        const auto tlv_x = pTlv->mTopLeftX;
-                        const auto absX = tlvIterator.GetTlv()->mTopLeftX - tlv_x >= 0 ? tlvIterator.GetTlv()->mTopLeftX - tlv_x : tlv_x - tlvIterator.GetTlv()->mTopLeftX;
-                        if (absX < 5)
-                        {
-                            if (tlvIterator.GetTlv()->mTlvSpecificMeaning & 2 || (tlvIterator.GetTlv()->mTlvSpecificMeaning == 0 && tlvIterator.GetTlv<Path_LiftPoint>()->mIsStartPoint))
-                            {
-                                relive_new AO::LiftPoint(tlvIterator.GetTlv<Path_LiftPoint>(), tlvId, resMan, map);
-                                return;
-                            }
-                        }
+                        LiftInit::Candidate candidate;
+                        candidate.mRowOffset = row;
+                        candidate.mLeft = tlvIterator.GetTlv()->mTopLeftX;
+                        candidate.mIsStartPoint = tlvIterator.GetTlv()->mTlvSpecificMeaning & 2 || (tlvIterator.GetTlv()->mTlvSpecificMeaning == 0 && tlvIterator.GetTlv<Path_LiftPoint>()->mIsStartPoint);
+                        candidates.push_back(candidate);
+                        candidateTlvs.push_back(tlvIterator.GetTlv<Path_LiftPoint>());
                     }
                     tlvIterator = tlvIterator.Next_TLV();
                 }
-                pointNumber++;
+            }
+            const s32 source = LiftInit::Source(Placement::Game::eAo, false, pTlv->mTopLeftX, 0, candidates.data(), static_cast<s32>(candidates.size()));
+            if (source >= 0)
+            {
+                relive_new AO::LiftPoint(candidateTlvs[static_cast<size_t>(source)], tlvId, resMan, map);
+                return;
             }
 
             relive_new AO::LiftPoint(static_cast<Path_LiftPoint*>(pTlv), tlvId, resMan, map);
@@ -310,9 +313,7 @@ void Factory::WellAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
     }
     else
     {
-        const FP xpos = FP_FromInteger(pTlv->mTopLeftX);
-        const FP ypos = FP_FromInteger(pTlv->mTopLeftY);
-        relive_new AO::Well(static_cast<Path_WellBase*>(pTlv), xpos, ypos, tlvId, resMan, map);
+        relive_new AO::Well(static_cast<Path_WellBase*>(pTlv), tlvId, resMan, map);
     }
 }
 
@@ -336,19 +337,12 @@ void Factory::DoveAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
 
             if (pDove)
             {
-                s16 ypos = 0;
-                if (pDoveTlv->mPixelPerfect)
-                {
-                    pDove->mXPos = FP_FromInteger(pDoveTlv->mTopLeftX);
-                    ypos = pDoveTlv->mTopLeftY;
-                }
-                else
-                {
-                    pDove->mXPos = FP_FromInteger(pDoveTlv->mTopLeftX + width * Math_NextRandom() / 256);
-                    ypos = pDoveTlv->mTopLeftY + height * Math_NextRandom() / 256;
-                }
-
-                pDove->mYPos = FP_FromInteger(ypos) + FP_FromInteger(10);
+                // Where it is: DoveInit's, with the game's random numbers given to it (x then y, only when the TLV is not pixel perfect)
+                const s32 randomX = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+                const s32 randomY = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+                const FixedSpotRaw dovePosition = DoveInit::Position({pDoveTlv->mTopLeftX, pDoveTlv->mTopLeftY, width, height}, pDoveTlv->mPixelPerfect, randomX, randomY);
+                pDove->mXPos = FP_FromRaw(dovePosition.mXRaw);
+                pDove->mYPos = FP_FromRaw(dovePosition.mYRaw);
             }
         }
     }
@@ -1645,33 +1639,34 @@ void Factory::LiftPointAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         }
         else
         {
-            // Find out where to create the lift point
-            s16 pointNumber = 1;
-            while (pointNumber < 8)
+            // Which lift point makes the lift is LiftInit's choice (the editor calls the same); here the lift point TLVs of the rows it looks at are given to it
+            std::vector<LiftInit::Candidate> candidates;
+            std::vector<Path_LiftPoint*> candidateTlvs;
+            for (s16 pointNumber = 1; pointNumber < 8; pointNumber++)
             {
-                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(
-                    0,
-                    pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1));
-
+                const s32 row = pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1);
+                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(0, static_cast<s16>(row));
                 while (tlvIterator.GetTlv())
                 {
                     if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eLiftPoint)
                     {
                         auto pLiftPointIter = tlvIterator.GetTlv<Path_LiftPoint>();
-
-                        const s32 tlvX = pTlv->mTopLeftX;
-                        const s32 absX = tlvIterator.GetTlv()->mTopLeftX - tlvX >= 0 ? tlvIterator.GetTlv()->mTopLeftX - tlvX : tlvX - tlvIterator.GetTlv()->mTopLeftX;
-
-                        if (absX < 5 && pLiftPointIter->mLiftPointId == pLiftTlv->mLiftPointId && (pLiftPointIter->mTlvSpecificMeaning & 2 || pLiftPointIter->mTlvSpecificMeaning == 0) && pLiftPointIter->mIsStartPoint)
-                        {
-                            relive_new LiftPoint(pLiftPointIter, tlvId, resMan, map);
-                            return;
-                        }
+                        LiftInit::Candidate candidate;
+                        candidate.mRowOffset = row;
+                        candidate.mLeft = pLiftPointIter->mTopLeftX;
+                        candidate.mLiftId = pLiftPointIter->mLiftPointId;
+                        candidate.mIsStartPoint = (pLiftPointIter->mTlvSpecificMeaning & 2 || pLiftPointIter->mTlvSpecificMeaning == 0) && pLiftPointIter->mIsStartPoint;
+                        candidates.push_back(candidate);
+                        candidateTlvs.push_back(pLiftPointIter);
                     }
-
                     tlvIterator = tlvIterator.Next_TLV();
                 }
-                pointNumber++;
+            }
+            const s32 source = LiftInit::Source(Placement::Game::eAe, false, pTlv->mTopLeftX, pLiftTlv->mLiftPointId, candidates.data(), static_cast<s32>(candidates.size()));
+            if (source >= 0)
+            {
+                relive_new LiftPoint(candidateTlvs[static_cast<size_t>(source)], tlvId, resMan, map);
+                return;
             }
 
             // Default to original
@@ -1689,9 +1684,7 @@ void Factory::WellAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
     else
     {
         Path_WellBase* pWellTlv = static_cast<Path_WellBase*>(pTlv);
-        const FP xpos = FP_FromInteger(pWellTlv->mTopLeftX);
-        const FP ypos = FP_FromInteger(pWellTlv->mTopLeftY + 5);
-        relive_new Well(pWellTlv, xpos, ypos, tlvId, resMan, map);
+        relive_new Well(pWellTlv, tlvId, resMan, map);
     }
 }
 
@@ -1712,18 +1705,11 @@ void Factory::DoveAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
                 pDoveTlv->mScale != reliveScale::eFull ? FP_FromDouble(0.5) : FP_FromInteger(1),
                 resMan, map);
 
-            s16 ypos = 0;
-            if (pDoveTlv->mPixelPerfect)
-            {
-                pDove->mXPos = FP_FromInteger(pTlv->mTopLeftX);
-                ypos = pTlv->mTopLeftY;
-            }
-            else
-            {
-                pDove->mXPos = FP_FromInteger(pTlv->mTopLeftX + width * Math_NextRandom() / 256);
-                ypos = pTlv->mTopLeftY + height * Math_NextRandom() / 256;
-            }
-            pDove->mYPos = FP_FromInteger(ypos) + FP_FromInteger(10);
+            const s32 randomX = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+            const s32 randomY = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+            const FixedSpotRaw dovePosition = DoveInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, width, height}, pDoveTlv->mPixelPerfect, randomX, randomY);
+            pDove->mXPos = FP_FromRaw(dovePosition.mXRaw);
+            pDove->mYPos = FP_FromRaw(dovePosition.mYRaw);
         }
     }
 }

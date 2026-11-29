@@ -1,4 +1,5 @@
 #include "ResizeableRectItem.hpp"
+#include "CameraLayersItem.hpp"
 #include <algorithm>
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsSceneMoveEvent>
@@ -105,12 +106,146 @@ void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
     QGraphicsItem::mouseReleaseEvent( aEvent );
 }
 
+// The sprite, flipped and blended as the game draws it: PSX semi transparency modes 0 (half of each), 1 (added), 2 (subtracted: approximated by the difference) and 3 (a quarter of the sprite added)
+void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
+{
+    aPainter->save();
+    aPainter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+    if (mSpriteFlipX)
+    {
+        aPainter->translate(mSpriteRect.left() + mSpriteRect.right(), 0);
+        aPainter->scale(-1, 1);
+    }
+    switch (mSpriteBlend)
+    {
+        case 0:
+            aPainter->setOpacity(aPainter->opacity() * 0.5);
+            break;
+        case 1:
+            aPainter->setCompositionMode(QPainter::CompositionMode_Plus);
+            break;
+        case 2:
+            aPainter->setCompositionMode(QPainter::CompositionMode_Difference);
+            break;
+        case 3:
+            aPainter->setCompositionMode(QPainter::CompositionMode_Plus);
+            aPainter->setOpacity(aPainter->opacity() * 0.25);
+            break;
+        default:
+            break;
+    }
+    aPainter->drawImage(mSpriteRect, ColouredSprite());
+    aPainter->restore();
+}
+
+const QImage& ResizeableRectItem::ColouredSprite() const
+{
+    if (!mSprites || !mSprites->ShadowZonesShown())
+    {
+        return mSpriteImage;
+    }
+    const auto* editorScene = dynamic_cast<const EditorGraphicsScene*>(scene());
+    if (!editorScene || editorScene->ShadowZones().empty())
+    {
+        return mSpriteImage;
+    }
+    const bool isAe = mModel.Game() == GameType::eAe;
+    if (!ShadowZoneColour::ObjectApplies(mMapObject->mBaseTlv->mTlvType, isAe))
+    {
+        return mSpriteImage;
+    }
+    // The game looks at the object's x and at the middle of its bounding box (the frame's, scaled and added to its y): BaseAnimatedWithPhysicsGameObject::VRender
+    const FP scale = mSpriteScale < 0.75 ? FP_FromDouble(0.5) : FP_FromInteger(1);
+    const s32 top = FP_GetExponent(FP_FromInteger(mSpriteBoundMinY) * scale) + static_cast<s32>(mSpriteObjY);
+    const s32 bottom = FP_GetExponent(FP_FromInteger(mSpriteBoundMaxY) * scale) + static_cast<s32>(mSpriteObjY);
+    // Every object starts from 127 (neutral); a level's tint will multiply in here
+    s16 r = 127, g = 127, b = 127;
+    ShadowZoneColour::Calculate(editorScene->ShadowZones(), static_cast<s32>(mSpriteObjX), (top + bottom) / 2, mSpriteScale < 0.75, r, g, b);
+    const int rgb = (r << 16) | (g << 8) | b;
+    if (r == 127 && g == 127 && b == 127)
+    {
+        return mSpriteImage;
+    }
+    if (mTintRgb != rgb || mTintedFor != mSpriteImage.cacheKey())
+    {
+        // The renderer's shading: the colour over 127.5, clamped (Sdl3Texture: vertexColour)
+        mTintedImage = mSpriteImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        const float factors[3] = {r / 127.5f, g / 127.5f, b / 127.5f};
+        for (int y = 0; y < mTintedImage.height(); y++)
+        {
+            QRgb* line = reinterpret_cast<QRgb*>(mTintedImage.scanLine(y));
+            for (int x = 0; x < mTintedImage.width(); x++)
+            {
+                const int a = qAlpha(line[x]);
+                const int nr = std::min<int>(a, static_cast<int>(qRed(line[x]) * factors[0]));
+                const int ng = std::min<int>(a, static_cast<int>(qGreen(line[x]) * factors[1]));
+                const int nb = std::min<int>(a, static_cast<int>(qBlue(line[x]) * factors[2]));
+                line[x] = qRgba(nr, ng, nb, a);
+            }
+        }
+        mTintRgb = rgb;
+        mTintedFor = mSpriteImage.cacheKey();
+    }
+    return mTintedImage;
+}
+
+void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
+{
+    if (!mLcd.Empty())
+    {
+        aPainter->save();
+        for (const auto& poly : mLcd.mPolys)
+        {
+            // A Gouraud quad: the average of its corners' colours
+            const QPointF origin(x(), y());
+            const QPolygonF shape(QVector<QPointF>{poly.mPoints[0] - origin, poly.mPoints[1] - origin, poly.mPoints[2] - origin, poly.mPoints[3] - origin});
+            const int r = (poly.mColours[0].red() + poly.mColours[1].red() + poly.mColours[2].red() + poly.mColours[3].red()) / 4;
+            const int g = (poly.mColours[0].green() + poly.mColours[1].green() + poly.mColours[2].green() + poly.mColours[3].green()) / 4;
+            aPainter->setPen(Qt::NoPen);
+            aPainter->setBrush(QColor(r, g, 0));
+            aPainter->drawPolygon(shape);
+        }
+        if (mLcd.mHasClip)
+        {
+            aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
+        }
+        for (const auto& q : mLcd.mQuads)
+        {
+            aPainter->drawImage(q.mDest.translated(-x(), -y()), mLcdSheet, q.mSource);
+        }
+        aPainter->restore();
+    }
+}
+
 void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsItem* /*aOption*/, QWidget* /*aWidget*/)
 {
     QRectF cRect(0, 0, mWidth, mHeight);
 
     ResolveSprite();
-    const bool spriteShown = mSpriteState == SpriteState::eShown;
+    bool spriteShown = mSpriteState == SpriteState::eShown;
+    if (spriteShown && mSprites && !mSprites->OnlyObject().isEmpty() && QString::fromStdString(mMapObject->mBaseTlv->mId.ToString()) != mSprites->OnlyObject())
+    {
+        // The drawing audit's picture of one object: no other object draws
+        return;
+    }
+
+    // Where the game puts it against the camera's layers: a half scale object (the background) is under the background layer, the others over it
+    const qreal wantedZ = spriteShown && mSpriteScale < 0.75 ? CameraLayersItem::kHalfScaleSpriteZ + CalcZPos() * 1e-9 : 3.0 + CalcZPos();
+    if (zValue() != wantedZ)
+    {
+        const_cast<ResizeableRectItem*>(this)->setZValue(wantedZ);
+    }
+
+    if (mSprites && !mSprites->OverlaysShown())
+    {
+        // Only what the game would draw: the sprite and the LCD text, no rectangle
+        if (spriteShown)
+        {
+            DrawSprite(aPainter);
+            PaintLcd(aPainter);
+        }
+        return;
+    }
 
     if ( isSelected() )
     {
@@ -154,33 +289,12 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
     if (spriteShown)
     {
         // On top of the rectangle; the outline is drawn again over it so the rectangle stays what is seen as the item.
-        aPainter->save();
-        aPainter->setRenderHint(QPainter::SmoothPixmapTransform, true);
-        if (mSpriteFlipX)
-        {
-            aPainter->translate(mSpriteRect.left() + mSpriteRect.right(), 0);
-            aPainter->scale(-1, 1);
-        }
-        aPainter->drawImage(mSpriteRect, mSpriteImage);
-        aPainter->restore();
+        DrawSprite(aPainter);
 
         aPainter->setBrush(Qt::NoBrush);
         aPainter->drawRect(cRect);
 
-        // The LCD text, cut out of the font's coloured sheet, clipped to the screen's window
-        if (!mLcd.mQuads.empty())
-        {
-            aPainter->save();
-            if (mLcd.mHasClip)
-            {
-                aPainter->setClipRect(mLcd.mClip.translated(-x(), -y()));
-            }
-            for (const auto& q : mLcd.mQuads)
-            {
-                aPainter->drawImage(q.mDest.translated(-x(), -y()), mLcdSheet, q.mSource);
-            }
-            aPainter->restore();
-        }
+        PaintLcd(aPainter);
     }
 
     // Draw the object name on the rect if no image is provided
@@ -283,6 +397,7 @@ void ResizeableRectItem::InvalidateSprite()
     prepareGeometryChange();
     mSpriteState = SpriteState::eUnknown;
     mSpriteImage = QImage();
+    mSpriteAnimation.clear();
     mSpriteRect = QRectF();
     mSpriteError.clear();
     UpdateToolTip();
@@ -331,23 +446,21 @@ void ResizeableRectItem::ResolveSprite() const
     mLcdSheet = QImage();
     if (LcdPreview::For(*mMapObject, mModel.Game(), mLcd))
     {
-        mLcdSheet = mSprites->LoaderFor(mModel.Game()).Sheet(mLcd.mSheet);
-        if (mLcdSheet.isNull())
+        if (!mLcd.mSheet.isEmpty())
         {
-            mLcd = LcdPreview();
+            mLcdSheet = mSprites->LoaderFor(mModel.Game()).Sheet(mLcd.mSheet);
+            if (mLcdSheet.isNull())
+            {
+                mLcd.mQuads.clear();
+            }
         }
     }
     if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel))
     {
-        if (!mLcd.mQuads.empty())
+        if (!mLcd.Empty())
         {
             // No sprite of its own: the text is what is shown
-            QRectF all;
-            for (const auto& q : mLcd.mQuads)
-            {
-                all = all.united(q.mDest);
-            }
-            mSpriteRect = all.translated(-x(), -y());
+            mSpriteRect = mLcd.Bounds().translated(-x(), -y());
             mSpriteFlipX = false;
             mSpriteState = SpriteState::eShown;
             UpdateToolTip();
@@ -359,7 +472,7 @@ void ResizeableRectItem::ResolveSprite() const
 
     // Loaded here, the first time the item is shown or measured; the loader keeps what it read, so a path
     // with hundreds of objects reads each animation once.
-    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
+    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim), mSprites->ForcedFrame());
     if (!frame.mOk)
     {
         mSpriteState = SpriteState::eError;
@@ -371,12 +484,32 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
     mSpriteImage = frame.mImage;
     mSpriteFlipX = spec.mFlipX;
-    for (const auto& q : mLcd.mQuads)
+    mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
+    mSpriteScale = spec.mScale;
+    mSpriteObjX = spec.mObjX;
+    mSpriteObjY = spec.mObjY;
+    mSpriteBoundMinY = frame.mBoundMinY;
+    mSpriteBoundMaxY = frame.mBoundMaxY;
+    mTintRgb = -1;
+    mSpriteBlend = spec.mBlend;
+    if (!mLcd.Empty())
     {
-        mSpriteRect = mSpriteRect.united(q.mDest.translated(-x(), -y()));
+        mSpriteRect = mSpriteRect.united(mLcd.Bounds().translated(-x(), -y()));
     }
     mSpriteState = SpriteState::eShown;
     UpdateToolTip();
+}
+
+QString ResizeableRectItem::SpriteAnimation() const
+{
+    ResolveSprite();
+    return mSpriteAnimation;
+}
+
+bool ResizeableRectItem::SpriteFlipped() const
+{
+    ResolveSprite();
+    return mSpriteFlipX;
 }
 
 const char* ResizeableRectItem::SpriteStateName() const

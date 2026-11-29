@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <tuple>
 #include <vector>
 #include "SelectionHandle.hpp"
 
@@ -71,7 +72,7 @@ private:
     {
         const auto less = [](const SelectionHandle& l, const SelectionHandle& r)
         {
-            return std::make_pair(l.mObject, l.mLine) < std::make_pair(r.mObject, r.mLine);
+            return std::make_tuple(l.mObject, l.mLine, l.mCamera) < std::make_tuple(r.mObject, r.mLine, r.mCamera);
         };
         std::sort(a.begin(), a.end(), less);
         std::sort(b.begin(), b.end(), less);

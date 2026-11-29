@@ -131,3 +131,17 @@ differ, all on the lift); `Themes::List` for the lifts of the game and the mod r
   only the one path json it changed is not read (the base path is used, silently): the level data has no fall back per path. The cameras' pictures are the game's.
 * The editor's theme list (`SpriteContext::ThemeNames`, `Themes::List`) is the names of the directories in the mod, the game and the other game, merged and sorted by name: it does not say which directory
   a name is from (for the demo mod, AE lifts: `Mines Necrum Neon`). A mod theme of a game theme's name replaces it.
+
+## 7. Original-game tables kept for conversion
+
+What the original games hard-coded per level is still needed to convert the original data. The rule: it lives only in `Source/relive_lib/data_conversion/`, is used by the converter and by the upgrade of an older converted
+path on load, and is not reachable from game object code. Checked by `grep -rl ThemeSelection Source`:
+
+| Table | Where | What reads it |
+| --- | --- | --- |
+| Level (data folder name) and TLV type -> theme (`ThemeSelection::For`) | `data_conversion/ThemeSelection.hpp` | `TLVConverter.hpp` (the converter, when it makes each TLV); `PathPlacement.cpp` `AddThemes` (the upgrade of a path without themes, called by `ResourceManager`'s path loading and the editor's `Model` with the level's folder name); `tests/ThemesTests.cpp`. No game object includes it. |
+| Old animation id -> theme and fixed animation name | `data_conversion/AnimConversionInfo.cpp` (`kAnimRecConversionInfo`, the theme column) | the animation converter (`data_conversion.cpp`); the old ids themselves are in `AnimResources.cpp` for the converter's source lookup |
+| What is in each theme that is not an image (door yAdjust, lift rope and offsets, pull ring x, crate debris) | `data_conversion.cpp` `ConvertThemeData` | the converter, which writes `theme.json`; the game reads the `theme.json` |
+
+The runtime has no level to theme knowledge: an object reads its TLV's `theme`; the one fallback is `Themes::DefaultTheme(type, isAo)` (a name per type and game, not per level) for a theme no data directory has.
+What still asks the level in game code, and is NOT themed, is in 1.2 (tints, palettes, sounds, per-level logic): the queued work on those (single-level hacks, tints as data) is where those tables move to the converter.

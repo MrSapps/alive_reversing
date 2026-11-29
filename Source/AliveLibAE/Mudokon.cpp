@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Mudokon.hpp"
+#include "../relive_lib/ObjectInit/MudokonInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "stdlib.hpp"
@@ -570,22 +571,14 @@ Mudokon::Mudokon(relive::Path_Mudokon* pTlv, const Guid& tlvId, ResourceManager&
         SetScale(Scale::Fg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    const auto bCollision = gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &BaseAliveGameObjectCollisionLine,
-        &hitX,
-        &hitY,
-        GetScale() == Scale::Fg ? kFgFloor : kBgFloor);
+    // Where a Mudokon is (the ray across its rectangle, the grid snap its job gives it) is MudokonInit's
+    const MudokonInit::Result init = MudokonInit::RunAe(*pTlv, {}, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
 
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    if (bCollision)
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 ||
             BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
         {
@@ -600,9 +593,10 @@ Mudokon::Mudokon(relive::Path_Mudokon* pTlv, const Guid& tlvId, ResourceManager&
     GetAnimation().SetFnPtrArray(gAbe_Anim_Frame_Fns);
     BaseAliveGameObjectLastLineYPos = mYPos;
 
-    if (mBrainState == Mud_Brain_State::Brain_2_CrouchScrub || mBrainState == Mud_Brain_State::Brain_1_Chisel)
+    if (init.mSnapsToGrid)
     {
-        MapFollowMe(true);
+        mXPos = FP_FromInteger(init.mStanding.mX);
+        MapFollowMe(false);
     }
 
     mNotRescued = true;

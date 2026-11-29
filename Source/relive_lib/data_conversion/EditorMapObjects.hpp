@@ -8,10 +8,13 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 // The concrete editor map object types (one per TLV) and their json (de)serialization live in
 // EditorMapObjects.cpp - they are only ever used through MapObjectBase and the factory registry, and
 // instantiating them in every editor TU dominated the editor's build time.
+
+enum class ThemedType;
 
 class IReflector
 {
@@ -34,6 +37,14 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+    // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
+    // What the field just visited does (its tooltip)
+    virtual void Describe(const char* fieldName, const char* text) = 0;
+    // A fact shown but not editable
+    virtual void VisitReadOnly(const char* fieldName, const std::string& text) = 0;
+    // A string chosen from a fixed list (a drop-down; the file has the string)
+    virtual void VisitChoice(const char* fieldName, std::string& field, const std::vector<std::string>& choices) = 0;
+    virtual void VisitTheme(const char* fieldName, std::string& field, ThemedType type) = 0;
 };
 
 // TODO: Move back to the editor src

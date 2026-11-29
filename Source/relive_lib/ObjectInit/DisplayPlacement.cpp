@@ -1,4 +1,9 @@
 #include "DisplayPlacement.hpp"
+#include "LiftInit.hpp"
+#include "FleechInit.hpp"
+#include "DoorInit.hpp"
+#include "TrackLineInit.hpp"
+#include "FixedPositionInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include "../CollisionRaycast.hpp"
@@ -141,13 +146,11 @@ namespace DisplayPlacement
     // hit point, both coordinates); AO AliveLibAO/MovingBomb.cpp the same.
     static Spot MovingBomb(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        if (Cast(scene.mLines, x, y, x + FP_FromInteger(24), y + FP_FromInteger(24), kTrackLines, hitX, hitY) >= 0)
+        // The constructor's ray is MovingBombInit's
+        const TrackPoint point = MovingBombInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return AtFp(hitX, hitY);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No track line within 24 below and to the right of its top left");
     }
@@ -161,12 +164,10 @@ namespace DisplayPlacement
     // FlyingSlig (AE): AliveLibAE/FlyingSlig.cpp:204-222. x = middle, y = top; the diagonal ray against the track lines; a hit puts it on the FIRST end of the line.
     static Spot FlyingSlig(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const s32 index = Diagonal(o, scene, kTrackLines, hitX, hitY);
-        if (index >= 0)
+        const TrackPoint point = FlyingSligInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return At(scene.mLines[index].mRect.x, scene.mLines[index].mRect.y);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         Spot spot = At(o.mRect.MidX(), o.mRect.mY);
         spot.mOutcome = Outcome::eNoHit;
@@ -177,12 +178,10 @@ namespace DisplayPlacement
     // Bat (AO): AliveLibAO/Bat.cpp:42-57. The diagonal ray against the track lines; a hit puts it on the first end of the line, a miss leaves it at (0, 0).
     static Spot Bat(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const s32 index = Diagonal(o, scene, kTrackLines, hitX, hitY);
-        if (index >= 0)
+        const TrackPoint point = BatInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return At(scene.mLines[index].mRect.x, scene.mLines[index].mRect.y);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No track line across its rectangle");
     }
@@ -190,11 +189,10 @@ namespace DisplayPlacement
     // SlingMudokon (AO): AliveLibAO/SlingMudokon.cpp:69-81. The diagonal ray, the foreground floor (the scale is not set yet when it runs), a hit puts it on the hit point.
     static Spot SlingMudokon(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        if (Diagonal(o, scene, kFgFloor, hitX, hitY) >= 0)
+        const TrackPoint point = SlingMudokonInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (point.mFound)
         {
-            return AtFp(hitX, hitY);
+            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
         }
         return Miss(o, "No floor across its rectangle");
     }
@@ -203,18 +201,13 @@ namespace DisplayPlacement
     // the line's second y, but no lower than the bottom of the screen the line is on (the camera's top + 240).
     static Spot ParamiteWebLine(const Object& o, const Scene& scene)
     {
-        FP hitX;
-        FP hitY;
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        const s32 index = Cast(scene.mLines, x, y, x + FP_FromInteger(20), y + FP_FromInteger(20), kTrackLines, hitX, hitY);
-        if (index < 0)
+        // The camera's top the TLV is in (the game uses the camera it is made in)
+        const ParamiteWebLineInit::Result web = ParamiteWebLineInit::Run(o.mRect, FP_FromInteger(o.mCameraY * 260).fpValue, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (!web.mFound)
         {
             return Miss(o, "No track line within 20 below and to the right of its top left");
         }
-        const PathLine& line = scene.mLines[index];
-        const s32 screenBottom = o.mCameraY * 260 + 240;
-        return At(line.mRect.x, std::min<s32>(line.mRect.h, screenBottom));
+        return At(web.mX, web.mBottom);
     }
 
     // A hanging Fleech (AE): AliveLibAE/Fleech.cpp:100-101 (x = left, y = top), Init :1546-1560 (a ray 24 down, the floor of its scale; a hit puts y on it, then the
@@ -232,26 +225,14 @@ namespace DisplayPlacement
         const std::vector<Placement::Platform> platforms = Placement::PlatformsOf(o.mGame, tlvs);
         const std::vector<PathLine> lines = Placement::LinesSeenBy(scene.mLines, platforms, o.mKey, true);
 
-        FP hitX;
-        FP hitY;
-        const FP scale = ScaleOf(o);
-        const FP x = FP_FromInteger(o.mRect.mX);
-        const FP y = FP_FromInteger(o.mRect.mY);
-        FP floorY = y;
-        std::string reason;
-        if (Cast(lines, x, y, x, y + FP_FromInteger(24), o.mHalfScale ? kBgFloor : kFgFloor, hitX, hitY) >= 0)
-        {
-            floorY = hitY;
-        }
-        else
-        {
-            reason = "No floor within 24 below its top left (it hangs from the top of its rectangle)";
-        }
-        Spot spot = AtFp(FP_FromInteger(SnapToXGrid_AE(scale, o.mRect.mX)), floorY + FP_FromInteger(o.mRect.mH));
-        if (!reason.empty())
+        // The ray, the floor y and the grid are FleechInit's (the constructor's), and so is where the tongue hangs it
+        const Placement::Standing standing = Placement::StandingOfLines(o.mGame, FleechInit::Rule(), o.mHalfScale, o.mRect, 0, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
+        const FixedSpotRaw hang = FleechInit::HangingSpot(standing, o.mRect);
+        Spot spot = AtFp(FP_FromRaw(hang.mXRaw), FP_FromRaw(hang.mYRaw));
+        if (!standing.mFound)
         {
             // The game still hangs it there; it is only a failure of the floor lookup the game itself does not report, so it is not an error outline
-            spot.mReason = reason;
+            spot.mReason = "No floor within 24 below its top left (it hangs from the top of its rectangle)";
         }
         return spot;
     }
@@ -260,32 +241,17 @@ namespace DisplayPlacement
     // x on the grid); AO Factory.cpp:317-330, AliveLibAO/LiftPoint.cpp:154 (x on the grid only inside the camera it is made from).
     size_t LiftSourceOf(Game game, const Placement::PlatformTlv& lift, const std::vector<PlatformTlv>& platforms)
     {
-        static const s32 rows[] = {0, 1, -1, 2, -2, 3, -3};
+        std::vector<Placement::PlatformTlv> tlvs;
         size_t self = platforms.size();
         for (size_t i = 0; i < platforms.size(); i++)
         {
+            tlvs.push_back(platforms[i].mTlv);
             if (platforms[i].mTlv.mKey == lift.mKey)
             {
                 self = i;
             }
         }
-        if (lift.mIsStartPoint)
-        {
-            return self;
-        }
-        for (s32 row : rows)
-        {
-            for (size_t j = 0; j < platforms.size(); j++)
-            {
-                const Placement::PlatformTlv& other = platforms[j].mTlv;
-                if (other.mIsLift && other.mIsStartPoint && other.mCameraX == lift.mCameraX && other.mCameraY == lift.mCameraY + row
-                    && std::abs(other.mRect.mX - lift.mRect.mX) < 5 && (game == Game::eAo || other.mLiftId == lift.mLiftId))
-                {
-                    return j;
-                }
-            }
-        }
-        return self;
+        return Placement::LiftSourceOf(game, lift, tlvs, self);
     }
 
     static Spot LiftPoint(const Object& o, const Scene& scene)
@@ -301,29 +267,16 @@ namespace DisplayPlacement
         me.mCameraY = o.mCameraY;
         const size_t source = LiftSourceOf(o.mGame, me, scene.mPlatforms);
         const Placement::PlatformTlv& s = source < scene.mPlatforms.size() ? scene.mPlatforms[source].mTlv : me;
-        const FP scale = s.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
-        const s32 mid = s.mRect.mX + s.mRect.mW / 2;
-        s32 x = mid;
-        if (IsAe(o))
-        {
-            x = SnapToXGrid_AE(scale, mid);
-        }
-        else
-        {
-            const s32 camLeft = o.mCameraX * 1024;
-            if (mid > camLeft && mid < camLeft + 1024)
-            {
-                x = camLeft + SnapToXGrid_AO(scale, mid - camLeft);
-            }
-        }
-        const FP y = FP_FromInteger(s.mRect.mY) + DropOf(source < scene.mPlatforms.size() ? scene.mPlatforms[source].mBoundMinY : IntFact(o.mFacts, "bound_min_y"), s.mHalfScale);
-        return AtFp(FP_FromInteger(x), y);
+        const FixedSpotRaw point = LiftInit::Position(o.mGame, s.mRect, s.mHalfScale, source < scene.mPlatforms.size() ? scene.mPlatforms[source].mBoundMinY : IntFact(o.mFacts, "bound_min_y"), o.mCameraX * 1024);
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // TrapDoor: relive_lib/GameObjects/PlatformBase.cpp:117-118 (x = the middle, y = top + the closed animation's bound), TrapDoor.cpp:177-243.
     static Spot TrapDoor(const Object& o, const Scene&)
     {
-        return AtFp(FP_FromInteger(o.mRect.MidX()), FP_FromInteger(o.mRect.mY) + DropOf(IntFact(o.mFacts, "bound_min_y"), o.mHalfScale));
+        // PlatformBase's: x = the middle, y = the top plus the closed animation's bound dropped
+        const FixedSpotRaw point = PlatformInit::Position(o.mRect, o.mHalfScale, IntFact(o.mFacts, "bound_min_y"));
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // Drill (AE): AliveLibAE/Drill.cpp:106-184. D = the length along the way it points; start at the bottom (or the far end) by start_position_bottom.
@@ -347,60 +300,38 @@ namespace DisplayPlacement
     // PullRingRope: AE AliveLibAE/PullRingRope.cpp:54-78 (x = the middle on the grid, y = top + 24 + rope length), AO AliveLibAO/PullRingRope.cpp:79-92 (x = left + 12, no grid).
     static Spot PullRingRope(const Object& o, const Scene&)
     {
-        const s32 y = o.mRect.mY + 24 + IntFact(o.mFacts, "rope_length");
-        if (IsAe(o))
-        {
-            return At(SnapToXGrid_AE(ScaleOf(o), o.mRect.MidX()), y);
-        }
-        return At(o.mRect.mX + 12, y);
+        const FixedSpot point = PullRingRopeInit::Position(o.mGame, o.mRect, o.mHalfScale, IntFact(o.mFacts, "rope_length"));
+        return At(point.mX, point.mY);
     }
 
     // SecurityDoor (AE AliveLibAE/SecurityDoor.cpp:56-67, AO AliveLibAO/SecurityDoor.cpp:72-73) and GlukkonSwitch (AE GlukkonSwitch.cpp:54-65): the TLV's own xpos, ypos; AE
     // falls back to the middle of the rectangle for a value of 0 or less
     static Spot OwnPosition(const Object& o, const Scene&)
     {
-        s32 x = IntFact(o.mFacts, "xpos");
-        s32 y = IntFact(o.mFacts, "ypos");
-        if (IsAe(o))
-        {
-            if (x <= 0)
-            {
-                x = o.mRect.MidX();
-            }
-            if (y <= 0)
-            {
-                y = o.mRect.mY + o.mRect.mH / 2;
-            }
-        }
-        return At(x, y);
+        const FixedSpot point = SecurityDoorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "xpos"), IntFact(o.mFacts, "ypos"));
+        return At(point.mX, point.mY);
     }
 
     // MotionDetector (the flare; the laser is made from the rectangle): AE AliveLibAE/MotionDetector.cpp:74-83 (device_x of 0: the rectangle's top left), AO
     // AliveLibAO/MotionDetector.cpp:58-59 (always device_x, device_y)
     static Spot MotionDetector(const Object& o, const Scene&)
     {
-        const s32 dx = IntFact(o.mFacts, "device_x");
-        if (IsAe(o) && dx == 0)
-        {
-            return At(o.mRect.mX, o.mRect.mY);
-        }
-        return At(dx, IntFact(o.mFacts, "device_y"));
+        const FixedSpot point = MotionDetectorInit::Position(o.mGame, o.mRect, IntFact(o.mFacts, "device_x"), IntFact(o.mFacts, "device_y"));
+        return At(point.mX, point.mY);
     }
 
     // MeatSaw (AO): AliveLibAO/MeatSaw.cpp:66-67,135: x = left + 8, y = top - the travel distance
     static Spot MeatSaw(const Object& o, const Scene&)
     {
-        return At(o.mRect.mX + 8, o.mRect.mY - IntFact(o.mFacts, "y_travel_distance"));
+        const FixedSpotRaw saw = MeatSawInit::Position(o.mRect, IntFact(o.mFacts, "y_travel_distance"));
+        return AtFp(FP_FromRaw(saw.mXRaw), FP_FromRaw(saw.mYRaw));
     }
 
     // DoorFlame: AE AliveLibAE/DoorFlame.cpp:330-331 (x = left + 12 * scale, y = top + 15 * scale); AO AliveLibAO/DoorFlame.cpp:297-304 (left + 12, top + 15 at either scale)
     static Spot DoorFlame(const Object& o, const Scene&)
     {
-        if (!IsAe(o))
-        {
-            return At(o.mRect.mX + 12, o.mRect.mY + 15);
-        }
-        return AtFp(FP_FromInteger(o.mRect.mX) + Scaled(12, o.mHalfScale), FP_FromInteger(o.mRect.mY) + Scaled(15, o.mHalfScale));
+        const FixedSpotRaw point = DoorFlameInit::Position(o.mGame, o.mRect, o.mHalfScale);
+        return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
     }
 
     // Door: relive_lib/GameObjects/Door.cpp:261-360 (SetDoorPosition). A ray from (the middle, top) down to the bottom of the camera the TLV is in (AE camY * 260 + 240, AO camY * 480 + 480: the
@@ -409,37 +340,24 @@ namespace DisplayPlacement
     // the door is shown at the bottom of its rectangle.
     static Spot Door(const Object& o, const Scene& scene)
     {
-        const bool ae = IsAe(o);
-        const s32 mid = o.mRect.MidX();
-        const s32 camBottom = ae ? o.mCameraY * 260 + 240 : o.mCameraY * 480 + 480;
-        FP hitX;
-        FP hitY;
-        bool half = o.mHalfScale;
-        s32 index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
-        if (index < 0 && !ae)
+        // The game's SetDoorPosition is DoorInit's
+        DoorInit::Input input;
+        input.mGame = o.mGame;
+        input.mRect = o.mRect;
+        input.mHalfScale = o.mHalfScale;
+        input.mDoorOffsetX = IntFact(o.mFacts, "door_offset_x");
+        input.mDoorOffsetY = IntFact(o.mFacts, "door_offset_y");
+        input.mThemeYAdjust = IntFact(o.mFacts, "theme_y_adjust");
+        input.mCameraLeft = o.mCameraX * 1024;
+        const DoorInit::Result result = DoorInit::Run(input, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        if (!result.mFoundFloor)
         {
-            half = !half;
-            index = Cast(scene.mLines, FP_FromInteger(mid), FP_FromInteger(o.mRect.mY), FP_FromInteger(mid), FP_FromInteger(camBottom), half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls, hitX, hitY);
-        }
-        if (index < 0)
-        {
-            Spot spot = At(mid, o.mRect.Bottom());
+            Spot spot = At(o.mRect.MidX(), o.mRect.Bottom());
             spot.mOutcome = Outcome::eNoHit;
             spot.mReason = "No floor under the middle of the door";
             return spot;
         }
-        const FP scale = o.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
-        s32 x = FP_GetExponent(hitX);
-        if (ae)
-        {
-            x = SnapToXGrid_AE(scale, x);
-        }
-        else
-        {
-            const s32 camLeft = o.mCameraX * 1024;
-            x = camLeft + SnapToXGrid_AO(scale, x - camLeft);
-        }
-        return AtFp(FP_FromInteger(x + IntFact(o.mFacts, "door_offset_x")), hitY - Scaled(12, o.mHalfScale) + Scaled(IntFact(o.mFacts, "theme_y_adjust"), o.mHalfScale) + FP_FromInteger(IntFact(o.mFacts, "door_offset_y")));
+        return AtFp(FP_FromInteger(result.mX), FP_FromRaw(result.mYFixed));
     }
 
     Spot Where(const Object& o, const Scene& scene)
@@ -514,8 +432,9 @@ namespace DisplayPlacement
         }
         if (t == "dove" && Fact(o.mFacts, "pixel_perfect", "true"))
         {
-            // Dove.cpp (Factory.cpp:1865-1890 AE, :354-390 AO): a pixel perfect dove is at (left, top + 10)
-            return At(o.mRect.mX, o.mRect.mY + 10);
+            // Factory.cpp DoveAE and DoveAO: a pixel perfect dove is at (left, top + 10): DoveInit's (the other doves take random numbers, so the editor does not place them)
+            const FixedSpotRaw dove = DoveInit::Position(o.mRect, true, 0, 0);
+            return AtFp(FP_FromRaw(dove.mXRaw), FP_FromRaw(dove.mYRaw));
         }
         Spot spot;
         std::string reason;

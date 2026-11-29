@@ -80,10 +80,8 @@ public:
 
     // The sprites were switched on or off (or the data they come from changed): every object looks again.
     void SpritesChanged();
+    bool LayersWanted() const;
 
-    void EditHintFlyMessages();
-    void EditLCDScreenMessages();
-    void EditPathData();
     void EditMapSize();
 
     // Starts an edit of the model: changes go through Model methods until CommitEdit(), which
@@ -159,8 +157,28 @@ public:
         return mPathDirectory;
     }
 
+    // The scene point at the middle of what the view shows
+    QPointF ViewCenter() const;
+    // The motion preview of the selected drill (view state): the dock
+    class MotionPreviewPanel* GetMotionPreview() const
+    {
+        return mMotionPreview;
+    }
+    void MotionPreviewChanged();
+    // Selects a camera cell (its name label was clicked): the property panel shows its properties; the scene items are deselected
+    void SelectCamera(EditorCamera* pCamera);
+    SpriteContext* GetSpriteContext() const
+    {
+        return mSprites.get();
+    }
+    // The camera pictures and layers manifests as the editor has them, by file name (for Play from here)
+    void CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const;
+    // Asks the window to run the game from a point of the path ("Play from here")
+    void RequestPlayFrom(const QPointF& scenePos, bool withPosition);
+
 signals:
     void CleanChanged();
+    void PlayFromHereRequested(QPointF scenePos, bool withPosition);
 
 private slots:
 
@@ -191,6 +209,7 @@ private:
     std::shared_ptr<ImageStore> mImageStore;
     int mImageTabId = 0;
     QString mPathDirectory;
+    class MotionPreviewPanel* mMotionPreview = nullptr;
 
     // Autosave: the recovery copy is written a short while after the last change to the model.
     std::shared_ptr<RecoveryManager> mRecovery;

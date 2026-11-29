@@ -1,3 +1,6 @@
+#include "CameraLayersItem.hpp"
+#include "SpriteLoader.hpp"
+#include "MotionPreview.hpp"
 #include "AutomationSceneCommands.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include "AutomationCommands.hpp" // for Automation::CommandError
@@ -78,6 +81,8 @@ namespace Automation
                 // The sprite drawn on the rectangle: "off", "none" (no sprite for the type), "shown" or "error" (could not be loaded).
                 j["sprite"] = rect->SpriteStateName();
                 const QRectF spriteRect = rect->SpriteSceneRect();
+                j["spriteAnimation"] = rect->SpriteAnimation().toStdString();
+                j["spriteFlipped"] = rect->SpriteFlipped();
                 j["spriteX"] = spriteRect.x();
                 j["spriteY"] = spriteRect.y();
                 j["spriteWidth"] = spriteRect.width();
@@ -145,6 +150,10 @@ namespace Automation
             nlohmann::json items = nlohmann::json::array();
             for (QGraphicsItem* item : tab->GetScene().items())
             {
+                if (dynamic_cast<CameraLayersItem*>(item))
+                {
+                    continue; // the layers over the sprites are not an object of the path
+                }
                 items.push_back(DescribeSceneItem(item));
             }
 
@@ -186,6 +195,14 @@ namespace Automation
             {
                 mainWindow->resize(request.at("width").get<int>(), request.at("height").get<int>());
                 QCoreApplication::processEvents();
+            }
+            // Optional "scale": the view's exact scale (scene units to pixels), instead of zoom steps
+            if (request.contains("scale"))
+            {
+                QGraphicsView* scaled = tab->GetScene().views().at(0);
+                const qreal wanted = request.at("scale").get<qreal>();
+                scaled->resetTransform();
+                scaled->scale(wanted, wanted);
             }
             tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
             // The view's scale (scene units to pixels) and size, so the caller can zoom until what it wants fits
@@ -363,6 +380,38 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "motion_preview")
+        {
+            // What the motion preview of the selected drill shows (view state)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            const MotionPreviewPanel* panel = tab->GetMotionPreview();
+            nlohmann::json result = nlohmann::json::object();
+            result["previewing"] = panel->IsPreviewing();
+            result["periodFrames"] = panel->CurrentResult().mPeriodFrames;
+            result["strokeFrames"] = panel->CurrentResult().mStrokeFrames;
+            result["summary"] = panel->Summary().toStdString();
+            result["frame"] = panel->CurrentFrame();
+            result["drawnX"] = panel->DrawnPosition().x();
+            result["drawnY"] = panel->DrawnPosition().y();
+            result["playing"] = panel->IsPlaying();
+            return result;
+        }
+        if (cmd == "set_sprite_object")
+        {
+            // Only the object with this guid draws its sprite ("" for all): the drawing audit's picture of one object
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            tab->GetSpriteContext()->SetOnlyObject(QString::fromStdString(request.value("guid", std::string())));
+            tab->SpritesChanged();
+            return nlohmann::json::object();
+        }
+        if (cmd == "set_sprite_frame")
+        {
+            // The frame every sprite is drawn from (the drawing audit compares with the frame the game shows)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            tab->GetSpriteContext()->SetForcedFrame(request.at("frame").get<int>());
+            tab->SpritesChanged();
+            return nlohmann::json::object();
         }
         if (cmd == "center_view")
         {

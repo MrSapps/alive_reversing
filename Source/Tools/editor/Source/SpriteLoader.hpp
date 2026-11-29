@@ -24,6 +24,11 @@ struct SpriteFrame final
     // json (what the game adds to the object's position when it draws; see SpritePlacement).
     int mXOffset = 0;
     int mYOffset = 0;
+    // The frame's bounding box from the json (bound_min, bound_max): what the game's default VGetBoundingRect scales and adds to the object's place (the shadow zones look at its middle)
+    int mBoundMinX = 0;
+    int mBoundMinY = 0;
+    int mBoundMaxX = 0;
+    int mBoundMaxY = 0;
     // The picture size in pixels of the json (the frame's width and height).
     int mWidth = 0;
     int mHeight = 0;
@@ -41,7 +46,8 @@ public:
     explicit SpriteLoader(QStringList roots);
 
     // Loads on the first call for a (group, name), cached after. The reference stays valid until the loader is destroyed.
-    const SpriteFrame& Get(const QString& group, const QString& animName);
+    // frameIndex: which frame (the first by default; the drawing audit draws the frame the game shows). Out of range is the last.
+    const SpriteFrame& Get(const QString& group, const QString& animName, int frameIndex = 0);
 
     // A picture of the data root that is not an animation (the LCD font's coloured sheets, "ledfont_1" ...): <root>/<name>.png, the first root that has it; null if none does.
     // Cached (a failure too), the reference stays valid until the loader is destroyed.
@@ -59,7 +65,7 @@ public:
     }
 
 private:
-    SpriteFrame Load(const QString& group, const QString& animName) const;
+    SpriteFrame Load(const QString& group, const QString& animName, int frameIndex) const;
 
     QStringList mRoots;
     std::map<QString, SpriteFrame> mCache;
@@ -103,6 +109,62 @@ public:
         ++mGeneration;
     }
 
+    // Whether the rectangles, outlines, lines and camera names are drawn. Off, the view shows the camera pictures and the sprites only (what the game would show), which is what the drawing audit
+    // compares with the game's screenshots.
+    bool OverlaysShown() const
+    {
+        return mOverlays;
+    }
+    void SetOverlaysShown(bool shown)
+    {
+        mOverlays = shown;
+        ++mGeneration;
+    }
+
+    // Whether the sprites inside a shadow zone are drawn with the colour the game gives them there (ShadowZoneColour)
+    bool ShadowZonesShown() const
+    {
+        return mShadowZones;
+    }
+    void SetShadowZonesShown(bool shown)
+    {
+        mShadowZones = shown;
+        ++mGeneration;
+    }
+
+    // Whether the cameras' foreground and background layers (the game's FG1 layers) are drawn over the sprites, as the game draws them
+    bool LayersShown() const
+    {
+        return mLayers;
+    }
+    void SetLayersShown(bool shown)
+    {
+        mLayers = shown;
+        ++mGeneration;
+    }
+
+    // The frame every sprite is drawn from (0: the first). Set by the drawing audit, to draw the frame the game shows when it takes its picture.
+    int ForcedFrame() const
+    {
+        return mForcedFrame;
+    }
+    void SetForcedFrame(int frame)
+    {
+        mForcedFrame = frame;
+        ++mGeneration;
+    }
+
+    // Only the object with this id draws its sprite (empty: all do). Set by the drawing audit, so a picture has the one object the game picture has.
+    const QString& OnlyObject() const
+    {
+        return mOnlyObject;
+    }
+    void SetOnlyObject(const QString& guid)
+    {
+        mOnlyObject = guid;
+        ++mGeneration;
+    }
+
     // Changes every time what the sprites show changes, so an item that was not in a scene at the time
     // (the scene parks removed items) notices when it comes back.
     unsigned Generation() const
@@ -139,6 +201,11 @@ public:
 private:
     std::shared_ptr<FileSystem> mFs;
     bool mEnabled = true;
+    bool mOverlays = true;
+    bool mLayers = true;
+    bool mShadowZones = true;
+    int mForcedFrame = 0;
+    QString mOnlyObject;
     unsigned mGeneration = 0;
     QString mModDir;
     QString mDataDir;

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slurg.hpp"
+#include "../relive_lib/ObjectInit/SlurgInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -67,7 +68,9 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
     SetCanExplode(true);
     SetType(ReliveTypes::eSlurg);
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    // Where a Slurg is and the floor it is on is SlurgInit's
+    const SlurgInit::Result init = SlurgInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
     mTlvInfo = tlvId;
@@ -89,20 +92,10 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     SetTint(sSlurgTints, mMap.mCurrentLevel);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &mSlurgLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    mSlurgLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     mSlurgSwitchId = pTlv->mSlurgSwitchId;

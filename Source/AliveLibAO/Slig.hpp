@@ -1,4 +1,5 @@
 #pragma once
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/FatalError.hpp"
@@ -243,7 +244,7 @@ public:
     ~Slig();
 
     void LoadAnimations();
-    void Init();
+    void Init(const SligInit::Result& init);
 
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;

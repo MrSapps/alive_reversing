@@ -5,9 +5,14 @@
 #include "SpritePlacement.hpp"
 #include "Model.hpp"
 #include "LcdPreview.hpp"
+#include "PlayFromHere.hpp"
+#include "DrillPreview.hpp"
+#include "ThemeProperty.hpp"
+#include <QFile>
+#include <QTemporaryDir>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
-#include "../../relive_lib/data_conversion/DisplayPlacement.hpp"
+#include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
 #include "../../../relive_lib/data_conversion/file_system.hpp"
@@ -461,11 +466,252 @@ TEST(LcdPreview, ABoardAndTheCountersShowDigitsAndSayTheGameFillsThemInWhileItRu
     EXPECT_EQ(preview.mQuads.size(), 5u); // "01:15": four digits and the colon
     auto meter = NewObject(ReliveTypes::eColourfulMeter, 100, 100, 50, 20);
     ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    auto& meterTlv = static_cast<relive::Path_ColourfulMeter&>(*meter->mBaseTlv);
+    meterTlv.mStartFilled = false;
+    meterTlv.mNumberOfMeterBars = 5;
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
     EXPECT_EQ(preview.mSheet, QString("ledfont_colourful_meter"));
+    EXPECT_FALSE(preview.mQuads.empty()); // all meters on: the countdown can show
+    EXPECT_EQ(preview.mPolys.size(), 19u); // and the gauge, capped at its 19 bars
+    // A start-filled meter: the gauge but never the countdown
+    meterTlv.mStartFilled = true;
+    ASSERT_TRUE(LcdPreview::For(*meter, GameType::eAe, preview));
+    EXPECT_TRUE(preview.mQuads.empty());
+    EXPECT_EQ(preview.mPolys.size(), 19u);
+    EXPECT_TRUE(preview.mTooltip.contains("never shows the countdown"));
 
     // A type with no text
     auto mine = NewObject(ReliveTypes::eMine, 0, 0, 25, 25);
     EXPECT_FALSE(LcdPreview::For(*mine, GameType::eAe, preview));
+}
+
+
+// ---- Play from here: the temporary mod, and what is left alone ----
+
+static void WriteFile(const QString& path, const QByteArray& content)
+{
+    QDir().mkpath(QFileInfo(path).path());
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(content);
+}
+
+static QByteArray ReadFile(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("<missing>");
+}
+
+struct PlayFixture final
+{
+    QTemporaryDir mDir;
+    QString mData, mEngine, mPathDir;
+    PlayFixture()
+    {
+        mData = mDir.path() + "/data";
+        mEngine = mDir.path() + "/relive";
+        mPathDir = mData + "/relive_data/ae/levels/mines/6";
+        WriteFile(mEngine, "#!/bin/sh\n");
+        WriteFile(mPathDir + "/path.json", "SAVED");
+        WriteFile(mPathDir + "/2.png", "picture");
+    }
+    PlayFromHere::Request Request() const
+    {
+        PlayFromHere::Request r;
+        r.mEngine = mEngine;
+        r.mDataDir = mData;
+        r.mLevel = "mines";
+        r.mPath = 6;
+        r.mCamera = "2";
+        r.mPathDirectory = mPathDir;
+        r.mPathJson = "UNSAVED EDIT";
+        return r;
+    }
+};
+
+TEST(PlayFromHere, TheEditorsPathGoesInATemporaryModAndTheSavedFileIsNotTouched)
+{
+    PlayFixture fixture;
+    auto request = fixture.Request();
+    request.mPosition = std::make_pair(1684, 840);
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    ASSERT_EQ(p.mArguments.size(), 3);
+    EXPECT_EQ(p.mArguments[0], "-AE");
+    EXPECT_TRUE(p.mArguments[1].startsWith("-mod=_editor_play_"));
+    EXPECT_EQ(p.mArguments[2], "-start=mines,6,2,1684,840");
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/path.json"), QByteArray("UNSAVED EDIT"));
+    // The picture beside the path file comes along
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/2.png"), QByteArray("picture"));
+    EXPECT_TRUE(ReadFile(p.mOverlayDirectory + "/modinfo.json").contains("AE"));
+    // What the user saved is as it was
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/path.json"), QByteArray("SAVED"));
+
+    // Removing the temporary mod removes it and nothing it links to
+    PlayFromHere::RemoveOverlay(p.mOverlayDirectory);
+    EXPECT_FALSE(QFileInfo(p.mOverlayDirectory).exists());
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/2.png"), QByteArray("picture"));
+    EXPECT_EQ(ReadFile(fixture.mPathDir + "/path.json"), QByteArray("SAVED"));
+}
+
+TEST(PlayFromHere, AnOpenModsFilesAreLinkedInAndItsPathFileIsReplacedOnlyInTheOverlay)
+{
+    PlayFixture fixture;
+    const QString mod = fixture.mData + "/relive_data/mods/mine";
+    WriteFile(mod + "/modinfo.json", "{}");
+    WriteFile(mod + "/animations/x/y.json", "anim");
+    WriteFile(mod + "/levels/mines/6/path.json", "MOD SAVED");
+    WriteFile(mod + "/levels/mines/5/path.json", "OTHER PATH");
+    WriteFile(mod + "/levels/rupture_farms/1/path.json", "OTHER LEVEL");
+    auto request = fixture.Request();
+    request.mModDirectory = mod;
+    request.mPathDirectory = mod + "/levels/mines/6";
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/animations/x/y.json"), QByteArray("anim"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/5/path.json"), QByteArray("OTHER PATH"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/rupture_farms/1/path.json"), QByteArray("OTHER LEVEL"));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/path.json"), QByteArray("UNSAVED EDIT"));
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/6/path.json"), QByteArray("MOD SAVED"));
+    EXPECT_EQ(p.mArguments.last(), "-start=mines,6,2");
+    PlayFromHere::RemoveOverlay(p.mOverlayDirectory);
+    EXPECT_EQ(ReadFile(mod + "/animations/x/y.json"), QByteArray("anim"));
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/5/path.json"), QByteArray("OTHER PATH"));
+}
+
+TEST(PlayFromHere, AClearErrorWhenTheGameOrItsDataOrTheLevelIsMissing)
+{
+    PlayFixture fixture;
+    auto noEngine = fixture.Request();
+    noEngine.mEngine = fixture.mDir.path() + "/nope";
+    EXPECT_FALSE(PlayFromHere::Prepare(noEngine).mOk);
+    EXPECT_TRUE(PlayFromHere::Prepare(noEngine).mError.contains("not found"));
+    auto noData = fixture.Request();
+    noData.mDataDir = fixture.mDir.path() + "/empty";
+    EXPECT_TRUE(PlayFromHere::Prepare(noData).mError.contains("data directory"));
+    auto noLevel = fixture.Request();
+    noLevel.mLevel.clear();
+    EXPECT_TRUE(PlayFromHere::Prepare(noLevel).mError.contains("level"));
+    // Nothing was left behind by the refusals
+    EXPECT_FALSE(QDir(fixture.mData + "/relive_data/mods").exists());
+}
+
+TEST(PlayFromHere, FindsTheEngineBesideTheEditorAndTheDataFromTheModOrTheEngine)
+{
+    PlayFixture fixture;
+    EXPECT_EQ(PlayFromHere::FindEngine(fixture.mEngine, "/nowhere"), fixture.mEngine);
+    EXPECT_EQ(PlayFromHere::FindEngine("", fixture.mDir.path()), fixture.mDir.path() + "/relive");
+    EXPECT_EQ(PlayFromHere::FindEngine("/not/there", "/nowhere"), QString());
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", fixture.mData + "/relive_data/mods/m", ""), QString());
+    QDir().mkpath(fixture.mData + "/relive_data/mods/m");
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", fixture.mData + "/relive_data/mods/m", ""), fixture.mData);
+    EXPECT_EQ(PlayFromHere::FindDataDir("", "", "", fixture.mData + "/relive"), fixture.mData);
+    EXPECT_EQ(PlayFromHere::FindDataDir("", fixture.mData, "/x", ""), fixture.mData);
+}
+
+TEST(PlayFromHere, APictureChangedInTheEditorReachesTheTemporaryModAndTheFileOnDiskDoesNot)
+{
+    PlayFixture fixture;
+    QImage onDisk(4, 4, QImage::Format_ARGB32);
+    onDisk.fill(Qt::red);
+    ASSERT_TRUE(onDisk.save(fixture.mPathDir + "/3.png", "PNG"));
+    QImage changed(4, 4, QImage::Format_ARGB32);
+    changed.fill(Qt::blue);
+    QImage fresh(4, 4, QImage::Format_ARGB32);
+    fresh.fill(Qt::green);
+    auto request = fixture.Request();
+    request.mImages = {{"3.png", changed}, {"4.png", fresh}};
+    request.mTexts = {{"4.json", QByteArray("{\"layers\":[]}")}};
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    EXPECT_EQ(QImage(p.mOverlayDirectory + "/levels/mines/6/3.png").pixelColor(0, 0), QColor(Qt::blue));
+    EXPECT_EQ(QImage(p.mOverlayDirectory + "/levels/mines/6/4.png").pixelColor(0, 0), QColor(Qt::green));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/4.json"), QByteArray("{\"layers\":[]}"));
+    // The user's file is still the red one, and an unchanged picture is the linked file
+    EXPECT_EQ(QImage(fixture.mPathDir + "/3.png").pixelColor(0, 0), QColor(Qt::red));
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/6/2.png"), QByteArray("picture"));
+}
+
+// AO's lights are drawn from LightLayout, the call the game's DoorLight makes: centred on the corner at the TLV's size, blended; the star is not drawn.
+TEST(SpritePlacement, ALightIsDrawnFromLightLayoutStretchedToItsSizeAndBlended)
+{
+    auto glow = NewObject(ReliveTypes::eLightEffect, 573, 168, 24, 24);
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mType = relive::Path_LightEffect::Type::GoldGlow;
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mSize = 24;
+    SpriteSpec spec;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*glow, GameType::eAo, spec));
+    EXPECT_STREQ(spec.mGroup, "ungrouped");
+    EXPECT_EQ(spec.mAnim, std::string("GoldGlow"));
+    EXPECT_EQ(spec.mStretchW, 24.0);
+    EXPECT_EQ(spec.mObjX, 573 - 12);
+    EXPECT_EQ(spec.mObjY, 168 - 12);
+    EXPECT_TRUE(spec.mIgnoreOffset);
+    EXPECT_EQ(spec.mBlend, 3);
+    SpriteFrame frame;
+    frame.mWidth = 19;
+    frame.mHeight = 15;
+    const QRectF rect = SpritePlacement::SceneRect(spec, frame, GameType::eAo);
+    EXPECT_EQ(rect, QRectF(561, 156, 24, 24));
+
+    static_cast<relive::Path_LightEffect&>(*glow->mBaseTlv).mType = relive::Path_LightEffect::Type::Star;
+    SpriteSpec star;
+    EXPECT_FALSE(SpritePlacement::SpecFor(*glow, GameType::eAo, star));
+    // A background animation takes the TLV's blend
+    auto bg = NewObject(ReliveTypes::eBackgroundAnimation, 10, 10, 40, 40);
+    static_cast<relive::Path_BackgroundAnimation&>(*bg->mBaseTlv).mIsSemiTrans = true;
+    static_cast<relive::Path_BackgroundAnimation&>(*bg->mBaseTlv).mSemiTransMode = relive::TBlendModes::eBlend_1;
+    SpriteSpec bgSpec;
+    ASSERT_TRUE(SpritePlacement::SpecFor(*bg, GameType::eAe, bgSpec));
+    EXPECT_EQ(bgSpec.mBlend, 1);
+}
+
+
+// ---- The drill motion preview: the game's DrillMotion, stepped from the TLV ----
+
+static relive::Path_Drill TestDrill()
+{
+    relive::Path_Drill tlv;
+    tlv.mTopLeftX = 100;
+    tlv.mTopLeftY = 100;
+    // The editor's TLV: the bottom right fields are the size
+    tlv.mBottomRightX = 24;
+    tlv.mBottomRightY = 100;
+    tlv.mDrillDirection = relive::Path_Drill::DrillDirection::eDown;
+    tlv.mDrillBehavior = relive::Path_Drill::DrillBehavior::eNotInteractable;
+    tlv.mOnSpeed = 5;
+    tlv.mOnMinPauseTime = 20;
+    tlv.mOnMaxPauseTime = 40;
+    tlv.mStartStateOn = true;
+    return tlv;
+}
+
+TEST(DrillPreview, ThePeriodIsTheStrokeOutAndBackPlusThePauseAndFollowsTheSpeed)
+{
+    relive::Path_Drill tlv = TestDrill();
+    const DrillPreview::Result slow = DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum);
+    // 100 units at 5 a frame: 20 frames out and 20 back, a pause of 20 and one more frame to start
+    EXPECT_EQ(slow.mStrokeFrames, 40);
+    EXPECT_EQ(slow.mPeriodFrames, 40 + 20 + 1);
+    // Travel: the bottom is at the rectangle's bottom, the top 100 above it
+    EXPECT_DOUBLE_EQ(slow.mY0, 200.0);
+    EXPECT_DOUBLE_EQ(slow.mY1, 100.0);
+    EXPECT_DOUBLE_EQ(slow.mX0, 112.0);
+    tlv.mOnSpeed = 10;
+    const DrillPreview::Result fast = DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum);
+    EXPECT_EQ(fast.mStrokeFrames, 20);
+    EXPECT_EQ(fast.mPeriodFrames, 20 + 20 + 1);
+    EXPECT_LT(fast.mPeriodFrames, slow.mPeriodFrames);
+    // The longest pause
+    EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMaximum).mPeriodFrames, 20 + 40 + 1);
+}
+
+TEST(DrillPreview, ADrillOnASwitchDoesNotMoveUntilTheSwitchIsOn)
+{
+    relive::Path_Drill tlv = TestDrill();
+    tlv.mDrillBehavior = relive::Path_Drill::DrillBehavior::eToggle;
+    tlv.mStartStateOn = false;
+    EXPECT_EQ(DrillPreview::Compute(tlv, false, DrillPreview::Pause::eMinimum).mFirstStart, -1);
+    EXPECT_GT(DrillPreview::Compute(tlv, true, DrillPreview::Pause::eMinimum).mFirstStart, 0);
 }
 
 // The themes the editor offers (SpriteContext::ThemeNames: Themes::List over the data roots, the mod's first). Needs converted data and a mod with a lift theme of its own:
@@ -496,4 +742,31 @@ TEST(SpriteContext, TheEditorsThemeListHasTheModsThemeBesideTheGames)
     sprites.SetLocation(QString(), data);
     const std::vector<std::string> plain = sprites.ThemeNames(GameType::eAe, ThemedType::eLiftPoint);
     EXPECT_EQ(std::find(plain.begin(), plain.end(), "Neon"), plain.end());
+}
+
+
+// ---- The theme row: a drop-down of what is on disk, the value kept when it is not ----
+
+TEST(ThemeProperty, TheListIsWhatTheDiskHasAndAVanishedValueStaysAsAnError)
+{
+    bool missing = false;
+    auto entries = ThemeProperty::Entries({"Feeco", "Mines"}, "Mines", missing);
+    EXPECT_FALSE(missing);
+    EXPECT_EQ(entries, (std::vector<std::string>{"Feeco", "Mines"}));
+    // A value the disk does not have (a mod that was removed) is not dropped: it is in the list, last, as missing
+    entries = ThemeProperty::Entries({"Feeco", "Mines"}, "Neon", missing);
+    EXPECT_TRUE(missing);
+    EXPECT_EQ(entries, (std::vector<std::string>{"Feeco", "Mines", "Neon"}));
+    // An empty value is not an error (the type's default)
+    ThemeProperty::Entries({"Feeco"}, "", missing);
+    EXPECT_FALSE(missing);
+}
+
+TEST(SpriteContext, TheFixtureHasThreeDoorThemesAndTheListIsScannedOnEveryCall)
+{
+    auto fs = std::make_shared<FileSystem>();
+    SpriteContext sprites(fs);
+    sprites.SetLocation(QString(), Fixtures() + QStringLiteral("/theme_data"));
+    const auto names = sprites.ThemeNames(GameType::eAe, ThemedType::eDoor);
+    EXPECT_EQ(names, (std::vector<std::string>{"BarracksMetal", "Feeco", "Mines"}));
 }

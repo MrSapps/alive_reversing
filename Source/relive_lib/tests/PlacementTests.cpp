@@ -1,6 +1,7 @@
-// The placement rules (data_conversion/Placement.hpp) and a whole path json's upgrade (PathPlacement.hpp).
+// The placement rules (ObjectInit/Placement.hpp) and a whole path json's upgrade (PathPlacement.hpp).
 
-#include "data_conversion/Placement.hpp"
+#include "ObjectInit/Placement.hpp"
+#include "ObjectInit/SligInit.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -25,11 +26,11 @@ TEST(Placement, AnOriginalKeepsItsRectangleWhateverItSaysAndTheStandingPositionI
 {
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     // The original rectangle: top left (1962, 440), 24 x 24; the floor is 20 below its top
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result r = PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     ASSERT_TRUE(r.mPlaced);
     // Nothing of an original is rewritten: the game finds the floor from it as it always did, and puts x on the grid itself
     EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 24}));
-    const Standing standing = StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, lines);
+    const Standing standing = StandingOf(Game::eAe, SligInit::Rule(), false, r.mRect, 0, lines);
     EXPECT_TRUE(standing.mFound);
     EXPECT_EQ(standing.mX, 1962);
     EXPECT_EQ(standing.mY, 460);
@@ -39,22 +40,22 @@ TEST(Placement, APlacedRectangleHasItsXOnTheGridInAeButOnlyInsideTheCameraInAo)
 {
     const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
     // AE: 1955 snaps to 1962 ((x - 12) % 25 == 0 positions: 1937, 1962), a Slig is at its rectangle's left
-    EXPECT_EQ(Place(Game::eAe, SligRule(), false, {1955, 440, 24, 24}, 0, lines).mRect.mX, 1962);
+    EXPECT_EQ(Place(Game::eAe, SligInit::Rule(), false, {1955, 440, 24, 24}, 0, lines).mRect.mX, 1962);
     // AO, inside the camera [1024, 2048): camera relative grid (15 mod 25 from the camera's left)
-    EXPECT_EQ(Place(Game::eAo, SligRule(), false, {1055, 440, 24, 24}, 1024, lines).mRect.mX, 1024 + 40);
+    EXPECT_EQ(Place(Game::eAo, SligInit::Rule(), false, {1055, 440, 24, 24}, 1024, lines).mRect.mX, 1024 + 40);
     // AO, a TLV outside the camera it is made in: not snapped
-    EXPECT_EQ(Place(Game::eAo, SligRule(), false, {3100, 440, 24, 24}, 1024, lines).mRect.mX, 3100);
+    EXPECT_EQ(Place(Game::eAo, SligInit::Rule(), false, {3100, 440, 24, 24}, 1024, lines).mRect.mX, 3100);
 }
 
 TEST(Placement, NoFloorInRangeIsReportedAndTheRectangleIsLeftAlone)
 {
     const std::vector<PathLine> lines = {Line(0, 600, 2000, 600, eFloor_0)};
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result r = PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_FALSE(r.mPlaced);
     EXPECT_FALSE(r.mReason.empty());
     EXPECT_EQ(r.mRect, (Rect{1962, 440, 24, 24}));
     // Dropped in the editor with no floor: the rectangle stays where it is
-    const Result dropped = Place(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Result dropped = Place(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_FALSE(dropped.mPlaced);
     EXPECT_EQ(dropped.mRect, (Rect{1962, 440, 24, 24}));
 }
@@ -62,17 +63,17 @@ TEST(Placement, NoFloorInRangeIsReportedAndTheRectangleIsLeftAlone)
 TEST(Placement, TheOtherScalesFloorIsIgnored)
 {
     // Only a background floor under a full scale thing, and only a foreground floor under a half scale one
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eFloor_0)}).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eFloor_0)}).mPlaced);
 }
 
 TEST(Placement, ASlopedFloorGivesTheHitRoundedToAWholeNumber)
 {
     // 1962 on a line from (1900, 450) to (2100, 470): y = 450 + 62 * 0.1 = 456.2
-    const Result r = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
+    const Result r = PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, {Line(1900, 450, 2100, 470, eFloor_0)});
     ASSERT_TRUE(r.mPlaced);
-    EXPECT_EQ(StandingOf(Game::eAe, SligRule(), false, r.mRect, 0, {Line(1900, 450, 2100, 470, eFloor_0)}).mY, 456);
+    EXPECT_EQ(StandingOf(Game::eAe, SligInit::Rule(), false, r.mRect, 0, {Line(1900, 450, 2100, 470, eFloor_0)}).mY, 456);
 }
 
 TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNothing)
@@ -82,19 +83,19 @@ TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNot
     {
         for (bool half : {false, true})
         {
-            const Result first = PlaceOriginal(Game::eAe, SligRule(), half, original, 0, lines);
+            const Result first = PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), half, original, 0, lines);
             if (!first.mPlaced)
             {
                 continue;
             }
             // An original stands where it did (no flag), whatever its x was
-            EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), half, first.mRect, 0, lines), "");
-            const Result placed = Place(Game::eAe, SligRule(), half, first.mRect, 0, lines);
+            EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), half, first.mRect, 0, lines), "");
+            const Result placed = Place(Game::eAe, SligInit::Rule(), half, first.mRect, 0, lines);
             ASSERT_TRUE(placed.mPlaced);
-            const Result again = Place(Game::eAe, SligRule(), half, placed.mRect, 0, lines);
+            const Result again = Place(Game::eAe, SligInit::Rule(), half, placed.mRect, 0, lines);
             ASSERT_TRUE(again.mPlaced);
             EXPECT_EQ(again.mRect, placed.mRect);
-            EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), half, placed.mRect, 0, lines), "");
+            EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), half, placed.mRect, 0, lines), "");
         }
     }
 }
@@ -102,10 +103,10 @@ TEST(Placement, PlacingAnOriginalMakesAStandingRectanglePlacingItAgainChangesNot
 TEST(Placement, AFloorThatMovedAwayIsFlaggedNotFollowed)
 {
     const std::vector<PathLine> before = {Line(0, 460, 2000, 460, eFloor_0)};
-    const Rect placed = PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, before).mRect;
-    EXPECT_EQ(CheckStanding(Game::eAe, SligRule(), false, placed, 0, before), "");
+    const Rect placed = PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, before).mRect;
+    EXPECT_EQ(CheckStanding(Game::eAe, SligInit::Rule(), false, placed, 0, before), "");
     // The floor moves 30 down: out of range, so a reason
-    EXPECT_NE(CheckStanding(Game::eAe, SligRule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
+    EXPECT_NE(CheckStanding(Game::eAe, SligInit::Rule(), false, placed, 0, {Line(0, 490, 2000, 490, eFloor_0)}), "");
     // The floor moves 2 down: the game's ray still finds it, the object stands on it there
 }
 
@@ -123,14 +124,14 @@ TEST(Placement, AClosedTrapDoorIsAFloorOnlyIfTheOriginalGameHadMadeItFirst)
     const std::vector<PathLine> none;
     const std::vector<Platform> platforms = {TrapDoor(1900, 2100, 460, "{05}")};
     // The Slig is made after the trap door (a higher id): the game's ray hits the door's line
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{09}", true).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{09}", true).mPlaced);
     // The Slig is made first (a lower id): in the original game the ray went through the door
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", true).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", true).mPlaced);
     // In the editor a new object always counts it (not as the original game ordered it)
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", false).mPlaced);
-    EXPECT_TRUE(Place(Game::eAe, SligRule(), false, {1962, 436, 24, 24}, 0, none, platforms).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, none, platforms, "{01}", false).mPlaced);
+    EXPECT_TRUE(Place(Game::eAe, SligInit::Rule(), false, {1962, 436, 24, 24}, 0, none, platforms).mPlaced);
     // A half scale thing does not see a full scale trap door
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, SligRule(), true, {1962, 440, 12, 13}, 0, none, platforms, "{09}", true).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, SligInit::Rule(), true, {1962, 440, 12, 13}, 0, none, platforms, "{09}", true).mPlaced);
 }
 
 static nlohmann::json OldPath(const char* game)
@@ -181,36 +182,36 @@ TEST(Placement, EachTypeLooksForItsFloorFromWhereItsConstructorDid)
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     // A scrab: x = left + 12, never snapped, the ray is 30 long (a floor 30 below the top is found, 31 is not)
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect.mX, 1000);
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect, (Rect{1000, 430, 24, 24}));
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 429, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 435, 24, 24}, 0, lines).mPlaced);
+    EXPECT_EQ(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mRect, (Rect{1000, 430, 24, 24}));
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 430, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "scrab"), false, {1000, 429, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 435, 24, 24}, 0, lines).mPlaced);
     // A slog stands at its left x: the floor is looked for there
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 440, 24, 24}, 0, {Line(990, 460, 1005, 460, eFloor_0)}).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 440, 24, 24}, 0, {Line(1006, 460, 1100, 460, eFloor_0)}).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 440, 24, 24}, 0, {Line(990, 460, 1005, 460, eFloor_0)}).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), false, {1000, 440, 24, 24}, 0, {Line(1006, 460, 1100, 460, eFloor_0)}).mPlaced);
     // AE's slog ignores the scale for its floor, AO's does not
     const std::vector<PathLine> background = {Line(0, 460, 2000, 460, eBackgroundFloor_4)};
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), true, {1000, 440, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), true, {1000, 440, 24, 24}, 0, background).mPlaced);
-    EXPECT_TRUE(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "slog"), true, {1000, 440, 24, 24}, 0, background).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), true, {1000, 440, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "slog"), true, {1000, 440, 24, 24}, 0, background).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "slog"), true, {1000, 440, 24, 24}, 0, background).mPlaced);
     // A uxb: AE at the middle, AO at left + 12; with no floor the rectangle is left alone (the game puts it at its own fallback)
     const std::vector<PathLine> none;
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "uxb"), false, {1000, 400, 24, 24}, 0, none).mPlaced);
-    EXPECT_EQ(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "uxb"), false, {1000, 400, 24, 24}, 0, none).mRect, (Rect{1000, 400, 24, 24}));
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "uxb"), false, {1000, 400, 24, 24}, 0, none).mPlaced);
+    EXPECT_EQ(PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "uxb"), false, {1000, 400, 24, 24}, 0, none).mRect, (Rect{1000, 400, 24, 24}));
     // A paramite that spawns slightly higher starts its ray 20 above the top: a floor 4 below the top is found, 5 is not
     const Facts higher = {{"entrance_type", "slightly_higher_spawn_surprise_web"}};
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 456, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 455, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 400, 24, 24}, 0, none).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 456, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 455, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "paramite", higher), false, {1000, 400, 24, 24}, 0, none).mPlaced);
     // AO's mine is at a fixed offset: it needs no floor and any rectangle is put at (left + 12, top + 24)
-    const Result mine = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "mine"), false, {1000, 400, 30, 40}, 0, none);
+    const Result mine = PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "mine"), false, {1000, 400, 30, 40}, 0, none);
     EXPECT_TRUE(mine.mPlaced);
     EXPECT_EQ(mine.mRect, (Rect{1000, 400, 30, 40}));
     EXPECT_EQ(Place(Game::eAo, RuleOf(Game::eAo, "mine"), false, mine.mRect, 0, none).mRect, mine.mRect);
     // A work wheel with no floor is made without one: its rectangle is left alone
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "work_wheel"), false, {1000, 400, 24, 24}, 0, none).mRect, (Rect{1000, 400, 24, 24}));
+    EXPECT_EQ(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "work_wheel"), false, {1000, 400, 24, 24}, 0, none).mRect, (Rect{1000, 400, 24, 24}));
     // A rectangle taller than the ray is long is found again where it was placed
-    const Result tall = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, {1000, 440, 24, 60}, 0, lines);
+    const Result tall = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, {1000, 440, 24, 60}, 0, lines);
     EXPECT_TRUE(tall.mPlaced);
     const Result tallPlaced = Place(Game::eAe, RuleOf(Game::eAe, "crawling_slig"), false, tall.mRect, 0, lines);
     EXPECT_EQ(tallPlaced.mRect.Bottom(), 460);
@@ -225,7 +226,7 @@ TEST(Placement, AMudokonIsFoundByTheRayAcrossItsRectangleAndSnapsOnlyForTheJobsT
     // A floor that only the diagonal reaches: it ends before the middle of the rectangle, and the vertical ray at the middle misses it
     const std::vector<PathLine> lines = {Line(0, 435, 1006, 435, eFloor_0)};
     const Facts scrub = {{"job", "sit_scrub"}, {"emotion", "normal"}};
-    const Result r = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "mudokon", scrub), false, {1000, 430, 24, 24}, 0, lines);
+    const Result r = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "mudokon", scrub), false, {1000, 430, 24, 24}, 0, lines);
     EXPECT_TRUE(r.mPlaced);
     // Its rectangle stays as it is: the ray uses all of it
     EXPECT_EQ(r.mRect, (Rect{1000, 430, 24, 24}));
@@ -242,12 +243,12 @@ TEST(Placement, AGlukkonThatWaitsForASwitchStartsAGridAwayAndAHangingFleechIsNot
     // The floor starts at 1010: a waiting one that starts a grid to the left (987) has none under it
     const std::vector<PathLine> fromHere = {Line(1000, 460, 2000, 460, eFloor_0)};
     const Facts left = {{"spawn_switch_id", "5"}, {"spawn_type", "facing_left"}};
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon", left), false, {1000, 440, 24, 24}, 0, fromHere).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon", left), false, {1000, 440, 24, 24}, 0, fromHere).mPlaced);
     const Facts none = {{"spawn_switch_id", "0"}, {"spawn_type", "facing_left"}};
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon", none), false, {1000, 440, 24, 24}, 0, fromHere).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon", none), false, {1000, 440, 24, 24}, 0, fromHere).mPlaced);
     // A glukkon looks 79 below its top
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 381, 24, 24}, 0, lines).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 380, 24, 24}, 0, lines).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 381, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "glukkon"), false, {1000, 380, 24, 24}, 0, lines).mPlaced);
     // A hanging fleech is not placed at all
     FloorRule hanging;
     EXPECT_FALSE(RuleFor(Game::eAe, "fleech", Facts{{"hanging", "true"}}, hanging));
@@ -286,8 +287,8 @@ TEST(Placement, ALiftIsMadeAtItsStartPointByTheFirstOfItsTlvsAndOnlyThingsMadeAf
 
     // A thing made after the lift stands on it, one made before does not
     const std::vector<PathLine> none;
-    EXPECT_TRUE(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "scrab"), false, {3550, 330, 24, 24}, 3072, none, platforms, "{08090470}", true).mPlaced);
-    EXPECT_FALSE(PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "scrab"), false, {3550, 330, 24, 24}, 3072, none, platforms, "{08090400}", true).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "scrab"), false, {3550, 330, 24, 24}, 3072, none, platforms, "{08090470}", true).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "scrab"), false, {3550, 330, 24, 24}, 3072, none, platforms, "{08090400}", true).mPlaced);
 }
 
 TEST(Placement, AStatusLightHangsFiftySixAboveTheFloorUnderItsMiddleUnlessItIgnoresTheGrid)
@@ -295,10 +296,10 @@ TEST(Placement, AStatusLightHangsFiftySixAboveTheFloorUnderItsMiddleUnlessItIgno
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
     const Facts snapping = {{"ignore_grid_snapping", "false"}};
     // The game's ray starts at the middle of the rectangle, so an original keeps its rectangle whole
-    const Result r = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, {1000, 400, 24, 24}, 0, lines);
+    const Result r = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, {1000, 400, 24, 24}, 0, lines);
     EXPECT_TRUE(r.mPlaced);
     EXPECT_EQ(r.mRect, (Rect{1000, 400, 24, 24}));
-    EXPECT_TRUE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), true, {1000, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
+    EXPECT_TRUE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), true, {1000, 440, 12, 13}, 0, {Line(0, 460, 2000, 460, eBackgroundFloor_4)}).mPlaced);
     // Placed: the middle of its rectangle one below the light (56 above the floor), so the floor is in reach of the game's ray; placed again it stays
     const Result placed = Place(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, r.mRect, 0, lines);
     EXPECT_TRUE(placed.mPlaced);
@@ -306,10 +307,10 @@ TEST(Placement, AStatusLightHangsFiftySixAboveTheFloorUnderItsMiddleUnlessItIgno
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, placed.mRect, 0, lines).mRect, placed.mRect);
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, placed.mRect, 0, lines), "");
     // No floor within 56: it is at the middle height, not placed
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, {1000, 300, 24, 24}, 0, lines).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", snapping), false, {1000, 300, 24, 24}, 0, lines).mPlaced);
     // Ignoring the grid it is at the middle of the rectangle, floor or not: the rectangle says all
     const Facts ignoring = {{"ignore_grid_snapping", "true"}};
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", ignoring), false, {1001, 400, 24, 24}, 0, lines).mRect, (Rect{1001, 400, 24, 24}));
+    EXPECT_EQ(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "status_light", ignoring), false, {1001, 400, 24, 24}, 0, lines).mRect, (Rect{1001, 400, 24, 24}));
 }
 
 TEST(Placement, WhatIsMadeWithoutAFloorIsNotFlaggedAndAPixelOffIsNot)
@@ -334,7 +335,7 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     const std::vector<PathLine> lines = {Line(0, 460, 5000, 460, eFloor_0)};
     // AE full scale grid: 12 + 25 n. A 24 wide rectangle holds one position: left exactly as authored
     const Rect door = {1037, 400, 24, 62};
-    const Result same = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines, {}, "", true, 640);
+    const Result same = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, lines, {}, "", true, 640);
     EXPECT_TRUE(same.mPlaced);
     // An original keeps its rectangle (this one ends 2 below its floor) and is not flagged
     EXPECT_EQ(same.mRect, door);
@@ -348,12 +349,12 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, dropped.mRect, 0, {Line(0, 480, 5000, 480, eFloor_0)}), "");
     // No floor under it: the rectangle stays and the editor flags it
     const std::vector<PathLine> nothing;
-    EXPECT_FALSE(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing, {}, "", true, 640).mPlaced);
+    EXPECT_FALSE(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing, {}, "", true, 640).mPlaced);
     EXPECT_NE(CheckStanding(Game::eAe, RuleOf(Game::eAe, "door"), false, door, 0, nothing), "");
     // The AE mines path 9 door (half scale, a 24 wide rectangle at 1750): 1753 and 1766 are both within 15 of the door's own x (1766, the snapped middle), so the
     // left edge moves to the right of 1753 and the top, the bottom and the right are as authored
     const std::vector<PathLine> background = {Line(0, 460, 5000, 460, eBackgroundFloor_4)};
-    const Result two = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1750, 400, 24, 62}, 0, background, {}, "", true, 640);
+    const Result two = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "door"), true, {1750, 400, 24, 62}, 0, background, {}, "", true, 640);
     EXPECT_EQ(two.mRect.mX, 1754);
     EXPECT_EQ(two.mRect.mX + two.mRect.mW, 1774);
     EXPECT_EQ(two.mRect.mY, 400);
@@ -363,15 +364,15 @@ TEST(Placement, ADoorOrWellKeepsItsRectangleUnlessMoreThanOnePositionCanUseIt)
     EXPECT_EQ(Place(Game::eAe, RuleOf(Game::eAe, "door"), true, two.mRect, 0, background).mRect.mX, two.mRect.mX);
     // AO: every position in the rectangle counts (monsaic_lines path 3: 304,296..351,320, positions 315 and 340): the door's own, 315, stays
     const std::vector<PathLine> aoLines = {Line(0, 320, 5000, 320, eFloor_0)};
-    const Result ao = PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines, {}, "", true, 480);
+    const Result ao = PathPlacement::PlaceOriginal(Game::eAo, RuleOf(Game::eAo, "door"), false, {304, 296, 47, 24}, 0, aoLines, {}, "", true, 480);
     EXPECT_EQ(UsablePositions(Game::eAo, true, false, ao.mRect, 0, aoLines).size(), 1u);
     EXPECT_EQ(ao.mRect.mX, 304);
     EXPECT_LT(ao.mRect.mX + ao.mRect.mW, 340);
     // A well: the one nearest its middle stays, a rectangle with no floor under any position is left as it is
-    const Result well = PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, lines);
+    const Result well = PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, lines);
     EXPECT_EQ(UsablePositions(Game::eAe, false, false, well.mRect, 0, lines).size(), 1u);
     const std::vector<PathLine> none;
-    EXPECT_EQ(PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none).mRect, (Rect{1030, 400, 47, 62}));
+    EXPECT_EQ(PathPlacement::PlaceOriginal(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none).mRect, (Rect{1030, 400, 47, 62}));
     EXPECT_EQ(CheckStanding(Game::eAe, RuleOf(Game::eAe, "well_local"), false, {1030, 400, 47, 62}, 0, none), "");
 }
 
@@ -423,7 +424,7 @@ TEST(Placement, StandingOfSaysYAsTheGamesFixedPointHoldsIt)
 {
     // A floor at 460 under a 24 ray from 440: the hit is cut towards the start (459.96875 in the game's 24.8 maths), as every row of the spawn dump shows
     const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
-    const Standing s = StandingOf(Game::eAe, SligRule(), false, {1962, 440, 24, 24}, 0, lines);
+    const Standing s = StandingOf(Game::eAe, SligInit::Rule(), false, {1962, 440, 24, 24}, 0, lines);
     EXPECT_TRUE(s.mFound);
     EXPECT_EQ(s.mY, 460);
     // (459.96875 is 459 and 31/32)

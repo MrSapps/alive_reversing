@@ -2,6 +2,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "ParamiteWebLine.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/BaseMap.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
@@ -54,37 +55,13 @@ ParamiteWebLine::ParamiteWebLine(relive::Path_ParamiteWebLine* pTlv, const Guid&
     mXPos = FP_FromInteger(pTlv->mTopLeftX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    PathLine* pLine = nullptr;
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos + FP_FromInteger(20),
-            mYPos + FP_FromInteger(20),
-            &pLine, &hitX, &hitY, CollisionMask(eTrackLine_8)))
+    // Where a web line hangs on its track line, and the part of it on the screen, is ParamiteWebLineInit's
+    const ParamiteWebLineInit::Result init = ParamiteWebLineInit::Run(*pTlv, gScreenManager->CamYPos().fpValue, gCollisions->Lines());
+    if (init.mFound)
     {
-        mXPos = FP_FromInteger(pLine->mRect.x);
-
-        const FP screenTop = gScreenManager->CamYPos();
-        if (FP_FromInteger(pLine->mRect.y) >= screenTop)
-        {
-            field_F8_top = pLine->mRect.y;
-        }
-        else
-        {
-            field_F8_top = FP_GetExponent(screenTop);
-        }
-
-        const FP screenBottom = gScreenManager->CamYPos() + FP_FromInteger(240);
-        if (FP_FromInteger(pLine->mRect.h) <= screenBottom)
-        {
-            field_FA_bottom = pLine->mRect.h;
-        }
-        else
-        {
-            field_FA_bottom = FP_GetExponent(screenBottom);
-        }
+        mXPos = FP_FromInteger(init.mX);
+        field_F8_top = init.mTop;
+        field_FA_bottom = init.mBottom;
         mYPos = FP_FromInteger(field_FA_bottom);
     }
     else

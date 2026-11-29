@@ -1,0 +1,5 @@
+# relive -start=bonewerkz,11,10,1310,440: the script begins with that start (no start command of its own)
+wait_until camera bonewerkz 11 10
+wait_frames 60
+dump_state ${OUT}
+quit

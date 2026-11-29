@@ -1,5 +1,6 @@
 #include "EditorGraphicsScene.hpp"
 #include "PendingEdit.hpp"
+#include "CameraLayersItem.hpp"
 #include "CollisionObject.hpp"
 #include <QPainter>
 #include <QDebug>
@@ -29,6 +30,10 @@ public:
     void OnObjectAdded(MapObjectBase* pObject) override
     {
         mScene.AddItemForObject(pObject);
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eShadowZone)
+        {
+            mScene.ShadowZonesChanged();
+        }
         if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
         {
             mScene.DisplayDependenciesChanged();
@@ -37,6 +42,10 @@ public:
     void OnObjectRemoved(MapObjectBase* pObject) override
     {
         mScene.RemoveItemForObject(pObject);
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eShadowZone)
+        {
+            mScene.ShadowZonesChanged();
+        }
         if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
         {
             mScene.DisplayDependenciesChanged();
@@ -53,6 +62,16 @@ public:
         if (pObject->mBaseTlv->mTlvType == ReliveTypes::eTrapDoor || pObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
         {
             mScene.DisplayDependenciesChanged();
+        }
+        // The sprites inside a shadow zone follow the zone (its rectangle and its colour)
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eShadowZone)
+        {
+            mScene.ShadowZonesChanged();
+        }
+        // A drill's motion preview follows its fields
+        if (pObject->mBaseTlv->mTlvType == ReliveTypes::eDrill)
+        {
+            mScene.ObjectPreviewChanged();
         }
     }
     void OnObjectDestroyed(MapObjectBase* pObject) override
@@ -139,6 +158,11 @@ EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
 {
     ToggleGrid();
 
+    mBackgroundLayers = new CameraLayersItem(this, false);
+    mForegroundLayers = new CameraLayersItem(this, true);
+    addItem(mBackgroundLayers);
+    addItem(mForegroundLayers);
+
     mSelectionObserver = std::make_unique<SceneSelectionObserver>(*this, mTab->GetSelection());
     mTab->GetSelection().AddObserver(mSelectionObserver.get());
     connect(this, &QGraphicsScene::selectionChanged, this, &EditorGraphicsScene::SyncSelectionFromItems);
@@ -209,6 +233,8 @@ void EditorGraphicsScene::BuildFromModel(const QString& pathDirectory)
 
     mObserver = std::make_unique<SceneModelObserver>(*this);
     model.AddObserver(mObserver.get());
+
+    ShadowZonesChanged();
 }
 
 void EditorGraphicsScene::AddItemForObject(MapObjectBase* pObject)
@@ -383,6 +409,55 @@ void EditorGraphicsScene::UpdateSceneRect()
     const int kYMargin = 100;
     const auto& model = mTab->GetModel();
     setSceneRect(-kXMargin, -kYMargin, (model.CameraGridWidth() * model.XSize()) + (kXMargin * 2), (model.CameraGridHeight() * model.YSize()) + (kYMargin * 2));
+}
+
+void EditorGraphicsScene::ShadowZonesChanged()
+{
+    // The zones as the game's ShadowZone constructor prepares them: the editor's TLV has the rectangle's size in its bottom right fields
+    mShadowZones.clear();
+    for (const auto& camera : mTab->GetModel().GetCameras())
+    {
+        if (!camera)
+        {
+            continue;
+        }
+        for (const auto& object : camera->mMapObjects)
+        {
+            if (object->mBaseTlv->mTlvType != ReliveTypes::eShadowZone)
+            {
+                continue;
+            }
+            const auto& tlv = static_cast<const relive::Path_ShadowZone&>(*object->mBaseTlv);
+            ShadowZoneColour::Zone zone;
+            zone.mLeft = tlv.mTopLeftX;
+            zone.mTop = tlv.mTopLeftY;
+            zone.mWidth = tlv.mBottomRightX;
+            zone.mHeight = tlv.mBottomRightY;
+            zone.mRed = tlv.mRGB.r;
+            zone.mGreen = tlv.mRGB.g;
+            zone.mBlue = tlv.mRGB.b;
+            zone.mScale = static_cast<ShadowZoneColour::Scale>(tlv.mScale);
+            mShadowZones.push_back(ShadowZoneColour::Prepare(zone));
+        }
+    }
+    for (auto& [pObject, pItem] : mRectItems)
+    {
+        if (pItem->scene())
+        {
+            pItem->update();
+        }
+    }
+}
+
+void EditorGraphicsScene::ObjectPreviewChanged()
+{
+    mTab->MotionPreviewChanged();
+}
+
+void EditorGraphicsScene::SetLayersShown(bool shown)
+{
+    mBackgroundLayers->setVisible(shown);
+    mForegroundLayers->setVisible(shown);
 }
 
 CameraGraphicsItem* EditorGraphicsScene::CameraAt(int x, int y)

@@ -3,6 +3,7 @@
 #include "BaseGameObject.hpp"
 #include "BaseAnimatedWithPhysicsGameObject.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
+#include "../ShadowZoneColour.hpp"
 
 enum class EReliveLevelIds : s16;
 
@@ -27,14 +28,6 @@ public:
     s16 ApplysToScale(Scale scale);
 
     Guid mTlvId;
-    s32 mCentreX = 0;
-    s32 mCentreY = 0;
-    s16 mCentreMidX = 0;
-    s16 mCentreMidY = 0;
-    s16 mMidX = 0;
-    s16 mMidY = 0;
-    relive::Path_ShadowZone::Scale mScale = relive::Path_ShadowZone::Scale::eBoth;
-    FP mRed = {};
-    FP mGreen = {};
-    FP mBlue = {};
+    // The zone's centre, soft edge and colour: ShadowZoneColour (the editor draws the sprites inside a zone from the same)
+    ShadowZoneColour::Prepared mPrepared;
 };

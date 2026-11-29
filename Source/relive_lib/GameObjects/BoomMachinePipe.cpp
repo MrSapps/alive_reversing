@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ShadowZoneColour.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "BoomMachinePipe.hpp"
@@ -13,7 +14,7 @@ BoomMachinePipe::BoomMachinePipe(FP xpos, FP ypos, FP scale, s16 numGrenades, Re
     Animation_Init(GetAnimRes(AnimId::BoomMachine_Pipe_Idle));
 
     GetAnimation().SetSemiTrans(false);
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eBoomMachinePipe, GetGameType() == GameType::eAe));
 
     SetSpriteScale(scale);
 

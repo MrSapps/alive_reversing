@@ -1,4 +1,5 @@
 #include "EditorMapObjects.hpp"
+#include "../Themes.hpp"
 #include "relive_tlvs_serialization.hpp"
 #include <nlohmann/json.hpp>
 
@@ -312,7 +313,7 @@ public:
         r.Visit("Abe Direction On Exit", mTlv.mExitDirection);
         r.Visit("(AE) Close On Exit", mTlv.mCloseOnExit);
         r.Visit("(AE) Clear Throwables", mTlv.mClearThrowables);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eDoor);
     }
 
     std::string GetIconPath() const override
@@ -340,7 +341,7 @@ public:
         r.Visit("Sound Direction", mTlv.mSoundDirection);
         r.Visit("Switch ID", mTlv.mSwitchId);
         r.Visit("(AE) Persist Offscreen", mTlv.mPersistOffscreen);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eLever);
     }
 
     std::string GetIconPath() const override
@@ -842,7 +843,7 @@ public:
         r.Visit("Switch ID", mTlv.mSwitchId);
         r.Visit("Flip On Y Axis", mTlv.mFlipY);
         r.Visit("Delete", mTlv.mDelete);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eSlamDoor);
     }
 
     std::string GetIconPath() const override
@@ -1025,7 +1026,7 @@ public:
         r.Visit("Lift Point Stop Type", mTlv.mLiftPointStopType);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Ignore Lift Mover", mTlv.mIgnoreLiftMover);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eLiftPoint);
     }
 
     std::string GetIconPath() const override
@@ -1054,7 +1055,7 @@ public:
         r.Visit("On Sound", mTlv.mOnSound);
         r.Visit("Off Sound", mTlv.mOffSound);
         r.Visit("Sound Direction", mTlv.mSoundDirection);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::ePullRingRope);
     }
 
     std::string GetIconPath() const override
@@ -1668,7 +1669,7 @@ public:
         r.Visit("Direction", mTlv.mDirection);
         r.Visit("X Offset", mTlv.mXOff);
         r.Visit("(AE) Stay Open Time", mTlv.mStayOpenTime);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eTrapDoor);
     }
 
     std::string GetIconPath() const override
@@ -2527,7 +2528,7 @@ public:
         r.Visit("Fall Interval", mTlv.mFallInterval);
         r.Visit("Maximum Falling Items", mTlv.mMaxFallingItems);
         r.Visit("Reset Switch ID After Use", mTlv.mResetSwitchIdAfterUse);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eFallingItem);
     }
 
     std::string GetIconPath() const override
@@ -2603,7 +2604,7 @@ public:
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Action", mTlv.mAction);
         r.Visit("Triggered By", mTlv.mTriggeredBy);
-        r.Visit("Theme", mTlv.mTheme);
+        r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eFootSwitch);
     }
 
     std::string GetIconPath() const override

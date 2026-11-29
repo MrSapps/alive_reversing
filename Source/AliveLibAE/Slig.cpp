@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slig.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -368,14 +369,14 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     
     GetAnimation().SetFnPtrArray(gSlig_Anim_Frame_Fns);
 
-    if (pTlv->mScale != relive::reliveScale::eFull)
+    // What the TLV and the level's lines make of a Slig is the shared SligInit's (the editor calls the same); this applies it to the object
+    const SligInit::Result init = SligInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+
+    if (init.mScale == relive::reliveScale::eHalf)
     {
-        if (pTlv->mScale == relive::reliveScale::eHalf)
-        {
-            SetSpriteScale(FP_FromDouble(0.5));
-            GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
-            SetScale(Scale::Bg);
-        }
+        SetSpriteScale(FP_FromDouble(0.5));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        SetScale(Scale::Bg);
     }
     else
     {
@@ -386,26 +387,17 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     SetBaseAnimPaletteTint(&sSligTint[0], mMap.mCurrentLevel, PalId::Default); // Note: seemingly pointless pal override removed
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    if (init.mStanding.mFound)
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
+        BaseAliveGameObjectCollisionLine = &gCollisions->mCollisionArray[init.mStanding.mLineIndex];
     }
+    // x is on the grid already (the snap is SligInit's); this is the camera edge handling of MapFollowMe
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
 
-    MapFollowMe(true);
-
-    Init();
+    Init(init);
 
     VStackOnObjectsOfType(ReliveTypes::eSlig);
 
@@ -4323,7 +4315,7 @@ s16 Slig::Brain_35_ChaseAndDisappear()
     }
 }
 
-void Slig::Init()
+void Slig::Init(const SligInit::Result& init)
 {
     field_15E_spotted_possessed_slig = 0;
     field_120_timer = mSligTlv.mPauseTime + sGnFrame;
@@ -4335,7 +4327,7 @@ void Slig::Init()
             break;
 
         case relive::Path_Slig::StartState::Sleeping:
-            if (mSligTlv.mTlvSpecificMeaning && mSligTlv.mStayAwake)
+            if (!init.mAsleep)
             {
                 SetBrain(&Slig::Brain_32_Inactive);
             }
@@ -4397,7 +4389,7 @@ void Slig::Init()
             break;
     }
 
-    if (mSligTlv.mFacing == relive::reliveXDirection::eLeft)
+    if (init.mFacingLeft)
     {
         GetAnimation().SetFlipX(true);
     }

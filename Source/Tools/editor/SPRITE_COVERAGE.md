@@ -61,7 +61,7 @@ Every TLV type of the spawn dump (both games) that has a look in the game (the d
 | ae | slig_get_wings | drawn now (new) | 2 | CrawlingSligLocker_Closed |  |
 | ae | slog | drawn before | 72 | Slog_Idle |  |
 | ae | slurg | drawn now (new) | 122 | Slurg_Move |  |
-| ae | status_light | not drawn | 319 | Status_Light_Red | the game draws it only while a switch lights it (Status_Light_Red is its construction animation, not rendered at spawn: StatusLight.cpp:51,121), and its y is the middle or a floor ray depending on ignore_grid_snapping (PLACEMENT_TYPE_RULES.md) |
+| ae | status_light | not drawn | 319 | Status_Light_Red | AE status lights draw nothing by themselves: `StatusLight::VUpdate` turns the picture on only while a linked switch is on and then blinks it (a green or red lamp), so there is no idle picture to show (a candidate for the motion preview: MOTION_PREVIEW.md) |
 | ae | tortured_mudokon | drawn now (new) | 10 | Tortured_Mudokon |  |
 | ae | train_door | drawn now (new) | 3 | Door_Train_Closing |  |
 | ae | trap_door | drawn now (new) | 150 | Trap_Door_Closed |  |
@@ -88,7 +88,7 @@ Every TLV type of the spawn dump (both games) that has a look in the game (the d
 | ao | lever | drawn now (new) | 101 | RuptureFarms_Lever_Idle |  |
 | ao | lift_mudokon | not drawn | 1 | Mudokon_Idle | a Mudokon whose y is the hit point of a ray along the rectangle's diagonal (AliveLibAO/Mudokon.cpp:299-309), up to 3 px from the saved bottom; the Mudokon sprite itself is drawn for AO Mudokons already |
 | ao | lift_point | drawn now (new) | 38 | Rope_R1 |  |
-| ao | light_effect | not drawn | 811 | GreenGlow | the glow animations are made as children of doors and lamps at run time (the dump shows 811 objects from 40 TLVs); the TLV has no picture of its own |
+| ao | light_effect | drawn now (new) | 811 | GreenGlow | gold, green and flint glows and the red/green door and hub lights are drawn from `LightLayout` (`relive_lib/LightLayout.*`: the game's `DoorLight` calls it too, and the editor): centred on the TLV corner, stretched to its size field, blended as the game does (PSX mode 3: a quarter of the picture added). The Star is made by the game but never drawn (`LightEffect::VRender` is empty), so it stays a rectangle with a tooltip. Switchable lights show their switch-off colour (red) |
 | ao | main_menu_controller | not drawn | 3 | MenuDoor | the menu object is never placed (position 0,0) and its animation follows the menu page (AliveLibAO/MainMenu.cpp:371-) |
 | ao | meat_sack | drawn now (new) | 8 | MeatSack_Idle |  |
 | ao | meat_saw | drawn now (new) | 19 | MeatSaw_Idle |  |

@@ -18,6 +18,22 @@ CameraGraphicsItem::CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos
     IGraphicsItem::SetTransparency(this, transparency);
 }
 
+QRectF CameraGraphicsItem::LabelRect() const
+{
+    return QRectF(static_cast<int>(rect().x()) + 10, static_cast<int>(rect().y()) + 10, 80, 20);
+}
+
+void CameraGraphicsItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton && mCamera && !mCamera->mName.empty() && mShowOutline && mLabelClicked && LabelRect().contains(event->pos()))
+    {
+        mLabelClicked(mCamera);
+        event->accept();
+        return;
+    }
+    event->ignore();
+}
+
 void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget)
 {
     // Draw the camera image if we have one
@@ -28,13 +44,18 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
         int offY = 0;
         if (rect().width() >= 1024)
         {
-            offX = 258;
-            offY = 114;
+            offX = kAoPictureOffsetX;
+            offY = kAoPictureOffsetY;
         }
 
         QRect camImgRect = QRect(static_cast<int>(rect().x()) + offX, static_cast<int>(rect().y()) + offY, 368, 240);
 
         aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage.Pixmap());
+    }
+
+    if (!mShowOutline)
+    {
+        return;
     }
 
     // Draw the rect outline of the camera
@@ -47,7 +68,7 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
         aPainter->setPen(Qt::black);
         aPainter->setOpacity(0.8);
 
-        const QRect textRect = QRect(static_cast<int>(rect().x()) + 10, static_cast<int>(rect().y()) + 10, 80, 20);
+        const QRect textRect = LabelRect().toRect();
         aPainter->drawRect(textRect);
         aPainter->drawText(textRect, Qt::AlignCenter, QString::fromStdString(mCamera->mName));
     }

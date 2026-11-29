@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Greeter.hpp"
+#include "../relive_lib/ObjectInit/GreeterInit.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "Engine.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -43,7 +44,10 @@ Greeter::Greeter(relive::Path_Greeter* pTlv, const Guid& tlvId, ResourceManager&
 
     SetDoPurpleLightEffect(true);
 
-    if (pTlv->mScale != relive::reliveScale::eFull)
+    // What the TLV and the level's lines make of a Greeter is the shared GreeterInit's (the editor calls the same)
+    const GreeterInit::Result init = GreeterInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+
+    if (init.IsHalfScale())
     {
         GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
         SetSpriteScale(FP_FromDouble(0.5));
@@ -59,36 +63,20 @@ Greeter::Greeter(relive::Path_Greeter* pTlv, const Guid& tlvId, ResourceManager&
 
     SetCanExplode(true);
 
-    if (pTlv->mFacing == relive::reliveXDirection::eLeft)
-    {
-        GetAnimation().SetFlipX(true);
-    }
-    else
-    {
-        GetAnimation().SetFlipX(false);
-    }
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
     field_134_speed = FP_FromInteger(pTlv->mMotionDetectorSpeed);
     mBrainState = GreeterBrainStates::eBrain_0_Patrol;
     field_12E_bDontSetDestroyed = 1;
     mTlvId = tlvId;
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     auto pMotionDetctor = relive_new MotionDetector(nullptr, Guid{}, this, mResMan, mMap);

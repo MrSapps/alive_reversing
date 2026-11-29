@@ -128,10 +128,15 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     nlohmann::json map = ReadObject(root, "map");
     mPathId = ReadNumber(map, "path_id");
     mSoundInfo = ReadObject(map, "sound_info").dump();
-    mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
+    mProperties = PathProperties();
+    mProperties.mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
+    mProperties.mThrowable = map.contains("throwable") && map["throwable"].is_string() ? map["throwable"].get<std::string>() : std::string("none");
+    mProperties.mGridWidth = map.contains("grid_width") ? ReadNumber(map, "grid_width") : 0;
+    mProperties.mGridHeight = map.contains("grid_height") ? ReadNumber(map, "grid_height") : 0;
     {
         nlohmann::json kept = nlohmann::json::object();
-        for (const char* key : {"grid_width", "grid_height", "throwable", "reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches"})
+        // An ender path's own level values (reverb, background_music, mudokons) and the keys the engine reads that the editor has no property for (sound environment, world rules, the story's switches): kept as they are
+        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches"})
         {
             if (map.contains(key))
             {
@@ -152,16 +157,12 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
         tmpCamera->mName = ReadString(camera, "name");
         tmpCamera->mX = ReadNumber(camera, "x");
         tmpCamera->mY = ReadNumber(camera, "y");
+        // The area the camera is in (both keys, or neither)
+        if (camera.contains("zulag_number") && camera.contains("muds_in_area"))
         {
-            nlohmann::json kept = nlohmann::json::object();
-            for (const char* key : {"zulag_number", "muds_in_area"})
-            {
-                if (camera.contains(key))
-                {
-                    kept[key] = camera.at(key);
-                }
-            }
-            tmpCamera->mEngineKeys = kept.dump();
+            tmpCamera->mHasArea = true;
+            tmpCamera->mZulagNumber = ReadNumber(camera, "zulag_number");
+            tmpCamera->mMudsInArea = ReadNumber(camera, "muds_in_area");
         }
 
         if (camera.contains("map_objects") && camera["map_objects"].is_array())
@@ -248,7 +249,7 @@ void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
     mPathId = newPathId;
     mPathVersion = kPathJsonVersion;
     mSoundInfo = "{}";
-    mOverlayId = -1;
+    mProperties = PathProperties();
     mEngineMapKeys = "{}";
 
     mXSize = xSize;
@@ -267,9 +268,18 @@ std::string Model::ToJson() const
     nlohmann::json map = nlohmann::json::object();
     map["path_id"] = mPathId;
     map["sound_info"] = nlohmann::json::parse(mSoundInfo);
-    if (mOverlayId >= 0)
+    if (mProperties.mOverlayId >= 0)
     {
-        map["overlay_id"] = mOverlayId;
+        map["overlay_id"] = mProperties.mOverlayId;
+    }
+    map["throwable"] = mProperties.mThrowable;
+    if (mProperties.mGridWidth > 0)
+    {
+        map["grid_width"] = mProperties.mGridWidth;
+    }
+    if (mProperties.mGridHeight > 0)
+    {
+        map["grid_height"] = mProperties.mGridHeight;
     }
     const nlohmann::json engineMapKeys = nlohmann::json::parse(mEngineMapKeys);
     for (const auto& item : engineMapKeys.items())
@@ -333,7 +343,7 @@ std::string Model::ToJson() const
         // pushes straight onto EditorCamera::mMapObjects with no such requirement), so a camera
         // with map objects but still no name used to get silently dropped too, along with every
         // object placed in it. Keep it whenever it has a name *or* actual content to save.
-        if (!camera->mName.empty() || !camera->mMapObjects.empty() || camera->mEngineKeys != "{}")
+        if (!camera->mName.empty() || !camera->mMapObjects.empty() || camera->mHasArea)
         {
             nlohmann::json mapObjects = nlohmann::json::array();
             for (auto& mapObject : camera->mMapObjects)
@@ -347,10 +357,10 @@ std::string Model::ToJson() const
                 {"x", camera->mX},
                 {"y", camera->mY},
                 {"map_objects", mapObjects}};
-            const nlohmann::json engineKeys = nlohmann::json::parse(camera->mEngineKeys);
-            for (const auto& item : engineKeys.items())
+            if (camera->mHasArea)
             {
-                camObj[item.key()] = item.value();
+                camObj["zulag_number"] = camera->mZulagNumber;
+                camObj["muds_in_area"] = camera->mMudsInArea;
             }
 
             cameras.push_back(camObj);

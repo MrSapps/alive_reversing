@@ -2,6 +2,7 @@
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Well.hpp"
+#include "../relive_lib/ObjectInit/WellInit.hpp"
 #include "Math.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
@@ -23,7 +24,7 @@ static s16 Well_NextRandom()
     return gRandomBytes[sWellRndSeed++];
 }
 
-Well::Well(relive::Path_WellBase* pTlv, FP xpos, FP ypos, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+Well::Well(relive::Path_WellBase* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map)
 {
     mTlvInfo = tlvId;
@@ -31,16 +32,18 @@ Well::Well(relive::Path_WellBase* pTlv, FP xpos, FP ypos, const Guid& tlvId, Res
 
     mRGB.SetRGB(128, 128, 128);
 
-    mYPos = ypos;
-    mXPos = xpos;
+    // Where it is: WellInit's (the TLV's top left)
+    const WellInit::Result position = WellInit::Run(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, false, false, 0, 0);
+    mXPos = FP_FromInteger(position.mX);
+    mYPos = FP_FromInteger(position.mY);
 
     if (pTlv->mTlvType == ReliveTypes::eWellLocal)
     {
-        WellLocal_Init(static_cast<relive::Path_WellLocal*>(pTlv), xpos, ypos);
+        WellLocal_Init(static_cast<relive::Path_WellLocal*>(pTlv));
     }
     else
     {
-        WellExpress_Init(static_cast<relive::Path_WellExpress*>(pTlv), xpos, ypos);
+        WellExpress_Init(static_cast<relive::Path_WellExpress*>(pTlv));
     }
 }
 
@@ -74,7 +77,7 @@ void Well::InitBgAnim(s16 bgAnimId)
     }
 }
 
-void Well::WellExpress_Init(relive::Path_WellExpress* pTlv, FP /*xpos*/, FP ypos)
+void Well::WellExpress_Init(relive::Path_WellExpress* pTlv)
 {
     InitBgAnim(pTlv->mAnimId);
     if (pTlv->mAnimId == 0)
@@ -97,27 +100,18 @@ void Well::WellExpress_Init(relive::Path_WellExpress* pTlv, FP /*xpos*/, FP ypos
     mLeafVelX = FP_FromInteger(pTlv->mExitX) / FP_FromInteger(100);
     mLeafVelY = FP_FromInteger(pTlv->mExitY) / FP_FromInteger(100);
 
-    mEmitLeaves = pTlv->mEmitLeaves;
+    // The leaves: WellInit's
+    const WellInit::Result leaves = WellInit::Run(*pTlv, Placement::Game::eAo);
+    mEmitLeaves = leaves.mEmitLeaves;
 
     if (mEmitLeaves)
     {
-        mLeafX = FP_FromInteger(pTlv->mLeafX);
-        if (!FP_GetExponent(mLeafX))
-        {
-            mLeafX = FP_FromInteger(pTlv->mTopLeftX
-                                    + (PsxToPCX(pTlv->mBottomRightX - pTlv->mTopLeftX, +11)
-                                       / 2));
-        }
-
-        mLeafY = FP_FromInteger(pTlv->mLeafY);
-        if (!FP_GetExponent(mLeafY))
-        {
-            mLeafY = ypos;
-        }
+        mLeafX = FP_FromInteger(leaves.mLeafX);
+        mLeafY = FP_FromInteger(leaves.mLeafY);
     }
 }
 
-void Well::WellLocal_Init(relive::Path_WellLocal* pTlv, FP /*xpos*/, FP ypos)
+void Well::WellLocal_Init(relive::Path_WellLocal* pTlv)
 {
     InitBgAnim(pTlv->mAnimId);
     if (pTlv->mAnimId == 0)
@@ -142,21 +136,13 @@ void Well::WellLocal_Init(relive::Path_WellLocal* pTlv, FP /*xpos*/, FP ypos)
     mLeafVelX = FP_FromInteger(pTlv->mExitX) / FP_FromInteger(100);
     mLeafVelY = FP_FromInteger(pTlv->mExitY) / FP_FromInteger(100);
 
-    mEmitLeaves = pTlv->mEmitLeaves;
+    const WellInit::Result leaves = WellInit::Run(*pTlv, Placement::Game::eAo);
+    mEmitLeaves = leaves.mEmitLeaves;
 
     if (mEmitLeaves)
     {
-        mLeafX = FP_FromInteger(pTlv->mLeafX);
-        if (!FP_GetExponent(mLeafX))
-        {
-            mLeafX = FP_FromInteger(pTlv->mTopLeftX + (PsxToPCX(pTlv->mBottomRightX - pTlv->mTopLeftX, 11) / 2));
-        }
-
-        mLeafY = FP_FromInteger(pTlv->mLeafY);
-        if (!FP_GetExponent(mLeafY))
-        {
-            mLeafY = ypos;
-        }
+        mLeafX = FP_FromInteger(leaves.mLeafX);
+        mLeafY = FP_FromInteger(leaves.mLeafY);
     }
 }
 

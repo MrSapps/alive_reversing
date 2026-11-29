@@ -13,6 +13,7 @@
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QSlider>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
@@ -48,6 +49,30 @@ namespace Automation
                     throw CommandError("no active modal dialog");
                 }
                 return modal;
+            }
+
+            // "@visible:<objectName>": the one widget of that name that is shown (the open tabs each have their own graphicsView, only the current tab's is visible)
+            static const std::string kVisiblePrefix = "@visible:";
+            if (name.rfind(kVisiblePrefix, 0) == 0)
+            {
+                const QString wanted = QString::fromStdString(name.substr(kVisiblePrefix.size()));
+                QWidget* found = nullptr;
+                for (QWidget* w : root->findChildren<QWidget*>(wanted))
+                {
+                    if (w->isVisible())
+                    {
+                        if (found)
+                        {
+                            throw CommandError("ambiguous visible target: " + name);
+                        }
+                        found = w;
+                    }
+                }
+                if (!found)
+                {
+                    throw CommandError("no visible widget named " + wanted.toStdString());
+                }
+                return found;
             }
 
             // Same idea as "@active_modal", one level deeper: QMessageBox's standard buttons
@@ -484,6 +509,10 @@ namespace Automation
             else if (auto* dspin = qobject_cast<QDoubleSpinBox*>(widget))
             {
                 dspin->setValue(value.get<double>());
+            }
+            else if (auto* slider = qobject_cast<QSlider*>(widget))
+            {
+                slider->setValue(value.get<int>());
             }
             else if (auto* check = qobject_cast<QCheckBox*>(widget))
             {

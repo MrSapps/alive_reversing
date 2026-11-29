@@ -312,6 +312,14 @@ Do you want to overwrite it?</source>
         <source>Connect collisions</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start the game at this camera with Abe here, using the path as it is now</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorMainWindow</name>
@@ -556,22 +564,6 @@ Do you want to overwrite it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Edit HintFly messages</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edit LCDScreen messages</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edit path data</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Shift+P</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Edit map size</source>
         <translation type="unfinished"></translation>
     </message>
@@ -739,6 +731,89 @@ Do you want to overwrite it?</source>
         <source>Snap to floor</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show overlays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rectangles, lines and camera outlines. Off shows the camera pictures and the sprites only, as the game draws them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start the game at the camera in the middle of the view, using the path as it is now (nothing is saved)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here settings...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play from here settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Game (relive):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Game data directory (has relive_data in it):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>next to the editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the editor&apos;s data directory or the mod&apos;s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no camera there to start the game at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game stopped with an error (exit code %1).
+
+Its last lines:
+%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game was closed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game could not be started: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting the game at camera %1...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show camera layers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the foreground and background layers of the camera pictures over the objects&apos; sprites, as the game does (objects behind a layer are hidden by it)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show shadow zone colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the sprites inside a shadow zone with the colour the game gives them (the zone&apos;s colour, fading towards its edge); the zone&apos;s rectangle stays for sizing</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -819,37 +894,6 @@ Overwrite them with the ones of this path?</source>
     </message>
 </context>
 <context>
-    <name>MessageEditorDialog</name>
-    <message>
-        <source>Message Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Add new</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Delete selected</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Delete all</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Message:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Update selected</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Selected message id: none</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>ModTreeWidget</name>
     <message>
         <source>Cameras</source>
@@ -897,6 +941,73 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Edit camera</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>MotionPreviewPanel</name>
+    <message>
+        <source>Motion preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The drill&apos;s switch as the preview starts. A drill that toggles its own switch writes it as it parks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shortest pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Longest pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game picks each pause at random between the minimum and maximum of the drill; the preview takes one of them</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repeats every %1 frames (%2 s): a stroke out and back takes %3 frames (%4 s), then it pauses %5 frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> The game picks each pause between %1 and %2 frames at random; this is the %3.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>shortest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>longest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> It sets its own switch when it parks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Makes one stroke (%1 frames) and then waits for its switch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Does not move: it waits for its switch (turn Switch on to preview it).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Does not move.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1011,37 +1122,6 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>New mod (%1)</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>PathDataEditorDialog</name>
-    <message>
-        <source>Path Data Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Num muds in lvl (AE only)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Abe start xpos (AE only)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Abe start ypos (AE only)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Total muds in game</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Bad ending muds</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Good ending muds</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2031,6 +2111,86 @@ Overwrite them with the ones of this path?</source>
         <source>Cannot show animation &quot;%1&quot;: its first frame is outside its picture.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>LCD screen, message %1%2: &quot;%3&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> (the first of random messages %1 to %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+With its switch on: message %1: &quot;%2&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+The game scrolls the message through the screen; shown here from its first word.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>LCD status board: %1
+The game fills in the numbers while it runs (shown here: %2 Mudokon(s) and nothing rescued or killed).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gas countdown %1
+The game counts it down while it runs, from the time in the object (%2 seconds).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Brew machine counter %1
+The game counts the bottles left while it runs, from the number in the object (%2).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colourful meter (%1 meters in the group): %2
+The gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>start filled: full, and it drains when its switch comes on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>starts empty and fills as the switches come on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+When all %1 meters are on it shows the mines alarm countdown (%2 seconds) beside the gauge: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+A start-filled meter never shows the countdown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game (relive) was not found. Set its location in Options &gt; Play from here settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game data directory was not found (the directory that has relive_data in it). Set it in Options &gt; Play from here settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level of this path is not known: it is read from the path&apos;s place, .../levels/&lt;level&gt;/&lt;number&gt;/path.json. Save the path there first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This camera has no picture, so the game cannot start there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not set up the temporary mod in %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RecoveryDialog</name>
@@ -2885,6 +3045,25 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Blend 3</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ThemeProperty</name>
+    <message>
+        <source> (not found)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No theme of this name in the game data or the mod: the object&apos;s picture cannot be found. The value is kept; pick one from the list, or add the theme.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Look for themes again (in the game data and the open mod); the value stays</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

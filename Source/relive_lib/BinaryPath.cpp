@@ -407,25 +407,10 @@ void BinaryPath::ClearSpawnedFlags()
 
 PathThrowable PathThrowableFromString(const std::string& name, const char* where)
 {
-    if (name == "rock")
-    {
-        return PathThrowable::eRock;
-    }
-    if (name == "meat")
-    {
-        return PathThrowable::eMeat;
-    }
-    if (name == "bone")
-    {
-        return PathThrowable::eBone;
-    }
-    if (name == "grenade")
-    {
-        return PathThrowable::eGrenade;
-    }
-    if (name != "none")
+    PathThrowable result = PathThrowable::eNone;
+    if (!PathThrowableByName(name, result))
     {
         LOG_ERROR("%s has throwable \"%s\", which is not rock, meat, bone, grenade or none: none is used", where, name.c_str());
     }
-    return PathThrowable::eNone;
+    return result;
 }

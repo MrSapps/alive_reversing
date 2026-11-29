@@ -16,9 +16,11 @@
 #include <QFileDialog>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include "ResizeableArrowItem.hpp"
 #include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
+#include "MotionPreview.hpp"
 #include "EditorGraphicsScene.hpp"
 #include <QLineEdit>
 #include "StringProperty.hpp"
@@ -27,8 +29,6 @@
 #include "BasicTypeProperty.hpp"
 #include "EnumProperty.hpp"
 #include "ChangeMapSizeDialog.hpp"
-#include "MessageEditorDialog.hpp"
-#include "PathDataEditorDialog.hpp"
 #include "AddObjectDialog.hpp"
 #include "GridPlacement.hpp"
 #include "TransparencyDialog.hpp"
@@ -207,21 +207,79 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
 
     addDockWidget(Qt::RightDockWidgetArea, ui->propertyDockWidget);
     addDockWidget(Qt::RightDockWidgetArea, ui->undoHistoryDockWidget);
+    mMotionPreview = new MotionPreviewPanel(this);
+    addDockWidget(Qt::RightDockWidgetArea, mMotionPreview);
 
     ui->propertyDockWidget->setMinimumWidth(310);
 
     setContextMenuPolicy(Qt::PreventContextMenu);
 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
+
+    // The level's own values (level_info.json, one folder above the path's): facts shown with the path's properties
+    {
+        QFile levelInfo(QDir(mPathDirectory).absoluteFilePath(QStringLiteral("../level_info.json")));
+        if (levelInfo.open(QIODevice::ReadOnly))
+        {
+            const nlohmann::json info = nlohmann::json::parse(levelInfo.readAll().toStdString(), nullptr, false);
+            if (info.is_object())
+            {
+                LevelFacts facts;
+                facts.mKnown = true;
+                facts.mReverb = info.value("reverb", 0);
+                facts.mBackgroundMusic = info.value("background_music", -1);
+                if (info.contains("mudokons") && info["mudokons"].is_object())
+                {
+                    facts.mMudsTotal = info["mudokons"].value("total", 0);
+                    facts.mMudsGoodEnding = info["mudokons"].value("good_ending", 0);
+                    facts.mMudsBadEnding = info["mudokons"].value("bad_ending", 0);
+                    facts.mMudsInLevel = info["mudokons"].value("in_level", 0);
+                }
+                mModel->SetLevelFacts(facts);
+            }
+        }
+    }
+    mScene->SetLayersShown(LayersWanted());
+    SyncPropertyEditor();
+}
+
+// The layers are drawn over the sprites when the option is on and there are sprites to draw them over (or the overlays are off, which shows the picture as the game does)
+bool EditorTab::LayersWanted() const
+{
+    return mSprites && mSprites->LayersShown() && (mSprites->Enabled() || !mSprites->OverlaysShown());
+}
+
+void EditorTab::SelectCamera(EditorCamera* pCamera)
+{
+    SelectionHandle handle;
+    handle.mCamera = pCamera;
+    mSelection.Set({handle});
+}
+
+void EditorTab::MotionPreviewChanged()
+{
+    if (mMotionPreview)
+    {
+        mMotionPreview->Refresh();
+    }
 }
 
 void EditorTab::SpritesChanged()
 {
+    mScene->SetLayersShown(LayersWanted());
     for (QGraphicsItem* item : mScene->items())
     {
         if (auto* rectItem = dynamic_cast<ResizeableRectItem*>(item))
         {
             rectItem->SpritesChanged();
+        }
+        else if (auto* arrowItem = dynamic_cast<ResizeableArrowItem*>(item))
+        {
+            arrowItem->setVisible(!mSprites || mSprites->OverlaysShown());
+        }
+        else if (auto* cameraItem = dynamic_cast<CameraGraphicsItem*>(item))
+        {
+            cameraItem->SetOutlineShown(!mSprites || mSprites->OverlaysShown());
         }
     }
 }
@@ -233,17 +291,26 @@ ResizeableRectItem* EditorTab::MakeResizeableRectItem(MapObjectBase* pMapObject)
 
 ResizeableArrowItem* EditorTab::MakeResizeableArrowItem(CollisionObject* pCollisionObject)
 {
-    return new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    auto* item = new ResizeableArrowItem(ui->graphicsView, pCollisionObject, *mModel, mScene->GetTransparencySettings().CollisionTransparency(), mSnapSettings, *this);
+    item->setVisible(!mSprites || mSprites->OverlaysShown());
+    return item;
 }
 
 CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int x, int y, int w, int h)
 {
-    return new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
+    auto* item = new CameraGraphicsItem(pCamera, x, y, w, h, mScene->GetTransparencySettings().CameraTransparency());
+    item->SetOutlineShown(!mSprites || mSprites->OverlaysShown());
+    item->SetLabelClickedHandler([this](EditorCamera* camera)
+    {
+        SelectCamera(camera);
+    });
+    return item;
 }
 
 void EditorTab::OnSelectionChanged()
 {
     SyncPropertyEditor();
+    MotionPreviewChanged();
 }
 
 void EditorTab::SyncPropertyEditor()
@@ -252,6 +319,11 @@ void EditorTab::SyncPropertyEditor()
     if (selected.size() == 1)
     {
         PopulatePropertyEditor(selected[0]);
+    }
+    else if (selected.empty())
+    {
+        // Nothing selected: the path's own properties
+        PopulatePropertyEditor(SelectionHandle());
     }
     else
     {
@@ -280,7 +352,8 @@ PendingEdit EditorTab::BeginEdit(const std::string& text)
 {
     // Only one transaction can be open: whatever drag is going on is abandoned.
     mScene->CancelGeometryEdit();
-    return PendingEdit{mModel->Begin(text), mScene->SelectedHandles()};
+    // The selection as it is (a selected camera is not a scene item, so it is not in the scene's)
+    return PendingEdit{mModel->Begin(text), mSelection.Handles()};
 }
 
 void EditorTab::CommitEdit(PendingEdit& pending, const std::vector<SelectionHandle>& selectionAfter, const std::string& text, const PropertyChange* pPropertyChange)
@@ -486,6 +559,57 @@ EditorTab::~EditorTab()
     // destruction, no matter what later parts of the process happen to do internally.
     mUndoStack.disconnect();
     delete ui;
+}
+
+void EditorTab::CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const
+{
+    for (u32 x = 0; x < mModel->XSize(); x++)
+    {
+        for (u32 y = 0; y < mModel->YSize(); y++)
+        {
+            const EditorCamera* pCamera = mModel->CameraAt(x, y);
+            if (!pCamera || pCamera->mName.empty())
+            {
+                continue;
+            }
+            const QString name = QString::fromStdString(pCamera->mName);
+            const auto& layers = pCamera->mCameraImageandLayers;
+            auto add = [&](const ImageRef& image, const QString& suffix)
+            {
+                if (!image.IsNull())
+                {
+                    images.emplace_back(name + suffix + QStringLiteral(".png"), image.Pixmap().toImage());
+                }
+            };
+            add(layers.mCameraImage, QString());
+            add(layers.mForegroundLayer, QStringLiteral("fg"));
+            add(layers.mBackgroundLayer, QStringLiteral("bg"));
+            add(layers.mForegroundWellLayer, QStringLiteral("fg_well"));
+            add(layers.mBackgroundWellLayer, QStringLiteral("bg_well"));
+            // The manifest of the layers, as a save writes it
+            nlohmann::json names = nlohmann::json::array();
+            for (const auto& [layer, suffix] : {std::make_pair(&layers.mForegroundLayer, "fg"), std::make_pair(&layers.mForegroundWellLayer, "fg_well"), std::make_pair(&layers.mBackgroundLayer, "bg"), std::make_pair(&layers.mBackgroundWellLayer, "bg_well")})
+            {
+                if (!layer->IsNull())
+                {
+                    names.push_back(pCamera->mName + suffix + ".png");
+                }
+            }
+            nlohmann::json j;
+            j["layers"] = names;
+            texts.emplace_back(name + QStringLiteral(".json"), QByteArray::fromStdString(j.dump(4)));
+        }
+    }
+}
+
+QPointF EditorTab::ViewCenter() const
+{
+    return ui->graphicsView->mapToScene(ui->graphicsView->viewport()->rect().center());
+}
+
+void EditorTab::RequestPlayFrom(const QPointF& scenePos, bool withPosition)
+{
+    emit PlayFromHereRequested(scenePos, withPosition);
 }
 
 void EditorTab::CenterViewOn(const QPointF& scenePos)
@@ -781,27 +905,6 @@ bool EditorTab::DoSave(QString fileName)
         mStatusBar->showMessage(tr("Save failed"));
         return false;
     }
-}
-
-void EditorTab::EditHintFlyMessages()
-{
-    auto pDlg = new MessageEditorDialog(this, this, *mModel, false);
-    pDlg->exec();
-    delete pDlg;
-}
-
-void EditorTab::EditLCDScreenMessages()
-{
-    auto pDlg = new MessageEditorDialog(this, this, *mModel, true);
-    pDlg->exec();
-    delete pDlg;
-}
-
-void EditorTab::EditPathData()
-{
-    auto pDlg = new PathDataEditorDialog(this, this);
-    pDlg->exec();
-    delete pDlg;
 }
 
 void EditorTab::EditMapSize()

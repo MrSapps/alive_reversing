@@ -1,5 +1,7 @@
 #include "stdafx.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "StatusLight.hpp"
+#include "../relive_lib/ObjectInit/StatusLightInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -50,38 +52,13 @@ StatusLight::StatusLight(relive::Path_StatusLight* pTlv, const Guid& tlvId, Reso
 
     Animation_Init(GetAnimRes(AnimId::Status_Light_Red));
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eStatusLight, GetGameType() == GameType::eAe));
     GetAnimation().SetRender(false);
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-
-    if (!mIgnoreGridSnapping)
-    {
-        mXPos = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(mXPos)));
-    }
-
-    mYPos = FP_FromInteger((pTlv->mTopLeftY + pTlv->mBottomRightY) / 2);
-
-    PathLine* pPathLine = nullptr;
-    FP hitX = {};
-    FP hitY = {};
-    const auto bCollision = gCollisions->Raycast(
-        mXPos,
-        mYPos,
-        mXPos,
-        mYPos + (GetSpriteScale() * FP_FromInteger(56)),
-        &pPathLine,
-        &hitX,
-        &hitY,
-        GetScale() == Scale::Fg ? kFgFloor : kBgFloor); // TODO: mouze check, 0xF1 : 0x10 seemed like it should be 0x1 : 0x10
-
-    if (!mIgnoreGridSnapping)
-    {
-        if (bCollision)
-        {
-            mYPos = hitY - (GetSpriteScale() * FP_FromInteger(56));
-        }
-    }
+    // Where a status light is (x on the grid unless it ignores it, y that high above the floor under it) is StatusLightInit's
+    const StatusLightInit::Result init = StatusLightInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
 
     mUntweakedXPos = mXPos;
     mUntweakedYPos = mYPos;

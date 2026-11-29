@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "DoorLight.hpp"
@@ -15,6 +16,7 @@
 #include "Path.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 #include "Map.hpp"
+#include "../relive_lib/LightLayout.hpp"
 
 namespace AO {
 
@@ -33,71 +35,32 @@ DoorLight::DoorLight(relive::Path_LightEffect* pTlv, const Guid& tlvId, Resource
     mSwitchId = pTlv->mSwitchId;
     mSwitchState = SwitchStates_Get(pTlv->mSwitchId);
 
-    s32 xOff = 0;
+    // Which light, which animation, where and how big: LightLayout, which the editor draws the light from too
+    static_assert(static_cast<s32>(relive::Path_LightEffect::Type::Star) == LightLayout::eStar && static_cast<s32>(relive::Path_LightEffect::Type::GoldGlow) == LightLayout::eGoldGlow
+                      && static_cast<s32>(relive::Path_LightEffect::Type::GreenGlow) == LightLayout::eGreenGlow && static_cast<s32>(relive::Path_LightEffect::Type::FlintGlow) == LightLayout::eFlintGlow
+                      && static_cast<s32>(relive::Path_LightEffect::Type::Switchable_RedGreenDoorLights) == LightLayout::eSwitchableRedGreenDoorLights
+                      && static_cast<s32>(relive::Path_LightEffect::Type::Switchable_RedGreenHubLight) == LightLayout::eSwitchableRedGreenHubLight,
+                  "LightLayout::Type is Path_LightEffect::Type");
+    const LightLayout::Light light = LightLayout::For(static_cast<s32>(pTlv->mType), SwitchStates_Get(pTlv->mSwitchId) != 0, pTlv->mDirection == relive::reliveXDirection::eLeft, pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mSize);
     switch (pTlv->mType)
     {
         case relive::Path_LightEffect::Type::GoldGlow:
-        {
-            mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::GoldGlow));
-            Animation_Init(GetAnimRes(AnimId::GoldGlow));
-            break;
-        }
-
         case relive::Path_LightEffect::Type::GreenGlow:
-        {
-            mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::GreenGlow));
-            Animation_Init(GetAnimRes(AnimId::GreenGlow));
-            break;
-        }
-
         case relive::Path_LightEffect::Type::FlintGlow:
-        {
-            mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::FlintGlow));
-            Animation_Init(GetAnimRes(AnimId::FlintGlow));
-            mHasSwitchId = true;
-            break;
-        }
-
         case relive::Path_LightEffect::Type::Switchable_RedGreenDoorLights:
-        {
-            mWidth = 0;
-            mHeight = 0;
-            if (SwitchStates_Get(pTlv->mSwitchId))
-            {
-                mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::GreenDoorLight));
-                Animation_Init(GetAnimRes(AnimId::GreenDoorLight));
-            }
-            else
-            {
-                mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::RedDoorLight));
-                Animation_Init(GetAnimRes(AnimId::RedDoorLight));
-                xOff = 6;
-            }
-            break;
-        }
-
         case relive::Path_LightEffect::Type::Switchable_RedGreenHubLight:
-        {
-            mWidth = 0;
-            mHeight = 0;
-            if (SwitchStates_Get(pTlv->mSwitchId))
-            {
-                mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::GreenHubLight));
-                Animation_Init(GetAnimRes(AnimId::GreenHubLight));
-            }
-            else
-            {
-                mLoadedAnims.push_back(resMan.LoadAnimation(AnimId::RedHubLight));
-                Animation_Init(GetAnimRes(AnimId::RedHubLight));
-            }
+            mWidth = light.mWidth;
+            mHeight = light.mHeight;
+            mHasSwitchId = light.mTintBySwitch;
+            mLoadedAnims.push_back(resMan.LoadAnimation(light.mAnim));
+            Animation_Init(GetAnimRes(light.mAnim));
             break;
-        }
 
         default:
             break;
     }
 
-    GetAnimation().SetFlipX(pTlv->mDirection == relive::reliveXDirection::eLeft);
+    GetAnimation().SetFlipX(light.mFlipX);
 
     if (sNextDoorLightUpdate < 0)
     {
@@ -105,26 +68,19 @@ DoorLight::DoorLight(relive::Path_LightEffect* pTlv, const Guid& tlvId, Resource
         sDoorLightUpdateTimer = sNextDoorLightUpdate + Math_RandomRange(30, 45);
     }
 
-    GetAnimation().SetIgnorePosOffset(true);
+    GetAnimation().SetIgnorePosOffset(light.mIgnorePosOffset);
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eLightEffect, GetGameType() == GameType::eAe));
     GetAnimation().SetRenderLayer(Layer::eLayer_Foreground_Half_17);
-    GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_3);
+    GetAnimation().SetBlendMode(static_cast<relive::TBlendModes>(light.mBlendMode));
 
     GetAnimation().SetBlending(false);
-    GetAnimation().SetSemiTrans(true);
+    GetAnimation().SetSemiTrans(light.mSemiTrans);
 
-    if (GetAnimation().GetFlipX())
-    {
-        mXPos = FP_FromInteger(pTlv->mTopLeftX - xOff);
-    }
-    else
-    {
-        mXPos = FP_FromInteger(xOff + pTlv->mTopLeftX);
-    }
+    mXPos = FP_FromInteger(light.mX);
 
     SetSpriteScale(FP_FromInteger(1));
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mYPos = FP_FromInteger(light.mY);
 }
 
 DoorLight::~DoorLight()

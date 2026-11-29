@@ -554,9 +554,53 @@ SET(data_conversion_src
     SpriteFx.cpp
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
-    data_conversion/Placement.hpp
-    data_conversion/Placement.cpp
+    ObjectInit/Placement.hpp
+    ObjectInit/Placement.cpp
     data_conversion/PathPlacement.hpp
+    ObjectInit/SligInit.hpp
+    ObjectInit/SligInit.cpp
+    ObjectInit/SlogInit.hpp
+    ObjectInit/SlogInit.cpp
+    ObjectInit/FixedPositionInit.hpp
+    ObjectInit/FixedPositionInit.cpp
+    ObjectInit/TrackLineInit.hpp
+    ObjectInit/TrackLineInit.cpp
+    ObjectInit/DoorInit.hpp
+    ObjectInit/DoorInit.cpp
+    ObjectInit/MudokonInit.hpp
+    ObjectInit/MudokonInit.cpp
+    ObjectInit/ScrabInit.hpp
+    ObjectInit/ScrabInit.cpp
+    ObjectInit/ParamiteInit.hpp
+    ObjectInit/ParamiteInit.cpp
+    ObjectInit/FleechInit.hpp
+    ObjectInit/FleechInit.cpp
+    ObjectInit/GlukkonInit.hpp
+    ObjectInit/GlukkonInit.cpp
+    ObjectInit/StatusLightInit.hpp
+    ObjectInit/StatusLightInit.cpp
+    ObjectInit/LeverInit.hpp
+    ObjectInit/LeverInit.cpp
+    ObjectInit/MineCarInit.hpp
+    ObjectInit/MineCarInit.cpp
+    ObjectInit/WellInit.hpp
+    ObjectInit/LiftInit.hpp
+    ObjectInit/LiftInit.cpp
+    ObjectInit/WellInit.cpp
+    ObjectInit/WorkWheelInit.hpp
+    ObjectInit/WorkWheelInit.cpp
+    ObjectInit/SlamDoorInit.hpp
+    ObjectInit/SlamDoorInit.cpp
+    ObjectInit/SlurgInit.hpp
+    ObjectInit/SlurgInit.cpp
+    ObjectInit/UxbInit.hpp
+    ObjectInit/UxbInit.cpp
+    ObjectInit/MineInit.hpp
+    ObjectInit/MineInit.cpp
+    ObjectInit/CrawlingSligInit.hpp
+    ObjectInit/CrawlingSligInit.cpp
+    ObjectInit/GreeterInit.hpp
+    ObjectInit/GreeterInit.cpp
     data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp
@@ -692,6 +736,7 @@ SET(relive_lib_src
     SoundDebug.cpp
     BinaryPath.hpp
     BinaryPath.cpp
+    PathInfoTypes.cpp
     SwitchStates.hpp
     SwitchStates.cpp
     FG1.hpp
@@ -817,6 +862,17 @@ SET(relive_lib_src
     Themes.hpp
     Themes.cpp
     LcdLayout.cpp
+    MeterLayout.hpp
+    MeterLayout.cpp
+    LightLayout.hpp
+    LightLayout.cpp
+    DrillMotion.hpp
+    DrillMotion.cpp
+    SpriteDrawOffset.hpp
+    SpriteDrawOffset.cpp
+    ShadowZoneColour.hpp
+    ShadowZoneColour.cpp
+    FixedPointMath.cpp
     LcdMessages.hpp
     LcdMessages.cpp
     ButtonGlyphs.hpp
@@ -942,6 +998,10 @@ add_executable(relive_lib_tests
     tests/PlacementTests.cpp
     tests/DataDrivenTests.cpp
     tests/LcdLayoutTests.cpp
+    tests/MeterLayoutTests.cpp
+    tests/LightLayoutTests.cpp
+    tests/DrillMotionTests.cpp
+    tests/ShadowZoneColourTests.cpp
     tests/ThemesTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
