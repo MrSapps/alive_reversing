@@ -56,6 +56,61 @@ TEST(SwitchRoles, EveryFieldNamedLikeASwitchInEitherGameHasARoleAndEveryRoleHasA
     }
 }
 
+// The data side made every TLV switch field a SwitchId (a number or a global name): each is reflected through the SwitchId overload (the name-or-number widget), keeps its role, and nothing that has a switch role is a plain integer
+TEST(SwitchRoles, EverySwitchIdFieldHasARoleAndNoFieldWithASwitchRoleIsStillAPlainInteger)
+{
+    int switchFields = 0;
+    std::vector<std::string> problems;
+    for (auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
+    {
+        if (!funcs.mNewFunc)
+        {
+            continue;
+        }
+        auto object = funcs.mNewFunc();
+        const ReflectedFields fields = ReflectedFields::Of(*object);
+        std::set<std::string> switchLabels;
+        for (const ReflectedInt& i : fields.mInts)
+        {
+            if (i.mKind == ReflectedInt::Kind::Switch)
+            {
+                switchLabels.insert(i.mName);
+            }
+        }
+        for (const std::string& list : fields.mSwitchLists)
+        {
+            switchLabels.insert(list);
+        }
+        switchFields += static_cast<int>(switchLabels.size());
+        for (const std::string& label : switchLabels)
+        {
+            const SwitchRoleEntry* role = SwitchRoles::Find(fields.mTlv, label);
+            if (!role)
+            {
+                problems.push_back(fields.mTlv + " / " + label + ": a SwitchId field with no role");
+            }
+            else if (role->mRole == SwitchRole::NotAnId && !(fields.mTlv == "lift_mudokon" && label == "Lift Switch ID"))
+            {
+                // (the one exception, found by this test: a lift mudokon's "Lift Switch ID" is the id of a lift, a pairing number the role table says is not a switch, but the data side gave it the SwitchId type; the widget shows it like a switch field)
+                problems.push_back(fields.mTlv + " / " + label + ": a SwitchId field whose role says it is not a switch id");
+            }
+        }
+        for (const ReflectedInt& i : fields.mInts)
+        {
+            const SwitchRoleEntry* role = SwitchRoles::Find(fields.mTlv, i.mName);
+            if (role && role->mRole != SwitchRole::NotAnId && i.mKind != ReflectedInt::Kind::Switch && !switchLabels.count(i.mName))
+            {
+                problems.push_back(fields.mTlv + " / " + i.mName + ": has a switch role but is visited as a plain integer");
+            }
+        }
+    }
+    for (const std::string& p : problems)
+    {
+        ADD_FAILURE() << p;
+    }
+    EXPECT_GE(switchFields, 100) << "the data side has 110 switch fields in 66 structs";
+}
+
 TEST(SwitchRoles, TheEnginesIdsAndTheValueTypeBehave)
 {
     EXPECT_TRUE(SwitchRef::FromNumber(0).IsNone());
@@ -264,4 +319,30 @@ TEST(SwitchConnect, ConnectPicksTheWritersIdOrAFreeOneAndDisconnectGivesTheField
     EXPECT_EQ(p.mChanges[0].mNewValue, 0);
     EXPECT_FALSE(SwitchConnect::Disconnect(g, doorNone, "").mOk);
     EXPECT_EQ(SwitchConnect::WriterFields(g, lever), (std::vector<std::string>{"Switch ID"}));
+}
+
+// A field that was a number before the SwitchId adoption (a door's Switch ID, a lever's) takes a name like the three first ones: it becomes a global use, is no link, and a number next to it still links
+TEST(SwitchGraph, AFormerlyNumericFieldCanNameAGlobalSwitchAndANumberStillLinks)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("switches/path.json"), "feeco_depot");
+    MapObjectBase* door1 = FindObject(model, "door", 300);
+    ASSERT_TRUE(door1);
+    const ReflectedFields fields = ReflectedFields::Of(*door1);
+    const ReflectedInt* doorSwitch = fields.Int("Switch ID");
+    ASSERT_TRUE(doorSwitch);
+    ASSERT_EQ(doorSwitch->mKind, ReflectedInt::Kind::Switch);
+    EXPECT_EQ(doorSwitch->Ref(), SwitchRef::FromNumber(12)) << "the door reads switch 12 as before";
+    doorSwitch->SetGlobalName("story_done");
+    const SwitchGraph g = SwitchGraph::Build(model);
+    const auto use = g.Uses().find(SwitchRef::FromName("story_done"));
+    ASSERT_NE(use, g.Uses().end());
+    EXPECT_FALSE(use->second.mReaders.empty());
+    EXPECT_TRUE(g.LinksOf(door1).empty()) << "a name is a tag, not a link";
+    // the lever still links to the other door that reads 12
+    MapObjectBase* lever = FindObject(model, "lever");
+    ASSERT_TRUE(lever);
+    EXPECT_FALSE(g.LinksOf(lever).empty());
+    // and the name is written back as a string, the number as a number
+    EXPECT_NE(nlohmann::json::parse(model.ToJson()).dump().find("\"switch_id\":\"story_done\""), std::string::npos);
 }
