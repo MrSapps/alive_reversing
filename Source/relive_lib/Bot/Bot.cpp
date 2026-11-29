@@ -5118,7 +5118,12 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     past = std::abs(toY - slig.mY) <= 45 && (toX - slig.mX) * (mAbe.mX - slig.mX) <= 0;
                 }
             }
-            if (mIsAe && slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX) && !past)
+            // (one turning round, Motion_5_TurnAroundStanding, faces the way it turns to: the turn is how it goes off the
+            // end of its beat, with its back to him. The Barracks' path 1: out of the shadow at 1587 as the Slig at 1662
+            // turned to go, he ran from it past it and was shot.)
+            const bool turning = mIsAe && slig.mMotion == 5;
+            const bool facingLeft = turning ? !slig.mFacingLeft : slig.mFacingLeft;
+            if (mIsAe && (slig.mMotion == 0 || turning) && facingLeft == (mAbe.mX > slig.mX) && !past)
             {
                 continue;
             }
