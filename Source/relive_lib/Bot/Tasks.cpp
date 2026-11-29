@@ -17825,9 +17825,13 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                         }
                         else
                         {
-                            // (facing it in the pause, it turns its back after; facing away, it turns to it after)
+                            // (facing it in the pause, only what is left of the pause: as that ends it looks before it
+                            // turns, Brain_33_Paused. Zulag 11: from the crate at 1411..1534 down to the one at
+                            // 1459..1635, out of both for a few frames as the Slig at 1417 stood facing it, and shot as
+                            // its pause ran out. Facing it in the turn after the pause, it turns its back; facing away,
+                            // it turns to it after.)
                             const s32 face = sl.mFacingLeft ? 0 : 1;
-                            left = face != back && known ? quiet + it->second.mLeast[back] : quiet;
+                            left = face != back ? (sl.mPauseLeftNow > 0 ? sl.mPauseLeftNow : known ? quiet + it->second.mLeast[back] : quiet) : quiet;
                         }
                         least = std::min(least, left);
                     }
