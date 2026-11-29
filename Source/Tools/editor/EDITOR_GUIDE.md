@@ -82,6 +82,63 @@ many are in the level. Tooltips say what each is. A level is a document of its o
 
 ![The Level panel of a mod's level with an unsaved change](../../../build-ui/shots/tour_ae_level_panel_window.png)
 
+## 3c. The game node: the game's story as data
+
+Above the levels, the mod tree has a **Game** node. It is the mod's `game_config.json` (DATA_DRIVEN.md section 13): what the game
+used to hard-code about its story. Click it and the **Game** panel opens at the right. Like a level, it is a document of its own: its
+own undo history ("Game undo history"), a star on the node ("Game *") and on the panel title when it has unsaved changes, **Save**
+writes `game_config.json` (**Undo, Redo and Save act on it while its panel is what you used last**), Save all and the close prompts
+include it, and a crash leaves a recovery copy the editor offers next time. A mod with no `game_config.json` of its own starts from the
+game's values (the panel says so) and its first save writes the mod's own file, which then **replaces** the game's lists for that mod.
+Keys the editor has no column for are kept as they are.
+
+![The Story rules tab, on the game's shipped AE config](../../../build-ui/shots/tour_game_ae_rules.png)
+
+* **Switches.** The game's *global switches*: named, never cleared by a level change, saved with the game. **Add**, **Rename**, **Delete**.
+  A name is letters, digits and `_`, not starting with a digit. **Rename** changes the name in every rule and ending, in the paths of the
+  mod that are open (one undo step in each tab), and in the paths that are closed when you save the game config. **Delete** is refused while
+  anything uses the switch; select a switch and "Used by" lists the rules, endings and paths (path name, how many places) that name it.
+  A switch is tied to the paths that name it once it has been saved: a switch added in this session and renamed changes no path.
+  A path that is opened after a rename but before the save already shows the new name, and an undo of a rename after the save puts the old
+  name back in the files at the next save.
+* **Story rules.** One row per rule. **Trigger** is one of `on_arrive` (the change of screen to the level, optionally from a level),
+  `while_going_to`, `while_in` (every update while the next or the current level is the level), `on_camera` (Abe uses a door in the camera:
+  path and camera) and `on_door` (a door of the level is made: its id). **When** and **Unless** are lists of switches that must be on or off;
+  **Sets** and **Clears** are switches the rule turns on and off. A switch in a list is the name of a global switch, or a number from 2 to 255
+  (a level switch). **Effect** is text, several effects separated by `;` (hover the column header or a cell for this help):
+  `give <ability> [frames]`, `go <level> <path> <camera> <movie or -> <x> <y>`, `door open` or `door closed`.
+  A cell with a mistake is refused with the reason in the status bar and goes back to what it was.
+* **Start and flow.** Where the game starts (level, path, camera), which levels are its menu and credits, and the level where Abe greets.
+* **Level select**, **Demos** and **Movie select**: the menus' lists, one row each.
+* **Endings.** One row per ending, in the order they are tried (the first whose condition holds is played): the name, **Rescued at least**
+  (a number, `total` or `good`), **Killed at least** (a number or `bad`), the first screen (level, path, camera, movies separated by commas),
+  and flags (`yes`, `no`, or empty for "not in the file"): free animations, Abe invincible, infinite throwables, kill Abe, clear and restore
+  the restart tally, remove the pause menu, stop the gas, give a throwable; and the switches it clears. The table under it lists the screens
+  that follow each key press of the selected ending.
+
+The Game and Level panels belong to their nodes: they open when you select the node and **go away when a path tab gets the focus and the
+tree selection is another row**. While their node stays selected they stay.
+
+![The Endings tab: an ending and the screens after its key presses](../../../build-ui/shots/tour_game_ae_endings.png)
+
+![The Switches tab with the rules and paths that use a switch](../../../build-ui/shots/tour_game_ae_switches.png)
+
+![The same on Abe's Oddysee's config](../../../build-ui/shots/tour_game_ao_rules.png)
+
+## 3d. Switch fields: a number or a global name
+
+Every switch field of an object (a Glukkon's **Done Switch**, an AO well's **Once Switch**, a bird portal's **Movie Switches**, and the
+ones the data side moves to the same type) takes a **level switch number** (2 to 255; 0 and 1 are no switch) or the **name of a global
+switch**. The value is a drop-down you can type into; it lists the names of the Game node. Press Enter (or pick a name) to set it. Nonsense
+(`no good!`, 300) is refused and the field keeps its value; a name the game does not declare is kept but shown in red ("not declared": the
+engine reads it as no switch). A bird portal's movie switches are a list: type them separated by commas, or pick a name to add it.
+
+A global switch is not a link inside a path (it is set and read in other levels), so the link overlay does not draw an arrow for it:
+the object carries a **tag with the name** under it ("sets beat_a", "reads beat_a") and the Switches panel has a row with that name, who
+sets it and who reads it. The connect and disconnect tools leave a global name alone; change it in the property panel.
+
+![A Glukkon's Done Switch set to a global name, with the tag under him](../../../build-ui/shots/tour_game_ae_switch_field_view.png)
+
 ## 3b. Links: switches, doors and wells
 
 Switch ids and exits are drawn **on the path view** (the level is the graph's layout), not in a window of their own.

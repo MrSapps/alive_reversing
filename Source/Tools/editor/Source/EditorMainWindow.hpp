@@ -240,6 +240,8 @@ private:
     void ShowLevelDocument(LevelDocument* pLevel);
     void SetLevelIsCurrent(bool current);
     void SetGameIsCurrent(bool current);
+    // The Game and Level panels that the mod tree opened go away when a path tab has the focus and the tree's selection is not their node (they stay while their node is selected)
+    void HideDocksForTab();
     void EnsureGameDocument();
     void GameDocumentChanged();
     // What the game node asks of the paths of the mod: where a global switch is named, and changing the name in the open tabs and the closed files
@@ -289,6 +291,8 @@ private:
     GameConfigPanel* mGamePanel = nullptr;
     QUndoView* mGameHistory = nullptr;
     QLabel* mGameNote = nullptr;
+    bool mGameDockFromTree = false;
+    bool mLevelDockFromTree = false;
     Ui::EditorMainWindow* m_ui;
     QSettings m_Settings;
     ClipBoard mClipBoard;

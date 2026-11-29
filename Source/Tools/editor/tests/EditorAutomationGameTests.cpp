@@ -881,3 +881,66 @@ TEST(EditorGame, TheShippedGameConfigsOfBothGamesShowInTheTablesAndEveryCellSetT
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
 }
+
+// ---- The docks ------------------------------------------------------------------------------------
+
+TEST(EditorGame, TheGameAndLevelPanelsGoAwayWhenAPathHasTheFocusUnlessTheirNodeIsSelected)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("DockMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, modDir));
+    const auto visible = [&](const char* dock)
+    {
+        const auto r = client.Call({{"cmd", "get_state"}, {"target", dock}});
+        EXPECT_TRUE(r.value("ok", false)) << dock;
+        return r.at("result").value("visible", false);
+    };
+    const auto select = [&](const char* row)
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", row}}).value("ok", false)) << row;
+    };
+    const auto focusPath = [&]()
+    {
+        // (the focus goes to the tree first, as a click on a row does, then into the path)
+        ASSERT_TRUE(client.Call({{"cmd", "focus"}, {"target", "modTreeWidget"}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "focus"}, {"target", "@visible:graphicsView"}}).value("ok", false));
+        client.Call({{"cmd", "ping"}});
+    };
+
+    // The game node: its panel opens; the path gets the focus and the node is still selected: the panel stays
+    select("Game");
+    EXPECT_TRUE(visible("gameDockWidget"));
+    EXPECT_FALSE(visible("levelDockWidget"));
+    focusPath();
+    EXPECT_TRUE(visible("gameDockWidget")) << "the game node is still what the tree has selected";
+    // Another row is selected, then the path has the focus: the panel goes
+    select("Path 0");
+    focusPath();
+    EXPECT_FALSE(visible("gameDockWidget")) << "a path has the focus and the tree selection is not the game node";
+
+    // The same for a level
+    select("MI");
+    EXPECT_TRUE(visible("levelDockWidget"));
+    focusPath();
+    EXPECT_TRUE(visible("levelDockWidget")) << "the level node is still selected";
+    select("Path 0");
+    focusPath();
+    EXPECT_FALSE(visible("levelDockWidget"));
+
+    // Opening the game panel hides the level panel and the other way round
+    select("Game");
+    EXPECT_TRUE(visible("gameDockWidget"));
+    select("MI");
+    EXPECT_FALSE(visible("gameDockWidget"));
+    EXPECT_TRUE(visible("levelDockWidget"));
+    select("Game");
+    EXPECT_FALSE(visible("levelDockWidget"));
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

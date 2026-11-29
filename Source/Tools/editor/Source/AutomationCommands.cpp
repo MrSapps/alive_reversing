@@ -739,6 +739,14 @@ namespace Automation
 
     nlohmann::json ExecuteCommand(QWidget* root, const std::string& cmd, const nlohmann::json& request)
     {
+        if (cmd == "focus")
+        {
+            // Gives a widget the keyboard focus, as a click in it does
+            QWidget* target = RequireWidget(ResolveTargetRequired(root, request));
+            target->window()->activateWindow();
+            target->setFocus(Qt::MouseFocusReason);
+            return nlohmann::json::object();
+        }
         if (cmd == "ping")
         {
             return nlohmann::json::object();

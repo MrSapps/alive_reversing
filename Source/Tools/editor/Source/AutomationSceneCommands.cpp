@@ -625,6 +625,12 @@ namespace Automation
             }
             return r;
         }
+        if (cmd == "resize_window")
+        {
+            // The main window's size, for screenshots (offscreen windows are small)
+            mainWindow->resize(request.at("width").get<int>(), request.at("height").get<int>());
+            return nlohmann::json::object();
+        }
         if (cmd == "memory_report")
         {
             // What holds memory (view state): the decoded pictures of the one store (all tabs), the budget, the sprites, this process's resident size. "budget_mb" sets the decoded budget first.

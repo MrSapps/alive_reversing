@@ -516,6 +516,23 @@ void ModTreeWidget::SetGameDirty(bool dirty)
     }
 }
 
+bool ModTreeWidget::IsGameSelected() const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    return selected.size() == 1 && dynamic_cast<GameTreeItem*>(selected.first());
+}
+
+bool ModTreeWidget::IsLevelSelected(const QString& levelDir) const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    if (selected.size() != 1)
+    {
+        return false;
+    }
+    const auto* pLevel = dynamic_cast<LevelTreeItem*>(selected.first());
+    return pLevel && pLevel->LevelDir() == levelDir;
+}
+
 void ModTreeWidget::SelectGame()
 {
     for (QTreeWidgetItemIterator it(this); *it; ++it)

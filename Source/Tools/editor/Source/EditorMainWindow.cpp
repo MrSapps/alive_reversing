@@ -147,6 +147,7 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                 {
                     SetLevelIsCurrent(false);
                     SetGameIsCurrent(false);
+                    HideDocksForTab();
                 }
             });
     }
@@ -967,6 +968,20 @@ void EditorMainWindow::SetLevelIsCurrent(bool current)
     UpdateWindowTitle();
 }
 
+void EditorMainWindow::HideDocksForTab()
+{
+    if (mGameDock && mGameDock->isVisible() && mGameDockFromTree && !(mModTree && mModTree->IsGameSelected()))
+    {
+        mGameDock->setVisible(false);
+        mGameDockFromTree = false;
+    }
+    if (mLevelDock && mLevelDock->isVisible() && mLevelDockFromTree && !(mModTree && mLevelShown && mModTree->IsLevelSelected(mLevelShown->LevelName())))
+    {
+        mLevelDock->setVisible(false);
+        mLevelDockFromTree = false;
+    }
+}
+
 void EditorMainWindow::SetGameIsCurrent(bool current)
 {
     if (current && mLevelIsCurrent)
@@ -1040,7 +1055,9 @@ void EditorMainWindow::ShowGame()
     mGameNote->setText(mGameDoc->IsInherited() ? tr("This mod has no game_config.json of its own yet: these are the game's values. Saving writes the mod's own file, which then replaces the game's lists for this mod.")
                                                : tr("The game config of this mod (game_config.json): saved with Save while this panel is current."));
     mLevelDock->setVisible(false);
+    mLevelDockFromTree = false;
     mGameDock->setVisible(true);
+    mGameDockFromTree = true;
     mGameDock->raise();
     mGameDock->setWindowTitle(mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
     SetGameIsCurrent(true);
@@ -1234,6 +1251,8 @@ void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
                                                               : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())));
         mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
         mGameDock->setVisible(false);
+        mGameDockFromTree = false;
+        mLevelDockFromTree = false; // (the tree's own ShowLevel sets it)
         mLevelDock->setVisible(true);
         mLevelDock->raise();
     }
@@ -1251,6 +1270,7 @@ void EditorMainWindow::ShowLevel(const QString& levelDir)
     LevelDocument* pLevel = EnsureLevelDocument(file, levelDir, std::string());
     pLevel->ReloadIfClean();
     ShowLevelDocument(pLevel);
+    mLevelDockFromTree = true;
 }
 
 void EditorMainWindow::ShowLevelOfCurrentTab()
@@ -2217,6 +2237,7 @@ void EditorMainWindow::on_tabWidget_currentChanged(int /*index*/)
     }
     SetLevelIsCurrent(false);
     SetGameIsCurrent(false);
+    HideDocksForTab();
     UpdateWindowTitle();
 }
 
