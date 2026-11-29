@@ -455,6 +455,7 @@ void Model::EditProperties(const std::function<void(PathProperties&)>& fn)
 {
     TouchPath();
     fn(mProperties);
+    mColourInfoValid = false;
     Notify([&](IModelObserver& o)
         {
             o.OnPathPropertiesChanged();
@@ -895,6 +896,7 @@ bool Model::ApplySide(ModelEdit& edit, EditSide side)
     if (edit.mPath)
     {
         mProperties = forward ? edit.mPath->mNew : edit.mPath->mOld;
+        mColourInfoValid = false;
         events.push_back([this]()
             {
                 Notify([&](IModelObserver& o)

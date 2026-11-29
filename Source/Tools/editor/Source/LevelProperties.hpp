@@ -1,9 +1,40 @@
 #pragma once
 
+#include "../../relive_lib/PathInfoTypes.hpp"
 #include "../../relive_lib/Types.hpp"
+#include "nlohmann/json_fwd.hpp"
+#include <array>
+#include <map>
 #include <string>
 
 class IReflector;
+
+// The colour tables of a level or of an ender path's own map ("tints": {class: [r, g, b]}, "palettes": {class: "<name>.pal"}), read and looked up by the shared LevelColours (the same code the game uses). A class with no row has
+// no tint (the object is made as it is). The editor keeps whatever class names the file has, known or not.
+struct ColourTables final
+{
+    std::map<std::string, std::array<u8, 3>> mTints;
+    std::map<std::string, std::string> mPalettes;
+
+    bool operator==(const ColourTables& rhs) const
+    {
+        return mTints == rhs.mTints && mPalettes == rhs.mPalettes;
+    }
+    bool operator!=(const ColourTables& rhs) const
+    {
+        return !(*this == rhs);
+    }
+    bool Empty() const
+    {
+        return mTints.empty() && mPalettes.empty();
+    }
+    // Reads "tints" and "palettes" of a json object (LevelColours::Read)
+    static ColourTables FromJson(const nlohmann::json& object);
+    // Writes them into the object: a key is written if the table has rows or the object already has the key (so an emptied table is {} and a file that never had one does not get one)
+    void WriteTo(nlohmann::json& object) const;
+    // What LevelColours looks up
+    LevelInfo ToInfo() const;
+};
 
 // What a level says of itself: the values of its level_info.json (the file beside the level's path folders). A level's values are shared by every path of it, are their own document (LevelDocument)
 // and are shown in the property panel when the level is selected in the mod tree. A new level field is: a member here, its reading and writing in LevelProperties.cpp (FromJson, WriteTo)
@@ -21,10 +52,12 @@ struct LevelProperties final
     s32 mMudsGoodEnding = 0;
     s32 mMudsBadEnding = 0;
     s32 mMudsInLevel = 0;
+    // The colours of the objects of each class in this level (level_info.json: tints, palettes)
+    ColourTables mColours;
 
     bool operator==(const LevelProperties& rhs) const
     {
-        return mKnown == rhs.mKnown && mReverb == rhs.mReverb && mBackgroundMusic == rhs.mBackgroundMusic && mMudsTotal == rhs.mMudsTotal && mMudsGoodEnding == rhs.mMudsGoodEnding && mMudsBadEnding == rhs.mMudsBadEnding && mMudsInLevel == rhs.mMudsInLevel;
+        return mColours == rhs.mColours && mKnown == rhs.mKnown && mReverb == rhs.mReverb && mBackgroundMusic == rhs.mBackgroundMusic && mMudsTotal == rhs.mMudsTotal && mMudsGoodEnding == rhs.mMudsGoodEnding && mMudsBadEnding == rhs.mMudsBadEnding && mMudsInLevel == rhs.mMudsInLevel;
     }
     bool operator!=(const LevelProperties& rhs) const
     {

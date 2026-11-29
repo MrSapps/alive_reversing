@@ -196,6 +196,7 @@ public:
     }
     void OnPathPropertiesChanged() override
     {
+        mTree.mTab->RefreshColours();
         if (mTree.mShowingPath)
         {
             mTree.RefreshRows();
@@ -203,6 +204,7 @@ public:
     }
     void OnLevelFactsChanged() override
     {
+        mTree.mTab->RefreshColours();
         // The level's values are rows of the path's own panel (facts): made again, which is safe here as no editor of this panel is mid-edit when a level document changes
         if (mTree.mShowingPath)
         {

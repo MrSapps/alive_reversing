@@ -3243,6 +3243,8 @@ TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothin
 
 #include "GameConfigDocument.hpp"
 #include "GameConfigRows.hpp"
+#include "LevelDocument.hpp"
+#include "../../relive_lib/LevelColours.hpp"
 
 static std::string BaseConfigText()
 {
@@ -3798,4 +3800,101 @@ TEST(GameConfigDocument, TheRecoveryTextKeepsTheRenameBaseline)
     GameConfigDocument old(dir.filePath("g3.json"), BaseConfigText(), std::string(), nullptr);
     old.ApplyRecovered(doc.TextToSave());
     EXPECT_EQ(old.Json(), doc.Json());
+}
+
+// ---- Tints and palettes (the colour tables of a level and of an ender path) ---------------------------
+
+TEST(Colours, ALevelsTablesRoundTripWithEveryOtherKeyAndEveryUnknownClassKept)
+{
+    const std::string text = R"({"reverb": 3, "future": {"a": 1}, "tints": {"slig": [10, 20, 30], "mystery_class": [1, 2, 3]}, "palettes": {"slig": "x.pal"}, "mudokons": {"total": 4}})";
+    LevelProperties props = LevelProperties::FromJsonText(text);
+    ASSERT_TRUE(props.mKnown);
+    EXPECT_EQ(props.mColours.mTints.size(), 2u);
+    EXPECT_EQ(props.mColours.mPalettes.at("slig"), "x.pal");
+    // The shared code looks it up (the same as the game)
+    u8 r = 0, g = 0, b = 0;
+    ASSERT_TRUE(LevelColours::Tint(props.mColours.ToInfo(), "slig", r, g, b));
+    EXPECT_TRUE(r == 10 && g == 20 && b == 30);
+    EXPECT_FALSE(LevelColours::Tint(props.mColours.ToInfo(), "abe", r, g, b)) << "a class with no row has no tint";
+    EXPECT_EQ(LevelColours::Palette(props.mColours.ToInfo(), "slig"), "x.pal");
+
+    props.mColours.mTints["abe"] = {200, 100, 50};
+    props.mColours.mTints.erase("slig");
+    const nlohmann::json out = nlohmann::json::parse(props.ToJsonText(text));
+    EXPECT_EQ(out.at("tints").size(), 2u);
+    EXPECT_EQ(out.at("tints").at("abe"), nlohmann::json::array({200, 100, 50}));
+    EXPECT_EQ(out.at("tints").at("mystery_class"), nlohmann::json::array({1, 2, 3})) << "a class the editor does not know is kept";
+    EXPECT_FALSE(out.at("tints").contains("slig"));
+    EXPECT_EQ(out.at("palettes").at("slig"), "x.pal");
+    EXPECT_EQ(out.at("future").at("a"), 1) << "every other key is kept";
+    EXPECT_EQ(out.at("reverb"), 3);
+    // an emptied table is {} (the file had the key); a file that never had one gets none
+    props.mColours.mTints.clear();
+    EXPECT_TRUE(nlohmann::json::parse(props.ToJsonText(text)).at("tints").empty());
+    const LevelProperties none = LevelProperties::FromJsonText(R"({"reverb": 1})");
+    const nlohmann::json plain = nlohmann::json::parse(none.ToJsonText(R"({"reverb": 1})"));
+    EXPECT_FALSE(plain.contains("tints"));
+    EXPECT_FALSE(plain.contains("palettes"));
+}
+
+TEST(Colours, AnEnderPathsOwnTablesReplaceTheLevelsKeyByKeyAndRoundTrip)
+{
+    Model model;
+    nlohmann::json root = nlohmann::json::parse(ReadFixtureText("switches/path.json"));
+    root["map"]["tints"] = {{"slig", {50, 60, 70}}};
+    model.LoadJsonFromString(root.dump(), "mudomo_vault");
+    EXPECT_TRUE(model.Properties().mHasOwnTints);
+    EXPECT_FALSE(model.Properties().mHasOwnPalettes) << "the path has only the key it has";
+    LevelProperties level;
+    level.mKnown = true;
+    level.mColours.mTints = {{"slig", {1, 2, 3}}, {"abe", {4, 5, 6}}};
+    level.mColours.mPalettes = {{"slig", "level.pal"}};
+    model.SetLevelFacts(level);
+    u8 r = 0, g = 0, b = 0;
+    ASSERT_TRUE(LevelColours::Tint(model.ColourInfo(), "slig", r, g, b));
+    EXPECT_EQ(r, 50) << "the path's own tint replaces the level's";
+    EXPECT_FALSE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b)) << "the path's tints replace the level's table as a whole, as LevelColours::Read does";
+    EXPECT_EQ(LevelColours::Palette(model.ColourInfo(), "slig"), "level.pal") << "the palettes are the level's: the path has no key for them";
+    // edit and undo-able through the model's properties, and the file keeps the keys the path had
+    model.EditProperties([&](PathProperties& p)
+        {
+            p.mOwnColours.mTints["abe"] = {9, 9, 9};
+        });
+    ASSERT_TRUE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b));
+    EXPECT_EQ(r, 9);
+    const nlohmann::json saved = nlohmann::json::parse(model.ToJson());
+    EXPECT_EQ(saved.at("map").at("tints").at("abe"), nlohmann::json::array({9, 9, 9}));
+    EXPECT_FALSE(saved.at("map").contains("palettes"));
+    // a path that has none of its own writes none
+    Model plain;
+    plain.LoadJsonFromString(ReadFixtureText("switches/path.json"), "mines");
+    const nlohmann::json plainJson = nlohmann::json::parse(plain.ToJson());
+    EXPECT_FALSE(plainJson.at("map").contains("tints"));
+    EXPECT_FALSE(plainJson.at("map").contains("palettes"));
+}
+
+TEST(Colours, ALevelDocumentEditsTheTablesAsUndoStepsAndSavesThem)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("level_info.json");
+    {
+        QFile f(file);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"reverb": 2, "paths": [{"path_id": "1"}], "tints": {"slig": [1, 2, 3]}})");
+    }
+    LevelDocument doc(file, "mines", std::string(), nullptr);
+    ASSERT_EQ(doc.Properties().mColours.mTints.size(), 1u);
+    ASSERT_TRUE(doc.Edit([&]() { doc.MutableProperties().mColours.mTints["abe"] = {7, 8, 9}; }, [&]() { return PropertyChange{"Colours", QString(), QString(), "Add tint abe"}; }));
+    EXPECT_EQ(doc.Undo().undoText(), "Add tint abe");
+    EXPECT_FALSE(doc.IsClean());
+    doc.Undo().undo();
+    EXPECT_EQ(doc.Properties().mColours.mTints.size(), 1u);
+    EXPECT_TRUE(doc.IsClean());
+    doc.Undo().redo();
+    ASSERT_TRUE(doc.Save());
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const nlohmann::json saved = nlohmann::json::parse(f.readAll().toStdString());
+    EXPECT_EQ(saved.at("tints").at("abe"), nlohmann::json::array({7, 8, 9}));
+    EXPECT_EQ(saved.at("paths").size(), 1u) << "the level's other keys are kept";
 }

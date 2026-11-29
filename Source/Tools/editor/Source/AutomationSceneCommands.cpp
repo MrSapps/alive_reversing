@@ -18,6 +18,7 @@
 #include "LevelDocument.hpp"
 #include "GameConfigDocument.hpp"
 #include "GameConfigPanel.hpp"
+#include "ColoursEditor.hpp"
 #include "LinkOverlay.hpp"
 #include "ImageStore.hpp"
 #include <QFile>
@@ -619,6 +620,94 @@ namespace Automation
             {
                 throw CommandError("unknown game command: " + cmd);
             }
+            r["ok"] = ok;
+            if (!ok)
+            {
+                r["error"] = error;
+            }
+            return r;
+        }
+        if (cmd.rfind("colours_", 0) == 0)
+        {
+            // The colour tables of the level (the Level panel) or of the current path (an AE ender path's own): what the Tints and Palettes tables do, as commands
+            const bool onPath = request.value("target", std::string("level")) == "path";
+            ColoursEditor* editor = onPath ? RequireCurrentTab(mainWindow)->Colours() : mainWindow->LevelColoursEditor();
+            std::string error;
+            bool ok = true;
+            const auto str = [&](const char* key) { return request.at(key).get<std::string>(); };
+            nlohmann::json r = nlohmann::json::object();
+            if (cmd == "colours_add_tint")
+            {
+                ok = editor->AddTint(request.value("class", std::string()), &error);
+            }
+            else if (cmd == "colours_set_tint")
+            {
+                ok = editor->SetTint(str("class"), request.at("r").get<int>(), request.at("g").get<int>(), request.at("b").get<int>(), &error);
+            }
+            else if (cmd == "colours_remove_tint")
+            {
+                ok = editor->RemoveTint(str("class"), &error);
+            }
+            else if (cmd == "colours_set_tint_class")
+            {
+                ok = editor->SetTintClass(str("from"), str("to"), &error);
+            }
+            else if (cmd == "colours_add_palette")
+            {
+                ok = editor->AddPalette(request.value("class", std::string()), &error);
+            }
+            else if (cmd == "colours_set_palette")
+            {
+                ok = editor->SetPalette(str("class"), str("file"), &error);
+            }
+            else if (cmd == "colours_remove_palette")
+            {
+                ok = editor->RemovePalette(str("class"), &error);
+            }
+            else if (cmd == "colours_set_palette_class")
+            {
+                ok = editor->SetPaletteClass(str("from"), str("to"), &error);
+            }
+            else if (cmd == "colours_override")
+            {
+                editor->SetOverrideChecked(request.at("on").get<bool>());
+            }
+            else if (cmd != "colours_state")
+            {
+                throw CommandError("unknown colours command: " + cmd);
+            }
+            // (the state is always answered: the tables as the model has them and as the widgets show them)
+            const auto rows = [](const std::vector<std::vector<QString>>& cells)
+            {
+                nlohmann::json out = nlohmann::json::array();
+                for (const auto& row : cells)
+                {
+                    nlohmann::json j = nlohmann::json::array();
+                    for (const QString& c : row)
+                    {
+                        j.push_back(c.toStdString());
+                    }
+                    out.push_back(j);
+                }
+                return out;
+            };
+            r["tints"] = nlohmann::json::object();
+            for (const auto& [cls, rgb] : editor->Tables().mTints)
+            {
+                r["tints"][cls] = {rgb[0], rgb[1], rgb[2]};
+            }
+            r["palettes"] = nlohmann::json::object();
+            for (const auto& [cls, file] : editor->Tables().mPalettes)
+            {
+                r["palettes"][cls] = file;
+            }
+            r["shownTints"] = rows(editor->ShownTints());
+            r["shownPalettes"] = rows(editor->ShownPalettes());
+            r["editable"] = editor->Editable();
+            r["note"] = editor->ShownNote().toStdString();
+            r["visible"] = !editor->isHidden();
+            r["overrideShown"] = editor->OverrideShown();
+            r["overridden"] = editor->Overridden();
             r["ok"] = ok;
             if (!ok)
             {

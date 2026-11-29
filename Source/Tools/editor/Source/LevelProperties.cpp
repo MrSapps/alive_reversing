@@ -1,8 +1,49 @@
 #include "LevelProperties.hpp"
+#include "../../relive_lib/LevelColours.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <sstream>
+
+ColourTables ColourTables::FromJson(const nlohmann::json& object)
+{
+    LevelInfo info;
+    LevelColours::Read(object, info);
+    ColourTables out;
+    out.mTints = info.mTints;
+    out.mPalettes = info.mPalettes;
+    return out;
+}
+
+void ColourTables::WriteTo(nlohmann::json& object) const
+{
+    if (!mTints.empty() || object.contains("tints"))
+    {
+        nlohmann::json tints = nlohmann::json::object();
+        for (const auto& [name, rgb] : mTints)
+        {
+            tints[name] = {rgb[0], rgb[1], rgb[2]};
+        }
+        object["tints"] = tints;
+    }
+    if (!mPalettes.empty() || object.contains("palettes"))
+    {
+        nlohmann::json palettes = nlohmann::json::object();
+        for (const auto& [name, file] : mPalettes)
+        {
+            palettes[name] = file;
+        }
+        object["palettes"] = palettes;
+    }
+}
+
+LevelInfo ColourTables::ToInfo() const
+{
+    LevelInfo info;
+    info.mTints = mTints;
+    info.mPalettes = mPalettes;
+    return info;
+}
 
 LevelProperties LevelProperties::FromJsonText(const std::string& text)
 {
@@ -23,6 +64,7 @@ LevelProperties LevelProperties::FromJsonText(const std::string& text)
         out.mMudsBadEnding = muds.value("bad_ending", 0);
         out.mMudsInLevel = muds.value("in_level", 0);
     }
+    out.mColours = ColourTables::FromJson(info);
     return out;
 }
 
@@ -66,6 +108,7 @@ std::string LevelProperties::ToJsonText(const std::string& existingText) const
     SetKey<s32>(muds, "good_ending", mMudsGoodEnding, 0);
     SetKey<s32>(muds, "bad_ending", mMudsBadEnding, 0);
     SetKey<s32>(muds, "in_level", mMudsInLevel, 0);
+    mColours.WriteTo(info);
     return info.dump(4);
 }
 

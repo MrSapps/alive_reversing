@@ -28,6 +28,7 @@
 #include "LevelDocument.hpp"
 #include "GameConfigDocument.hpp"
 #include "GameConfigPanel.hpp"
+#include "ColoursEditor.hpp"
 #include "SwitchRef.hpp"
 #include "RecoveryStore.hpp"
 #include "PendingEdit.hpp"
@@ -122,6 +123,8 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mLevelProperties->setObjectName(QStringLiteral("levelPropertyEditor"));
         mLevelProperties->InitForLevel();
         layout->addWidget(mLevelProperties, 3);
+        mLevelColours = new ColoursEditor(contents);
+        layout->addWidget(mLevelColours, 3);
         auto* historyLabel = new QLabel(tr("Level undo history"), contents);
         layout->addWidget(historyLabel);
         mLevelHistory = new QUndoView(contents);
@@ -917,6 +920,29 @@ LevelDocument* EditorMainWindow::EnsureLevelDocument(const QString& levelInfoFil
     return it->second.get();
 }
 
+void EditorMainWindow::RefreshLevelColours()
+{
+    LevelDocument* pLevel = mLevelShown;
+    if (!pLevel)
+    {
+        mLevelColours->Clear();
+        return;
+    }
+    const bool editable = pLevel->ReadOnlyReason().empty();
+    mLevelColours->SetSource(pLevel->Properties().mColours, editable, editable ? tr("The colours of this level's objects (level_info.json: tints, palettes). Every path of the level has them; an ender path that has colours of its own uses those instead.") : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())),
+        [pLevel](const ColourTables& tables, const QString& text)
+        {
+            return pLevel->Edit([&]()
+                {
+                    pLevel->MutableProperties().mColours = tables;
+                },
+                [&]()
+                {
+                    return PropertyChange{QStringLiteral("Colours"), QString(), QString(), text};
+                });
+        });
+}
+
 void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
 {
     // Every open path of the level shows the new values at once
@@ -935,6 +961,10 @@ void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
     if (pLevel == mLevelShown)
     {
         mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
+        if (mLevelColours->Tables() != pLevel->Properties().mColours)
+        {
+            RefreshLevelColours(); // (an undo, a redo or a recovery changed the tables)
+        }
     }
     UpdateWindowTitle();
 }
@@ -1298,6 +1328,7 @@ void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
 {
     mLevelShown = pLevel;
     mLevelProperties->ShowLevel(pLevel);
+    RefreshLevelColours();
     mLevelHistory->setStack(pLevel ? &pLevel->Undo() : nullptr);
     if (pLevel)
     {

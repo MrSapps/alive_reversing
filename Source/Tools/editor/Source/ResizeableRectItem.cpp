@@ -1,4 +1,5 @@
 #include "ResizeableRectItem.hpp"
+#include "../../relive_lib/LevelColours.hpp"
 #include "CameraLayersItem.hpp"
 #include <algorithm>
 #include <QGraphicsSceneMouseEvent>
@@ -140,27 +141,32 @@ void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
 
 const QImage& ResizeableRectItem::ColouredSprite() const
 {
-    if (!mSprites || !mSprites->ShadowZonesShown())
+    if (!mSprites || !mMapObject)
     {
         return mSpriteImage;
+    }
+    // The colour the level gives objects of this class (LevelColours, the code the game asks), then the shadow zones add theirs on top, as in the game
+    s16 r = 127, g = 127, b = 127;
+    {
+        const char* tintClass = LevelColours::ClassOf(mMapObject->mBaseTlv->mTlvType);
+        u8 tr = 0, tg = 0, tb = 0;
+        if (*tintClass && LevelColours::Tint(mModel.ColourInfo(), tintClass, tr, tg, tb))
+        {
+            r = tr;
+            g = tg;
+            b = tb;
+        }
     }
     const auto* editorScene = dynamic_cast<const EditorGraphicsScene*>(scene());
-    if (!editorScene || editorScene->ShadowZones().empty())
-    {
-        return mSpriteImage;
-    }
     const bool isAe = mModel.Game() == GameType::eAe;
-    if (!ShadowZoneColour::ObjectApplies(mMapObject->mBaseTlv->mTlvType, isAe))
+    if (mSprites->ShadowZonesShown() && editorScene && !editorScene->ShadowZones().empty() && ShadowZoneColour::ObjectApplies(mMapObject->mBaseTlv->mTlvType, isAe))
     {
-        return mSpriteImage;
+        // The game looks at the object's x and at the middle of its bounding box (the frame's, scaled and added to its y): BaseAnimatedWithPhysicsGameObject::VRender
+        const FP scale = mSpriteScale < 0.75 ? FP_FromDouble(0.5) : FP_FromInteger(1);
+        const s32 top = FP_GetExponent(FP_FromInteger(mSpriteBoundMinY) * scale) + static_cast<s32>(mSpriteObjY);
+        const s32 bottom = FP_GetExponent(FP_FromInteger(mSpriteBoundMaxY) * scale) + static_cast<s32>(mSpriteObjY);
+        ShadowZoneColour::Calculate(editorScene->ShadowZones(), static_cast<s32>(mSpriteObjX), (top + bottom) / 2, mSpriteScale < 0.75, r, g, b);
     }
-    // The game looks at the object's x and at the middle of its bounding box (the frame's, scaled and added to its y): BaseAnimatedWithPhysicsGameObject::VRender
-    const FP scale = mSpriteScale < 0.75 ? FP_FromDouble(0.5) : FP_FromInteger(1);
-    const s32 top = FP_GetExponent(FP_FromInteger(mSpriteBoundMinY) * scale) + static_cast<s32>(mSpriteObjY);
-    const s32 bottom = FP_GetExponent(FP_FromInteger(mSpriteBoundMaxY) * scale) + static_cast<s32>(mSpriteObjY);
-    // Every object starts from 127 (neutral); a level's tint will multiply in here
-    s16 r = 127, g = 127, b = 127;
-    ShadowZoneColour::Calculate(editorScene->ShadowZones(), static_cast<s32>(mSpriteObjX), (top + bottom) / 2, mSpriteScale < 0.75, r, g, b);
     const int rgb = (r << 16) | (g << 8) | b;
     if (r == 127 && g == 127 && b == 127)
     {

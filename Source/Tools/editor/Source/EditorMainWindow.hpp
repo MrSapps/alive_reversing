@@ -25,6 +25,7 @@ class ModTreeWidget;
 class LevelDocument;
 class GameConfigDocument;
 class GameConfigPanel;
+class ColoursEditor;
 struct LeadSource;
 class PropertyTreeWidget;
 class QDockWidget;
@@ -94,6 +95,12 @@ public:
         return mGameIsCurrent;
     }
     void ShowGame();
+    ColoursEditor* LevelColoursEditor() const
+    {
+        return mLevelColours;
+    }
+    // Shows the shown level's colour tables in the Level panel's tables (after a change of the level or of its document)
+    void RefreshLevelColours();
     // Hides the Game panel (the document stays)
     void HideGame();
     // The document of a level_info.json that has one (a level shown, or with a path open in the open mod)
@@ -291,6 +298,7 @@ private:
     PropertyTreeWidget* mLevelProperties = nullptr;
     QUndoView* mLevelHistory = nullptr;
     QLabel* mLevelNote = nullptr;
+    ColoursEditor* mLevelColours = nullptr;
     std::unique_ptr<GameConfigDocument> mGameDoc;
     bool mGameIsCurrent = false;
     QDockWidget* mGameDock = nullptr;

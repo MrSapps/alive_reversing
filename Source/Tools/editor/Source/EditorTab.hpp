@@ -30,6 +30,7 @@ namespace Ui
 }
 
 class EditorGraphicsScene;
+class ColoursEditor;
 class ResizeableArrowItem;
 class ResizeableRectItem;
 class CameraGraphicsItem;
@@ -196,6 +197,12 @@ public:
     {
         mSaveWrapper = std::move(wrapper);
     }
+    // Shows the path's own colour tables (an AE ender path) in the colours panel under the properties, or the level's, read only, with the choice to give the path its own
+    void RefreshColours();
+    ColoursEditor* Colours() const
+    {
+        return mColours;
+    }
     ImageStore& Images() const
     {
         return *mImageStore;
@@ -299,6 +306,7 @@ private:
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
     GlobalNamesFn mGlobalNames;
+    ColoursEditor* mColours = nullptr;
     std::function<bool(const std::function<bool()>&)> mSaveWrapper;
     bool DoSaveFile(QString fileName);
     std::vector<std::pair<int, std::string>> mGlobalNamesGiven;

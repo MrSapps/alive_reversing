@@ -47,3 +47,44 @@ const std::string& LevelColours::Palette(const LevelInfo& info, const std::strin
     const auto it = info.mPalettes.find(tintClass);
     return it == info.mPalettes.end() ? kNone : it->second;
 }
+
+const std::vector<std::string>& LevelColours::KnownClasses()
+{
+    // The classes of the converter's table (OriginalTints) and of the engine's own asks (dove, rock, rock_sack, particle_burst, slog_gib)
+    static const std::vector<std::string> classes = {"abe", "abe_gib", "bone_bag", "crawling_slig", "dove", "drill", "fleech", "foot_switch", "glukkon", "lever", "lift_point", "meat_sack", "moving_bomb", "mud_gib", "mudokon", "paramite",
+                                                     "particle_burst", "pull_ring_rope", "rock", "rock_sack", "scrab", "security_claw", "security_claw_arm", "security_orb", "slam_door", "slig", "slog", "slog_gib", "slurg", "timed_mine", "trap_door", "uxb"};
+    return classes;
+}
+
+const char* LevelColours::ClassOf(ReliveTypes type)
+{
+    switch (type)
+    {
+        case ReliveTypes::eSlig: return "slig";
+        case ReliveTypes::eMudokon: return "mudokon";
+        case ReliveTypes::eFleech: return "fleech";
+        case ReliveTypes::eLiftPoint: return "lift_point";
+        case ReliveTypes::eGlukkon: return "glukkon";
+        case ReliveTypes::eParamite: return "paramite";
+        case ReliveTypes::eScrab: return "scrab";
+        case ReliveTypes::eSlog: return "slog";
+        case ReliveTypes::eSlurg: return "slurg";
+        case ReliveTypes::eDrill: return "drill";
+        case ReliveTypes::eFootSwitch: return "foot_switch";
+        case ReliveTypes::eLever: return "lever";
+        case ReliveTypes::ePullRingRope: return "pull_ring_rope";
+        case ReliveTypes::eTrapDoor: return "trap_door";
+        case ReliveTypes::eUXB: return "uxb";
+        case ReliveTypes::eMovingBomb: return "moving_bomb";
+        case ReliveTypes::eCrawlingSlig: return "crawling_slig";
+        case ReliveTypes::eMeatSack: return "meat_sack";
+        case ReliveTypes::eBoneBag: return "bone_bag";
+        case ReliveTypes::eSlamDoor: return "slam_door";
+        case ReliveTypes::eSecurityOrb: return "security_orb";
+        case ReliveTypes::eTimedMine: return "timed_mine";
+        case ReliveTypes::eSecurityClaw: return "security_claw";
+        case ReliveTypes::eRockSack: return "rock_sack";
+        case ReliveTypes::eDove: return "dove";
+        default: return "";
+    }
+}

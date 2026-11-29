@@ -31,9 +31,14 @@ struct PathProperties final
     s32 mOwnMudsBadEnding = 0;
     s32 mOwnMudsInLevel = 0;
 
+    // The path's own colour tables ("tints", "palettes" in its map): an ender path of AE carries them and they replace the level's for this path. Each is there only where the path file has the key.
+    bool mHasOwnTints = false;
+    bool mHasOwnPalettes = false;
+    ColourTables mOwnColours;
+
     bool operator==(const PathProperties& rhs) const
     {
-        return mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
+        return mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
             && mHasOwnReverb == rhs.mHasOwnReverb && mOwnReverb == rhs.mOwnReverb && mHasOwnMusic == rhs.mHasOwnMusic && mOwnBackgroundMusic == rhs.mOwnBackgroundMusic
             && mHasOwnMuds == rhs.mHasOwnMuds && mOwnMudsTotal == rhs.mOwnMudsTotal && mOwnMudsGoodEnding == rhs.mOwnMudsGoodEnding && mOwnMudsBadEnding == rhs.mOwnMudsBadEnding && mOwnMudsInLevel == rhs.mOwnMudsInLevel;
     }

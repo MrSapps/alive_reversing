@@ -163,6 +163,7 @@ set(PROJECT_SOURCES
         Source/AutomationServer.cpp
         Source/GameConfigPanel.cpp
         Source/GameConfigRows.cpp
+        Source/ColoursEditor.cpp
         Source/SwitchIdProperty.cpp
         Source/Dialogs.cpp
         Source/AutomationCommands.hpp
@@ -311,6 +312,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationRandomTests.cpp
     tests/EditorAutomationMemoryTests.cpp
     tests/EditorAutomationGameTests.cpp
+    tests/EditorAutomationColourTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)

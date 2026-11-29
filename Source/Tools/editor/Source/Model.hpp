@@ -14,6 +14,7 @@
 
 #include "EditorCamera.hpp"
 #include "PathProperties.hpp"
+#include "../../relive_lib/PathInfoTypes.hpp"
 #include "CollisionObject.hpp"
 #include "ModelEdit.hpp"
 #include "ImageStore.hpp"
@@ -401,6 +402,8 @@ public:
     {
         return mLevelFacts;
     }
+    // The colours the objects of this path are made with (LevelColours looks classes up in it): the level's tables, and for a path that has colours of its own (an AE ender path) those replace the level's
+    const LevelInfo& ColourInfo() const;
     // What a level value of this path's panel says about editing it (select the level in the mod tree, or why that cannot be done)
     const std::string& LevelEditHint() const
     {
@@ -411,6 +414,7 @@ public:
     {
         mLevelFacts = facts;
         mLevelEditHint = editHint;
+        mColourInfoValid = false;
         Notify([&](IModelObserver& o)
             {
                 o.OnLevelFactsChanged();
@@ -418,6 +422,7 @@ public:
     }
     PathProperties& MutableProperties()
     {
+        mColourInfoValid = false;
         return mProperties;
     }
     void EditProperties(const std::function<void(PathProperties&)>& fn);
@@ -530,6 +535,8 @@ private:
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
     PathProperties mProperties;
     LevelFacts mLevelFacts;
+    mutable LevelInfo mColourInfo;
+    mutable bool mColourInfoValid = false;
     std::string mLevelEditHint;
     // The path's engine data this model has no editing for yet ("grid_width", "grid_height", "throwable", and an ender path's "reverb", "background_music" and
     // "mudokons"), kept as dumped json so a save keeps it

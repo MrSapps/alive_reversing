@@ -1,5 +1,6 @@
 #include "Dialogs.hpp"
 #include "EditorTab.hpp"
+#include "ColoursEditor.hpp"
 #include "SpriteLoader.hpp"
 #include "EditorGraphicsView.hpp"
 #include "ui_EditorTab.h"
@@ -166,6 +167,28 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     ui->treeWidget = new PropertyTreeWidget(ui->dockWidgetContents_2);
     ui->treeWidget->setObjectName(QStringLiteral("treeWidget")); // preserve the name setupUi() gave the widget this replaces
     ui->verticalLayout_5->addWidget(ui->treeWidget);
+    mColours = new ColoursEditor(ui->dockWidgetContents_2);
+    mColours->setObjectName("pathColoursEditor");
+    ui->verticalLayout_5->addWidget(mColours);
+    mColours->SetPaletteChoices([this]()
+        {
+            // the .pal files of the data roots (the mod's and the game's)
+            QStringList out;
+            if (mSprites)
+            {
+                for (const QString& root : mSprites->LoaderFor(mModel->Game()).Roots())
+                {
+                    for (const QString& f : QDir(root).entryList({"*.pal"}, QDir::Files, QDir::Name))
+                    {
+                        if (!out.contains(f))
+                        {
+                            out << f;
+                        }
+                    }
+                }
+            }
+            return out;
+        });
 
     // Disable "already disabled" context menus on the QDockWidgets
     ui->propertyDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
@@ -177,6 +200,7 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
             mScene->update();
         });
     mScene->BuildFromModel(QDir(mPathDirectory).absolutePath());
+    RefreshColours();
     // (a measurement switch: decode every picture at once as the editor used to, to compare the open time and the memory)
     if (qEnvironmentVariableIsSet("RELIVE_EDITOR_EAGER_PICTURES"))
     {
@@ -355,6 +379,63 @@ void EditorTab::SyncPropertyEditor()
     {
         ClearPropertyEditor();
     }
+}
+
+void EditorTab::RefreshColours()
+{
+    const PathProperties& p = mModel->Properties();
+    // An ender path of AE carries values of its own that replace the level's: reverb, music, Mudokon counts, and the colours
+    const bool ender = p.mHasOwnReverb || p.mHasOwnMusic || p.mHasOwnMuds || p.mHasOwnTints || p.mHasOwnPalettes;
+    if (mModel->Game() != GameType::eAe || !ender)
+    {
+        mColours->Clear();
+        return;
+    }
+    const bool own = p.mHasOwnTints || p.mHasOwnPalettes;
+    const auto change = [this](const std::function<void(PathProperties&)>& fn, const QString& text)
+    {
+        PendingEdit pending = BeginEdit(text.toStdString());
+        mModel->EditProperties(fn);
+        CommitEdit(pending, GetScene().SelectedHandles(), text.toStdString());
+        return true;
+    };
+    if (own)
+    {
+        mColours->SetSource(p.mOwnColours, true, tr("This path's OWN colours: they replace the level's colours for this path (an ender path has its own)."),
+            [change](const ColourTables& tables, const QString& text)
+            {
+                return change([&](PathProperties& pp)
+                    {
+                        pp.mOwnColours = tables;
+                    }, text);
+            });
+    }
+    else
+    {
+        mColours->SetSource(mModel->Level().mColours, false, tr("This path uses the level's colours (shown here, read only). Give the path colours of its own to change them for this path alone."), nullptr);
+    }
+    mColours->SetOverride(true, own, [this, change](bool on)
+        {
+            if (on)
+            {
+                const ColourTables levelColours = mModel->Level().mColours;
+                change([&](PathProperties& pp)
+                    {
+                        pp.mHasOwnTints = true;
+                        pp.mHasOwnPalettes = true;
+                        pp.mOwnColours = levelColours;
+                    }, tr("Give the path colours of its own"));
+            }
+            else
+            {
+                change([&](PathProperties& pp)
+                    {
+                        pp.mHasOwnTints = false;
+                        pp.mHasOwnPalettes = false;
+                        pp.mOwnColours = ColourTables();
+                    }, tr("Use the level's colours"));
+            }
+        });
 }
 
 void EditorTab::EditTransparency()

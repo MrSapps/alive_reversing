@@ -783,3 +783,45 @@ TEST(DataDriven, ALevelsTintsAndPalettesAreReadAndAnEnderPathsOwnReplaceThem)
     LevelColours::Read(nlohmann::json::object(), info);
     EXPECT_TRUE(LevelColours::Tint(info, "abe", r, g, b));
 }
+
+#include <set>
+#include <algorithm>
+
+TEST(DataDriven, TheKnownTintClassesAreUniqueCoverEveryClassTheConverterWritesAndEveryTlvClassIsKnown)
+{
+    const std::vector<std::string>& known = LevelColours::KnownClasses();
+    EXPECT_FALSE(known.empty());
+    EXPECT_EQ(std::set<std::string>(known.begin(), known.end()).size(), known.size()) << "a class is listed once";
+    // every class the converter writes into a level_info.json, for every level of both games, is a known class (the editor offers the known ones)
+    for (const bool isAo : {false, true})
+    {
+        for (int level = static_cast<int>(EReliveLevelIds::eMenu); level <= static_cast<int>(EReliveLevelIds::eDesertEscape); ++level)
+        {
+            nlohmann::json json = nlohmann::json::object();
+            OriginalTints::Write(json, isAo, static_cast<EReliveLevelIds>(level));
+            for (const char* key : {"tints", "palettes"})
+            {
+                if (json.contains(key))
+                {
+                    for (auto it = json[key].begin(); it != json[key].end(); ++it)
+                    {
+                        EXPECT_NE(std::find(known.begin(), known.end(), it.key()), known.end()) << "the converter writes " << key << " for the class " << it.key() << " which LevelColours::KnownClasses does not list";
+                    }
+                }
+            }
+        }
+    }
+    // the class an object of a TLV type is made with is a known class, and the common ones are what the games call them
+    for (int t = 0; t < 400; ++t)
+    {
+        const char* cls = LevelColours::ClassOf(static_cast<ReliveTypes>(t));
+        if (*cls)
+        {
+            EXPECT_NE(std::find(known.begin(), known.end(), cls), known.end()) << cls;
+        }
+    }
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eSlig), "slig");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eMudokon), "mudokon");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eLiftPoint), "lift_point");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eDoor), "") << "a door takes no level colour";
+}

@@ -29,6 +29,15 @@ public:
     {
     }
 
+    void OnLevelFactsChanged() override
+    {
+        mScene.update(); // (the level's tints: the sprites are drawn again with them)
+    }
+    void OnPathPropertiesChanged() override
+    {
+        mScene.update();
+    }
+
     void OnObjectAdded(MapObjectBase* pObject) override
     {
         mScene.AddItemForObject(pObject);
