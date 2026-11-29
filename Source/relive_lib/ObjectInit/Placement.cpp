@@ -32,7 +32,7 @@ namespace Placement
         return it != facts.end() && it->second == value;
     }
 
-    // The rules, one per type and game, each from its constructor (the file:line is by the rule). Added one type at a time, each proven against the spawn dump.
+    // The one list of the types that are placed: a type name to its component's rule (each branch is one call; the rules are in ObjectInit/, COMPONENTS.md). Added one type at a time, each proven against the spawn dump.
     // A type that is not here is not placed: it is made at its rectangle as the game always did (see PLACEMENT_REVIEW.md for each and why).
     bool RuleFor(Game game, const std::string& name, const Facts& facts, FloorRule& rule)
     {
@@ -92,13 +92,7 @@ namespace Placement
         }
         else if (name == "door" || name == "well_local" || name == "well_express")
         {
-            // Abe uses a door standing inside its rectangle with Up (AE Abe.cpp:2465, AO :3605; AO RunTryEnterDoor and RunTryEnterWell running or jumping), a well likewise
-            // (AE :2490, 2866-2895). The door object itself is made from the rectangle's middle and top by the game, which is why they are left as they are.
-            rule.mOnePosition = true;
-            rule.mIsDoor = name == "door";
-            rule.mDoorBottom = rule.mIsDoor;
-            rule.mRayLength = ae ? 240 : 480;
-            rule.mFloorOptional = !rule.mIsDoor;
+            rule = DoorInit::UsableRule(game, name == "door");
         }
         else if (name == "mudokon" && ae)
         {

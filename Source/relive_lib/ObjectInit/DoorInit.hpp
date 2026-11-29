@@ -39,6 +39,10 @@ public:
         s32 mHitYFixed = 0;
     };
 
+    // The rule of the positions Abe uses a door (or, with isDoor false, a well: WellInit) from: one grid position inside the rectangle with a floor under it (Placement::UsablePositions),
+    // for the editor's placing of a door or a well and the converter's authoring fixes. AE Abe.cpp:2465, 2490, 2866-2895; AO RunTryEnterDoor and RunTryEnterWell.
+    static Placement::FloorRule UsableRule(Placement::Game game, bool isDoor);
+
     static Input InputOf(const relive::Path_Door& tlv, Placement::Game game, s32 themeYAdjust, s32 cameraLeft);
 
     static Result Run(const Input& input, const CollisionLineView& lines);

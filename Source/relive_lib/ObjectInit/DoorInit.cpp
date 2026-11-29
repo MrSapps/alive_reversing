@@ -4,6 +4,18 @@
 #include "../FixedPoint.hpp"
 #include "../Grid.hpp"
 
+Placement::FloorRule DoorInit::UsableRule(Placement::Game game, bool isDoor)
+{
+    const bool ae = game == Placement::Game::eAe;
+    Placement::FloorRule rule;
+    rule.mOnePosition = true;
+    rule.mIsDoor = isDoor;
+    rule.mDoorBottom = isDoor;
+    rule.mRayLength = ae ? 240 : 480;
+    rule.mFloorOptional = !isDoor;
+    return rule;
+}
+
 DoorInit::Input DoorInit::InputOf(const relive::Path_Door& tlv, Placement::Game game, s32 themeYAdjust, s32 cameraLeft)
 {
     Input input;
