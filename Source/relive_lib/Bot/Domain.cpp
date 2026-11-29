@@ -7802,11 +7802,17 @@ void Domain::Builder::GlukkonCalls()
                 const s32 ey = e.mLive ? e.mLiveY : e.mY2;
                 // (with nothing shut between it and the lever: Zulag 9's first executive office, the Slig behind the
                 // gate whose own lever is on the Glukkon's side)
-                onFloor = onFloor || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch <= 1 && e.mState != 1 && e.mHalf == lever.mHalf && std::abs(ey - lever.mY2) <= 30 &&
+                // (or one a spawner has let out, its switch on and it seen: Zulag 9's offices, the Slig 187 lets out with
+                // the Glukkon, down on the floor of the lever of 189)
+                onFloor = onFloor || (e.mKind == EntityKind::eSlig && !e.mGone && (e.mSwitch <= 1 || (world.Switch(e.mSwitch) != 0 && e.mLive)) && e.mState != 1 && e.mHalf == lever.mHalf && std::abs(ey - lever.mY2) <= 30 &&
                                 nav.CameraOf(ex, ey - 5) == nav.CameraOf(lever.CentreX(), lever.mY2 - 5) && FloorOpen(nav.Input(), world, ex, lever.CentreX(), lever.mY2 + 4, lever.mHalf));
             }
-            // (with the one he is in: a plan of it from the start is the Barracks' and FeeCo's, left as they were)
-            onFloor = onFloor && glukkon.mPossessed;
+            // (with the one he is in: a plan of it from the start is the Barracks' and FeeCo's, left as they were. Or
+            // with one on the lever's screen already, on its floor or the one over it, which the task takes over first:
+            // Zulag 9's offices, the Glukkon at 1762,878 over the lever of 189, with the one he had been in left down at
+            // 1499.)
+            const bool glukkonThere = glukkon.mY <= lever.mY2 + 30 && lever.mY2 - glukkon.mY <= 260 && nav.CameraOf(glukkon.mX, glukkon.mY - 5) == nav.CameraOf(lever.CentreX(), lever.mY2 - 5);
+            onFloor = onFloor && (glukkon.mPossessed || glukkonThere);
             with = with || onFloor;
             if ((!spawner && !with) || now == after || glukkon.mHalf != lever.mHalf)
             {
