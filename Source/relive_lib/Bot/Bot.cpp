@@ -4752,8 +4752,7 @@ bool Bot::FlierThreat() const
             std::vector<s32> home;
             const s32 homeLine = ShadowNear(abeNode, 16, &home, nullptr) ? (home.empty() ? nav.Nodes()[abeNode].mLine : nav.Nodes()[nav.Edges()[home.back()].mTo].mLine) : -1;
             std::vector<s32> route;
-            s32 routeCost = 0;
-            if (nav.FindPath(abeNode, mPlanNodes[0], EdgeCostFn(), route, &routeCost))
+            if (nav.FindPath(abeNode, mPlanNodes[0], EdgeCostFn(), route))
             {
                 bool found = false;
                 s32 gone = 0;
@@ -4787,8 +4786,10 @@ bool Bot::FlierThreat() const
                 }
                 if (!found)
                 {
-                    // (60: the thing itself)
-                    frames = routeCost + 60;
+                    // (60: the thing itself. The frames the way takes, not what the path search paid for it: by a
+                    // bird portal is 3000 a cell, and the Barracks' path 14 waited out a flier for ever on the
+                    // 15343 frames that came to on the floor of 1500.)
+                    frames = gone + 60;
                     endAt = along(mPlanNodes[0]);
                     // Then either back to a zone, or on to the next thing for as long as that is within
                     // reach of its track: whichever it leaves time for
