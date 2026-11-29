@@ -51,6 +51,9 @@ class Bot;
 //   healing
 //       AE only. Gives Abe the healing power he has in Necrum once both vault trials are done (his chant
 //       then cures sick Mudokons), so that Necrum's last part can be started at without playing the trials.
+//   kill_mudokon
+//       AE only. The Mudokon nearest to the controlled character dies as the game counts a death (health 0, taken away): its destructor tallies it against the Zulag the camera is in.
+//       dump_state then has "killed_mudokons", "rescued_mudokons" and "killed_per_zulag".
 //   give_throwables <count>
 //       AE only. Abe has that many more throwables, as if he had picked them up: a throw then makes the one the path says (its "throwable").
 //   expect_objects <type> <count>

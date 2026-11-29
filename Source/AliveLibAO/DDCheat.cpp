@@ -319,8 +319,7 @@ void DDCheat::Teleport()
     {
         if (sTeleport_Path <= 21u)
         {
-            const auto pPathRec = Path_Get_Bly_Record(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path);
-            if (pPathRec && pPathRec->mBlyName && pPathRec->mPathData && pPathRec->mCollisionData)
+            // (The path is not checked against the original game's tables any more: a path that is not there is reported by the loader)
             {
                 if (sTeleport_Cam <= 21)
                 {

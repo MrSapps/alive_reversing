@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/relive_config.h"
 #include "MainMenu.hpp"
+#include "OriginalMenuTables.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Map.hpp"
 #include "Engine.hpp"
@@ -1378,9 +1379,7 @@ MainMenuNextCam MainMenuController::Page_FMV_Level_Update_4D4AB0(u32 input_held)
         MenuFMV* pMenuFMV = &pDemosOrFmvs_BB4414.mFmvRec[field_230_target_entry_index];
         if (pMenuFMV->mFmvId >= 0)
         {
-            relive::FmvInfoEntry* pFmvRecord = Path_Get_FMV_Record(pMenuFMV->mLevel, pMenuFMV->mFmvId);
-
-            PlayMovie(pFmvRecord->mName, AfterMovie::eRestoreMenu);
+            PlayMovie(MenuMovieName(pMenuFMV->mLevel, static_cast<u16>(pMenuFMV->mFmvId)), AfterMovie::eRestoreMenu);
         }
         else
         {
@@ -1687,9 +1686,11 @@ MainMenuNextCam MainMenuController::LoadNewGame_Update_4D0920(u32 /*input*/)
         gAbe->SetUpdateDelay(1);
         mMap.SetActiveCam(field_244_lvl_id, field_246_path_id, field_248_camera, CameraSwapEffects::eInstantChange_0, {}, 0);
 
-        const relive::PathBlyRec* pPathData = Path_Get_Bly_Record(field_244_lvl_id, field_246_path_id);
-        gAbe->mXPos = FP_FromInteger(field_24A_abeXOff - pPathData->mPathData->mAbeStartXPos);
-        gAbe->mYPos = FP_FromInteger(field_24C_abeYOff - pPathData->mPathData->mAbeStartYPos);
+        s16 abeStartX = 0;
+        s16 abeStartY = 0;
+        MenuAbeStart(field_244_lvl_id, field_246_path_id, &abeStartX, &abeStartY);
+        gAbe->mXPos = FP_FromInteger(field_24A_abeXOff - abeStartX);
+        gAbe->mYPos = FP_FromInteger(field_24C_abeYOff - abeStartY);
 
         if (field_24E_start_scale == -1)
         {
@@ -1733,10 +1734,8 @@ MainMenuNextCam MainMenuController::BackStory_Or_NewGame_Update_4D1C60(u32 input
     {
         if (field_1FC_button_index == 0) // Show backstory
         {
-            relive::FmvInfoEntry* pFmvRecord = Path_Get_FMV_Record(EReliveLevelIds::eMenu, 4u);
-
             // The movie waits for Enter to be released so it doesn't skip itself
-            PlayMovie(pFmvRecord->mName, AfterMovie::eRestoreMenuSelectStartGame);
+            PlayMovie(MenuMovieName(EReliveLevelIds::eMenu, 4u), AfterMovie::eRestoreMenuSelectStartGame);
             return MainMenuNextCam(MainMenuCams::eNoChange);
         }
         else if (field_1FC_button_index == 1) // Start game

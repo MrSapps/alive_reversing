@@ -1,6 +1,6 @@
 #include "PathPlacement.hpp"
 #include "ThemeSelection.hpp"
-#include "PathMeta.hpp"
+#include "PathAreaBoards.hpp"
 #include <cstdlib>
 #include "relive_tlvs_serialization.hpp"
 #include <nlohmann/json.hpp>
@@ -269,7 +269,7 @@ namespace PathPlacement
         return changed;
     }
 
-    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName, bool fromOriginalData)
+    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName, OriginalUpgrade fromOriginalData)
     {
         bool upgraded = false;
         if (root.at("path_version").get<s32>() < kPlacedVersion)
@@ -283,12 +283,12 @@ namespace PathPlacement
             upgraded = true;
         }
         // A hidden status board of a path from before is the camera's property
-        if (PathMeta::AreaBoardsToCameras(root.at("map").at("cameras"), root.at("map").value("path_id", 0)))
+        if (PathAreaBoards::ToCameras(root.at("map").at("cameras"), root.at("map").value("path_id", 0)))
         {
             upgraded = true;
         }
         // The size of the camera grid and the throwable of an original path from before they were in the file
-        if (PathMeta::UpgradePathByFolderName(root, levelName, fromOriginalData))
+        if (fromOriginalData && fromOriginalData(root, levelName))
         {
             upgraded = true;
         }

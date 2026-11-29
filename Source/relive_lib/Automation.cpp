@@ -468,6 +468,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "healing");
     }
 
+    if (name == "kill_mudokon")
+    {
+        return expectArgs(0, "kill_mudokon");
+    }
+
     if (name == "give_throwables")
     {
         return expectArgs(1, "give_throwables <count>") && expectNumber(command.mArgs[0], 0);
@@ -1056,6 +1061,44 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         gAbe->mHaveShrykull = 0;
         gAbe->mHaveInvisibility = 0;
         gAbe->mRingPulseTimer = static_cast<s32>(sGnFrame) + 200000;
+        return true;
+    }
+
+    if (name == "kill_mudokon")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // Kills the Mudokon nearest to the controlled character the way the game counts a death: its health is 0 and it is taken away, and its destructor tallies the kill against the
+        // Zulag the camera is in (gKilledMudokons and gSavedKilledMudsPerZulag)
+        BaseAliveGameObject* pNearest = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (!pObj->GetDead() && pObj->Type() == ReliveTypes::eMudokon)
+            {
+                auto* pAlive = static_cast<BaseAliveGameObject*>(pObj);
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pNearest = pAlive;
+                }
+            }
+        }
+        if (!pNearest)
+        {
+            Fail(command, "kill_mudokon: no Mudokon");
+            return true;
+        }
+        pNearest->mHealth = FP_FromInteger(0);
+        pNearest->SetDead(true);
         return true;
     }
 
@@ -2206,6 +2249,14 @@ std::string Automation::StateJson(BaseMap& map) const
         // The area the camera put Abe in (what a status board's constructor sets, or the camera's "zulag_number" and "muds_in_area")
         state["zulag_number"] = gZulagNumber;
         state["muds_in_area"] = gMudokonsInArea;
+        state["killed_mudokons"] = gKilledMudokons;
+        state["rescued_mudokons"] = gRescuedMudokons;
+        nlohmann::json perZulag = nlohmann::json::array();
+        for (s8 n : gSavedKilledMudsPerZulag.mData)
+        {
+            perZulag.push_back(n);
+        }
+        state["killed_per_zulag"] = perZulag;
     }
 
     BaseGameObject* pModal = map.GetActiveModal();

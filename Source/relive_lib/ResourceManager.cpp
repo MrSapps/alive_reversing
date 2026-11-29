@@ -569,7 +569,10 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
                 }
                 else
                 {
-                    PathMeta::UpgradePathByFolderName(small, LvlDirName(level), basePath != mModPath);
+                    if (basePath != mModPath)
+                    {
+                        PathMeta::UpgradePathByFolderName(small, LvlDirName(level));
+                    }
                 }
                 result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
             }
@@ -1293,7 +1296,7 @@ private:
                     // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
                     try
                     {
-                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData))
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData ? &PathMeta::UpgradePathByFolderName : nullptr))
                         {
                             LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
                         }

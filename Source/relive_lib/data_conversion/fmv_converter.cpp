@@ -1,6 +1,8 @@
 #include "fmv_converter.hpp"
 #include "../../AliveLibAE/PathData.hpp"
 #include "../../AliveLibAO/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../FatalError.hpp"
 #include "../logger.hpp"
 #include "../FmvInfo.hpp"

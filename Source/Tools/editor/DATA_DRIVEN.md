@@ -136,37 +136,30 @@ a camera with only an area is kept).
 
 ## 6. Original-game tables kept for conversion
 
-The compiled tables of the originals are needed for one reason only: the original data files do not contain these values. After this work:
+The compiled tables of the originals are needed for one reason only: the original data files do not contain these values. **They now live in conversion-only files and
+no game code includes their headers** (the check: `grep -rl OriginalTables.hpp Source` lists only files under `relive_lib/data_conversion/` and one test).
+The game exe still links them (the game converts the original data at its first start, in the same exe), but only conversion code and the upgrade of older converted data call them.
 
-| table | where it is | who reads it | what replaced it at run time |
+| table | where it lives | who reads it | what replaced it at run time |
 | --- | --- | --- | --- |
-| throwable by overlay id (`gThrowableFromOverlayIdAE[252]`, `...AO[54]`) | `data_conversion/PathMeta.cpp` (as strings) | `PathMeta::WritePathKeys` (converter, and the upgrade of older files) | `path.json map.throwable` |
-| camera grid rows `PathData` (`[level][path]`) and overlay id (`PathBlyRec`) | `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp` | `PathMeta` (converter, upgrade), `AESaveConverter` (original saves) | `path.json map.x_size, y_size, grid_width, grid_height, overlay_id` |
-| reverb and music id (`PathRoot::mReverb`, `mBgMusicId`) | same | `PathMeta::WriteLevelKeys` | `level_info.json reverb, background_music` |
-| Mudokon counts (`sMudExtData`, `sMudsInLevelCount`) | `PathMeta.cpp` (`kAeMudsInLevel` and the constants); the two `PathDataExtensions` files are deleted | `PathMeta::WriteLevelKeys` | `level_info.json mudokons` |
-| movie lists (`*_FmvInfo`) and their flags | `PathData.cpp` of each game | `FmvList` (converter), `ResolveFmvName_*` (TLV conversion), `Path_GetAllFmvNames` (which movies are converted) | `fmvs.json`, the movie name in the TLV |
-| hidden board values | the original TLVs | the converter | the camera's `zulag_number`, `muds_in_area` |
+| camera grid rows `PathData`, level records `PathBlyRec` (overlay id), `PathRoot` (reverb, music id, sound blocks, BSQ names, CD names), collision roots, the roots `Path_Get_*` | `data_conversion/original_tables/AEOriginalTables.{cpp,hpp}`, `AOOriginalTables.{cpp,hpp}` (moved out of `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp`) | `PathMeta` (writes the keys, upgrades older files), `data_conversion.cpp`, `AESaveConverter` (original saves), `relive_tlvs_conversion.hpp` (`GetPathData` for TLV conversion) | `path.json map.x_size, y_size, grid_width, grid_height, overlay_id`, `level_info.json reverb, background_music`, `sound_info` of the path |
+| throwable by overlay id | `data_conversion/PathMeta.cpp` (as strings) | `PathMeta::WritePathKeys` | `path.json map.throwable` |
+| Mudokon counts | `data_conversion/PathMeta.cpp` (`kAeMudsInLevel`, the constants) | `PathMeta::WriteLevelKeys` | `level_info.json mudokons` |
+| movie lists with flags (`*_FmvInfo`) | in the two `OriginalTables.cpp` | `FmvList` (writes `fmvs.json`), `ResolveFmvName_*` (names in TLVs), `Path_GetAllFmvNames` (which movies are converted) | `fmvs.json`, the movie name in the TLV |
+| hidden status board values | the original TLVs | the converter (`TLVConverter.hpp`, `PathAreaBoards::ToCameras`) | the camera's `zulag_number`, `muds_in_area` |
+| level short codes (`"MI"`, `"\\MI.LVL;1"`) | `AliveLibAE/PathData.cpp`, `AliveLibAO/PathData.cpp` (what is left of them: a 17 / 16 row table) | `Path_Get_Lvl_Name`, `CdLvlName`, `Path_Format_CameraName` (save names, pause menu captions, demo file names, the conversion's folder names): decision 7, left alone | stays: decision 7 |
+| SEQ table (`gSeqData`, AO's `g_SeqTable_4C9E70` in `AliveLibAO/Map.cpp`) | `AliveLibAE/PathData.cpp` | `Map`, `MusicController`, `Paramite`, the sound tools | stays: a table of the engine's SEQ ids (file, volume), not per level. The converted `sound_info` (`seq_files` of a path's theme) lists the files of a level's SEQs; `SND_Load_Seqs` already combines the two, and replacing the id table is a sound change not done here |
+| menus' movie lists by (level, index) | `AliveLibAE/OriginalMenuTables.{cpp,hpp}`, `AliveLibAO/OriginalMenuTables.{cpp,hpp}` (names only, copied from the lists above) | the original menus: AE `MainMenu` movie select and backstory, AE `DDCheat` movie select, AO `MainMenu` movie select | stays: UI of the original games' menus. The AE debug cheat no longer changes the movie list's numbers (`Path_Get_FMV_Record(...)->mId--`) and no longer prints a frame count |
+| the level select's Abe start (AE `mAbeStartXPos`, `mAbeStartYPos` of the 17 menu paths) | `AliveLibAE/OriginalMenuTables.cpp` (`kAbeStarts`) | AE `MainMenu` level select | stays: UI of the original menu (it puts Abe before the path is loaded, so it cannot read the path json) |
 
-These are in `data_conversion/` (`PathMeta.*`, `FmvList.*`) or still in `PathData.cpp` of each game (the tables themselves were not moved: the files also hold
-other tables, see below). Everything above that reads them is conversion; no game object, `Map`, `Path` or `MusicController` reads one of these values.
+What changed for the code that read them:
+* `AliveLibAE/PathData.{hpp,cpp}` and `AliveLibAO/PathData.{hpp,cpp}` are now the runtime part only: `LevelIds`, the level codes, `Path_Format_CameraName`, `CdLvlName`, `Path_Get_Lvl_Name`, and (AE) the SEQ table. The conversion accessors (`Path_Get_Bly_Record`, `Path_Get_FMV_Record(level, id)`, `Path_Get_PathRoot`, `GetCollisions`, `GetPathData`, ...) are declared in the `OriginalTables.hpp` headers.
+* AO `DDCheat`'s teleport no longer checks that the path exists in the original tables (a path that is not there is reported by the loader).
+* Removed from the engine in the earlier rounds: `Path_Get_FMV_Record(level, name)`, `Path_Get_Reverb`, `Path_Get_BackGroundMusicId`, `Path_GetMudsInLevel`, `Path_SetMudsInLevel`, `Path_GetTotalMuds`, `Path_GoodEndingMuds`, `Path_BadEndingMuds`, the throwable tables, `Map::GetOverlayId`.
+* **Editor glue** (`editor_glue_dynamic_crt`): no original tables at all now. `PathPlacement::UpgradeToCurrent` takes the table upgrade as a function pointer (`OriginalUpgrade`) which the game's loader passes for the base data directory's files and the editor does not, so the editor links `PathPlacement.cpp` and `PathAreaBoards.cpp` (the hidden board migration, no tables) but not `PathData.cpp`, `PathMeta.cpp` or `FmvInfo.cpp`: checked on the linked `relive-editor` (`nm`: no `Path_Get_PathRoot`, `PathMeta::` or `Path_Get_Bly_Record`).
 
-**What was done to make it checkable.** The runtime files that read these tables are gone or changed (`Map.cpp` of both games, `Path.cpp`, `QuikSave.cpp`,
-`ThrowableArray.cpp`, `BaseThrowable.cpp`, the status boards, both `GameEnderController`s, the AE pause menu, `Abe`/`Glukkon` movie calls, `Bot/GameView.cpp`).
-**Not done: moving the tables out of the two `PathData.cpp` files.** They hold the level roots (sound blocks, SEQ names, level codes, the menus' lists) in the same arrays as the conversion tables, and the runtime still reads those: splitting them is a separate piece of work. The editor's glue gets `PathMeta.cpp` and `FmvInfo.cpp`: `PathPlacement.cpp` (needed by the editor) calls `PathMeta`, which reads the tables in `PathData.cpp`; `FmvInfo.cpp` because `PathData.cpp` calls `CollectUniqueFmvNames`. The editor passes `fromOriginalData = false`, so it never uses a table at run time, but the link needs them. Not trimmed (the converter's functions that `PathPlacement.cpp` now calls); it already had `PathData.cpp`.
-Include sites of `AliveLibAE/PathData.hpp` / `AliveLibAO/PathData.hpp` (grep `PathData.hpp`) at the end of this work:
-
-* conversion: `relive_lib/data_conversion/{PathMeta.cpp, FmvList.cpp, fmv_converter.cpp, data_conversion.cpp, data_conversion.hpp, relive_tlvs_conversion.hpp, AESaveConverter.hpp}`;
-  tests `relive_lib/tests/{DataDrivenTests.cpp, SoundGoldTests.cpp}`, `Tools/sound_gold/Main.cpp`, `relive_lib/Sound/SoundGold.cpp` (the sound tool).
-* still in the engine (so NOT fully isolated; each says why): `relive_lib/MapWrapper.cpp` (level enum conversions); `AliveLibAE/Map.cpp`, `AliveLibAO/Map.cpp`
-  (`gSeqData`, the SEQ tables, level codes); `AliveLibAE/MusicController.cpp`, `Paramite.cpp` (`gSeqData`: the SEQ table, a per level thing of the sound: audit S-findings, not done);
-  `AliveLibAE/LCDScreen.hpp`, `AliveLibAO/LCDScreen.hpp` (both: the header uses the types it pulls in); (the include lines of `AE/{Bone, Meat, FootSwitch, LiftPoint, Path, QuikSave}.cpp` and `AO/{Meat, HintFly, LCDScreen}.cpp` were removed: they built without it); `AliveLibAE/MainMenu.*`, `DDCheat.cpp`, `AliveLibAO/MainMenu.cpp`, `DDCheat.cpp`
-  (the cheat menus: `Path_Get_Bly_Record` for the Abe start of the level select (AE `mAbeStartXPos`), `Path_Get_FMV_Record(level, id)` for the movie select, `Path_Get_Lvl_Name`:
-  audit P5/D1); `AliveLibAE/PauseMenu.cpp`, `AliveLibAO/PauseMenu.cpp` (`Path_Format_CameraName`, decision 7); `AliveLibAO/Path.hpp`, `SaveGame.hpp`.
-* removed from the engine in this work: `Path_Get_FMV_Record(level, name)`, `Path_Get_Reverb`, `Path_Get_BackGroundMusicId`, `Path_GetMudsInLevel`, `Path_SetMudsInLevel`,
-  `Path_GetTotalMuds`, `Path_GoodEndingMuds`, `Path_BadEndingMuds`, the two throwable tables, `Map::GetOverlayId` (now `BaseMap`, from the path's data).
-
-Needed at run time for a reason other than conversion: the menus' movie/level lists (`Path_Get_FMV_Record(level, index)`, the Abe start of the level select),
-the SEQ tables (`gSeqData`, AO `g_SeqTable_4C9E70`), the level short codes (decision 7).
+Runtime users of `AliveLibA?/PathData.hpp` that remain, and why: `MapWrapper.cpp` (the level numbers), `Map.cpp` of both games and `MusicController`, `Paramite` (the SEQ table, `LevelIds`), the menus and `DDCheat` (level codes, `LevelIds`, the menu tables above), `LCDScreen.hpp` of both games, AO `Path.hpp` and `SaveGame.hpp`
+(`LevelIds`), the sound tool `relive_lib/Sound/SoundGold.cpp`.
 
 ## 7. What is left for the level enum to be removable
 
@@ -259,3 +252,40 @@ same build (first differing sample 161408 of about 261000 between two runs of th
 * The hidden board as a camera property was argued, not run, for kills and quick loads across it (5).
 * `ae_before` and `ao_before` data were reconverted twice by this branch's engine by mistake while comparing, and by the start engine again; the before dumps and the old path jsons used above were taken before that.
 * The path json version is 30 for items 2 to 6 together: they were built and proven in one tree, so they are committed together (see the commit message), not as five series.
+
+## 9. Found on the way, not fixed
+
+Both are in the engine as it was at the start commit, and both were seen with that commit's own build too.
+
+**The audio dump varies from run to run (`-dump_audio`).** The run-game notes say the WAV is rendered offline and locked to game time. Measured with `mines 1 1`, 240 frames, `SDL_AUDIO_DRIVER=dummy`:
+* The length is one sound frame per game frame it renders: 298410, 285180 and 261660 sample frames in three runs of the same script and build in one session, and 299880 twice in a later pair (when no load took longer). So it follows how many game frames the script's `wait_frames` took.
+* The first non-silent sample is not at the same place: 161408, 185222 and 187868 in the earlier runs, 198452 and 189632 in the later pair (6 frames apart).
+* Yet `hash_log` of those two later runs is identical for every one of the 241 frames: the world is the same while the sound starts 6 frames apart. So what moves is not the game state: it follows the wall clock somewhere between the game and the mixer (the sound files are loaded on the worker threads, and the music is started when they are in).
+* Aligned on the first non-silent sample, two runs of the same build differ after 45568 samples (about a second) in the later pair, 45862 in an earlier pair, and an old build against a new one after 41452. A shift of up to +-3000 samples does not make the later part equal (the difference is as large as the signal), so it is content, not delay.
+* Not found: whether it is the music or the effects that differ (the dump is one mixed stream), whether the dummy driver matters (the offline render does not use the device: `SDLSoundSystem::RenderDumpFrame` calls `RenderAudio` directly), or which sound varies. One thing to try: dump the SEQ playback (the Libsnd port) and the SPU voice keys per frame beside the WAV and compare two runs.
+
+**`GetPathTlvId` use after free when the game state is hashed (or quicksaved) in the frames after a change of level or path by a door.** The freed memory is the `Path_Door` TLV that Abe stood at: `FreePathResourceBlocks` (from `StartLoadCamera`) destroys the old level's paths while an object still holds its TLV, and `BaseAliveGameObject::GetPathTlvId` (called from `BaseGameObject::SaveState`) reads it.
+* Minimal script (AO, the start commit's own build and this one):
+```
+start board_room 6 1 565 231
+hash_log hashes.txt full
+wait_frames 40
+hold up 10
+wait_frames 60
+```
+* ASan: `heap-use-after-free ... READ of size 16 in BaseAliveGameObject::GetPathTlvId() (BaseAliveGameObject.cpp:445) <- BaseGameObject::SaveState (BaseGameObject.cpp:146) <- HashObject (StateHash.cpp:380) <- StateHash::Compute <- Automation::LogHash <- Automation::Update <- Engine::Game_Loop`; freed by `relive::Path_Door::~Path_Door <- TlvList::~TlvList <- BinaryPath::~BinaryPath <- BaseMap::FreePathResourceBlocks (BaseMap.cpp:55) <- AO::Map::StartLoadCamera (AO/Map.cpp:392) <- GoTo_Camera`.
+* Without `hash_log` (or with `hash_log` started after the change) the same script runs. In AE the same shows when `start` (which quicksaves) is run for many levels one after another in a single script (`area_ae` in the proofs: a quicksave in `start` read a freed TLV).
+* Why it matters: a quicksave taken in those frames (the game's autosave or the bot's checkpoints) would read the freed TLV too. Possibly why the AO doors that change level could not be scripted with hashing here.
+
+## 10. Hidden boards, quick loads and kills: what was run in the third round
+
+* `kill_mudokon` (new automation command: health 0 and taken away, so the destructor tallies it as the game does) and `dump_state` fields `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag`. Measured on this build only: `mines 1 33` (area 1/31 from a former hidden board): after `kill_mudokon`, `killed_per_zulag[1]` is 1 and `killed_mudokons` is 1; running right into camera 34 keeps area 1/31 and the tally. The start commit's engine has neither the command nor the fields, so the old and new tallies were **not** compared by a run: the tally is `gSavedKilledMudsPerZulag[gZulagNumber]++` in `Mudokon::~Mudokon`, and `gZulagNumber` was measured equal at 185 of the 187 board cameras (section 8).
+* `restore_check 200 up` (save, run 200 frames holding up, so the door is taken to another area, restore, check the restored world, run again and check it equals the first run) from `feeco_depot 14 2` (area 14/10) through the door to `2 8` (area 2/3): `OK` in the start commit's engine and in this one. This is a quick load across two areas; it does not print the areas in between. The `quicksave` + `quickload` commands could not be used for it: `quickload` after a door returned with the camera still in the second area in this build (`dump_state` showed `2 8`), and that was not looked into.
+* A Mudokon saved (not killed) in such a camera was not scripted: it needs a bird portal.
+* The throwable across a level change with a throwable picked up from a sack: not done (the sacks drop their rocks only to a character that jumps into them, and no compared old run was possible). With `give_throwables` on this build only: holding a bone in `bonewerkz` path 4 and going through the door to `bonewerkz_ender` path 14 (both `bone`) Abe had no throwable on the other side (`Mudokon_DunnoBegin` on a throw), whatever the door's `clear_throwables` says; not compared with the old engine.
+
+## 11. Third round: proofs of the table split (all measured, on the build `relive_m9`)
+
+After the split (section 6): spawn dumps AO 3317 rows identical, AE 7737 rows identical except the 87 hidden-board rows (same five cameras fail to start); per-frame world hash AE mines 312003 lines, AO rupture_farms 200693 lines, AE `bonewerkz` door to the ender 295737 lines, AO path change 221983 lines: all identical to the start commit's runs; the reverb/music/Mudokon log line at the first camera of all 21 levels identical to the start commit's;
+`relive_lib_tests` 614 pass (the 4 known failures); `ctest` 13 of 14 (`relive_render_test` not built); `relive-editor` has no original tables in it.
+An earlier run of these checks in this round was on a binary that had not been relinked after the split (an include path error in a new file was missed by the build log); they were all repeated on the verified build (`nm` shows `MenuMovieName` in it).

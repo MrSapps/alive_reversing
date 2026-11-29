@@ -47,11 +47,8 @@ include_directories(Source)
 add_library(editor_glue_dynamic_crt
     # The relive_lib bits the editor uses, compiled against the dynamic CRT - relive_lib
     # itself uses the static CRT so it can't be linked directly.
-    ../../relive_lib/FmvInfo.cpp
     ../../relive_lib/Grid.cpp
     ../../relive_lib/CollisionRaycast.cpp
-    ../../AliveLibAE/PathData.cpp
-    ../../AliveLibAO/PathData.cpp
     ../../relive_lib/CompressionType_4Or5.cpp
     ../../relive_lib/CamDecompressor.cpp
     ../../relive_lib/AnimResources.cpp
@@ -65,7 +62,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
     ../../relive_lib/data_conversion/Placement.cpp
     ../../relive_lib/data_conversion/PathPlacement.cpp
-    ../../relive_lib/data_conversion/PathMeta.cpp
+    ../../relive_lib/data_conversion/PathAreaBoards.cpp
     ../../relive_lib/data_conversion/DisplayPlacement.cpp
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp

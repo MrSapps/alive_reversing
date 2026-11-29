@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DDCheat.hpp"
+#include "OriginalMenuTables.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Map.hpp"
@@ -138,23 +139,18 @@ void DDCheat::Menu_Movies()
         sDDCheat_MovieSelectIdx++;
     }
 
-    if (Path_Get_FMV_Record(mMap.mCurrentLevel, sDDCheat_MovieSelectIdx)->mId <= 0)
+    // Entry 0 of a list is empty, and so is what comes after its last
+    if (!MenuMovieName(mMap.mCurrentLevel, static_cast<u16>(sDDCheat_MovieSelectIdx)))
     {
         sDDCheat_MovieSelectIdx = 1;
     }
 
-    if (mInputPressed & InputCommands::eDown)
-    {
-        Path_Get_FMV_Record(mMap.mCurrentLevel, sDDCheat_MovieSelectIdx)->mId--;
-    }
     if (mInputPressed & InputCommands::eUp)
     {
-        relive::FmvInfoEntry* movieToPlayInfo = Path_Get_FMV_Record(mMap.mCurrentLevel, sDDCheat_MovieSelectIdx);
-        relive_new Movie(movieToPlayInfo->mName, mResMan, mMap);
+        relive_new Movie(MenuMovieName(mMap.mCurrentLevel, static_cast<u16>(sDDCheat_MovieSelectIdx)), mResMan, mMap);
     }
 
-    const relive::FmvInfoEntry* fmvInfo = Path_Get_FMV_Record(mMap.mCurrentLevel, sDDCheat_MovieSelectIdx);
-    DDCheat::DebugStr("\n<- Movie -> %d %d %s \n", sDDCheat_MovieSelectIdx, fmvInfo->mId, fmvInfo->mName);
+    DDCheat::DebugStr("\n<- Movie -> %d %s \n", sDDCheat_MovieSelectIdx, MenuMovieName(mMap.mCurrentLevel, static_cast<u16>(sDDCheat_MovieSelectIdx)));
 }
 
 DDCheat::DDCheat(ResourceManager& resMan, BaseMap& map)
