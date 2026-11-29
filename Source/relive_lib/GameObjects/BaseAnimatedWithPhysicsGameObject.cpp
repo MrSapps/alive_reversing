@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "BaseAnimatedWithPhysicsGameObject.hpp"
+#include "../LevelColours.hpp"
+#include "../data_conversion/AnimConversionInfo.hpp"
+
 #include "MapWrapper.hpp"
 #include "Shadow.hpp"
 #include "ScreenManager.hpp"
@@ -421,30 +424,32 @@ PSX_RECT BaseAnimatedWithPhysicsGameObject::VGetBoundingRect()
     return rect;
 }
 
-void BaseAnimatedWithPhysicsGameObject::SetTint(const TintEntry* pTintArray, size_t count, EReliveLevelIds level_id)
+void BaseAnimatedWithPhysicsGameObject::SetLevelTint(const char* tintClass)
 {
-    const TintEntry* pEntry = pTintArray;
-    const TintEntry* pEnd = pTintArray + count;
-    while (pEntry->field_0_level != level_id && pEntry->field_0_level != EReliveLevelIds::eNone)
+    u8 r = 0;
+    u8 g = 0;
+    u8 b = 0;
+    if (LevelColours::Tint(mMap.GetLevelInfo(), tintClass, r, g, b))
     {
-        if (pEntry + 1 == pEnd)
-        {
-            break;
-        }
-        pEntry++;
+        mRGB.SetRGB(r, g, b);
     }
-
-    mRGB.SetRGB(pEntry->field_1_r, pEntry->field_2_g, pEntry->field_3_b);
 }
 
-void BaseAnimatedWithPhysicsGameObject::SetTintTerminated(const TintEntry* pTintArray, EReliveLevelIds level_id)
+void BaseAnimatedWithPhysicsGameObject::SetLevelTintOfLevel(const char* tintClass, EReliveLevelIds level)
 {
-    while (pTintArray->field_0_level != level_id && pTintArray->field_0_level != EReliveLevelIds::eNone)
+    u8 r = 0;
+    u8 g = 0;
+    u8 b = 0;
+    if (LevelColours::Tint(mResMan.PeekLevelColours(level), tintClass, r, g, b))
     {
-        pTintArray++;
+        mRGB.SetRGB(r, g, b);
     }
+}
 
-    mRGB.SetRGB(pTintArray->field_1_r, pTintArray->field_2_g, pTintArray->field_3_b);
+PalId BaseAnimatedWithPhysicsGameObject::LevelPalette(const char* tintClass)
+{
+    const std::string& name = LevelColours::Palette(mMap.GetLevelInfo(), tintClass);
+    return name.empty() ? PalId::Default : PalIdByName(name);
 }
 
 // AO only

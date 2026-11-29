@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ResourceManager.hpp"
+#include "LevelColours.hpp"
 #include "Sound/Ps1SoundData.hpp"
 #include "GameType.hpp"
 #include "Psx.hpp"
@@ -582,6 +583,39 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
     }
     mPeekedThrowables[key] = result;
     return result;
+}
+
+const LevelInfo& ResourceManager::PeekLevelColours(EReliveLevelIds level)
+{
+    const auto key = static_cast<s32>(level);
+    auto cached = mPeekedLevelColours.find(key);
+    if (cached != mPeekedLevelColours.end())
+    {
+        return cached->second;
+    }
+    LevelInfo info;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path levelInfo = PerLvlBasePath(basePath, level);
+        levelInfo.Append("level_info.json");
+        const std::string text = mFs.LoadToString(levelInfo);
+        if (text.empty())
+        {
+            continue;
+        }
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded())
+        {
+            // Level info from before the keys is the original game's
+            if (basePath != mModPath)
+            {
+                PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(level));
+            }
+            LevelColours::Read(j, info);
+        }
+        break;
+    }
+    return mPeekedLevelColours.emplace(key, std::move(info)).first->second;
 }
 
 bool ResourceManager::PeekKeepSoundChannels(EReliveLevelIds level)

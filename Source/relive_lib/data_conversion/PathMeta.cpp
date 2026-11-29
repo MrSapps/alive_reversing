@@ -8,6 +8,7 @@
 #include "nlohmann/json.hpp"
 #include "data_conversion.hpp"
 #include "original_tables/OriginalMusic.hpp"
+#include "original_tables/OriginalTints.hpp"
 #include <stdexcept>
 
 // The original games' tables of which throwable a path has, by the overlay id of the level record: one letter each, n(one) r(ock) m(eat) b(one) g(renade)
@@ -290,7 +291,7 @@ static bool UpgradePathKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds
     nlohmann::json& map = pathRoot.at("map");
     const u16 pathId = map.at("path_id").get<u16>();
     // An ender's path says its own level's music too
-    const bool needsLevelKeys = !isAo && PathMeta::RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
+    const bool needsLevelKeys = !isAo && PathMeta::RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules") || !map.contains("tints"));
     if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable") && (!isAo || map.contains("kills_elum")))
     {
         return storyChanged;
@@ -360,6 +361,7 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
                                     // The music goes on into the return to Rupture Farms and the two nests
                                     {"keep_sound_channels", level == EReliveLevelIds::eRuptureFarmsReturn || level == EReliveLevelIds::eForestChase || level == EReliveLevelIds::eDesertEscape}};
         levelInfo["mudokons"] = {{"total", 99}, {"good_ending", 50}, {"bad_ending", 75}, {"in_level", 0}};
+        OriginalTints::Write(levelInfo, true, level);
     }
     else
     {
@@ -370,12 +372,13 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
         levelInfo["sound_environment"] = OriginalMusic::AeEnvironment(lvl);
         levelInfo["world_rules"] = {{"purple_light", true}, {"alarm_flash", true}};
         levelInfo["mudokons"] = {{"total", 300}, {"good_ending", 150}, {"bad_ending", 255}, {"in_level", lvl < 15 ? kAeMudsInLevel[lvl] : 0}};
+        OriginalTints::Write(levelInfo, false, level);
     }
 }
 
 bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLevelIds level)
 {
-    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules") && (!isAo || levelInfo["world_rules"].contains("keep_sound_channels")))
+    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules") && levelInfo.contains("tints") && levelInfo.contains("palettes") && (!isAo || levelInfo["world_rules"].contains("keep_sound_channels")))
     {
         return false;
     }

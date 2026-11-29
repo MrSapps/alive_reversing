@@ -508,12 +508,6 @@ void Abe::VOnTrapDoorOpen()
     }
 }
 
-const TintEntry sAbeTintTable[] = {
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eDesert, 125u, 125u, 95u},
-    {EReliveLevelIds::eDesertTemple, 120u, 120u, 90u},
-    {EReliveLevelIds::eNone, 102u, 102u, 102u}};
 
 
 void Abe::LoadAnimations()
@@ -580,7 +574,7 @@ Abe::Abe(ResourceManager& resMan, BaseMap& map)
     mContinuePointLevel = mMap.mCurrentLevel;
 
     // Changes Abe's "default" colour depending on the level we are in
-    SetTint(sAbeTintTable, mMap.mCurrentLevel);
+    SetLevelTint("abe");
 
     GetAnimation().SetSemiTrans(true);
     GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
@@ -2359,7 +2353,7 @@ void Abe::VScreenChanged()
     if (mMap.LevelChanged())
     {
         // Set the correct tint for this map
-        SetTint(sAbeTintTable, mMap.mNextLevel);
+        SetLevelTintOfLevel("abe", mMap.mNextLevel);
 
         if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
         {
@@ -2826,7 +2820,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     }
 
     gAbe->GetAnimation().ReloadPal();
-    gAbe->SetTint(sAbeTintTable, map.mCurrentLevel);
+    gAbe->SetLevelTint("abe");
     gAbe->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
     gAbe->GetAnimation().SetSemiTrans(true);
     gAbe->GetAnimation().SetBlending(false);
@@ -6585,7 +6579,7 @@ void Abe::Motion_61_Respawn()
 
             GetAnimation().SetFlipX(mAbeRespawnFlipX);
             MapFollowMe(true);
-            SetTint(sAbeTintTable, mMap.mCurrentLevel);
+            SetLevelTint("abe");
             if (gElum)
             {
                 gElum->SetSpriteScale(GetSpriteScale());

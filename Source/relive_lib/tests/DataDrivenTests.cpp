@@ -682,3 +682,77 @@ TEST(DataDriven, AoTrialAndHubDoorsExitAtHalfScaleOutsideRuptureFarmsReturnAndTh
     ASSERT_TRUE(PathMeta::UpgradePathByFolderName(other, "rupture_farms"));
     EXPECT_EQ(other["map"]["kills_elum"], false);
 }
+
+#include "LevelColours.hpp"
+#include "data_conversion/original_tables/OriginalTints.hpp"
+
+static LevelInfo ColoursOf(bool isAo, EReliveLevelIds level)
+{
+    nlohmann::json json = nlohmann::json::object();
+    OriginalTints::Write(json, isAo, level);
+    LevelInfo info;
+    LevelColours::Read(json, info);
+    return info;
+}
+
+TEST(DataDriven, TheOriginalTintsAreWrittenPerLevelAsTheObjectTablesGaveThem)
+{
+    u8 r = 0;
+    u8 g = 0;
+    u8 b = 0;
+    // AE: Abe is 102 everywhere but in a few levels; a lift's colour is 127 but in the Barracks
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eMines), "abe", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(102, 102, 102));
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eNecrum), "abe", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(102, 102, 80));
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eMudomoVault), "abe", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(120, 90, 120));
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eBarracks), "lift_point", r, g, b));
+    EXPECT_NE(std::make_tuple(r, g, b), std::make_tuple(127, 127, 127));
+    // An AE class the AO does not have, and the other way round
+    EXPECT_FALSE(LevelColours::Tint(ColoursOf(true, EReliveLevelIds::eRuptureFarms), "fleech", r, g, b));
+    EXPECT_FALSE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eMines), "security_claw", r, g, b));
+    // AO Sligs and timed mines are only coloured (and given their palette) in the levels that have a row; Stock Yards has one
+    const LevelInfo stockYards = ColoursOf(true, EReliveLevelIds::eStockYards);
+    EXPECT_TRUE(LevelColours::Tint(stockYards, "slig", r, g, b));
+    EXPECT_EQ(LevelColours::Palette(stockYards, "slig"), "stock_yards_slig.pal");
+    EXPECT_EQ(LevelColours::Palette(stockYards, "rock"), "blue_rock.pal");
+    EXPECT_EQ(LevelColours::Palette(stockYards, "rock_sack"), "blue_rock_sack.pal");
+    EXPECT_EQ(LevelColours::Palette(stockYards, "slog_gib"), "stock_yards_slog_gib.pal");
+    EXPECT_TRUE(LevelColours::Tint(stockYards, "dove", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(30, 30, 30));
+    EXPECT_TRUE(LevelColours::Tint(stockYards, "particle_burst", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(60, 60, 60));
+    const LevelInfo farms = ColoursOf(true, EReliveLevelIds::eRuptureFarms);
+    EXPECT_FALSE(LevelColours::Tint(farms, "slig", r, g, b));
+    EXPECT_TRUE(LevelColours::Palette(farms, "slig").empty());
+    EXPECT_TRUE(LevelColours::Palette(farms, "rock").empty());
+    EXPECT_FALSE(LevelColours::Tint(farms, "dove", r, g, b));
+    // A level that is not in a table (a table that has no terminator gives the last row; one that has gives its terminator's)
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(false, EReliveLevelIds::eFeeCoDepot_Ender), "abe", r, g, b));
+    EXPECT_TRUE(LevelColours::Tint(ColoursOf(true, EReliveLevelIds::eRuptureFarms), "abe", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(102, 102, 102));
+}
+
+TEST(DataDriven, ALevelsTintsAndPalettesAreReadAndAnEnderPathsOwnReplaceThem)
+{
+    nlohmann::json level = {{"tints", {{"abe", {1, 2, 3}}, {"slig", {4, 5, 6}}}}, {"palettes", {{"rock", "x.pal"}}}};
+    LevelInfo info;
+    LevelColours::Read(level, info);
+    u8 r = 0;
+    u8 g = 0;
+    u8 b = 0;
+    EXPECT_TRUE(LevelColours::Tint(info, "slig", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(4, 5, 6));
+    EXPECT_EQ(LevelColours::Palette(info, "rock"), "x.pal");
+    // a path of an ender level has its own, which replace the level's: a class it does not name has none
+    nlohmann::json ender = {{"tints", {{"abe", {7, 8, 9}}}}, {"palettes", nlohmann::json::object()}};
+    LevelColours::Read(ender, info);
+    EXPECT_TRUE(LevelColours::Tint(info, "abe", r, g, b));
+    EXPECT_EQ(std::make_tuple(r, g, b), std::make_tuple(7, 8, 9));
+    EXPECT_FALSE(LevelColours::Tint(info, "slig", r, g, b));
+    EXPECT_TRUE(LevelColours::Palette(info, "rock").empty());
+    // a json without them leaves what the info had
+    LevelColours::Read(nlohmann::json::object(), info);
+    EXPECT_TRUE(LevelColours::Tint(info, "abe", r, g, b));
+}

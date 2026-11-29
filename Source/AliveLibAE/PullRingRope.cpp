@@ -15,23 +15,6 @@
 #include "Path.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 
-static const TintEntry sPullRingRopeTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 void PullRingRope::LoadAnimations(const relive::Path_PullRingRope* pTlv, const Guid& tlvId)
 {
@@ -51,7 +34,7 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
 
     Animation_Init(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
 
-    SetTint(sPullRingRopeTints, mMap.mCurrentLevel);
+    SetLevelTint("pull_ring_rope");
 
     GetAnimation().SetSemiTrans(true);
     // Where a pull ring rope hangs is PullRingRopeInit's (AE: x on the grid of its scale)

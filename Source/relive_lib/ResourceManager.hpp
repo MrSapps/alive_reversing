@@ -353,6 +353,8 @@ public:
     PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
     // Whether the level's level_info.json says the sound channels go on into it (world_rules keep_sound_channels), read before the level is loaded
     bool PeekKeepSoundChannels(EReliveLevelIds level);
+    // The tints and palettes a level says of its objects (what Abe takes from the next level on the way into it), read before the level is loaded
+    const LevelInfo& PeekLevelColours(EReliveLevelIds level);
 
     FileSystem& Fs() { return mFs; }
 
@@ -509,6 +511,7 @@ private:
     // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
     std::map<std::pair<s32, u32>, PathThrowable> mPeekedThrowables;
     std::map<s32, bool> mPeekedKeepSoundChannels;
+    std::map<s32, LevelInfo> mPeekedLevelColours;
     std::map<std::string, FmvEntry> mFmvEntries;
     bool mFmvEntriesLoaded = false;
     std::set<std::string> mReportedMissingFmvs;

@@ -2440,6 +2440,19 @@ PalRecConversionInfo kPalConversionInfo[18] =
     { PalId::StockYardsSlig,         false }
 };
 
+PalId PalIdByName(const std::string& name)
+{
+    for (s32 i = static_cast<s32>(PalId::Default) + 1; i <= static_cast<s32>(PalId::LedFont_Red); i++)
+    {
+        const char* pName = ToString(static_cast<PalId>(i));
+        if (pName && name == pName)
+        {
+            return static_cast<PalId>(i);
+        }
+    }
+    return PalId::Default;
+}
+
 const char* ToString(PalId pal)
 {
     switch (pal)

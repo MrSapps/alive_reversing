@@ -322,3 +322,14 @@ Reference: the data branch 907361938 (`relive_ref4`, `editor_game_data_s2`); new
 * `check_pended_animations.py --convert`: 608 requests, 0 missing.
 * ctest: the one failure it had, `EditorRoundTripAO` (the editor dropped the path map's `kills_elum`: its kept keys list had the old text and my edit of it had not applied after the merge), is fixed; the rest as in section 17. Placed-objects test AE 232 and AO 116, 0 mismatches.
 * The `Rope_Themed` warning of the second `start rupture_farms_return 7 5`: the data branch tip and this tree both log the same two warnings (animation ids 24 and 690) at that second start: nothing extra in the merged tree.
+
+## 19. Stage 12b (tints and palettes as data): proof
+
+Reference: the tree before it (`relive_q2` on `editor_game_data_q2`, path version 34); new: `relive_q3` on `editor_game_data_q3`, a from-scratch conversion of `editor_game_data_raw` by `relive_q3` (path version 35). 44 AE and 107 AO cameras: the hack cameras of 12a, a sample of the earlier groups and, for the tints, the cameras of each level with objects of the classes (AE 2 per level, AO 3 per level, all 57 cameras of the two Stock Yards levels).
+
+* Spawn dump: AE 7638 rows and AO 3305, identical (the baseline is the 12a tree's own dump).
+* World hash over 200 frames: AE 44 of 44 and AO 107 of 107 identical (the object's colour is in the hash).
+* Pixels: AE 0; AO 0 but a 15 pixel difference at `rupture_farms` 15:3 in the run of the script, which was 0 when that camera was compared again with the same settings (noise of the loaded machine: an animation phase).
+* Scenarios (`scen_run.py`: `spawn gibs_abe`, `gibs_slig`, `burst_rocks`, `burst_meat`, `burst_sparks`, `blood`, then screenshots and the hash): AO's Stock Yards cameras and others: identical hash and 0 pixels (a 38/34/33 pixel difference at `stock_yards_return` 2:3 in the run of the script is 0 in four reruns of that scenario on each engine). The AE scenarios abort in both engines (the spawned objects' animations are not pended: pre-existing), and `kill_mudokon` fails in both for AO cameras without a Mudokon, so the Mudokon and Slog gibs' palettes are covered by the unit test of the written data only.
+* restore_check: AE 43 of 44 (`mudomo_vault` 1:10, a known failure); AO 97 of 107 (the AO::Well counter of section 12).
+* `check_pended_animations.py --convert`: 608 requests, 0 missing. ctest 17 of 18 (`relive_lib_tests`: the 4 known bot tests), the editor tests and `EditorDisplayPlacementDump` pass, placed-objects test AE 232 and AO 116, 0 mismatches. Unit tests: the written tints and palettes of the original levels, the Stock Yards palettes, the AO Sligs' and timed mines' rows only, the credits/terminator fallbacks, and the reading and replacing of a level's and an ender path's tints.

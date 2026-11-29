@@ -23,23 +23,6 @@ struct SlamDoor_Data final
 };
 
 
-static const TintEntry sSlamDoorTints[16] = {
-    {EReliveLevelIds::eMenu, 102u, 87u, 118u},
-    {EReliveLevelIds::eMines, 102u, 87u, 118u},
-    {EReliveLevelIds::eNecrum, 102u, 87u, 118u},
-    {EReliveLevelIds::eMudomoVault, 102u, 87u, 118u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 87u, 118u},
-    {EReliveLevelIds::eFeeCoDepot, 102u, 87u, 118u},
-    {EReliveLevelIds::eBarracks, 102u, 87u, 118u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eBonewerkz, 102u, 87u, 118u},
-    {EReliveLevelIds::eBrewery, 102u, 87u, 118u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eMudomoVault_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eBonewerkz_Ender, 102u, 87u, 118u},
-    {EReliveLevelIds::eCredits, 102u, 87u, 118u}};
 
 void SlamDoor::LoadAnimations(const relive::Path_SlamDoor* pTlv, const Guid& tlvId)
 {
@@ -105,7 +88,7 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
         mClosed = false;
     }
 
-    SetTint(sSlamDoorTints, mMap.mCurrentLevel);
+    SetLevelTint("slam_door");
 
     BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
     if (init.mStanding.mFound)

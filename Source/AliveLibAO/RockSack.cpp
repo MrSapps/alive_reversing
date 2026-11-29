@@ -65,10 +65,12 @@ RockSack::RockSack(relive::Path_RockSack* pTlv, const Guid& tlvId, ResourceManag
     mPlayWobbleSound = true;
     mForceWobbleSound = true;
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
+    // The palette the level gives rock sacks (the Stock Yards' are blue)
+    const PalId sackPal = LevelPalette("rock_sack");
+    if (sackPal != PalId::Default)
     {
-        mLoadedPals.push_back(resMan.LoadPal(PalId::BlueRockSack));
-        GetAnimation().LoadPal(GetPalRes(PalId::BlueRockSack));
+        mLoadedPals.push_back(resMan.LoadPal(sackPal));
+        GetAnimation().LoadPal(GetPalRes(sackPal));
     }
 
     CreateShadow();

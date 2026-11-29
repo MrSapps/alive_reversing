@@ -149,23 +149,6 @@ enum Brain_9_Sick
     eBrain9_Farting_4 = 4,
 };
 
-const TintEntry kMudTints_55C744[16] = {
-    {EReliveLevelIds::eMenu, 87u, 103u, 67u},
-    {EReliveLevelIds::eMines, 87u, 103u, 67u},
-    {EReliveLevelIds::eNecrum, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudomoVault, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudancheeVault, 87u, 103u, 67u},
-    {EReliveLevelIds::eFeeCoDepot, 87u, 103u, 67u},
-    {EReliveLevelIds::eBarracks, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBonewerkz, 87u, 103u, 67u},
-    {EReliveLevelIds::eBrewery, 87u, 103u, 67u},
-    {EReliveLevelIds::eBrewery_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudomoVault_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBarracks_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBonewerkz_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eCredits, 87u, 103u, 67u}};
 
 using TMudBrainStateFunction = decltype(&Mudokon::Brain_0_GiveRings);
 
@@ -454,7 +437,7 @@ Mudokon::Mudokon(relive::Path_Mudokon* pTlv, const Guid& tlvId, ResourceManager&
 
     SetCanSetOffExplosives(true);
 
-    SetTint(kMudTints_55C744, mCurrentLevel);
+    SetLevelTint("mudokon");
 
     field_17E_delayed_speak = MudAction::eNone_17;
 

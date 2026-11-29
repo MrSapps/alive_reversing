@@ -2664,23 +2664,6 @@ void Slog::SetAnimFrame()
     GetAnimation().Set_Animation_Data(GetAnimRes(sSlogAnimIdTable[static_cast<u32>(mCurrentMotion)]));
 }
 
-const TintEntry sSlogTints_560A48[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 void Slog::Init(const Placement::Standing& standing)
 {
@@ -2703,7 +2686,7 @@ void Slog::Init(const Placement::Standing& standing)
     mListeningToSligId = Guid{};
     mTargetId = Guid{};
     mBoneId = Guid{};
-    SetTint(sSlogTints_560A48, mMap.mCurrentLevel);
+    SetLevelTint("slog");
     GetAnimation().SetRenderLayer(Layer::eLayer_SlogFleech_34);
 
     // Drawn 1 below its y (2 at half scale): SpriteDrawOffset, which the editor draws the sprite from too

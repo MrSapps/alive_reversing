@@ -109,23 +109,6 @@ const relive::SfxDefinition sAbeSFXList_555250[41] = {
     {0u, 0u, 0u, 0u, 0, 0},
     {0u, 0u, 0u, 0u, 0, 0}};
 
-const TintEntry sAbeTintTable[16] = {
-    {EReliveLevelIds::eMenu, 102u, 102u, 102u},
-    {EReliveLevelIds::eMines, 102u, 102u, 102u},
-    {EReliveLevelIds::eNecrum, 102u, 102u, 80u},
-    {EReliveLevelIds::eMudomoVault, 120u, 90u, 120u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 70u, 90u},
-    {EReliveLevelIds::eFeeCoDepot, 120u, 102u, 82u},
-    {EReliveLevelIds::eBarracks, 102u, 102u, 102u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 70u, 90u},
-    {EReliveLevelIds::eBonewerkz, 102u, 102u, 102u},
-    {EReliveLevelIds::eBrewery, 102u, 102u, 102u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 102u, 102u},
-    {EReliveLevelIds::eMudomoVault_Ender, 120u, 90u, 120u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 120u, 102u, 82u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 102u, 102u},
-    {EReliveLevelIds::eBonewerkz_Ender, 120u, 90u, 80u},
-    {EReliveLevelIds::eCredits, 102u, 102u, 102u}};
 
 const relive::SfxDefinition sSFXList_555160[] = {
     {0u, 3u, 69u, 60u, -1, 1},
@@ -472,7 +455,7 @@ Abe::Abe(ResourceManager& resMan, BaseMap& map) :
     SetCanSetOffExplosives(true);
 
     // Changes Abe's "default" colour depending on the level we are in
-    SetTint(sAbeTintTable, mMap.mCurrentLevel);
+    SetLevelTint("abe");
 
     GetAnimation().SetSemiTrans(true);
     GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
@@ -624,7 +607,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     */
     gAbe->GetAnimation().ReloadPal();
 
-    gAbe->SetTint(sAbeTintTable, map.mCurrentLevel);
+    gAbe->SetLevelTint("abe");
     gAbe->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
     gAbe->GetAnimation().SetSemiTrans(true);
     gAbe->GetAnimation().SetBlending(false);
@@ -1292,7 +1275,7 @@ void Abe::VScreenChanged()
         }
 
         // Set the correct tint for this map
-        SetTint(sAbeTintTable, mMap.mNextLevel);
+        SetLevelTintOfLevel("abe", mMap.mNextLevel);
 
         if (mMap.mCurrentLevel != EReliveLevelIds::eNone)
         {

@@ -71,23 +71,6 @@ static const TGlukkonBrainFn sGlukkonBrainTable[6] = {
     &Glukkon::Brain_4_Death,
     &Glukkon::Brain_5_WaitToSpawn};
 
-static const TintEntry kGlukkonTints[16] = {
-    {EReliveLevelIds::eMenu, 137u, 137u, 137u},
-    {EReliveLevelIds::eMines, 137u, 137u, 137u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudancheeVault, 137u, 137u, 137u},
-    {EReliveLevelIds::eFeeCoDepot, 137u, 137u, 137u},
-    {EReliveLevelIds::eBarracks, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBonewerkz, 137u, 137u, 137u},
-    {EReliveLevelIds::eBrewery, 137u, 137u, 137u},
-    {EReliveLevelIds::eBrewery_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBarracks_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBonewerkz_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eCredits, 137u, 137u, 137u}};
 
 enum Brain_0_Calm_WalkAround
 {
@@ -1944,7 +1927,7 @@ void Glukkon::Init()
 
     SetDrawable(true);
 
-    SetTint(kGlukkonTints, mMap.mCurrentLevel);
+    SetLevelTint("glukkon");
     // Where a Glukkon is (a grid to the side for one that spawns out of a switch), the floor under it, its facing and whether it waits to spawn are GlukkonInit's
     const GlukkonInit::Result init = GlukkonInit::Run(mTlvData, Placement::Game::eAe, {}, gCollisions->Lines());
     mXPos = FP_FromInteger(init.mStanding.mX);

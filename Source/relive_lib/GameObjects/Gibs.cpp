@@ -11,49 +11,7 @@
 #include "../SerializedObjectData.hpp"
 #include "../WorldStatic.hpp"
 
-static const TintEntry sAbeTintTable[21] = {
-    {EReliveLevelIds::eMenu, 102u, 102u, 102u},
-    {EReliveLevelIds::eMines, 102u, 102u, 102u},
-    {EReliveLevelIds::eNecrum, 102u, 102u, 80u},
-    {EReliveLevelIds::eMudomoVault, 120u, 90u, 120u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 70u, 90u},
-    {EReliveLevelIds::eFeeCoDepot, 120u, 102u, 82u},
-    {EReliveLevelIds::eBarracks, 102u, 102u, 102u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 70u, 90u},
-    {EReliveLevelIds::eBonewerkz, 102u, 102u, 102u},
-    {EReliveLevelIds::eBrewery, 102u, 102u, 102u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 102u, 102u},
-    {EReliveLevelIds::eMudomoVault_Ender, 120u, 90u, 120u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 120u, 102u, 82u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 102u, 102u},
-    {EReliveLevelIds::eBonewerkz_Ender, 120u, 90u, 80u},
-    {EReliveLevelIds::eCredits, 102u, 102u, 102u},
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eDesert, 125u, 125u, 95u},
-    {EReliveLevelIds::eDesertTemple, 120u, 120u, 90u},
-    {EReliveLevelIds::eNone, 102u, 102u, 102u}};
 
-static const TintEntry sMudGibTints[19] = {
-    {EReliveLevelIds::eMenu, 87u, 103u, 67u},
-    {EReliveLevelIds::eMines, 87u, 103u, 67u},
-    {EReliveLevelIds::eNecrum, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudomoVault, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudancheeVault, 87u, 103u, 67u},
-    {EReliveLevelIds::eFeeCoDepot, 87u, 103u, 67u},
-    {EReliveLevelIds::eBarracks, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBonewerkz, 87u, 103u, 67u},
-    {EReliveLevelIds::eBrewery, 87u, 103u, 67u},
-    {EReliveLevelIds::eBrewery_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eMudomoVault_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBarracks_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eBonewerkz_Ender, 87u, 103u, 67u},
-    {EReliveLevelIds::eCredits, 87u, 103u, 67u},
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eNone, 87u, 103u, 67u}};
 
 // Set by the first gibs made, which are the only ones to roll with the other value
 static WorldStatic<s16> sGibRandom("Gibs.sGibRandom", 13);
@@ -219,26 +177,28 @@ Gibs::Gibs(GibType gibType, FP xpos, FP ypos, FP xOff, FP yOff, FP scale, bool b
         }
     }
 
+    // The palette the level gives the gibs of the type (the Stock Yards' look different)
     PalId gibPal = PalId::Default;
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
+    if (gibType == GibType::eAbe)
     {
-        if (gibType == GibType::eAbe || gibType == GibType::eMud)
-        {
-            gibPal = PalId::StockYardsAbeGib;
-        }
-        else if (gibType == GibType::eSlog)
-        {
-            gibPal = PalId::StockYardsSlogGib;
-        }
+        gibPal = LevelPalette("abe_gib");
+    }
+    else if (gibType == GibType::eMud)
+    {
+        gibPal = LevelPalette("mud_gib");
+    }
+    else if (gibType == GibType::eSlog)
+    {
+        gibPal = LevelPalette("slog_gib");
     }
 
     if (gibType == GibType::eAbe)
     {
-        SetTint(sAbeTintTable, mMap.mCurrentLevel);
+        SetLevelTint("abe_gib");
     }
     else if (gibType == GibType::eMud)
     {
-        SetTint(sMudGibTints, mMap.mCurrentLevel);
+        SetLevelTint("mud_gib");
     }
     else if (gibType == GibType::eBlindMud)
     {

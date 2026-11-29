@@ -61,14 +61,7 @@ struct AnimationStateSaveState final : public SaveStateBase
 };
 
 enum class CameraPos : s16;
-
-struct TintEntry
-{
-    EReliveLevelIds field_0_level;
-    u8 field_1_r;
-    u8 field_2_g;
-    u8 field_3_b;
-};
+enum class PalId;
 
 enum class Scale : s16
 {
@@ -96,17 +89,12 @@ public:
     virtual void VOnAbeInteraction();
     virtual void VOnThrowableHit(BaseGameObject* pFrom);
 
-    // The tables end at the credits entry, not a terminator, so the size is what stops a level that
-    // isn't in the table from reading past the end. It gets the last entry.
-    template <size_t N>
-    void SetTint(const TintEntry (&tintTable)[N], EReliveLevelIds levelId)
-    {
-        SetTint(tintTable, N, levelId);
-    }
-    void SetTint(const TintEntry* pTintArray, size_t count, EReliveLevelIds levelId);
-    // For a table whose size isn't known here: it must end with an eNone entry, which a level that
-    // isn't in the table gets
-    void SetTintTerminated(const TintEntry* pTintArray, EReliveLevelIds levelId);
+    // The colour the level gives objects of a class (LevelColours.hpp: "tints" of its level_info.json): set if the level says one, else the object keeps what it was made with.
+    // tintClass is a lower case name ("abe", "lift_point"...). SetTintOfLevel takes another level's, for what is made for the level Abe is going into.
+    void SetLevelTint(const char* tintClass);
+    void SetLevelTintOfLevel(const char* tintClass, EReliveLevelIds level);
+    // The palette the level gives objects of a class ("palettes"): PalId::Default if it says none
+    PalId LevelPalette(const char* tintClass);
 
     // Note inlined in AO everywhere
     CameraPos Is_In_Current_Camera();

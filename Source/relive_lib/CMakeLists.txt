@@ -634,6 +634,8 @@ SET(data_conversion_src
     data_conversion/original_tables/AOOriginalTables.cpp
     data_conversion/original_tables/AOOriginalTables.hpp
     data_conversion/original_tables/AEOriginalMusic.cpp
+    data_conversion/original_tables/OriginalTints.hpp
+    data_conversion/original_tables/OriginalTints.cpp
     data_conversion/original_tables/AOOriginalMusic.cpp
     data_conversion/original_tables/OriginalMusic.hpp
     data_conversion/ConversionProgress.hpp
@@ -739,6 +741,8 @@ SET(relive_lib_src
     BinaryPath.hpp
     BinaryPath.cpp
     PathInfoTypes.cpp
+    LevelColours.hpp
+    LevelColours.cpp
     SwitchStates.hpp
     SwitchStates.cpp
     FG1.hpp

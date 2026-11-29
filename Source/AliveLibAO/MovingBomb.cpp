@@ -27,10 +27,6 @@
 
 namespace AO {
 
-static const TintEntry kMovingBombTints[4] = {
-    {EReliveLevelIds::eStockYards, 30u, 30u, 55u},
-    {EReliveLevelIds::eStockYardsReturn, 30u, 30u, 55u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
 static WorldStatic<Guid> sMovingBombId("AO.MovingBomb.sMovingBombId", Guid{});
 
@@ -77,7 +73,7 @@ MovingBomb::MovingBomb(relive::Path_MovingBomb* pTlv, const Guid& tlvId, Resourc
         GetAnimation().SetRender(false);
     }
 
-    SetTint(kMovingBombTints, mMap.mCurrentLevel);
+    SetLevelTint("moving_bomb");
 
     // Where a moving bomb is put on its track line is MovingBombInit's
     const TrackPoint init = MovingBombInit::Run(*pTlv, gCollisions->Lines());

@@ -12,23 +12,6 @@
 #include "Map.hpp"
 #include "Path.hpp"
 
-static const TintEntry kLeverTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 void Lever::LoadAnimations(const relive::Path_Lever* pTlv, const Guid& tlvId)
 {
@@ -66,7 +49,7 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
         SetScale(Scale::Fg);
     }
 
-    SetTint(kLeverTints, mMap.mCurrentLevel);
+    SetLevelTint("lever");
     // Where a lever is (x on the grid, then the floor under it) is LeverInit's
     const LeverInit::Result init = LeverInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
     mXPos = FP_FromInteger(init.mStanding.mX);
