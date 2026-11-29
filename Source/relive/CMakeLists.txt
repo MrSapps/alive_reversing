@@ -118,6 +118,13 @@ add_test(NAME bot_goto_ao
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: a start (the automation's, which is also a mod's config start) takes the first checkpoint at the start, so dying respawns Abe there, not at x 0
+add_test(NAME automation_ao_restart_after_start
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_restart_after_start.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
 # replay to the same world with no bot and no death
 add_test(NAME bot_replay

@@ -142,6 +142,18 @@ void NewGame::Finish(BaseMap& map, const Where& where)
     }
     else
     {
+        // AO's respawn puts Abe at the continue point he last touched (Abe.cpp, Motion_61_Respawn's state 1: the point's top left, 30 below at his
+        // scale), and the checkpoint is restored over what the dying Abe had worked out, so a checkpoint taken without one respawns him at x 0.
+        // The original game has a continue point in its first camera that Abe touches at once; here the start is the continue point
+        AO::Abe* pAbe = AO::gAbe;
+        pAbe->mContinuePointCamera = map.mCurrentCamera;
+        pAbe->mContinuePointPath = map.mCurrentPath;
+        pAbe->mContinuePointLevel = map.mCurrentLevel;
+        pAbe->mContinuePointSpriteScale = pAbe->GetSpriteScale();
+        pAbe->mContinuePointTopLeft.x = FP_GetExponent(pAbe->mXPos);
+        pAbe->mContinuePointTopLeft.y = FP_GetExponent(pAbe->mYPos - pAbe->GetSpriteScale() * FP_FromInteger(30));
+        pAbe->mContinuePointBottomRight = pAbe->mContinuePointTopLeft;
+        pAbe->mAbeRespawnFlipX = pAbe->GetAnimation().GetFlipX();
         AO::QuikSave::SaveCheckpoint(map);
         AO::QuikSave::StashStart();
     }
