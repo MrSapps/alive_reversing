@@ -172,7 +172,8 @@ bool PathMeta::WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevel
             }
             else
             {
-                if (type == "slig" && level == EReliveLevelIds::eBonewerkz && pathId == 2 && cameraName == "5")
+                // Every Slig made while that camera was the current one: the Slig TLVs there and the bounds that make the Sligs of the TLVs they find (the Sligs of other cameras too)
+                if ((type == "slig" || type == "slig_bound_left" || type == "slig_bound_right" || type == "slig_persist") && level == EReliveLevelIds::eBonewerkz && pathId == 2 && cameraName == "5")
                 {
                     changed |= SetKey(object, "no_eyes_x_offset", true, onlyMissing);
                 }

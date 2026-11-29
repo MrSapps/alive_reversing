@@ -332,6 +332,10 @@ TEST(DataDriven, ASligOfBonewerkzPath2Camera5HasNoEyesOffsetAndNoOtherSligHas)
     EXPECT_TRUE(PathMeta::WriteObjectKeys(hack, false, EReliveLevelIds::eBonewerkz, true));
     EXPECT_EQ(FirstObject(hack)["no_eyes_x_offset"], true);
 
+    nlohmann::json bound = PathWithObject(2, "5", "slig_bound_left");
+    EXPECT_TRUE(PathMeta::WriteObjectKeys(bound, false, EReliveLevelIds::eBonewerkz, true));
+    EXPECT_EQ(FirstObject(bound)["no_eyes_x_offset"], true);
+
     nlohmann::json otherCamera = PathWithObject(2, "6", "slig");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherCamera, false, EReliveLevelIds::eBonewerkz, true));
     EXPECT_FALSE(FirstObject(otherCamera).contains("no_eyes_x_offset"));

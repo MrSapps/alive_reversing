@@ -919,6 +919,7 @@ void to_json(nlohmann::json& j, const Path_SligBoundLeft& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -928,6 +929,7 @@ void from_json(const nlohmann::json& j, Path_SligBoundLeft& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligBoundRight
@@ -939,6 +941,7 @@ void to_json(nlohmann::json& j, const Path_SligBoundRight& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -948,6 +951,7 @@ void from_json(const nlohmann::json& j, Path_SligBoundRight& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligPersist
@@ -959,6 +963,7 @@ void to_json(nlohmann::json& j, const Path_SligPersist& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -968,6 +973,7 @@ void from_json(const nlohmann::json& j, Path_SligPersist& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 void to_json(nlohmann::json& j, const Path_BackgroundAnimation& p)

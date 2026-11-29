@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include <nlohmann/json.hpp>
 #include "AESaveConverter.hpp"
 #include "CommonTypesSerialization.hpp"
@@ -1714,6 +1716,9 @@ inline void to_json(nlohmann::json& j, const ExplosionSetSaveState& p)
         {"switch_id", p.mSwitchId},
         {"asset_interval", p.mAssetInterval},
         {"grid_spacing", p.mGridSpacing},
+        {"rules_saved", p.mRulesSaved},
+        {"air_explosions", p.mAirExplosions},
+        {"falling_item_theme", std::string(p.mFallingItemTheme)},
     };
 }
 
@@ -1739,6 +1744,13 @@ inline void from_json(const nlohmann::json& j, ExplosionSetSaveState& p)
         j.at("switch_id").get_to(p.mSwitchId);
         j.at("asset_interval").get_to(p.mAssetInterval);
         j.at("grid_spacing").get_to(p.mGridSpacing);
+    }
+    p.mRulesSaved = j.value("rules_saved", false);
+    if (p.mRulesSaved)
+    {
+        p.mAirExplosions = j.value("air_explosions", false);
+        const std::string theme = j.value("falling_item_theme", std::string());
+        std::strncpy(p.mFallingItemTheme, theme.c_str(), sizeof(p.mFallingItemTheme) - 1);
     }
 }
 

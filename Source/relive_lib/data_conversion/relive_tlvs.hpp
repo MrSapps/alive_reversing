@@ -914,6 +914,9 @@ struct Path_BellHammer final : public Path_TLV
 struct Path_SligBound : public Path_TLV
 {
     s16 mSligBoundId = 0;
+
+    // AE: the Slig this bound makes is drawn with its glowing eyes at no x offset (what the game did for every Slig made in Bonewerkz path 2 camera 5)
+    bool mNoEyesXOffset = false;
     
     // TODO: Remove me after disabled resources removed
     BitField16<AO::SligFlags_DisabledRes> mDisabledResourcesAO;

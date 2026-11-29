@@ -464,3 +464,19 @@ TEST(Placement, AThingStandsOnlyOnThePlatformsMadeBeforeIt)
     EXPECT_TRUE(StandingOf(Game::eAe, RuleOf(Game::eAe, "fleech"), false, fleech, 0, none, trapDoor).mFound);
     EXPECT_FALSE(StandingOf(Game::eAe, RuleOf(Game::eAe, "fleech"), false, fleech, 0, none, {}).mFound);
 }
+
+TEST(Placement, APositionFarOutsideTheGamesCoordinatesIsNotFoundAndNoRayIsCastFromIt)
+{
+    const std::vector<PathLine> lines = {Line(0, 460, 2000, 460, eFloor_0)};
+    // What the editor's random tests drag an object to: far off the map. The game's fixed point could not hold these (16.16, the ray's 24.8: they would overflow)
+    for (const Rect rect : {Rect{2000000000, 440, 24, 24}, Rect{1962, -2000000000, 24, 24}, Rect{-2147483647 - 1, 0, 24, 24}, Rect{1962, 440, 2000000000, 24}, Rect{100000, 440, 24, 24}})
+    {
+        EXPECT_FALSE(InRange(rect));
+        EXPECT_FALSE(StandingOf(Game::eAe, SligInit::Rule(), false, rect, 0, lines).mFound);
+        EXPECT_FALSE(StandingOfLines(Game::eAo, SligInit::Rule(), true, rect, 0, CollisionLineView{lines.data(), static_cast<s32>(lines.size())}).mFound);
+        EXPECT_FALSE(Place(Game::eAe, SligInit::Rule(), false, rect, 0, lines).mPlaced);
+        EXPECT_TRUE(UsablePositions(Game::eAe, true, false, rect, 0, lines).empty());
+    }
+    EXPECT_TRUE(InRange({1962, 440, 24, 24}));
+    EXPECT_TRUE(InRange({-100, -100, 20000, 20000}));
+}

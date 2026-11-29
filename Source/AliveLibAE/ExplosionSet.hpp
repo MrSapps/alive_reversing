@@ -33,6 +33,10 @@ struct ExplosionSetSaveState final : public SaveStateBase
     s16 mSwitchId = 0;
     s16 mAssetInterval = 0;
     s16 mGridSpacing = 0;
+    // The rest of what its TLV gave it (the air explosions and the theme of the falling items), false for a save without it
+    bool mRulesSaved = false;
+    bool mAirExplosions = false;
+    char mFallingItemTheme[48] = {};
 };
 
 class ExplosionSet final : public BaseGameObject

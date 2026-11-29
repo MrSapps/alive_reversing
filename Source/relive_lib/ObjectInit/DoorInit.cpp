@@ -37,6 +37,13 @@ static FP Scaled(s32 value, bool half)
 
 DoorInit::Result DoorInit::Run(const Input& input, const CollisionLineView& lines)
 {
+    if (!Placement::InRange(input.mRect))
+    {
+        // Not a door the game could have: nothing is cast
+        Result outside;
+        outside.mX = input.mRect.MidX();
+        return outside;
+    }
     const bool ae = input.mGame == Placement::Game::eAe;
     const s32 mid = input.mRect.MidX();
 

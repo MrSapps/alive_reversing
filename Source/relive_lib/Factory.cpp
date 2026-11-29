@@ -2007,7 +2007,13 @@ void Factory::SligBoundLeftAE(Path_TLV* pTlv,  const Guid& /*tlvId*/, LoadMode l
                 pTlvIter.GetTlv()->mTlvFlags.Set(TlvFlags::eBit1_Created);
                 pTlvIter.GetTlv()->mTlvFlags.Set(TlvFlags::eBit2_Destroyed);
 
-                relive_new Slig(pTlvIter.GetTlv<Path_Slig>(), pTlvIter.GetTlv()->mId, resMan, map); // id of the slig to spawn at the bound, not the bound itself
+                // id of the slig to spawn at the bound, not the bound itself
+                Slig* pSlig = relive_new Slig(pTlvIter.GetTlv<Path_Slig>(), pTlvIter.GetTlv()->mId, resMan, map);
+                if (pSlig && pBound->mNoEyesXOffset)
+                {
+                    // The bound says the Sligs it makes have no eyes offset (set as the constructor sets it for a Slig whose own TLV says so)
+                    pSlig->mXOffset = 0;
+                }
 
                 return;
             }

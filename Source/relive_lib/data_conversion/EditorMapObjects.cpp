@@ -1403,6 +1403,7 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -1423,6 +1424,7 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -1443,6 +1445,7 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override

@@ -3,6 +3,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "ExplosionSet.hpp"
+#include <cstring>
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "Map.hpp"
@@ -201,6 +202,9 @@ void ExplosionSet::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mSwitchId = mSwitchId;
     data.mAssetInterval = mAssetInterval;
     data.mGridSpacing = mGridSpacing;
+    data.mRulesSaved = true;
+    data.mAirExplosions = mAirExplosions;
+    std::strncpy(data.mFallingItemTheme, mFallingItemTheme.c_str(), sizeof(data.mFallingItemTheme) - 1);
     pSaveBuffer.Write(data);
 }
 
@@ -227,5 +231,10 @@ void ExplosionSet::RestoreFromSaveState(const ExplosionSetSaveState& state)
         p->mSwitchId = state.mSwitchId;
         p->mAssetInterval = state.mAssetInterval;
         p->mGridSpacing = state.mGridSpacing;
+    }
+    if (state.mRulesSaved)
+    {
+        p->mAirExplosions = state.mAirExplosions;
+        p->mFallingItemTheme = state.mFallingItemTheme;
     }
 }

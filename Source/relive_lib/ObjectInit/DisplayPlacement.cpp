@@ -362,6 +362,10 @@ namespace DisplayPlacement
 
     Spot Where(const Object& o, const Scene& scene)
     {
+        if (!Placement::InRange(o.mRect))
+        {
+            return Miss(o, "Outside the range of the game's coordinates");
+        }
         const bool ae = IsAe(o);
         const std::string& t = o.mType;
         if (t == "door")
