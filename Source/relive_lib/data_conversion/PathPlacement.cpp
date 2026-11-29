@@ -45,6 +45,34 @@ namespace PathPlacement
         return facts;
     }
 
+    Placement::Result PlaceOriginal(Placement::Game game, const Placement::FloorRule& rule, bool halfScale, const Placement::Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
+                                    const std::vector<Placement::Platform>& platforms, const std::string& objectKey, bool asOriginalOrder, s32 cameraBottom)
+    {
+        const std::vector<PathLine> seen = Placement::LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder);
+        if (rule.mDoorBottom)
+        {
+            return Placement::PlaceDoor(game, rule, halfScale, original, cameraLeft, seen, cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength, true);
+        }
+        if (rule.mOnePosition)
+        {
+            return Placement::PlaceOne(game, rule, halfScale, original, cameraLeft, seen);
+        }
+        // The rectangle stays as authored: it only says whether the game finds a floor for it (the ray every constructor shares)
+        Placement::Result result;
+        result.mRect = original;
+        result.mPlaced = true;
+        if (!rule.mFixedOffset)
+        {
+            const Placement::Standing standing = Placement::StandingOfLines(game, rule, halfScale, original, cameraLeft, CollisionLineView{seen.data(), static_cast<s32>(seen.size())});
+            if (!standing.mFound)
+            {
+                result.mPlaced = false;
+                result.mReason = "No floor within " + std::to_string(rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : rule.mRayLength) + " below";
+            }
+        }
+        return result;
+    }
+
     bool HasRule(Placement::Game game, const std::string& tlvTypeName)
     {
         Placement::FloorRule rule;
@@ -169,7 +197,7 @@ namespace PathPlacement
                     original.mH = base.at("bottom_right_y").get<s32>() - original.mY;
 
                     const bool half = IsHalfScale(object, type);
-                    Placement::Result result = Placement::PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true, cameraBottom);
+                    Placement::Result result = PlaceOriginal(game, rule, IsHalfScale(object, type), original, cameraLeft, lines, platforms, object.at("base").at("id").at("guid").get<std::string>(), true, cameraBottom);
                     // Nothing of an original is rewritten but the one side of the objects with an authoring fix
                     if (!FixFor(game, base.at("id").at("guid").get<std::string>()))
                     {

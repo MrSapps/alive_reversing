@@ -1,4 +1,5 @@
 #include "Placement.hpp"
+#include "LiftInit.hpp"
 #include "SligInit.hpp"
 #include "SlogInit.hpp"
 #include "GreeterInit.hpp"
@@ -195,13 +196,6 @@ namespace Placement
         return spawn;
     }
 
-    // A rule whose rectangle is not changed to put its bottom on the floor, because the ray itself uses more of the rectangle than its top and its x: a Mudokon's runs across it
-    // from corner to corner, a status light's starts at its middle
-    static bool KeepsRect(const FloorRule& rule)
-    {
-        return rule.mDiagonalRay || rule.mYAboveFloor != 0;
-    }
-
     static std::string NoFloorReason(const FloorRule& rule, bool halfScale)
     {
         return "No floor within " + std::to_string(RayLength(rule, halfScale)) + " below";
@@ -222,12 +216,34 @@ namespace Placement
         return platform;
     }
 
+    size_t LiftSourceOf(Game game, const PlatformTlv& lift, const std::vector<PlatformTlv>& tlvs, size_t self)
+    {
+        // The lift point TLVs the choice looks at (LiftInit's: the game's Factory looks at the same ones through its camera rows)
+        std::vector<LiftInit::Candidate> candidates;
+        std::vector<size_t> indices;
+        for (size_t j = 0; j < tlvs.size(); j++)
+        {
+            const PlatformTlv& other = tlvs[j];
+            if (other.mIsLift && other.mCameraX == lift.mCameraX)
+            {
+                LiftInit::Candidate candidate;
+                candidate.mRowOffset = other.mCameraY - lift.mCameraY;
+                candidate.mLeft = other.mRect.mX;
+                candidate.mIsStartPoint = other.mIsStartPoint;
+                candidate.mLiftId = other.mLiftId;
+                candidates.push_back(candidate);
+                indices.push_back(j);
+            }
+        }
+        const s32 found = LiftInit::Source(game, lift.mIsStartPoint, lift.mRect.mX, lift.mLiftId, candidates.data(), static_cast<s32>(candidates.size()));
+        return found < 0 ? self : indices[static_cast<size_t>(found)];
+    }
+
     std::vector<Platform> PlatformsOf(Game game, const std::vector<PlatformTlv>& tlvs)
     {
         std::vector<Platform> platforms;
         // The lowest id of the TLVs that make each start point's lift, by the start point's index
         std::map<size_t, std::string> firstKeyOfLift;
-        static const s32 rows[] = {0, 1, -1, 2, -2, 3, -3};
         for (size_t i = 0; i < tlvs.size(); i++)
         {
             const PlatformTlv& tlv = tlvs[i];
@@ -236,28 +252,7 @@ namespace Placement
                 platforms.push_back(PlatformAt(tlv, tlv.mKey));
                 continue;
             }
-            size_t source = i;
-            if (!tlv.mIsStartPoint)
-            {
-                bool found = false;
-                for (s32 row : rows)
-                {
-                    for (size_t j = 0; j < tlvs.size() && !found; j++)
-                    {
-                        const PlatformTlv& other = tlvs[j];
-                        if (other.mIsLift && other.mIsStartPoint && other.mCameraX == tlv.mCameraX && other.mCameraY == tlv.mCameraY + row
-                            && std::abs(other.mRect.mX - tlv.mRect.mX) < 5 && (game == Game::eAo || other.mLiftId == tlv.mLiftId))
-                        {
-                            source = j;
-                            found = true;
-                        }
-                    }
-                    if (found)
-                    {
-                        break;
-                    }
-                }
-            }
+            const size_t source = LiftSourceOf(game, tlv, tlvs, i);
             auto it = firstKeyOfLift.find(source);
             if (it == firstKeyOfLift.end() || tlv.mKey < it->second)
             {
@@ -318,7 +313,7 @@ namespace Placement
     }
 
     // A door or a well: see FloorRule::mOnePosition
-    static Result PlaceOne(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    Result PlaceOne(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
     {
         Result result;
         result.mPlaced = true;
@@ -393,7 +388,7 @@ namespace Placement
 
     // A door: see FloorRule::mDoorBottom. An original keeps its rectangle (but for the cut of PlaceOne, which the converter only uses for the authoring fixes) and is placed if the
     // game finds a floor under it. A rectangle dropped in the editor gets its bottom kDoorBottomBelowFloor below the floor under its middle.
-    static Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original)
+    Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original)
     {
         Result result = PlaceOne(game, rule, halfScale, rect, cameraLeft, lines);
         s32 floorY = 0;
@@ -408,39 +403,6 @@ namespace Placement
         {
             result.mRect.mH = floorY + kDoorBottomBelowFloor - result.mRect.mY;
         }
-        return result;
-    }
-
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& staticLines,
-                         const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder, s32 cameraBottom)
-    {
-        if (rule.mDoorBottom)
-        {
-            return PlaceDoor(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder), cameraBottom > original.mY ? cameraBottom : original.mY + rule.mRayLength, true);
-        }
-        if (rule.mOnePosition)
-        {
-            return PlaceOne(game, rule, halfScale, original, cameraLeft, LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder));
-        }
-        // The rectangle stays as authored but for its bottom, which goes to the floor the game's ray finds: the game finds it again from the same left, right and top, so
-        // everything it works out from them (x, the snap, the y with the fixed point's cut) comes out as it always did
-        Result result;
-        result.mRect = original;
-        if (rule.mFixedOffset)
-        {
-            // No floor is looked for: the thing is at a fixed offset from the rectangle, which says nothing more
-            result.mPlaced = true;
-            return result;
-        }
-        const std::vector<PathLine> seenLines = LinesSeenBy(staticLines, platforms, objectKey, asOriginalOrder);
-        const Spawn spawn = SpawnOf(game, rule, halfScale, original, cameraLeft, seenLines.data(), static_cast<s32>(seenLines.size()));
-        if (!spawn.mFound)
-        {
-            result.mPlaced = false;
-            result.mReason = NoFloorReason(rule, halfScale);
-            return result;
-        }
-        result.mPlaced = true;
         return result;
     }
 

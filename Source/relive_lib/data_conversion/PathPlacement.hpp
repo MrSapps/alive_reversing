@@ -13,6 +13,13 @@ namespace PathPlacement
     // The path json version that has the placement written into it (see DataVersions::kPathVersion and PathJsonVersion.hpp).
     constexpr s32 kPlacedVersion = 25;
 
+    // The original game's placement of an original rectangle by the type's rule: whether the game finds a floor for it (the shared ray: Placement::StandingOf) and, for a door or a well,
+    // the cut to the one position that is the authoring fixes. The rectangle itself stays as authored. cameraLeft: the world x of the left of the camera the TLV belongs to (AO's grid snap is
+    // relative to it); platforms: the trap doors and lifts of the path, which only count if they were made before the object (mOrderKey lower than objectKey) when asOriginalOrder;
+    // cameraBottom: the world y the camera the TLV is in ends at, where a door's ray ends (0: the rule's length)
+    Placement::Result PlaceOriginal(Placement::Game game, const Placement::FloorRule& rule, bool halfScale, const Placement::Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines,
+                                    const std::vector<Placement::Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true, s32 cameraBottom = 0);
+
     struct Row final
     {
         std::string mTlvId;

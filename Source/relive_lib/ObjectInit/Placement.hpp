@@ -123,14 +123,12 @@ namespace Placement
     // The rule of a TLV type by its json name ("slog", "scrab"), for a game: false for a type that has none. This is the one list of the types that are placed.
     bool RuleFor(Game game, const std::string& tlvTypeName, const Facts& facts, FloorRule& rule);
 
-    // The original game's placement for an original rectangle (top left x, y of the TLV and its size), by the type's rule. cameraLeft is
-    // the world x of the left of the camera the TLV belongs to (AO's grid snap is relative to it; unused in AE).
-    // platforms are the trap doors and lifts of the path; with asOriginalOrder a platform only counts if it was made before the object (its mOrderKey is lower
-    // than objectKey), as the game saw it: the ray of an object made first goes through a platform made after it. Without it every platform counts (what the
-    // editor does for a new or moved object).
-    Result PlaceOriginal(Game game, const FloorRule& rule, bool halfScale, const Rect& original, s32 cameraLeft, const std::vector<PathLine>& lines,
-                         const std::vector<Platform>& platforms = {}, const std::string& objectKey = std::string(), bool asOriginalOrder = true, s32 cameraBottom = 0);
-    // cameraBottom: the world y the camera the TLV is in ends at, where a door's ray ends in the game (a door only: PlaceDoor); 0 uses the rule's length
+    // A door or a well: the rectangle cut down to the one position Abe uses it from (see FloorRule::mOnePosition). The converter uses it for the authoring fixes (PathPlacement::PlaceOriginal)
+    Result PlaceOne(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines);
+
+    // A door: see FloorRule::mDoorBottom. An original keeps its rectangle and is placed if the game finds a floor under it; a rectangle dropped in the editor gets its bottom below the floor.
+    // rayEnd: where the game's ray for the door's floor ends
+    Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original);
 
     // A rectangle as dropped or as saved: the same rule, from the rectangle's own top and middle. A saved (placed) rectangle gives itself.
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines,
@@ -182,6 +180,9 @@ namespace Placement
     // cameras, in the rows 0, +1, -1, +2, -2, +3, -3 from its own, within 5 px of its left (AE: with the same lift id too) and uses it, or itself if there
     // is none (Factory.cpp:1805-1849, AO :317-330). Two TLVs that find the same start point are one lift, made by the lower id.
     std::vector<Platform> PlatformsOf(Game game, const std::vector<PlatformTlv>& tlvs);
+
+    // The index in the TLVs of the lift point TLV that makes the lift the lift TLV (a copy of one of them, or the TLV the editor draws) belongs to; self if it makes itself (LiftInit::Source)
+    size_t LiftSourceOf(Game game, const PlatformTlv& lift, const std::vector<PlatformTlv>& tlvs, size_t self);
 
     // The grid positions Abe can use a door or a well from (inside its rectangle with a floor under them: of either scale for a door, as AO's trial and hub doors
     // stand on a background floor; the well's own scale for a well). For an AE door only the ones within 15 of the door's own x count (NearDoorIsOpen); AO's door looks at where Abe's rectangle overlaps the door's, which was seen to reach the next position
