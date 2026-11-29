@@ -27,23 +27,6 @@ Source classes: S = shared code the game also calls (cannot drift); R = re-imple
 4. Pixel level agreement of the editor's draw (scale, blend, palette) with the game's is not measured for any type yet; only anchors, scale, flip and names are.
 5. Seven AE Barracks overlay-108 doors are not checked (old path data).
 
-## Re-implementation list after Stage 11 (checked on the merged tree)
-
-Each R row of the table above, and what covers it now:
-
-| Row | Now | What is left, and why |
-|---|---|---|
-| Types whose runtime place differs from the rectangle (moving bomb, flying slig, bat, sling mudokon, web line, hanging fleech, lift, trap door, pull ring, security door, glukkon switch, motion detector, meat saw, door flame, dove, door) | S: `DisplayPlacement` calls the components of `ObjectInit/` that the constructors call (`TrackLineInit`, `FixedPositionInit`, `LiftInit`, `PlatformInit`, `FleechInit::HangingSpot`, `MeatSawInit`, `DoveInit`, `DoorInit`). The drill is the other agent's component (`DrillMotion`, in the table above). | A Dove that is not pixel perfect is placed by two random numbers at run time: the editor draws it at its rectangle and says so. |
-| Authored rectangle to standing position | S: `Placement::StandingOfLines` is the ray every constructor calls (`SligInit`, `SlogInit`, `ScrabInit`, ... 20 components). | `Model::StandingOf`'s filter of the platforms by TLV id order stays R: the game's order is the order its objects are made, which only the editor's saved ids can say. Tested by the 5,029-row anchor test and the placed-objects-in-game test. |
-| Starting animation of Slig, Slog, Crawling Slig, UXB, Fleech, Mudokon | still R (`SpritePlacement.cpp`) | The components own position, scale, facing and sleep state, not the choice of the starting animation: that choice sits in each constructor's `Init` and is mixed with resource loading. Moving it needs each constructor to ask a component for an `AnimId`, one type per commit with a proof as before; not cheap, so not done here. |
-| Level to animation tables (foot switch, slam door, AO lever, AE level index) | S: gone with Stage 10: these types are themed (`Themes`, `theme.json`, the TLV's `theme`), and the editor reads the same theme facts as the game. | none |
-| Door theme and overlay hacks | S: `DoorInit` takes the theme's y adjustment as an input; the door's art is a theme. | none |
-| Table driven blocks (lever, UXB, work wheel, electric wall, ...) | still R (`SpritePlacement.cpp` tables: animation name, scale, facing, offset) | Each is a copy of a constructor's choice of `AnimId`; the same reason as the starting animations. Checked by every dump row. |
-| Background animation resource ids | still R (`kAeBgAnims`, `kAoBgAnims`) | The game's table is `BgAnimRec` in `AnimResources.cpp`; sharing it means compiling that whole table into the editor glue (and the CRT rule of CLAUDE.md applies). The editor's copy is 5 AE and 15 AO rows. |
-| Paramite, Scrab runtime facing | still R (drawn facing right) | The facing depends on where Abe is when the object is made (a run time input of `ScrabInit`); the editor has no Abe. |
-
-So the list is not empty: what is left is the starting animation choice, the table driven blocks and the background animation ids (all "which `AnimId`"), plus the two run time cases. A shared "which animation" function per constructor is the next piece if the user wants the list empty.
-
 ## Part 2: the editor against the game, side by side
 
 Run by `Source/Tools/audit/drawing_audit.py` (see its header; both runs take ONE data directory: AE `editor_game_data2/ae`, AO `editor_game_data2/ao_unbaked`). Per drawn type one TLV from the spawn dump (a camera where the type has one instance if there is one):
