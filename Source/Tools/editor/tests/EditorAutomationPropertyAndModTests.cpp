@@ -231,7 +231,7 @@ TEST(EditorAutomation, CreateModWritesModInfoAndShowsEmptyTree)
     const auto& items = treeResp.at("result").at("items");
     ASSERT_EQ(items.size(), 1u) << "expected just the mod root item";
     EXPECT_EQ(items[0].value("text", std::string()), "My Mod");
-    EXPECT_EQ(items[0].at("children").size(), 0u) << "a brand new mod should have no levels yet";
+    EXPECT_EQ(items[0].at("children").size(), 1u) << "a brand new mod has only the game node (no levels yet)";
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
@@ -293,8 +293,8 @@ TEST(EditorAutomation, NewModBasedOnExistingModCopiesItsLevels)
     const auto& items = treeResp.at("result").at("items");
     ASSERT_EQ(items.size(), 1u);
     EXPECT_EQ(items[0].value("text", std::string()), "New Mod");
-    ASSERT_EQ(items[0].at("children").size(), 1u) << "expected the copied MI level";
-    EXPECT_EQ(items[0].at("children")[0].value("text", std::string()), "MI");
+    ASSERT_EQ(items[0].at("children").size(), 2u) << "expected the game node and the copied MI level";
+    EXPECT_EQ(items[0].at("children")[1].value("text", std::string()), "MI");
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
@@ -337,8 +337,8 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
         const auto& items = treeResp.at("result").at("items");
-        ASSERT_EQ(items[0].at("children").size(), 1u) << "expected exactly one level after New Level";
-        EXPECT_EQ(items[0].at("children")[0].value("text", std::string()), "MI");
+        ASSERT_EQ(items[0].at("children").size(), 2u) << "expected the game node and exactly one level after New Level";
+        EXPECT_EQ(items[0].at("children")[1].value("text", std::string()), "MI");
     }
 
     const int rightClickLevelId = client.SendCommand({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"right_click", true}});
@@ -367,7 +367,7 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& level = treeResp.at("result").at("items")[0].at("children")[0];
+    const auto& level = treeResp.at("result").at("items")[0].at("children")[1];
     ASSERT_EQ(level.at("children").size(), 1u);
     const auto& pathItem = level.at("children")[0];
     EXPECT_EQ(pathItem.value("text", std::string()), "Path 0");
@@ -398,7 +398,7 @@ TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicat
     auto levelExpanded = [&]() -> bool
     {
         const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        return resp.at("result").at("items")[0].at("children")[0].value("expanded", false);
+        return resp.at("result").at("items")[0].at("children")[1].value("expanded", false);
     };
     ASSERT_TRUE(levelExpanded()) << "test setup: a just-created level should start expanded";
 
@@ -456,7 +456,7 @@ TEST(EditorAutomation, ModTreeStaysInSyncWithAddAndUndoInOpenPath)
     auto mapObjectNodeCount = [&]() -> int
     {
         const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& camerasGroup = resp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = resp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
         int total = 0;
         for (const auto& camera : camerasGroup.at("children"))
         {
@@ -503,7 +503,7 @@ TEST(EditorAutomation, EmptyCameraListedInTreeAndEditCameraOpensCameraManager)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
         EXPECT_EQ(camerasGroup.value("text", std::string()), "Cameras");
         ASSERT_EQ(camerasGroup.at("children").size(), 16u) << "not every still-imageless camera has a row in the tree";
         bool foundEmptyCamAtOrigin = false;
@@ -574,7 +574,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
     auto cameraRowText = [&]() -> std::string
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
         return camerasGroup.at("children")[0].value("text", std::string());
     };
     ASSERT_EQ(cameraRowText(), "0,0 @ empty") << "test setup: camera at 0,0 should start with no name/image";

@@ -1,4 +1,6 @@
 #include "CameraGraphicsItem.hpp"
+#include <QFileInfo>
+#include <algorithm>
 #include <QPen>
 #include <QPainter>
 #include <QTextStream>
@@ -20,7 +22,7 @@ CameraGraphicsItem::CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos
 
 QRectF CameraGraphicsItem::LabelRect() const
 {
-    return QRectF(static_cast<int>(rect().x()) + 10, static_cast<int>(rect().y()) + 10, 80, 20);
+    return QRectF(rect().x() + 10 * mUnit, rect().y() + 10 * mUnit, 80 * mUnit, 20 * mUnit);
 }
 
 void CameraGraphicsItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
@@ -50,27 +52,53 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
 
         QRect camImgRect = QRect(static_cast<int>(rect().x()) + offX, static_cast<int>(rect().y()) + offY, 368, 240);
 
-        aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage.Pixmap());
+        // Decoded when it is first painted, in an idle step: until then a dark placeholder of the picture's size
+        bool ready = false;
+        const QPixmap picture = mCamera->mCameraImageandLayers.mCameraImage.TryPixmap(&ready);
+        if (ready)
+        {
+            aPainter->drawPixmap(camImgRect, picture);
+        }
+        else
+        {
+            aPainter->fillRect(camImgRect, QColor(30, 30, 38));
+        }
     }
 
     if (!mShowOutline)
     {
         return;
     }
+    (void)aWidget;
+    PaintInfo(aPainter, aOption);
+}
 
+void CameraGraphicsItem::PaintInfo(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption)
+{
     // Draw the rect outline of the camera
-    QGraphicsRectItem::paint(aPainter, aOption, aWidget);
+    QGraphicsRectItem::paint(aPainter, aOption, nullptr);
 
-    // Draw the camera name
+    // Draw the camera name: the same size on the screen at every zoom (an annotation, not part of the level), but never more than a third of the camera's width
     if (mCamera && !mCamera->mName.empty())
     {
+        const qreal scale = std::max(0.0001, aPainter->worldTransform().m11());
+        qreal unit = 1.0 / scale;
+        unit = std::min(unit, rect().width() / 3.0 / 80.0);
+        mUnit = unit;
+        aPainter->save();
         aPainter->setBrush(QBrush(QColor::fromRgb(240, 240, 240)));
         aPainter->setPen(Qt::black);
-        aPainter->setOpacity(0.8);
-
-        const QRect textRect = LabelRect().toRect();
-        aPainter->drawRect(textRect);
-        aPainter->drawText(textRect, Qt::AlignCenter, QString::fromStdString(mCamera->mName));
+        aPainter->setOpacity(0.85);
+        const QRectF box = LabelRect();
+        aPainter->drawRect(box);
+        // the text at pixel size, scaled with the box
+        aPainter->translate(box.topLeft());
+        aPainter->scale(unit, unit);
+        QFont f = aPainter->font();
+        f.setPixelSize(14);
+        aPainter->setFont(f);
+        aPainter->drawText(QRectF(0, 0, 80, 20), Qt::AlignCenter, QString::fromStdString(mCamera->mName));
+        aPainter->restore();
     }
 }
 
@@ -85,14 +113,13 @@ static QByteArray ReadAll(QString fileName)
     return f.readAll();
 }
 
-static ImageRef LoadImage(const QString& fileName, const std::function<ImageRef(const QPixmap&)>& makeImage)
+// The picture of a file, not decoded: the store decodes it when it is painted (and drops it again when the pictures held are over the budget)
+static ImageRef LoadImage(const QString& fileName, const std::function<ImageRef(const QString&)>& makeImage)
 {
-    QPixmap pixmap;
-    pixmap.loadFromData(ReadAll(fileName));
-    return makeImage(pixmap);
+    return QFileInfo::exists(fileName) ? makeImage(fileName) : ImageRef();
 }
 
-void CameraGraphicsItem::Load(QString basePath, const std::function<ImageRef(const QPixmap&)>& makeImage)
+void CameraGraphicsItem::Load(QString basePath, const std::function<ImageRef(const QString&)>& makeImage)
 {
     if (mCamera->mName.empty())
     {

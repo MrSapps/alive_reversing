@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../relive_lib/Types.hpp"
+#include "LevelProperties.hpp"
 #include <string>
 
 class IReflector;
@@ -18,27 +19,33 @@ struct PathProperties final
     // "grid_width", "grid_height": a camera's size in game units on this path (a fact; 0: the file has none)
     s32 mGridWidth = 0;
     s32 mGridHeight = 0;
+    // An ender path carries level values of its own in the path file ("reverb", "background_music", "mudokons"): they replace the level's for this path. A path without the key has no override (the
+    // row is not shown)
+    bool mHasOwnReverb = false;
+    s32 mOwnReverb = 0;
+    bool mHasOwnMusic = false;
+    s32 mOwnBackgroundMusic = -1;
+    bool mHasOwnMuds = false;
+    s32 mOwnMudsTotal = 0;
+    s32 mOwnMudsGoodEnding = 0;
+    s32 mOwnMudsBadEnding = 0;
+    s32 mOwnMudsInLevel = 0;
+
+    // The path's own colour tables ("tints", "palettes" in its map): an ender path of AE carries them and they replace the level's for this path. Each is there only where the path file has the key.
+    bool mHasOwnTints = false;
+    bool mHasOwnPalettes = false;
+    ColourTables mOwnColours;
 
     bool operator==(const PathProperties& rhs) const
     {
-        return mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight;
+        return mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
+            && mHasOwnReverb == rhs.mHasOwnReverb && mOwnReverb == rhs.mOwnReverb && mHasOwnMusic == rhs.mHasOwnMusic && mOwnBackgroundMusic == rhs.mOwnBackgroundMusic
+            && mHasOwnMuds == rhs.mHasOwnMuds && mOwnMudsTotal == rhs.mOwnMudsTotal && mOwnMudsGoodEnding == rhs.mOwnMudsGoodEnding && mOwnMudsBadEnding == rhs.mOwnMudsBadEnding && mOwnMudsInLevel == rhs.mOwnMudsInLevel;
     }
     bool operator!=(const PathProperties& rhs) const
     {
         return !(*this == rhs);
     }
-};
-
-// What the level this path is in says of itself (level_info.json beside its path folders): shared by every path of the level, so it is shown with the path's properties as facts and not edited here (see PREVIEW_NOTES.md: the options for a home of its own)
-struct LevelFacts final
-{
-    bool mKnown = false;
-    s32 mReverb = 0;
-    s32 mBackgroundMusic = -1;
-    s32 mMudsTotal = 0;
-    s32 mMudsGoodEnding = 0;
-    s32 mMudsBadEnding = 0;
-    s32 mMudsInLevel = 0;
 };
 
 // What the property panel shows for the path: the facts it has (read only) and its properties (through pointers into the model's own, like an object's fields). One line a field.

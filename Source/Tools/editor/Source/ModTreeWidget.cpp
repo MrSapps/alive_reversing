@@ -1,4 +1,7 @@
+#include "Dialogs.hpp"
 #include "ModTreeWidget.hpp"
+#include "LevelList.hpp"
+#include "EditorMod.hpp"
 #include "ModTreeItem.hpp"
 #include "EditorMod.hpp"
 #include "EditorMainWindow.hpp"
@@ -10,6 +13,7 @@
 #include "ResizeableArrowItem.hpp"
 #include "SetSelectionCommand.hpp"
 #include <QTreeWidgetItemIterator>
+#include <QDebug>
 #include <QMenu>
 #include <QAction>
 #include <QInputDialog>
@@ -67,6 +71,18 @@ ModTreeWidget::ModTreeWidget(QWidget* pParent, EditorMainWindow* pMainWindow)
     connect(this, &QTreeWidget::itemExpanded, this, &ModTreeWidget::onItemExpanded);
     connect(this, &QTreeWidget::customContextMenuRequested, this, &ModTreeWidget::onCustomContextMenuRequested);
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ModTreeWidget::onItemSelectionChanged);
+    // Clicking the level's node again (it stays selected) brings its Level panel back to what Undo, Redo and Save act on
+    connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* pItem, int)
+        {
+            if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
+            {
+                mMainWindow->ShowLevel(pLevelItem->LevelDir());
+            }
+            else if (dynamic_cast<GameTreeItem*>(pItem))
+            {
+                mMainWindow->ShowGame();
+            }
+        });
 }
 
 void ModTreeWidget::SetMod(EditorMod* pMod)
@@ -97,6 +113,7 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
 
     auto* pRoot = new GroupTreeItem(ModTreeItem::eType::eModRoot, mMod->mName);
     addTopLevelItem(pRoot);
+    pRoot->addChild(new GameTreeItem());
     for (const QString& levelDir : mMod->DiscoverLevels())
     {
         auto* pLevelItem = new LevelTreeItem(levelDir);
@@ -474,12 +491,96 @@ void ModTreeWidget::SyncTreeSelectionFromScene(PathTreeItem* pPathItem)
     blockSignals(wasBlocked);
 }
 
+void ModTreeWidget::SetLevelDirty(const QString& levelDir, bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                pLevelItem->setText(0, dirty ? levelDir + QStringLiteral(" *") : levelDir);
+                pLevelItem->setToolTip(0, dirty ? tr("The level's values (level_info.json) have unsaved changes") : QString());
+            }
+        }
+    }
+}
+
+void ModTreeWidget::SetGameDirty(bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            (*it)->setText(0, dirty ? QStringLiteral("Game *") : QStringLiteral("Game"));
+            (*it)->setToolTip(0, dirty ? tr("The game config (game_config.json) has unsaved changes") : tr("The game config: global switches, story rules, start, menus (game_config.json)"));
+        }
+    }
+}
+
+bool ModTreeWidget::IsGameSelected() const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    return selected.size() == 1 && dynamic_cast<GameTreeItem*>(selected.first());
+}
+
+bool ModTreeWidget::IsLevelSelected(const QString& levelDir) const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    if (selected.size() != 1)
+    {
+        return false;
+    }
+    const auto* pLevel = dynamic_cast<LevelTreeItem*>(selected.first());
+    return pLevel && pLevel->LevelDir() == levelDir;
+}
+
+void ModTreeWidget::SelectGame()
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            setCurrentItem(*it);
+        }
+    }
+}
+
+void ModTreeWidget::SelectLevel(const QString& levelDir)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                setCurrentItem(pLevelItem);
+            }
+        }
+    }
+}
+
 void ModTreeWidget::onItemSelectionChanged()
 {
     const QList<QTreeWidgetItem*> selected = selectedItems();
     if (selected.isEmpty())
     {
         return;
+    }
+
+    // A level: its own values are shown in the Level panel (a document of their own, not a path's)
+    if (selected.size() == 1)
+    {
+        if (dynamic_cast<GameTreeItem*>(selected.first()))
+        {
+            mMainWindow->ShowGame();
+            return;
+        }
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(selected.first()))
+        {
+            mMainWindow->ShowLevel(pLevelItem->LevelDir());
+            return;
+        }
     }
 
     // A selection only ever makes sense within one open path at a time - use whichever path the
@@ -664,6 +765,10 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewLevelAction->setObjectName("actionNewLevel");
         connect(pNewLevelAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevel);
         menu.addAction(pNewLevelAction);
+        auto* pNewBasedAction = new QAction(tr("New Level Based On..."), &menu);
+        pNewBasedAction->setObjectName("actionNewLevelBasedOn");
+        connect(pNewBasedAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevelBasedOn);
+        menu.addAction(pNewBasedAction);
     }
     else if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
     {
@@ -671,6 +776,14 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewPathAction->setObjectName("actionNewPath");
         connect(pNewPathAction, &QAction::triggered, this, [this, pLevelItem]() { PromptNewPath(pLevelItem); });
         menu.addAction(pNewPathAction);
+        auto* pRenameAction = new QAction(tr("Rename Level..."), &menu);
+        pRenameAction->setObjectName("actionRenameLevel");
+        connect(pRenameAction, &QAction::triggered, this, [this, pLevelItem]() { PromptRenameLevel(pLevelItem); });
+        menu.addAction(pRenameAction);
+        auto* pDeleteAction = new QAction(tr("Delete Level..."), &menu);
+        pDeleteAction->setObjectName("actionDeleteLevel");
+        connect(pDeleteAction, &QAction::triggered, this, [this, pLevelItem]() { PromptDeleteLevel(pLevelItem); });
+        menu.addAction(pDeleteAction);
     }
     else if (auto* pCameraItem = dynamic_cast<CameraTreeItem*>(pItem))
     {
@@ -692,7 +805,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
                 {
                     const QPoint scenePos(pCamera->mX * pTab->GetModel().CameraGridWidth(), pCamera->mY * pTab->GetModel().CameraGridHeight());
                     CameraManager cameraManager(this, pTab, &scenePos);
-                    cameraManager.exec();
+                    Dialogs::Exec(cameraManager);
                 });
                 menu.addAction(pEditCameraAction);
             }
@@ -701,26 +814,86 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
 
     if (menu.actions().count() > 0)
     {
-        menu.exec(viewport()->mapToGlobal(pos));
+        Dialogs::ExecMenu(menu, viewport()->mapToGlobal(pos));
     }
 }
 
 void ModTreeWidget::PromptNewLevel()
 {
     bool ok = false;
-    const QString levelDir = QInputDialog::getText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const QString levelDir = Dialogs::GetText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || levelDir.isEmpty())
     {
         return;
     }
     if (mMod->DiscoverLevels().contains(levelDir))
     {
-        QMessageBox::warning(this, tr("New Level"), tr("That level already exists."));
+        Dialogs::Warning(this, tr("New Level"), tr("That level already exists."));
         return;
     }
 
-    mMod->CreateLevel(levelDir);
-    SetMod(mMod);
+    // A folder with a level_info.json of the defaults, made all at once (a failure leaves nothing)
+    QString error;
+    if (!mMainWindow->AddModLevel(levelDir, QString(), &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptNewLevelBasedOn()
+{
+    bool ok = false;
+    const QString name = Dialogs::GetText(this, tr("New Level Based On..."), tr("Name of the new level"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty())
+    {
+        return;
+    }
+    QStringList choices = mMainWindow->Levels(mMod->mTargetGame).Names();
+    const QString from = Dialogs::GetItem(this, tr("New Level Based On..."), tr("Copy the values (level_info.json) of"), choices, 0, false, &ok);
+    if (!ok)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->AddModLevel(name, from, &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptRenameLevel(LevelTreeItem* pLevelItem)
+{
+    bool ok = false;
+    const QString to = Dialogs::GetText(this, tr("Rename Level"), tr("New name (the doors, wells and portals that name it and the game config follow)"), QLineEdit::Normal, pLevelItem->LevelDir(), &ok).trimmed();
+    if (!ok || to.isEmpty() || to == pLevelItem->LevelDir())
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->RenameModLevel(pLevelItem->LevelDir(), to, &error))
+    {
+        Dialogs::Warning(this, tr("Rename Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptDeleteLevel(LevelTreeItem* pLevelItem)
+{
+    const QString name = pLevelItem->LevelDir();
+    const QStringList uses = mMainWindow->ModLevelUsages(name);
+    if (!uses.isEmpty())
+    {
+        Dialogs::Warning(this, tr("Delete Level"), tr("The level is named by:\n%1\n\nRemove those first.").arg(uses.join("\n")));
+        return;
+    }
+    if (Dialogs::Question(this, tr("Delete Level"), tr("Take level %1 out of the mod? Its folder goes to deleted_levels/ in the mod: nothing is deleted.").arg(name)) != QMessageBox::Yes)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->DeleteModLevel(name, &error))
+    {
+        Dialogs::Warning(this, tr("Delete Level"), error);
+    }
 }
 
 void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
@@ -733,14 +906,14 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
     }
 
     bool ok = false;
-    const int pathId = QInputDialog::getInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
+    const int pathId = Dialogs::GetInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
     if (!ok)
     {
         return;
     }
     if (existingIds.contains(pathId))
     {
-        QMessageBox::warning(this, tr("New Path"), tr("That path id already exists in this level."));
+        Dialogs::Warning(this, tr("New Path"), tr("That path id already exists in this level."));
         return;
     }
 
@@ -757,7 +930,7 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
     if (!mMainWindow->CreateAndOpenNewPath(jsonFileName, pathId, mMod->mTargetGame))
     {
         delete pLevelItem->takeChild(pLevelItem->indexOfChild(pPathItem));
-        QMessageBox::warning(this, tr("New Path"), tr("Failed to create the new path."));
+        Dialogs::Warning(this, tr("New Path"), tr("Failed to create the new path."));
         return;
     }
 

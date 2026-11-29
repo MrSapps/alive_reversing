@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+#include <QStringList>
+#include "../../relive_lib/GameType.hpp"
+
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QCloseEvent>
@@ -8,6 +12,7 @@
 #include <QPainter>
 #include <QTreeWidget>
 #include <QApplication>
+#include <functional>
 #include <memory>
 #include "GridSnapSettings.hpp"
 #include "ImageStore.hpp"
@@ -27,10 +32,12 @@ namespace Ui
 }
 
 class EditorGraphicsScene;
+class ColoursEditor;
 class ResizeableArrowItem;
 class ResizeableRectItem;
 class CameraGraphicsItem;
 class MapObjectBase;
+struct SwitchPlan;
 class CollisionObject;
 class ClipBoard;
 class GridSnapSettings;
@@ -39,6 +46,11 @@ class Model;
 struct PendingEdit;
 
 class AutosaveObserver;
+class LinkOverlay;
+class SwitchesPanel;
+class LeadsHerePanel;
+struct LeadSource;
+class MapObjectBase;
 class SpriteContext;
 
 class EditorTab final : public QMainWindow, public IGridPointSnapper, private ISelectionObserver
@@ -99,14 +111,18 @@ public:
     // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
     void AddCollisionLine(QPoint p1, QPoint p2);
 
-    void AddCommand(QUndoCommand* pCmd)
-    {
-        mUndoStack.push(pCmd);
-    }
+    void AddCommand(QUndoCommand* pCmd);
 
     bool IsClean() const
     {
-        return !mIsTempFile && mUndoStack.isClean() && !mStartsModified;
+        return (!mIsTempFile || mGameDataCopy) && mUndoStack.isClean() && !mStartsModified;
+    }
+    // A tab that holds a copy of the game's own path file (opened by following an exit): it is not a document of its own until edited, so it closes without a question while nothing is changed;
+    // Save (As) never writes the game's file
+    void SetGameDataCopy(bool copy)
+    {
+        mGameDataCopy = copy;
+        UpdateTabTitle(IsClean());
     }
 
     // The recovery document of this tab (see RecoveryStore).
@@ -145,6 +161,65 @@ public:
     {
         return mImageStore->Create(mImageTabId, pixmap);
     }
+    // A picture of a file that is decoded when it is painted (see ImageStore::CreateFromFile)
+    ImageRef CreateImageFromFile(const QString& file)
+    {
+        return mImageStore->CreateFromFile(mImageTabId, file);
+    }
+    int ImageTabId() const
+    {
+        return mImageTabId;
+    }
+    // The game node's global switch names (set by the window; empty with no mod open)
+    using GlobalNamesFn = std::function<std::optional<std::vector<std::string>>()>;
+    void SetGlobalSwitchNames(GlobalNamesFn fn)
+    {
+        mGlobalNames = std::move(fn);
+    }
+    std::vector<std::string> GlobalSwitchNames() const
+    {
+        const auto names = mGlobalNames ? mGlobalNames() : std::nullopt;
+        return names ? *names : std::vector<std::string>();
+    }
+    // The levels a level field offers (set by the window: the original 28 and the data's and the open mod's)
+    using LevelNamesFn = std::function<QStringList(GameType)>;
+    void SetLevelNames(LevelNamesFn fn)
+    {
+        mLevelNames = std::move(fn);
+    }
+    QStringList LevelNames() const;
+    bool HasLevelNames() const
+    {
+        return static_cast<bool>(mLevelNames);
+    }
+    bool HasGlobalSwitchNames() const
+    {
+        return mGlobalNames && mGlobalNames().has_value();
+    }
+    // The names of the global switches (by identity) that this tab's model has been given, so a later change of the game config is applied as a difference (GameConfigDocument::Difference)
+    const std::vector<std::pair<int, std::string>>& GlobalNamesGiven() const
+    {
+        return mGlobalNamesGiven;
+    }
+    void SetGlobalNamesGiven(std::vector<std::pair<int, std::string>> names)
+    {
+        mGlobalNamesGiven = std::move(names);
+    }
+    // What the window wraps around the write of this path's file (the game config is saved in the same operation when it has renames that are not saved)
+    void SetSaveWrapper(std::function<bool(const std::function<bool()>&)> wrapper)
+    {
+        mSaveWrapper = std::move(wrapper);
+    }
+    // Shows the path's own colour tables (an AE ender path) in the colours panel under the properties, or the level's, read only, with the choice to give the path its own
+    void RefreshColours();
+    ColoursEditor* Colours() const
+    {
+        return mColours;
+    }
+    ImageStore& Images() const
+    {
+        return *mImageStore;
+    }
 
     void EditTransparency();
 
@@ -173,12 +248,47 @@ public:
     }
     // The camera pictures and layers manifests as the editor has them, by file name (for Play from here)
     void CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const;
+    // Links drawn on the path (switch links and exits) and the Switches dock
+    LinkOverlay* Links() const
+    {
+        return mLinks;
+    }
+    LeadsHerePanel* LeadsHere() const
+    {
+        return mLeads;
+    }
+    SwitchesPanel* Switches() const
+    {
+        return mSwitches;
+    }
+    // Where the paths of other levels and paths are (the window knows the open mod and the game data): used to follow and check exits
+    void SetPathFinder(std::function<std::string(const std::string& level, int path, bool& fromMod)> finder);
+    // Makes these objects the selection (through the undo stack like any selection) and shows them in the view
+    void SelectObjects(const std::vector<MapObjectBase*>& objects, bool frame);
+    // Follows exit `index` of an object (see LinkTargets::Of): the window opens the target path and selects the arrival object
+    void GoToTarget(MapObjectBase* object, int index);
+    void RequestFindLeads(MapObjectBase* object)
+    {
+        emit FindLeadsRequested(object);
+    }
+    // Connects a writer's switch field to a reader's (see SwitchConnect): one undo step "Connect Lever to Door via switch 12". Empty labels pick the only field. False (with a message in the status bar) if it cannot.
+    bool ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel);
+    // Sets a reader's field to "none": one undo step "Disconnect Door from switch 12"
+    bool DisconnectSwitch(MapObjectBase* object, const std::string& label);
+    void ShowMessage(const QString& text, int ms = 6000);
+    // A double click at a scene point on an exit badge follows it; true if it did
+    bool FollowLinkAt(const QPointF& scenePos);
+    // Selects the object at this place of the path whose TLV is this (the arrival object of a followed exit), frames its camera
+    bool SelectObjectAt(const std::string& tlv, int x, int y);
     // Asks the window to run the game from a point of the path ("Play from here")
     void RequestPlayFrom(const QPointF& scenePos, bool withPosition);
 
 signals:
     void CleanChanged();
     void PlayFromHereRequested(QPointF scenePos, bool withPosition);
+    void GoToTargetRequested(MapObjectBase* object, int index);
+    void FollowLeadRequested(const LeadSource& source);
+    void FindLeadsRequested(MapObjectBase* object);
 
 private slots:
 
@@ -202,14 +312,25 @@ private:
 
     QTabWidget* mParent = nullptr;
     bool mIsTempFile = false;
+    bool mGameDataCopy = false;
 
     QStatusBar* mStatusBar = nullptr;
 
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
+    GlobalNamesFn mGlobalNames;
+    LevelNamesFn mLevelNames;
+    ColoursEditor* mColours = nullptr;
+    std::function<bool(const std::function<bool()>&)> mSaveWrapper;
+    bool DoSaveFile(QString fileName);
+    std::vector<std::pair<int, std::string>> mGlobalNamesGiven;
     int mImageTabId = 0;
     QString mPathDirectory;
     class MotionPreviewPanel* mMotionPreview = nullptr;
+    LinkOverlay* mLinks = nullptr;
+    SwitchesPanel* mSwitches = nullptr;
+    LeadsHerePanel* mLeads = nullptr;
+    std::function<std::string(const std::string&, int, bool&)> mPathFinder;
 
     // Autosave: the recovery copy is written a short while after the last change to the model.
     std::shared_ptr<RecoveryManager> mRecovery;

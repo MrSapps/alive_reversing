@@ -1,4 +1,6 @@
+#include "Dialogs.hpp"
 #include "EditorTab.hpp"
+#include "ColoursEditor.hpp"
 #include "SpriteLoader.hpp"
 #include "EditorGraphicsView.hpp"
 #include "ui_EditorTab.h"
@@ -40,6 +42,12 @@
 #include "EditCommand.hpp"
 #include "PendingEdit.hpp"
 #include "SetSelectionCommand.hpp"
+#include "LinkOverlay.hpp"
+#include "ReflectedFields.hpp"
+#include <set>
+#include "SwitchesPanel.hpp"
+#include "SwitchConnect.hpp"
+#include "LeadsHere.hpp"
 #include "../../../relive_lib/Grid.hpp"
 #include "CollisionConnect.hpp"
 #include "Model.hpp"
@@ -159,12 +167,48 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     ui->treeWidget = new PropertyTreeWidget(ui->dockWidgetContents_2);
     ui->treeWidget->setObjectName(QStringLiteral("treeWidget")); // preserve the name setupUi() gave the widget this replaces
     ui->verticalLayout_5->addWidget(ui->treeWidget);
+    mColours = new ColoursEditor(ui->dockWidgetContents_2);
+    mColours->setObjectName("pathColoursEditor");
+    ui->verticalLayout_5->addWidget(mColours);
+    mColours->SetPaletteChoices([this]()
+        {
+            // the .pal files of the data roots (the mod's and the game's)
+            QStringList out;
+            if (mSprites)
+            {
+                for (const QString& root : mSprites->LoaderFor(mModel->Game()).Roots())
+                {
+                    for (const QString& f : QDir(root).entryList({"*.pal"}, QDir::Files, QDir::Name))
+                    {
+                        if (!out.contains(f))
+                        {
+                            out << f;
+                        }
+                    }
+                }
+            }
+            return out;
+        });
 
     // Disable "already disabled" context menus on the QDockWidgets
     ui->propertyDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
     ui->undoHistoryDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
 
+    // A picture that was asked for and is decoded now is drawn
+    connect(mImageStore->Notifier(), &ImageStoreNotifier::Decoded, mScene.get(), [this]()
+        {
+            mScene->update();
+        });
     mScene->BuildFromModel(QDir(mPathDirectory).absolutePath());
+    RefreshColours();
+    // (a measurement switch: decode every picture at once as the editor used to, to compare the open time and the memory)
+    if (qEnvironmentVariableIsSet("RELIVE_EDITOR_EAGER_PICTURES"))
+    {
+        mModel->ForEachShownImage([](const ImageRef& image)
+            {
+                image.Pixmap();
+            });
+    }
 
     // Layer images added since the last save are on disk, but the layers file that lists them is only
     // written at a save: put back the ones a recovered document had.
@@ -209,36 +253,34 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     addDockWidget(Qt::RightDockWidgetArea, ui->undoHistoryDockWidget);
     mMotionPreview = new MotionPreviewPanel(this);
     addDockWidget(Qt::RightDockWidgetArea, mMotionPreview);
+    // Links on the path view (switches and exits), and the Switches dock (hidden until asked for)
+    mLinks = new LinkOverlay(*this, [this](const std::string& level, int path, bool& fromMod) -> std::string
+        {
+            return mPathFinder ? mPathFinder(level, path, fromMod) : std::string();
+        });
+    mScene->addItem(mLinks);
+    mSwitches = new SwitchesPanel(this, mLinks);
+    addDockWidget(Qt::RightDockWidgetArea, mSwitches);
+    mSwitches->hide();
+    mLeads = new LeadsHerePanel(this);
+    addDockWidget(Qt::RightDockWidgetArea, mLeads);
+    connect(mLeads, &LeadsHerePanel::FollowRequested, this, [this](LeadSource s)
+        {
+            emit FollowLeadRequested(s);
+        });
 
     ui->propertyDockWidget->setMinimumWidth(310);
+    // Wide enough that values such as "Abe's Exoddus" or a door type are not cut off
+    resizeDocks({ui->propertyDockWidget}, {480}, Qt::Horizontal);
+    // and tall: the undo history needs only a few rows
+    resizeDocks({ui->propertyDockWidget, ui->undoHistoryDockWidget}, {650, 150}, Qt::Vertical);
 
     setContextMenuPolicy(Qt::PreventContextMenu);
 
     connect(&mUndoStack , &QUndoStack::cleanChanged, this, &EditorTab::UpdateTabTitle);
 
-    // The level's own values (level_info.json, one folder above the path's): facts shown with the path's properties
-    {
-        QFile levelInfo(QDir(mPathDirectory).absoluteFilePath(QStringLiteral("../level_info.json")));
-        if (levelInfo.open(QIODevice::ReadOnly))
-        {
-            const nlohmann::json info = nlohmann::json::parse(levelInfo.readAll().toStdString(), nullptr, false);
-            if (info.is_object())
-            {
-                LevelFacts facts;
-                facts.mKnown = true;
-                facts.mReverb = info.value("reverb", 0);
-                facts.mBackgroundMusic = info.value("background_music", -1);
-                if (info.contains("mudokons") && info["mudokons"].is_object())
-                {
-                    facts.mMudsTotal = info["mudokons"].value("total", 0);
-                    facts.mMudsGoodEnding = info["mudokons"].value("good_ending", 0);
-                    facts.mMudsBadEnding = info["mudokons"].value("bad_ending", 0);
-                    facts.mMudsInLevel = info["mudokons"].value("in_level", 0);
-                }
-                mModel->SetLevelFacts(facts);
-            }
-        }
-    }
+    // The level's own values (level_info.json, one folder above the path's): shown with the path's properties; the main window keeps them up to date from the level's document
+    mModel->SetLevelFacts(LevelProperties::FromFile(QDir(mPathDirectory).absoluteFilePath(QStringLiteral("../level_info.json")).toStdString()));
     mScene->SetLayersShown(LayersWanted());
     SyncPropertyEditor();
 }
@@ -266,6 +308,10 @@ void EditorTab::MotionPreviewChanged()
 
 void EditorTab::SpritesChanged()
 {
+    if (mLinks)
+    {
+        mLinks->setVisible(!mSprites || mSprites->OverlaysShown());
+    }
     mScene->SetLayersShown(LayersWanted());
     for (QGraphicsItem* item : mScene->items())
     {
@@ -309,6 +355,10 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
 
 void EditorTab::OnSelectionChanged()
 {
+    if (mLinks)
+    {
+        mLinks->Invalidate();
+    }
     SyncPropertyEditor();
     MotionPreviewChanged();
 }
@@ -331,10 +381,72 @@ void EditorTab::SyncPropertyEditor()
     }
 }
 
+QStringList EditorTab::LevelNames() const
+{
+    return mLevelNames ? mLevelNames(mModel->Game()) : QStringList();
+}
+
+void EditorTab::RefreshColours()
+{
+    const PathProperties& p = mModel->Properties();
+    // An ender path of AE carries values of its own that replace the level's: reverb, music, Mudokon counts, and the colours
+    const bool ender = p.mHasOwnReverb || p.mHasOwnMusic || p.mHasOwnMuds || p.mHasOwnTints || p.mHasOwnPalettes;
+    if (mModel->Game() != GameType::eAe || !ender)
+    {
+        mColours->Clear();
+        return;
+    }
+    const bool own = p.mHasOwnTints || p.mHasOwnPalettes;
+    const auto change = [this](const std::function<void(PathProperties&)>& fn, const QString& text)
+    {
+        PendingEdit pending = BeginEdit(text.toStdString());
+        mModel->EditProperties(fn);
+        CommitEdit(pending, GetScene().SelectedHandles(), text.toStdString());
+        return true;
+    };
+    if (own)
+    {
+        mColours->SetSource(p.mOwnColours, true, tr("This path's OWN colours: they replace the level's colours for this path (an ender path has its own)."),
+            [change](const ColourTables& tables, const QString& text)
+            {
+                return change([&](PathProperties& pp)
+                    {
+                        pp.mOwnColours = tables;
+                    }, text);
+            });
+    }
+    else
+    {
+        mColours->SetSource(mModel->Level().mColours, false, tr("This path uses the level's colours (shown here, read only). Give the path colours of its own to change them for this path alone."), nullptr);
+    }
+    mColours->SetOverride(true, own, [this, change](bool on)
+        {
+            if (on)
+            {
+                const ColourTables levelColours = mModel->Level().mColours;
+                change([&](PathProperties& pp)
+                    {
+                        pp.mHasOwnTints = true;
+                        pp.mHasOwnPalettes = true;
+                        pp.mOwnColours = levelColours;
+                    }, tr("Give the path colours of its own"));
+            }
+            else
+            {
+                change([&](PathProperties& pp)
+                    {
+                        pp.mHasOwnTints = false;
+                        pp.mHasOwnPalettes = false;
+                        pp.mOwnColours = ColourTables();
+                    }, tr("Use the level's colours"));
+            }
+        });
+}
+
 void EditorTab::EditTransparency()
 {
     auto transparencyDialog = new TransparencyDialog(this, this);
-    transparencyDialog->exec();
+    Dialogs::Exec(*transparencyDialog);
     delete transparencyDialog;
 }
 
@@ -465,7 +577,7 @@ void EditorTab::UpdateTabTitle(bool clean)
 {
     QFileInfo fileInfo(mJsonFileName);
     QString title = fileInfo.fileName();
-    if (!clean || mIsTempFile)
+    if (!clean || (mIsTempFile && !mGameDataCopy))
     {
         title += "*";
     }
@@ -646,6 +758,10 @@ void EditorTab::Redo()
 
 bool EditorTab::Save()
 {
+    if (mGameDataCopy && IsClean())
+    {
+        return true; // nothing changed: nothing to save (Save all passes here)
+    }
     if (mIsTempFile)
     {
         return SaveAs();
@@ -658,7 +774,7 @@ bool EditorTab::Save()
 
 bool EditorTab::SaveAs()
 {
-    QString jsonSaveFileName = QFileDialog::getSaveFileName(this, tr("Save " + mJsonFileName.toLocal8Bit() + " as json"), "", tr("Json Files (*.json);;All Files (*)"));
+    QString jsonSaveFileName = Dialogs::SaveFileName(this, tr("Save " + mJsonFileName.toLocal8Bit() + " as json"), "", tr("Json Files (*.json);;All Files (*)"));
     if (jsonSaveFileName.isEmpty())
     {
         // They didn't want to save it
@@ -842,7 +958,7 @@ void EditorTab::MoveRecoveredImagesTo(const QString& directory)
     bool overwrite = true;
     if (!conflicts.isEmpty())
     {
-        overwrite = QMessageBox::question(this, tr("Overwrite camera files?"),
+        overwrite = Dialogs::Question(this, tr("Overwrite camera files?"),
                         tr("These camera files already exist where the path is saved:\n%1\n\nOverwrite them with the ones of this path?").arg(conflicts.join("\n"))) == QMessageBox::Yes;
     }
 
@@ -855,9 +971,23 @@ void EditorTab::MoveRecoveredImagesTo(const QString& directory)
         }
         MoveFile(mPathDirectory + "/" + file, directory + "/" + file);
     }
+    // the pictures that were loaded from where they were are now in the new directory
+    mImageStore->RebasePaths(mPathDirectory, directory);
 }
 
 bool EditorTab::DoSave(QString fileName)
+{
+    if (mSaveWrapper)
+    {
+        return mSaveWrapper([this, fileName]()
+            {
+                return DoSaveFile(fileName);
+            });
+    }
+    return DoSaveFile(fileName);
+}
+
+bool EditorTab::DoSaveFile(QString fileName)
 {
     // The layers files of the cameras whose layers were edited, as they are now.
     for (const auto& [camX, camY] : mLayersFileDirty)
@@ -901,7 +1031,7 @@ bool EditorTab::DoSave(QString fileName)
     }
     else
     {
-        QMessageBox::critical(this, "Error", "Failed to save " + fileName);
+        Dialogs::Critical(this, "Error", "Failed to save " + fileName);
         mStatusBar->showMessage(tr("Save failed"));
         return false;
     }
@@ -910,7 +1040,7 @@ bool EditorTab::DoSave(QString fileName)
 void EditorTab::EditMapSize()
 {
     auto pDlg = new ChangeMapSizeDialog(this, this);
-    pDlg->exec();
+    Dialogs::Exec(*pDlg);
     delete pDlg;
 }
 
@@ -922,7 +1052,7 @@ void EditorTab::UpdateCleanState()
 void EditorTab::AddObject()
 {
     auto pDlg = new AddObjectDialog(this, this);
-    pDlg->exec();
+    Dialogs::Exec(*pDlg);
     delete pDlg;
 }
 
@@ -957,7 +1087,7 @@ void EditorTab::ConnectCollisions()
 
     if (collisions.size() != 2)
     {
-        QMessageBox::critical(this, tr("Error"), tr("Select exactly two collision lines to connect."));
+        Dialogs::Critical(this, tr("Error"), tr("Select exactly two collision lines to connect."));
         return;
     }
 
@@ -991,4 +1121,118 @@ int EditorTab::SnapY(bool enabled, int y)
         y = (y / yGridSize) * yGridSize;
     }
     return y;
+}
+
+void EditorTab::SetPathFinder(std::function<std::string(const std::string&, int, bool&)> finder)
+{
+    mPathFinder = std::move(finder);
+    mLinks->Resolver().Forget();
+    mLinks->Invalidate();
+}
+
+void EditorTab::SelectObjects(const std::vector<MapObjectBase*>& objects, bool frame)
+{
+    // As the mod tree selects: the items first, then the one command that records the change
+    std::set<const MapObjectBase*> wanted(objects.begin(), objects.end());
+    QList<QGraphicsItem*> oldSelection = mScene->selectedItems();
+    mScene->clearSelection();
+    QRectF bounds;
+    for (const MapObjectBase* object : wanted)
+    {
+        if (ResizeableRectItem* item = mScene->ItemForObject(object))
+        {
+            item->setSelected(true);
+            bounds = bounds.isNull() ? item->sceneBoundingRect() : bounds.united(item->sceneBoundingRect());
+        }
+    }
+    QList<QGraphicsItem*> newSelection = mScene->selectedItems();
+    if (newSelection != oldSelection)
+    {
+        AddCommand(new SetSelectionCommand(mSelection, mScene->HandlesOf(oldSelection), mScene->HandlesOf(newSelection)));
+    }
+    if (frame && !bounds.isNull())
+    {
+        CenterViewOn(bounds.center());
+    }
+}
+
+void EditorTab::GoToTarget(MapObjectBase* object, int index)
+{
+    emit GoToTargetRequested(object, index);
+}
+
+bool EditorTab::FollowLinkAt(const QPointF& scenePos)
+{
+    return mLinks && mLinks->FollowAt(scenePos);
+}
+
+bool EditorTab::SelectObjectAt(const std::string& tlv, int x, int y)
+{
+    for (const auto& camera : mModel->GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            if (object->XPos() == x && object->YPos() == y && ReflectedFields::Of(*object).mTlv == tlv)
+            {
+                SelectObjects({object.get()}, true);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void EditorTab::AddCommand(QUndoCommand* pCmd)
+{
+    // A selection is an undo step but not a change: a game-data copy that has only been looked at stays unmodified
+    const bool onlyLooking = mGameDataCopy && mUndoStack.isClean() && dynamic_cast<SetSelectionCommand*>(pCmd) != nullptr;
+    mUndoStack.push(pCmd);
+    if (onlyLooking)
+    {
+        mUndoStack.setClean();
+    }
+}
+
+void EditorTab::ShowMessage(const QString& text, int ms)
+{
+    if (mStatusBar)
+    {
+        mStatusBar->showMessage(text, ms);
+    }
+}
+
+static bool ApplyPlan(EditorTab& tab, const SwitchPlan& plan)
+{
+    PendingEdit pending = tab.BeginEdit(plan.mText);
+    for (const SwitchPlan::Change& c : plan.mChanges)
+    {
+        tab.GetModel().EditObject(c.mObject, [&](MapObjectBase&)
+            {
+                c.mField.Set(c.mNewValue);
+            });
+    }
+    tab.CommitEdit(pending, tab.GetSelection().Handles(), plan.mText);
+    return true;
+}
+
+bool EditorTab::ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel)
+{
+    const SwitchPlan plan = SwitchConnect::Connect(mLinks->Graph(), writer, writerLabel, reader, readerLabel);
+    if (!plan.mOk)
+    {
+        ShowMessage(QString::fromStdString(plan.mError));
+        return false;
+    }
+    return ApplyPlan(*this, plan);
+}
+
+bool EditorTab::DisconnectSwitch(MapObjectBase* object, const std::string& label)
+{
+    const SwitchPlan plan = SwitchConnect::Disconnect(mLinks->Graph(), object, label);
+    if (!plan.mOk)
+    {
+        ShowMessage(QString::fromStdString(plan.mError));
+        return false;
+    }
+    return ApplyPlan(*this, plan);
 }

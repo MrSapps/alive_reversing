@@ -58,6 +58,8 @@ public:
         return mRoots;
     }
 
+    // The pixels the loader holds (frames and sheets), for measurements
+    qint64 MemoryBytes() const;
     // How many animations the loader has read from disk (loaded or failed), for tests and measurements.
     int LoadAttempts() const
     {

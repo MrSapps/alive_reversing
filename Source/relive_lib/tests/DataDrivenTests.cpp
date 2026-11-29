@@ -2,12 +2,16 @@
 // the level's music, and a hidden status board as the camera's area.
 
 #include "data_conversion/PathMeta.hpp"
+#include "data_conversion/relive_tlvs_serialization.hpp"
 #include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
 #include "data_conversion/GameConfig.hpp"
 #include "data_conversion/LegacyOutputs.hpp"
 #include <filesystem>
+#include <fstream>
 #include "SwitchStates.hpp"
+#include "LevelRegistry.hpp"
+#include "data_conversion/file_system.hpp"
 #include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
@@ -502,6 +506,122 @@ TEST(DataDriven, ThePathsOfBeforeTheStorySwitchesGetThemFromTheirTlvs)
     EXPECT_EQ(aoObjects[2]["movie_switches"].size(), 2u);
 }
 
+TEST(DataDriven, ASwitchFieldOfATlvIsANumberOrTheNameOfAGlobalSwitch)
+{
+    relive::Path_Door door;
+    door.mSwitchId = 7;
+    door.mHub2.mName = "a_global";
+    const nlohmann::json j = door;
+    // a level switch stays a plain number in the json, a global is its name
+    EXPECT_TRUE(j["switch_id"].is_number_unsigned());
+    EXPECT_EQ(j["switch_id"], 7);
+    EXPECT_EQ(j["hub_1"], 0);
+    EXPECT_EQ(j["hub_2"], "a_global");
+    const relive::Path_Door back = j.get<relive::Path_Door>();
+    EXPECT_EQ(back.mSwitchId.mId, 7);
+    EXPECT_TRUE(back.mSwitchId.mName.empty());
+    EXPECT_EQ(back.mHub2.mName, "a_global");
+    // an old path json (numbers only) reads as before, and the field reads as the number
+    EXPECT_EQ(static_cast<u16>(back.mSwitchId), 7);
+    EXPECT_FALSE(back.mHub1.IsSet());
+
+    // a name the game declares reads as its global id, one it does not is no switch
+    SwitchStates_DeclareGlobals({"a_global"});
+    EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kGlobalFirst);
+    SwitchStates_DeclareGlobals({});
+    EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kNoSwitch);
+}
+
+TEST(DataDriven, TheOriginalLevelsKeepTheirNumbersAndAModLevelIsNumberedFrom3000ByItsName)
+{
+    LevelRegistry::Reset();
+    EXPECT_EQ(LevelRegistry::FromName("mines"), EReliveLevelIds::eMines);
+    EXPECT_EQ(LevelRegistry::FromName("scrabania_temple_escape"), EReliveLevelIds::eDesertEscape);
+    EXPECT_EQ(LevelRegistry::FromName("none"), EReliveLevelIds::eNone);
+    EXPECT_EQ(LevelRegistry::Name(EReliveLevelIds::eLines), "monsaic_lines");
+    EXPECT_FALSE(LevelRegistry::IsModLevel(EReliveLevelIds::eDesertEscape));
+
+    EReliveLevelIds found = EReliveLevelIds::eNone;
+    EXPECT_FALSE(LevelRegistry::Find("my_mod_level", found));
+    const EReliveLevelIds mod = LevelRegistry::FromName("my_mod_level");
+    EXPECT_EQ(static_cast<s32>(mod), 3000);
+    EXPECT_TRUE(LevelRegistry::IsModLevel(mod));
+    EXPECT_EQ(LevelRegistry::FromName("my_mod_level"), mod);
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("another")), 3001);
+    EXPECT_EQ(LevelRegistry::Name(mod), "my_mod_level");
+
+    // the json of a level is its name, and a name read makes the level
+    EXPECT_EQ(nlohmann::json(mod), "my_mod_level");
+    EXPECT_EQ(nlohmann::json(EReliveLevelIds::eMines), "mines");
+    EXPECT_EQ(nlohmann::json("third").get<EReliveLevelIds>(), static_cast<EReliveLevelIds>(3002));
+
+    // an ender's files are in the level before it; a mod's level can say the same
+    EXPECT_EQ(LevelRegistry::DataFolder(EReliveLevelIds::eBarracks_Ender), "barracks");
+    EXPECT_EQ(LevelRegistry::DataFolder(EReliveLevelIds::eBrewery_Ender), "brewery_ender");
+    const EReliveLevelIds modEnder = LevelRegistry::Declare("my_ender", "my_mod_level");
+    EXPECT_EQ(LevelRegistry::DataLevel(modEnder), mod);
+    EXPECT_EQ(LevelRegistry::DataFolder(mod), "my_mod_level");
+    LevelRegistry::Reset();
+}
+
+TEST(DataDriven, TheLevelsOfADataRootAndAModAreListedWithoutTheRegistryAndScannedInto)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "relive_level_list_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "data" / "levels" / "mines");
+    fs::create_directories(root / "mod" / "levels" / "zeta");
+    fs::create_directories(root / "mod" / "levels" / "alpha_ender");
+    fs::create_directories(root / "mod" / "levels" / "no_info");
+    std::ofstream(root / "data" / "levels" / "mines" / "level_info.json") << "{}";
+    std::ofstream(root / "mod" / "levels" / "zeta" / "level_info.json") << "{}";
+    std::ofstream(root / "mod" / "levels" / "alpha_ender" / "level_info.json") << R"({"files_in": "zeta"})";
+
+    FileSystem files;
+    LevelRegistry::Reset();
+    const auto list = LevelRegistry::List(files, {(root / "data").string(), (root / "mod").string()});
+    // the registry was not touched
+    EReliveLevelIds found = EReliveLevelIds::eNone;
+    EXPECT_FALSE(LevelRegistry::Find("zeta", found));
+    ASSERT_EQ(list.size(), 30u);
+    EXPECT_EQ(list[0].mName, "menu");
+    EXPECT_TRUE(list[0].mOriginal);
+    EXPECT_EQ(list[7].mName, "mudanchee_vault_ender");
+    EXPECT_EQ(list[7].mFilesIn, "mudanchee_vault");
+    EXPECT_EQ(list[28].mName, "alpha_ender");
+    EXPECT_EQ(list[28].mFilesIn, "zeta");
+    EXPECT_FALSE(list[28].mOriginal);
+    EXPECT_EQ(list[29].mName, "zeta");
+
+    // the game's scan declares the same
+    LevelRegistry::Scan(files, (root / "mod").string());
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("alpha_ender")), 3000);
+    EXPECT_EQ(static_cast<s32>(LevelRegistry::FromName("zeta")), 3001);
+    EXPECT_EQ(LevelRegistry::DataFolder(LevelRegistry::FromName("alpha_ender")), "zeta");
+    LevelRegistry::Reset();
+    fs::remove_all(root);
+}
+
+TEST(DataDriven, ALevelNumberOfASaveIsKeptByNameWhenItIsAModLevel)
+{
+    LevelRegistry::Reset();
+    nlohmann::json original;
+    LevelRegistry::SaveNumber(original, "level", static_cast<s16>(EReliveLevelIds::eMines));
+    // the original's levels are saved as the number only, as they always were
+    EXPECT_EQ(original.size(), 1u);
+    EXPECT_EQ(LevelRegistry::LoadNumber(original, "level"), static_cast<s16>(EReliveLevelIds::eMines));
+
+    const s16 mod = static_cast<s16>(LevelRegistry::FromName("my_mod_level"));
+    nlohmann::json saved;
+    LevelRegistry::SaveNumber(saved, "level", mod);
+    EXPECT_EQ(saved["level_name"], "my_mod_level");
+    // a session where the mod level got another number reads the name
+    LevelRegistry::Reset();
+    LevelRegistry::FromName("first_other");
+    EXPECT_EQ(LevelRegistry::LoadNumber(saved, "level"), 3001);
+    LevelRegistry::Reset();
+}
+
 TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCredits)
 {
     EReliveLevelIds level = EReliveLevelIds::eNone;
@@ -755,4 +875,46 @@ TEST(DataDriven, ALevelsTintsAndPalettesAreReadAndAnEnderPathsOwnReplaceThem)
     // a json without them leaves what the info had
     LevelColours::Read(nlohmann::json::object(), info);
     EXPECT_TRUE(LevelColours::Tint(info, "abe", r, g, b));
+}
+
+#include <set>
+#include <algorithm>
+
+TEST(DataDriven, TheKnownTintClassesAreUniqueCoverEveryClassTheConverterWritesAndEveryTlvClassIsKnown)
+{
+    const std::vector<std::string>& known = LevelColours::KnownClasses();
+    EXPECT_FALSE(known.empty());
+    EXPECT_EQ(std::set<std::string>(known.begin(), known.end()).size(), known.size()) << "a class is listed once";
+    // every class the converter writes into a level_info.json, for every level of both games, is a known class (the editor offers the known ones)
+    for (const bool isAo : {false, true})
+    {
+        for (int level = static_cast<int>(EReliveLevelIds::eMenu); level <= static_cast<int>(EReliveLevelIds::eDesertEscape); ++level)
+        {
+            nlohmann::json json = nlohmann::json::object();
+            OriginalTints::Write(json, isAo, static_cast<EReliveLevelIds>(level));
+            for (const char* key : {"tints", "palettes"})
+            {
+                if (json.contains(key))
+                {
+                    for (auto it = json[key].begin(); it != json[key].end(); ++it)
+                    {
+                        EXPECT_NE(std::find(known.begin(), known.end(), it.key()), known.end()) << "the converter writes " << key << " for the class " << it.key() << " which LevelColours::KnownClasses does not list";
+                    }
+                }
+            }
+        }
+    }
+    // the class an object of a TLV type is made with is a known class, and the common ones are what the games call them
+    for (int t = 0; t < 400; ++t)
+    {
+        const char* cls = LevelColours::ClassOf(static_cast<ReliveTypes>(t));
+        if (*cls)
+        {
+            EXPECT_NE(std::find(known.begin(), known.end(), cls), known.end()) << cls;
+        }
+    }
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eSlig), "slig");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eMudokon), "mudokon");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eLiftPoint), "lift_point");
+    EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eDoor), "") << "a door takes no level colour";
 }

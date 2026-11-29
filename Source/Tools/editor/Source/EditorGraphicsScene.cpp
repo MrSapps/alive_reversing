@@ -1,4 +1,6 @@
 #include "EditorGraphicsScene.hpp"
+#include "LinkOverlay.hpp"
+#include "EditorInfoLayer.hpp"
 #include "PendingEdit.hpp"
 #include "CameraLayersItem.hpp"
 #include "CollisionObject.hpp"
@@ -25,6 +27,15 @@ public:
     explicit SceneModelObserver(EditorGraphicsScene& scene)
         : mScene(scene)
     {
+    }
+
+    void OnLevelFactsChanged() override
+    {
+        mScene.update(); // (the level's tints: the sprites are drawn again with them)
+    }
+    void OnPathPropertiesChanged() override
+    {
+        mScene.update();
     }
 
     void OnObjectAdded(MapObjectBase* pObject) override
@@ -162,6 +173,8 @@ EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
     mForegroundLayers = new CameraLayersItem(this, true);
     addItem(mBackgroundLayers);
     addItem(mForegroundLayers);
+    mInfoLayer = new EditorInfoLayer(this);
+    addItem(mInfoLayer);
 
     mSelectionObserver = std::make_unique<SceneSelectionObserver>(*this, mTab->GetSelection());
     mTab->GetSelection().AddObserver(mSelectionObserver.get());
@@ -207,9 +220,9 @@ void EditorGraphicsScene::BuildFromModel(const QString& pathDirectory)
         {
             EditorCamera* pCam = model.CameraAt(x, y);
             auto pCameraGraphicsItem = mTab->MakeCameraGraphicsItem(pCam, model.CameraGridWidth() * x, y * model.CameraGridHeight(), model.CameraGridWidth(), model.CameraGridHeight());
-            pCameraGraphicsItem->Load(pathDirectory, [this](const QPixmap& pixmap)
+            pCameraGraphicsItem->Load(pathDirectory, [this](const QString& file)
                 {
-                    return mTab->CreateImage(pixmap);
+                    return mTab->CreateImageFromFile(file);
                 });
             addItem(pCameraGraphicsItem);
             mCameraItems[{static_cast<int>(x), static_cast<int>(y)}] = pCameraGraphicsItem;
@@ -456,8 +469,17 @@ void EditorGraphicsScene::ObjectPreviewChanged()
 
 void EditorGraphicsScene::SetLayersShown(bool shown)
 {
+    mLayersShown = shown;
     mBackgroundLayers->setVisible(shown);
-    mForegroundLayers->setVisible(shown);
+    mForegroundLayers->setVisible(shown && mForegroundMode != 2);
+    mForegroundLayers->setOpacity(mForegroundMode == 1 ? 0.45 : 1.0);
+    mInfoLayer->update();
+}
+
+void EditorGraphicsScene::SetForegroundMode(int mode)
+{
+    mForegroundMode = mode < 0 || mode > 2 ? 1 : mode;
+    SetLayersShown(mLayersShown);
 }
 
 CameraGraphicsItem* EditorGraphicsScene::CameraAt(int x, int y)
@@ -578,6 +600,12 @@ void EditorGraphicsScene::ToggleGrid()
 
 void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    // Connecting two objects by a switch (a drag from a link handle, or the click that ends "Connect to...")
+    if (pEvent->button() == Qt::LeftButton && !mPlacingCollisionLine && mTab->Links() && mTab->Links()->OnPress(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         if (pEvent->button() == Qt::LeftButton)
@@ -635,6 +663,12 @@ void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    if (mTab->Links() && mTab->Links()->IsConnecting())
+    {
+        mTab->Links()->OnMove(pEvent->scenePos());
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         if (mHaveCollisionLineFirstPoint && mCollisionLineGhost)
@@ -661,6 +695,11 @@ void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    if (mTab->Links() && mTab->Links()->OnRelease(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         return;
@@ -693,6 +732,11 @@ void EditorGraphicsScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::keyPressEvent(QKeyEvent* keyEvent)
 {
+    if (keyEvent->key() == Qt::Key_Escape && mTab->Links() && mTab->Links()->IsConnecting())
+    {
+        mTab->Links()->CancelConnect();
+        return;
+    }
     if (mPlacingCollisionLine && keyEvent->key() == Qt::Key_Escape)
     {
         CancelPlaceCollisionLine();
@@ -950,3 +994,14 @@ void EditorGraphicsScene::HandlePlaceCollisionLineClick(QPointF scenePos)
     }
 }
 
+
+// A double click on an exit's badge follows the exit (LinkOverlay); anything else is as it was
+void EditorGraphicsScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* pEvent)
+{
+    if (pEvent->button() == Qt::LeftButton && mTab->FollowLinkAt(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
+    QGraphicsScene::mouseDoubleClickEvent(pEvent);
+}

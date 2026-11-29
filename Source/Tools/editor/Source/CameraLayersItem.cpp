@@ -4,6 +4,7 @@
 #include "EditorGraphicsScene.hpp"
 #include <QImage>
 #include <QPainter>
+#include <set>
 
 CameraLayersItem::CameraLayersItem(EditorGraphicsScene* scene, bool foreground)
     : mScene(scene), mForeground(foreground)
@@ -43,6 +44,7 @@ static QPixmap MaskedCameraPicture(const QPixmap& camera, const QPixmap& mask)
 
 void CameraLayersItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget*)
 {
+    std::set<const void*> used;
     for (const auto& entry : mScene->CameraItems())
     {
         const CameraGraphicsItem* item = entry.second;
@@ -70,12 +72,30 @@ void CameraLayersItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* 
             continue;
         }
         Cached& cached = mCache[item->GetCamera()];
+        used.insert(item->GetCamera());
         if (cached.mCamera != cameraPicture || cached.mLayer != layer)
         {
+            // Both pictures are decoded in an idle step when they are not yet (nothing is drawn until then)
+            bool cameraReady = false;
+            bool layerReady = false;
+            const QPixmap cameraPixels = cameraPicture.TryPixmap(&cameraReady);
+            const QPixmap layerPixels = layer.TryPixmap(&layerReady);
+            if (!cameraReady || !layerReady)
+            {
+                continue;
+            }
             cached.mCamera = cameraPicture;
             cached.mLayer = layer;
-            cached.mPicture = MaskedCameraPicture(cameraPicture.Pixmap(), layer.Pixmap());
+            cached.mPicture = MaskedCameraPicture(cameraPixels, layerPixels);
         }
         painter->drawPixmap(QRect(static_cast<int>(item->rect().x()) + offX, static_cast<int>(item->rect().y()) + offY, 368, 240), cached.mPicture);
+    }
+    // The masked pictures are copies of decoded pictures: only the cameras painted just now keep one (and at most a few more)
+    if (mCache.size() > 6)
+    {
+        for (auto it = mCache.begin(); it != mCache.end();)
+        {
+            it = used.count(it->first) ? std::next(it) : mCache.erase(it);
+        }
     }
 }

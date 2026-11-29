@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 #include "../MapWrapper.hpp"
+#include "../LevelRegistry.hpp"
 #include "../ObjectTypes.hpp"
 #include "relive_tlvs.hpp"
 #include "../Collisions.hpp"
@@ -34,37 +35,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(eLineTypes, {
 })
 
 
-NLOHMANN_JSON_SERIALIZE_ENUM(EReliveLevelIds, {
-    {EReliveLevelIds::eNone, "none"},
-    {EReliveLevelIds::eMenu, "menu"},
-    {EReliveLevelIds::eMines, "mines"},
-    {EReliveLevelIds::eNecrum, "necrum"},
-    {EReliveLevelIds::eMudomoVault, "mudomo_vault"},
-    {EReliveLevelIds::eMudancheeVault, "mudanchee_vault"},
-    {EReliveLevelIds::eFeeCoDepot, "feeco_depot"},
-    {EReliveLevelIds::eBarracks, "barracks"},
-    {EReliveLevelIds::eMudancheeVault_Ender, "mudanchee_vault_ender"},
-    {EReliveLevelIds::eBonewerkz, "bonewerkz"},
-    {EReliveLevelIds::eBrewery, "brewery"},
-    {EReliveLevelIds::eBrewery_Ender, "brewery_ender"},
-    {EReliveLevelIds::eMudomoVault_Ender, "mudomo_vault_ender"},
-    {EReliveLevelIds::eFeeCoDepot_Ender, "feeco_depot_ender"},
-    {EReliveLevelIds::eBarracks_Ender, "barracks_ender"},
-    {EReliveLevelIds::eBonewerkz_Ender, "bonewerkz_ender"},
-    {EReliveLevelIds::eCredits, "credits"},
-    {EReliveLevelIds::eRuptureFarms, "rupture_farms"},
-    {EReliveLevelIds::eLines, "monsaic_lines"},
-    {EReliveLevelIds::eForest, "paramonia"},
-    {EReliveLevelIds::eForestTemple, "paramonia_temple"},
-    {EReliveLevelIds::eStockYards, "stock_yards"},
-    {EReliveLevelIds::eStockYardsReturn, "stock_yards_return"},
-    {EReliveLevelIds::eDesert, "scrabania"},
-    {EReliveLevelIds::eDesertTemple, "scrabania_temple"},
-    {EReliveLevelIds::eBoardRoom, "board_room"},
-    {EReliveLevelIds::eRuptureFarmsReturn, "rupture_farms_return"},
-    {EReliveLevelIds::eForestChase, "paramonia_temple_escape"},
-    {EReliveLevelIds::eDesertEscape, "scrabania_temple_escape"},
-})
+// A level's json is its name (LevelRegistry.hpp: the registry knows the mod levels, which no table here could)
 
 NLOHMANN_JSON_SERIALIZE_ENUM(ReliveTypes, {
     {ReliveTypes::eNone, "none"},

@@ -1,4 +1,5 @@
 #include "Automation.hpp"
+#include "LevelRegistry.hpp"
 #include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "GameObjects/ScreenManager.hpp"
 #include <cstdlib>
@@ -282,10 +283,11 @@ static std::string LevelName(EReliveLevelIds level)
     return nlohmann::json(level).get<std::string>();
 }
 
-// eNone if name isn't a level: the JSON conversion gives unknown names the first entry's value
+// eNone if name isn't a level of the game or of a mod (a typo is not made a level here)
 static EReliveLevelIds LevelFromName(const std::string& name)
 {
-    return nlohmann::json(name).get<EReliveLevelIds>();
+    EReliveLevelIds level = EReliveLevelIds::eNone;
+    return LevelRegistry::Find(name, level) ? level : EReliveLevelIds::eNone;
 }
 
 static bool ParseInt(const std::string& text, s32& value)

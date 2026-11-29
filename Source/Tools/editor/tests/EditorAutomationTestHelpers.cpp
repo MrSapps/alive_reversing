@@ -8,8 +8,65 @@
 
 
 #include "EditorAutomationTestHelpers.hpp"
+#ifndef _WIN32
+#include <atomic>
+#include <csignal>
+#include <unistd.h>
+#endif
 
 namespace AutomationTest {
+
+#ifndef _WIN32
+// Editors this test binary started. If the binary is killed (a `timeout`, ctrl-c, a CI cancel) its destructors never run and the editors would outlive it, so a signal handler kills them first.
+static std::atomic<long> sLiveEditors[64];
+
+static void KillEditorsOnSignal(int sig)
+{
+    for (auto& pid : sLiveEditors)
+    {
+        const long p = pid.load();
+        if (p > 0)
+        {
+            ::kill(static_cast<pid_t>(p), SIGKILL);
+        }
+    }
+    std::signal(sig, SIG_DFL);
+    std::raise(sig);
+}
+
+void EditorProcess::Track()
+{
+    static const bool installed = []()
+    {
+        std::signal(SIGTERM, KillEditorsOnSignal);
+        std::signal(SIGINT, KillEditorsOnSignal);
+        std::signal(SIGHUP, KillEditorsOnSignal);
+        return true;
+    }();
+    (void) installed;
+    for (auto& pid : sLiveEditors)
+    {
+        long expected = 0;
+        if (pid.compare_exchange_strong(expected, static_cast<long>(processId())))
+        {
+            mTrackedPid = static_cast<long>(processId());
+            return;
+        }
+    }
+}
+
+void EditorProcess::Untrack()
+{
+    for (auto& pid : sLiveEditors)
+    {
+        long expected = mTrackedPid;
+        pid.compare_exchange_strong(expected, 0);
+    }
+}
+#else
+void EditorProcess::Track() {}
+void EditorProcess::Untrack() {}
+#endif
 
     bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory, int autosaveDelayMs, const QStringList& extraArguments)
     {
@@ -64,6 +121,10 @@ namespace AutomationTest {
         {
             ADD_FAILURE() << "editor failed to start: " << editor.errorString().toStdString();
             return false;
+        }
+        if (auto* tracked = dynamic_cast<EditorProcess*>(&editor))
+        {
+            tracked->Track();
         }
 
         client.SetEditorProcess(&editor);

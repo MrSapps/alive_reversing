@@ -16,6 +16,16 @@
 
 enum class ThemedType;
 
+// What the game does with a switch field of a TLV (derived from the engine code; see SWITCH_ROLES.md for the source lines and what is unclear)
+enum class SwitchRole
+{
+    Reads,   // the object reads the switch (an input)
+    Writes,  // it sets it (an output)
+    Both,    // it does both on the same id
+    NotAnId, // named like a switch, but a value, a flag or a pairing number
+    Unused,  // the TLV has the field but the object never reads it
+};
+
 class IReflector
 {
 public:
@@ -37,9 +47,15 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+    // A switch field that takes a level switch number or the name of a global switch (SwitchId), and a list of them. Every TLV field of the type is reflected through these: nothing else to write when a
+    // field's type changes to SwitchId.
+    virtual void Visit(const char* fieldName, SwitchId& field) = 0;
+    virtual void Visit(const char* fieldName, std::vector<SwitchId>& field) = 0;
     // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
     // What the field just visited does (its tooltip)
     virtual void Describe(const char* fieldName, const char* text) = 0;
+    // What the game does with the switch field just visited (an attribute of the field): the links, the Switches panel and SWITCH_ROLES.md are made from it. `source`: where in the engine, `note`: what it means
+    virtual void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) = 0;
     // A fact shown but not editable
     virtual void VisitReadOnly(const char* fieldName, const std::string& text) = 0;
     // A string chosen from a fixed list (a drop-down; the file has the string)

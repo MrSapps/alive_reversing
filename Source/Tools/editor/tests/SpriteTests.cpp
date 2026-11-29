@@ -579,6 +579,25 @@ TEST(PlayFromHere, AnOpenModsFilesAreLinkedInAndItsPathFileIsReplacedOnlyInTheOv
     EXPECT_EQ(ReadFile(mod + "/levels/mines/5/path.json"), QByteArray("OTHER PATH"));
 }
 
+TEST(PlayFromHere, TheLevelsUnsavedValuesAreWrittenIntoTheTemporaryModNotOverTheUsersFile)
+{
+    PlayFixture fixture;
+    const QString mod = fixture.mData + "/relive_data/mods/mine";
+    WriteFile(mod + "/modinfo.json", "{}");
+    WriteFile(mod + "/levels/mines/6/path.json", "MOD SAVED");
+    WriteFile(mod + "/levels/mines/level_info.json", "{\"reverb\":1}");
+    auto request = fixture.Request();
+    request.mModDirectory = mod;
+    request.mPathDirectory = mod + "/levels/mines/6";
+    request.mLevelInfoJson = "{\"reverb\":9}";
+    const PlayFromHere::Prepared p = PlayFromHere::Prepare(request);
+    ASSERT_TRUE(p.mOk) << p.mError.toStdString();
+    EXPECT_EQ(ReadFile(p.mOverlayDirectory + "/levels/mines/level_info.json"), QByteArray("{\"reverb\":9}"));
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/level_info.json"), QByteArray("{\"reverb\":1}")) << "the user's file is not written through the link";
+    PlayFromHere::RemoveOverlay(p.mOverlayDirectory);
+    EXPECT_EQ(ReadFile(mod + "/levels/mines/level_info.json"), QByteArray("{\"reverb\":1}"));
+}
+
 TEST(PlayFromHere, AClearErrorWhenTheGameOrItsDataOrTheLevelIsMissing)
 {
     PlayFixture fixture;

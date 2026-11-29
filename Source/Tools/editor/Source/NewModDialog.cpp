@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "NewModDialog.hpp"
 #include "ui_NewModDialog.h"
 #include <QFileDialog>
@@ -48,7 +49,7 @@ NewModDialog::~NewModDialog()
 
 void NewModDialog::on_btnBrowse_clicked()
 {
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose a location for the new mod"));
+    const QString dir = Dialogs::ExistingDirectory(this, tr("Choose a location for the new mod"));
     if (dir.isEmpty())
     {
         return;
@@ -74,14 +75,14 @@ void NewModDialog::on_btnBrowseBaseOn_clicked()
     // (the converted base game) are structurally identical after EditorMod/data_conversion.cpp
     // both moved to a "levels/" layer, so this one browse control covers "base on an existing
     // mod" and "base on the base game" without needing to special-case either.
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose a mod or base game folder to copy levels from"));
+    const QString dir = Dialogs::ExistingDirectory(this, tr("Choose a mod or base game folder to copy levels from"));
     if (dir.isEmpty())
     {
         return;
     }
     if (!QDir(dir + "/levels").exists())
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("That folder has no \"levels\" subfolder - pick a mod's root folder or a relive_data/AO or relive_data/AE folder instead."));
+        Dialogs::Warning(this, tr("New Mod"), tr("That folder has no \"levels\" subfolder - pick a mod's root folder or a relive_data/AO or relive_data/AE folder instead."));
         return;
     }
     ui->txtBaseOn->setText(dir);
@@ -114,18 +115,18 @@ void NewModDialog::on_buttonBox_accepted()
 {
     if (ui->txtName->text().trimmed().isEmpty())
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("Please enter a mod name."));
+        Dialogs::Warning(this, tr("New Mod"), tr("Please enter a mod name."));
         return;
     }
     if (ui->txtDirectory->text().isEmpty())
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("Please choose a location."));
+        Dialogs::Warning(this, tr("New Mod"), tr("Please choose a location."));
         return;
     }
 
     if (ui->chkBaseOn->isChecked() && ui->txtBaseOn->text().isEmpty())
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("Please choose a project to base this mod on, or uncheck the option."));
+        Dialogs::Warning(this, tr("New Mod"), tr("Please choose a project to base this mod on, or uncheck the option."));
         return;
     }
 
@@ -153,13 +154,13 @@ void NewModDialog::on_buttonBox_accepted()
 
     if (!mCreatedMod)
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("Failed to create the mod - the folder may already contain files, or couldn't be written to."));
+        Dialogs::Warning(this, tr("New Mod"), tr("Failed to create the mod - the folder may already contain files, or couldn't be written to."));
         return;
     }
 
     if (copyFailed)
     {
-        QMessageBox::warning(this, tr("New Mod"), tr("The mod was created, but copying levels from the chosen project failed partway through."));
+        Dialogs::Warning(this, tr("New Mod"), tr("The mod was created, but copying levels from the chosen project failed partway through."));
     }
 
     accept();

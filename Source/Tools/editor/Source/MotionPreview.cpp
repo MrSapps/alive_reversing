@@ -273,7 +273,7 @@ void MotionPreviewPanel::Recompute()
     if (!mItem)
     {
         mItem = new MotionPreviewItem();
-        mItem->setZValue(1000000.0);
+        mItem->setZValue(2600000.0);
         mTab->GetScene().addItem(mItem);
     }
     mItem->setVisible(true);

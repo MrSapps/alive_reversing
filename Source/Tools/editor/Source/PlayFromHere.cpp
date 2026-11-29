@@ -182,6 +182,13 @@ PlayFromHere::Prepared PlayFromHere::Prepare(const Request& request)
         QSaveFile file(target);
         ok = ok && file.open(QIODevice::WriteOnly) && file.write(text) >= 0 && file.commit();
     }
+    if (!request.mLevelInfoJson.isEmpty())
+    {
+        const QString target = overlay + QStringLiteral("/levels/") + request.mLevel + QStringLiteral("/level_info.json");
+        QFile::remove(target); // a link to the user's file, not to be written through
+        QSaveFile levelFile(target);
+        ok = ok && levelFile.open(QIODevice::WriteOnly) && levelFile.write(request.mLevelInfoJson) >= 0 && levelFile.commit();
+    }
     {
         QSaveFile pathFile(overlay + QLatin1Char('/') + pathRel + QStringLiteral("/path.json"));
         ok = ok && pathFile.open(QIODevice::WriteOnly) && pathFile.write(request.mPathJson.toUtf8()) >= 0 && pathFile.commit();

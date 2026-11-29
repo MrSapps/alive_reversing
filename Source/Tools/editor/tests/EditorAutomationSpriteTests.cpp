@@ -761,6 +761,8 @@ TEST(EditorAutomationLayers, TheBackgroundLayerHidesHalfScaleSpritesAndTheForegr
         client.Call({{"cmd", "click"}, {"target", "actionShowLayers"}});
     }
     EXPECT_TRUE(ActionChecked(client, "actionShowLayers"));
+    // The foreground layer in the game's order (it is dimmed by default so objects under it can be seen)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionFg1InGameOrder"}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", 485.0}, {"y", 393.0}, {"scale", 5.0}, {"width", 1500}, {"height", 700}}).value("ok", false));
 
     const nlohmann::json items = GetSceneItems(client);
@@ -928,7 +930,8 @@ TEST(EditorAutomationProperties, ThePathAndACameraHavePropertiesInThePanelAndEdi
     EXPECT_EQ(rows().find("\"Column\""), std::string::npos) << "a rubber band must not select a camera";
 
     // Clicking the camera's name label selects it: its properties
-    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    // the label is 80 x 20 pixels on the screen at any zoom: at scale 2 it is 40 x 10 units at (10, 10) pixels from the corner
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 25, camera.at("sceneY").get<double>() + 10);
     ASSERT_TRUE(SendMouseEvent(client, "down", label));
     ASSERT_TRUE(SendMouseEvent(client, "up", label));
     const std::string cameraRows = rows();
@@ -998,7 +1001,7 @@ TEST(EditorAutomationProperties, ThrowableAndAMudokonAreaEditThroughTheModelAndT
     }
     ASSERT_FALSE(camera.is_null());
     ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", camera.at("sceneX").get<double>() + 150}, {"y", camera.at("sceneY").get<double>() + 100}, {"scale", 2.0}, {"width", 1500}, {"height", 800}}).value("ok", false));
-    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 40, camera.at("sceneY").get<double>() + 20);
+    const QPoint label = SceneToView(client, camera.at("sceneX").get<double>() + 25, camera.at("sceneY").get<double>() + 10);
     ASSERT_TRUE(SendMouseEvent(client, "down", label));
     ASSERT_TRUE(SendMouseEvent(client, "up", label));
     ASSERT_NE(rows().find("Zulag number"), std::string::npos);

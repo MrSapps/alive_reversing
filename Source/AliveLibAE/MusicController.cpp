@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "MusicController.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Sound/Midi.hpp"
@@ -400,7 +401,7 @@ void MusicController::VUpdate()
 {
     MusicController::UpdateMusicTime();
     SoundDebug::MusicScope scope;
-    SoundDebug::LogSeqCall("VUPDATE %d %d %d %d", static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel)), mScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0, SoundDebug::ObjectOrdinal(gAbe));
+    SoundDebug::LogSeqCall("VUPDATE %d %d %d %d", (LevelRegistry::IsModLevel(mMap.mCurrentLevel) ? -1 : static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))), mScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0, SoundDebug::ObjectOrdinal(gAbe));
 
     if (EventGet(Event::kEventDeathReset))
     {

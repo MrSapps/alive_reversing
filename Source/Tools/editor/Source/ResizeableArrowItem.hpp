@@ -32,6 +32,7 @@ protected:
     void mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent ) override;
     void mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent ) override;
     void paint( QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget = nullptr ) override;
+    friend class EditorInfoLayer;
     QPainterPath shape() const override;
     QRectF boundingRect() const override;
 private:

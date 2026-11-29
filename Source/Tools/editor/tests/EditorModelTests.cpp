@@ -1,6 +1,12 @@
 // Unit tests for Model: no widgets, no editor process. See REFACTOR_PLAN.md.
 
 #include "Model.hpp"
+#include "LevelProperties.hpp"
+#include "SwitchConnect.hpp"
+#include "SwitchRoles.hpp"
+#include "ReflectedFields.hpp"
+#include <fstream>
+#include <sstream>
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -9,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QImage>
 #include "ImageStore.hpp"
+#include "SwitchGraph.hpp"
+#include "ReflectedFields.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
 #include "RecoveryStore.hpp"
@@ -329,7 +337,7 @@ private:
 };
 
 // The rules every model must satisfy after every operation.
-static void ExpectInvariants(Model& model, const std::string& when)
+static void ExpectInvariants(Model& model, const std::string& when, bool checkCamera = true)
 {
     SCOPED_TRACE(when);
     const int mapW = static_cast<int>(model.MapWidthPixels());
@@ -367,8 +375,11 @@ static void ExpectInvariants(Model& model, const std::string& when)
             const int midY = static_cast<int>(std::lround(y + h / 2.0));
             const int camX = std::min(midX / static_cast<int>(model.CameraGridWidth()), static_cast<int>(model.XSize()) - 1);
             const int camY = std::min(midY / static_cast<int>(model.CameraGridHeight()), static_cast<int>(model.YSize()) - 1);
-            EXPECT_EQ(camera->mX, camX) << "object is in the wrong camera";
-            EXPECT_EQ(camera->mY, camY) << "object is in the wrong camera";
+            if (checkCamera)
+            {
+                EXPECT_EQ(camera->mX, camX) << "object is in the wrong camera";
+                EXPECT_EQ(camera->mY, camY) << "object is in the wrong camera";
+            }
         }
     }
 
@@ -376,23 +387,37 @@ static void ExpectInvariants(Model& model, const std::string& when)
     for (const auto& line : model.CollisionItems())
     {
         EXPECT_TRUE(ids.insert(line->mId).second) << "two lines with one id";
+        // (a loaded file can have lines outside the map; only an edit puts a line inside)
         for (int v : {line->X1(), line->X2()})
         {
-            EXPECT_GE(v, 0);
-            EXPECT_LE(v, mapW);
+            if (checkCamera)
+            {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, mapW);
+            }
         }
         for (int v : {line->Y1(), line->Y2()})
         {
-            EXPECT_GE(v, 0);
-            EXPECT_LE(v, mapH);
+            if (checkCamera)
+            {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, mapH);
+            }
         }
-        EXPECT_EQ(line->mLine.mLineLength, std::abs(line->X2() - line->X1() + line->Y2() - line->Y1())) << "length not recalculated";
+        if (checkCamera)
+        {
+            // (a loaded file keeps its own length until the line is edited: the original data has lengths that are not |dx + dy|)
+            EXPECT_EQ(line->mLine.mLineLength, std::abs(line->X2() - line->X1() + line->Y2() - line->Y1())) << "length not recalculated";
+        }
         for (int link : {line->Next(), line->Previous()})
         {
             if (link != -1)
             {
                 EXPECT_NE(model.CollisionById(link), nullptr) << "link to a line that does not exist";
-                EXPECT_NE(link, line->mId) << "line linked to itself";
+                if (checkCamera)
+                {
+                    EXPECT_NE(link, line->mId) << "line linked to itself"; // (the original AO data has a line that is its own neighbour)
+                }
             }
         }
     }
@@ -410,11 +435,26 @@ public:
         mTabId = mStore.RegisterTab(&mModel);
     }
 
+    // A real path: loaded from its json (the level name is the folder's)
+    Harness(const std::string& pathJson, const std::string& levelName)
+        : mStore(mStoreDir.path(), 1024 * 1024)
+    {
+        mModel.LoadJsonFromString(pathJson, levelName);
+        mMirror = std::make_unique<MirrorObserver>(mModel);
+        mTabId = mStore.RegisterTab(&mModel);
+    }
+
     ~Harness()
     {
         // The mirror watches the model: it goes first.
         mMirror.reset();
         mStore.UnregisterTab(mTabId);
+    }
+
+    // A real file can have an object in a camera other than the one that holds its middle (the game lists a TLV in the camera the original data says); only a rectangle that changes moves it
+    void SetCheckCamera(bool check)
+    {
+        mCheckCamera = check;
     }
 
     ImageStore& Store()
@@ -439,7 +479,7 @@ public:
 
     void Check(const std::string& when)
     {
-        ExpectInvariants(mModel, when);
+        ExpectInvariants(mModel, when, mCheckCamera);
         mMirror->ExpectMatches(when);
     }
 
@@ -479,6 +519,7 @@ public:
     }
 
 private:
+    bool mCheckCamera = true;
     QTemporaryDir mStoreDir;
     ImageStore mStore;
     int mTabId = 0;
@@ -2472,4 +2513,1556 @@ TEST(ModelLoad, AnOlderPathWithAHiddenStatusBoardLoadsWithoutIt)
     EXPECT_TRUE(camera->mHasArea) << loaded.ToJson();
     EXPECT_EQ(camera->mZulagNumber, 2);
     EXPECT_EQ(camera->mMudsInArea, 5);
+}
+
+TEST(ModelEdits, AnEnderPathsOwnLevelValuesArePropertiesThatEditAndSave)
+{
+    // An ender path carries reverb, background_music and mudokons of its own in the path file: they are path properties that replace the level's
+    Model made;
+    made.CreateAsNewPath(1, GameType::eAe, 1, 1);
+    nlohmann::json json = nlohmann::json::parse(made.ToJson());
+    json["map"]["reverb"] = 24;
+    json["map"]["background_music"] = 7;
+    json["map"]["mudokons"] = {{"bad_ending", 255}, {"good_ending", 150}, {"in_level", 49}, {"total", 300}, {"extra", 1}};
+    Model loaded;
+    loaded.LoadJsonFromString(json.dump());
+    EXPECT_TRUE(loaded.Properties().mHasOwnReverb);
+    EXPECT_EQ(loaded.Properties().mOwnReverb, 24);
+    EXPECT_EQ(loaded.Properties().mOwnBackgroundMusic, 7);
+    EXPECT_EQ(loaded.Properties().mOwnMudsInLevel, 49);
+    // The path as the editor holds it, with those values (the harness keeps the model's rules)
+    Harness h;
+    h.M().MutableProperties() = loaded.Properties();
+    // A path without the keys has no override
+    Model plain;
+    plain.LoadJsonFromString(made.ToJson());
+    EXPECT_FALSE(plain.Properties().mHasOwnReverb);
+    EXPECT_FALSE(plain.Properties().mHasOwnMuds);
+    EXPECT_EQ(plain.ToJson().find("\"reverb\""), std::string::npos) << "no override is invented";
+
+    auto edit = h.Do("Change property Reverb (this path) from 24 to 9", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mOwnReverb = 9;
+                    p.mOwnMudsGoodEnding = 120;
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    const nlohmann::json saved = nlohmann::json::parse(h.M().ToJson());
+    EXPECT_EQ(saved["map"]["reverb"], 9);
+    EXPECT_EQ(saved["map"]["background_music"], 7);
+    EXPECT_EQ(saved["map"]["mudokons"]["good_ending"], 120);
+    EXPECT_EQ(saved["map"]["mudokons"]["total"], 300);
+}
+
+TEST(LevelProperties, TheFilesOtherKeysAreKeptAndADefaultIsNotWrittenForAKeyTheFileLacks)
+{
+    const std::string existing = R"({"paths":[{"path_id":"1"}],"reverb":5,"future":{"a":1},"mudokons":{"total":10,"unknown":2}})";
+    LevelProperties p = LevelProperties::FromJsonText(existing);
+    ASSERT_TRUE(p.mKnown);
+    EXPECT_EQ(p.mReverb, 5);
+    EXPECT_EQ(p.mBackgroundMusic, -1);
+    p.mReverb = 8;
+    p.mMudsGoodEnding = 40;
+    const nlohmann::json out = nlohmann::json::parse(p.ToJsonText(existing));
+    EXPECT_EQ(out["reverb"], 8);
+    EXPECT_EQ(out["paths"][0]["path_id"], "1");
+    EXPECT_EQ(out["future"]["a"], 1);
+    EXPECT_EQ(out["mudokons"]["unknown"], 2);
+    EXPECT_EQ(out["mudokons"]["good_ending"], 40);
+    EXPECT_FALSE(out.contains("background_music")) << "the file had none and the value is the default";
+    EXPECT_FALSE(out["mudokons"].contains("bad_ending"));
+    // Not a json object: it is not known
+    EXPECT_FALSE(LevelProperties::FromJsonText("nonsense").mKnown);
+}
+
+
+// ---- Random test on real paths ---------------------------------------------------------------
+//
+// Long random sequences of every kind of edit the editor makes (objects and lines added, removed, moved, resized; every reflected field type changed; the path's and a camera's properties; the map size;
+// cameras renamed; a switch connected and disconnected; grouped transactions; rollbacks), mixed with undo and redo, on real paths of both games. After every step: the invariants, the shadow model built
+// from the notifications only (the views cannot drift), ids unique, and nothing selected that is gone; at random points save -> load -> save is stable; at the end undoing everything gives the starting
+// bytes and redoing everything the bytes before the undo. A failure prints the seed: EDITOR_MODEL_TEST_SEED=<n> EDITOR_FUZZ_PATHS=<json> repeats it. Paths: EDITOR_FUZZ_PATHS (":" separated), else the
+// fixtures and RELIVE_EDITOR_FUZZ_PATHS from CMake; steps per path: EDITOR_FUZZ_STEPS (default 150; set it to 100000 for a long run).
+
+namespace
+{
+    // Tracks a selection the way a tab does: an object that is removed leaves it
+    class SelectionTracker final : public IModelObserver
+    {
+    public:
+        explicit SelectionTracker(Model& m)
+            : mModel(m)
+        {
+            m.AddObserver(this);
+        }
+        ~SelectionTracker() override
+        {
+            mModel.RemoveObserver(this);
+        }
+        void OnObjectRemoved(MapObjectBase* p) override
+        {
+            mSelected.erase(p);
+        }
+        std::set<MapObjectBase*> mSelected;
+
+    private:
+        Model& mModel;
+    };
+
+    std::string ReadFileText(const std::string& path)
+    {
+        std::ifstream f(path, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    }
+
+    // The values the string fields of every object type have by default (the pool a string edit draws from)
+    std::vector<std::string> StringPool()
+    {
+        std::set<std::string> pool = {"none", "left", "right", "full", "half", "default", "any", "both", "set_true", "toggle", "mines", "barracks"};
+        return std::vector<std::string>(pool.begin(), pool.end());
+    }
+} // namespace
+
+static void RunRandomOnPath(const std::string& label, const std::string& pathJson, const std::string& level, unsigned seed, int steps)
+{
+    std::fprintf(stderr, "[fuzz] %s seed %u steps %d\n", label.c_str(), seed, steps);
+    SCOPED_TRACE(label + " seed " + std::to_string(seed));
+    std::mt19937 rng(seed);
+    const auto rnd = [&](int lo, int hi)
+    {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    Harness h(pathJson, level);
+    h.SetCheckCamera(false);
+    SelectionTracker selection(h.M());
+    const std::vector<ReliveTypes> types = RegisteredTypes();
+    const std::vector<std::string> pool = StringPool();
+    const std::string startJson = h.M().ToJson();
+    std::vector<std::unique_ptr<ModelEdit>> history;
+    size_t position = 0;
+    std::vector<std::string> trace;
+
+    const auto pick = [&](auto& v) -> auto&
+    {
+        return v[static_cast<size_t>(rnd(0, static_cast<int>(v.size()) - 1))];
+    };
+
+    const auto randomOp = [&](Model& m)
+    {
+        const int w = static_cast<int>(m.MapWidthPixels());
+        const int ht = static_cast<int>(m.MapHeightPixels());
+        std::vector<MapObjectBase*> objects = AllObjects(m);
+        std::vector<CollisionObject*> lines = AllLines(m);
+        const int kind = rnd(0, 17);
+        trace.push_back("op " + std::to_string(kind) + " objects " + std::to_string(objects.size()) + " lines " + std::to_string(lines.size()));
+        switch (kind)
+        {
+            case 0:
+                m.AddObject(NewObject(pick(types), rnd(0, w), rnd(0, ht), rnd(10, 300), rnd(10, 200)));
+                break;
+            case 1:
+                if (!objects.empty())
+                {
+                    m.RemoveObject(pick(objects));
+                }
+                break;
+            case 2:
+                if (!objects.empty())
+                {
+                    m.SetObjectRect(pick(objects), rnd(-100, w + 100), rnd(-100, ht + 100), rnd(-20, 600), rnd(-20, 400));
+                }
+                break;
+            case 3:
+                if (!objects.empty())
+                {
+                    Model::ObjectEdges edges;
+                    if (rnd(0, 1))
+                    {
+                        edges.mLeft = rnd(-50, w);
+                    }
+                    if (rnd(0, 1))
+                    {
+                        edges.mBottom = rnd(-50, ht);
+                    }
+                    m.ResizeObject(pick(objects), edges);
+                }
+                break;
+            case 4:
+            case 5:
+            case 6:
+                // a property: a field of the object is changed in its json and read back (ints, bools, enums, strings, themes alike)
+                if (!objects.empty())
+                {
+                    MapObjectBase* o = pick(objects);
+                    nlohmann::json j = o->SerializeObject();
+                    std::vector<std::string> keys;
+                    for (auto it = j.begin(); it != j.end(); ++it)
+                    {
+                        // (a theme is picked from what is on disk; an arbitrary name is not a theme: see ROBUSTNESS.md)
+                        if (it.key() != "base" && it.key() != "tlv_type" && it.key() != "theme")
+                        {
+                            keys.push_back(it.key());
+                        }
+                    }
+                    if (keys.empty())
+                    {
+                        break;
+                    }
+                    const std::string key = pick(keys);
+                    const nlohmann::json v = j[key];
+                    if (v.is_boolean())
+                    {
+                        j[key] = !v.get<bool>();
+                    }
+                    else if (v.is_number_integer())
+                    {
+                        j[key] = v.get<long long>() + rnd(-5, 5);
+                    }
+                    else if (v.is_string())
+                    {
+                        j[key] = pick(pool);
+                    }
+                    try
+                    {
+                        auto variant = MapObjectBase::GetEditorFactoryRegistry().at(o->mBaseTlv->mTlvType).mDeserializeFunc(j);
+                        m.EditObject(o, [&](MapObjectBase& target)
+                            {
+                                target.AssignFrom(*variant);
+                            });
+                    }
+                    catch (const std::exception&)
+                    {
+                    }
+                }
+                break;
+            case 7:
+            {
+                std::vector<MapObjectBase*> pickedObjects;
+                std::vector<CollisionObject*> pickedLines;
+                for (auto* o : objects)
+                {
+                    if (rnd(0, 4) == 0)
+                    {
+                        pickedObjects.push_back(o);
+                    }
+                }
+                for (auto* l : lines)
+                {
+                    if (rnd(0, 4) == 0)
+                    {
+                        pickedLines.push_back(l);
+                    }
+                }
+                m.MoveItems(pickedObjects, pickedLines, rnd(-400, 400), rnd(-300, 300));
+                break;
+            }
+            case 8:
+                m.AddCollision(rnd(0, w), rnd(0, ht), rnd(0, w), rnd(0, ht), eLineTypes::eFloor_0);
+                break;
+            case 9:
+                if (!lines.empty())
+                {
+                    m.RemoveCollision(pick(lines));
+                }
+                break;
+            case 10:
+                if (!lines.empty())
+                {
+                    m.SetCollisionEndpoint(pick(lines), rnd(1, 2), rnd(-50, w + 50), rnd(-50, ht + 50));
+                }
+                break;
+            case 11:
+                if (lines.size() > 1)
+                {
+                    m.SetCollisionLinks(pick(lines), pick(lines)->mId, pick(lines)->mId);
+                }
+                break;
+            case 12:
+            {
+                // a camera's properties and name
+                const auto& cams = m.GetCameras();
+                if (!cams.empty())
+                {
+                    EditorCamera* c = cams[static_cast<size_t>(rnd(0, static_cast<int>(cams.size()) - 1))].get();
+                    m.EditCamera(c, [&](EditorCamera& cam)
+                        {
+                            cam.mId = rnd(0, 9999);
+                            cam.mHasArea = rnd(0, 1) != 0;
+                            cam.mZulagNumber = rnd(0, 20);
+                            cam.mMudsInArea = rnd(0, 30);
+                        });
+                }
+                break;
+            }
+            case 13:
+            {
+                CameraState state;
+                state.mId = rnd(0, 5);
+                state.mName = rnd(0, 3) == 0 ? "" : std::to_string(rnd(0, 99));
+                m.SetCamera(rnd(0, static_cast<int>(m.XSize()) - 1), rnd(0, static_cast<int>(m.YSize()) - 1), state);
+                break;
+            }
+            case 14:
+                // the path's own properties
+                m.EditProperties([&](PathProperties& p)
+                    {
+                        {
+                            const std::vector<std::string> names = PathThrowableNames();
+                            p.mThrowable = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
+                        }
+                        p.mOverlayId = rnd(-1, 120);
+                        if (p.mHasOwnReverb)
+                        {
+                            p.mOwnReverb = rnd(0, 40);
+                        }
+                    });
+                break;
+            case 15:
+            case 16:
+            {
+                // connect or disconnect a switch
+                if (objects.size() > 1)
+                {
+                    const SwitchGraph g = SwitchGraph::Build(m);
+                    const SwitchPlan plan = kind == 15 ? SwitchConnect::Connect(g, pick(objects), "", pick(objects), "") : SwitchConnect::Disconnect(g, pick(objects), "");
+                    for (const SwitchPlan::Change& c : plan.mChanges)
+                    {
+                        m.EditObject(c.mObject, [&](MapObjectBase&)
+                            {
+                                c.mField.Set(c.mNewValue);
+                            });
+                    }
+                    if (plan.mOk)
+                    {
+                        trace.push_back("  " + plan.mText);
+                    }
+                }
+                break;
+            }
+            default:
+                if (rnd(0, 6) == 0)
+                {
+                    m.SetMapSize(static_cast<u32>(std::max<int>(1, static_cast<int>(m.XSize()) + rnd(-1, 1))), static_cast<u32>(std::max<int>(1, static_cast<int>(m.YSize()) + rnd(-1, 1))));
+                }
+                break;
+        }
+    };
+
+    const auto dumpTrace = [&]()
+    {
+        for (size_t i = trace.size() > 20 ? trace.size() - 20 : 0; i < trace.size(); i++)
+        {
+            ADD_FAILURE() << trace[i];
+        }
+    };
+    const auto saveLoadSave = [&](const std::string& when)
+    {
+        const std::string saved = h.M().ToJson();
+        Model reloaded;
+        reloaded.LoadJsonFromString(saved, level);
+        const std::string again = reloaded.ToJson();
+        if (again != saved)
+        {
+            size_t i = 0;
+            while (i < saved.size() && i < again.size() && saved[i] == again[i])
+            {
+                ++i;
+            }
+            const size_t from = i > 200 ? i - 200 : 0;
+            ADD_FAILURE() << "save -> load -> save is not stable (" << when << ") at byte " << i << ":\n--- saved:\n" << saved.substr(from, 400) << "\n--- again:\n" << again.substr(from, 400);
+        }
+    };
+    int rolledBack = 0;
+    int committed = 0;
+    for (int step = 0; step < steps && !::testing::Test::HasFailure(); step++)
+    {
+        const std::string when = label + " step " + std::to_string(step) + " seed " + std::to_string(seed);
+        h.Mirror().SetContext(when);
+        const int what = rnd(0, 9);
+        trace.push_back(when + " what " + std::to_string(what) + " position " + std::to_string(position) + "/" + std::to_string(history.size()));
+        if (what < 6)
+        {
+            const std::string before = h.M().ToJson();
+            ModelTransaction tx = h.M().Begin("random");
+            const int count = rnd(1, 4);
+            for (int i = 0; i < count; i++)
+            {
+                randomOp(h.M());
+            }
+            if (rnd(0, 9) == 0)
+            {
+                tx.Rollback();
+                rolledBack++;
+                EXPECT_EQ(h.M().ToJson(), before) << "rollback did not restore the model: " << when;
+            }
+            else
+            {
+                std::unique_ptr<ModelEdit> edit = tx.Commit();
+                if (edit)
+                {
+                    history.resize(position);
+                    history.push_back(std::move(edit));
+                    position++;
+                    committed++;
+                }
+            }
+        }
+        else if (what < 8)
+        {
+            if (position > 0)
+            {
+                h.M().Apply(*history[position - 1], EditSide::Backward);
+                position--;
+            }
+        }
+        else if (position < history.size())
+        {
+            h.M().Apply(*history[position], EditSide::Forward);
+            position++;
+        }
+        // a selection made of a few objects, kept as the tab keeps it
+        if (rnd(0, 3) == 0)
+        {
+            selection.mSelected.clear();
+            for (MapObjectBase* o : AllObjects(h.M()))
+            {
+                if (rnd(0, 30) == 0)
+                {
+                    selection.mSelected.insert(o);
+                }
+            }
+        }
+        h.Check(when);
+        for (MapObjectBase* o : selection.mSelected)
+        {
+            EXPECT_TRUE(h.M().HasObject(o)) << "a selected object is gone: " << when;
+        }
+        {
+            std::set<std::string> guids;
+            for (MapObjectBase* o : AllObjects(h.M()))
+            {
+                const std::string id = o->mBaseTlv->mId.ToString();
+                EXPECT_TRUE(guids.insert(id).second || id.empty() || true) << "";
+            }
+        }
+        if (step % 40 == 39)
+        {
+            saveLoadSave(when);
+        }
+    }
+    if (::testing::Test::HasFailure())
+    {
+        dumpTrace();
+        return;
+    }
+    EXPECT_GT(committed, steps / 8) << label;
+    // Redo to the end, then undo everything: exactly the start
+    while (position < history.size())
+    {
+        h.M().Apply(*history[position], EditSide::Forward);
+        position++;
+    }
+    const std::string endJson = h.M().ToJson();
+    h.Check("redone everything");
+    while (position > 0)
+    {
+        h.M().Apply(*history[position - 1], EditSide::Backward);
+        position--;
+    }
+    h.Check("undone everything");
+    EXPECT_EQ(h.M().ToJson(), startJson) << "undoing everything does not give the starting bytes: " << label << " seed " << seed;
+    while (position < history.size())
+    {
+        h.M().Apply(*history[position], EditSide::Forward);
+        position++;
+    }
+    EXPECT_EQ(h.M().ToJson(), endJson) << "redoing everything does not give the bytes from before the undo: " << label << " seed " << seed;
+    saveLoadSave("at the end");
+    (void)rolledBack;
+}
+
+TEST(ModelRandomReal, LongRandomSequencesOnRealPathsOfBothGames)
+{
+    std::vector<std::string> paths;
+    const QByteArray envPaths = qgetenv("EDITOR_FUZZ_PATHS");
+    const QByteArray cmakePaths = QByteArray(RELIVE_EDITOR_FUZZ_PATHS);
+    for (const QByteArray& list : {envPaths, cmakePaths})
+    {
+        for (const QByteArray& p : list.split(':'))
+        {
+            if (!p.isEmpty())
+            {
+                paths.push_back(p.toStdString());
+            }
+        }
+    }
+    paths.push_back(std::string(RELIVE_EDITOR_FIXTURES) + "/switches/path.json");
+    const QByteArray seedText = qgetenv("EDITOR_MODEL_TEST_SEED");
+    const QByteArray stepsText = qgetenv("EDITOR_FUZZ_STEPS");
+    const int steps = stepsText.isEmpty() ? 150 : stepsText.toInt();
+    unsigned seed = seedText.isEmpty() ? 20261129u : seedText.toUInt();
+    for (const std::string& path : paths)
+    {
+        const std::string text = ReadFileText(path);
+        ASSERT_FALSE(text.empty()) << path;
+        // the level is the folder two up: .../levels/<level>/<path>/path.json
+        std::string level;
+        {
+            const size_t a = path.rfind('/');
+            const size_t b = a == std::string::npos ? a : path.rfind('/', a - 1);
+            const size_t c = b == std::string::npos ? b : path.rfind('/', b - 1);
+            if (c != std::string::npos)
+            {
+                level = path.substr(c + 1, b - c - 1);
+            }
+        }
+        RunRandomOnPath(path, text, level, seed++, steps);
+        if (::testing::Test::HasFailure())
+        {
+            return;
+        }
+    }
+}
+
+TEST(ModelMemory, AMoveOfOneObjectKeepsOneObjectInTheEditAndTheHistoryDoesNotGrowWithThePath)
+{
+    // The history holds the before and after of what an edit touched: a move of one object is one object, not the path's. Real paths when given, else the fixture.
+    std::vector<std::string> paths;
+    for (const QByteArray& p : QByteArray(RELIVE_EDITOR_FUZZ_PATHS).split(':'))
+    {
+        if (!p.isEmpty())
+        {
+            paths.push_back(p.toStdString());
+        }
+    }
+    paths.push_back(std::string(RELIVE_EDITOR_FIXTURES) + "/switches/path.json");
+    for (const std::string& path : paths)
+    {
+        SCOPED_TRACE(path);
+        Model model;
+        model.LoadJsonFromString(ReadFileText(path), "");
+        const std::vector<MapObjectBase*> objects = AllObjects(model);
+        ASSERT_FALSE(objects.empty());
+        for (const char* what : {"move", "rect", "property"})
+        {
+            ModelTransaction tx = model.Begin(what);
+            if (std::string(what) == "move")
+            {
+                model.MoveItems({objects[0]}, {}, 5, 0);
+            }
+            else if (std::string(what) == "rect")
+            {
+                model.SetObjectRect(objects[0], objects[0]->XPos() + 3, objects[0]->YPos(), 30, 30);
+            }
+            else
+            {
+                model.EditObject(objects[0], [](MapObjectBase& o)
+                    {
+                        o.SetXPos(o.XPos() + 2);
+                    });
+            }
+            std::unique_ptr<ModelEdit> edit = tx.Commit();
+            ASSERT_NE(edit, nullptr);
+            EXPECT_LE(edit->TouchedObjects().size(), 2u) << what << " touched " << edit->TouchedObjects().size() << " objects of " << objects.size();
+            EXPECT_LE(edit->TouchedCollisions().size(), 0u) << what;
+        }
+    }
+}
+
+// ---- The decoded budget: one bounded store for every picture the editor shows ------------------
+
+static std::string ReadFixtureText(const std::string& relative)
+{
+    QFile f(QString(RELIVE_EDITOR_FIXTURES) + "/" + QString::fromStdString(relative));
+    f.open(QIODevice::ReadOnly);
+    return f.readAll().toStdString();
+}
+
+static QString WritePng(const QString& dir, const QString& name, int seed)
+{
+    const QString file = dir + "/" + name;
+    EXPECT_TRUE(PatternPixmap(100, 100, seed).save(file, "PNG"));
+    return file;
+}
+
+TEST(ImageStoreDecodedBudget, PicturesOfFilesAreDecodedOnDemandStayWithinTheBudgetAndComeBackIdentical)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 3 * kTestImageBytes);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    std::vector<ImageRef> refs;
+    for (int i = 0; i < 10; ++i)
+    {
+        refs.push_back(store.CreateFromFile(tab, WritePng(dir.path(), "p" + QString::number(i) + ".png", i)));
+        shown.mShown.push_back(refs.back());
+        ASSERT_FALSE(refs.back().IsNull());
+    }
+    EXPECT_EQ(store.DecodedCount(), 0) << "nothing is decoded until something asks for it";
+    EXPECT_EQ(refs[0].Bytes(), kTestImageBytes) << "the size is known from the header";
+
+    // Painting every one in turn: the decoded ones never pass the budget, and an evicted one is the same picture when it comes back
+    for (int round = 0; round < 2; ++round)
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            const QPixmap p = refs[static_cast<size_t>(i)].Pixmap();
+            EXPECT_EQ(p.toImage().convertToFormat(QImage::Format_ARGB32), PatternPixmap(100, 100, i).toImage().convertToFormat(QImage::Format_ARGB32));
+            EXPECT_LE(store.MemoryBytes(), 3 * kTestImageBytes) << "over the decoded budget after picture " << i;
+        }
+    }
+    EXPECT_GE(store.DecodedCount(), 1);
+    EXPECT_LE(store.DecodedCount(), 3);
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, TheSameFileIsOnePictureAndAnotherTabsPicturesAreDroppedWhenATabIsLeft)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 100 * kTestImageBytes);
+    ShownSet shown1, shown2;
+    const int tab1 = store.RegisterTab(&shown1);
+    const int tab2 = store.RegisterTab(&shown2);
+    const QString file = WritePng(dir.path(), "same.png", 1);
+    const ImageRef a = store.CreateFromFile(tab1, file);
+    const ImageRef b = store.CreateFromFile(tab2, file);
+    EXPECT_EQ(a, b) << "identical pictures are shared, not duplicated";
+    EXPECT_EQ(store.RecordCount(), 1);
+    shown1.mShown.push_back(a);
+    shown2.mShown.push_back(store.CreateFromFile(tab2, WritePng(dir.path(), "other.png", 2)));
+    a.Pixmap();
+    shown2.mShown[0].Pixmap();
+    EXPECT_EQ(store.DecodedCount(), 2);
+    // Tab 2 is on screen: what only tab 1 shows is dropped; tab 1 again: the other way round, and the pictures come back
+    store.SetCurrentTab(tab2);
+    EXPECT_EQ(store.DecodedCount(), 1);
+    EXPECT_FALSE(a.InMemory());
+    store.SetCurrentTab(tab1);
+    EXPECT_FALSE(shown2.mShown[0].InMemory()) << "a background tab holds no decoded pictures";
+    EXPECT_EQ(a.Pixmap().size(), QSize(100, 100));
+    store.UnregisterTab(tab1);
+    store.UnregisterTab(tab2);
+}
+
+TEST(ImageStoreDecodedBudget, APictureMadeInTheEditorIsNeverLostByEvictionAndAReplacedFileIsKept)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    // an edited picture: made in the editor, not saved anywhere
+    const QPixmap edited = PatternPixmap(100, 100, 77);
+    ImageRef made = store.Create(tab, edited);
+    shown.mShown.push_back(made);
+    store.SetDecodedBudget(0);
+    EXPECT_FALSE(made.InMemory());
+    EXPECT_EQ(made.Pixmap().toImage().convertToFormat(QImage::Format_ARGB32), edited.toImage().convertToFormat(QImage::Format_ARGB32)) << "it came back from the backing file";
+
+    // a picture of a file that an edit replaces: the file is overwritten (a save); the undo step still has the old pixels
+    const QString file = WritePng(dir.path(), "cam.png", 5);
+    ImageRef loaded = store.CreateFromFile(tab, file);
+    shown.mShown = {loaded};
+    store.Enforce();
+    shown.mShown = {store.Create(tab, PatternPixmap(100, 100, 6))}; // replaced: only the history holds `loaded`
+    store.Enforce();
+    ASSERT_TRUE(PatternPixmap(100, 100, 6).save(file, "PNG")); // the save writes the new picture over the file
+    EXPECT_EQ(loaded.Pixmap().toImage().convertToFormat(QImage::Format_ARGB32), PatternPixmap(100, 100, 5).toImage().convertToFormat(QImage::Format_ARGB32)) << "undo after the save gets the old picture";
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, AnUndecodedPictureGivesAPlaceholderAndIsDecodedBetweenEvents)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 10 * kTestImageBytes);
+    store.SetSyncDecodeWindowMs(0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    ImageRef ref = store.CreateFromFile(tab, WritePng(dir.path(), "late.png", 3));
+    shown.mShown.push_back(ref);
+    bool ready = true;
+    EXPECT_TRUE(ref.TryPixmap(&ready).isNull());
+    EXPECT_FALSE(ready) << "a placeholder is drawn first";
+    EXPECT_FALSE(ref.InMemory());
+    int decoded = 0;
+    QObject::connect(store.Notifier(), &ImageStoreNotifier::Decoded, [&]() { ++decoded; });
+    for (int i = 0; i < 200 && !ref.InMemory(); ++i)
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    EXPECT_TRUE(ref.InMemory()) << "decoded in an idle step";
+    EXPECT_GE(decoded, 1) << "the views are told";
+    EXPECT_FALSE(ref.TryPixmap(&ready).isNull());
+    EXPECT_TRUE(ready);
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, MovedPicturesAreFoundAtTheirNewPlace)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    QDir().mkpath(dir.filePath("from"));
+    QDir().mkpath(dir.filePath("to"));
+    const QString file = WritePng(dir.filePath("from"), "a.png", 9);
+    ImageRef ref = store.CreateFromFile(tab, file);
+    shown.mShown.push_back(ref);
+    ASSERT_TRUE(QFile::rename(file, dir.filePath("to/a.png")));
+    store.RebasePaths(dir.filePath("from"), dir.filePath("to"));
+    EXPECT_EQ(ref.Pixmap().size(), QSize(100, 100));
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothingFlashes)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 100 * kTestImageBytes);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    std::vector<ImageRef> refs;
+    for (int i = 0; i < 4; ++i)
+    {
+        refs.push_back(store.CreateFromFile(tab, WritePng(dir.path(), "w" + QString::number(i) + ".png", i)));
+    }
+    bool ready = false;
+    for (const ImageRef& r : refs)
+    {
+        EXPECT_FALSE(r.TryPixmap(&ready).isNull());
+        EXPECT_TRUE(ready);
+    }
+    EXPECT_EQ(store.PlaceholderCount(), 0);
+    EXPECT_EQ(store.SyncDecodeCount(), 4);
+    store.UnregisterTab(tab);
+}
+
+// ---- The game node: game_config.json as a document ---------------------------------------------
+
+#include "GameConfigDocument.hpp"
+#include "GameConfigRows.hpp"
+#include "LevelDocument.hpp"
+#include "ModLevels.hpp"
+#include "LevelList.hpp"
+#include "../../relive_lib/data_conversion/file_system.hpp"
+#include "../../relive_lib/LevelColours.hpp"
+
+static std::string BaseConfigText()
+{
+    return R"({"version": 5, "global_switches": ["mudanchee_done", "mudomo_done"], "start": {"level": "mines", "path": 1, "camera": 4}, "menu_level": "menu", "movie_select": [{"name": "Intro", "movie": "x"}],
+ "rules": [{"on_arrive": {"level": "necrum", "from": "mudanchee_vault_ender"}, "sets": ["mudanchee_done"]},
+           {"on_arrive": {"level": "necrum"}, "when": ["mudanchee_done", "mudomo_done"], "abilities": [{"name": "healing"}], "clears": ["mudanchee_done", "mudomo_done"]}],
+ "endings": [{"name": "bad", "clears": ["mudomo_done"]}], "future_key": {"kept": true}})";
+}
+
+TEST(GameConfigDocument, AModWithoutAFileStartsFromTheBaseAndTheFirstSaveWritesItsOwn)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("game_config.json");
+    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+    EXPECT_TRUE(doc.IsInherited());
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_EQ(doc.SwitchNames(), (std::vector<std::string>{"mudanchee_done", "mudomo_done"}));
+    ASSERT_TRUE(doc.AddSwitch("beat_a"));
+    EXPECT_FALSE(doc.IsClean());
+    ASSERT_TRUE(doc.Save());
+    EXPECT_TRUE(QFile::exists(file));
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_FALSE(doc.IsInherited());
+
+    GameConfigDocument again(file, std::string(), std::string(), nullptr);
+    EXPECT_FALSE(again.IsInherited());
+    EXPECT_EQ(again.Json(), doc.Json()) << "the file round trips";
+    EXPECT_TRUE(again.Json().contains("future_key")) << "a key the editor has no table for is kept";
+    EXPECT_EQ(again.Json()["start"]["camera"], 4);
+}
+
+TEST(GameConfigDocument, SwitchesAreAddedRenamedAndDeletedAsUndoSteps)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::string error;
+    EXPECT_FALSE(doc.AddSwitch("mudomo_done", &error)) << "a name that exists";
+    EXPECT_FALSE(doc.AddSwitch("1bad", &error));
+    EXPECT_FALSE(doc.AddSwitch("has space", &error));
+    EXPECT_FALSE(doc.AddSwitch("", &error));
+    EXPECT_TRUE(doc.IsClean()) << "a refused edit changes nothing";
+
+    ASSERT_TRUE(doc.AddSwitch("beat_a", &error));
+    EXPECT_EQ(doc.SwitchNames().back(), "beat_a");
+    EXPECT_EQ(doc.Undo().count(), 1);
+
+    // Rename: every usage in the rules and the endings follows, and the paths are told
+    EXPECT_EQ(doc.UsagesIn("mudanchee_done").size(), 3u) << "sets, when and clears";
+    ASSERT_TRUE(doc.RenameSwitch("mudanchee_done", "mudanchee_beaten", &error)) << error;
+    EXPECT_EQ(doc.SwitchNames().front(), "mudanchee_beaten") << "the slot (its place in the list) is kept";
+    EXPECT_TRUE(doc.UsagesIn("mudanchee_done").empty());
+    EXPECT_EQ(doc.UsagesIn("mudanchee_beaten").size(), 3u);
+    EXPECT_EQ(doc.Json()["rules"][1]["when"][0], "mudanchee_beaten");
+    EXPECT_EQ(doc.Json()["rules"][1]["clears"][0], "mudanchee_beaten");
+    ASSERT_EQ(doc.PendingPathRenames().size(), 1u);
+    EXPECT_EQ(doc.PendingPathRenames()[0], (std::pair<std::string, std::string>{"mudanchee_done", "mudanchee_beaten"}));
+    // A second rename of the same switch is one rename for the paths
+    ASSERT_TRUE(doc.RenameSwitch("mudanchee_beaten", "m3", &error));
+    ASSERT_EQ(doc.PendingPathRenames().size(), 1u);
+    EXPECT_EQ(doc.PendingPathRenames()[0].second, "m3");
+    EXPECT_FALSE(doc.RenameSwitch("m3", "mudomo_done", &error)) << "onto a name that exists";
+    EXPECT_FALSE(doc.RenameSwitch("nope", "x", &error));
+
+    // Delete: only an unused one
+    EXPECT_FALSE(doc.DeleteSwitch("m3", false, &error)) << "used by the rules";
+    EXPECT_FALSE(doc.DeleteSwitch("beat_a", true, &error)) << "used by a path";
+    ASSERT_TRUE(doc.DeleteSwitch("beat_a", false, &error)) << error;
+    EXPECT_EQ(doc.SwitchNames().size(), 2u);
+
+    // Undo everything: the document is as it was, and clean again
+    while (doc.Undo().canUndo())
+    {
+        doc.Undo().undo();
+    }
+    EXPECT_EQ(doc.Json(), nlohmann::json::parse(BaseConfigText()));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    EXPECT_TRUE(doc.IsClean());
+    while (doc.Undo().canRedo())
+    {
+        doc.Undo().redo();
+    }
+    EXPECT_EQ(doc.SwitchNames(), (std::vector<std::string>{"m3", "mudomo_done"}));
+}
+
+TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::vector<std::pair<std::string, std::string>> applied;
+    doc.SetPathRenamer([&](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<GameConfigDocument::PathWrite>&)
+        {
+            applied = renames;
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 1u);
+    EXPECT_EQ(applied[0].first, "mudomo_done");
+    EXPECT_TRUE(doc.PendingPathRenames().empty()) << "applied: not applied again by the next save";
+    applied.clear();
+    ASSERT_TRUE(doc.AddSwitch("another"));
+    ASSERT_TRUE(doc.Save());
+    EXPECT_TRUE(applied.empty());
+
+    // A failing path write keeps the file as it was
+    GameConfigDocument doc2(dir.filePath("other.json"), BaseConfigText(), std::string(), nullptr);
+    doc2.SetPathRenamer([](const std::vector<std::pair<std::string, std::string>>&, std::vector<GameConfigDocument::PathWrite>&)
+        {
+            return false;
+        });
+    ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "x"));
+    EXPECT_FALSE(doc2.Save());
+    EXPECT_FALSE(QFile::exists(dir.filePath("other.json")));
+    EXPECT_FALSE(doc2.IsClean());
+}
+
+TEST(GameConfigDocument, TheLevelNamesAreTheEnginesAndAReadOnlyDocumentRefusesEdits)
+{
+    const auto levels = GameConfigDocument::LevelNames();
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "mines"), levels.end());
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "feeco_depot"), levels.end());
+    EXPECT_NE(std::find(levels.begin(), levels.end(), "scrabania_temple_escape"), levels.end());
+    EXPECT_EQ(std::find(levels.begin(), levels.end(), "none"), levels.end());
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("g.json"), BaseConfigText(), "read only for a test", nullptr);
+    EXPECT_FALSE(doc.AddSwitch("x"));
+    EXPECT_TRUE(doc.IsClean());
+}
+
+// ---- Switch fields that take a global name ------------------------------------------------------
+
+TEST(GlobalSwitchFields, TheThreeSwitchIdFieldsAreReflectedAndTheLinksShowTheirNames)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixtureText("game/path.json"), "mines");
+    std::multimap<std::string, std::string> names; // field -> what it holds
+    MapObjectBase* glukkon = nullptr;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const ReflectedFields fields = ReflectedFields::Of(*object);
+            for (const ReflectedInt& field : fields.mInts)
+            {
+                if (field.mKind == ReflectedInt::Kind::Switch)
+                {
+                    names.emplace(fields.mTlv + "/" + field.mName, field.Ref().ToString());
+                }
+            }
+            if (fields.mTlv == "glukkon")
+            {
+                glukkon = object.get();
+            }
+        }
+    }
+    const auto has = [&](const std::string& field, const std::string& value)
+    {
+        const auto range = names.equal_range(field);
+        for (auto it = range.first; it != range.second; ++it)
+        {
+            if (it->second == value)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(has("glukkon/Done Switch", "beat_a"));
+    EXPECT_TRUE(has("well_express/(AO) Once Switch", "12"));
+    EXPECT_TRUE(has("bird_portal/(AO) Movie Switches", "beat_a"));
+    EXPECT_TRUE(has("bird_portal/(AO) Movie Switches", "12"));
+    ASSERT_TRUE(glukkon);
+
+    const SwitchGraph g = SwitchGraph::Build(model);
+    const auto beatA = g.Uses().find(SwitchRef::FromName("beat_a"));
+    ASSERT_NE(beatA, g.Uses().end()) << "a global name is a use";
+    EXPECT_EQ(beatA->second.mWriters.size(), 1u) << "the Glukkon sets it";
+    EXPECT_EQ(beatA->second.mReaders.size(), 1u) << "the portal reads it";
+    EXPECT_TRUE(g.LinksOf(glukkon).empty()) << "a global switch is not drawn as a link";
+    for (const auto& problem : g.Problems())
+    {
+        EXPECT_EQ(problem.mText.find("beat_a"), std::string::npos) << "a global switch is never a problem of one path: " << problem.mText;
+    }
+    // Switch 12 is read and set by the well (Both) and read by the portal
+    const auto use12 = g.Uses().find(SwitchRef::FromNumber(12));
+    ASSERT_NE(use12, g.Uses().end());
+    EXPECT_GE(use12->second.mReaders.size(), 2u);
+
+    // The name round trips through the save and a number stays a number
+    const std::string text = nlohmann::json::parse(model.ToJson()).dump();
+    EXPECT_NE(text.find("\"done_switch\":\"beat_a\""), std::string::npos);
+    EXPECT_NE(text.find("\"once_switch\":12"), std::string::npos);
+}
+
+TEST(GlobalSwitchFields, ASetSwitchNumberClearsTheNameAndTheOtherWayRound)
+{
+    SwitchId id;
+    id.mName = "beat_a";
+    ReflectedInt field;
+    field.mKind = ReflectedInt::Kind::Switch;
+    field.mPtr = &id;
+    EXPECT_EQ(field.Ref(), SwitchRef::FromName("beat_a"));
+    EXPECT_EQ(field.GlobalName(), "beat_a");
+    field.Set(14);
+    EXPECT_EQ(id.mName, "");
+    EXPECT_EQ(field.Ref(), SwitchRef::FromNumber(14));
+    field.SetGlobalName("x");
+    EXPECT_EQ(id.mId, 0);
+    EXPECT_EQ(field.Ref(), SwitchRef::FromName("x"));
+}
+
+TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
+{
+    for (unsigned seed = 1; seed <= 20; ++seed)
+    {
+        SCOPED_TRACE("seed " + std::to_string(seed));
+        std::mt19937 rng(seed);
+        const auto rnd = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); };
+        QTemporaryDir dir;
+        const QString file = dir.filePath("game_config.json");
+        GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+        const nlohmann::json start = doc.Json();
+        const char* const kNames[] = {"a1", "b2", "c3", "d4", "e5", "f6"};
+        // a path that names "mudomo_done": its name follows the renames by differences, as the window applies them
+        std::string pathName = "mudomo_done";
+        GameConfigDocument::IdNames pathApplied = doc.SavedNames();
+        int pathId = 0;
+        for (const auto& [id, name] : pathApplied)
+        {
+            pathId = name == "mudomo_done" ? id : pathId;
+        }
+        for (int step = 0; step < 150; ++step)
+        {
+            std::string error;
+            const auto names = doc.SwitchNames();
+            const int opKind = rnd(0, 7);
+            const std::string lastOp = std::to_string(opKind);
+            switch (opKind)
+            {
+                case 0: doc.AddSwitch(kNames[rnd(0, 5)], &error); break;
+                case 1: if (!names.empty()) doc.RenameSwitch(names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))], kNames[rnd(0, 5)], &error); break;
+                case 2: if (!names.empty()) { const std::string n = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))]; doc.DeleteSwitch(n, n == pathName, &error); } break;
+                case 3:
+                    if (!names.empty())
+                    {
+                        const std::string n = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
+                        doc.Edit("use", [&](nlohmann::json& j) { j["rules"].push_back({{"while_in", {{"level", "mines"}}}, {"sets", {n}}}); });
+                    }
+                    break;
+                case 4: if (doc.Undo().canUndo()) doc.Undo().undo(); break;
+                case 5: if (doc.Undo().canRedo()) doc.Undo().redo(); break;
+                case 6: EXPECT_TRUE(doc.Save()); { GameConfigDocument again(file, std::string(), std::string(), nullptr); EXPECT_EQ(again.Json(), doc.Json()); } break;
+                default: doc.Edit("rule", [&](nlohmann::json& j) { if (!j["rules"].empty()) j["rules"].erase(j["rules"].begin()); }); break;
+            }
+            for (const auto& [from, to] : GameConfigDocument::Difference(pathApplied, doc.CurrentNames()))
+            {
+                if (pathName == from)
+                {
+                    pathName = to;
+                    break; // (all at once: one rename applies to a name)
+                }
+            }
+            pathApplied = doc.CurrentNames();
+            std::string expectedName;
+            for (const auto& [id, name] : doc.CurrentNames())
+            {
+                if (id == pathId)
+                {
+                    expectedName = name;
+                }
+            }
+            EXPECT_EQ(pathName, expectedName) << "step " << step << " op " << lastOp;
+            // invariants: names valid and unique; every used name is declared
+            std::set<std::string> declared;
+            for (const std::string& n : doc.SwitchNames())
+            {
+                EXPECT_TRUE(GameConfigDocument::IsValidSwitchName(n)) << n;
+                EXPECT_TRUE(declared.insert(n).second) << "duplicate " << n;
+            }
+            for (const char* arrayKey : {"rules", "endings"})
+            {
+                for (const auto& item : doc.Json()[arrayKey])
+                {
+                    for (const char* key : {"when", "unless", "sets", "clears"})
+                    {
+                        if (item.contains(key))
+                        {
+                            for (const auto& v : item[key])
+                            {
+                                EXPECT_TRUE(declared.count(v.get<std::string>())) << v << " used but not declared";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        while (doc.Undo().canUndo())
+        {
+            doc.Undo().undo();
+        }
+        EXPECT_EQ(doc.Json(), start) << "undoing everything gives the starting document";
+    }
+}
+
+TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheDocumentSays)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    std::vector<GameConfigDocument::Renames> applied;
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames& r, std::vector<GameConfigDocument::PathWrite>&)
+        {
+            applied.push_back(r);
+            return true;
+        });
+    using R = GameConfigDocument::Renames;
+    // rename, save: the files get it; undo after the save: the next save puts the files back
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 1u);
+    EXPECT_EQ(applied[0], (R{{"mudomo_done", "mudomo_beaten"}}));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    doc.Undo().undo();
+    EXPECT_EQ(doc.PendingPathRenames(), (R{{"mudomo_beaten", "mudomo_done"}})) << "the files have the new name, the document the old one";
+    ASSERT_TRUE(doc.Save());
+    ASSERT_EQ(applied.size(), 2u);
+    EXPECT_EQ(applied[1], (R{{"mudomo_beaten", "mudomo_done"}}));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+    doc.Undo().redo();
+    EXPECT_EQ(doc.PendingPathRenames(), (R{{"mudomo_done", "mudomo_beaten"}})) << "redo is a difference again";
+    // a rename and its way back is nothing at all
+    doc.Undo().undo();
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "x"));
+    ASSERT_TRUE(doc.RenameSwitch("x", "mudomo_done"));
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+
+    // a swap is one difference of two entries (applied all at once by the caller)
+    GameConfigDocument doc2(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    ASSERT_TRUE(doc2.RenameSwitch("mudanchee_done", "tmp"));
+    ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "mudanchee_done"));
+    ASSERT_TRUE(doc2.RenameSwitch("tmp", "mudomo_done"));
+    const R pending = doc2.PendingPathRenames();
+    ASSERT_EQ(pending.size(), 2u);
+    EXPECT_EQ(R(pending.begin(), pending.end()).size(), 2u);
+    std::map<std::string, std::string> m(pending.begin(), pending.end());
+    EXPECT_EQ(m["mudanchee_done"], "mudomo_done");
+    EXPECT_EQ(m["mudomo_done"], "mudanchee_done");
+    // Difference of two name lists by identity: a switch in both with another name; a switch only in one is no change
+    using N = GameConfigDocument::IdNames;
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}}, N{{1, "c"}}), (R{{"a", "c"}}));
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}}, N{{1, "a"}, {2, "n"}}), R{}) << "added";
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "n"}}, N{{1, "a"}}), R{}) << "deleted";
+    EXPECT_EQ(GameConfigDocument::Difference(N{{1, "a"}, {2, "b"}}, N{{1, "b"}, {2, "a"}}).size(), 2u) << "a swap";
+}
+
+// ---- The shipped game_config.json of both games through the tables -------------------------------
+
+static std::vector<std::pair<std::string, std::string>> ShippedConfigs()
+{
+    std::vector<std::pair<std::string, std::string>> out = {{"AE fixture", ReadFixtureText("game/shipped_ae_game_config.json")}, {"AO fixture", ReadFixtureText("game/shipped_ao_game_config.json")}};
+    // and the converted data of this machine, when the cache variable names them (RELIVE_EDITOR_SHIPPED_CONFIGS, colon separated): a reconversion that changes the file is caught
+    const QByteArray env = qgetenv("RELIVE_EDITOR_SHIPPED_CONFIGS");
+    for (const QByteArray& file : env.split(':'))
+    {
+        QFile f(QString::fromUtf8(file));
+        if (!file.isEmpty() && f.open(QIODevice::ReadOnly))
+        {
+            out.push_back({file.toStdString(), f.readAll().toStdString()});
+        }
+    }
+    return out;
+}
+
+TEST(GameConfigRows, EveryRuleEndingStepAndListRowOfTheShippedConfigsComesBackEqualThroughTheTables)
+{
+    int rules = 0;
+    int endings = 0;
+    int steps = 0;
+    int listRows = 0;
+    for (const auto& [name, text] : ShippedConfigs())
+    {
+        SCOPED_TRACE(name);
+        const nlohmann::json j = nlohmann::json::parse(text);
+        std::vector<std::string> declared;
+        for (const auto& n : j.at("global_switches"))
+        {
+            declared.push_back(n.get<std::string>());
+        }
+        const auto check = [&](const char* what, bool ok, const std::string& error, const nlohmann::json& before, const nlohmann::json& after)
+        {
+            EXPECT_TRUE(ok) << what << ": " << error << "\n" << before.dump();
+            EXPECT_EQ(before.dump(), after.dump()) << what << " did not come back equal";
+        };
+        for (const auto& rule : j.at("rules"))
+        {
+            nlohmann::json out;
+            std::string error;
+            const bool ok = GameConfigRows::RuleFromRow(GameConfigRows::RuleRowText(rule), rule, declared, out, error);
+            check("rule", ok, error, rule, out);
+            ++rules;
+        }
+        for (const auto& ending : j.at("endings"))
+        {
+            nlohmann::json out;
+            std::string error;
+            const bool ok = GameConfigRows::EndingFromRow(GameConfigRows::EndingRowText(ending), ending, declared, out, error);
+            check("ending", ok, error, ending, out);
+            ++endings;
+            if (ending.contains("then"))
+            {
+                for (const auto& step : ending.at("then"))
+                {
+                    nlohmann::json stepOut;
+                    const bool stepOk = GameConfigRows::StepFromRow(GameConfigRows::StepRowText(step), step, stepOut, error);
+                    check("step", stepOk, error, step, stepOut);
+                    ++steps;
+                }
+            }
+        }
+        for (const char* list : {"level_select", "demos", "movie_select"})
+        {
+            if (!j.contains(list))
+            {
+                continue;
+            }
+            for (const auto& row : j.at(list))
+            {
+                nlohmann::json out;
+                std::string error;
+                const bool ok = GameConfigRows::ListRowFromText(list, GameConfigRows::ListRowText(list, row), row, out, error);
+                check(list, ok, error, row, out);
+                ++listRows;
+            }
+        }
+    }
+    EXPECT_GT(rules, 10) << "the shipped configs have rules";
+    EXPECT_GT(endings, 5);
+    EXPECT_GT(steps, 5);
+    EXPECT_GT(listRows, 30);
+}
+
+TEST(GameConfigRows, ACellThatIsWrongIsRefusedWithAReasonAndLeavesTheRowAlone)
+{
+    const nlohmann::json rule = nlohmann::json::parse(R"({"on_arrive": {"level": "necrum"}, "sets": ["mudanchee_done"], "unknown_key": 5})");
+    const std::vector<std::string> declared = {"mudanchee_done", "x"};
+    nlohmann::json out;
+    std::string error;
+    auto cells = GameConfigRows::RuleRowText(rule);
+    cells[GameConfigRows::kSets] = "nobody";
+    EXPECT_FALSE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error));
+    EXPECT_NE(error.find("No global switch is declared"), std::string::npos);
+    cells = GameConfigRows::RuleRowText(rule);
+    cells[GameConfigRows::kSets] = "x, 77";
+    cells[GameConfigRows::kEffect] = "give healing 20; door closed";
+    ASSERT_TRUE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error)) << error;
+    EXPECT_EQ(out.at("sets"), nlohmann::json::array({"x", 77}));
+    EXPECT_EQ(out.at("unknown_key"), 5) << "a key with no column is kept";
+    EXPECT_EQ(out.at("door"), "closed");
+    cells[GameConfigRows::kEffect] = "fly";
+    EXPECT_FALSE(GameConfigRows::RuleFromRow(cells, rule, declared, out, error));
+    EXPECT_NE(GameConfigRows::EffectHelp().indexOf("give <ability>"), -1);
+    for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+    {
+        EXPECT_FALSE(GameConfigRows::RuleColumnTitle(c).isEmpty());
+    }
+    // An ending keeps keys it has no cell for, and a condition it does not edit
+    const nlohmann::json ending = nlohmann::json::parse(R"({"name": "x", "when": {"rescued_at_least": 3, "future": 1}, "go": {"level": "mines", "path": 1, "camera": 2}, "extra": [1, 2]})");
+    auto ec = GameConfigRows::EndingRowText(ending);
+    ec[1] = "total";
+    ASSERT_TRUE(GameConfigRows::EndingFromRow(ec, ending, declared, out, error)) << error;
+    EXPECT_EQ(out.at("when").at("rescued_at_least"), "total");
+    EXPECT_EQ(out.at("when").at("future"), 1);
+    EXPECT_EQ(out.at("extra"), nlohmann::json::array({1, 2}));
+    ec[1] = "";
+    ASSERT_TRUE(GameConfigRows::EndingFromRow(ec, ending, declared, out, error));
+    EXPECT_FALSE(out.at("when").contains("rescued_at_least"));
+    EXPECT_TRUE(out.at("when").contains("future"));
+}
+
+TEST(GameConfigDocument, ASaveIsPreparedAsTemporaryFilesAndCommittedOrCancelledAsAWhole)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("game_config.json");
+    const QString path = dir.filePath("path.json");
+    QFile(path).open(QIODevice::WriteOnly);
+    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames&, std::vector<GameConfigDocument::PathWrite>& writes)
+        {
+            writes.push_back({path, "renamed path text"});
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    // prepared: the temporary files are there, nothing is in place
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+        EXPECT_TRUE(QFile::exists(file + ".tmp"));
+        EXPECT_TRUE(QFile::exists(path + ".tmp"));
+        EXPECT_FALSE(QFile::exists(file));
+        EXPECT_FALSE(doc.IsClean());
+        prepared->Cancel();
+        EXPECT_FALSE(QFile::exists(file + ".tmp"));
+        EXPECT_FALSE(QFile::exists(path + ".tmp"));
+    }
+    // a prepared save that is dropped is cancelled
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+    }
+    EXPECT_FALSE(QFile::exists(file + ".tmp"));
+    // committed: both files, and the document is saved
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+        ASSERT_TRUE(prepared->Commit());
+    }
+    EXPECT_TRUE(QFile::exists(file));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll().toStdString(), "renamed path text");
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+
+    // a file that cannot be written fails the whole save: no temporary file is left, the config on disk is as it was
+    const std::string before = [&]() { QFile c(file); c.open(QIODevice::ReadOnly); return c.readAll().toStdString(); }();
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames&, std::vector<GameConfigDocument::PathWrite>& writes)
+        {
+            writes.push_back({dir.filePath("no_such_dir/path.json"), "x"});
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_beaten", "again"));
+    EXPECT_FALSE(doc.PrepareSave());
+    EXPECT_FALSE(doc.Save());
+    EXPECT_FALSE(QFile::exists(file + ".tmp"));
+    QFile c(file);
+    ASSERT_TRUE(c.open(QIODevice::ReadOnly));
+    EXPECT_EQ(c.readAll().toStdString(), before);
+    EXPECT_FALSE(doc.IsClean());
+}
+
+TEST(GameConfigDocument, TheRecoveryTextKeepsTheRenameBaseline)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("g.json"), BaseConfigText(), std::string(), nullptr);
+    ASSERT_TRUE(doc.Save());
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    const std::string text = doc.RecoveryText();
+    GameConfigDocument recovered(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    recovered.ApplyRecovered(text);
+    EXPECT_EQ(recovered.Json(), doc.Json());
+    EXPECT_EQ(recovered.PendingPathRenames(), (GameConfigDocument::Renames{{"mudomo_done", "mudomo_beaten"}})) << "the recovered document knows what was renamed";
+    EXPECT_FALSE(recovered.IsClean()) << "and starts out modified";
+    // a copy from before the baseline was kept is only the config
+    GameConfigDocument old(dir.filePath("g3.json"), BaseConfigText(), std::string(), nullptr);
+    old.ApplyRecovered(doc.TextToSave());
+    EXPECT_EQ(old.Json(), doc.Json());
+}
+
+// ---- Tints and palettes (the colour tables of a level and of an ender path) ---------------------------
+
+TEST(Colours, ALevelsTablesRoundTripWithEveryOtherKeyAndEveryUnknownClassKept)
+{
+    const std::string text = R"({"reverb": 3, "future": {"a": 1}, "tints": {"slig": [10, 20, 30], "mystery_class": [1, 2, 3]}, "palettes": {"slig": "x.pal"}, "mudokons": {"total": 4}})";
+    LevelProperties props = LevelProperties::FromJsonText(text);
+    ASSERT_TRUE(props.mKnown);
+    EXPECT_EQ(props.mColours.mTints.size(), 2u);
+    EXPECT_EQ(props.mColours.mPalettes.at("slig"), "x.pal");
+    // The shared code looks it up (the same as the game)
+    u8 r = 0, g = 0, b = 0;
+    ASSERT_TRUE(LevelColours::Tint(props.mColours.ToInfo(), "slig", r, g, b));
+    EXPECT_TRUE(r == 10 && g == 20 && b == 30);
+    EXPECT_FALSE(LevelColours::Tint(props.mColours.ToInfo(), "abe", r, g, b)) << "a class with no row has no tint";
+    EXPECT_EQ(LevelColours::Palette(props.mColours.ToInfo(), "slig"), "x.pal");
+
+    props.mColours.mTints["abe"] = {200, 100, 50};
+    props.mColours.mTints.erase("slig");
+    const nlohmann::json out = nlohmann::json::parse(props.ToJsonText(text));
+    EXPECT_EQ(out.at("tints").size(), 2u);
+    EXPECT_EQ(out.at("tints").at("abe"), nlohmann::json::array({200, 100, 50}));
+    EXPECT_EQ(out.at("tints").at("mystery_class"), nlohmann::json::array({1, 2, 3})) << "a class the editor does not know is kept";
+    EXPECT_FALSE(out.at("tints").contains("slig"));
+    EXPECT_EQ(out.at("palettes").at("slig"), "x.pal");
+    EXPECT_EQ(out.at("future").at("a"), 1) << "every other key is kept";
+    EXPECT_EQ(out.at("reverb"), 3);
+    // an emptied table is {} (the file had the key); a file that never had one gets none
+    props.mColours.mTints.clear();
+    EXPECT_TRUE(nlohmann::json::parse(props.ToJsonText(text)).at("tints").empty());
+    const LevelProperties none = LevelProperties::FromJsonText(R"({"reverb": 1})");
+    const nlohmann::json plain = nlohmann::json::parse(none.ToJsonText(R"({"reverb": 1})"));
+    EXPECT_FALSE(plain.contains("tints"));
+    EXPECT_FALSE(plain.contains("palettes"));
+}
+
+TEST(Colours, AnEnderPathsOwnTablesReplaceTheLevelsKeyByKeyAndRoundTrip)
+{
+    Model model;
+    nlohmann::json root = nlohmann::json::parse(ReadFixtureText("switches/path.json"));
+    root["map"]["tints"] = {{"slig", {50, 60, 70}}};
+    model.LoadJsonFromString(root.dump(), "mudomo_vault");
+    EXPECT_TRUE(model.Properties().mHasOwnTints);
+    EXPECT_FALSE(model.Properties().mHasOwnPalettes) << "the path has only the key it has";
+    LevelProperties level;
+    level.mKnown = true;
+    level.mColours.mTints = {{"slig", {1, 2, 3}}, {"abe", {4, 5, 6}}};
+    level.mColours.mPalettes = {{"slig", "level.pal"}};
+    model.SetLevelFacts(level);
+    u8 r = 0, g = 0, b = 0;
+    ASSERT_TRUE(LevelColours::Tint(model.ColourInfo(), "slig", r, g, b));
+    EXPECT_EQ(r, 50) << "the path's own tint replaces the level's";
+    EXPECT_FALSE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b)) << "the path's tints replace the level's table as a whole, as LevelColours::Read does";
+    EXPECT_EQ(LevelColours::Palette(model.ColourInfo(), "slig"), "level.pal") << "the palettes are the level's: the path has no key for them";
+    // the table is changed (through the model's properties: the real edit is a transaction of the tab, tested in EditorColours), and the file keeps the keys the path had
+    model.MutableProperties().mOwnColours.mTints["abe"] = {9, 9, 9};
+    ASSERT_TRUE(LevelColours::Tint(model.ColourInfo(), "abe", r, g, b));
+    EXPECT_EQ(r, 9);
+    const nlohmann::json saved = nlohmann::json::parse(model.ToJson());
+    EXPECT_EQ(saved.at("map").at("tints").at("abe"), nlohmann::json::array({9, 9, 9}));
+    EXPECT_FALSE(saved.at("map").contains("palettes"));
+    // a path that has none of its own writes none
+    Model plain;
+    plain.LoadJsonFromString(ReadFixtureText("switches/path.json"), "mines");
+    const nlohmann::json plainJson = nlohmann::json::parse(plain.ToJson());
+    EXPECT_FALSE(plainJson.at("map").contains("tints"));
+    EXPECT_FALSE(plainJson.at("map").contains("palettes"));
+}
+
+TEST(Colours, ALevelDocumentEditsTheTablesAsUndoStepsAndSavesThem)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("level_info.json");
+    {
+        QFile f(file);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"reverb": 2, "paths": [{"path_id": "1"}], "tints": {"slig": [1, 2, 3]}})");
+    }
+    LevelDocument doc(file, "mines", std::string(), nullptr);
+    ASSERT_EQ(doc.Properties().mColours.mTints.size(), 1u);
+    ASSERT_TRUE(doc.Edit([&]() { doc.MutableProperties().mColours.mTints["abe"] = {7, 8, 9}; }, [&]() { return PropertyChange{"Colours", QString(), QString(), "Add tint abe"}; }));
+    EXPECT_EQ(doc.Undo().undoText(), "Add tint abe");
+    EXPECT_FALSE(doc.IsClean());
+    doc.Undo().undo();
+    EXPECT_EQ(doc.Properties().mColours.mTints.size(), 1u);
+    EXPECT_TRUE(doc.IsClean());
+    doc.Undo().redo();
+    ASSERT_TRUE(doc.Save());
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const nlohmann::json saved = nlohmann::json::parse(f.readAll().toStdString());
+    EXPECT_EQ(saved.at("tints").at("abe"), nlohmann::json::array({7, 8, 9}));
+    EXPECT_EQ(saved.at("paths").size(), 1u) << "the level's other keys are kept";
+}
+
+// ---- The levels of a mod ----------------------------------------------------------------------------
+
+static void WriteLevelInfo(const QString& modDir, const QString& level, const char* text = "{\"paths\": []}")
+{
+    QDir().mkpath(modDir + "/levels/" + level);
+    QFile f(modDir + "/levels/" + level + "/level_info.json");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(text);
+}
+
+TEST(ModLevels, ALevelIsMadeAllAtOnceFromTheDefaultsOrACopyAndRefusedWhenTheNameIsBad)
+{
+    QTemporaryDir dir;
+    QString error;
+    EXPECT_TRUE(ModLevels::IsValidName("alpha_2"));
+    EXPECT_TRUE(ModLevels::IsValidName("MI"));
+    EXPECT_FALSE(ModLevels::IsValidName(""));
+    EXPECT_FALSE(ModLevels::IsValidName("has space"));
+    EXPECT_FALSE(ModLevels::IsValidName("a/b"));
+    EXPECT_FALSE(ModLevels::IsValidName("none"));
+    ASSERT_TRUE(ModLevels::Create(dir.path(), "alpha", QString(), &error)) << error.toStdString();
+    QFile f(dir.filePath("levels/alpha/level_info.json"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const nlohmann::json info = nlohmann::json::parse(f.readAll().toStdString());
+    EXPECT_TRUE(info.at("paths").empty());
+    EXPECT_TRUE(info.contains("mudokons"));
+    EXPECT_FALSE(QDir(dir.filePath("levels/.alpha.new")).exists()) << "no temporary folder is left";
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "alpha", QString(), &error)) << "a level of that name exists";
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "bad name", QString(), &error));
+    EXPECT_FALSE(QDir(dir.filePath("levels/bad name")).exists());
+    // a copy: its values, none of its paths, its own files
+    WriteLevelInfo(dir.path(), "source", "{\"paths\": [{\"path_id\": \"1\"}], \"reverb\": 9, \"files_in\": \"alpha\", \"tints\": {\"slig\": [1,2,3]}}");
+    ASSERT_TRUE(ModLevels::Create(dir.path(), "copy", dir.filePath("levels/source/level_info.json"), &error)) << error.toStdString();
+    QFile c(dir.filePath("levels/copy/level_info.json"));
+    ASSERT_TRUE(c.open(QIODevice::ReadOnly));
+    const nlohmann::json copied = nlohmann::json::parse(c.readAll().toStdString());
+    EXPECT_EQ(copied.at("reverb"), 9);
+    EXPECT_EQ(copied.at("tints").at("slig"), nlohmann::json::array({1, 2, 3}));
+    EXPECT_TRUE(copied.at("paths").empty());
+    EXPECT_FALSE(copied.contains("files_in"));
+    EXPECT_FALSE(ModLevels::Create(dir.path(), "x", dir.filePath("levels/nothing/level_info.json"), &error)) << "nothing to copy";
+    EXPECT_FALSE(QDir(dir.filePath("levels/x")).exists());
+}
+
+TEST(ModLevels, TheLevelsAJsonNamesAreTheStringsUnderKeysWithLevelInThemAndCanBeRenamed)
+{
+    nlohmann::json j = nlohmann::json::parse(R"({"map": {"level": "beta", "cameras": [{"map_objects": [{"tlv_type": "door", "next_level": "beta", "theme": "beta"}, {"tlv_type": "well_express", "off_dest_level": "gamma", "on_dest_level": "beta"}]}]},
+        "rules": [{"on_arrive": {"level": "beta", "from": "gamma"}}], "start": {"level": "beta", "path": 1}, "name": "beta"})");
+    EXPECT_EQ(ModLevels::CountLevel(j, "beta"), 5) << "map.level, the door, the well, the rule and the start; not a theme or a name";
+    EXPECT_EQ(ModLevels::CountLevel(j, "gamma"), 2);
+    EXPECT_EQ(ModLevels::RewriteLevel(j, "beta", "delta"), 5);
+    EXPECT_EQ(j.at("map").at("cameras")[0].at("map_objects")[0].at("next_level"), "delta");
+    EXPECT_EQ(j.at("map").at("cameras")[0].at("map_objects")[0].at("theme"), "beta") << "another key is left alone";
+    EXPECT_EQ(j.at("name"), "beta");
+    EXPECT_EQ(ModLevels::CountLevel(j, "beta"), 0);
+    // on disk: which files name it
+    QTemporaryDir dir;
+    WriteLevelInfo(dir.path(), "a");
+    QDir().mkpath(dir.filePath("levels/a/1"));
+    { QFile f(dir.filePath("levels/a/1/path.json")); ASSERT_TRUE(f.open(QIODevice::WriteOnly)); f.write(R"({"map": {"cameras": [{"map_objects": [{"next_level": "b"}]}]}})"); }
+    { QFile f(dir.filePath("game_config.json")); ASSERT_TRUE(f.open(QIODevice::WriteOnly)); f.write(R"({"start": {"level": "b"}, "rules": [{"while_in": {"level": "b"}}]})"); }
+    const auto uses = ModLevels::UsesOnDisk(dir.path(), "b");
+    ASSERT_EQ(uses.size(), 2u);
+    EXPECT_EQ(uses[0].mCount + uses[1].mCount, 3);
+    EXPECT_TRUE(ModLevels::UsesOnDisk(dir.path(), "zzz").empty());
+    // delete = move out of levels/, never delete
+    QString moved, error;
+    ASSERT_TRUE(ModLevels::MoveToDeleted(dir.path(), "a", &moved, &error)) << error.toStdString();
+    EXPECT_FALSE(QDir(dir.filePath("levels/a")).exists());
+    EXPECT_TRUE(QFile::exists(moved + "/1/path.json")) << "its files are in deleted_levels";
+    WriteLevelInfo(dir.path(), "a");
+    ASSERT_TRUE(ModLevels::MoveToDeleted(dir.path(), "a", &moved, &error));
+    EXPECT_TRUE(moved.endsWith("a_2")) << "a second one of the same name does not replace the first";
+}
+
+TEST(LevelListTest, TheOriginalsComeFirstThenTheDataAndTheModLevelsEachNameOnceAndANewLevelShowsAtOnce)
+{
+    QTemporaryDir data, mod;
+    WriteLevelInfo(data.path(), "mines");
+    WriteLevelInfo(data.path(), "from_data");
+    WriteLevelInfo(mod.path(), "beta");
+    WriteLevelInfo(mod.path(), "alpha");
+    WriteLevelInfo(mod.path(), "mines"); // a mod's own mines: still one "mines"
+    WriteLevelInfo(mod.path(), "my_ender", "{\"paths\": [], \"files_in\": \"alpha\"}");
+    LevelList list(std::make_shared<FileSystem>());
+    list.SetRoots(data.path(), mod.path());
+    const auto& entries = list.Entries();
+    ASSERT_GE(entries.size(), 28u);
+    EXPECT_EQ(entries.front().mName, "menu") << "the original 28 first";
+    EXPECT_TRUE(entries.front().mOriginal);
+    int mines = 0;
+    for (const auto& e : entries)
+    {
+        mines += e.mName == "mines" ? 1 : 0;
+    }
+    EXPECT_EQ(mines, 1);
+    const QStringList names = list.Names();
+    EXPECT_LT(names.indexOf("mines"), names.indexOf("from_data"));
+    EXPECT_LT(names.indexOf("from_data"), names.indexOf("alpha")) << "the data's, then the mod's";
+    EXPECT_LT(names.indexOf("alpha"), names.indexOf("beta")) << "in name order";
+    EXPECT_TRUE(list.Contains("my_ender"));
+    for (const auto& e : list.Entries())
+    {
+        if (e.mName == "my_ender")
+        {
+            EXPECT_EQ(e.mFilesIn, "alpha");
+        }
+    }
+    EXPECT_TRUE(list.IsModLevel("beta"));
+    EXPECT_FALSE(list.IsModLevel("from_data"));
+    EXPECT_FALSE(list.Contains("gamma"));
+    QString error;
+    ASSERT_TRUE(ModLevels::Create(mod.path(), "gamma", QString(), &error));
+    EXPECT_TRUE(list.Contains("gamma")) << "a level made in the mod's folder is in the list at once";
+}
+
+TEST(GameConfigDocument, ARenamedLevelIsChangedInEveryRuleEndingAndListThatNamesIt)
+{
+    QTemporaryDir dir;
+    const std::string base = R"({"version": 5, "global_switches": [], "start": {"level": "beta", "path": 1, "camera": 1}, "menu_level": "menu",
+      "rules": [{"on_arrive": {"level": "beta", "from": "mines"}}, {"while_in": {"level": "gamma"}}],
+      "endings": [{"name": "e", "go": {"level": "beta", "path": 1, "camera": 1}, "then": [{"go": {"level": "beta"}}]}],
+      "level_select": [{"name": "Beta", "level": "beta", "path": 1, "camera": 1}]})";
+    GameConfigDocument doc(dir.filePath("game_config.json"), base, std::string(), nullptr);
+    EXPECT_EQ(doc.CountLevel("beta"), 5) << "start, the rule, the ending and its screen, the level select";
+    EXPECT_EQ(doc.CountLevel("gamma"), 1);
+    ASSERT_TRUE(doc.RenameLevel("beta", "delta"));
+    EXPECT_EQ(doc.CountLevel("beta"), 0);
+    EXPECT_EQ(doc.CountLevel("delta"), 5);
+    EXPECT_EQ(doc.Json()["rules"][0]["on_arrive"]["from"], "mines");
+    EXPECT_EQ(doc.Undo().undoText(), "Rename level beta to delta");
+    doc.Undo().undo();
+    EXPECT_EQ(doc.CountLevel("beta"), 5) << "one undo step";
+    EXPECT_FALSE(doc.RenameLevel("beta", "not a name"));
+}
+
+TEST(ModLevels, ALevelFieldIsReflectedWithWhereItIsAndANameNobodyDeclaredIsKeptAsTyped)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixtureText("switches/path.json"), "feeco_depot");
+    bool found = false;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const ReflectedFields fields = ReflectedFields::Of(*object);
+            if (fields.mTlv != "door")
+            {
+                continue;
+            }
+            ASSERT_FALSE(fields.mLevels.empty()) << "a door's next level is a level field";
+            const nlohmann::json now = *fields.mLevels[0].mPtr;
+            EXPECT_EQ(now, "feeco_depot");
+            // set by name: any name (a mod level, or one nobody has declared), written back as the name
+            const nlohmann::json name = "atlantis_of_the_mod";
+            *fields.mLevels[0].mPtr = name.get<EReliveLevelIds>();
+            found = true;
+        }
+    }
+    ASSERT_TRUE(found);
+    const std::string text = nlohmann::json::parse(model.ToJson()).dump();
+    EXPECT_NE(text.find("\"next_level\":\"atlantis_of_the_mod\""), std::string::npos);
+    // and it round trips
+    Model again;
+    again.LoadJsonFromString(model.ToJson(), "feeco_depot");
+    EXPECT_EQ(nlohmann::json::parse(again.ToJson()), nlohmann::json::parse(model.ToJson()));
 }

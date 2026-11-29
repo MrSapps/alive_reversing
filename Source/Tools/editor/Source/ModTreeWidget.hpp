@@ -43,6 +43,18 @@ public:
     void NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName);
     void NotifyTabClosed(EditorTab* pTab);
 
+    // A level's own values have (or have not) unsaved changes: the level's node says so
+    void SetLevelDirty(const QString& levelDir, bool dirty);
+    // The game node's values (game_config.json) have (or have not) unsaved changes
+    void SetGameDirty(bool dirty);
+    // Whether the game node, or the node of that level, is what the tree has selected (alone)
+    bool IsGameSelected() const;
+    bool IsLevelSelected(const QString& levelDir) const;
+    // Selects the game node (which shows the game config in the Game panel)
+    void SelectGame();
+    // Selects a level's node (which shows its values in the Level panel)
+    void SelectLevel(const QString& levelDir);
+
 private slots:
     void FlushTabUpdates();
     void onItemDoubleClicked(QTreeWidgetItem* pItem, int column);
@@ -64,6 +76,9 @@ private:
     void RefreshPathSubtree(PathTreeItem* pPathItem);
     void SyncTreeSelectionFromScene(PathTreeItem* pPathItem);
     void PromptNewLevel();
+    void PromptNewLevelBasedOn();
+    void PromptRenameLevel(LevelTreeItem* pLevelItem);
+    void PromptDeleteLevel(LevelTreeItem* pLevelItem);
     void PromptNewPath(LevelTreeItem* pLevelItem);
     PathTreeItem* FindPathItem(const QString& jsonFileName) const;
     PathTreeItem* FindPathItemByTab(EditorTab* pTab) const;

@@ -1,7 +1,13 @@
+#include "Dialogs.hpp"
 #include "EditorGraphicsView.hpp"
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "CameraManager.hpp"
+#include "LinkTargets.hpp"
+#include "LinkOverlay.hpp"
+#include "ReflectedFields.hpp"
+#include "SwitchConnect.hpp"
+#include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
 #include <QDebug>
 #include <QMenu>
@@ -145,7 +151,7 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
                 {
                     // Child of the main window, not of this view: the dialog must not die with the tab.
                     CameraManager cameraManager(window(), mEditorTab, &scenePos);
-                    cameraManager.exec(); });
+                    Dialogs::Exec(cameraManager); });
         menu.addAction(pEditCameraAction);
     }
 
@@ -157,6 +163,100 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         connect(pPlayAction, &QAction::triggered, this, [this, scenePos]()
                 { mEditorTab->RequestPlayFrom(QPointF(scenePos), true); });
         menu.addAction(pPlayAction);
+    }
+
+    // Find what leads here: an object an exit can arrive at
+    {
+        for (QGraphicsItem* pItem : itemsAtMousePos)
+        {
+            if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(pItem))
+            {
+                MapObjectBase* object = pRect->GetMapObject();
+                const std::string tlv = ReflectedFields::Of(*object).mTlv;
+                if (tlv == "door" || tlv == "teleporter" || tlv == "well_local" || tlv == "well_express" || tlv == "bird_portal_exit")
+                {
+                    auto* pLeads = new QAction(tr("Find what leads here"), &menu);
+                    pLeads->setObjectName("actionFindLeadsHereContext");
+                    connect(pLeads, &QAction::triggered, this, [this, object]()
+                            { mEditorTab->RequestFindLeads(object); });
+                    menu.addAction(pLeads);
+                    break;
+                }
+            }
+        }
+    }
+
+    // Connect to... / Disconnect: for an object under the cursor that sets or reads a switch
+    {
+        MapObjectBase* switchObject = nullptr;
+        for (QGraphicsItem* pItem : itemsAtMousePos)
+        {
+            if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(pItem))
+            {
+                if (!SwitchConnect::WriterFields(mEditorTab->Links()->Graph(), pRect->GetMapObject()).empty() || !SwitchConnect::ReaderFields(mEditorTab->Links()->Graph(), pRect->GetMapObject()).empty())
+                {
+                    switchObject = pRect->GetMapObject();
+                    break;
+                }
+            }
+        }
+        if (switchObject)
+        {
+            const SwitchGraph& g = mEditorTab->Links()->Graph();
+            for (const std::string& field : SwitchConnect::WriterFields(g, switchObject))
+            {
+                auto* pConnect = new QAction(tr("Connect %1 to...").arg(QString::fromStdString(field)), &menu);
+                pConnect->setObjectName(QString("actionConnectSwitch_%1").arg(QString::fromStdString(field)));
+                pConnect->setToolTip(tr("Then click the object that should read this switch"));
+                connect(pConnect, &QAction::triggered, this, [this, switchObject, field]()
+                        { mEditorTab->Links()->BeginConnect(switchObject, field, true); });
+                menu.addAction(pConnect);
+            }
+            for (const SwitchEndpoint* e : g.EndpointsOf(switchObject))
+            {
+                if (e->mRole == SwitchRole::Reads && !e->mId.IsNone())
+                {
+                    const std::string field = e->mField;
+                    auto* pDisconnect = new QAction(tr("Disconnect %1 (switch %2)").arg(QString::fromStdString(field), QString::fromStdString(e->mId.ToString())), &menu);
+                    pDisconnect->setObjectName(QString("actionDisconnectSwitch_%1").arg(QString::fromStdString(field)));
+                    connect(pDisconnect, &QAction::triggered, this, [this, switchObject, field]()
+                            { mEditorTab->DisconnectSwitch(switchObject, field); });
+                    menu.addAction(pDisconnect);
+                }
+            }
+        }
+    }
+
+    // Go to target: a door, well or teleporter under the cursor (or selected) goes to where it leads
+    {
+        MapObjectBase* exitObject = nullptr;
+        for (QGraphicsItem* pItem : itemsAtMousePos)
+        {
+            if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(pItem))
+            {
+                if (!LinkTargets::Of(*pRect->GetMapObject()).empty())
+                {
+                    exitObject = pRect->GetMapObject();
+                    break;
+                }
+            }
+        }
+        if (exitObject)
+        {
+            const std::vector<ExitTarget> exits = LinkTargets::Of(*exitObject);
+            for (size_t i = 0; i < exits.size(); ++i)
+            {
+                if (exits[i].mHasPoint)
+                {
+                    continue;
+                }
+                auto* pGo = new QAction(tr("Go to target %1").arg(QString::fromStdString(LinkTargets::Describe(exits[i], mEditorTab->GetModel().LevelName(), mEditorTab->GetModel().GetPathId()))), &menu);
+                pGo->setObjectName(QString("actionGoToTarget_%1").arg(i));
+                connect(pGo, &QAction::triggered, this, [this, exitObject, i]()
+                        { mEditorTab->GoToTarget(exitObject, static_cast<int>(i)); });
+                menu.addAction(pGo);
+            }
+        }
     }
 
     if (scene()->selectedItems().count() > 0)
@@ -175,7 +275,7 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
 
     if (menu.actions().count() > 0)
     {
-        menu.exec(pEvent->globalPos());
+        Dialogs::ExecMenu(menu, pEvent->globalPos());
     }
 }
 
@@ -197,13 +297,13 @@ void EditorGraphicsView::dropEvent(QDropEvent* pEvent)
 
     if (!imgUrl.isLocalFile())
     {
-        QMessageBox::critical(this, "Error", "Reading from remote file systems is unsupported.");
+        Dialogs::Critical(this, "Error", "Reading from remote file systems is unsupported.");
         return;
     }
 
     if (!img.load(imgUrl.toLocalFile()))
     {
-        QMessageBox::critical(this, "Error", "The file dropped could not be understood as an image.");
+        Dialogs::Critical(this, "Error", "The file dropped could not be understood as an image.");
         return;
     }
 

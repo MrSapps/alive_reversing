@@ -1,6 +1,9 @@
 #include "PropertyTreeWidget.hpp"
+#include "SwitchIdProperty.hpp"
+#include "LevelNameProperty.hpp"
 #include "PropertyTreeItemBase.hpp"
 #include "EditorTab.hpp"
+#include "LevelDocument.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "PendingEdit.hpp"
 #include "CollisionObject.hpp"
@@ -29,6 +32,12 @@ private:
         auto property = new EnumProperty<std::remove_reference_t<decltype(field)>>(field, fieldName, mPropertyTree);
         property->Refresh();
         mCreatedProperties.append(property);
+    }
+
+    // A level: a drop-down of the game's and the mod's levels (LevelList), not the fixed list of the original 28
+    void AddEnumProperty(const char* fieldName, EReliveLevelIds& field)
+    {
+        mCreatedProperties.append(new LevelNameProperty(mPropertyTree, &field, fieldName));
     }
 
 public:
@@ -80,14 +89,42 @@ public:
         mCreatedProperties.append(new BasicTypeProperty(IntegerType::Int_S32, &field, fieldName, mPropertyTree));
     }
 
+    void Visit(const char* fieldName, SwitchId& field) override
+    {
+        mCreatedProperties.append(new SwitchIdProperty(mPropertyTree, &field, nullptr, fieldName));
+    }
+
+    void Visit(const char* fieldName, std::vector<SwitchId>& field) override
+    {
+        mCreatedProperties.append(new SwitchIdProperty(mPropertyTree, nullptr, &field, fieldName));
+    }
+
+    void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) override
+    {
+        // The row's tooltip says what the game does with the switch
+        static const char* names[] = {"The game reads this switch", "The game sets this switch", "The game reads and sets this switch", "Not a switch id", "The game does not use this field"};
+        for (QTreeWidgetItem* item : mCreatedProperties)
+        {
+            if (item->text(0) == QString::fromLatin1(fieldName))
+            {
+                const QString text = QString("%1 (%2). %3").arg(QString::fromLatin1(names[static_cast<int>(role)]), QString::fromLatin1(source), QString::fromUtf8(note));
+                item->setToolTip(0, item->toolTip(0).isEmpty() ? text : item->toolTip(0) + "\n\n" + text);
+                item->setToolTip(1, item->toolTip(1).isEmpty() ? text : item->toolTip(1) + "\n\n" + text);
+            }
+        }
+    }
+
     void Describe(const char* fieldName, const char* text) override
     {
         for (QTreeWidgetItem* item : mCreatedProperties)
         {
             if (item->text(0) == QString::fromLatin1(fieldName))
             {
-                item->setToolTip(0, QString::fromUtf8(text));
-                item->setToolTip(1, QString::fromUtf8(text));
+                // what the field is, then (if a role was given first) what the game does with the switch
+                const QString old = item->toolTip(0);
+                const QString full = old.isEmpty() ? QString::fromUtf8(text) : QString::fromUtf8(text) + "\n\n" + old;
+                item->setToolTip(0, full);
+                item->setToolTip(1, full);
             }
         }
     }
@@ -166,9 +203,20 @@ public:
     }
     void OnPathPropertiesChanged() override
     {
+        mTree.mTab->RefreshColours();
         if (mTree.mShowingPath)
         {
             mTree.RefreshRows();
+        }
+    }
+    void OnLevelFactsChanged() override
+    {
+        mTree.mTab->RefreshColours();
+        // The level's values are rows of the path's own panel (facts): made again, which is safe here as no editor of this panel is mid-edit when a level document changes
+        if (mTree.mShowingPath)
+        {
+            mTree.clear();
+            mTree.Populate(SelectionHandle());
         }
     }
     void OnCameraChanged(int, int) override
@@ -213,6 +261,8 @@ PropertyTreeWidget::~PropertyTreeWidget()
 
 void PropertyTreeWidget::StopFollowingModel()
 {
+    QObject::disconnect(mLevelConnection);
+    mLevel = nullptr;
     if (mObserver && mTab)
     {
         mTab->GetModel().RemoveObserver(mObserver.get());
@@ -286,6 +336,11 @@ void PropertyTreeWidget::DePopulate()
 
 bool PropertyTreeWidget::EditShown(const std::function<void()>& write, const std::function<FieldChange()>& describe, std::uintptr_t mergeKey)
 {
+    if (mLevel)
+    {
+        // A level's values: its own document and undo stack
+        return mLevel->Edit(write, describe, mergeKey);
+    }
     Model& model = mTab->GetModel();
     const bool isObject = mShown.mObject && model.HasObject(mShown.mObject);
     const bool isLine = mShown.mLine && model.HasCollision(mShown.mLine);
@@ -339,7 +394,45 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
     mTab = pTab;
     mObserver = std::make_unique<PropertyTreeObserver>(*this);
     mTab->GetModel().AddObserver(mObserver.get());
+    SetUp();
+}
 
+void PropertyTreeWidget::InitForLevel()
+{
+    SetUp();
+    header()->resizeSection(0, 170);
+}
+
+void PropertyTreeWidget::ShowLevel(LevelDocument* pLevel)
+{
+    mLevelConnection = QMetaObject::Connection();
+    clear();
+    mShown = SelectionHandle();
+    mShowingPath = false;
+    mLevel = pLevel;
+    if (!mLevel)
+    {
+        return;
+    }
+    mLevelConnection = connect(mLevel, &LevelDocument::Changed, this, [this]()
+        {
+            RefreshRows();
+        });
+    PropertyCreator pc(this);
+    VisitLevelProperties(mLevel->LevelName().toStdString(), mLevel->MutableProperties(), mLevel->ReadOnlyReason(), pc);
+    const QList<PropertyTreeItemBase*> created = pc.CreatedProperties();
+    for (s32 i = 0; i < created.count(); i++)
+    {
+        insertTopLevelItem(i, created[i]);
+        if (QWidget* pPersistentWidget = created[i]->GetPersistentEditorWidget(this))
+        {
+            setItemWidget(created[i], 1, pPersistentWidget);
+        }
+    }
+}
+
+void PropertyTreeWidget::SetUp()
+{
     // Two columns, property and value
     setColumnCount(2);
 
@@ -352,8 +445,8 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
     setAlternatingRowColors(true);
     setStyleSheet("QTreeView::item { height:23px; font:6px; padding:0px; margin:0px; }");
 
-    header()->resizeSection(0, 200);
-    header()->resizeSection(1, 90);
+    header()->resizeSection(0, 240);
+    header()->setStretchLastSection(true);
 
     setUniformRowHeights(true);
 
@@ -364,10 +457,10 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
         if (current && col == 1)
         {
             auto pDerived = static_cast<PropertyTreeItemBase*>(current);
-            if (!itemWidget(current, 1))
+                if (!itemWidget(current, 1))
             {
                 auto pEditorWidget = pDerived->GetEditorWidget(this);
-                if (pEditorWidget)
+                        if (pEditorWidget)
                 {
                     setItemWidget(current, 1, pEditorWidget);
                 }
@@ -392,7 +485,31 @@ void PropertyTreeWidget::Init(EditorTab* pTab)
         });
 }
 
+QStringList PropertyTreeWidget::LevelNames() const
+{
+    return mTab ? mTab->LevelNames() : QStringList();
+}
+
+bool PropertyTreeWidget::HasLevelNames() const
+{
+    return mTab && mTab->HasLevelNames();
+}
+
+std::vector<std::string> PropertyTreeWidget::GlobalSwitchNames() const
+{
+    return mTab ? mTab->GlobalSwitchNames() : std::vector<std::string>();
+}
+
+bool PropertyTreeWidget::HasGlobalSwitchNames() const
+{
+    return mTab && mTab->HasGlobalSwitchNames();
+}
+
 std::vector<std::string> PropertyTreeWidget::ThemeNames(ThemedType type) const
 {
+    if (!mTab)
+    {
+        return {};
+    }
     return mTab->GetSpriteContext()->ThemeNames(mTab->GetModel().Game(), type);
 }

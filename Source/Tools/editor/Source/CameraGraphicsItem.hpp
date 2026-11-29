@@ -42,7 +42,10 @@ public:
     {
         mLabelClicked = std::move(handler);
     }
+    // The label is as big on the screen whatever the zoom (kLabelWidth x kLabelHeight pixels, smaller only when the camera itself gets smaller than about 3 labels); LabelRect() is where it is now
     QRectF LabelRect() const;
+    // The outline and the name label, without the picture: drawn again over the camera's foreground layer (EditorInfoLayer)
+    void PaintInfo(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption);
     void mousePressEvent(QGraphicsSceneMouseEvent* event) override;
     void paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget) override;
 
@@ -58,9 +61,11 @@ public:
 
     // Reads the images of the camera from the files next to the path; makeImage puts one in the
     // ImageStore.
-    void Load(QString basePath, const std::function<ImageRef(const QPixmap&)>& makeImage);
+    void Load(QString basePath, const std::function<ImageRef(const QString&)>& makeImage);
 
 private:
+    // Scene units per screen pixel as of the last paint (the label's size)
+    mutable qreal mUnit = 1.0;
     EditorCamera* mCamera = nullptr;
     bool mShowOutline = true;
     std::function<void(EditorCamera*)> mLabelClicked;

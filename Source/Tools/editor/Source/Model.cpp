@@ -101,6 +101,10 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
 {
     // TODO: Handle exception on bad data
     nlohmann::json root = nlohmann::json::parse(json);
+    if (!levelName.empty())
+    {
+        mLevelName = levelName;
+    }
 
     // A path from before the placement was in the json: every floor-standing thing is placed once (the rules the old constructors had), and the
     // path is then of the current version. It is shown as modified (UpgradedOnLoad) since the file does not have it yet.
@@ -129,6 +133,7 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     mPathId = ReadNumber(map, "path_id");
     mSoundInfo = ReadObject(map, "sound_info").dump();
     mProperties = PathProperties();
+    mColourInfoValid = false;
     mProperties.mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
     mProperties.mThrowable = map.contains("throwable") && map["throwable"].is_string() ? map["throwable"].get<std::string>() : std::string("none");
     mProperties.mGridWidth = map.contains("grid_width") ? ReadNumber(map, "grid_width") : 0;
@@ -136,7 +141,7 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     {
         nlohmann::json kept = nlohmann::json::object();
         // An ender path's own level values (reverb, background_music, mudokons) and the keys the engine reads that the editor has no property for (sound environment, world rules, the story's switches): kept as they are
-        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches", "kills_elum", "tints", "palettes"})
+        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches", "kills_elum"})
         {
             if (map.contains(key))
             {
@@ -144,6 +149,33 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
             }
         }
         mEngineMapKeys = kept.dump();
+        // The path's own colour tables (an ender path of AE): edited as the path's colours, which replace the level's for this path
+        mProperties.mHasOwnTints = map.contains("tints");
+        mProperties.mHasOwnPalettes = map.contains("palettes");
+        if (mProperties.mHasOwnTints || mProperties.mHasOwnPalettes)
+        {
+            mProperties.mOwnColours = ColourTables::FromJson(map);
+        }
+        // ... and shown and edited as the path's properties
+        if (map.contains("reverb") && map["reverb"].is_number_integer())
+        {
+            mProperties.mHasOwnReverb = true;
+            mProperties.mOwnReverb = map["reverb"].get<s32>();
+        }
+        if (map.contains("background_music") && map["background_music"].is_number_integer())
+        {
+            mProperties.mHasOwnMusic = true;
+            mProperties.mOwnBackgroundMusic = map["background_music"].get<s32>();
+        }
+        if (map.contains("mudokons") && map["mudokons"].is_object())
+        {
+            const nlohmann::json& muds = map["mudokons"];
+            mProperties.mHasOwnMuds = true;
+            mProperties.mOwnMudsTotal = muds.value("total", 0);
+            mProperties.mOwnMudsGoodEnding = muds.value("good_ending", 0);
+            mProperties.mOwnMudsBadEnding = muds.value("bad_ending", 0);
+            mProperties.mOwnMudsInLevel = muds.value("in_level", 0);
+        }
     }
 
     nlohmann::json cameras = ReadArray(map, "cameras");
@@ -285,6 +317,47 @@ std::string Model::ToJson() const
     for (const auto& item : engineMapKeys.items())
     {
         map[item.key()] = item.value();
+    }
+    if (mProperties.mHasOwnTints || mProperties.mHasOwnPalettes)
+    {
+        nlohmann::json colours = nlohmann::json::object();
+        if (mProperties.mHasOwnTints)
+        {
+            colours["tints"] = nlohmann::json::object();
+        }
+        if (mProperties.mHasOwnPalettes)
+        {
+            colours["palettes"] = nlohmann::json::object();
+        }
+        mProperties.mOwnColours.WriteTo(colours);
+        for (const char* key : {"tints", "palettes"})
+        {
+            if (colours.contains(key))
+            {
+                map[key] = colours[key];
+            }
+        }
+    }
+    // The values the panel edits go over the kept ones (a key is only written where the file had it)
+    if (mProperties.mHasOwnReverb)
+    {
+        map["reverb"] = mProperties.mOwnReverb;
+    }
+    if (mProperties.mHasOwnMusic)
+    {
+        map["background_music"] = mProperties.mOwnBackgroundMusic;
+    }
+    if (mProperties.mHasOwnMuds)
+    {
+        nlohmann::json muds = map.contains("mudokons") && map["mudokons"].is_object() ? map["mudokons"] : nlohmann::json::object();
+        for (const auto& [key, value] : {std::pair<const char*, s32>{"total", mProperties.mOwnMudsTotal}, {"good_ending", mProperties.mOwnMudsGoodEnding}, {"bad_ending", mProperties.mOwnMudsBadEnding}, {"in_level", mProperties.mOwnMudsInLevel}})
+        {
+            if (muds.contains(key) || value != 0)
+            {
+                muds[key] = value;
+            }
+        }
+        map["mudokons"] = muds;
     }
     // The grid's own dimensions weren't persisted at all until now - LoadJsonFromString instead
     // re-derived them from the highest x/y among the cameras that actually got saved below
@@ -428,3 +501,22 @@ void Model::CalculateMapSize()
     mYSize++;
 }
 
+
+const LevelInfo& Model::ColourInfo() const
+{
+    if (!mColourInfoValid)
+    {
+        mColourInfo = mLevelFacts.mColours.ToInfo();
+        // An ender path's own tables replace the level's (each key on its own, as LevelColours::Read does)
+        if (mProperties.mHasOwnTints)
+        {
+            mColourInfo.mTints = mProperties.mOwnColours.mTints;
+        }
+        if (mProperties.mHasOwnPalettes)
+        {
+            mColourInfo.mPalettes = mProperties.mOwnColours.mPalettes;
+        }
+        mColourInfoValid = true;
+    }
+    return mColourInfo;
+}

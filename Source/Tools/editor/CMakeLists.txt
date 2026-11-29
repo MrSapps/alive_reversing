@@ -53,6 +53,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/CamDecompressor.cpp
     ../../relive_lib/AnimResources.cpp
     ../../relive_lib/MapWrapper.cpp
+    ../../relive_lib/LevelRegistry.cpp
     ../../relive_lib/data_conversion/PNGFile.cpp
     ../../relive_lib/data_conversion/file_system.cpp
     ../../relive_lib/data_conversion/AutoFile.cpp
@@ -161,6 +162,14 @@ set(PROJECT_SOURCES
         Source/AutomationProtocol.hpp
         Source/AutomationServer.hpp
         Source/AutomationServer.cpp
+        Source/GameConfigPanel.cpp
+        Source/GameConfigRows.cpp
+        Source/ColoursEditor.cpp
+        Source/LevelList.cpp
+        Source/ModLevels.cpp
+        Source/LevelNameProperty.cpp
+        Source/SwitchIdProperty.cpp
+        Source/Dialogs.cpp
         Source/AutomationCommands.hpp
         Source/AutomationCommands.cpp
         Source/AutomationSceneCommands.hpp
@@ -185,6 +194,23 @@ set(PROJECT_SOURCES
         Source/MotionPreview.cpp
         Source/ThemeProperty.cpp
         Source/PathProperties.cpp
+    Source/LevelProperties.cpp
+    Source/LevelDocument.cpp
+    Source/GameConfigDocument.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
+    Source/SwitchConnect.hpp
+    Source/LinkTargets.cpp
+    Source/LinkOverlay.cpp
+    Source/EditorInfoLayer.cpp
+    Source/EditorInfoLayer.hpp
+    Source/LeadsHere.cpp
+    Source/LeadsHere.hpp
+    Source/SwitchesPanel.cpp
+    Source/SwitchesPanel.hpp
+    Source/LinkOverlay.hpp
         Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
@@ -284,6 +310,14 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationRecoveryTests.cpp
     tests/EditorAutomationSpriteTests.cpp
     tests/EditorAutomationPlacementTests.cpp
+    tests/EditorAutomationLevelTests.cpp
+    tests/EditorAutomationLinksTests.cpp
+    tests/EditorAutomationRecentTests.cpp
+    tests/EditorAutomationRandomTests.cpp
+    tests/EditorAutomationMemoryTests.cpp
+    tests/EditorAutomationGameTests.cpp
+    tests/EditorAutomationColourTests.cpp
+    tests/EditorAutomationModLevelTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
@@ -312,11 +346,24 @@ add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
 # (run them with QT_QPA_PLATFORM=offscreen). Only *_dynamic_crt libs, like every editor target.
 add_executable(EditorModelTests
     tests/EditorModelTests.cpp
+    tests/SwitchTests.cpp
+    tests/ReflectionCoverageTests.cpp
     tests/SpriteTests.cpp
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
     Source/PlayFromHere.cpp
     Source/PathProperties.cpp
+    Source/LevelProperties.cpp
+    Source/LevelDocument.cpp
+    Source/ModLevels.cpp
+    Source/LevelList.cpp
+    Source/GameConfigDocument.cpp
+    Source/GameConfigRows.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
+    Source/LinkTargets.cpp
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
@@ -338,7 +385,9 @@ add_executable(EditorModelTests
     Source/ImageStore.hpp
     Source/EditorCamera.hpp)
 target_include_directories(EditorModelTests PRIVATE Source)
-target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+# RELIVE_EDITOR_FUZZ_PATHS: ":" separated real path files for the random test (e.g. big paths of both games); the fixtures are always used
+set(RELIVE_EDITOR_FUZZ_PATHS "" CACHE STRING "Real path.json files, separated by colons, for ModelRandomReal")
+target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" RELIVE_EDITOR_FUZZ_PATHS="${RELIVE_EDITOR_FUZZ_PATHS}")
 # QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
 target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
 add_test(NAME EditorModelTests COMMAND EditorModelTests)

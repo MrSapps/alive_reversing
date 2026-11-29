@@ -14,6 +14,7 @@
 
 #include "EditorCamera.hpp"
 #include "PathProperties.hpp"
+#include "../../relive_lib/PathInfoTypes.hpp"
 #include "CollisionObject.hpp"
 #include "ModelEdit.hpp"
 #include "ImageStore.hpp"
@@ -50,6 +51,8 @@ public:
     virtual void OnMapSizeChanged() {}
     // A property of the path itself changed (PathProperties)
     virtual void OnPathPropertiesChanged() {}
+    // The values of the level the path is in changed (read from its document): the rows that show them are made again
+    virtual void OnLevelFactsChanged() {}
 
     // The model is being destroyed: forget it (do not call RemoveObserver, the model is going).
     // A view that outlives the tab it was opened for (a dialog, the mod tree) must stop using it.
@@ -399,12 +402,27 @@ public:
     {
         return mLevelFacts;
     }
-    void SetLevelFacts(const LevelFacts& facts)
+    // The colours the objects of this path are made with (LevelColours looks classes up in it): the level's tables, and for a path that has colours of its own (an AE ender path) those replace the level's
+    const LevelInfo& ColourInfo() const;
+    // What a level value of this path's panel says about editing it (select the level in the mod tree, or why that cannot be done)
+    const std::string& LevelEditHint() const
+    {
+        return mLevelEditHint;
+    }
+    // The level's values changed (or were read): the path shows them at once. Not an edit of the path: no undo step, the path is not modified.
+    void SetLevelFacts(const LevelFacts& facts, const std::string& editHint = std::string())
     {
         mLevelFacts = facts;
+        mLevelEditHint = editHint;
+        mColourInfoValid = false;
+        Notify([&](IModelObserver& o)
+            {
+                o.OnLevelFactsChanged();
+            });
     }
     PathProperties& MutableProperties()
     {
+        mColourInfoValid = false;
         return mProperties;
     }
     void EditProperties(const std::function<void(PathProperties&)>& fn);
@@ -517,6 +535,9 @@ private:
     // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
     PathProperties mProperties;
     LevelFacts mLevelFacts;
+    mutable LevelInfo mColourInfo;
+    mutable bool mColourInfoValid = false;
+    std::string mLevelEditHint;
     // The path's engine data this model has no editing for yet ("grid_width", "grid_height", "throwable", and an ender path's "reverb", "background_music" and
     // "mudokons"), kept as dumped json so a save keeps it
     std::string mEngineMapKeys = "{}";

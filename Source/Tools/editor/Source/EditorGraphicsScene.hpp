@@ -34,6 +34,17 @@ public:
     }
     // The layers are drawn (sprites and the option on) or not
     void SetLayersShown(bool shown);
+    bool LayersShown() const
+    {
+        return mLayersShown;
+    }
+    // What the foreground layer does to the sprites: in the game's order (0), dimmed so what is under it shows (1, the default), or not drawn (2). The layer is only ever a preview: the objects' outlines,
+    // lines, camera labels and links are above it (EditorInfoLayer)
+    void SetForegroundMode(int mode);
+    int ForegroundMode() const
+    {
+        return mForegroundMode;
+    }
     // A previewed object changed (the motion preview)
     void ObjectPreviewChanged();
     // The shadow zones of the path as the game prepares them (ShadowZoneColour), rebuilt whenever one is added, removed or changed; the sprites inside them are drawn with their colour
@@ -118,6 +129,7 @@ private:
     void mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent) override;
 
     void keyPressEvent(QKeyEvent* keyEvent) override;
+    void mouseDoubleClickEvent(QGraphicsSceneMouseEvent* pEvent) override;
 
     void CreateBackgroundBrush();
 
@@ -153,6 +165,9 @@ private:
     std::map<std::pair<int, int>, CameraGraphicsItem*> mCameraItems;
     // The layers of the camera pictures, over the sprites (see CameraLayersItem); owned by the scene
     std::vector<ShadowZoneColour::Prepared> mShadowZones;
+    bool mLayersShown = false;
+    int mForegroundMode = 1;
+    class EditorInfoLayer* mInfoLayer = nullptr;
     CameraLayersItem* mBackgroundLayers = nullptr;
     CameraLayersItem* mForegroundLayers = nullptr;
     QList<QGraphicsItem*> mOldSelection;

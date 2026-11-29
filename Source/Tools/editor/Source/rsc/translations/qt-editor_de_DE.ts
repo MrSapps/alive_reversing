@@ -317,6 +317,26 @@ Do you want to overwrite it?</source>
         <source>Start the game at this camera with Abe here, using the path as it is now</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Go to target %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find what leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect %1 to...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Then click the object that should read this switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disconnect %1 (switch %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorMainWindow</name>
@@ -811,6 +831,178 @@ Its last lines:
         <source>Draw the sprites inside a shadow zone with the colour the game gives them (the zone&apos;s colour, fading towards its edge); the zone&apos;s rectangle stays for sizing</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Draw each object with its picture from the game&apos;s animations instead of only a rectangle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Where the game program and its data directory are, for Play from here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep a recovery copy of unsaved work, and how long after a change it is written</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level undo history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level %1*</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read only: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The values of level %1 have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Do you want to save them (to its level_info.json)?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level&apos;s values are read only: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some paths or levels have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show this path&apos;s level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show the level values (level_info.json) of the level this path is in in the Level panel: editable for a level of the open mod, otherwise read only with the reason</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the links of the selected objects: from the writers of a switch to its readers (green, labelled with the id) and from a door, well or teleporter to where it leads (violet)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show all links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the links of the whole path, not only of the selected objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switches panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A list of the switch ids this path uses, who sets and who reads each, and which id is free</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Go to target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open where the selected door, well or teleporter leads and select the object it arrives at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a door, well or teleporter to go to where it leads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back (to the previous place)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Go back to where you were before following an exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forward (to the next place)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This object has no exit to go to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The well throws Abe to (%1, %2) of this path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no earlier place</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no later place</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Foreground layer (FG1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recent mods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recent paths</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find what leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>List the doors, wells and teleporters of the mod, this folder and the game&apos;s data that lead to the selected door, well, teleporter or bird portal exit; double-click one to go there</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a door, well, teleporter or bird portal exit first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 (no longer there)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(nothing yet)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -891,6 +1083,29 @@ Overwrite them with the ones of this path?</source>
     </message>
 </context>
 <context>
+    <name>LeadsHerePanel</name>
+    <message>
+        <source>What leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Only a door, well, teleporter or bird portal exit can be arrived at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 exit(s) lead to %2 in %3 p%4 camera %5 (%6 paths looked at)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Looking for what leads to %1 (%2 of %3 paths)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Double-click to go there</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ModTreeWidget</name>
     <message>
         <source>Cameras</source>
@@ -939,6 +1154,10 @@ Overwrite them with the ones of this path?</source>
     <message>
         <source>Edit camera</source>
         <translation type="unfinished">Kamera bearbeiten</translation>
+    </message>
+    <message>
+        <source>The level&apos;s values (level_info.json) have unsaved changes</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -2188,6 +2407,18 @@ A start-filled meter never shows the countdown.</source>
         <source>Could not set up the temporary mod in %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>%1 does not set a switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the object that should read this switch (Escape cancels)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no object there that reads a switch</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RecoveryDialog</name>
@@ -3024,6 +3255,49 @@ A start-filled meter never shows the countdown.</source>
     <message>
         <source>Clear selection</source>
         <translation>Auswahl aufheben</translation>
+    </message>
+</context>
+<context>
+    <name>SwitchesPanel</name>
+    <message>
+        <source>Switches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The lowest switch id (2 to 255) that nothing in this path uses. Ids 0 and 1 are never switches: 0 is always off and 1 always on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Id</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Writers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Readers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No free id: all of 2..255 are used</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lowest free id: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch %1
+Writers:
+%2
+Readers:
+%3</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

@@ -90,6 +90,7 @@ bool RecoveryStore::WriteDocument(const RecoveryInfo& info, const std::string& m
         {"never_saved", info.mNeverSaved},
         {"name", info.mName.toStdString()},
         {"game", info.mGame.toStdString()},
+        {"kind", info.mKind.toStdString()},
         {"time_ms", info.mTimeMs},
         {"pid", info.mPid},
         {"start_token", info.mStartToken.toStdString()},
@@ -138,6 +139,7 @@ bool RecoveryStore::ReadInfo(const QString& documentId, RecoveryInfo& out) const
     out.mNeverSaved = j.value("never_saved", false);
     out.mName = QString::fromStdString(j.value("name", std::string()));
     out.mGame = QString::fromStdString(j.value("game", std::string()));
+    out.mKind = QString::fromStdString(j.value("kind", std::string("path")));
     out.mTimeMs = j.value("time_ms", static_cast<qint64>(0));
     out.mPid = j.value("pid", static_cast<qint64>(0));
     out.mStartToken = QString::fromStdString(j.value("start_token", std::string()));

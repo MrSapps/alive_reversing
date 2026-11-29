@@ -18,6 +18,9 @@ class SpriteContext;
 class ResizeableRectItem final : public IGraphicsItem, public QGraphicsItem
 {
 public:
+    // Only the outline of the rectangle (red dashed when selected, magenta for a placement problem, orange for a sprite that did not load, else black): drawn again over the camera's
+    // foreground layer so an object under it can always be found and clicked (EditorInfoLayer)
+    void PaintOutline(QPainter* aPainter) const;
     ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper, std::shared_ptr<SpriteContext> sprites = nullptr);
     enum { Type = UserType + 1 };
     int type() const override { return Type; }

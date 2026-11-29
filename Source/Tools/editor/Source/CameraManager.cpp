@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "CameraManager.hpp"
 #include "ui_CameraManager.h"
 #include "EditorTab.hpp"
@@ -234,6 +235,8 @@ void CameraManager::ChangeImage(EditorCamera& camera, TabImageIdx index, const Q
     mTab->CommitEdit(pending, mTab->GetScene().SelectedHandles());
 }
 
+static ImageRef CameraLayerImage(EditorCamera* pCamera, TabImageIdx index);
+
 void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
 {
     EditorCamera* pCamera = SelectedCamera();
@@ -244,7 +247,7 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
 
     if (img.isNull())
     {
-        QMessageBox::critical(this, "Error", tr("Failed to load image"));
+        Dialogs::Critical(this, "Error", tr("Failed to load image"));
         return;
     }
 
@@ -253,7 +256,7 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
         img = img.scaled(640, 240);
         if (img.isNull())
         {
-            QMessageBox::critical(this, "Error", tr("Failed to resize image"));
+            Dialogs::Critical(this, "Error", tr("Failed to resize image"));
             return;
         }
     }
@@ -261,6 +264,8 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
     if (!pCamera->mName.empty())
     {
         auto index = dropEvent ? TabImageIdx::Main : static_cast<TabImageIdx>(ui->tabWidget->currentIndex());
+        // The file that the old picture was loaded from is about to be overwritten: keep the old picture for undo
+        CameraLayerImage(pCamera, index).BackUp();
         if (!SaveCameraImage(img, mTab->GetPathDirectory(), pCamera->mName, index))
         {
             return;
@@ -275,14 +280,14 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
         const int camId = NextFreeCamId();
         if (camId == -1)
         {
-            QMessageBox::critical(this, "Error", tr("No more free camera Ids (only 0-99 is valid)"));
+            Dialogs::Critical(this, "Error", tr("No more free camera Ids (only 0-99 is valid)"));
             return;
         }
 
         const TabImageIdx index = static_cast<TabImageIdx>(ui->tabWidget->currentIndex());
         if (index != TabImageIdx::Main)
         {
-            QMessageBox::critical(this, "Error", tr("You need to set the main image first when creating a new camera"));
+            Dialogs::Critical(this, "Error", tr("You need to set the main image first when creating a new camera"));
             return;
         }
 
@@ -313,7 +318,7 @@ void CameraManager::on_btnSelectImage_clicked()
 {
     if (!ui->lstCameras->selectedItems().empty())
     {
-        QString fileName = QFileDialog::getOpenFileName(this, tr("Open level"), "", tr("PNG image files (*.png);;"));
+        QString fileName = Dialogs::OpenFileName(this, tr("Open level"), "", tr("PNG image files (*.png);;"));
         if (!fileName.isEmpty())
         {
             CreateCamera(false, QPixmap(fileName));
@@ -372,7 +377,7 @@ void CameraManager::on_btnSetCameraId_clicked()
             {
                 if (CamIdFromCamName(camera->mName) == newCamId)
                 {
-                    QMessageBox::warning(this, "Error", tr("Camera Id already in use"));
+                    Dialogs::Warning(this, "Error", tr("Camera Id already in use"));
                     return;
                 }
             }
@@ -481,7 +486,7 @@ bool CameraManager::SaveCameraImage(const QPixmap& camImage, const QString& path
     QString message = tr("There is an existing camera image at:\n%1 \n\nDo you want to overwrite it?");
     message = message.arg(savePath);
 
-    auto answer = QMessageBox::warning(nullptr, "Warning", message, QMessageBox::Yes | QMessageBox::No);
+    auto answer = Dialogs::Warning(nullptr, "Warning", message, QMessageBox::Yes | QMessageBox::No);
     if (answer == QMessageBox::Yes)
     {
         return camImage.save(savePath);

@@ -75,8 +75,25 @@ notification. What it must do:
 ## ImageStore
 
 `Source/ImageStore.*`. One store for the whole editor, owned (shared with every tab) by
-`EditorMainWindow`. Images a model shows stay in memory. Images only an undo history refers to count
-against one budget (`kImageHistoryBudgetBytes`, 32 MiB, in `EditorMainWindow.cpp`); over it, the
+`EditorMainWindow`. Two budgets, both across all tabs.
+
+**Decoded budget** (setting `memory/picture_budget_mb`, default 256 MiB): the pixels of every picture
+the editor holds, shown or not. A camera picture is an `ImageRef` made by `CreateFromFile`: only the
+header is read at open, and the same file is one record however many cameras or tabs use it.
+`CameraGraphicsItem::paint` and `CameraLayersItem::paint` ask with `TryPixmap`: a picture that is not
+decoded gives a placeholder (dark rectangle) and is decoded in an idle step of the event loop
+(`ImageStoreNotifier`, at most 8 ms per step); misses in the first 25 ms of a paint burst are decoded at once instead (no flash of placeholders on a tab switch: measured 0 placeholders for 4 visible cameras), then the scene is updated. No nested event loops.
+Over the budget the least recently used are dropped (`EvictToDecodedBudget`) and come back from their
+file (or from the backing PNG). `SetCurrentTab` (tab switch) drops everything the current tab does not
+show, so a background tab holds no decoded pictures. A picture made in the editor (`Create`) is
+written to the backing PNG before its pixels are dropped, so an unsaved edited picture is never lost;
+a loaded picture that an edit replaces is written there too (`BackUp`, called before the edit
+overwrites its file, and `Enforce`). The model never copies camera image bytes per undo step: an undo
+step holds `ImageRef` handles (a pointer to the one record), so ten steps on one picture are one
+picture. The masked FG/BG copies in `CameraLayersItem` are cached only for cameras painted just now.
+
+**History budget** (`kImageHistoryBudgetBytes`, 32 MiB, in `EditorMainWindow.cpp`): images only an undo history refers to count
+against one budget; over it, the
 least recently used, across all tabs, are written as PNG to a per-tab temporary subdirectory and
 loaded back when an undo or redo makes them current. Closing a tab removes its subdirectory,
 quitting the whole temporary directory. A camera's PNGs are written when the image is set; its
@@ -192,3 +209,31 @@ the screens scroll are the engine's own tables, `LcdMessages.hpp` (there is no m
 cmake --build build -j5 --target relive-editor EditorModelTests EditorAutomationTests GridPlacementTests
 QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -R 'Editor|GridPlacement'
 ```
+
+## The game node (game_config.json)
+
+`Source/GameConfigDocument.*`, `Source/GameConfigPanel.*`. The mod tree has a "Game" node above the levels. It is the open mod's `game_config.json` (DATA_DRIVEN.md section 13) as a document of its own,
+like a level's values (`LevelDocument`): its own undo stack (every edit swaps the whole JSON text, which is small), dirty state (`Game *` on the node and in the dock title), save (a temporary file and a
+rename), autosave and recovery copy (kind `game`). Undo, Redo and Save act on it while its panel is what was selected last (`mGameIsCurrent`, as `mLevelIsCurrent`). A mod with no `game_config.json` starts
+from the game's (the first data root that has one) and its first save writes the mod's own, which then replaces the game's lists. Keys the editor has no table for are kept as they are.
+
+The panel has tabs: Switches (add, rename, delete only when unused, usages), Story rules (a table: trigger, level, from, path, camera, door id, when, unless, sets, clears, effect; effect is text:
+`give <ability> [frames]; go <level> <path> <camera> <movie or -> <x> <y>; door open|closed`), Start and flow (start, menu, credits, entry greeting), Level select, Demos, Movie select (tables) and
+Endings (JSON). Everything a click does is a public member taking plain values (`SetCell`, `AddSwitch`, ...) that the automation commands `game_*` call too; a refused edit says why and the table goes back
+to the document. Every global switch has an identity (an id kept through renames, undo and redo). The paths' files have the names the switches had at the last save; the change they need is the difference between those names and the names now (`GameConfigDocument::Difference`, applied all at once, so a swap works). An open tab keeps the names it has been given (`EditorTab::GlobalNamesGiven`) and follows every edit, undo, redo and save of the document by the difference (`EditorMainWindow::ReconcileTabNames`, one undo step in the tab); a path opened later starts from the saved names and is brought up to date the same way. Closed path files are rewritten at the save. The rows of the tables are text in `GameConfigRows` (no widgets: `RuleFromRow`, `EndingFromRow`, ... change only the keys the cells stand for, so unknown keys are kept and an unchanged row comes back equal). The Game and Level docks that the mod tree opened hide when a path tab gets the focus and the tree selection is not their node (`HideDocksForTab`).
+
+## Switch fields that take a global name
+
+`SwitchId` (relive_lib/SwitchId.hpp) is a switch field that holds a level switch number or a global switch name. `IReflector::Visit(name, SwitchId&)` and `Visit(name, std::vector<SwitchId>&)` exist, so a TLV
+field that changes its type to `SwitchId` is shown with no edit in `EditorMapObjects.cpp` (the three that exist today, the Glukkon's `done_switch`, the AO well's `once_switch` and the bird portal's
+`movie_switches`, are reflected with roles). The property row is `SwitchIdProperty`: a drop-down you can type into that lists the game node's names (`EditorTab::GlobalSwitchNames`, set by the window); a
+name the game does not declare is shown in red and kept. The editor's own switch id type for links is `SwitchRef` (a number or a name); `ReflectedInt::Kind::Switch` makes the switch machinery see these fields
+(`Ref()`, `GlobalName()`). A global name is a use in the Switches panel but is not drawn as a link across the path.
+
+## Colour tables (tints and palettes)
+
+`ColourTables` (`LevelProperties.hpp`) is the editor's copy of a level's or an ender path's `tints` and `palettes`, read by the shared `LevelColours::Read` and written back keeping every other key. The level's tables are part of `LevelProperties` (edited as undo steps of the `LevelDocument`); an AE ender path's own tables are part of `PathProperties` (`mHasOwnTints`, `mHasOwnPalettes`, `mOwnColours`; edited by `Model::EditProperties`, so undo and redo are the model's). `ColoursEditor` is the widget (two tables, every action a public member the automation's `colours_*` commands call); the Level dock and each tab's property column hold one. `Model::ColourInfo()` is the `LevelInfo` that `LevelColours::Tint` looks classes up in (the level's tables, replaced by the path's own where it has them); `ResizeableRectItem::ColouredSprite` asks it for `LevelColours::ClassOf(tlv type)` and lets the shadow zones add on top, and the scene redraws on `OnLevelFactsChanged` and `OnPathPropertiesChanged`.
+
+## Levels of a mod
+
+`LevelList` (the window owns one per game) is the list every level drop-down shows: `LevelRegistry::List` over the game's data root and the open mod (never the registry's own state), read again when the mod's `levels/` changes. `LevelNameProperty` is the property row of a level field (`EReliveLevelIds`, chosen by `PropertyCreator::AddEnumProperty`'s overload); it holds the level by pointer and writes by name (`from_json` of a name), and an unknown name is shown in red. `ReflectedFields::mLevels` has the level fields of an object with where they are (a rename changes them through `RenameLevelInTab`). `ModLevels` (no widgets) makes, finds the uses of and moves out a level folder; `EditorMainWindow::AddModLevel/RenameModLevel/DeleteModLevel` do the operations with the open paths and the game config (`GameConfigDocument::PrepareSave` takes the extra files, so a rename's path files and the config are put in place together).

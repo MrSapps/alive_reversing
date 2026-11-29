@@ -11,6 +11,7 @@
 class PropertyTreeItemBase;
 class EditorTab;
 class PropertyTreeObserver;
+class LevelDocument;
 enum class ThemedType;
 
 inline const QString kIndent("    ");
@@ -30,6 +31,10 @@ public:
     using FieldChange = PropertyChange;
 
     void Init(EditorTab* pTab);
+    // A panel with no tab behind it: it shows a level's values (ShowLevel)
+    void InitForLevel();
+    // Shows the values of a level (nullptr: nothing); edits go to that document, with its own undo stack
+    void ShowLevel(LevelDocument* pLevel);
     // Stops listening to the model. The tab calls it while the model is still there: the widget is
     // destroyed after the tab's own members, the model among them.
     void StopFollowingModel();
@@ -39,6 +44,12 @@ public:
 
     // The themes the data has for a type (the game's and the open mod's, scanned on each call: Refresh looks again)
     std::vector<std::string> ThemeNames(ThemedType type) const;
+    // The game node's global switch names (what a switch field's drop-down offers); HasGlobalSwitchNames: the game node's list is known (a mod is open)
+    // The levels a level field offers (the game's and the open mod's); HasLevelNames: they are known (a mod is open or the data is found)
+    QStringList LevelNames() const;
+    bool HasLevelNames() const;
+    std::vector<std::string> GlobalSwitchNames() const;
+    bool HasGlobalSwitchNames() const;
 
     // One undo step that changes the shown entity. `write` writes the field (through a pointer into
     // the entity, which stays valid for as long as the entity lives); the model keeps the result
@@ -51,10 +62,13 @@ public:
 private:
     friend class PropertyTreeObserver;
     void RefreshRows();
+    void SetUp();
 
     EditorTab* mTab = nullptr;
     SelectionHandle mShown;
     // Nothing is selected: the rows are the path's own properties
     bool mShowingPath = false;
+    LevelDocument* mLevel = nullptr;
+    QMetaObject::Connection mLevelConnection;
     std::unique_ptr<PropertyTreeObserver> mObserver;
 };
