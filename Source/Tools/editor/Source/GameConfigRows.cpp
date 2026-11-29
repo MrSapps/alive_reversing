@@ -601,3 +601,204 @@ nlohmann::json GameConfigRows::NewStep()
 {
     return {{"go", {{"level", GameConfigDocument::LevelNames().front()}, {"path", 1}, {"camera", 1}}}};
 }
+
+// ---- The game's start ----------------------------------------------------------------------------------
+
+const std::vector<std::string>& GameConfigRows::StartKeys()
+{
+    static const std::vector<std::string> keys = {"start.mode", "start.level", "start.path", "start.camera", "start.x", "start.y", "start.scale", "start.at"};
+    return keys;
+}
+
+static bool IsMenuOrCredits(const nlohmann::json& config, const std::string& level)
+{
+    const std::string menu = config.value("menu_level", std::string("menu"));
+    const std::string credits = config.value("credits_level", std::string("credits"));
+    return level == menu || level == credits;
+}
+
+QString GameConfigRows::StartKeyText(const nlohmann::json& config, const std::string& key)
+{
+    const nlohmann::json start = config.contains("start") && config["start"].is_object() ? config["start"] : nlohmann::json::object();
+    if (key == "start.mode")
+    {
+        return start.contains("level") && start["level"].is_string() && !IsMenuOrCredits(config, start["level"].get<std::string>()) ? QStringLiteral("level") : QStringLiteral("menu");
+    }
+    if (key == "start.level")
+    {
+        return Str(start, "level");
+    }
+    if (key == "start.path" || key == "start.camera")
+    {
+        return Num(start, key == "start.path" ? "path" : "camera");
+    }
+    if (key == "start.x" || key == "start.y")
+    {
+        return Num(start, key == "start.x" ? "x" : "y");
+    }
+    if (key == "start.scale")
+    {
+        return start.value("scale", std::string()) == "half" ? QStringLiteral("half") : QStringLiteral("full");
+    }
+    if (key == "start.at")
+    {
+        const std::string at = start.value("at", std::string());
+        return at == "continue_point" || at == "start" ? QString::fromStdString(at) : QStringLiteral("camera_default");
+    }
+    return QString();
+}
+
+bool GameConfigRows::SetStartKey(nlohmann::json& config, const std::string& key, const QString& text, const std::string& menuLevel, const std::string& firstLevel, std::string& error)
+{
+    if (!config.contains("start") || !config["start"].is_object())
+    {
+        config["start"] = nlohmann::json::object();
+    }
+    nlohmann::json& start = config["start"];
+    const std::string value = text.trimmed().toStdString();
+    if (key == "start.mode")
+    {
+        if (value == "menu")
+        {
+            // the menu's own screens begin the game: a position, a scale and an "at" mean nothing there
+            start["level"] = menuLevel;
+            for (const char* k : {"x", "y", "scale", "at"})
+            {
+                start.erase(k);
+            }
+        }
+        else if (value == "level")
+        {
+            if (!start.contains("level") || !start["level"].is_string() || IsMenuOrCredits(config, start["level"].get<std::string>()))
+            {
+                start["level"] = firstLevel;
+                // (the menu's camera numbers are not a level's: path and camera start from 1)
+                start["path"] = 1;
+                start["camera"] = 1;
+            }
+        }
+        else
+        {
+            error = "The start is the menu or a level";
+            return false;
+        }
+        return true;
+    }
+    if (key == "start.level")
+    {
+        if (!IsLevel(text.trimmed()))
+        {
+            error = "Not a level name (letters, digits and _): " + value;
+            return false;
+        }
+        start["level"] = value;
+        return true;
+    }
+    if (key == "start.path" || key == "start.camera" || key == "start.x" || key == "start.y")
+    {
+        const char* jsonKey = key == "start.path" ? "path" : key == "start.camera" ? "camera" : key == "start.x" ? "x" : "y";
+        int v = 0;
+        if (value.empty() && (key == "start.x" || key == "start.y"))
+        {
+            start.erase(jsonKey); // not set
+            return true;
+        }
+        if (!ParseInt(text, v) || ((key == "start.path" || key == "start.camera") && v < 0))
+        {
+            error = std::string(jsonKey) + " is a number";
+            return false;
+        }
+        start[jsonKey] = v;
+        return true;
+    }
+    if (key == "start.scale")
+    {
+        if (value == "half")
+        {
+            start["scale"] = "half";
+        }
+        else if (value == "full" || value.empty())
+        {
+            if (start.contains("scale"))
+            {
+                start["scale"] = "full";
+            }
+        }
+        else
+        {
+            error = "The scale is full or half";
+            return false;
+        }
+        return true;
+    }
+    if (key == "start.at")
+    {
+        if (value == "continue_point" || value == "start")
+        {
+            start["at"] = value;
+        }
+        else if (value == "camera_default" || value.empty())
+        {
+            start.erase("at");
+        }
+        else
+        {
+            error = "At is the camera's default, its continue point or its start controller";
+            return false;
+        }
+        return true;
+    }
+    error = "No such start key";
+    return false;
+}
+
+QStringList GameConfigRows::StartWarnings(const nlohmann::json& config, const QStringList& levels, const StartFacts& facts)
+{
+    QStringList out;
+    if (!config.contains("start") || !config["start"].is_object() || !config["start"].contains("level") || !config["start"]["level"].is_string())
+    {
+        return out; // no start: the game opens as it always did
+    }
+    const nlohmann::json& start = config["start"];
+    const std::string level = start["level"].get<std::string>();
+    const bool hasX = start.contains("x");
+    const bool hasY = start.contains("y");
+    const bool hasAt = start.contains("at") && (start["at"] == "continue_point" || start["at"] == "start");
+    const bool hasScale = start.value("scale", std::string()) == "half";
+    if (!levels.isEmpty() && !levels.contains(QString::fromStdString(level)))
+    {
+        out << QStringLiteral("No level of the game or of the mod has the name \"%1\": the game cannot open there.").arg(QString::fromStdString(level));
+    }
+    if (IsMenuOrCredits(config, level))
+    {
+        if (hasX || hasY || hasAt || hasScale)
+        {
+            out << QStringLiteral("The start is the menu or credits level: its screens begin the game themselves, so the position, scale and \"at\" are ignored.");
+        }
+        return out;
+    }
+    if (hasX != hasY)
+    {
+        out << QStringLiteral("x and y go together: with only one of them the position is ignored.");
+    }
+    if (facts.mKnown)
+    {
+        if (!facts.mHasCamera)
+        {
+            out << QStringLiteral("The level's path has no such camera: the game cannot open there.");
+        }
+        else if (start.value("at", std::string()) == "continue_point" && !facts.mHasContinuePoint)
+        {
+            out << QStringLiteral("The camera has no continue point: the camera's default position is used.");
+        }
+        else if (start.value("at", std::string()) == "start" && !facts.mHasStartController)
+        {
+            out << QStringLiteral("The camera has no start controller: the camera's default position is used.");
+        }
+    }
+    if (hasX && hasY && hasAt)
+    {
+        out << QStringLiteral("Both a position (x, y) and \"at\" are given: the position is used and \"at\" is ignored.");
+    }
+    return out;
+}

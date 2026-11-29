@@ -345,9 +345,38 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         mMenuLevel = levelCombo("gameMenuLevel", true);
         mCreditsLevel = levelCombo("gameCreditsLevel", true);
         mEntryGreeting = levelCombo("gameEntryGreeting", true);
-        form->addRow(tr("Game starts in level"), mStartLevel);
+        mStartMode = new QComboBox(page);
+        mStartMode->setObjectName("gameStartMode");
+        mStartMode->addItem(tr("Menu (the original screens)"), "menu");
+        mStartMode->addItem(tr("A level (a new game there)"), "level");
+        mStartX = new QLineEdit(page);
+        mStartX->setObjectName("gameStartX");
+        mStartX->setPlaceholderText(tr("not set"));
+        mStartY = new QLineEdit(page);
+        mStartY->setObjectName("gameStartY");
+        mStartY->setPlaceholderText(tr("not set"));
+        mStartScale = new QComboBox(page);
+        mStartScale->setObjectName("gameStartScale");
+        mStartScale->addItem(tr("Full"), "full");
+        mStartScale->addItem(tr("Half (in the background)"), "half");
+        mStartAt = new QComboBox(page);
+        mStartAt->setObjectName("gameStartAt");
+        mStartAt->addItem(tr("The camera's default"), "camera_default");
+        mStartAt->addItem(tr("The camera's continue point"), "continue_point");
+        mStartAt->addItem(tr("The camera's start controller"), "start");
+        mStartWarnings = new QLabel(page);
+        mStartWarnings->setObjectName("gameStartWarnings");
+        mStartWarnings->setWordWrap(true);
+        mStartWarnings->setStyleSheet("QLabel { color: rgb(240, 170, 40); }");
+        form->addRow(tr("The game starts at"), mStartMode);
+        form->addRow(tr("  level"), mStartLevel);
         form->addRow(tr("  path"), mStartPath);
         form->addRow(tr("  camera"), mStartCamera);
+        form->addRow(tr("  Abe stands at x"), mStartX);
+        form->addRow(tr("  and y"), mStartY);
+        form->addRow(tr("  scale"), mStartScale);
+        form->addRow(tr("  or at"), mStartAt);
+        form->addRow(QString(), mStartWarnings);
         form->addRow(tr("Menu level"), mMenuLevel);
         form->addRow(tr("Credits level"), mCreditsLevel);
         form->addRow(tr("Abe greets on entering"), mEntryGreeting);
@@ -367,6 +396,33 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             connect(c->lineEdit(), &QLineEdit::editingFinished, this, commit);
         };
         onCombo(mStartLevel, "start.level");
+        const auto onData = [this](QComboBox* c, const char* key)
+        {
+            connect(c, QOverload<int>::of(&QComboBox::activated), this, [this, c, key]()
+                {
+                    std::string error;
+                    if (!SetFlow(key, c->currentData().toString(), &error))
+                    {
+                        emit Message(QString::fromStdString(error));
+                        RebuildFlow();
+                    }
+                });
+        };
+        onData(mStartMode, "start.mode");
+        onData(mStartScale, "start.scale");
+        onData(mStartAt, "start.at");
+        for (const auto& [edit, key] : {std::pair<QLineEdit*, const char*>{mStartX, "start.x"}, {mStartY, "start.y"}})
+        {
+            connect(edit, &QLineEdit::editingFinished, this, [this, edit, key]()
+                {
+                    std::string error;
+                    if (!mRebuilding && !SetFlow(key, edit->text(), &error))
+                    {
+                        emit Message(QString::fromStdString(error));
+                        RebuildFlow();
+                    }
+                });
+        }
         onCombo(mMenuLevel, "menu_level");
         onCombo(mCreditsLevel, "credits_level");
         onCombo(mEntryGreeting, "entry_greeting");
@@ -515,6 +571,26 @@ bool GameConfigPanel::CellHasUnknownLevel(const std::string& table, int row, int
     }
     const QString name = t->item(row, column)->text();
     return !name.isEmpty() && !LevelChoices().contains(name);
+}
+
+QStringList GameConfigPanel::StartWarnings() const
+{
+    if (!mDoc)
+    {
+        return QStringList();
+    }
+    GameConfigRows::StartFacts facts;
+    const nlohmann::json& j = mDoc->Json();
+    if (mStartFacts && j.contains("start") && j["start"].is_object() && j["start"].contains("level") && j["start"]["level"].is_string())
+    {
+        facts = mStartFacts(j["start"]["level"].get<std::string>(), j["start"].value("path", 1), j["start"].value("camera", 1));
+    }
+    return GameConfigRows::StartWarnings(j, LevelChoices(), facts);
+}
+
+void GameConfigPanel::UpdateStartWarnings()
+{
+    mStartWarnings->setText(StartWarnings().join(QStringLiteral("\n")));
 }
 
 bool GameConfigPanel::FlowHasUnknownLevel(const std::string& key) const
@@ -710,8 +786,20 @@ void GameConfigPanel::RebuildFlow()
     setCombo(mStartLevel, Str(start, "level"));
     mStartPath->setValue(start.value("path", 0));
     mStartCamera->setValue(start.value("camera", 0));
+    mStartMode->setCurrentIndex(std::max(0, mStartMode->findData(GameConfigRows::StartKeyText(j, "start.mode"))));
+    mStartX->setText(GameConfigRows::StartKeyText(j, "start.x"));
+    mStartY->setText(GameConfigRows::StartKeyText(j, "start.y"));
+    mStartScale->setCurrentIndex(std::max(0, mStartScale->findData(GameConfigRows::StartKeyText(j, "start.scale"))));
+    mStartAt->setCurrentIndex(std::max(0, mStartAt->findData(GameConfigRows::StartKeyText(j, "start.at"))));
+    // (in the menu mode a position, a scale and "at" mean nothing)
+    const bool isLevelStart = GameConfigRows::StartKeyText(j, "start.mode") == QLatin1String("level");
+    for (QWidget* w : std::vector<QWidget*>{mStartX, mStartY, mStartScale, mStartAt})
+    {
+        w->setEnabled(isLevelStart);
+    }
     setCombo(mMenuLevel, Str(j, "menu_level"));
     setCombo(mCreditsLevel, Str(j, "credits_level"));
+    UpdateStartWarnings();
     setCombo(mEntryGreeting, j.contains("entry_greeting") && j["entry_greeting"].is_object() ? Str(j["entry_greeting"], "level") : QString());
 }
 
@@ -863,13 +951,13 @@ std::vector<std::vector<QString>> GameConfigPanel::ShownText(const std::string& 
 
 const std::vector<std::string>& GameConfigPanel::FlowKeys()
 {
-    static const std::vector<std::string> keys = {"start.level", "start.path", "start.camera", "menu_level", "credits_level", "entry_greeting"};
+    static const std::vector<std::string> keys = {"start.mode", "start.level", "start.path", "start.camera", "start.x", "start.y", "start.scale", "start.at", "menu_level", "credits_level", "entry_greeting"};
     return keys;
 }
 
 std::vector<QString> GameConfigPanel::ShownFlow() const
 {
-    return {mStartLevel->currentText(), QString::number(mStartPath->value()), QString::number(mStartCamera->value()), mMenuLevel->currentText(), mCreditsLevel->currentText(), mEntryGreeting->currentText()};
+    return {mStartMode->currentData().toString(), mStartLevel->currentText(), QString::number(mStartPath->value()), QString::number(mStartCamera->value()), mStartX->text(), mStartY->text(), mStartScale->currentData().toString(), mStartAt->currentData().toString(), mMenuLevel->currentText(), mCreditsLevel->currentText(), mEntryGreeting->currentText()};
 }
 
 
@@ -878,6 +966,33 @@ bool GameConfigPanel::SetFlow(const std::string& key, const QString& text, std::
     if (!mDoc)
     {
         return false;
+    }
+    if (key.rfind("start.", 0) == 0 && !(key == "start.level" && text.trimmed().isEmpty()))
+    {
+        // the start form: the rows' own change of the start object (unknown keys of it are kept)
+        std::string err;
+        nlohmann::json dry = mDoc->Json();
+        const QStringList levels = LevelChoices();
+        std::string firstLevel = "mines";
+        for (const QString& l : levels)
+        {
+            if (!GameConfigDocument::LevelNames().empty() && std::find(GameConfigDocument::LevelNames().begin(), GameConfigDocument::LevelNames().end(), l.toStdString()) == GameConfigDocument::LevelNames().end())
+            {
+                firstLevel = l.toStdString(); // the first level of the mod
+                break;
+            }
+        }
+        const std::string menuLevel = dry.value("menu_level", std::string("menu"));
+        if (!GameConfigRows::SetStartKey(dry, key, text, menuLevel, firstLevel, err))
+        {
+            Fail(error, err);
+            return false;
+        }
+        return mDoc->Edit(tr("Change %1").arg(QString::fromStdString(key)), [&](nlohmann::json& j)
+            {
+                std::string ignored;
+                GameConfigRows::SetStartKey(j, key, text, menuLevel, firstLevel, ignored);
+            });
     }
     const bool isLevelKey = key == "start.level" || key == "menu_level" || key == "credits_level" || key == "entry_greeting";
     if (isLevelKey && !text.isEmpty() && !GameConfigRows::IsLevel(text))
@@ -949,6 +1064,10 @@ QString GameConfigPanel::FlowText(const std::string& key) const
     if (!mDoc)
     {
         return QString();
+    }
+    if (key == "start.mode" || key == "start.x" || key == "start.y" || key == "start.scale" || key == "start.at")
+    {
+        return GameConfigRows::StartKeyText(mDoc->Json(), key);
     }
     const nlohmann::json& j = mDoc->Json();
     if (key == "start.level" || key == "start.path" || key == "start.camera")

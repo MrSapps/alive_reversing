@@ -1,4 +1,5 @@
 #include "Engine.hpp"
+#include "SwitchStates.hpp"
 #include "StateHash.hpp"
 #include "GameObjects/Leaf.hpp"
 #include "relive_config.h"
@@ -460,6 +461,21 @@ void Engine::Game_Loop(BaseMap& map)
             break;
         }
 
+        if (mNewGameStage == 1 && !map.mBeforeCameraObjects)
+        {
+            // Abe's resources are loaded (the wait above is over): he and the pause menu are made before the camera's objects are, once the
+            // map has the path (his constructor asks it for the camera)
+            map.mBeforeCameraObjects = [this, &map]() { NewGame::MakeAbe(*mResMan, map, mNewGameWhere); };
+            mNewGameStage = 2;
+        }
+        else if (mNewGameStage == 2 && (mGameType == GameType::eAe ? gAbe != nullptr : AO::gAbe != nullptr) && !map.GetActiveModal() && mFrameStage == FrameStage::eBegin && !map.DirectCameraChangePending()
+            && map.mCurrentLevel == mNewGameWhere.mLevel && map.mCurrentPath == mNewGameWhere.mPath && map.mCurrentCamera == mNewGameWhere.mCamera
+            && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && gNumCamSwappers == 0)
+        {
+            NewGame::Finish(map, mNewGameWhere);
+            mNewGameStage = 0;
+        }
+
         if (mAutomation)
         {
             const bool betweenFrames = !map.GetActiveModal() && mFrameStage == FrameStage::eBegin && !map.DirectCameraChangePending();
@@ -875,6 +891,13 @@ void Engine::Game_Run(EReliveLevelIds startLevel, s32 startPath, s32 startCamera
 
     Game_Init_LoadingIcon();
 
+    if (mNewGameStage == 1)
+    {
+        // A new game in a level: nothing of an earlier one is left (the globals included), and Abe's resources load with the first camera
+        SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+        NewGame::PendAbe(*mResMan);
+    }
+
     mMap->Init(startLevel, static_cast<s16>(startPath), static_cast<s16>(startCamera), CameraSwapEffects::eInstantChange_0, {}, 0);
 
     // Main loop start
@@ -1087,10 +1110,34 @@ void Engine::Run()
     GetGameAutoPlayer().EnableRecorder();
 
     // The game opens where its game_config.json says (the menu, for the original games)
-    EReliveLevelIds startLevel = EReliveLevelIds::eMenu;
-    s32 startPath = 1;
-    s32 startCamera = mGameType == GameType::eAe ? 25 : 10;
-    StoryConfig::ParseStart(mResMan->GameConfigText(), startLevel, startPath, startCamera);
+    StoryConfig::StartSpec start;
+    start.mLevel = EReliveLevelIds::eMenu;
+    start.mPath = 1;
+    start.mCamera = mGameType == GameType::eAe ? 25 : 10;
+    StoryConfig::ParseStartSpec(mResMan->GameConfigText(), start);
+    EReliveLevelIds startLevel = start.mLevel;
+    s32 startPath = start.mPath;
+    s32 startCamera = start.mCamera;
+    // An explicit -start or a script's `start` wins: it begins the game itself, so the config's start must not begin a second one
+    const bool explicitStart = mAutomation && mAutomation->BeginsANewGame();
+    if (explicitStart)
+    {
+        startLevel = EReliveLevelIds::eMenu;
+        startPath = 1;
+        startCamera = mGameType == GameType::eAe ? 25 : 10;
+    }
+    if (!explicitStart && !mMap->IsMenuLevel(startLevel) && !mMap->IsCreditsLevel(startLevel))
+    {
+        mNewGameWhere.mLevel = startLevel;
+        mNewGameWhere.mPath = static_cast<s16>(startPath);
+        mNewGameWhere.mCamera = static_cast<s16>(startCamera);
+        mNewGameWhere.mHasPosition = start.mHasPosition;
+        mNewGameWhere.mX = start.mX;
+        mNewGameWhere.mY = start.mY;
+        mNewGameWhere.mHalf = start.mHalf;
+        mNewGameWhere.mAt = start.mAt == StoryConfig::StartSpec::At::eContinuePoint ? NewGame::Where::At::eContinuePoint : start.mAt == StoryConfig::StartSpec::At::eStart ? NewGame::Where::At::eStart : NewGame::Where::At::eCameraDefault;
+        mNewGameStage = 1;
+    }
     LOG_INFO("%s standalone starting...", mGameType == GameType::eAe ? "AE" : "AO");
     Game_Main(startLevel, startPath, startCamera);
 }

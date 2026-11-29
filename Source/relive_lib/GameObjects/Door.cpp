@@ -123,9 +123,11 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         }
     }
 
-    if (GetAbe()->IsEnteringOrExitingDoor() && 
-        mCurrentState == relive::Path_Door::DoorStates::eClosed && 
-        mDoorId == GetAbe()->DoorId())
+    // A start from a mod's game_config makes this camera before there is an Abe: then he is not in the door
+    BaseAbe* pAbe = GetAbe();
+    if (pAbe && pAbe->IsEnteringOrExitingDoor() &&
+        mCurrentState == relive::Path_Door::DoorStates::eClosed &&
+        mDoorId == pAbe->DoorId())
     {
         // Force open is abe is in the door
         mCurrentState = relive::Path_Door::DoorStates::eOpen;
@@ -295,9 +297,10 @@ void Door::VUpdate()
         SetDead(true);
     }
 
-    if (GetAbe()->IsEnteringOrExitingDoor())
+    BaseAbe* pAbe = GetAbe();
+    if (pAbe && pAbe->IsEnteringOrExitingDoor())
     {
-        if (mCurrentState == relive::Path_Door::DoorStates::eClosed && mDoorId == GetAbe()->DoorId())
+        if (mCurrentState == relive::Path_Door::DoorStates::eClosed && mDoorId == pAbe->DoorId())
         {
             GetAnimation().SetRender(false);
             mCurrentState = relive::Path_Door::DoorStates::eOpen;
@@ -443,7 +446,7 @@ void TrainDoor::VUpdate()
     if (mCurrentState == relive::Path_Door::DoorStates::eOpen)
     {
         // Wait for Abe to GTFO
-        if (!GetAbe()->IsEnteringOrExitingDoor())
+        if (!GetAbe() || !GetAbe()->IsEnteringOrExitingDoor())
         {
             // Then close
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Door_Train_Closing));

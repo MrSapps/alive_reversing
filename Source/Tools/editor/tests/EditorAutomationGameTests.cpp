@@ -440,7 +440,7 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
         }
         const nlohmann::json flow = Cmd(client, {{"cmd", "game_flow"}});
         nlohmann::json doc = flow.at("document");
-        for (int i : {1, 2})
+        for (int i : {2, 3}) // (start.path and start.camera: an absent number shows as 0)
         {
             if (doc[static_cast<size_t>(i)] == "")
             {
@@ -597,9 +597,25 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
             }
             case 9:
             {
-                const std::vector<std::string> keys = {"start.level", "start.path", "start.camera", "menu_level", "credits_level", "entry_greeting"};
-                const std::string key = keys[static_cast<size_t>(rnd(0, 5))];
-                const std::string text = (key == "start.path" || key == "start.camera") ? std::to_string(rnd(0, 30)) : (rnd(0, 6) == 0 ? std::string() : pickLevel());
+                const std::vector<std::string> keys = {"start.level", "start.path", "start.camera", "menu_level", "credits_level", "entry_greeting", "start.mode", "start.x", "start.y", "start.scale", "start.at"};
+                const std::string key = keys[static_cast<size_t>(rnd(0, 10))];
+                std::string text = (key == "start.path" || key == "start.camera") ? std::to_string(rnd(0, 30)) : (rnd(0, 6) == 0 ? std::string() : pickLevel());
+                if (key == "start.mode")
+                {
+                    text = std::vector<std::string>{"menu", "level", "both"}[static_cast<size_t>(rnd(0, 2))];
+                }
+                else if (key == "start.x" || key == "start.y")
+                {
+                    text = std::vector<std::string>{"", "100", "-20", "far"}[static_cast<size_t>(rnd(0, 3))];
+                }
+                else if (key == "start.scale")
+                {
+                    text = std::vector<std::string>{"full", "half", "huge"}[static_cast<size_t>(rnd(0, 2))];
+                }
+                else if (key == "start.at")
+                {
+                    text = std::vector<std::string>{"camera_default", "continue_point", "start", "nowhere"}[static_cast<size_t>(rnd(0, 3))];
+                }
                 Accepted(client, {{"cmd", "game_set_flow"}, {"key", key}, {"text", text}});
                 desc += " flow " + key;
                 break;
@@ -1167,4 +1183,69 @@ TEST(EditorGame, TheRulesTableOfTheShippedConfigsFitsThePanelAt1900WideWithoutAH
         StopEditor(editor);
         ASSERT_TRUE(editor.waitForFinished(5000));
     }
+}
+
+TEST(EditorGame, TheStartFormChoosesMenuOrALevelWithPositionScaleAndAtAndWarnsAndRoundTrips)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("StartMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Start Mod", "Tester", 1));
+    ASSERT_TRUE(WritePath(modDir, "alpha", 1, FixtureBytes("game/path.json")));
+    ASSERT_TRUE(client.Call({{"cmd", "game_show"}}).value("ok", false));
+    std::string error;
+    // the menu: nothing else matters; a level: its own fields
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "menu"}}));
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_flow"}}).at("shown")[0], "menu");
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.mode"}, {"text", "level"}}));
+    auto flow = Cmd(client, {{"cmd", "game_flow"}});
+    EXPECT_EQ(flow.at("shown")[0], "level");
+    EXPECT_NE(flow.at("shown")[1], "menu") << "a level of the mod or the game is chosen";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "alpha"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.path"}, {"text", "1"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.camera"}, {"text", "1"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.x"}, {"text", "1312"}}));
+    flow = Cmd(client, {{"cmd", "game_flow"}});
+    ASSERT_FALSE(flow.at("startWarnings").empty()) << "x without y is said";
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.y"}, {"text", "460"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.scale"}, {"text", "half"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.at"}, {"text", "continue_point"}}));
+    flow = Cmd(client, {{"cmd", "game_flow"}});
+    EXPECT_EQ(flow.at("document").dump(), flow.at("shown").dump());
+    // wrong values are refused with a reason
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.x"}, {"text", "far"}}, &error));
+    EXPECT_FALSE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.scale"}, {"text", "huge"}}, &error));
+    auto state = GameState(client);
+    EXPECT_EQ(state.at("json").at("start"), nlohmann::json::parse(R"({"level": "alpha", "path": 1, "camera": 1, "x": 1312, "y": 460, "scale": "half", "at": "continue_point"})"));
+    // the fixture camera (a path with the Glukkon and the others) has no continue point: said
+    bool noContinuePoint = false;
+    const nlohmann::json warningsFlow = Cmd(client, {{"cmd", "game_flow"}});
+    for (const auto& w : warningsFlow.at("startWarnings"))
+    {
+        noContinuePoint = noContinuePoint || w.get<std::string>().find("continue point") != std::string::npos;
+    }
+    EXPECT_TRUE(noContinuePoint) << "the camera has no continue point: the camera's default is used";
+    // one undo step per change, and the save writes the keys
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    QFile f(modDir + "/game_config.json");
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(nlohmann::json::parse(f.readAll().toStdString()).at("start").at("at"), "continue_point");
+    // back to the menu: the position, scale and at go
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.mode"}, {"text", "menu"}}));
+    state = GameState(client);
+    EXPECT_FALSE(state.at("json").at("start").contains("x"));
+    EXPECT_FALSE(state.at("json").at("start").contains("at"));
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_flow"}}).at("shown")[0], "menu");
+    ASSERT_TRUE(client.Call({{"cmd", "game_undo"}}).value("ok", false));
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_flow"}}).at("shown")[0], "level") << "undo brings the level start back";
+    // a level that is a menu or credits level with a position: ignored, said
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_flow"}, {"key", "start.level"}, {"text", "menu"}}));
+    flow = Cmd(client, {{"cmd", "game_flow"}});
+    EXPECT_FALSE(flow.at("startWarnings").empty()) << "a position at the menu is ignored";
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
 }

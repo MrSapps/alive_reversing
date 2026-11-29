@@ -607,6 +607,11 @@ namespace Automation
                 {
                     r["document"].push_back(panel->FlowText(key).toStdString());
                 }
+                r["startWarnings"] = nlohmann::json::array();
+                for (const QString& w : panel->StartWarnings())
+                {
+                    r["startWarnings"].push_back(w.toStdString());
+                }
                 r["unknownLevels"] = nlohmann::json::array();
                 for (const std::string& key : GameConfigPanel::FlowKeys())
                 {

@@ -1,5 +1,6 @@
 #include "Automation.hpp"
 #include "LevelRegistry.hpp"
+#include "NewGame.hpp"
 #include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "GameObjects/ScreenManager.hpp"
 #include <cstdlib>
@@ -45,6 +46,7 @@
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/SaveGame.hpp"
 #include <SDL3/SDL_timer.h>
 #include <sstream>
 
@@ -524,6 +526,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "expect_objects")
     {
         return expectArgs(2, "expect_objects <type> <count>") && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "expect_abe_near")
+    {
+        return expectArgs(3, "expect_abe_near <x> <y> <range>") && expectNumber(command.mArgs[0], -100000) && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], 0);
     }
 
     if (name == "screenshot")
@@ -1467,6 +1474,23 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "expect_abe_near")
+    {
+        // Where the controlled character is, give or take range on x and y (a respawn at the checkpoint, say)
+        if (!sControlledCharacter)
+        {
+            Fail(command, "there is no controlled character");
+            return true;
+        }
+        const s32 x = FP_GetExponent(sControlledCharacter->mXPos);
+        const s32 y = FP_GetExponent(sControlledCharacter->mYPos);
+        if (std::abs(x - std::stoi(args[0])) > std::stoi(args[2]) || std::abs(y - std::stoi(args[1])) > std::stoi(args[2]))
+        {
+            Fail(command, "the controlled character is at " + std::to_string(x) + ", " + std::to_string(y) + ", not near " + args[0] + ", " + args[1]);
+        }
+        return true;
+    }
+
     if (name == "screenshot")
     {
         if (!Screenshot(args[0]))
@@ -1588,8 +1612,8 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         }
         if (GetGameType() != GameType::eAe)
         {
-            Fail(command, "save_game is AE only");
-            return false;
+            // AO's save is the game's own save file format (AO::SaveData), written as its json
+            return SaveText(args[0], AO::SaveGame::SaveToJson(map));
         }
         QuikSave::DoQuicksave(map);
         nlohmann::json j;
@@ -1858,15 +1882,18 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             // (load_game: the quicksave from a file save_game wrote, then the same as quickload)
             if (name == "load_game")
             {
-                if (GetGameType() != GameType::eAe)
-                {
-                    Fail(command, "load_game is AE only");
-                    return false;
-                }
                 const std::string text = mFs.LoadToString(args[0].c_str());
                 if (text.empty())
                 {
                     Fail(command, "can't read " + args[0]);
+                    return false;
+                }
+                if (GetGameType() != GameType::eAe)
+                {
+                    // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
+                    AO::SaveGame::LoadFromJson(text, map);
+                    mRestoring = true;
+                    mStep = 1;
                     return false;
                 }
                 QuikSave::gActiveQuicksaveData = {};
@@ -2224,28 +2251,22 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     }
 
     SoundDebug::ForgetOwners();
-    const EReliveLevelIds level = LevelFromName(command.mArgs[0]);
-    const s16 path = static_cast<s16>(std::stoi(command.mArgs[1]));
-    const s16 camera = static_cast<s16>(std::stoi(command.mArgs[2]));
-    const bool hasPosition = command.mArgs.size() >= 5;
-    const bool half = command.mArgs.size() == 6;
-    const bool isAe = GetGameType() == GameType::eAe;
+    NewGame::Where where;
+    where.mLevel = LevelFromName(command.mArgs[0]);
+    where.mPath = static_cast<s16>(std::stoi(command.mArgs[1]));
+    where.mCamera = static_cast<s16>(std::stoi(command.mArgs[2]));
+    where.mHasPosition = command.mArgs.size() >= 5;
+    if (where.mHasPosition)
+    {
+        where.mX = std::stoi(command.mArgs[3]);
+        where.mY = std::stoi(command.mArgs[4]);
+    }
+    where.mHalf = command.mArgs.size() == 6;
 
     if (mStep == 0)
     {
         // Like the menus when a game's begun: pend what Abe needs, and make him once it's loaded
-        if (isAe ? !gAbe : !AO::gAbe)
-        {
-            if (isAe)
-            {
-                ::Abe::PendResources(mResMan);
-            }
-            else
-            {
-                AO::Abe::PendResources(mResMan);
-            }
-            mResMan.RequestLoadingWait();
-        }
+        NewGame::PendAbe(mResMan);
         mStep = 1;
         return false;
     }
@@ -2263,104 +2284,31 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
             }
         }
 
-        BaseAliveGameObject* pAbe = nullptr;
-        if (isAe)
-        {
-            if (!gPauseMenu)
-            {
-                gPauseMenu = relive_new PauseMenu(mResMan, map);
-            }
-            if (!gAbe)
-            {
-                gAbe = relive_new ::Abe(mResMan, map);
-            }
-            pAbe = gAbe;
-        }
-        else
-        {
-            if (!AO::gPauseMenu)
-            {
-                AO::gPauseMenu = relive_new AO::PauseMenu(mResMan, map);
-            }
-            if (!AO::gAbe)
-            {
-                AO::gAbe = relive_new AO::Abe(mResMan, map);
-            }
-            pAbe = AO::gAbe;
-        }
-
-        // His place in the path he was in points into TLVs that are freed when another path loads; the Dead motion (he was killed before this start) reads it without looking again
-        pAbe->BaseAliveGameObjectPathTLV = TlvIterator::Invalid();
-        pAbe->SetUpdateDelay(1);
-        pAbe->mCurrentLevel = level;
-        pAbe->mCurrentPath = path;
-        if (hasPosition)
-        {
-            pAbe->mXPos = FP_FromInteger(std::stoi(command.mArgs[3]));
-            pAbe->mYPos = FP_FromInteger(std::stoi(command.mArgs[4]));
-        }
+        NewGame::MakeAbe(mResMan, map, where);
 
         if (mSpawnDump)
         {
             // Recording what the level data makes: this camera loads as a first visit would
             // (A level that isn't the loaded one is loaded from its data, with no flags set; touching the path
             // while it loads would race with the loading)
-            if (map.mCurrentLevel == level)
+            if (map.mCurrentLevel == where.mLevel)
             {
-                map.Reset_TLVs(path);
+                map.Reset_TLVs(where.mPath);
             }
-            mSpawnDump->SetContext(level, path, camera);
+            mSpawnDump->SetContext(where.mLevel, where.mPath, where.mCamera);
         }
 
-        if (half)
-        {
-            // As a door out into the background does it (AE Abe.cpp:7098-7102, AO Abe.cpp:9138-9143, in AO's eSetNewAbePosition_5)
-            pAbe->SetSpriteScale(FP_FromDouble(0.5));
-            pAbe->GetAnimation().SetRenderLayer(Layer::eLayer_AbeMenu_Half_13);
-            pAbe->SetScale(Scale::Bg);
-        }
-
-        map.SetActiveCam(level, path, camera, CameraSwapEffects::eInstantChange_0, {}, 0);
+        map.SetActiveCam(where.mLevel, where.mPath, where.mCamera, CameraSwapEffects::eInstantChange_0, {}, 0);
         mStep = 2;
         return false;
     }
 
-    if (map.mCurrentLevel != level || map.mCurrentPath != path || map.mCurrentCamera != camera)
+    if (map.mCurrentLevel != where.mLevel || map.mCurrentPath != where.mPath || map.mCurrentCamera != where.mCamera)
     {
         return false;
     }
 
-    if (!hasPosition && sControlledCharacter)
-    {
-        // Where DDCheat's teleport puts him
-        PSX_Point camPos = {};
-        map.GetCurrentCamCoords(&camPos);
-        sControlledCharacter->mXPos = FP_FromInteger(camPos.x + (isAe ? 184 : 448));
-        sControlledCharacter->mYPos = FP_FromInteger(camPos.y + (isAe ? 60 : 180));
-        // He isn't on the floor he was on, nor on what he stood on: he falls to the one here
-        if (PlatformBase* pPlatform = static_cast<PlatformBase*>(sObjectIds.Find_Impl(sControlledCharacter->BaseAliveGameObject_PlatformId)))
-        {
-            pPlatform->VRemove(sControlledCharacter);
-        }
-        sControlledCharacter->BaseAliveGameObject_PlatformId = Guid{};
-        sControlledCharacter->BaseAliveGameObjectCollisionLine = nullptr;
-        sControlledCharacter->BaseAliveGameObjectLastLineYPos = sControlledCharacter->mYPos;
-    }
-
-    // The menus' new game makes a checkpoint, so dying has somewhere to respawn. Without one the
-    // respawn goes to level none and crashes
-    if (isAe)
-    {
-        QuikSave::DoQuicksave(map);
-        // Like touching a continue point, which also saves what restart path goes back to
-        gAbe->RequestQuicksave();
-        QuikSave::StashStart();
-    }
-    else
-    {
-        AO::QuikSave::SaveCheckpoint(map);
-        AO::QuikSave::StashStart();
-    }
+    NewGame::Finish(map, where);
     return true;
 }
 

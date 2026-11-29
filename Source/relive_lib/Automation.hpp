@@ -62,6 +62,8 @@ class Bot;
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
+//   expect_abe_near <x> <y> <range>
+//       Fail unless the controlled character is within range of that world position on both x and y.
 //   screenshot <file.png>
 //       The next frame's 640x240 framebuffer, before it's scaled to the window.
 //   dump_state <file.json>
@@ -107,6 +109,9 @@ class Bot;
 //       Skipped when the controlled character is dead, as a quicksave isn't taken then.
 //   expect_restore_checks
 //       Fail if any restore_check did.
+//   save_game <file.json> / load_game <file.json>
+//       Write the game as a file the way the pause menu saves (AE: the quicksave; AO: the game's save file, AO::SaveData) and start from one
+//       (what the menu's load does). A save of a mod level carries the level's name.
 //   quicksave
 //       Take a quicksave (AE's DoQuicksave, AO's quicksave) into memory.
 //   quickload
@@ -186,6 +191,19 @@ public:
     static bool Parse(const std::string& script, std::vector<Command>& commands, std::string& error);
 
     Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands);
+
+    // True if a command begins a new game: then the game_config's own start must not also begin one
+    bool BeginsANewGame() const
+    {
+        for (const Command& command : mCommands)
+        {
+            if (command.mName == "start")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // For -start: run the commands (a `start`), then leave the game to the player instead of quitting; none of what a script run changes (the sound debug's script frame, the timeout) applies
     void SetPlayMode()

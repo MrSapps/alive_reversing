@@ -602,6 +602,34 @@ TEST(DataDriven, TheLevelsOfADataRootAndAModAreListedWithoutTheRegistryAndScanne
     fs::remove_all(root);
 }
 
+TEST(DataDriven, TheStartOfTheConfigSaysWhereAbeBeginsInALevel)
+{
+    StoryConfig::StartSpec spec;
+    ASSERT_TRUE(StoryConfig::ParseStartSpec(R"({"start": {"level": "mines", "path": 2, "camera": 3}})", spec));
+    EXPECT_EQ(spec.mLevel, EReliveLevelIds::eMines);
+    EXPECT_EQ(spec.mPath, 2);
+    EXPECT_EQ(spec.mCamera, 3);
+    EXPECT_FALSE(spec.mHasPosition);
+    EXPECT_FALSE(spec.mHalf);
+    EXPECT_EQ(spec.mAt, StoryConfig::StartSpec::At::eCameraDefault);
+
+    ASSERT_TRUE(StoryConfig::ParseStartSpec(R"({"start": {"level": "mines", "x": 1312, "y": 460, "scale": "half"}})", spec));
+    EXPECT_TRUE(spec.mHasPosition);
+    EXPECT_EQ(spec.mX, 1312);
+    EXPECT_EQ(spec.mY, 460);
+    EXPECT_TRUE(spec.mHalf);
+    EXPECT_EQ(spec.mPath, 1);
+
+    // one of x and y is no position
+    ASSERT_TRUE(StoryConfig::ParseStartSpec(R"({"start": {"level": "mines", "x": 5}})", spec));
+    EXPECT_FALSE(spec.mHasPosition);
+
+    ASSERT_TRUE(StoryConfig::ParseStartSpec(R"({"start": {"level": "mines", "at": "continue_point"}})", spec));
+    EXPECT_EQ(spec.mAt, StoryConfig::StartSpec::At::eContinuePoint);
+    ASSERT_TRUE(StoryConfig::ParseStartSpec(R"({"start": {"level": "mines", "at": "start"}})", spec));
+    EXPECT_EQ(spec.mAt, StoryConfig::StartSpec::At::eStart);
+}
+
 TEST(DataDriven, ALevelNumberOfASaveIsKeptByNameWhenItIsAModLevel)
 {
     LevelRegistry::Reset();
