@@ -1,0 +1,61 @@
+# Assumptions and risks: the engine and converter side
+
+Written by the engine/converter agent for the final review. It covers the model/undo refactor (stages 0 to 7), placement (stage 8), themes (stage 10), the shared init components (stage 11) and stages 12a/12b. Ordered by risk, highest first. "Proof" means the method in `PLACEMENT_REVIEW.md` sections 12 to 19: from-scratch conversions of the raw game files, spawn dump, 200-frame world hash, pixels, `restore_check`, ctest. Nobody played the game to check any of it.
+
+## A. What needs the user's decision
+
+- **Level-less data gets no tint and the default theme.** A tint class with no entry for a level is "no tint" (`LevelColours::Tint` returns false, objects keep white); a path that is not in a data folder with a game level name gets the default theme, reported once (`PLACEMENT_REVIEW.md` 10; `Source/relive_lib/LevelColours.cpp`). Alternative: refuse such a path. Decided by me.
+- **Path versions 33, 34, 35 are one-way.** Old mods are upgraded on load (`PathMeta::UpgradePath`, `onlyMissing=true`, only for the original data's levels); saved paths are not rewritten by the game. A mod made by hand for a new level has none of the 12a keys and the game takes the defaults. Decision needed: should the editor write all keys on save (it does for the keys it knows), and should a mod from before 33 be refused instead of upgraded?
+- **Deferred: starting animation names in the `*Init::Result` structs** (`REFACTOR_PLAN.md` "Deferred"). The editor keeps its own copy for Mudokon, Fleech, Glukkon, UXB, Crawling Slig, lever, slurg, work wheel, status light, mine car, slam door, flying Slig, sling Mudokon. Each constructor mixes the choice of the animation with its state machine. Cost of doing it: a rewrite of ~14 constructors with the full proof again. Risk of not doing it: the editor's preview and the game can drift for those classes.
+- **Documented gaps, not data yet:** AO `Abe.cpp:6470` (the respawn that keeps the Shrykull ring timer at Rupture Farms return path 6 needs a field in the AO save) and AO `PauseMenu.cpp:241` (the save slot name table). Both stay code that names a level.
+- **The Meat_Gib (id 24) and Explosion_Stick (id 690) "wasn't pended" warnings** at `rupture_farms_return 7 5` are left as they are (`REFACTOR_PLAN.md` "Known warnings"). AE has no Meat_Gib animation at all, so `burst_meat` cannot be spawned in AE.
+
+## B. Decisions taken without the user
+
+- **`disabled` Fleech key (12a).** The AE Factory skipped the Fleech in Mudanchee Vault ender path 9 camera 4 by name. It is now a TLV key `disabled`, written by the converter for that one Fleech (`PathMeta::WriteObjectKeys`, `Factory.cpp`). Finding: the harness that starts the ender under its own level name (`start mudanchee_vault_ender 9 4`) puts the game in a state where those Fleeches are never made, so the spawn dump differs by three rows there (`PLACEMENT_REVIEW.md` 17, 18). The enders' own names are therefore proven by a separate 75-camera run, not by the normal list.
+- **12a keys.** Added as TLV fields instead of code that names a level: Slig `no_eyes_x_offset` (also on `slig_bound_left/right` and `slig_persist`), rolling ball `ends_as_crushed_bees`/`crushed_bees_x`/`_y`, Z ball `use_start_pos_effects`, explosion set `air_explosions`/`falling_item_theme` (also saved in the explosion set's save state, `mRulesSaved`), hoist `rocks`, falling item `tinted`/`tint_*`, AO gas countdown values, death drop `silent_for_mine_car`, AO door `exit_half_scale`, AE lift `wheel_squeaks_every_frame`/`wheel_in_front_of_lift`, AO path map `kills_elum` (read from the destination path, `BaseMap::NextPathKillsElum`). Encoded in `relive_tlvs.hpp`, `relive_tlvs_serialization.cpp` (`j.value(key, default)` on read), `EditorMapObjects.cpp`, `PathMeta::WriteObjectKeys`. The default of every key is the value the originals' code used for every other level, so a new level behaves as before.
+- **Save state grew** for the explosion set (`ExplosionSetSaveState`: `mRulesSaved`, `mAirExplosions`, `mFallingItemTheme[48]`). Not checked: whether a quick-save made before this change loads right (the rules then come from the TLV); `restore_check mines 6:1` caught the missing fields once.
+- **+/-30000 placement limit** (`Placement::InRange`, `kCoordinateLimit`; `Placement.cpp`, `DoorInit.cpp`, `DisplayPlacement.cpp`). A position outside it is "not placed" instead of computed. Chosen to stop a UBSan signed overflow at `CollisionRaycast.cpp:60` on a wild mod coordinate. No original path comes near it (the widest original path I saw is 12 cameras of 1024 units); a very large mod level would be refused silently.
+- **Menu and credits object checks** use `IsMenuLevel`/`IsCreditsLevel` on the map instead of comparing level ids in objects.
+- **`sFlintLockFireData` removed**, and the empty Stock Yards and Forest tests deleted from `Factory.cpp`: dead code, proven unreached by the spawn dump.
+- **The original per-level tints and palettes** live only in `data_conversion/original_tables/OriginalTints.{hpp,cpp}` (conversion only) and are written into `level_info.json` as `tints` and `palettes`. An AE ender path's `map` block replaces the level's. 33 object files lost their own `TintEntry` tables. Class names are lower case free strings; a typo in a mod's key is silently "no tint".
+- **Model.cpp keeps unedited path-map keys** by a fixed list (`reverb`, `background_music`, `mudokons`, `sound_environment`, `world_rules`, `story_switches`, `kills_elum`, `tints`, `palettes`). A new map key not in that list is dropped when the editor saves. This was a real bug once (`kills_elum`, test `EditorRoundTripAO`). Anyone adding a map key must add it there.
+- **Test harness:** the automation `spawn` command now pends what it spawns and uses the main loop's loading wait (`Automation.cpp`, `AutomationSpawn::Pend`); new spawns `gibs_mud`, `gibs_slog`. Harness only.
+
+## C. Assumptions, and where they are encoded
+
+- **Components in `Source/relive_lib/ObjectInit/` are shared by the game constructors and the editor** (`COMPONENTS.md`): floor group, door, track line, fixed position, platform, wells, lift (source and position), hanging Fleech, Dove, Meat saw, `DoorInit::UsableRule`, `PathPlacement::PlaceOriginal`. Assumption: the game and editor give the same answer because they call the same function; the proof is the spawn dump plus placed-objects tests (AE 232, AO 116 objects, 0 mismatches), which compare the editor's computed position with where the game really put the object.
+- **Original geometry is exact only where the data is exact.** Doors: "bottom on the floor" vs "editor" differ by 1 pixel on some paired doors in the placed-objects output (`placed23_*.txt`: the editor puts Abe at y 359 where the game's rule is 360). Not a regression (unchanged since 12b), not looked into.
+- **Themes (stage 10)**: each object's old art is the theme of its level; `imagesFrom` is one level deep; lighting and sounds stay by level; the Barracks door adjustment is the theme's `yAdjust` (`PLACEMENT_REVIEW.md` 10).
+- **The well bake is optional** and a re-conversion drops it (`PLACEMENT_REVIEW.md` table row 13).
+- **Camera names in path json are not zero padded** ("5" not "05"); anything comparing names as strings must not pad.
+- **`level_info.json` is read by `LevelColours::Read`** through `BinaryPath::SetLevelInfo`; the editor does not edit tints or palettes of a level (the UI branch adds a tint UI, which is not covered by my proof).
+
+## D. Unverified claims
+
+- **Camera lists are samples.** The hash/pixel/restore proofs ran on 44 AE and 107 AO cameras (`l3_cams_*.txt`: the hack cameras of 12a, a sample of the earlier groups, and per level cameras that hold the objects of the changed classes) out of all the cameras of the game (I did not count them; a small part), 200 frames each. A rule used only in a camera not in the list is covered by the spawn dump (objects as made) but not by running.
+- **The spawn dump compares what is made, not what is later drawn or done.** The world hash over 200 frames covers a short stretch of idle play; nothing was played, nothing past 200 frames except `restore_check` (60 frames) and the data agent's story scripts.
+- **Pixel noise reruns.** Several pixel differences of 15 to 38 pixels at one camera were declared load noise because a rerun gave 0 (`rupture_farms` 15:3, `stock_yards_return` 2:3; `PLACEMENT_REVIEW.md` 19). `monsaic_lines` 1:1 (the lift) differs run to run on the same binary (section 11). The same method would also hide a real difference of that size.
+- **Only unit-tested, never run in a game:** the written tints and palettes of every original level (`DataDrivenTests.cpp`), the credits/terminator fallback, the Stock Yards palettes on AO cameras not in the list. The AE gib tints and the Mudokon/Slog gib palettes were later covered by the 22 spawn scenarios (`REFACTOR_PLAN.md` "proof gap closed"), but with `spawn`, not by killing creatures in play: gibs from a real death have not been seen.
+- **Windows, MSVC, the dynamic-CRT rule and all CI were never run.** New files were added to the relive_lib list and the editor glue list by hand (`Source/relive_lib/CMakeLists.txt`, `Source/Tools/editor/CMakeLists.txt`); `LevelColours.cpp` and the `ObjectInit` files are in the editor glue (`*_dynamic_crt`) by inspection only. Flatpak build never run.
+- **Nobody played it.** No save game from a real play session was loaded across the path version bumps beyond the data agent's story scripts and `restore_check`.
+- **Sound, music, movies** were not part of any proof.
+
+## E. Pre-existing bugs found and not fixed
+
+- **Dangling path TLV pointer (use after free).** `BaseAliveGameObject::GetPathTlvId()` (`BaseAliveGameObject.cpp:445`) reads the TLV an object was made from after the path's TLVs were reloaded; hit by `hash_log full` and a quicksave after `start <level> <path> <cam> <x> <y>` at AO `rupture_farms_return 11 4` and `board_room 6 1`, in both the old and new engine (`PLACEMENT_REVIEW.md` 15). A real game quicksave in the same state could read freed memory.
+- **`AO::Well` counter after a restore.** `restore_check` fails on AO cameras that have a Well (monsaic_lines 1:10, 1:11, 1:16; paramonia 1:1, 1:3; scrabania 1:2, 1:3; scrabania_temple 3:3, 3:4): the restored well holds a different counter (`PLACEMENT_REVIEW.md` 12). Unchanged by every stage. A quick load next to an AO well may behave differently from a play-through.
+- **AE `mudomo_vault` 1:10 and 1:4 restore failures** (`PLACEMENT_REVIEW.md` 13).
+- **Two AO story scripts depend on timing** (`ao_lines_well_to_temple_aborts_start_commit`'s `script_frame` differs run to run), so they cannot prove "identical".
+- **AO `monsaic_lines` 1:1 lift draws differently run to run** (section 11).
+- **Four failing `relive_lib_tests`**: BotFart x3 and BotVault x1 (the bot branch's own state).
+- **`ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicating`** fails every time in an offscreen run on the merged tree and on the UI branch's own binary; documented as flaky in `ROBUSTNESS.md`. With the UI agent.
+- **Pend warnings** for ids 24 and 690 (section A).
+- **AE has no Meat_Gib animation**; `burst_meat` can only be made in AO.
+- **A tracked `__pycache__`** (5 `.pyc` files) was in the repository since the audit fixes; removed from the index in a separate commit (`__pycache__/` was already in `.gitignore`).
+
+## F. Process notes that limit the proofs
+
+- Each stage's reference was the tree before it, converted by itself; "identical" means "the same as before this stage", not "the same as the original game". The original game was only used through the from-scratch conversion of its files and the spawn dump's pended-animation check (`check_pended_animations.py --convert`: 622 requests, 0 missing).
+- The reference worktree `/home/snake/dev/alive_reversing-ref` is throwaway and carries uncommitted harness files; the scripts of the proofs (`stage11/*.sh`, `scen_run2.py`, `story_run.py`) are in `build-editor/`, which is not in git.
+- Data directories were shared by mistake once (another agent's `editor_game_data3`); the stray copies were removed by the coordinator. All proofs after that used their own directories.
