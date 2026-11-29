@@ -5,6 +5,8 @@
 #include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
 #include "data_conversion/GameConfig.hpp"
+#include "data_conversion/LegacyOutputs.hpp"
+#include <filesystem>
 #include "SwitchStates.hpp"
 #include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
@@ -440,4 +442,46 @@ TEST(DataDriven, TheMenusListsAreInTheGameConfigWithTheOriginalsRows)
     EXPECT_TRUE(ao->Demos().empty());
     EXPECT_EQ(ao->LevelSelect()[0].mAbeX, 1390);
     EXPECT_EQ(ao->MovieSelect()[4].mMovie, AO::MenuMovieName(EReliveLevelIds::eLines, 3));
+}
+
+TEST(DataDriven, TheLegacyOutputsRuleFindsOnlyWhatOlderConversionsLeft)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "relive_legacy_outputs_test";
+    fs::remove_all(root);
+    auto touch = [&](const char* rel) {
+        fs::create_directories((root / rel).parent_path());
+        FILE* f = fopen((root / rel).string().c_str(), "wb");
+        fclose(f);
+    };
+    // today's files
+    touch("animations/lifts/Mines/Lift_Platform.json");
+    touch("animations/doors/Door_Open.json");
+    touch("ledfont_1.png");
+    touch("angry_mud.pal");
+    touch("animations/pages/menu_abe_speak_3.png");
+    touch("fmvs/A.DDV");
+    touch("fmvs/A.webm");
+    // an older conversion's
+    touch("animations/lifts/LiftPlatform_Mines.json");
+    touch("animations/falling_items/AE_FallingRock_Falling.png");
+    touch("ledfont_1.pal");
+    touch("main_menu_font_mainmenu.png");
+    touch("main_menu_font_mainmenu.pal");
+    touch("main_menu_font_mainmenu_mask.png");
+    touch("animations/pages/meat_sack_3.png");
+    touch("fmvs/A.DDV.webm");
+    touch("fmvs/B.DDV.webm"); // no B.webm: not removed
+
+    const std::vector<std::string> found = LegacyOutputs::Find(root.string());
+    const std::vector<std::string> expected = {"animations/falling_items/AE_FallingRock_Falling.png", "animations/lifts/LiftPlatform_Mines.json", "animations/pages/meat_sack_3.png", "fmvs/A.DDV.webm", "ledfont_1.pal", "main_menu_font_mainmenu.pal", "main_menu_font_mainmenu_mask.png"};
+    EXPECT_EQ(found, expected);
+    EXPECT_EQ(LegacyOutputs::Remove(root.string()), expected.size());
+    EXPECT_TRUE(fs::exists(root / "animations/lifts/Mines/Lift_Platform.json"));
+    EXPECT_TRUE(fs::exists(root / "angry_mud.pal"));
+    EXPECT_TRUE(fs::exists(root / "fmvs/B.DDV.webm"));
+    EXPECT_TRUE(LegacyOutputs::Find(root.string()).empty());
+    // a directory that is not there: nothing, no error
+    EXPECT_TRUE(LegacyOutputs::Find((root / "nothing").string()).empty());
+    fs::remove_all(root);
 }

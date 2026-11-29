@@ -320,9 +320,10 @@ public:
     // modLayers are the data directories of the active mod and the games' (see
     // SpritePageWriter::Repack), empty if there is no mod: the mod's sprite pages are made once
     // the game's data is up to date.
-    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false);
+    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false, bool removeLegacyOutputs = false);
 
 private:
+    bool mRemoveLegacyOutputs = false;
     std::unique_ptr<ThreadPool> mThreadPool;
     ConversionProgress mProgress;
 };

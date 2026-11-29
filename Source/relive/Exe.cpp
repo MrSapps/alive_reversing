@@ -373,7 +373,7 @@ s32 main(s32 argc, char_type** argv)
         }
 
         DataConversion dataConversion;
-        dataConversion.ConvertAll(gameToRun, DataConversion::DataVersions::kDefaultSpritePageSize, modLayers, options.mEncodeWebm);
+        dataConversion.ConvertAll(gameToRun, DataConversion::DataVersions::kDefaultSpritePageSize, modLayers, options.mEncodeWebm, options.mCleanLegacyConversion);
         LOG_INFO("Converted the %s data", gameToRun == GameType::eAo ? "AO" : "AE");
         return 0;
     }
