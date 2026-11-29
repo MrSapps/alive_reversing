@@ -34,8 +34,8 @@ GlukkonInit::Result GlukkonInit::Run(const relive::Path_Glukkon& tlv, Placement:
     const bool left = tlv.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft;
     const bool right = tlv.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight;
     const Placement::Rect rect = {tlv.mTopLeftX, tlv.mTopLeftY, tlv.mBottomRightX - tlv.mTopLeftX, tlv.mBottomRightY - tlv.mTopLeftY};
-    result.mStanding = Placement::StandingOfLines(game, Rule(tlv.mSpawnSwitchId != 0, left, right), result.IsHalfScale(), rect, runTime.mCameraLeft, lines);
-    result.mWaitsToSpawn = tlv.mSpawnSwitchId != 0;
+    result.mStanding = Placement::StandingOfLines(game, Rule(tlv.mSpawnSwitchId.IsSet(), left, right), result.IsHalfScale(), rect, runTime.mCameraLeft, lines);
+    result.mWaitsToSpawn = tlv.mSpawnSwitchId.IsSet();
     result.mFacingLeft = tlv.mFacing == relive::Path_Glukkon::Facing::eLeft;
     if (result.mWaitsToSpawn)
     {

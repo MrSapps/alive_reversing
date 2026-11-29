@@ -1014,7 +1014,8 @@ static std::optional<ObjectPlacement> PlacementOf(Placement::Game game, const Ma
         {
             const relive::Path_Glukkon& glukkon = *static_cast<const relive::Path_Glukkon*>(object.mBaseTlv);
             Placement::Facts facts;
-            facts["spawn_switch_id"] = std::to_string(glukkon.mSpawnSwitchId);
+            // The editor does not know the game's global switches: a name is a switch that is set, a number is itself (0 = none)
+            facts["spawn_switch_id"] = glukkon.mSpawnSwitchId.mName.empty() ? std::to_string(glukkon.mSpawnSwitchId.mId) : glukkon.mSpawnSwitchId.mName;
             facts["spawn_type"] = glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft ? "facing_left" : glukkon.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight ? "facing_right" : "other";
             return PlacementFor<relive::Path_Glukkon>(game, object, facts);
         }
