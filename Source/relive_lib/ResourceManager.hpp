@@ -351,6 +351,8 @@ public:
     // The throwable path.json says for a path of a level whose paths may not be loaded (the next level at the start of a change of level): the file is read for it,
     // once per path. none if there is no such path.
     PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
+    // Whether the level's level_info.json says the sound channels go on into it (world_rules keep_sound_channels), read before the level is loaded
+    bool PeekKeepSoundChannels(EReliveLevelIds level);
 
     FileSystem& Fs() { return mFs; }
 
@@ -506,6 +508,7 @@ public:
 private:
     // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
     std::map<std::pair<s32, u32>, PathThrowable> mPeekedThrowables;
+    std::map<s32, bool> mPeekedKeepSoundChannels;
     std::map<std::string, FmvEntry> mFmvEntries;
     bool mFmvEntriesLoaded = false;
     std::set<std::string> mReportedMissingFmvs;

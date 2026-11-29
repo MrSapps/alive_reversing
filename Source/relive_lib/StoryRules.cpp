@@ -69,6 +69,90 @@ static std::vector<MenuRow> MenuRowsFromJson(const nlohmann::json& j, const char
     return rows;
 }
 
+static StoryEnding::Step StepFromJson(const nlohmann::json& j)
+{
+    StoryEnding::Step step;
+    const nlohmann::json& go = j.contains("go") ? j["go"] : j;
+    step.mLevel = LevelFromJson(go, "level");
+    step.mPath = go.value("path", 1);
+    step.mCamera = go.value("camera", 1);
+    if (go.contains("movies") && go["movies"].is_array())
+    {
+        for (const auto& m : go["movies"])
+        {
+            step.mMovies.push_back(m.get<std::string>());
+        }
+    }
+    step.mFreeAnimations = j.value("free_all_anim", false);
+    return step;
+}
+
+static std::vector<StoryEnding> EndingsFromJson(const nlohmann::json& j)
+{
+    std::vector<StoryEnding> endings;
+    if (!j.contains("endings") || !j["endings"].is_array())
+    {
+        return endings;
+    }
+    for (const auto& e : j["endings"])
+    {
+        StoryEnding ending;
+        ending.mName = e.value("name", std::string());
+        if (e.contains("when") && e["when"].is_object())
+        {
+            const auto& w = e["when"];
+            if (w.contains("rescued_at_least"))
+            {
+                if (w["rescued_at_least"].is_string())
+                {
+                    ending.mRescuedIsTotal = w["rescued_at_least"].get<std::string>() == "total";
+                    ending.mRescuedIsGood = w["rescued_at_least"].get<std::string>() == "good";
+                }
+                else
+                {
+                    ending.mRescuedAtLeast = w["rescued_at_least"].get<s32>();
+                }
+            }
+            if (w.contains("killed_at_least"))
+            {
+                if (w["killed_at_least"].is_string())
+                {
+                    ending.mKilledIsBad = w["killed_at_least"].get<std::string>() == "bad";
+                }
+                else
+                {
+                    ending.mKilledAtLeast = w["killed_at_least"].get<s32>();
+                }
+            }
+        }
+        ending.mGo = StepFromJson(e);
+        if (e.contains("then") && e["then"].is_array())
+        {
+            for (const auto& t : e["then"])
+            {
+                ending.mThen.push_back(StepFromJson(t));
+            }
+        }
+        if (e.contains("abe_invincible"))
+        {
+            ending.mAbeInvincible = e["abe_invincible"].get<bool>() ? 1 : 0;
+        }
+        if (e.contains("infinite_throwables"))
+        {
+            ending.mInfiniteThrowables = e["infinite_throwables"].get<bool>() ? 1 : 0;
+        }
+        ending.mKillAbe = e.value("kill_abe", false);
+        ending.mClearRestartTally = e.value("clear_restart_tally", false);
+        ending.mRestoreTally = e.value("restore_tally", false);
+        ending.mRemovePauseMenu = e.value("remove_pause_menu", false);
+        ending.mStopGas = e.value("stop_gas", false);
+        ending.mGiveThrowable = e.value("give_throwable", false);
+        ending.mClears = SwitchesFromJson(e, "clears");
+        endings.push_back(std::move(ending));
+    }
+    return endings;
+}
+
 std::shared_ptr<StoryConfig> StoryConfig::Parse(const std::string& jsonText)
 {
     auto config = std::make_shared<StoryConfig>();
@@ -89,6 +173,7 @@ std::shared_ptr<StoryConfig> StoryConfig::Parse(const std::string& jsonText)
     {
         config->mEntryGreeting = LevelFromJson(j["entry_greeting"], "level");
     }
+    config->mEndings = EndingsFromJson(j);
     config->mLevelSelect = MenuRowsFromJson(j, "level_select");
     config->mDemos = MenuRowsFromJson(j, "demos");
     config->mMovieSelect = MenuRowsFromJson(j, "movie_select");
@@ -272,4 +357,30 @@ bool StoryConfig::ParseStart(const std::string& jsonText, EReliveLevelIds& level
     path = j["start"].value("path", 1);
     camera = j["start"].value("camera", 1);
     return true;
+}
+
+const StoryEnding* StoryConfig::ChooseEnding(s32 rescued, s32 killed, s32 total, s32 good, s32 bad) const
+{
+    for (const StoryEnding& e : mEndings)
+    {
+        const s32 rescuedNeeded = e.mRescuedIsTotal ? total : e.mRescuedIsGood ? good : e.mRescuedAtLeast;
+        const s32 killedNeeded = e.mKilledIsBad ? bad : e.mKilledAtLeast;
+        if ((rescuedNeeded < 0 || rescued >= rescuedNeeded) && (killedNeeded < 0 || killed >= killedNeeded))
+        {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+const StoryEnding* StoryConfig::FindEnding(const std::string& name) const
+{
+    for (const StoryEnding& e : mEndings)
+    {
+        if (e.mName == name)
+        {
+            return &e;
+        }
+    }
+    return nullptr;
 }

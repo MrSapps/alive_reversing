@@ -601,3 +601,34 @@ TEST(DataDriven, TheLegacyOutputsRuleFindsOnlyWhatOlderConversionsLeft)
     EXPECT_TRUE(LegacyOutputs::Find((root / "nothing").string()).empty());
     fs::remove_all(root);
 }
+
+TEST(DataDriven, TheEndingsAreChosenByTheLevelsCountsInTheOrderOfTheConfig)
+{
+    const auto ae = StoryConfig::Parse(GameConfig::OriginalText(false));
+    ASSERT_EQ(ae->Endings().size(), 4u);
+    // AE: 300 Mudokons, 150 for the good ending, 255 killed for the very bad one
+    EXPECT_EQ(ae->ChooseEnding(300, 0, 300, 150, 255)->mName, "perfect");
+    EXPECT_EQ(ae->ChooseEnding(299, 0, 300, 150, 255)->mName, "good");
+    EXPECT_EQ(ae->ChooseEnding(150, 255, 300, 150, 255)->mName, "good");
+    EXPECT_EQ(ae->ChooseEnding(149, 255, 300, 150, 255)->mName, "very_bad");
+    EXPECT_EQ(ae->ChooseEnding(10, 254, 300, 150, 255)->mName, "bad");
+    const StoryEnding* perfect = ae->FindEnding("perfect");
+    ASSERT_NE(perfect, nullptr);
+    EXPECT_EQ(perfect->mGo.mLevel, EReliveLevelIds::eBrewery_Ender);
+    EXPECT_EQ(perfect->mGo.mCamera, 17);
+    EXPECT_EQ(perfect->mGo.mMovies.size(), 1u);
+    ASSERT_EQ(perfect->mThen.size(), 2u);
+    EXPECT_TRUE(perfect->mThen[1].mFreeAnimations);
+    EXPECT_EQ(ae->FindEnding("very_bad")->mAbeInvincible, 1);
+    EXPECT_EQ(ae->FindEnding("nothing"), nullptr);
+
+    const auto ao = StoryConfig::Parse(GameConfig::OriginalText(true));
+    ASSERT_EQ(ao->Endings().size(), 4u);
+    EXPECT_EQ(ao->ChooseEnding(99, 0, 99, 50, 75)->mName, "perfect");
+    EXPECT_EQ(ao->ChooseEnding(50, 0, 99, 50, 75)->mName, "good");
+    EXPECT_TRUE(ao->FindEnding("good")->mThen.empty());
+    EXPECT_EQ(ao->ChooseEnding(0, 75, 99, 50, 75)->mName, "very_bad");
+    EXPECT_EQ(ao->ChooseEnding(0, 74, 99, 50, 75)->mName, "bad");
+    // a mod's config without endings has none
+    EXPECT_EQ(StoryConfig::Parse(R"({"global_switches": []})")->ChooseEnding(1, 1, 1, 1, 1), nullptr);
+}

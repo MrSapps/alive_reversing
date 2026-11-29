@@ -115,10 +115,12 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
 bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
 {
     nlohmann::json& map = pathRoot.at("map");
-    if (map.contains("story_switches") || !map.contains("cameras"))
+    // 1: the story's switches; 2: and the continue point that remembers the Mudokon tally
+    if (map.value("story_switches", 0) >= 2 || !map.contains("cameras"))
     {
         return false;
     }
+    const u32 pathId = map.value("path_id", 0u);
     bool changed = false;
     for (nlohmann::json& camera : map["cameras"])
     {
@@ -129,7 +131,13 @@ bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLe
         for (nlohmann::json& tlv : camera["map_objects"])
         {
             const std::string type = tlv.value("tlv_type", std::string());
-            if (!isAo && type == "glukkon")
+            if (isAo && type == "continue_point" && level == EReliveLevelIds::eRuptureFarmsReturn && pathId == 19 && camera.value("name", std::string()) == "3")
+            {
+                // The Mudokons rescued and killed up to here are what a restart after a bad ending goes back to
+                tlv["snapshot_muds"] = true;
+                changed = true;
+            }
+            else if (!isAo && type == "glukkon")
             {
                 const std::string glukkonType = tlv.value("glukkon_type", std::string());
                 // Aslik, Dripik and Phleg: the FeeCo ender's, the Barracks' and the Bonewerkz's story Glukkon
@@ -172,7 +180,7 @@ bool PathMeta::WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLe
     }
     if (changed)
     {
-        map["story_switches"] = true;
+        map["story_switches"] = 2;
     }
     return changed;
 }
@@ -328,7 +336,9 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
         levelInfo["background_music"] = pRoot->mBgMusicId;
         levelInfo["sound_environment"] = OriginalMusic::AoEnvironment(static_cast<s32>(MapWrapper::ToAO(level)));
         // The Board Room has no purple light effect; the Stock Yards' alarm does not flash
-        levelInfo["world_rules"] = {{"purple_light", level != EReliveLevelIds::eBoardRoom}, {"alarm_flash", level != EReliveLevelIds::eStockYards && level != EReliveLevelIds::eStockYardsReturn}};
+        levelInfo["world_rules"] = {{"purple_light", level != EReliveLevelIds::eBoardRoom}, {"alarm_flash", level != EReliveLevelIds::eStockYards && level != EReliveLevelIds::eStockYardsReturn},
+                                    // The music goes on into the return to Rupture Farms and the two nests
+                                    {"keep_sound_channels", level == EReliveLevelIds::eRuptureFarmsReturn || level == EReliveLevelIds::eForestChase || level == EReliveLevelIds::eDesertEscape}};
         levelInfo["mudokons"] = {{"total", 99}, {"good_ending", 50}, {"bad_ending", 75}, {"in_level", 0}};
     }
     else
@@ -345,7 +355,7 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
 
 bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLevelIds level)
 {
-    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules"))
+    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules") && (!isAo || levelInfo["world_rules"].contains("keep_sound_channels")))
     {
         return false;
     }
@@ -359,6 +369,12 @@ bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLev
             levelInfo[it.key()] = it.value();
             changed = true;
         }
+    }
+    // A key of the rules that were written before it
+    if (isAo && levelInfo["world_rules"].is_object() && !levelInfo["world_rules"].contains("keep_sound_channels") && original.contains("world_rules"))
+    {
+        levelInfo["world_rules"]["keep_sound_channels"] = original["world_rules"].value("keep_sound_channels", false);
+        changed = true;
     }
     return changed;
 }

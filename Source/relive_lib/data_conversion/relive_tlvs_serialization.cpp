@@ -148,6 +148,11 @@ void to_json(nlohmann::json& j, const Path_ContinuePoint& p)
         {"scale", p.mScale},
         {"save_file_id", p.mSaveFileId},
     };
+    // Only where it is set: a path file without it stays as it is when it is opened and saved
+    if (p.mSnapshotMuds)
+    {
+        j["snapshot_muds"] = true;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_ContinuePoint& p)
@@ -158,6 +163,8 @@ void from_json(const nlohmann::json& j, Path_ContinuePoint& p)
     j.at("clear_to_id").get_to(p.mClearToId);
     j.at("elum_restarts").get_to(p.mElumRestarts);
     j.at("abe_direction").get_to(p.mAbeSpawnDir);
+    // Data from before the key has none
+    p.mSnapshotMuds = j.value("snapshot_muds", false);
 
     j.at("scale").get_to(p.mScale);
     j.at("save_file_id").get_to(p.mSaveFileId);

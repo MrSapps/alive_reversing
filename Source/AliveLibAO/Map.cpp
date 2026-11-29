@@ -354,7 +354,7 @@ ScreenChangeResult Map::GoTo_Camera()
 ScreenChangeResult Map::StartLoadCamera()
 {
     // NOTE: None check changed to match AE
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged() || (PathChanged() && mCameraSwapEffect == CameraSwapEffects::ePlay1FMV_5))
         {
@@ -718,9 +718,10 @@ void Map::NotifyObjectsOfScreenChange()
         }
 
         // TODO: Re-check this logic
-        if (mNextLevel != EReliveLevelIds::eMenu)
+        if (!IsMenuLevel(mNextLevel))
         {
-            if ((mNextLevel != EReliveLevelIds::eRuptureFarmsReturn && mNextLevel != EReliveLevelIds::eForestChase && mNextLevel != EReliveLevelIds::eDesertEscape) || (mNextLevel == EReliveLevelIds::eBoardRoom && mCurrentLevel == EReliveLevelIds::eBoardRoom))
+            // Going into some levels the music goes on (their level_info.json says so: world_rules keep_sound_channels)
+            if (!mResourceManager.PeekKeepSoundChannels(mNextLevel))
             {
                 mSoundChannelsMask = 0;
             }

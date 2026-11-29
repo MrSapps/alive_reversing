@@ -121,8 +121,87 @@ std::string GameConfig::OriginalText(bool isAo)
         door(30003, {{"when", {"visited_barracks"}}, {"sets", {251}}});
         door(30003, {{"when", {"visited_feeco_ender"}}, {"sets", {253}}});
     }
+    // The endings, tried in this order (the thresholds are the level's, level_info.json "mudokons"); GameEnderController keeps the state machine
+    json endings = json::array();
+    auto go = [](const char* level, s32 path, s32 camera, json movies = json::array(), bool freeAnimations = false) {
+        json step = {{"go", {{"level", level}, {"path", path}, {"camera", camera}}}};
+        if (!movies.empty())
+        {
+            step["go"]["movies"] = movies;
+        }
+        if (freeAnimations)
+        {
+            step["free_all_anim"] = true;
+        }
+        return step;
+    };
+    if (!isAo)
+    {
+        const json brewery = json::array({"visited_bonewerkz", "visited_barracks", "visited_feeco_ender"});
+        json perfect = go("brewery_ender", 1, 17, json::array({"GDENDING.DDV"}));
+        perfect["name"] = "perfect";
+        perfect["when"] = {{"rescued_at_least", "total"}};
+        perfect["abe_invincible"] = false;
+        perfect["remove_pause_menu"] = true;
+        perfect["then"] = json::array({go("brewery_ender", 1, 20), go("credits", 2, 1, json::array(), true)});
+        json good = go("brewery_ender", 1, 18, json::array({"GDENDING.DDV"}));
+        good["name"] = "good";
+        good["when"] = {{"rescued_at_least", "good"}};
+        good["abe_invincible"] = false;
+        good["remove_pause_menu"] = true;
+        good["then"] = json::array({go("credits", 1, 1)});
+        json veryBad = go("brewery_ender", 1, 15, json::array({"BDENDING.DDV"}));
+        veryBad["name"] = "very_bad";
+        veryBad["when"] = {{"killed_at_least", "bad"}};
+        veryBad["abe_invincible"] = true;
+        veryBad["clears"] = brewery;
+        veryBad["then"] = json::array({go("feeco_depot", 1, 1)});
+        json bad = go("brewery_ender", 1, 16, json::array({"BDENDING.DDV"}));
+        bad["name"] = "bad";
+        bad["abe_invincible"] = false;
+        bad["restore_tally"] = true;
+        bad["clears"] = brewery;
+        bad["then"] = json::array({go("feeco_depot", 1, 1)});
+        endings = json::array({perfect, good, veryBad, bad});
+    }
+    else
+    {
+        json perfect = go("board_room", 6, 11, json::array({"DRAG.DDV", "GOODEND.DDV"}));
+        perfect["name"] = "perfect";
+        perfect["when"] = {{"rescued_at_least", "total"}};
+        perfect["stop_gas"] = true;
+        perfect["infinite_throwables"] = false;
+        perfect["clear_restart_tally"] = true;
+        perfect["remove_pause_menu"] = true;
+        perfect["kill_abe"] = true;
+        perfect["then"] = json::array({go("menu", 1, 30, json::array(), true)});
+        json good = go("credits", 1, 1, json::array({"DRAG.DDV", "GOODEND.DDV"}));
+        good["name"] = "good";
+        good["when"] = {{"rescued_at_least", "good"}};
+        good["stop_gas"] = true;
+        good["infinite_throwables"] = false;
+        good["clear_restart_tally"] = true;
+        good["remove_pause_menu"] = true;
+        json veryBad = go("board_room", 6, 9, json::array({"DRAG.DDV", "BADEND.DDV"}));
+        veryBad["name"] = "very_bad";
+        veryBad["when"] = {{"killed_at_least", "bad"}};
+        veryBad["infinite_throwables"] = true;
+        veryBad["give_throwable"] = true;
+        veryBad["restore_tally"] = true;
+        veryBad["kill_abe"] = true;
+        veryBad["then"] = json::array({go("rupture_farms_return", 19, 3)});
+        json bad = go("board_room", 6, 10, json::array({"DRAG.DDV", "BADEND.DDV"}));
+        bad["name"] = "bad";
+        bad["infinite_throwables"] = false;
+        bad["restore_tally"] = true;
+        bad["kill_abe"] = true;
+        bad["then"] = json::array({go("rupture_farms_return", 19, 3)});
+        endings = json::array({perfect, good, veryBad, bad});
+    }
+
     json j;
-    j["version"] = 4;
+    j["version"] = 5;
+    j["endings"] = endings;
     j["movie_select"] = MovieSelect(isAo);
     j["level_select"] = LevelSelect(isAo);
     if (!isAo)

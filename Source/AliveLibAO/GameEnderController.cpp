@@ -80,96 +80,107 @@ void GameEnderController::VUpdate()
                         }
                     }
 
-                    if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsGoodEnding)
-                    {
-                        // Stop the death timer
-                        gDeathGasTimer = 0;
-
-                        gInfiniteThrowables = false;
-                        gRestartRuptureFarmsKilledMuds = 0;
-                        gRestartRuptureFarmsSavedMuds = 0;
-
-                        if (gPauseMenu)
-                        {
-                            gPauseMenu->SetDead(true);
-                            gPauseMenu = nullptr;
-                        }
-
-                        if (gRescuedMudokons >= mMap.GetLevelInfo().mMudsTotal)
-                        {
-                            // Perfect ending
-                            gAbe->SetDead(true);
-                            mMap.SetActiveCam(EReliveLevelIds::eBoardRoom, 6, 11, CameraSwapEffects::eUnknown_11, FmvIds{"DRAG.DDV", "GOODEND.DDV"}, 0);
-                            mState = GameEnderControllerStates::ePerfectEnding_4;
-                        }
-                        else
-                        {
-                            // Meh good enough ending
-                            mMap.SetActiveCam(EReliveLevelIds::eCredits, 1, 1, CameraSwapEffects::eUnknown_11, FmvIds{"DRAG.DDV", "GOODEND.DDV"}, 0);
-                            mState = GameEnderControllerStates::eFinish_2;
-                        }
-                    }
-                    else
-                    {
-                        if (gKilledMudokons >= mMap.GetLevelInfo().mMudsBadEnding)
-                        {
-                            // Very bad ending
-                            gInfiniteThrowables = true;
-
-                            if (!gThrowableArray)
-                            {
-                                gThrowableArray = relive_new ThrowableArray(mResMan, mMap);
-                                if (gThrowableArray)
-                                {
-                                    gThrowableArray->Add(1);
-                                }
-                            }
-
-                            gKilledMudokons = gRestartRuptureFarmsKilledMuds;
-                            gRescuedMudokons = gRestartRuptureFarmsSavedMuds;
-                            gAbe->SetDead(true);
-
-                            mMap.SetActiveCam(EReliveLevelIds::eBoardRoom, 6, 9, CameraSwapEffects::eUnknown_11, FmvIds{"DRAG.DDV", "BADEND.DDV"}, 0);
-
-                            mState = GameEnderControllerStates::eBadEnding_3;
-                        }
-                        else
-                        {
-                            // Bad ending
-                            gAbe->SetDead(true);
-
-                            gInfiniteThrowables = false;
-
-                            mMap.SetActiveCam(EReliveLevelIds::eBoardRoom, 6, 10, CameraSwapEffects::eUnknown_11, FmvIds{"DRAG.DDV", "BADEND.DDV"}, 0);
-                            mState = GameEnderControllerStates::eBadEnding_3;
-                            gRescuedMudokons = gRestartRuptureFarmsSavedMuds;
-                            gKilledMudokons = gRestartRuptureFarmsKilledMuds;
-                        }
-                    }
+                    BeginEnding();
                 }
             }
             break;
 
-        case GameEnderControllerStates::eBadEnding_3:
+        case GameEnderControllerStates::eStep_5:
             if (Input().IsAnyPressed(InputCommands::eCrouchOrRoll))
             {
-                mMap.SetActiveCam(EReliveLevelIds::eRuptureFarmsReturn, 19, 3, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mState = GameEnderControllerStates::eFinish_2;
-            }
-            break;
-
-        case GameEnderControllerStates::ePerfectEnding_4:
-            if (Input().IsAnyPressed(InputCommands::eCrouchOrRoll))
-            {
-                mMap.SetActiveCam(EReliveLevelIds::eMenu, 1, CameraIds::Menu::eFmvSelect_30, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mMap.mFreeAllAnimAndPalts = true;
-                mState = GameEnderControllerStates::eFinish_2;
+                const StoryEnding* pEnding = nullptr;
+                if (mMap.mStory && mEndingIndex >= 0 && mEndingIndex < static_cast<s16>(mMap.mStory->Endings().size()))
+                {
+                    pEnding = &mMap.mStory->Endings()[mEndingIndex];
+                }
+                if (pEnding && mStepIndex < static_cast<s16>(pEnding->mThen.size()))
+                {
+                    GoTo(pEnding->mThen[mStepIndex], false);
+                    mStepIndex++;
+                }
+                if (!pEnding || mStepIndex >= static_cast<s16>(pEnding->mThen.size()))
+                {
+                    mState = GameEnderControllerStates::eFinish_2;
+                }
             }
             break;
 
         default:
             return;
     }
+}
+
+void GameEnderController::GoTo(const StoryEnding::Step& step, bool first)
+{
+    std::string movies[3];
+    for (size_t i = 0; i < 3 && i < step.mMovies.size(); i++)
+    {
+        movies[i] = step.mMovies[i];
+    }
+    mMap.SetActiveCam(step.mLevel, static_cast<s16>(step.mPath), static_cast<s16>(step.mCamera), first ? CameraSwapEffects::eUnknown_11 : CameraSwapEffects::eInstantChange_0, FmvIds{movies[0], movies[1], movies[2]}, 0);
+    if (step.mFreeAnimations)
+    {
+        mMap.mFreeAllAnimAndPalts = true;
+    }
+}
+
+// The ending the Mudokons rescued and killed make (the first of game_config.json's endings whose condition holds, thresholds from the level), and its first screen
+void GameEnderController::BeginEnding()
+{
+    const LevelInfo& info = mMap.GetLevelInfo();
+    const StoryEnding* pEnding = mMap.mStory ? mMap.mStory->ChooseEnding(gRescuedMudokons, gKilledMudokons, info.mMudsTotal, info.mMudsGoodEnding, info.mMudsBadEnding) : nullptr;
+    if (!pEnding)
+    {
+        mState = GameEnderControllerStates::eFinish_2;
+        return;
+    }
+
+    mEndingIndex = static_cast<s16>(pEnding - mMap.mStory->Endings().data());
+    mStepIndex = 0;
+
+    if (pEnding->mStopGas)
+    {
+        // Stop the death timer
+        gDeathGasTimer = 0;
+    }
+    if (pEnding->mInfiniteThrowables >= 0)
+    {
+        gInfiniteThrowables = pEnding->mInfiniteThrowables != 0;
+    }
+    if (pEnding->mClearRestartTally)
+    {
+        gRestartRuptureFarmsKilledMuds = 0;
+        gRestartRuptureFarmsSavedMuds = 0;
+    }
+    if (pEnding->mRemovePauseMenu && gPauseMenu)
+    {
+        gPauseMenu->SetDead(true);
+        gPauseMenu = nullptr;
+    }
+    if (pEnding->mGiveThrowable && !gThrowableArray)
+    {
+        gThrowableArray = relive_new ThrowableArray(mResMan, mMap);
+        if (gThrowableArray)
+        {
+            gThrowableArray->Add(1);
+        }
+    }
+    if (pEnding->mRestoreTally)
+    {
+        gKilledMudokons = gRestartRuptureFarmsKilledMuds;
+        gRescuedMudokons = gRestartRuptureFarmsSavedMuds;
+    }
+    if (pEnding->mKillAbe)
+    {
+        gAbe->SetDead(true);
+    }
+    for (u16 id : pEnding->mClears)
+    {
+        SwitchStates_Set(id, 0);
+    }
+
+    GoTo(pEnding->mGo, true);
+    mState = pEnding->mThen.empty() ? GameEnderControllerStates::eFinish_2 : GameEnderControllerStates::eStep_5;
 }
 
 } // namespace AO

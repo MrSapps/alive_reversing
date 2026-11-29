@@ -2413,7 +2413,7 @@ void Abe::VOnTlvCollision(TlvIterator tlvIterator)
                 mContinuePointPath = mMap.mCurrentPath;
                 mContinuePointCamera = mMap.mCurrentCamera;
 
-                if (GameEnderController::gRestartRuptureFarmsSavedMuds == 0 && mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn && mMap.mCurrentPath == 19 && mMap.mCurrentCamera == 3)
+                if (GameEnderController::gRestartRuptureFarmsSavedMuds == 0 && pContinuePointTlv->mSnapshotMuds)
                 {
                     GameEnderController::gRestartRuptureFarmsKilledMuds = gKilledMudokons;
                     GameEnderController::gRestartRuptureFarmsSavedMuds = gRescuedMudokons;

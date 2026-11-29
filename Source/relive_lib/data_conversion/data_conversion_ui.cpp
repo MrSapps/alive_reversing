@@ -14,10 +14,11 @@
 #include "SpritePageWriter.hpp"
 #include "Renderer/IRenderer.hpp"
 
-DataConversionUI::DataConversionUI(GameType gameType, ResourceManager& resMan, BaseMap& map, bool encodeWebm)
+DataConversionUI::DataConversionUI(GameType gameType, ResourceManager& resMan, BaseMap& map, bool encodeWebm, u32 spritePageSizeOverride)
     : BaseGameObject(FALSE, 0, resMan, map)
     , mGameType(gameType)
-    , mSpritePageSize(DataConversion::DataVersions::SpritePageSizeFor(IRenderer::GetRenderer() ? IRenderer::GetRenderer()->MaxTextureSize() : 0))
+    // -sprite_page_size says it where the GPU would
+    , mSpritePageSize(spritePageSizeOverride ? spritePageSizeOverride : DataConversion::DataVersions::SpritePageSizeFor(IRenderer::GetRenderer() ? IRenderer::GetRenderer()->MaxTextureSize() : 0))
     , mEncodeWebm(encodeWebm)
     , mDataConversion(std::make_unique<DataConversion>())
 {
