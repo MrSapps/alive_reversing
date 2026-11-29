@@ -576,6 +576,8 @@ SET(data_conversion_src
     data_conversion/fmv_converter.cpp
     data_conversion/fmv_converter.hpp
     data_conversion/FmvList.cpp
+    data_conversion/GameConfig.hpp
+    data_conversion/GameConfig.cpp
     data_conversion/FmvList.hpp
     data_conversion/PathMeta.cpp
     data_conversion/PathMeta.hpp

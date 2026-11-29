@@ -488,6 +488,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(2, "switch <id> <0|1>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
     }
 
+    if (name == "remove_abe")
+    {
+        return expectArgs(0, "remove_abe");
+    }
+
+    if (name == "story_flag")
+    {
+        return expectArgs(2, "story_flag <name> <0|1>") && expectNumber(command.mArgs[1], 0);
+    }
+
     if (name == "visited")
     {
         // (the first: barracks, bonewerkz, or anything else for feeco_ender)
@@ -1188,6 +1198,49 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "remove_abe")
+    {
+        // As the menu and the credits do with him (Abe.cpp: "Remove Abe for menu/credits levels"): a game begun after it makes a new one
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            if (gAbe)
+            {
+                gAbe->SetDead(true);
+            }
+        }
+        else if (AO::gAbe)
+        {
+            AO::gAbe->SetDead(true);
+        }
+        return true;
+    }
+
+    if (name == "story_flag")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (args[0] == "healing" && GetGameType() == GameType::eAe && gAbe)
+        {
+            // an ability of Abe's, not a switch
+            gAbe->mHaveHealing = std::stoi(args[1]) != 0;
+            return true;
+        }
+        const u16 id = SwitchStates_GlobalId(args[0]);
+        if (id == SwitchStates::kNoSwitch)
+        {
+            Fail(command, "no global switch is declared with the name " + args[0]);
+            return true;
+        }
+        SwitchStates_Set(id, std::stoi(args[1]) != 0 ? 1 : 0);
+        return true;
+    }
+
     if (name == "visited")
     {
         if (!betweenFrames)
@@ -1197,15 +1250,15 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         const bool value = std::stoi(args[1]) != 0;
         if (args[0] == "barracks")
         {
-            gVisitedBarracks = value;
+            SwitchStates_Set(StorySwitch::VisitedBarracks(), value ? 1 : 0);
         }
         else if (args[0] == "bonewerkz")
         {
-            gVisitedBonewerkz = value;
+            SwitchStates_Set(StorySwitch::VisitedBonewerkz(), value ? 1 : 0);
         }
         else
         {
-            gVisitedFeecoEnder = value;
+            SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), value ? 1 : 0);
         }
         return true;
     }
@@ -2321,6 +2374,26 @@ std::string Automation::StateJson(BaseMap& map) const
             perZulag.push_back(n);
         }
         state["killed_per_zulag"] = perZulag;
+    }
+
+    {
+        // The global switches that are set, by name (a mod's own too)
+        nlohmann::json flags = nlohmann::json::array();
+        nlohmann::json globals = nlohmann::json::object();
+        for (const std::string& name : SwitchStates_GlobalNames())
+        {
+            if (SwitchStates_Get(SwitchStates_GlobalId(name)))
+            {
+                flags.push_back(name);
+                globals[name] = SwitchStates_Get(SwitchStates_GlobalId(name));
+            }
+        }
+        if (GetGameType() == GameType::eAe && gAbe && gAbe->mHaveHealing)
+        {
+            flags.push_back("healing");
+        }
+        state["story_flags"] = flags;
+        state["global_switches"] = globals;
     }
 
     BaseGameObject* pModal = map.GetActiveModal();

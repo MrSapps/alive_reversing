@@ -493,6 +493,31 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         }
         addPart("switches", h.Value(), text);
     }
+    {
+        // The global switches: left out while none is set, so a run that never sets one hashes as it always did
+        bool any = false;
+        for (s8 v : gSwitchStates.mGlobal)
+        {
+            any = any || v != 0;
+        }
+        if (any)
+        {
+            Hasher h;
+            h.Bytes(gSwitchStates.mGlobal, sizeof(gSwitchStates.mGlobal));
+            std::string text;
+            if (perPart)
+            {
+                for (u32 i = 0; i < ALIVE_COUNTOF(gSwitchStates.mGlobal); i++)
+                {
+                    if (gSwitchStates.mGlobal[i])
+                    {
+                        text += std::to_string(SwitchStates::kGlobalFirst + i) + "=" + std::to_string(gSwitchStates.mGlobal[i]) + " ";
+                    }
+                }
+            }
+            addPart("global_switches", h.Value(), text);
+        }
+    }
 
     {
         // What the objects have done to the TLVs of the paths: their flags, and what a TLV keeps for its object

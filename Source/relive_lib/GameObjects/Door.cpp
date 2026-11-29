@@ -198,7 +198,7 @@ void Door::HandleFeeCoDepotSwitches()
     switch (mDoorId)
     {
         case 30000:
-            if (gVisitedBonewerkz)
+            if ((SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0))
             {
                 mStartState = relive::Path_Door::DoorStates::eClosed;
             }
@@ -206,24 +206,24 @@ void Door::HandleFeeCoDepotSwitches()
 
         case 30001:
         case 30004:
-            if (gVisitedBarracks)
+            if ((SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0))
             {
                 mStartState = relive::Path_Door::DoorStates::eClosed;
             }
             break;
 
         case 30002:
-            if (gVisitedBonewerkz)
+            if ((SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0))
             {
                 SwitchStates_Set(255u, 1);
             }
 
-            if (gVisitedBarracks)
+            if ((SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0))
             {
                 SwitchStates_Set(254u, 1);
             }
 
-            if (gVisitedFeecoEnder)
+            if ((SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
             {
                 SwitchStates_Set(255u, 0);
                 SwitchStates_Set(254u, 0);
@@ -231,26 +231,26 @@ void Door::HandleFeeCoDepotSwitches()
             break;
 
         case 30003:
-            if (gVisitedBonewerkz)
+            if ((SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0))
             {
-                if (gVisitedBarracks)
+                if ((SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0))
                 {
-                    if (gVisitedFeecoEnder)
+                    if ((SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
                     {
                         mStartState = relive::Path_Door::DoorStates::eOpen;
                     }
                 }
-                if (gVisitedBonewerkz)
+                if ((SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0))
                 {
                     SwitchStates_Set(250u, 1);
                 }
             }
 
-            if (gVisitedBarracks)
+            if ((SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0))
             {
                 SwitchStates_Set(251u, 1);
             }
-            if (gVisitedFeecoEnder)
+            if ((SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
             {
                 SwitchStates_Set(253u, 1);
             }

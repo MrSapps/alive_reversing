@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
 #include "FmvList.hpp"
+#include "GameConfig.hpp"
 #include "PathMeta.hpp"
 #include "PathAreaBoards.hpp"
 #include "PathPlacement.hpp"
@@ -1651,6 +1652,7 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, true);
+        GameConfig::Write(fs, dataDir, true);
     }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
@@ -1757,6 +1759,7 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, false);
+        GameConfig::Write(fs, dataDir, false);
     }
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {

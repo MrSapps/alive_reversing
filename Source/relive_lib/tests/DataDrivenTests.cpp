@@ -4,6 +4,8 @@
 #include "data_conversion/PathMeta.hpp"
 #include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
+#include "data_conversion/GameConfig.hpp"
+#include "SwitchStates.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
 #include "../AliveLibAO/PathData.hpp"
@@ -262,4 +264,51 @@ TEST(DataDriven, TheMusicTablesOfALevelAreWrittenAsItsSoundEnvironment)
     nlohmann::json old = nlohmann::json::parse(R"({"reverb": 32, "background_music": 1, "mudokons": {"total": 300}, "paths": []})");
     EXPECT_TRUE(PathMeta::UpgradeLevelInfo(old, false, EReliveLevelIds::eMines));
     EXPECT_TRUE(old.contains("sound_environment"));
+}
+
+TEST(DataDriven, GlobalSwitchesAreDeclaredByNameAndSurviveWhatClearsTheLevelOnes)
+{
+    const std::vector<std::string> saved = SwitchStates_GlobalNames();
+    SwitchStates_DeclareGlobals({"beat_a", "beat_b"});
+    ASSERT_EQ(SwitchStates_GlobalId("beat_a"), SwitchStates::GlobalId(0));
+    ASSERT_EQ(SwitchStates_GlobalId("beat_b"), SwitchStates::GlobalId(1));
+    EXPECT_TRUE(SwitchStates::IsGlobal(SwitchStates_GlobalId("beat_b")));
+    EXPECT_FALSE(SwitchStates::IsGlobal(255));
+    EXPECT_EQ(SwitchStates_GlobalId("not_declared"), SwitchStates::kNoSwitch);
+
+    SwitchStates_Set(SwitchStates_GlobalId("beat_a"), 1);
+    SwitchStates_Set(70, 1);
+    // what a level change does
+    SwitchStates_ClearRange(2, 255);
+    EXPECT_EQ(SwitchStates_Get(70), 0);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("beat_a")), 1);
+
+    // a switch the game does not declare reads 0 and ignores writes
+    SwitchStates_Set(SwitchStates_GlobalId("not_declared"), 1);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("not_declared")), 0);
+    // the story's switches of the original games are those of a game that does not declare them
+    EXPECT_EQ(StorySwitch::Mudanchee(), SwitchStates::kNoSwitch);
+
+    // the engine start clears all of it
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+    EXPECT_EQ(SwitchStates_Get(SwitchStates_GlobalId("beat_a")), 0);
+    SwitchStates_DeclareGlobals(saved);
+}
+
+TEST(DataDriven, TheOriginalGamesDeclareTheStoryFlagsTheirCodeKept)
+{
+    const nlohmann::json ae = nlohmann::json::parse(GameConfig::OriginalText(false));
+    const nlohmann::json ao = nlohmann::json::parse(GameConfig::OriginalText(true));
+    EXPECT_EQ(ae["global_switches"].size(), 5u);
+    EXPECT_EQ(ao["global_switches"].size(), 4u);
+    std::vector<std::string> names;
+    for (const auto& n : ae["global_switches"])
+    {
+        names.push_back(n.get<std::string>());
+    }
+    SwitchStates_DeclareGlobals(names);
+    EXPECT_NE(StorySwitch::Mudanchee(), SwitchStates::kNoSwitch);
+    EXPECT_NE(StorySwitch::VisitedFeecoEnder(), SwitchStates::kNoSwitch);
+    EXPECT_EQ(StorySwitch::Paramonia(), SwitchStates::kNoSwitch);
+    SwitchStates_DeclareGlobals({});
 }

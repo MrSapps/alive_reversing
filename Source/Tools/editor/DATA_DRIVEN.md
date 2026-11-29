@@ -350,83 +350,80 @@ Result for a: no code change is left that this round may make; FlintLockFire wai
 
 a needed no code. b and c are done (section 14). d is a design only (section 13).
 
-## 13. Design for d: story progress as switches (revised; for the user to read BEFORE anything is built)
+## 13. Story progress as switches (d): level switches and global switches
 
-The first design (a new named-flag store) is dropped on the user's question: the game already has the mechanism, the global switch ids. "Beat X to unlock Y; Z needs X and A" is what a level designer does with switch ids inside a path; story progress is the same across levels. Nothing of this is built; the first version (a flag store) was written, measured equal to the old tree (world hash, quickload, restore checks), and is kept only as a patch outside the repository (`build-data/proof/d1_flagstore.patch`), not committed.
+The first design (a flag store) is dropped: the game already has the mechanism, the switch ids. "Beat X to unlock Y; Z needs X and A" is what a level designer does with switch ids inside a path; story progress is the same across levels. The first flag-store version was written, measured equal to the old tree, and is kept only as a patch outside the repository (`build-data/proof/d1_flagstore.patch`).
 
-### 13.1 What the switches are today (code facts)
-* `gSwitchStates` (`relive_lib/SwitchStates.hpp`): `s8 mData[256]`. `SwitchStates_Get(0)` is always 0 and `Get(1)` always 1; an id above 255 logs "exceeds 255" and reads 0 (`SwitchStates.cpp:26`). Ops: set, clear, toggle, increment, decrement (`SwitchOp`).
-* Lifetime. AE clears ids 2..255 when the LEVEL changes, not on a path or camera change and not when a quick load forces a reload (`AliveLibAE/Map.cpp:261-263`). AO clears ids 0..235 when the level changes (`AliveLibAO/Map.cpp:423-426`): ids 236..255 survive a level change in AO. The engine clears all 256 at start (`Engine.cpp:282`).
-* Saving. Both games' quicksave holds `mSwitchStates` and `mRestartPathSwitchStates` (AE `QuikSave.cpp:1427`, `Abe.cpp:1156`; AO `QuikSave.cpp:160, 896`), put back by a load (AE `QuikSave.cpp:1354, 1405`, `PauseMenu.cpp:423`; AO `QuikSave.cpp:227, 929`). In the json: `switch_states`, `restart_path_switch_states` (`AESaveSerialization.cpp:34-35`), an array of 256.
-* What already ANDs or combines switches, as TLVs a level can contain: `Path_MultiSwitchController` (up to six input ids, all on, then sets or clears an output id, with an on/off delay), `Path_WheelSyncer` (two to six inputs: all on, 1 on and 2 off, 1 or 2 on, ...: output id), `Path_TimerTrigger`, `Path_InvisibleSwitch` (sets/toggles an id when Abe touches the zone). A door already takes a `switch_id` that flips its start state (`Door.cpp:105-115`; `switch_id 1` is cleared to 0).
+### 13.1 What the switches were (code facts)
+* `gSwitchStates` (`relive_lib/SwitchStates.hpp`): 256 `s8`. `Get(0)` is 0 and `Get(1)` is 1 always. Ops: set, clear, toggle, increment, decrement.
+* Lifetime. AE clears ids 2..255 when the LEVEL changes, not on a path or camera change and not when a quick load forces a reload (`AliveLibAE/Map.cpp:261-263`). AO clears ids 0..235 on a level change (`AliveLibAO/Map.cpp:423-426`), so AO's 236..255 survive one. The engine clears all at start and every `Abe` constructor calls `Engine::Init_GameStates` (`AliveLibAE/Abe.cpp:452`, `AliveLibAO/Abe.cpp:561`), which clears 0..255 (`Engine.cpp:282`). That quirk (AE 0 and 1 fixed, AO's 236..255 surviving) stays as it is.
+* Saving. The quicksave holds `mSwitchStates` and `mRestartPathSwitchStates` (AE `QuikSave.cpp:1427`, `Abe.cpp:1156`; AO `QuikSave.cpp:160, 896`), put back by a load (AE `QuikSave.cpp:1354, 1405`, `PauseMenu.cpp:423`; AO `QuikSave.cpp:227, 929`).
+* What already combines switches in a level: `Path_MultiSwitchController` (up to six inputs, all on, then sets an output; with a delay), `Path_WheelSyncer` (all on, 1 on and 2 off, 1 or 2 on, ...), `Path_TimerTrigger`, `Path_InvisibleSwitch`. A door's `switch_id` flips its start state (`Door.cpp:105-115`).
 
-### 13.2 A band of persistent switches (the one engine change)
-Ids 256..511 are a second array, `mPersistent[256]`: `Get/Set/Add/Do_Operation` index it for ids 256..511 (ids above 511 still log and read 0). It is NEVER cleared by a level change in either game, only by the start of the engine and by a load. Ids 0..255 behave exactly as today, in both games (each game keeps its own clear rule). Nothing in the original games' data uses an id above 255, so no original level is affected.
-* Save format: the quicksave json gets `persistent_switch_states` (and `restart_path_persistent_switch_states`), next to the old arrays, which keep their 256 entries. `kSaveFileVersion` goes up by one. An older save has no such key and loads: the band is built from what the old save has, once: Abe's `mudanchee_done`, `mudomo_done` (AE) and the four AO flags from Abe's state, and the three AE `visited_*` from the world info. So an old save means what it meant; the old fields stay written (from the band) for older readers and for the bot.
-* Hash and dumps: `StateHash` hashes the band after the array; the old tree has no band, so old-vs-new proofs compare with the band left out (as the proofs already leave out Abe's raw bytes), and the automation dump lists the nonzero persistent ids.
-* A mod can use any id in 256..511 as story progress, set by the same TLVs as any switch, and read by anything that takes a switch id (a door's `switch_id`, lever, electric wall, multi switch controller). The editor's switch id fields are `s16` already; the editor has to allow the larger range (its agent's side).
+### 13.2 Two scopes, one number (BUILT in d1)
+* **Level switches** are ids 0..255, exactly as before in both games.
+* **Global switches** are never cleared by a level change and are saved. Global id `n` is stored as `256 + n` in the second array of the one `SwitchStates` object (`mGlobal[256]`); `SwitchStates::IsGlobal(id)`, `GlobalId(n)`, `GlobalIndex(id)` are the whole mapping, so an editor can show a field as "Level 12" or "Global 3" without knowing the encoding. `SwitchStates_Get/Set/Add/Do_Operation/ClearRange` take that one number, there is no second set of functions. An id that is neither (above 511) logs and reads 0; `SwitchStates::kNoSwitch` (a name no game declares) reads 0 and ignores writes without a log.
+* **Global switches have names, not numbers.** `game_config.json` declares them as a list (`"global_switches": ["mudanchee_done", ...]`); the engine gives each the slot of its place in the list when the game starts (`SwitchStates_DeclareGlobals`, `Engine.cpp`) and code uses plain ids internally. A mod's own `game_config.json` (the first search path that has one) replaces the list; a mod without one gets the game's. Converted data from before the file gets the original game's list in memory (`GameConfig::OriginalText`, conversion code only); the converter writes the file next to `fmvs.json` (`data_conversion/GameConfig.{hpp,cpp}`, `FmvList::Write`'s neighbours).
+* **Saves hold globals by name** (AE json: `global_switch_states` and `restart_path_global_switch_states`, objects name to value). Reordering or adding switches does not break a save; a name a save has that the game no longer declares is dropped with a log line; a declared name a save lacks is 0. `kSaveFileVersion` 3 to 4. A save from before has no such key: the story's switches are built from the fields it has (`UpgradeStorySwitches`: the world info's three `visited_*`, Abe's two trial flags found in the object state). The old fields keep being written from the switches, so an older engine reads a new save. AO's quicksaves are in memory only, there is nothing to upgrade.
+* Hash and dumps: `StateHash` adds a `global_switches` part only while one is set (a run that sets none hashes as before); the automation's `dump_state` lists `story_flags` (names, plus `healing`) and `global_switches`; `story_flag <name> <0|1>` sets one by name; `remove_abe` removes Abe as the menu does.
 
-### 13.3 The existing flags become ids (a table in the conversion code; the converter writes it into the game's data)
-| id | name | was | set by | read by |
-| --- | --- | --- | --- | --- |
-| 256 | `mudanchee_done` | AE `Abe::mMudancheeDone` (saved in Abe's state) | arriving in Necrum from the Mudanchee ender | the Mudomo ender's forced return; the healing rule |
-| 257 | `mudomo_done` | AE `Abe::mMudomoDone` (saved) | arriving in Necrum from the Mudomo ender | the Mudanchee ender's forced return; the healing rule |
-| 258 | `visited_bonewerkz` | AE `gVisitedBonewerkz` | the Bonewerkz story Glukkon | FeeCo doors 30000, 30002, 30003 |
-| 259 | `visited_barracks` | AE `gVisitedBarracks` | the Barracks story Glukkon | FeeCo doors 30001, 30002, 30003, 30004 |
-| 260 | `visited_feeco_ender` | AE `gVisitedFeecoEnder` | the FeeCo ender Glukkon | FeeCo doors 30002, 30003 |
-| 261 | `paramonia_done` | AO `mParamoniaDone` (saved) | first use of the Lines well to the Forest | the same well (second use is local), Shrykull, bird portal movies |
-| 262 | `scrabania_done` | AO `mScrabaniaDone` (saved) | first use of the Lines well to the Desert | the same, Shrykull, portal movies |
-| 263 | `shrykull_to_give` | AO `mGiveShrykullFromBigFace` (saved) | both done and the next level is Lines | Lines: gives the Shrykull |
-| 264 | `got_shrykull` | AO `mGotShrykullFromBigFace` (saved) | the Shrykull is given | the same rule |
+### 13.3 The nine story flags (declared by the converter, in this order)
+AE: `mudanchee_done`, `mudomo_done` (was Abe's saved members), `visited_bonewerkz`, `visited_barracks`, `visited_feeco_ender` (was `gVisited*` globals). AO: `paramonia_done`, `scrabania_done`, `shrykull_to_give`, `got_shrykull` (was Abe's saved members). `mHaveHealing` is an ability Abe holds (like `mHaveShrykull`), not progress: it stays in Abe's state. The engine sites that still ask are `StorySwitch::Mudanchee()` etc. (`SwitchStates.hpp`), resolved by name at game start; a game that does not declare one gets `kNoSwitch` and the site never fires (so a mod that declares `beat_a` at slot 0 cannot be mistaken for `mudanchee_done`).
 
-CORRECTION to the earlier text: the three `visited_*` globals ARE saved today. AE's quicksave world info has `mVisitedBonewerkz/Barracks/FeecoEnder` (`QuikSave.hpp:24-26`; written `QuikSave.cpp:1586-1588`, read `1554-1556`), for both the quicksave and the restart-path copy, and the original save converter carries them (`AESaveConverter.hpp:5168, 5198`). What is not saved is anything between a load and the DDCheat globals' use. So moving them to switches changes no behaviour at all: the question put to the user ("should they start being saved") has no content. The game ender clearing them in a bad ending is a clear of ids 258..260; the quicksave restore puts the band back with the rest.
+CORRECTION of the earlier text: the `visited_*` globals ARE saved today: AE's quicksave world info holds `mVisitedBonewerkz/Barracks/FeecoEnder` (`QuikSave.hpp:24-26`; written `QuikSave.cpp:1586-1588`, read `1554-1556`, in the restart-path copy too; the original save converter carries them, `AESaveConverter.hpp:5168, 5198`). Moving them to switches changes no behaviour; the question to the user about saving them is closed.
 
-`mHaveHealing` is not progress but an ability Abe holds (like `mHaveShrykull`, `mHaveInvisibility`, with a ring timer): it stays in Abe's state; the story only decides when it is given (13.4).
+### 13.4 When the global switches change wholesale, and what today's flags did (d1: each matched, measured on the old tree)
+| moment | today | now | measured |
+| --- | --- | --- | --- |
+| process start | `gVisited*` false (static init), Abe members false (not constructed) | all zero (static init) | n/a |
+| a new game from the menu (`MainMenu.cpp:1615, 1679, 1872` and `AliveLibAO/MainMenu.cpp:1674, 2933`, `Factory.cpp:1888` make `gAbe` when there is none) | a new `Abe` has his members false: the trials and the AO four are cleared. The `gVisited*` globals are NOT touched: they keep what the last game left (they are cleared only at process start and in a bad ending, `GameEnderController.cpp:166-168`) | the `Abe` constructors clear the trial and AO switches (`AliveLibAE/Abe.cpp` ctor, `AliveLibAO/Abe.cpp` ctor); the three `visited_*` are left, as today. `Engine::Init_GameStates` clears only 0..255, as before | script `ng_*`: flags set, `remove_abe` (as the menu and the credits do, `Abe.cpp:1331`), `start`: old and new both end with the trials/AO four cleared and the three `visited_*` set. **This is a pre-existing quirk: a second game in the same process keeps `visited_*` from the first.** Clearing them where a new game begins would be one line in the AE `Abe` constructor; it is not done, because the rule was to reproduce today exactly |
+| while Abe is gone (menu, credits) | his members die with him | the switches stay until the next `Abe` constructor clears them; nothing reads them meanwhile | `ng_* B`: the old dump sees no flags (no Abe), the new one still lists them; no gameplay reads either |
+| a level change | members and globals untouched | global switches untouched; 0..255 cleared as before | `sf/ae_*`, `sf/ao_*` hashes identical |
+| quickload / load a save | `Abe::CreateFromSaveState` sets his members, `RestoreWorldInfo` sets `gVisited*` | the same calls set the switches (`CreateFromSaveState`, `RestoreWorldInfo`), and the saved global array replaces them after the camera objects (`QuikSave.cpp:1354`) | `sf/*`: flags after quickload equal; old save (no `global_switch_states`) loaded by the new build and a new save by the old build, both ways (AE `save_game`/`load_game`, `xs_*`) |
+| dying, restart path | `Abe::CreateFromSaveState(mRestartPathAbeState)` and `RestoreWorldInfo(mRestartPathWorldInfo)`: the flags go back to the restart-path snapshot | `mRestartPathSwitchStates` (with the globals) is put back (`PauseMenu.cpp:423`) and the same two calls run | `death_*`: equal old and new (see the note below) |
+| the automation `start` | does not construct a new `Abe` if one exists: flags stay | the same | `sf/ae_*` D lines |
+| bad ending of the game ender | `gVisited*` cleared | the three switches cleared (`GameEnderController.cpp`) | argued, not run (the ending takes too long to script) |
+| demo playback, attract mode | the demos play levels with the player's own `Abe`/menu objects; nothing in them touches the flags | nothing changed | argued: no site in the demo code reads or writes any of the nine |
+Note: in the `death_*` script Abe was hit by a security orb, the flags were equal before and after in both builds, but I did not check that the restart path was actually taken (the dump shows level/path/camera unchanged since the continue point is the start): it is a weaker proof than the others.
 
-### 13.4 The sites, rewritten as "sets switch N when ..." / "when switch N then ..."
-Three small additions, all optional and absent = as today: a Glukkon TLV field `done_switch_id` (set when his story movie is over; the converter sets 258/259/260 by his type), an AO express well TLV field `once_switch_id` (first use sets it, a use when it is already set is the local well: today's `Motion_78_InsideWellLocal`), and `game_config.json`, which holds only what is not an object's own business:
+### 13.5 The rest of the design (d2, d3: not built)
+Sites, rewritten as "sets switch N when ..." / "when switch N then ..." (names are the global names above):
 | site | rewritten |
 | --- | --- |
-| AE `Abe.cpp:1318-1325` (to Necrum from the two enders) | config rule `on_arrive {level necrum, from mudanchee_vault_ender}` sets 256 (from the other: 257): unchanged vocabulary, no flag store |
-| AE `Abe.cpp:1119-1128` (healing in Necrum when both done) | config rule `on_arrive necrum when [256, 257] then give healing, clear 256 257` |
-| AE `Glukkon.cpp:1617-1625` (visited by the story Glukkon) | Glukkon TLV `done_switch_id` 258/259/260 |
-| AE `GameEnderController.cpp:166-168` | the same ids cleared (`clear` ids in the ender TLV, or the restart rule) |
-| AE `Abe.cpp:7015-7040` (Mudomo ender path 13 camera 14 and Mudanchee ender path 11 camera 2 force Abe to Necrum path 3 camera 10 with REWARD.DDV when the other trial is done) | config rule `on_camera {level mudomo_vault_ender, path 13, camera 14} when [256] then go {necrum, 3, 10, movie REWARD.DDV, x 2287, y 800}`, and the same for the other with 257. Not a door TLV: it is Abe arriving at a camera, as today. This is the only new rule form that is not a plain switch |
-| AE `Door.cpp:196-260` (FeeCo doors 30000-30004) | no code. In the converted FeeCo path: doors 30000/30001/30004 get `switch_id` 258 / 259 (flips an open door shut while set; the door's own previous switch id, if any, is kept by a controller); 30003 starts closed and gets `switch_id` = the output of a MultiSwitchController(258, 259, 260) the converter inserts; the walls' ids 250/251/253 are outputs of one-input controllers on 258/259/260 and 254/255 outputs of WheelSyncers (`1 on and 2 off`: 255 = 258 and not 260, 254 = 259 and not 260). Risk: a controller updates in a frame, the old code set the switch in the door's constructor: one frame later; to be measured |
-| AO `Abe.cpp:7342-7365` (wells into Lines) | express well TLVs in Lines: `once_switch_id` 261 (to the Forest), 262 (to the Desert) |
-| AO `Abe.cpp:943-968` (Shrykull from the big face) | config rules: `on_arrive` (next level) lines `when [261, 262]` sets 263; in Lines `when [263] unless [264]` give shrykull, set 264 |
-| AO `BirdPortal.cpp:693` (all-done movies) | portal TLV field `movie_switch_id`, with a MultiSwitchController(261, 262) output in the portal's path (converter-inserted) |
-| menu / credits / start / entry greeting / level select / demos | `game_config.json` (`start`, `menu_level`, `credits_level`, `entry_greeting`, `level_select`, `demos`): not progress, game-wide |
+| AE `Abe.cpp:1318-1325` (to Necrum from the two enders) | config rule `on_arrive {level necrum, from mudanchee_vault_ender}` sets `mudanchee_done` (and `mudomo_done` from the other) |
+| AE `Abe.cpp:1119-1128` (healing in Necrum with both done) | `on_arrive necrum when [mudanchee_done, mudomo_done]`: give healing, clear both |
+| AE `Glukkon.cpp:1617-1625` (visited by the story Glukkon) | Glukkon TLV `done_switch`: the name of a global switch (below), set by the converter by his type |
+| AE `GameEnderController.cpp:166-168` | clears the three names (a field of the ender TLV, or the restart rule) |
+| AE `Abe.cpp:7015-7040` (Mudomo ender path 13 camera 14, Mudanchee ender path 11 camera 2 send Abe to Necrum path 3 camera 10 with REWARD.DDV when the other trial is done) | config rule `on_camera {level mudomo_vault_ender, path 13, camera 14} when [mudanchee_done] then go {necrum, 3, 10, movie REWARD.DDV, x 2287, y 800}` and the same for the other. Not a door TLV: Abe arriving at a camera, as today |
+| AE `Door.cpp:196-260` (FeeCo doors 30000-30004) | a config rule `on_arrive feeco_depot` that sets the level switches 250, 251, 253, 254, 255 and the doors' start states from the three names, **evaluated where the door constructors ran, so the timing is today's exactly** (decided: not converter-inserted controllers, which would be a frame later; a mod author can still build those) |
+| AO `Abe.cpp:7342-7365` (wells into Lines) | express well TLV `once_switch`: a global name; first use sets it, a use when it is set is the local well |
+| AO `Abe.cpp:943-968` (Shrykull) | config rules: `on_arrive` lines `when [paramonia_done, scrabania_done]` sets `shrykull_to_give`; in Lines `when [shrykull_to_give] unless [got_shrykull]`: give shrykull, set `got_shrykull` |
+| AO `BirdPortal.cpp:693` (all-done movies) | portal TLV `movie_switch`: a name; the portal's path holds the `paramonia_done` AND `scrabania_done` as a controller, or the config rule sets a level switch |
+| menu / credits / start / entry greeting / level select / demos | `game_config.json`: `start`, `menu_level`, `credits_level`, `entry_greeting`, `level_select`, `demos` |
+Rules refer to global switches by name. A condition of several switches needs no new concept in a level (MultiSwitchController, WheelSyncer already AND); the config's `when [names]` is for the three effects no object can do: arrival, giving an ability, sending Abe to a camera.
 
-A multi-condition rule needs no new concept: a MultiSwitchController or WheelSyncer already ANDs (or ands-not) up to six ids; the config rule form `when [ids]` is only for the three effects that no object can do (arrival, give an ability, send Abe to a camera).
+**The switch id type of a TLV field (design; the three new fields use it from the start).** A TLV switch field is a number (a level switch, as always) or a string (a global switch name), resolved when the path loads: a small type `SwitchId` with its own json reader that accepts either and holds the resolved id (`kNoSwitch` plus a log line for a name no game declares). The three new fields (`done_switch`, `once_switch`, `movie_switch`) are built with it. Adopting it in the others is one mechanical step for later, after the first agent's merge: 66 of the 128 TLV structs in `relive_tlvs.hpp` have a switch field (106 fields), and `relive_tlvs_serialization.cpp` has 218 lines that read or write them; the step replaces each field's `s16/u16` with `SwitchId` and each line with the type's reader and writer, and the editor's model shows the field by its scope.
 
-### 13.5 Names
-`game_config.json` may carry `"switch_names": {"256": "mudanchee_done", ...}`; optional, a mod's own table the editor can show as `mudanchee_done (256)`. The engine does not read it (log text aside). The converter writes the nine above for the original games.
+**Config tables, as an editor would show them** (columns): `global_switches`: one column, name (order = slot, not shown). `rules`: kind (`on_arrive`, `on_camera`), level, from (optional), path and camera (for `on_camera`), when (names), unless (names), sets (names), clears (names), effect (give ability: name; send Abe to: level, path, camera, movie, x, y). `start`: level, path, camera. `menu_level`, `credits_level`, `entry_greeting`: one level each. `level_select`, `demos`: rows of level, path, camera, movie.
 
-### 13.6 A mod author's three-level chain, switches only
-Levels `a`, `b`, `c`. Beat `a` to open `b`; `c` needs `a` and `b`, then ends.
+### 13.6 A mod author's three-level chain, with global names
 ```json
-// game_config.json: arrival rules and names
-{"start": {"level": "a", "path": 1, "camera": 1},
- "rules": [{"on_arrive": {"level": "b", "from": "a"}, "set": [300]},
-           {"on_arrive": {"level": "c", "from": "b"}, "set": [301]}],
- "switch_names": {"300": "beat_a", "301": "beat_b"}}
-// in level b path 1: a door to level c opened by a switch, plus a multi switch controller (inputs 300, 301, output 302)
-{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "start_state": "closed", "switch_id": 302}
-{"tlv_type": "multi_switch_controller", "input_switch_id_1": 300, "input_switch_id_2": 301, "output_switch_id": 302}
+// game_config.json in the mod
+{"global_switches": ["beat_a", "beat_b"],
+ "start": {"level": "a", "path": 1, "camera": 1},
+ "rules": [{"on_arrive": {"level": "b", "from": "a"}, "sets": ["beat_a"]},
+           {"on_arrive": {"level": "c", "from": "b"}, "sets": ["beat_b"]}]}
+// level b path 1: a door to level c, open when both are beaten, by a controller that sees the global names
+{"tlv_type": "multi_switch_controller", "input_switch_id_1": "beat_a", "input_switch_id_2": "beat_b", "output_switch_id": 20}
+{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "start_state": "closed", "switch_id": 20}
 ```
-(Without the arrival rules the same can be a level object: an invisible switch in the last room of `a` with id 300.) Nothing of a, b or c is in the engine; ids 300, 301 survive the level changes and a save.
+(This needs the `SwitchId` type adopted by those two TLVs; until then a mod can use the three new fields, or `on_arrive` rules.) Nothing about a, b or c is in the engine; `beat_a` survives level changes and saves.
 
 ### 13.7 What does NOT fit, left as it is
-* The game ender's states and destinations (`GameEnderController` both games): a state machine over cameras, fields of its TLV.
-* AO Rupture Farms return restart counters (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423, 6479`): counters, not switches.
-* AE `Abe.cpp:5850`, `2050`, `BaseAliveGameObject.cpp:724`, `Factory.cpp:2493, 2660`, `Map.cpp:721` (placement and object setup of single levels: the other round's); AO `Elum.cpp:3425-3429`.
-* Abilities (healing, Shrykull, invisibility) stay in Abe's state.
+The game ender's states and destinations (a state machine over cameras: fields of its TLV); AO Rupture Farms return restart counters (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423, 6479`: counters, not switches); AE `Abe.cpp:5850, 2050`, `BaseAliveGameObject.cpp:724`, `Factory.cpp:2493, 2660`, `Map.cpp:721` and AO `Elum.cpp:3425-3429` (placement and object setup of single levels, the other round's); abilities (healing, Shrykull, invisibility) stay in Abe's state.
 
-### 13.8 Needs the user
-* The band at ids 256..511 and the save version bump with an upgrade of old saves (13.2). The alternative (a list of persistent ids inside 0..255) would change what those ids do in the original paths and is not recommended.
-* The `on_camera` rule form for the two vault enders (13.4), the only place where a rule is not a plain switch.
-* The FeeCo doors as converter-inserted controllers (a frame later than today) versus a rule in `game_config.json` that sets 250..255 on arrival in FeeCo: both are possible; the first needs a measurement.
+### 13.8 d1 proofs (measured, old tree = the start commit with the same hooks)
+Scripts `build-data/proof/sf/`: per-frame world hash AE 179479 lines and AO 63571 lines identical with the `global_switches` part left out (`cmp_hf2.py`); story flags equal after set, quicksave, quickload and a second `start` in both games; restore checks 4 of 4 runs exit 0; old save into the new build and the new save into the old build, AE; new game after a finished game (13.4); death (weak). `relive_lib_tests`: 619 pass, the 4 known failures (`BotVault.AToggleFootSwitch...`, three `BotFart.*`); ctest (all but `relive_render_test`): 13 of 14, only `relive_lib_tests` failing, on those four. Not measured: a reconversion writing `game_config.json` (the file's text is what `GameConfig::OriginalText` gives, which a unit test and every run here exercise as the in-memory default), AO save file loading (AO's quicksaves are in memory), the bad-ending clear.
 
 ## 14. b and c, built (fourth round)
 

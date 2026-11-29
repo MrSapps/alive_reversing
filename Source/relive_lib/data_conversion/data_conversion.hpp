@@ -185,7 +185,8 @@ public:
         static constexpr u32 kAnimationVersion = 15;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
-        static constexpr u32 kSaveFileVersion = 3;
+        // 4: a quicksave also holds the global switch states (ids 256..511) (older ones load, with the story's nine built from their fields)
+        static constexpr u32 kSaveFileVersion = 4;
         static constexpr u32 kFontFileVersion = 4;
         static constexpr u32 kDemoFileVersion = 2;
 

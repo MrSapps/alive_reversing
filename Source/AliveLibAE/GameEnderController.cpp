@@ -163,9 +163,9 @@ void GameEnderController::VUpdate()
                             gRescuedMudokons = gFeecoRestart_SavedMudCount;
                             gKilledMudokons = gFeeco_Restart_KilledMudCount;
                         }
-                        gVisitedBonewerkz = false;
-                        gVisitedBarracks = false;
-                        gVisitedFeecoEnder = false;
+                        SwitchStates_Set(StorySwitch::VisitedBonewerkz(), 0);
+                        SwitchStates_Set(StorySwitch::VisitedBarracks(), 0);
+                        SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), 0);
                     }
                 }
             }

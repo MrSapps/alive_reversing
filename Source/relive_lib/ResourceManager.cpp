@@ -9,6 +9,7 @@
 #include "data_conversion/data_conversion.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "data_conversion/PathMeta.hpp"
+#include "data_conversion/GameConfig.hpp"
 #include "data_conversion/AnimConversionInfo.hpp"
 #include "data_conversion/PNGFile.hpp"
 #include "data_conversion/SpritePageWriter.hpp"
@@ -623,6 +624,41 @@ ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
     FmvEntry e;
     e.mFile = fmvName;
     return e;
+}
+
+std::vector<std::string> ResourceManager::GlobalSwitchNames()
+{
+    std::string text;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path file(basePath);
+        file.Append("game_config.json");
+        text = mFs.LoadToString(file);
+        if (!text.empty())
+        {
+            break;
+        }
+    }
+    if (text.empty())
+    {
+        // Converted data from before the file, which is the original game's (a mod's directory has its own or none)
+        text = GameConfig::OriginalText(GetGameType() == GameType::eAo);
+    }
+    std::vector<std::string> names;
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.contains("global_switches") || !j["global_switches"].is_array())
+    {
+        LOG_ERROR("game_config.json is not a game config: no global switches");
+        return names;
+    }
+    for (const auto& name : j["global_switches"])
+    {
+        if (name.is_string())
+        {
+            names.push_back(name.get<std::string>());
+        }
+    }
+    return names;
 }
 
 std::string ResourceManager::FmvPath(const std::string& fmvName)

@@ -12,14 +12,12 @@
 #include "Engine.hpp"
 #include "Scrab.hpp"
 #include "Slig.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 
 static s16 sDoorsOpen = 0;
 s16 gRescuedMudokons = 0;
 s16 gKilledMudokons = 0;
 
-bool gVisitedBonewerkz = false;
-bool gVisitedBarracks = false;
-bool gVisitedFeecoEnder = false;
 
 static u16 sTeleport_Level = 0;
 static u16 sTeleport_Path = 0;
@@ -168,9 +166,6 @@ DDCheat::DDCheat(ResourceManager& resMan, BaseMap& map)
     // in the future.
     AddPropertyEntry("Doors Open ", DDCheatValueType::eShort_4, &sDoorsOpen);
     AddPropertyEntry("RescuedMudokons ", DDCheatValueType::eShort_4, &gRescuedMudokons);
-    //AddPropertyEntry("Visited Bonewerks ", DDCheatValueType::eShort_1, &gVisitedBonewerkz);
-    //AddPropertyEntry("Visited Barracks ", DDCheatValueType::eShort_1, &gVisitedBarracks);
-    //AddPropertyEntry("Visited Feeco Ender ", DDCheatValueType::eShort_1, &gVisitedFeecoEnder);
 
 #if FORCE_DDCHEAT
     gDDCheatOn = true;

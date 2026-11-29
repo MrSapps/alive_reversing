@@ -550,6 +550,11 @@ void Abe::PendResources(ResourceManager& resMan)
 Abe::Abe(ResourceManager& resMan, BaseMap& map)
  : BaseAbe(0, resMan, map)
 {
+    // A new Abe has none of these (the switches outlive him)
+    for (u16 id : {StorySwitch::Paramonia(), StorySwitch::Scrabania(), StorySwitch::GotShrykull(), StorySwitch::ShrykullToGive()})
+    {
+        SwitchStates_Set(id, 0);
+    }
     SetType(ReliveTypes::eAbe);
     SetSurviveDeathReset(true);
     
@@ -940,30 +945,30 @@ void Abe::VUpdate()
                 field_130_say = -1;
             }
 
-            if (mParamoniaDone && mScrabaniaDone)
+            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0) && (SwitchStates_Get(StorySwitch::Scrabania()) != 0))
             {
-                if (!mGiveShrykullFromBigFace && mMap.mNextLevel == EReliveLevelIds::eLines)
+                if (!(SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0) && mMap.mNextLevel == EReliveLevelIds::eLines)
                 {
-                    LOG_INFO("Set mGiveShrykullFromBigFace");
-                    mGiveShrykullFromBigFace = true;
+                    LOG_INFO("Set shrykull_to_give");
+                    SwitchStates_Set(StorySwitch::ShrykullToGive(), 1);
                 }
             }
 
-            if (mGiveShrykullFromBigFace)
+            if ((SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0))
             {
                 static bool bLogged = false;
                 if (!bLogged)
                 {
-                    LOG_INFO("Have mGiveShrykullFromBigFace %d", static_cast<s32>(mMap.mCurrentLevel));
+                    LOG_INFO("Have shrykull_to_give %d", static_cast<s32>(mMap.mCurrentLevel));
                     bLogged = true;
                 }
 
-                if (!mGotShrykullFromBigFace && mMap.mCurrentLevel == EReliveLevelIds::eLines)
+                if (!(SwitchStates_Get(StorySwitch::GotShrykull()) != 0) && mMap.mCurrentLevel == EReliveLevelIds::eLines)
                 {
                     LOG_INFO("Set mHaveShrykull true");
                     mHaveShrykull = true;
                     mRingPulseTimer = MakeTimer(32000);
-                    mGotShrykullFromBigFace = true;
+                    SwitchStates_Set(StorySwitch::GotShrykull(), 1);
                 }
             }
         }
@@ -2768,10 +2773,10 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mBlockChanting = mBlockChanting;
     pSaveState.mLandSoft = mLandSoft;
     pSaveState.mLaughAtChantEnd = mLaughAtChantEnd;
-    pSaveState.mParamoniaDone = mParamoniaDone;
-    pSaveState.mScrabaniaDone = mScrabaniaDone;
-    pSaveState.mGotShrykullFromBigFace = mGotShrykullFromBigFace;
-    pSaveState.mGiveShrykullFromBigFace = mGiveShrykullFromBigFace;
+    pSaveState.mParamoniaDone = (SwitchStates_Get(StorySwitch::Paramonia()) != 0);
+    pSaveState.mScrabaniaDone = (SwitchStates_Get(StorySwitch::Scrabania()) != 0);
+    pSaveState.mGotShrykullFromBigFace = (SwitchStates_Get(StorySwitch::GotShrykull()) != 0);
+    pSaveState.mGiveShrykullFromBigFace = (SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0);
     pSaveState.mAbeRespawnFlipX = mAbeRespawnFlipX;
     pSaveState.mRidingElum = mRidingElum;
     pSaveState.mElumMountBegin = mElumMountBegin;
@@ -2905,10 +2910,10 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mBlockChanting = pData.mBlockChanting;
     gAbe->mLandSoft = pData.mLandSoft;
     gAbe->mLaughAtChantEnd = pData.mLaughAtChantEnd;
-    gAbe->mParamoniaDone = pData.mParamoniaDone;
-    gAbe->mScrabaniaDone = pData.mScrabaniaDone;
-    gAbe->mGotShrykullFromBigFace = pData.mGotShrykullFromBigFace;
-    gAbe->mGiveShrykullFromBigFace = pData.mGiveShrykullFromBigFace;
+    SwitchStates_Set(StorySwitch::Paramonia(), pData.mParamoniaDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::Scrabania(), pData.mScrabaniaDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::GotShrykull(), pData.mGotShrykullFromBigFace ? 1 : 0);
+    SwitchStates_Set(StorySwitch::ShrykullToGive(), pData.mGiveShrykullFromBigFace ? 1 : 0);
     gAbe->mAbeRespawnFlipX = pData.mAbeRespawnFlipX;
     gAbe->mRidingElum = pData.mRidingElum;
     gAbe->mElumMountBegin = pData.mElumMountBegin;
@@ -7339,7 +7344,7 @@ void Abe::Motion_81_InsideWellExpress()
     {
         if (field_190_level == EReliveLevelIds::eForest)
         {
-            if (mParamoniaDone)
+            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0))
             {
                 mWalkToRun = true;
                 field_114_gnFrame = 0;
@@ -7348,12 +7353,12 @@ void Abe::Motion_81_InsideWellExpress()
                 return;
             }
             LOG_INFO("set bParamoniaDone");
-            mParamoniaDone = true;
+            SwitchStates_Set(StorySwitch::Paramonia(), 1);
         }
 
         if (field_190_level == EReliveLevelIds::eDesert)
         {
-            if (mScrabaniaDone)
+            if ((SwitchStates_Get(StorySwitch::Scrabania()) != 0))
             {
                 mWalkToRun = true;
                 field_114_gnFrame = 0;
@@ -7362,7 +7367,7 @@ void Abe::Motion_81_InsideWellExpress()
                 return;
             }
             LOG_INFO("set bScrabinaDone");
-            mScrabaniaDone = true;
+            SwitchStates_Set(StorySwitch::Scrabania(), 1);
         }
     }
     if (field_190_level != mMap.mCurrentLevel
