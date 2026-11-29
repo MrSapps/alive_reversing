@@ -173,6 +173,39 @@ path that is not an ender path shows no tables: its colours are the level's.
 
 ![An ender path's own tables, next to the level's](../../../build-ui/shots/tour_tint_ender_path.png)
 
+## 3f. The levels of a mod
+
+A **level** is a folder `levels/<name>/` of the mod with a `level_info.json` and its paths in numbered subfolders. The game has 28 of its own;
+every folder of a mod's `levels/` (or of the game's data) that has a `level_info.json` is another level, and doors, wells, bird portals and
+hand stones name the level they lead to **by its name** in the files.
+
+![A three-level ring: alpha, beta and gamma are the mod's levels, a door of alpha leads to beta](../../../build-ui/shots/tour_levels_ring_tree_and_door.png)
+
+* **Every level drop-down lists the mod's levels.** A door's **Next Level**, a well's destinations, a bird portal's exit level, a hand stone's
+  levels and every level cell of the game node (start, menu, credits, entry greeting, the rules' level and from, the endings and their screens, the
+  level select and demos) are a drop-down you can type into. It lists the original 28, then the levels of the game's data and of the open mod
+  (a level made in the mod's folder by hand shows up at once). The editor never loses a name: **a level that no level has** (a typo, a level
+  of another mod) is **kept as typed and shown in red** ("not a level"), like an undeclared global switch; a name with a space or other
+  characters is refused and the field keeps its value.
+* **New Level** (right-click the mod): makes `levels/<name>/` with a `level_info.json` of the defaults, all at once (the folder is made
+  beside it and renamed into place, so a failure leaves nothing). **New Level Based On...** copies the values (reverb, music, Mudokon counts, tints,
+  palettes...) of another level, the mod's or the game's, and none of its paths. A name a level of the mod or of the game has is refused.
+* **Rename Level** (right-click a level): the folder is renamed and **every place that names the level follows**: the doors, wells, portals and hand
+  stones of the mod's paths (the open paths change as one undo step each and are saved; the closed path files are rewritten), and the game config's
+  rules, endings and lists. The files are written together as temporary files and put in place together; if something fails the folder goes back
+  and nothing is changed. It is refused while a path of the level is open, while an open path, the level's panel or the game config has unsaved
+  changes, and when the new name is taken.
+* **Delete Level** (right-click a level): only a level that **nothing names**. "Used by" says where it is named (the open paths, the closed files,
+  the game config) and the delete is refused until those are changed. A level that can go is not deleted: its folder is moved to
+  `deleted_levels/<name>` in the mod.
+* **Go to target** (Ctrl+G), the exit arrows and **Find what leads here** work across the mod's levels: a door of alpha opens beta's path, and
+  beta's arrival door lists alpha's door. A level whose files are in another level's folder (`files_in` in its `level_info.json`, as AE's five ender
+  levels) is found there.
+
+![An unknown level in the game node's rules is kept and shown in red](../../../build-ui/shots/tour_levels_game_node_unknown_red.png)
+
+![After renaming beta to delta: the tree, the open path's door and the rule follow](../../../build-ui/shots/tour_levels_after_rename.png)
+
 ## 3b. Links: switches, doors and wells
 
 Switch ids and exits are drawn **on the path view** (the level is the graph's layout), not in a window of their own.
