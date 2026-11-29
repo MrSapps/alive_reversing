@@ -82,6 +82,30 @@ many are in the level. Tooltips say what each is. A level is a document of its o
 
 ![The Level panel of a mod's level with an unsaved change](../../../build-ui/shots/tour_ae_level_panel_window.png)
 
+## 3b. Links: switches, doors and wells
+
+Switch ids and exits are drawn **on the path view** (the level is the graph's layout), not in a window of their own.
+
+* **Options > Show links** (toolbar button, on by default): select an object and arrows are drawn from every object that **writes** the switch it uses to it, and from it to every object that **reads** the switch it writes, across cameras, each labelled with the switch id and the operation (set true, set false, toggle...). Green arrows are switch links. **Options > Show all links** draws the whole path's.
+* Which fields write and which read is taken from the game's code, not guessed (`SWITCH_ROLES.md` lists every field with the engine line). Ids 0 and 1 are never switches (0 is always off, 1 always on).
+* A **yellow "!"** at an object means a switch problem: an id that is set but nothing in the path reads, or read and nothing sets (an id the game sets itself is not one; another path of the level may set it). Hover the object for the text. The same warnings are in the Switches panel.
+* **Options > Switches panel**: one row per switch id the path uses, with who writes and who reads it, a note for the problems, and the lowest free id. Click a row to select and frame those objects.
+* **Exits** (violet): a door, express well, teleporter, bird portal, level loader or path transition shows where it leads. In the same path an arrow goes to the arrival object (the door with the Target Door ID in the target camera, the well with the matching Other Well ID, the teleporter with the Other Teleporter ID, the bird portal exit of the camera) or, with none, to the camera (dashed); to another path it has a **badge** such as `-> mines p4 c2 door 3`. A local well draws an arrow to the point it throws Abe to (dashed for the disabled one).
+* **Follow an exit:** double-click its badge, or select the object and press **Ctrl+G** (Edit > Go to target), or right-click the object > "Go to target ...". The target path opens in a tab (the mod's if the mod has it; the game's own data opens as a copy you can only Save As, so it is never overwritten), the camera is framed and the arrival object selected. A target that does not exist (no such path, no such camera, no door with that number: the game would stop there) is said in the status bar and the exit is drawn red with a "!".
+* **Back and forward** (Alt+Left, Alt+Right in the Edit menu) go through the places you followed, like a browser. Following is a selection like any other.
+
+![Switch links of a selected lever](../../../build-ui/shots/tour_ae_links_selection.png)
+
+![Show all links on an AE path](../../../build-ui/shots/tour_ae_links_show_all.png)
+
+![A door's exit badge](../../../build-ui/shots/tour_ae_exit_badge.png)
+
+![After following it: the arrival door of the target path is selected](../../../build-ui/shots/tour_ae_exit_followed.png)
+
+![An AO path with all links](../../../build-ui/shots/tour_ao_links_show_all.png)
+
+Not yet: connecting two objects by dragging (setting the switch field for you) and "what leads to this door" across the mod.
+
 ## 4. Placing and the displays
 
 Select an object to see its properties. Some objects draw more than their picture:

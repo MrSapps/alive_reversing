@@ -168,6 +168,14 @@ set(PROJECT_SOURCES
         Source/PathProperties.cpp
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/LinkTargets.cpp
+    Source/LinkOverlay.cpp
+    Source/SwitchesPanel.cpp
+    Source/SwitchesPanel.hpp
+    Source/LinkOverlay.hpp
         Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
@@ -268,6 +276,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationSpriteTests.cpp
     tests/EditorAutomationPlacementTests.cpp
     tests/EditorAutomationLevelTests.cpp
+    tests/EditorAutomationLinksTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
@@ -296,6 +305,7 @@ add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
 # (run them with QT_QPA_PLATFORM=offscreen). Only *_dynamic_crt libs, like every editor target.
 add_executable(EditorModelTests
     tests/EditorModelTests.cpp
+    tests/SwitchTests.cpp
     tests/SpriteTests.cpp
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp
@@ -303,6 +313,10 @@ add_executable(EditorModelTests
     Source/PathProperties.cpp
     Source/LevelProperties.cpp
     Source/LevelDocument.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/LinkTargets.cpp
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp

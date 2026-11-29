@@ -16,6 +16,10 @@
 #include "EditorCamera.hpp"
 #include "CameraManager.hpp"
 #include "LevelDocument.hpp"
+#include "LinkOverlay.hpp"
+#include "SwitchesPanel.hpp"
+#include "LinkTargets.hpp"
+#include "ReflectedFields.hpp"
 #include <QUndoStack>
 #include <QCoreApplication>
 #include <QGraphicsView>
@@ -382,6 +386,108 @@ namespace Automation
         if (cmd == "get_model_json")
         {
             return HandleGetModelJson(mainWindow, request);
+        }
+        if (cmd == "links")
+        {
+            // The links the overlay draws now, computed (not pixels): "mode" ("off", "selection", "all") sets what is shown first
+            if (request.contains("mode"))
+            {
+                const std::string m = request.at("mode").get<std::string>();
+                mainWindow->SetLinkMode(m == "off" ? 0 : (m == "all" ? 2 : 1));
+            }
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            LinkOverlay* links = tab->Links();
+            const auto endpoint = [](const SwitchEndpoint& e)
+            {
+                return nlohmann::json{{"tlv", e.mTlv}, {"x", e.mObject->XPos()}, {"y", e.mObject->YPos()}, {"field", e.mField}, {"id", e.mId.ToString()}};
+            };
+            nlohmann::json result = nlohmann::json::object();
+            result["mode"] = mainWindow->LinkMode();
+            nlohmann::json sw = nlohmann::json::array();
+            for (const SwitchGraph::Link& l : links->VisibleSwitchLinks())
+            {
+                nlohmann::json j = {{"id", l.mWriter->mId.ToString()}, {"operation", l.mWriter->mOperation}, {"writer", endpoint(*l.mWriter)}, {"reader", endpoint(*l.mReader)}};
+                sw.push_back(j);
+            }
+            result["switchLinks"] = sw;
+            nlohmann::json exits = nlohmann::json::array();
+            for (const LinkOverlay::VisibleExit& e : links->VisibleExits())
+            {
+                nlohmann::json j;
+                j["tlv"] = ReflectedFields::Of(*e.mObject).mTlv;
+                j["x"] = e.mObject->XPos();
+                j["y"] = e.mObject->YPos();
+                j["label"] = e.mTarget.mLabel;
+                j["describe"] = LinkTargets::Describe(e.mTarget, tab->GetModel().LevelName(), tab->GetModel().GetPathId());
+                j["result"] = static_cast<int>(e.mResolved.mResult);
+                j["samePath"] = e.mResolved.mSamePath;
+                j["file"] = e.mResolved.mFile;
+                j["hasObject"] = e.mResolved.mHasObject;
+                j["objectTlv"] = e.mResolved.mObjectTlv;
+                j["objectX"] = e.mResolved.mObjectX;
+                j["objectY"] = e.mResolved.mObjectY;
+                j["message"] = e.mResolved.mMessage;
+                j["badge"] = !e.mBadge.isEmpty();
+                exits.push_back(j);
+            }
+            result["exits"] = exits;
+            nlohmann::json markers = nlohmann::json::array();
+            for (const LinkOverlay::Marker& m : links->Markers())
+            {
+                markers.push_back({{"tlv", ReflectedFields::Of(*m.mObject).mTlv}, {"x", m.mObject->XPos()}, {"y", m.mObject->YPos()}, {"text", m.mText}});
+            }
+            result["markers"] = markers;
+            result["buildMicros"] = links->LastBuildMicros();
+            result["endpoints"] = static_cast<int>(links->Graph().Endpoints().size());
+            return result;
+        }
+        if (cmd == "switches_panel")
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            if (request.contains("click"))
+            {
+                tab->Switches()->ActivateId(request.at("click").get<std::string>());
+            }
+            nlohmann::json rows = nlohmann::json::array();
+            for (const SwitchesPanel::Row& r : tab->Switches()->Rows())
+            {
+                rows.push_back({{"id", r.mId}, {"writers", r.mWriters}, {"readers", r.mReaders}, {"writerCount", r.mWriterCount}, {"readerCount", r.mReaderCount}, {"note", r.mNote}});
+            }
+            return nlohmann::json{{"rows", rows}, {"freeId", tab->Switches()->LowestFreeId()}};
+        }
+        if (cmd == "select_object_at")
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json r = nlohmann::json::object();
+            r["selected"] = tab->SelectObjectAt(request.at("tlv").get<std::string>(), request.at("x").get<int>(), request.at("y").get<int>());
+            return r;
+        }
+        if (cmd == "go_to_target")
+        {
+            // Follows exit "index" (default 0) of the selected object, as Edit > Go to target does
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json r = nlohmann::json::object();
+            r["went"] = false;
+            for (const SelectionHandle& h : tab->GetSelection().Handles())
+            {
+                if (h.mObject && !LinkTargets::Of(*h.mObject).empty())
+                {
+                    r["went"] = mainWindow->GoToTargetOf(tab, h.mObject, request.value("index", 0));
+                    break;
+                }
+            }
+            return r;
+        }
+        if (cmd == "go_back" || cmd == "go_forward")
+        {
+            nlohmann::json r = nlohmann::json::object();
+            r["went"] = cmd == "go_back" ? mainWindow->GoBack() : mainWindow->GoForward();
+            return r;
+        }
+        if (cmd == "place")
+        {
+            const EditorMainWindow::Place p = mainWindow->CurrentPlace();
+            return nlohmann::json{{"file", p.mFile.toStdString()}, {"hasObject", p.mHasObject}, {"tlv", p.mTlv}, {"x", p.mX}, {"y", p.mY}, {"position", mainWindow->HistoryPosition()}, {"size", mainWindow->HistorySize()}};
         }
         if (cmd == "show_level")
         {

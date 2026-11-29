@@ -77,6 +77,35 @@ public:
     // The document of a level_info.json that has one (a level shown, or with a path open in the open mod)
     LevelDocument* FindLevelDocument(const QString& levelInfoFile) const;
 
+    // Exits and links. Follows exit `index` of an object of `tab`: opens the target path (the mod's, else a copy of the game's), frames its camera and selects the arrival object; on a broken exit says so
+    // in the status bar. Back and forward go through the places visited like a browser. True if it went.
+    bool GoToTargetOf(EditorTab* tab, MapObjectBase* object, int index);
+    bool GoBack();
+    bool GoForward();
+    // The shown place, for tests and automation
+    struct Place final
+    {
+        QString mFile;
+        std::string mTlv;
+        int mX = 0, mY = 0;
+        bool mHasObject = false;
+    };
+    Place CurrentPlace() const;
+    int HistoryPosition() const
+    {
+        return mNavPos;
+    }
+    int HistorySize() const
+    {
+        return static_cast<int>(mNav.size());
+    }
+    // The links options: 0 off, 1 the selection (default), 2 everything
+    void SetLinkMode(int mode);
+    int LinkMode() const
+    {
+        return mLinkMode;
+    }
+
 private slots:
     void on_actionNewMod_triggered();
     void on_actionOpenMod_triggered();
@@ -185,6 +214,20 @@ private:
     QString LevelInfoFileOf(const EditorTab* pTab) const;
     bool IsInOpenMod(const QString& fileName) const;
 private:
+    std::string FindPathFileFor(const EditorTab* tab, const std::string& level, int path, bool& fromMod) const;
+    EditorTab* OpenTargetFile(const QString& file, bool fromMod, const std::string& level, int path);
+    void ShowPlace(const Place& place);
+    void ApplyLinkOptions(EditorTab* tab);
+    std::vector<Place> mNav;
+    int mNavPos = -1;
+    int mLinkMode = 1;
+    bool mShowSwitchesPanel = false;
+    QAction* mShowLinksAction = nullptr;
+    QAction* mShowAllLinksAction = nullptr;
+    QAction* mShowSwitchesPanelAction = nullptr;
+    QAction* mGoToTargetAction = nullptr;
+    QAction* mGoBackAction = nullptr;
+    QAction* mGoForwardAction = nullptr;
     std::map<QString, std::unique_ptr<LevelDocument>> mLevelDocs;
     LevelDocument* mLevelShown = nullptr;
     bool mLevelIsCurrent = false;

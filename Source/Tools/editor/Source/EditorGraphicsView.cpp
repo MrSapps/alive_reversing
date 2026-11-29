@@ -2,6 +2,8 @@
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "CameraManager.hpp"
+#include "LinkTargets.hpp"
+#include "ResizeableRectItem.hpp"
 #include "CameraGraphicsItem.hpp"
 #include <QDebug>
 #include <QMenu>
@@ -157,6 +159,38 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         connect(pPlayAction, &QAction::triggered, this, [this, scenePos]()
                 { mEditorTab->RequestPlayFrom(QPointF(scenePos), true); });
         menu.addAction(pPlayAction);
+    }
+
+    // Go to target: a door, well or teleporter under the cursor (or selected) goes to where it leads
+    {
+        MapObjectBase* exitObject = nullptr;
+        for (QGraphicsItem* pItem : itemsAtMousePos)
+        {
+            if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(pItem))
+            {
+                if (!LinkTargets::Of(*pRect->GetMapObject()).empty())
+                {
+                    exitObject = pRect->GetMapObject();
+                    break;
+                }
+            }
+        }
+        if (exitObject)
+        {
+            const std::vector<ExitTarget> exits = LinkTargets::Of(*exitObject);
+            for (size_t i = 0; i < exits.size(); ++i)
+            {
+                if (exits[i].mHasPoint)
+                {
+                    continue;
+                }
+                auto* pGo = new QAction(tr("Go to target %1").arg(QString::fromStdString(LinkTargets::Describe(exits[i], mEditorTab->GetModel().LevelName(), mEditorTab->GetModel().GetPathId()))), &menu);
+                pGo->setObjectName(QString("actionGoToTarget_%1").arg(i));
+                connect(pGo, &QAction::triggered, this, [this, exitObject, i]()
+                        { mEditorTab->GoToTarget(exitObject, static_cast<int>(i)); });
+                menu.addAction(pGo);
+            }
+        }
     }
 
     if (scene()->selectedItems().count() > 0)

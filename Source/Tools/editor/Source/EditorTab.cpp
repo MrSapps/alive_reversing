@@ -40,6 +40,10 @@
 #include "EditCommand.hpp"
 #include "PendingEdit.hpp"
 #include "SetSelectionCommand.hpp"
+#include "LinkOverlay.hpp"
+#include "ReflectedFields.hpp"
+#include <set>
+#include "SwitchesPanel.hpp"
 #include "../../../relive_lib/Grid.hpp"
 #include "CollisionConnect.hpp"
 #include "Model.hpp"
@@ -209,6 +213,15 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     addDockWidget(Qt::RightDockWidgetArea, ui->undoHistoryDockWidget);
     mMotionPreview = new MotionPreviewPanel(this);
     addDockWidget(Qt::RightDockWidgetArea, mMotionPreview);
+    // Links on the path view (switches and exits), and the Switches dock (hidden until asked for)
+    mLinks = new LinkOverlay(*this, [this](const std::string& level, int path, bool& fromMod) -> std::string
+        {
+            return mPathFinder ? mPathFinder(level, path, fromMod) : std::string();
+        });
+    mScene->addItem(mLinks);
+    mSwitches = new SwitchesPanel(this, mLinks);
+    addDockWidget(Qt::RightDockWidgetArea, mSwitches);
+    mSwitches->hide();
 
     ui->propertyDockWidget->setMinimumWidth(310);
     // Wide enough that values such as "Abe's Exoddus" or a door type are not cut off
@@ -249,6 +262,10 @@ void EditorTab::MotionPreviewChanged()
 
 void EditorTab::SpritesChanged()
 {
+    if (mLinks)
+    {
+        mLinks->setVisible(!mSprites || mSprites->OverlaysShown());
+    }
     mScene->SetLayersShown(LayersWanted());
     for (QGraphicsItem* item : mScene->items())
     {
@@ -292,6 +309,10 @@ CameraGraphicsItem* EditorTab::MakeCameraGraphicsItem(EditorCamera* pCamera, int
 
 void EditorTab::OnSelectionChanged()
 {
+    if (mLinks)
+    {
+        mLinks->Invalidate();
+    }
     SyncPropertyEditor();
     MotionPreviewChanged();
 }
@@ -974,4 +995,63 @@ int EditorTab::SnapY(bool enabled, int y)
         y = (y / yGridSize) * yGridSize;
     }
     return y;
+}
+
+void EditorTab::SetPathFinder(std::function<std::string(const std::string&, int, bool&)> finder)
+{
+    mPathFinder = std::move(finder);
+    mLinks->Resolver().Forget();
+    mLinks->Invalidate();
+}
+
+void EditorTab::SelectObjects(const std::vector<MapObjectBase*>& objects, bool frame)
+{
+    // As the mod tree selects: the items first, then the one command that records the change
+    std::set<const MapObjectBase*> wanted(objects.begin(), objects.end());
+    QList<QGraphicsItem*> oldSelection = mScene->selectedItems();
+    mScene->clearSelection();
+    QRectF bounds;
+    for (const MapObjectBase* object : wanted)
+    {
+        if (ResizeableRectItem* item = mScene->ItemForObject(object))
+        {
+            item->setSelected(true);
+            bounds = bounds.isNull() ? item->sceneBoundingRect() : bounds.united(item->sceneBoundingRect());
+        }
+    }
+    QList<QGraphicsItem*> newSelection = mScene->selectedItems();
+    if (newSelection != oldSelection)
+    {
+        AddCommand(new SetSelectionCommand(mSelection, mScene->HandlesOf(oldSelection), mScene->HandlesOf(newSelection)));
+    }
+    if (frame && !bounds.isNull())
+    {
+        CenterViewOn(bounds.center());
+    }
+}
+
+void EditorTab::GoToTarget(MapObjectBase* object, int index)
+{
+    emit GoToTargetRequested(object, index);
+}
+
+bool EditorTab::FollowLinkAt(const QPointF& scenePos)
+{
+    return mLinks && mLinks->FollowAt(scenePos);
+}
+
+bool EditorTab::SelectObjectAt(const std::string& tlv, int x, int y)
+{
+    for (const auto& camera : mModel->GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            if (object->XPos() == x && object->YPos() == y && ReflectedFields::Of(*object).mTlv == tlv)
+            {
+                SelectObjects({object.get()}, true);
+                return true;
+            }
+        }
+    }
+    return false;
 }

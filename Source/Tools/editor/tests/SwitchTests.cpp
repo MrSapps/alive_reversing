@@ -1,0 +1,212 @@
+// The switch roles (what the game does with each switch field), and the links the editor computes from them.
+
+#include "Model.hpp"
+#include "SwitchGraph.hpp"
+#include "SwitchRoles.hpp"
+#include "EditorCamera.hpp"
+#include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
+#include "../../relive_lib/data_conversion/EnumSerialization.hpp"
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+static std::string ReadFixture(const std::string& relative)
+{
+    std::ifstream f(std::string(RELIVE_EDITOR_FIXTURES) + "/" + relative, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+TEST(SwitchRoles, EveryFieldNamedLikeASwitchInEitherGameHasARoleAndEveryRoleHasAField)
+{
+    std::set<std::pair<std::string, std::string>> reflected;
+    std::vector<std::string> missing;
+    for (auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
+    {
+        if (!funcs.mNewFunc)
+        {
+            continue;
+        }
+        auto object = funcs.mNewFunc();
+        const ReflectedFields fields = ReflectedFields::Of(*object);
+        for (const ReflectedInt& i : fields.mInts)
+        {
+            reflected.insert({fields.mTlv, i.mName});
+            if (SwitchRoles::LooksLikeSwitchField(i.mName) && !SwitchRoles::Find(fields.mTlv, i.mName))
+            {
+                missing.push_back(fields.mTlv + " / " + i.mName);
+            }
+        }
+    }
+    for (const std::string& m : missing)
+    {
+        ADD_FAILURE() << "no switch role for " << m << " (add it to Source/Tools/audit/roles/switch_roles_data.py and run gen_switch_roles.py)";
+    }
+    for (const SwitchRoleEntry& e : SwitchRoles::All())
+    {
+        EXPECT_TRUE(reflected.count({e.mTlv, e.mLabel})) << "a role for a field that is not there: " << e.mTlv << " / " << e.mLabel;
+        EXPECT_NE(std::string(e.mSource), "") << e.mTlv << " / " << e.mLabel << " has no source line";
+    }
+}
+
+TEST(SwitchRoles, TheEnginesIdsAndTheValueTypeBehave)
+{
+    EXPECT_TRUE(SwitchId::FromNumber(0).IsNone());
+    EXPECT_TRUE(SwitchId::FromNumber(1).IsNone());
+    EXPECT_FALSE(SwitchId::FromNumber(2).IsNone());
+    EXPECT_FALSE(SwitchId::FromName("tomb_done").IsNone());
+    EXPECT_TRUE(SwitchId::FromName("tomb_done").IsGlobal());
+    EXPECT_EQ(SwitchId::FromNumber(12).ToString(), "12");
+    EXPECT_NE(SwitchRoles::GameSetId(100), "");
+    EXPECT_EQ(SwitchRoles::GameSetId(12), "");
+    const SwitchRoleEntry* lever = SwitchRoles::Find("lever", "Switch ID");
+    ASSERT_NE(lever, nullptr);
+    EXPECT_EQ(lever->mRole, SwitchRole::Writes);
+    const SwitchRoleEntry* door = SwitchRoles::Find("door", "Switch ID");
+    ASSERT_NE(door, nullptr);
+    EXPECT_EQ(door->mRole, SwitchRole::Both);
+}
+
+static MapObjectBase* FindObject(Model& model, const std::string& tlv, int doorOrX = -1)
+{
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            const ReflectedFields f = ReflectedFields::Of(*object);
+            if (f.mTlv == tlv && (doorOrX < 0 || object->XPos() == doorOrX))
+            {
+                return object.get();
+            }
+        }
+    }
+    return nullptr;
+}
+
+TEST(SwitchGraph, ALeverLinksToTheDoorAndTheControllerAndUnconnectedIdsAreProblems)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("switches/path.json"), "feeco_depot");
+    const SwitchGraph g = SwitchGraph::Build(model);
+    MapObjectBase* lever = FindObject(model, "lever");
+    MapObjectBase* controller = FindObject(model, "multi_switch_controller");
+    MapObjectBase* door1 = FindObject(model, "door", 300);
+    MapObjectBase* door2 = FindObject(model, "door", 400);
+    ASSERT_TRUE(lever && controller && door1 && door2);
+
+    // Switch 12: the lever writes it (set true), the door (which also writes its own id) and the controller read it
+    const auto& uses = g.Uses();
+    const auto use12 = uses.find(SwitchId::FromNumber(12));
+    ASSERT_NE(use12, uses.end());
+    ASSERT_EQ(use12->second.mWriters.size(), 2u) << "the lever, and the door that also sets its own switch";
+    EXPECT_EQ(use12->second.mReaders.size(), 2u);
+    const auto links = g.LinksOf(lever);
+    ASSERT_EQ(links.size(), 2u);
+    for (const auto& link : links)
+    {
+        EXPECT_EQ(link.mWriter->mObject, lever);
+        EXPECT_EQ(link.mWriter->mOperation, "set_true");
+        EXPECT_EQ(link.mWriter->mId, SwitchId::FromNumber(12));
+    }
+    // The controller reads 12 and 13 and writes 20 (toggle) that the second door reads
+    bool controllerToDoor2 = false;
+    for (const auto& link : g.LinksOf(controller))
+    {
+        if (link.mWriter->mObject == controller && link.mReader->mObject == door2)
+        {
+            controllerToDoor2 = true;
+            EXPECT_EQ(link.mWriter->mOperation, "toggle");
+            EXPECT_EQ(link.mWriter->mId, SwitchId::FromNumber(20));
+        }
+    }
+    EXPECT_TRUE(controllerToDoor2);
+    // Ids 0 and 1 are not switches: the controller's unused inputs (1) and the doors with no switch (0) make no use
+    EXPECT_EQ(uses.count(SwitchId::FromNumber(0)), 0u);
+    EXPECT_EQ(uses.count(SwitchId::FromNumber(1)), 0u);
+    // Problems: 30 is set by a foot switch and read by nothing, 99 is read by the status light and set by nothing
+    std::set<std::string> problems;
+    for (const auto& p : g.Problems())
+    {
+        problems.insert(p.mId.ToString());
+    }
+    EXPECT_TRUE(problems.count("30"));
+    EXPECT_TRUE(problems.count("99"));
+    EXPECT_FALSE(problems.count("12"));
+    EXPECT_FALSE(problems.count("20"));
+    EXPECT_FALSE(problems.count("13")) << "the foot switch 13 is read by the controller";
+    // The lowest free id skips the used ones
+    EXPECT_EQ(g.LowestFreeId(), 2);
+    // The whole path's links
+    EXPECT_GE(g.AllLinks().size(), 4u);
+}
+
+TEST(SwitchGraph, IsAPureViewOfTheModel)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("switches/path.json"), "feeco_depot");
+    const std::string before = model.ToJson();
+    const SwitchGraph g = SwitchGraph::Build(model);
+    EXPECT_GT(g.Endpoints().size(), 5u);
+    EXPECT_EQ(model.ToJson(), before);
+}
+
+#include "LinkTargets.hpp"
+
+TEST(LinkTargets, ADoorsExitIsFoundInTheSamePathAnotherPathOrIsBroken)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("switches/path.json"), "feeco_depot");
+    TargetResolver resolver([](const std::string& level, int path, bool& fromMod) -> std::string
+        {
+            fromMod = true;
+            return level == "feeco_depot" && path == 4 ? std::string(RELIVE_EDITOR_FIXTURES) + "/switches/other/path.json" : std::string();
+        });
+
+    // Door 1 (x 300): camera 2 of this path, door 7
+    MapObjectBase* door1 = FindObject(model, "door", 300);
+    ASSERT_NE(door1, nullptr);
+    auto targets = LinkTargets::Of(*door1);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(LinkTargets::Describe(targets[0], "feeco_depot", 3), "-> p3 c2 door 7");
+    ResolvedTarget r = resolver.Resolve(targets[0], model);
+    EXPECT_EQ(r.mResult, ResolvedTarget::Result::Found) << r.mMessage;
+    EXPECT_TRUE(r.mSamePath);
+    EXPECT_TRUE(r.mHasObject);
+    EXPECT_EQ(r.mObjectX, 400);
+    EXPECT_EQ(r.mCameraX, 1);
+
+    // Door 2 (x 330): path 4, camera 5, door 3 - in another file
+    targets = LinkTargets::Of(*FindObject(model, "door", 330));
+    EXPECT_EQ(LinkTargets::Describe(targets[0], "feeco_depot", 3), "-> p4 c5 door 3");
+    r = resolver.Resolve(targets[0], model);
+    EXPECT_EQ(r.mResult, ResolvedTarget::Result::Found) << r.mMessage;
+    EXPECT_FALSE(r.mSamePath);
+    EXPECT_FALSE(r.mFile.empty());
+    EXPECT_EQ(r.mObjectX, 40);
+
+    // Door 4 (x 360): no path 77
+    r = resolver.Resolve(LinkTargets::Of(*FindObject(model, "door", 360))[0], model);
+    EXPECT_EQ(r.mResult, ResolvedTarget::Result::NoPath);
+    EXPECT_FALSE(r.mMessage.empty());
+
+    // Door 5 (x 20): camera 2 is there but has no door 99: broken
+    r = resolver.Resolve(LinkTargets::Of(*FindObject(model, "door", 20))[0], model);
+    EXPECT_EQ(r.mResult, ResolvedTarget::Result::NoObject);
+    EXPECT_NE(r.mMessage.find("99"), std::string::npos);
+
+    // An express well has two exits (enabled, disabled); a local well has points
+    const auto well = LinkTargets::Of(*FindObject(model, "well_express"));
+    ASSERT_EQ(well.size(), 2u);
+    EXPECT_EQ(well[0].mLabel, "enabled");
+    r = resolver.Resolve(well[0], model);
+    EXPECT_EQ(r.mResult, ResolvedTarget::Result::Found) << r.mMessage;
+    EXPECT_EQ(r.mObjectTlv, "well_local") << "the well with Other Well ID 5 in camera 1";
+    const auto local = LinkTargets::Of(*FindObject(model, "well_local"));
+    ASSERT_EQ(local.size(), 2u);
+    EXPECT_TRUE(local[0].mHasPoint);
+    // The lever has no exit
+    EXPECT_TRUE(LinkTargets::Of(*FindObject(model, "lever")).empty());
+}

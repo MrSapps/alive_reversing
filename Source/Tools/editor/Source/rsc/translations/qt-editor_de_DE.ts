@@ -317,6 +317,10 @@ Do you want to overwrite it?</source>
         <source>Start the game at this camera with Abe here, using the path as it is now</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Go to target %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorMainWindow</name>
@@ -877,6 +881,74 @@ Its last lines:
     </message>
     <message>
         <source>Show the level values (level_info.json) of the level this path is in in the Level panel: editable for a level of the open mod, otherwise read only with the reason</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the links of the selected objects: from the writers of a switch to its readers (green, labelled with the id) and from a door, well or teleporter to where it leads (violet)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show all links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw the links of the whole path, not only of the selected objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switches panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A list of the switch ids this path uses, who sets and who reads each, and which id is free</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Go to target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open where the selected door, well or teleporter leads and select the object it arrives at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a door, well or teleporter to go to where it leads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back (to the previous place)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Go back to where you were before following an exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forward (to the next place)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This object has no exit to go to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The well throws Abe to (%1, %2) of this path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no earlier place</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no later place</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3096,6 +3168,41 @@ A start-filled meter never shows the countdown.</source>
     <message>
         <source>Clear selection</source>
         <translation>Auswahl aufheben</translation>
+    </message>
+</context>
+<context>
+    <name>SwitchesPanel</name>
+    <message>
+        <source>Switches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The lowest switch id (2 to 255) that nothing in this path uses. Ids 0 and 1 are never switches: 0 is always off and 1 always on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Id</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Writers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Readers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No free id: all of 2..255 are used</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lowest free id: %1</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

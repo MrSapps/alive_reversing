@@ -950,3 +950,14 @@ void EditorGraphicsScene::HandlePlaceCollisionLineClick(QPointF scenePos)
     }
 }
 
+
+// A double click on an exit's badge follows the exit (LinkOverlay); anything else is as it was
+void EditorGraphicsScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* pEvent)
+{
+    if (pEvent->button() == Qt::LeftButton && mTab->FollowLinkAt(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
+    QGraphicsScene::mouseDoubleClickEvent(pEvent);
+}

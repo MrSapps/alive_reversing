@@ -25,6 +25,10 @@
 #include "RecoveryDialogs.hpp"
 #include "PlayFromHere.hpp"
 #include "LevelDocument.hpp"
+#include "LinkOverlay.hpp"
+#include "SwitchesPanel.hpp"
+#include "LinkTargets.hpp"
+#include "ReflectedFields.hpp"
 #include "PropertyTreeWidget.hpp"
 #include <QDockWidget>
 #include <QUndoView>
@@ -324,6 +328,96 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             }
         }
     });
+
+    // Links: arrows from the writers of a switch to its readers, and from a door or well to where it leads, drawn on the path view (see LinkOverlay)
+    {
+        const int saved = m_Settings.value("links/mode", 1).toInt();
+        mLinkMode = saved < 0 || saved > 2 ? 1 : saved;
+        mShowLinksAction = m_ui->menuOptions->addAction(tr("Show links"));
+        mShowLinksAction->setObjectName("actionShowLinks");
+        mShowLinksAction->setCheckable(true);
+        mShowLinksAction->setChecked(mLinkMode != 0);
+        mShowLinksAction->setToolTip(tr("Draw the links of the selected objects: from the writers of a switch to its readers (green, labelled with the id) and from a door, well or teleporter to where it leads (violet)"));
+        mShowAllLinksAction = m_ui->menuOptions->addAction(tr("Show all links"));
+        mShowAllLinksAction->setObjectName("actionShowAllLinks");
+        mShowAllLinksAction->setCheckable(true);
+        mShowAllLinksAction->setChecked(mLinkMode == 2);
+        mShowAllLinksAction->setToolTip(tr("Draw the links of the whole path, not only of the selected objects"));
+        mShowSwitchesPanelAction = m_ui->menuOptions->addAction(tr("Switches panel"));
+        mShowSwitchesPanelAction->setObjectName("actionShowSwitchesPanel");
+        mShowSwitchesPanelAction->setCheckable(true);
+        mShowSwitchesPanelAction->setChecked(false);
+        mShowSwitchesPanelAction->setToolTip(tr("A list of the switch ids this path uses, who sets and who reads each, and which id is free"));
+        connect(mShowLinksAction, &QAction::toggled, this, [this](bool checked)
+            {
+                SetLinkMode(checked ? (mShowAllLinksAction->isChecked() ? 2 : 1) : 0);
+            });
+        connect(mShowAllLinksAction, &QAction::toggled, this, [this](bool checked)
+            {
+                if (mShowLinksAction->isChecked())
+                {
+                    SetLinkMode(checked ? 2 : 1);
+                }
+                else if (checked)
+                {
+                    mShowLinksAction->setChecked(true);
+                }
+            });
+        connect(mShowSwitchesPanelAction, &QAction::toggled, this, [this](bool checked)
+            {
+                mShowSwitchesPanel = checked;
+                for (int i = 0; i < m_ui->tabWidget->count(); i++)
+                {
+                    static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->Switches()->setVisible(checked);
+                }
+            });
+        // A toolbar button for the links, with an icon drawn here
+        QPixmap icon(32, 32);
+        icon.fill(Qt::transparent);
+        {
+            QPainter p(&icon);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            QPen pen(QColor(110, 235, 70), 3);
+            p.setPen(pen);
+            p.drawLine(5, 24, 25, 8);
+            p.setBrush(QColor(110, 235, 70));
+            p.drawPolygon(QPolygon({QPoint(27, 6), QPoint(17, 8), QPoint(24, 15)}));
+            p.setPen(QPen(QColor(175, 120, 255), 3));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(3, 20, 8, 8);
+        }
+        mShowLinksAction->setIcon(QIcon(icon));
+        m_ui->toolBar->addAction(mShowLinksAction);
+
+        mGoToTargetAction = m_ui->menuEdit->addAction(tr("Go to target"));
+        mGoToTargetAction->setObjectName("actionGoToTarget");
+        mGoToTargetAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+        mGoToTargetAction->setToolTip(tr("Open where the selected door, well or teleporter leads and select the object it arrives at"));
+        connect(mGoToTargetAction, &QAction::triggered, this, [this]()
+            {
+                if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
+                {
+                    for (const SelectionHandle& h : pTab->GetSelection().Handles())
+                    {
+                        if (h.mObject && !LinkTargets::Of(*h.mObject).empty())
+                        {
+                            GoToTargetOf(pTab, h.mObject, 0);
+                            return;
+                        }
+                    }
+                    statusBar()->showMessage(tr("Select a door, well or teleporter to go to where it leads"), 4000);
+                }
+            });
+        mGoBackAction = m_ui->menuEdit->addAction(tr("Back (to the previous place)"));
+        mGoBackAction->setObjectName("actionGoBack");
+        mGoBackAction->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
+        mGoBackAction->setToolTip(tr("Go back to where you were before following an exit"));
+        connect(mGoBackAction, &QAction::triggered, this, &EditorMainWindow::GoBack);
+        mGoForwardAction = m_ui->menuEdit->addAction(tr("Forward (to the next place)"));
+        mGoForwardAction->setObjectName("actionGoForward");
+        mGoForwardAction->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
+        connect(mGoForwardAction, &QAction::triggered, this, &EditorMainWindow::GoForward);
+    }
 
     // Edit > Snap to floor: runs placement on the selected objects (one undo step)
     auto* showLevelAction = m_ui->menuEdit->addAction(tr("Show this path's level"));
@@ -768,6 +862,242 @@ bool EditorMainWindow::ResolveUnsavedLevels()
     return true;
 }
 
+
+// ---- Links and exits ----
+
+void EditorMainWindow::ApplyLinkOptions(EditorTab* tab)
+{
+    tab->Links()->SetMode(mLinkMode == 0 ? LinkOverlay::Mode::Off : (mLinkMode == 2 ? LinkOverlay::Mode::All : LinkOverlay::Mode::Selection));
+    tab->Switches()->setVisible(mShowSwitchesPanel);
+}
+
+void EditorMainWindow::SetLinkMode(int mode)
+{
+    mLinkMode = mode;
+    m_Settings.setValue("links/mode", mode);
+    {
+        const QSignalBlocker b1(mShowLinksAction), b2(mShowAllLinksAction);
+        mShowLinksAction->setChecked(mode != 0);
+        mShowAllLinksAction->setChecked(mode == 2);
+    }
+    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    {
+        ApplyLinkOptions(static_cast<EditorTab*>(m_ui->tabWidget->widget(i)));
+    }
+}
+
+// Where the path file of a level and path is: the open mod's, else beside the path this tab shows (its levels folder), else the game data
+std::string EditorMainWindow::FindPathFileFor(const EditorTab* tab, const std::string& level, int path, bool& fromMod) const
+{
+    const QString rel = QStringLiteral("levels/%1/%2/path.json").arg(QString::fromStdString(level)).arg(path);
+    fromMod = false;
+    if (mCurrentMod)
+    {
+        const QString f = mCurrentMod->mDirectory + QLatin1Char('/') + rel;
+        if (QFileInfo(f).isFile())
+        {
+            fromMod = true;
+            return f.toStdString();
+        }
+    }
+    // beside the tab's own: <levels>/<level>/<path>/path.json from <levels>/<l>/<p>/
+    {
+        const QString own = tab->property("sourceFile").toString().isEmpty() ? tab->GetPathDirectory() : QFileInfo(tab->property("sourceFile").toString()).absolutePath();
+        const QString f = QDir::cleanPath(own + QStringLiteral("/../../../") + rel);
+        if (QFileInfo(f).isFile())
+        {
+            fromMod = IsInOpenMod(f);
+            return f.toStdString();
+        }
+    }
+    const QString game = tab->GetModel().Game() == GameType::eAo ? QStringLiteral("ao") : QStringLiteral("ae");
+    for (const QString& root : {mGameDataDir, QCoreApplication::applicationDirPath(), QDir::currentPath()})
+    {
+        if (root.isEmpty())
+        {
+            continue;
+        }
+        const QString f = QDir::cleanPath(root + QStringLiteral("/relive_data/") + game + QLatin1Char('/') + rel);
+        if (QFileInfo(f).isFile())
+        {
+            return f.toStdString();
+        }
+    }
+    return std::string();
+}
+
+EditorMainWindow::Place EditorMainWindow::CurrentPlace() const
+{
+    Place p;
+    EditorTab* tab = getActiveTab(m_ui->tabWidget);
+    if (!tab)
+    {
+        return p;
+    }
+    p.mFile = tab->property("sourceFile").toString().isEmpty() ? tab->GetJsonFileName() : tab->property("sourceFile").toString();
+    for (const SelectionHandle& h : tab->GetSelection().Handles())
+    {
+        if (h.mObject)
+        {
+            p.mHasObject = true;
+            p.mTlv = ReflectedFields::Of(*h.mObject).mTlv;
+            p.mX = h.mObject->XPos();
+            p.mY = h.mObject->YPos();
+            break;
+        }
+    }
+    return p;
+}
+
+EditorTab* EditorMainWindow::OpenTargetFile(const QString& file, bool fromMod, const std::string& level, int path)
+{
+    // Already open (as the file, or as the copy of base data made before)?
+    const QString copyName = QStringLiteral("%1 p%2 (game data).json").arg(QString::fromStdString(level)).arg(path);
+    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    {
+        auto* t = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        if (t->GetJsonFileName().compare(file, Qt::CaseInsensitive) == 0 || t->property("sourceFile").toString() == file)
+        {
+            m_ui->tabWidget->setCurrentIndex(i);
+            return t;
+        }
+    }
+    const bool isGameData = !fromMod && file.contains(QStringLiteral("/relive_data/")) && !file.contains(QStringLiteral("/relive_data/mods/"));
+    if (!isGameData)
+    {
+        return onOpenPath(file) ? getActiveTab(m_ui->tabWidget) : nullptr;
+    }
+    // The game's own data is never opened for saving over: a copy that is saved with Save As (its pictures are read from where they are)
+    try
+    {
+        auto model = std::make_unique<Model>();
+        model->LoadJsonFromFile(file.toStdString());
+        TabRecovery recovery;
+        recovery.mImageDirectory = QFileInfo(file).absolutePath();
+        EditorTab* t = AddModelTab(std::move(model), copyName, true, recovery);
+        t->setProperty("sourceFile", file);
+        return t;
+    }
+    catch (const std::exception&)
+    {
+        return nullptr;
+    }
+}
+
+void EditorMainWindow::ShowPlace(const Place& place)
+{
+    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    {
+        auto* t = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        const QString key = t->property("sourceFile").toString().isEmpty() ? t->GetJsonFileName() : t->property("sourceFile").toString();
+        if (key.compare(place.mFile, Qt::CaseInsensitive) == 0)
+        {
+            m_ui->tabWidget->setCurrentIndex(i);
+            if (place.mHasObject)
+            {
+                t->SelectObjectAt(place.mTlv, place.mX, place.mY);
+            }
+            return;
+        }
+    }
+    // The tab was closed: open it again
+    if (onOpenPath(place.mFile))
+    {
+        if (EditorTab* t = getActiveTab(m_ui->tabWidget); t && place.mHasObject)
+        {
+            t->SelectObjectAt(place.mTlv, place.mX, place.mY);
+        }
+    }
+}
+
+bool EditorMainWindow::GoToTargetOf(EditorTab* tab, MapObjectBase* object, int index)
+{
+    const std::vector<ExitTarget> targets = LinkTargets::Of(*object);
+    if (index < 0 || index >= static_cast<int>(targets.size()))
+    {
+        statusBar()->showMessage(tr("This object has no exit to go to"), 4000);
+        return false;
+    }
+    const ExitTarget& target = targets[static_cast<size_t>(index)];
+    if (target.mHasPoint)
+    {
+        tab->CenterViewOn(QPointF(target.mX, target.mY));
+        statusBar()->showMessage(tr("The well throws Abe to (%1, %2) of this path").arg(target.mX).arg(target.mY), 4000);
+        return true;
+    }
+    const ResolvedTarget resolved = tab->Links()->Resolver().Resolve(target, tab->GetModel());
+    if (resolved.mResult != ResolvedTarget::Result::Found)
+    {
+        statusBar()->showMessage(QString::fromStdString(resolved.mMessage.empty() ? std::string("This exit has no target") : resolved.mMessage), 8000);
+        tab->Links()->Invalidate();
+        return false;
+    }
+    // Remember where we were (with what is selected there) and then go
+    const Place before = CurrentPlace();
+    if (mNavPos < 0)
+    {
+        mNav.push_back(before);
+        mNavPos = 0;
+    }
+    else
+    {
+        mNav[static_cast<size_t>(mNavPos)] = before;
+        mNav.resize(static_cast<size_t>(mNavPos) + 1);
+    }
+    EditorTab* dest = tab;
+    if (!resolved.mSamePath)
+    {
+        const std::string level = target.mLevel.empty() ? tab->GetModel().LevelName() : target.mLevel;
+        const int path = target.mPath < 0 ? tab->GetModel().GetPathId() : target.mPath;
+        dest = OpenTargetFile(QString::fromStdString(resolved.mFile), resolved.mFromMod, level, path);
+        if (!dest)
+        {
+            statusBar()->showMessage(tr("Could not open %1").arg(QString::fromStdString(resolved.mFile)), 8000);
+            return false;
+        }
+    }
+    m_ui->tabWidget->setCurrentWidget(dest);
+    SetLevelIsCurrent(false);
+    if (resolved.mHasObject)
+    {
+        dest->SelectObjectAt(resolved.mObjectTlv, resolved.mObjectX, resolved.mObjectY);
+    }
+    else
+    {
+        const Model& m = dest->GetModel();
+        dest->CenterViewOn(QPointF((resolved.mCameraX + 0.5) * m.CameraGridWidth(), (resolved.mCameraY + 0.5) * m.CameraGridHeight()));
+    }
+    mNav.push_back(CurrentPlace());
+    mNavPos = static_cast<int>(mNav.size()) - 1;
+    return true;
+}
+
+bool EditorMainWindow::GoBack()
+{
+    if (mNavPos <= 0)
+    {
+        statusBar()->showMessage(tr("There is no earlier place"), 3000);
+        return false;
+    }
+    mNav[static_cast<size_t>(mNavPos)] = CurrentPlace();
+    --mNavPos;
+    ShowPlace(mNav[static_cast<size_t>(mNavPos)]);
+    return true;
+}
+
+bool EditorMainWindow::GoForward()
+{
+    if (mNavPos < 0 || mNavPos + 1 >= static_cast<int>(mNav.size()))
+    {
+        statusBar()->showMessage(tr("There is no later place"), 3000);
+        return false;
+    }
+    mNav[static_cast<size_t>(mNavPos)] = CurrentPlace();
+    ++mNavPos;
+    ShowPlace(mNav[static_cast<size_t>(mNavPos)]);
+    return true;
+}
+
 bool EditorMainWindow::CloseAllTabs()
 {
     while (m_ui->tabWidget->count() > 0)
@@ -860,6 +1190,15 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     {
         RunGameFrom(view, scenePos, withPosition);
     });
+    connect(view, &EditorTab::GoToTargetRequested, this, [this, view](MapObjectBase* object, int index)
+    {
+        GoToTargetOf(view, object, index);
+    });
+    view->SetPathFinder([this, view](const std::string& level, int path, bool& fromMod)
+    {
+        return FindPathFileFor(view, level, path, fromMod);
+    });
+    ApplyLinkOptions(view);
 
     // Keeps actionAdd_collision visibly "depressed" for exactly as long as this tab's
     // click-to-place tool is active - covers every way placement can end (the second click,

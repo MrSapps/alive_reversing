@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QTreeWidget>
 #include <QApplication>
+#include <functional>
 #include <memory>
 #include "GridSnapSettings.hpp"
 #include "ImageStore.hpp"
@@ -39,6 +40,9 @@ class Model;
 struct PendingEdit;
 
 class AutosaveObserver;
+class LinkOverlay;
+class SwitchesPanel;
+class MapObjectBase;
 class SpriteContext;
 
 class EditorTab final : public QMainWindow, public IGridPointSnapper, private ISelectionObserver
@@ -173,12 +177,32 @@ public:
     }
     // The camera pictures and layers manifests as the editor has them, by file name (for Play from here)
     void CollectCameraFiles(std::vector<std::pair<QString, QImage>>& images, std::vector<std::pair<QString, QByteArray>>& texts) const;
+    // Links drawn on the path (switch links and exits) and the Switches dock
+    LinkOverlay* Links() const
+    {
+        return mLinks;
+    }
+    SwitchesPanel* Switches() const
+    {
+        return mSwitches;
+    }
+    // Where the paths of other levels and paths are (the window knows the open mod and the game data): used to follow and check exits
+    void SetPathFinder(std::function<std::string(const std::string& level, int path, bool& fromMod)> finder);
+    // Makes these objects the selection (through the undo stack like any selection) and shows them in the view
+    void SelectObjects(const std::vector<MapObjectBase*>& objects, bool frame);
+    // Follows exit `index` of an object (see LinkTargets::Of): the window opens the target path and selects the arrival object
+    void GoToTarget(MapObjectBase* object, int index);
+    // A double click at a scene point on an exit badge follows it; true if it did
+    bool FollowLinkAt(const QPointF& scenePos);
+    // Selects the object at this place of the path whose TLV is this (the arrival object of a followed exit), frames its camera
+    bool SelectObjectAt(const std::string& tlv, int x, int y);
     // Asks the window to run the game from a point of the path ("Play from here")
     void RequestPlayFrom(const QPointF& scenePos, bool withPosition);
 
 signals:
     void CleanChanged();
     void PlayFromHereRequested(QPointF scenePos, bool withPosition);
+    void GoToTargetRequested(MapObjectBase* object, int index);
 
 private slots:
 
@@ -210,6 +234,9 @@ private:
     int mImageTabId = 0;
     QString mPathDirectory;
     class MotionPreviewPanel* mMotionPreview = nullptr;
+    LinkOverlay* mLinks = nullptr;
+    SwitchesPanel* mSwitches = nullptr;
+    std::function<std::string(const std::string&, int, bool&)> mPathFinder;
 
     // Autosave: the recovery copy is written a short while after the last change to the model.
     std::shared_ptr<RecoveryManager> mRecovery;

@@ -118,6 +118,7 @@ private:
     void mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent) override;
 
     void keyPressEvent(QKeyEvent* keyEvent) override;
+    void mouseDoubleClickEvent(QGraphicsSceneMouseEvent* pEvent) override;
 
     void CreateBackgroundBrush();
 

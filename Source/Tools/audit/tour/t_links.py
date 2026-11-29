@@ -1,0 +1,43 @@
+import sys; sys.path.insert(0,'.'); from tl import *
+# Links on the path view: the switch links of a selected lever, "show all", an exit badge and the result of following it (real AE and AO paths)
+def opts(e):
+    for a,v in (('actionShowSprites',True),('actionShowLayers',True),('actionShowOverlays',True),('actionShowShadowZones',True)): e.setact(a,v)
+def view(e, name, cx, cy, scale=1.0, panel=False, w=1800, h=1000):
+    e.call(cmd='center_view', x=cx, y=cy, scale=scale, width=w, height=h)
+    win(e, name)
+e = Ed('ae','tlinks'); opts(e)
+e.open('mines',4)
+e.call(cmd='links', mode='selection')
+e.setact('actionShowSwitchesPanel', True)
+# a lever (2725,2940) with the drill it works: its links
+e.call(cmd='select_object_at', tlv='lever', x=2725, y=2940)
+view(e, 'ae_links_selection', 2800, 2990, 1.6)
+# the same lever's neighbours with all links
+e.call(cmd='links', mode='all')
+view(e, 'ae_links_show_all', 1900, 1500, 0.45)
+e.call(cmd='links', mode='selection')
+# a door and its exit badge
+e.call(cmd='select_object_at', tlv='door', x=800, y=440)
+view(e, 'ae_exit_badge', 800, 440, 2.0)
+r = e.call(cmd='go_to_target')
+print('went', r)
+time.sleep(1.0)
+win(e, 'ae_exit_followed')
+print(e.call(cmd='place'))
+r = e.call(cmd='go_back'); print('back', r)
+win(e, 'ae_exit_back')
+e.close()
+e = Ed('ao','tlinksao'); opts(e)
+e.open('rupture_farms',15)
+e.call(cmd='links', mode='selection')
+e.setact('actionShowSwitchesPanel', True)
+e.call(cmd='links', mode='all')
+lv = e.call(cmd='links')
+print(len(lv['switchLinks']), len(lv['exits']))
+sel = [l for l in lv['switchLinks']][0]
+e.call(cmd='links', mode='selection')
+e.call(cmd='select_object_at', tlv=sel['writer']['tlv'], x=sel['writer']['x'], y=sel['writer']['y'])
+view(e, 'ao_links_selection', sel['writer']['x'], sel['writer']['y'], 1.0)
+e.call(cmd='links', mode='all')
+view(e, 'ao_links_show_all', sel['writer']['x'], sel['writer']['y'], 0.5)
+e.close()

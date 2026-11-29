@@ -101,6 +101,10 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
 {
     // TODO: Handle exception on bad data
     nlohmann::json root = nlohmann::json::parse(json);
+    if (!levelName.empty())
+    {
+        mLevelName = levelName;
+    }
 
     // A path from before the placement was in the json: every floor-standing thing is placed once (the rules the old constructors had), and the
     // path is then of the current version. It is shown as modified (UpgradedOnLoad) since the file does not have it yet.

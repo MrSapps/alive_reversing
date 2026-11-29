@@ -1,0 +1,63 @@
+#include "SwitchRoles.hpp"
+#include <algorithm>
+#include <cctype>
+
+const std::vector<SwitchRoleEntry>& SwitchRoles::All()
+{
+    static const std::vector<SwitchRoleEntry> table = {
+#define SWITCH_ROLE(tlv, label, role, source) {tlv, label, SwitchRole::role, source},
+#include "SwitchRolesTable.inc"
+#undef SWITCH_ROLE
+    };
+    return table;
+}
+
+const SwitchRoleEntry* SwitchRoles::Find(const std::string& tlv, const std::string& label)
+{
+    for (const SwitchRoleEntry& e : All())
+    {
+        if (tlv == e.mTlv && label == e.mLabel)
+        {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+bool SwitchRoles::LooksLikeSwitchField(const std::string& label)
+{
+    std::string lower = label;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower.find("switch") != std::string::npos;
+}
+
+const char* SwitchRoles::Name(SwitchRole r)
+{
+    switch (r)
+    {
+        case SwitchRole::Reads: return "reads";
+        case SwitchRole::Writes: return "writes";
+        case SwitchRole::Both: return "both";
+        case SwitchRole::NotAnId: return "not an id";
+        case SwitchRole::Unused: return "unused";
+    }
+    return "";
+}
+
+std::string SwitchRoles::GameSetId(int id)
+{
+    // SWITCH_ROLES.md, "Ids the game uses itself"
+    switch (id)
+    {
+        case 100: return "set by the Brewery ender (work wheel, game ender controller)";
+        case 120: return "AO: read by the Slig, set by the original level's data";
+        case 236: return "AO: set by the one shot id setter";
+        case 70: return "AO: the gas countdown's stop id";
+        case 250:
+        case 251:
+        case 253:
+        case 254:
+        case 255: return "set by the game for the ender doors (visited levels)";
+        default: return std::string();
+    }
+}
