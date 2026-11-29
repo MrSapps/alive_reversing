@@ -23,6 +23,7 @@ class AutomationServer;
 class EditorMod;
 class ModTreeWidget;
 class LevelDocument;
+struct LeadSource;
 class PropertyTreeWidget;
 class QDockWidget;
 class QUndoView;
@@ -80,6 +81,9 @@ public:
     // Exits and links. Follows exit `index` of an object of `tab`: opens the target path (the mod's, else a copy of the game's), frames its camera and selects the arrival object; on a broken exit says so
     // in the status bar. Back and forward go through the places visited like a browser. True if it went.
     bool GoToTargetOf(EditorTab* tab, MapObjectBase* object, int index);
+    // "Find what leads here" for an arrival object (door, well, teleporter, bird portal exit): scans the path files of the mod, the folder the path is in and the game's data between events and lists the exits
+    bool FindLeadsHere(EditorTab* tab, MapObjectBase* object);
+    bool FollowLead(EditorTab* tab, const LeadSource& source);
     bool GoBack();
     bool GoForward();
     // The shown place, for tests and automation

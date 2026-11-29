@@ -210,3 +210,54 @@ TEST(LinkTargets, ADoorsExitIsFoundInTheSamePathAnotherPathOrIsBroken)
     // The lever has no exit
     EXPECT_TRUE(LinkTargets::Of(*FindObject(model, "lever")).empty());
 }
+
+#include "SwitchConnect.hpp"
+
+TEST(SwitchConnect, ConnectPicksTheWritersIdOrAFreeOneAndDisconnectGivesTheFieldItsDefault)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("switches/path.json"), "feeco_depot");
+    const SwitchGraph g = SwitchGraph::Build(model);
+    MapObjectBase* foot30 = FindObject(model, "foot_switch", 170);
+    MapObjectBase* lever = FindObject(model, "lever");
+    MapObjectBase* doorNone = FindObject(model, "door", 330);
+    MapObjectBase* doorNone2 = FindObject(model, "door", 360);
+    MapObjectBase* light = FindObject(model, "status_light");
+    MapObjectBase* door1 = FindObject(model, "door", 300);
+    ASSERT_TRUE(foot30 && lever && doorNone && doorNone2 && light && door1);
+
+    // The writer has an id (30): the reader's Switch ID gets it (a door has several switch fields: the label says which)
+    SwitchPlan p = SwitchConnect::Connect(g, foot30, "", doorNone, "");
+    EXPECT_FALSE(p.mOk) << "a door reads several fields: ask which";
+    p = SwitchConnect::Connect(g, foot30, "", doorNone, "Switch ID");
+    ASSERT_TRUE(p.mOk) << p.mError;
+    EXPECT_EQ(p.mText, "Connect Foot Switch to Door via switch 30");
+    ASSERT_EQ(p.mChanges.size(), 1u);
+    EXPECT_EQ(p.mChanges[0].mObject, doorNone);
+    EXPECT_EQ(p.mChanges[0].mNewValue, 30);
+    // A door (both) with no id as the writer and a reader that has one (the status light, 99): the writer takes 99, nothing else changes
+    p = SwitchConnect::Connect(g, doorNone, "Switch ID", light, "Input Switch ID");
+    ASSERT_TRUE(p.mOk) << p.mError;
+    ASSERT_EQ(p.mChanges.size(), 1u);
+    EXPECT_EQ(p.mChanges[0].mObject, doorNone);
+    EXPECT_EQ(p.mChanges[0].mNewValue, 99);
+    // Neither has an id: the lowest free one for both
+    p = SwitchConnect::Connect(g, doorNone, "Switch ID", doorNone2, "Switch ID");
+    ASSERT_TRUE(p.mOk) << p.mError;
+    EXPECT_EQ(p.mId, 2);
+    EXPECT_EQ(p.mChanges.size(), 2u);
+    EXPECT_EQ(p.mText, "Connect Door to Door via switch 2");
+    // Already connected, itself, and a lever has nothing to read
+    EXPECT_FALSE(SwitchConnect::Connect(g, lever, "", door1, "Switch ID").mOk);
+    EXPECT_FALSE(SwitchConnect::Connect(g, lever, "", lever, "").mOk);
+    EXPECT_FALSE(SwitchConnect::Connect(g, door1, "Switch ID", lever, "").mOk);
+
+    // Disconnect: the Switch ID of door 1 (12) goes back to what a new door has (0); the hub ids (1) are not connections
+    p = SwitchConnect::Disconnect(g, door1, "");
+    ASSERT_TRUE(p.mOk) << p.mError;
+    EXPECT_EQ(p.mText, "Disconnect Door from switch 12");
+    ASSERT_EQ(p.mChanges.size(), 1u);
+    EXPECT_EQ(p.mChanges[0].mNewValue, 0);
+    EXPECT_FALSE(SwitchConnect::Disconnect(g, doorNone, "").mOk);
+    EXPECT_EQ(SwitchConnect::WriterFields(g, lever), (std::vector<std::string>{"Switch ID"}));
+}

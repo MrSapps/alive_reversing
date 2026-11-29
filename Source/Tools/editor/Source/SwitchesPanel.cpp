@@ -28,6 +28,11 @@ SwitchesPanel::SwitchesPanel(EditorTab* tab, LinkOverlay* overlay)
     mTree->setAlternatingRowColors(true);
     mTree->header()->setStretchLastSection(true);
     mTree->setUniformRowHeights(true);
+    mTree->header()->setSectionResizeMode(QHeaderView::Interactive);
+    mTree->setColumnWidth(0, 44);
+    mTree->setColumnWidth(1, 240);
+    mTree->setColumnWidth(2, 240);
+    mTree->setTextElideMode(Qt::ElideRight);
     layout->addWidget(mTree);
     setWidget(contents);
     mTimer.setSingleShot(true);
@@ -121,10 +126,14 @@ void SwitchesPanel::Rebuild()
         {
             item->setForeground(3, QColor(255, 200, 30));
         }
-        item->setToolTip(1, QString::fromStdString(r.mWriters));
-        item->setToolTip(2, QString::fromStdString(r.mReaders));
+        // The full lists, one object a line
+        const auto lines = [](const std::string& s) { return QString::fromStdString(s).replace(QStringLiteral(", "), QStringLiteral("\n")); };
+        item->setToolTip(0, tr("Switch %1\nWriters:\n%2\nReaders:\n%3").arg(QString::fromStdString(r.mId), lines(r.mWriters), lines(r.mReaders)));
+        item->setToolTip(1, lines(r.mWriters));
+        item->setToolTip(2, lines(r.mReaders));
+        item->setToolTip(3, QString::fromStdString(r.mNote));
     }
-    mTree->resizeColumnToContents(0);
+
 }
 
 std::vector<SwitchesPanel::Row> SwitchesPanel::Rows() const

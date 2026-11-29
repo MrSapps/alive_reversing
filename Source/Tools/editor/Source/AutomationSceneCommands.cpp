@@ -19,6 +19,7 @@
 #include "LinkOverlay.hpp"
 #include "SwitchesPanel.hpp"
 #include "LinkTargets.hpp"
+#include "LeadsHere.hpp"
 #include "ReflectedFields.hpp"
 #include <QUndoStack>
 #include <QCoreApplication>
@@ -428,6 +429,7 @@ namespace Automation
                 j["objectY"] = e.mResolved.mObjectY;
                 j["message"] = e.mResolved.mMessage;
                 j["badge"] = !e.mBadge.isEmpty();
+                j["pending"] = e.mResolved.mResult == ResolvedTarget::Result::Pending;
                 exits.push_back(j);
             }
             result["exits"] = exits;
@@ -437,9 +439,81 @@ namespace Automation
                 markers.push_back({{"tlv", ReflectedFields::Of(*m.mObject).mTlv}, {"x", m.mObject->XPos()}, {"y", m.mObject->YPos()}, {"text", m.mText}});
             }
             result["markers"] = markers;
+            result["pending"] = links->PendingExits();
             result["buildMicros"] = links->LastBuildMicros();
             result["endpoints"] = static_cast<int>(links->Graph().Endpoints().size());
             return result;
+        }
+        if (cmd == "connect_switch" || cmd == "disconnect_switch")
+        {
+            // Finds the objects by TLV and top left, as the drag or the menu would (fields by label, empty: the only one): "writer"/"reader" are {tlv,x,y,field}
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            const auto find = [&](const nlohmann::json& j) -> MapObjectBase*
+            {
+                for (const auto& camera : tab->GetModel().GetCameras())
+                {
+                    for (const auto& o : camera->mMapObjects)
+                    {
+                        if (o->XPos() == j.at("x").get<int>() && o->YPos() == j.at("y").get<int>() && ReflectedFields::Of(*o).mTlv == j.at("tlv").get<std::string>())
+                        {
+                            return o.get();
+                        }
+                    }
+                }
+                return nullptr;
+            };
+            nlohmann::json r = nlohmann::json::object();
+            if (cmd == "connect_switch")
+            {
+                MapObjectBase* w = find(request.at("writer"));
+                MapObjectBase* rd = find(request.at("reader"));
+                r["ok"] = w && rd && tab->ConnectSwitch(w, request.at("writer").value("field", std::string()), rd, request.at("reader").value("field", std::string()));
+            }
+            else
+            {
+                MapObjectBase* o = find(request.at("object"));
+                r["ok"] = o && tab->DisconnectSwitch(o, request.at("object").value("field", std::string()));
+            }
+            return r;
+        }
+        if (cmd == "find_leads_here")
+        {
+            // Starts the scan for the selected object (the results come in between events: poll "leads_here")
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json r = nlohmann::json::object();
+            r["started"] = false;
+            for (const SelectionHandle& h : tab->GetSelection().Handles())
+            {
+                if (h.mObject)
+                {
+                    r["started"] = mainWindow->FindLeadsHere(tab, h.mObject);
+                    break;
+                }
+            }
+            return r;
+        }
+        if (cmd == "leads_here")
+        {
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json r = nlohmann::json::object();
+            const LeadsHereScanner* s = tab->LeadsHere()->Scanner();
+            r["scanning"] = s != nullptr && !s->IsDone();
+            r["scanned"] = s ? s->Scanned() : 0;
+            r["total"] = s ? s->Total() : 0;
+            nlohmann::json results = nlohmann::json::array();
+            if (s)
+            {
+                for (const LeadSource& l : s->Results())
+                {
+                    results.push_back({{"file", l.mFile.toStdString()}, {"level", l.mLevel}, {"path", l.mPath}, {"tlv", l.mTlv}, {"x", l.mX}, {"y", l.mY}, {"label", l.mLabel}, {"describe", l.mDescribe}});
+                }
+            }
+            r["results"] = results;
+            if (request.contains("follow") && s && request.at("follow").get<int>() < static_cast<int>(s->Results().size()))
+            {
+                r["followed"] = mainWindow->FollowLead(tab, s->Results()[static_cast<size_t>(request.at("follow").get<int>())]);
+            }
+            return r;
         }
         if (cmd == "switches_panel")
         {

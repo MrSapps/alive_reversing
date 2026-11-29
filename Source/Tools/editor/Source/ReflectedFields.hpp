@@ -32,4 +32,12 @@ struct ReflectedFields final
     std::string Enum(const std::string& label) const;
 
     static ReflectedFields Of(MapObjectBase& object);
+
+    // What a new object of a TLV type has in an integer field (the editor's own default: 0, or 1 for a hub id)
+    struct ReflectedNone final
+    {
+        bool mFound = false;
+        s32 mValue = 0;
+    };
+    static ReflectedNone DefaultOf(const std::string& tlv, const std::string& label);
 };

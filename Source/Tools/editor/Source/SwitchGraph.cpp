@@ -46,10 +46,6 @@ SwitchGraph SwitchGraph::Build(const Model& model)
             }
             for (const ReflectedInt& field : fields.mInts)
             {
-                if (!SwitchRoles::LooksLikeSwitchField(field.mName))
-                {
-                    continue;
-                }
                 const SwitchRoleEntry* entry = SwitchRoles::Find(fields.mTlv, field.mName);
                 if (!entry || entry->mRole == SwitchRole::NotAnId || entry->mRole == SwitchRole::Unused)
                 {

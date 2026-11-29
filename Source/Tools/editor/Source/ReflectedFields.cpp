@@ -94,3 +94,27 @@ ReflectedFields ReflectedFields::Of(MapObjectBase& object)
     object.Visit(collector);
     return out;
 }
+
+ReflectedFields::ReflectedNone ReflectedFields::DefaultOf(const std::string& tlv, const std::string& label)
+{
+    ReflectedNone out;
+    for (auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
+    {
+        if (!funcs.mNewFunc)
+        {
+            continue;
+        }
+        auto object = funcs.mNewFunc();
+        const ReflectedFields f = ReflectedFields::Of(*object);
+        if (f.mTlv == tlv)
+        {
+            if (const ReflectedInt* i = f.Int(label))
+            {
+                out.mFound = true;
+                out.mValue = i->Get();
+            }
+            return out;
+        }
+    }
+    return out;
+}

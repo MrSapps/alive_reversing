@@ -28,6 +28,7 @@
 #include "LinkOverlay.hpp"
 #include "SwitchesPanel.hpp"
 #include "LinkTargets.hpp"
+#include "LeadsHere.hpp"
 #include "ReflectedFields.hpp"
 #include "PropertyTreeWidget.hpp"
 #include <QDockWidget>
@@ -406,6 +407,24 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                         }
                     }
                     statusBar()->showMessage(tr("Select a door, well or teleporter to go to where it leads"), 4000);
+                }
+            });
+        auto* findLeads = m_ui->menuEdit->addAction(tr("Find what leads here"));
+        findLeads->setObjectName("actionFindLeadsHere");
+        findLeads->setToolTip(tr("List the doors, wells and teleporters of the mod, this folder and the game's data that lead to the selected door, well, teleporter or bird portal exit; double-click one to go there"));
+        connect(findLeads, &QAction::triggered, this, [this]()
+            {
+                if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
+                {
+                    for (const SelectionHandle& h : pTab->GetSelection().Handles())
+                    {
+                        if (h.mObject)
+                        {
+                            FindLeadsHere(pTab, h.mObject);
+                            return;
+                        }
+                    }
+                    statusBar()->showMessage(tr("Select a door, well, teleporter or bird portal exit first"), 4000);
                 }
             });
         mGoBackAction = m_ui->menuEdit->addAction(tr("Back (to the previous place)"));
@@ -952,7 +971,7 @@ EditorMainWindow::Place EditorMainWindow::CurrentPlace() const
 EditorTab* EditorMainWindow::OpenTargetFile(const QString& file, bool fromMod, const std::string& level, int path)
 {
     // Already open (as the file, or as the copy of base data made before)?
-    const QString copyName = QStringLiteral("%1 p%2 (game data).json").arg(QString::fromStdString(level)).arg(path);
+    const QString copyName = QStringLiteral("%1 p%2 (game data copy).json").arg(QString::fromStdString(level)).arg(path);
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
         auto* t = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
@@ -976,6 +995,7 @@ EditorTab* EditorMainWindow::OpenTargetFile(const QString& file, bool fromMod, c
         recovery.mImageDirectory = QFileInfo(file).absolutePath();
         EditorTab* t = AddModelTab(std::move(model), copyName, true, recovery);
         t->setProperty("sourceFile", file);
+        t->SetGameDataCopy(true);
         return t;
     }
     catch (const std::exception&)
@@ -1067,6 +1087,50 @@ bool EditorMainWindow::GoToTargetOf(EditorTab* tab, MapObjectBase* object, int i
         const Model& m = dest->GetModel();
         dest->CenterViewOn(QPointF((resolved.mCameraX + 0.5) * m.CameraGridWidth(), (resolved.mCameraY + 0.5) * m.CameraGridHeight()));
     }
+    mNav.push_back(CurrentPlace());
+    mNavPos = static_cast<int>(mNav.size()) - 1;
+    return true;
+}
+
+bool EditorMainWindow::FindLeadsHere(EditorTab* tab, MapObjectBase* object)
+{
+    QStringList roots;
+    const QString own = tab->property("sourceFile").toString().isEmpty() ? tab->GetPathDirectory() : QFileInfo(tab->property("sourceFile").toString()).absolutePath();
+    roots << QDir::cleanPath(own + QStringLiteral("/../.."));
+    const QString game = tab->GetModel().Game() == GameType::eAo ? QStringLiteral("ao") : QStringLiteral("ae");
+    for (const QString& root : {mGameDataDir, QCoreApplication::applicationDirPath(), QDir::currentPath()})
+    {
+        if (!root.isEmpty() && QFileInfo(root + QStringLiteral("/relive_data/") + game + QStringLiteral("/levels")).isDir())
+        {
+            roots << root + QStringLiteral("/relive_data/") + game + QStringLiteral("/levels");
+        }
+    }
+    return tab->LeadsHere()->Find(object, roots, mCurrentMod ? mCurrentMod->mDirectory + QStringLiteral("/levels") : QString());
+}
+
+bool EditorMainWindow::FollowLead(EditorTab* tab, const LeadSource& source)
+{
+    const Place before = CurrentPlace();
+    if (mNavPos < 0)
+    {
+        mNav.push_back(before);
+        mNavPos = 0;
+    }
+    else
+    {
+        mNav[static_cast<size_t>(mNavPos)] = before;
+        mNav.resize(static_cast<size_t>(mNavPos) + 1);
+    }
+    EditorTab* dest = OpenTargetFile(source.mFile, source.mFromMod, source.mLevel, source.mPath);
+    if (!dest)
+    {
+        statusBar()->showMessage(tr("Could not open %1").arg(source.mFile), 8000);
+        return false;
+    }
+    (void)tab;
+    m_ui->tabWidget->setCurrentWidget(dest);
+    SetLevelIsCurrent(false);
+    dest->SelectObjectAt(source.mTlv, source.mX, source.mY);
     mNav.push_back(CurrentPlace());
     mNavPos = static_cast<int>(mNav.size()) - 1;
     return true;
@@ -1193,6 +1257,14 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     connect(view, &EditorTab::GoToTargetRequested, this, [this, view](MapObjectBase* object, int index)
     {
         GoToTargetOf(view, object, index);
+    });
+    connect(view, &EditorTab::FindLeadsRequested, this, [this, view](MapObjectBase* object)
+    {
+        FindLeadsHere(view, object);
+    });
+    connect(view, &EditorTab::FollowLeadRequested, this, [this, view](const LeadSource& source)
+    {
+        FollowLead(view, source);
     });
     view->SetPathFinder([this, view](const std::string& level, int path, bool& fromMod)
     {

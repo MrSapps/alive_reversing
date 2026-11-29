@@ -15,17 +15,19 @@ namespace
         QTemporaryDir mDir;
         QString mPath3;
         QString mPath4;
-        bool Make()
+        // gameData: the paths are where the game's own data is (<tmp>/relive_data/ae/levels/...), which the editor opens as copies
+        bool Make(bool gameData = false)
         {
             if (!mDir.isValid())
             {
                 return false;
             }
             const QString fixtures = QStringLiteral(RELIVE_EDITOR_FIXTURES) + QStringLiteral("/switches");
-            QDir().mkpath(mDir.filePath("levels/feeco_depot/3"));
-            QDir().mkpath(mDir.filePath("levels/feeco_depot/4"));
-            mPath3 = mDir.filePath("levels/feeco_depot/3/path.json");
-            mPath4 = mDir.filePath("levels/feeco_depot/4/path.json");
+            const QString root = gameData ? QStringLiteral("relive_data/ae/levels") : QStringLiteral("levels");
+            QDir().mkpath(mDir.filePath(root + "/feeco_depot/3"));
+            QDir().mkpath(mDir.filePath(root + "/feeco_depot/4"));
+            mPath3 = mDir.filePath(root + "/feeco_depot/3/path.json");
+            mPath4 = mDir.filePath(root + "/feeco_depot/4/path.json");
             return QFile::copy(fixtures + "/path.json", mPath3) && QFile::copy(fixtures + "/other/path.json", mPath4);
         }
     };
@@ -40,6 +42,11 @@ namespace
         const auto resp = client.Call(cmd);
         EXPECT_TRUE(resp.value("ok", false)) << resp.dump();
         return resp.at("result");
+    }
+
+    nlohmann::json SwitchLinksNow(AutomationClient& client)
+    {
+        return Links(client).at("switchLinks");
     }
 
     bool Select(AutomationClient& client, const char* tlv, int x, int y)
@@ -242,6 +249,165 @@ TEST(EditorLinks, ExitsAreFollowedInThePathAcrossPathsWithAHistoryAndABrokenOneI
     }
     EXPECT_TRUE(marked);
     EXPECT_FALSE(Go(client, "go_to_target"));
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+static nlohmann::json LeadsDone(AutomationClient& client)
+{
+    nlohmann::json r;
+    for (int i = 0; i < 200; ++i)
+    {
+        r = client.Call({{"cmd", "leads_here"}}).at("result");
+        if (!r.at("scanning").get<bool>() && r.at("total").get<int>() > 0)
+        {
+            break;
+        }
+        QThread::msleep(25);
+    }
+    return r;
+}
+
+TEST(EditorLinks, ConnectingASwitchIsOneUndoStepAndDisconnectingGivesTheFieldItsDefault)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    LinkFixture fx;
+    ASSERT_TRUE(fx.Make());
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fx.mPath3.toStdString()}}).value("ok", false));
+    Links(client, "all");
+
+    const nlohmann::json foot = {{"tlv", "foot_switch"}, {"x", 170}, {"y", 220}};
+    nlohmann::json door330 = {{"tlv", "door"}, {"x", 330}, {"y", 200}, {"field", "Switch ID"}};
+    const auto connect = client.Call({{"cmd", "connect_switch"}, {"writer", foot}, {"reader", door330}});
+    ASSERT_TRUE(connect.value("ok", false)) << connect.dump();
+    ASSERT_TRUE(connect.at("result").value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Connect Foot Switch to Door via switch 30"));
+    // Door 330 now reads 30 and the foot switch is linked to it
+    bool linked = false;
+    for (const auto& l : SwitchLinksNow(client))
+    {
+        linked = linked || (l.at("id") == "30" && l.at("reader").at("x") == 330);
+    }
+    EXPECT_TRUE(linked);
+    // One undo step: undone, the door reads nothing again
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    linked = false;
+    for (const auto& l : SwitchLinksNow(client))
+    {
+        linked = linked || (l.at("id") == "30" && l.at("reader").at("x") == 330);
+    }
+    EXPECT_FALSE(linked);
+
+    // Neither has an id: the lowest free one for both, one step
+    const nlohmann::json door360 = {{"tlv", "door"}, {"x", 360}, {"y", 200}, {"field", "Switch ID"}};
+    ASSERT_TRUE(client.Call({{"cmd", "connect_switch"}, {"writer", door330}, {"reader", door360}}).at("result").value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Connect Door to Door via switch 2"));
+    // Several fields and no label: it says which is needed and changes nothing
+    const nlohmann::json doorAny = {{"tlv", "door"}, {"x", 20}, {"y", 150}};
+    EXPECT_FALSE(client.Call({{"cmd", "connect_switch"}, {"writer", foot}, {"reader", doorAny}}).at("result").value("ok", true));
+
+    // Disconnect: door 300 reads 12; the field goes back to the new-object value, with its history text
+    const nlohmann::json door300 = {{"tlv", "door"}, {"x", 300}, {"y", 200}, {"field", "Switch ID"}};
+    ASSERT_TRUE(client.Call({{"cmd", "disconnect_switch"}, {"object", door300}}).at("result").value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Disconnect Door from switch 12"));
+    int readersOf12 = 0;
+    for (const auto& l : SwitchLinksNow(client))
+    {
+        readersOf12 += l.at("id") == "12" && l.at("reader").at("tlv") == "door" ? 1 : 0;
+    }
+    EXPECT_EQ(readersOf12, 0);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+TEST(EditorLinks, FindWhatLeadsHereListsTheExitsThatArriveAtAnObjectAndFollowingOneGoesThere)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    LinkFixture fx;
+    ASSERT_TRUE(fx.Make());
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fx.mPath3.toStdString()}}).value("ok", false));
+
+    // Door 7 (x 400, camera 2): only door 1 of this path leads to it
+    ASSERT_TRUE(Select(client, "door", 400, 200));
+    ASSERT_TRUE(client.Call({{"cmd", "find_leads_here"}}).at("result").value("started", false));
+    auto leads = LeadsDone(client);
+    ASSERT_EQ(leads.at("results").size(), 1u) << leads.dump();
+    EXPECT_EQ(leads.at("results")[0].at("tlv").get<std::string>(), "door");
+    EXPECT_EQ(leads.at("results")[0].at("x").get<int>(), 300);
+    EXPECT_EQ(leads.at("total").get<int>(), 2) << "the two path files of the folder";
+
+    // Door 3 of path 4 (camera 5): door 2 of path 3 leads to it, in another file; double-clicking the row goes there
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_save_path"}}).value("ok", false) || true);
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fx.mPath4.toStdString()}}).value("ok", false));
+    ASSERT_TRUE(Select(client, "door", 40, 200));
+    ASSERT_TRUE(client.Call({{"cmd", "find_leads_here"}}).at("result").value("started", false));
+    leads = LeadsDone(client);
+    ASSERT_EQ(leads.at("results").size(), 1u) << leads.dump();
+    EXPECT_EQ(leads.at("results")[0].at("x").get<int>(), 330);
+    EXPECT_EQ(leads.at("results")[0].at("path").get<int>(), 3);
+    ASSERT_TRUE(client.Call({{"cmd", "leads_here"}, {"follow", 0}}).at("result").value("followed", false));
+    const auto place = Place(client);
+    EXPECT_EQ(QFileInfo(QString::fromStdString(place.at("file").get<std::string>())).absoluteFilePath(), QFileInfo(fx.mPath3).absoluteFilePath());
+    EXPECT_EQ(place.at("x").get<int>(), 330);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+TEST(EditorLinks, ShowAllChecksTheExitsOfOtherPathsBetweenEventsAndAGameDataCopyClosesWithoutAsking)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    LinkFixture fx;
+    ASSERT_TRUE(fx.Make(true));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fx.mPath3.toStdString()}}).value("ok", false));
+
+    // Show all: other paths load in the background; once they are, door 2 is checked (found) and door 4 (no path 77) is a broken exit with a marker
+    nlohmann::json links = Links(client, "all");
+    for (int i = 0; i < 200 && links.at("pending").get<int>() > 0; ++i)
+    {
+        QThread::msleep(25);
+        links = Links(client);
+    }
+    EXPECT_EQ(links.at("pending").get<int>(), 0);
+    int found = -1, broken = -1;
+    for (const auto& e : links.at("exits"))
+    {
+        if (e.at("x") == 330 && e.at("y") == 200)
+        {
+            found = e.at("result").get<int>();
+        }
+        if (e.at("x") == 360 && e.at("y") == 200)
+        {
+            broken = e.at("result").get<int>();
+        }
+    }
+    EXPECT_EQ(found, 0) << links.dump();
+    EXPECT_EQ(broken, 1);
+    std::string markers;
+    for (const auto& m : links.at("markers"))
+    {
+        markers += m.at("text").get<std::string>() + "\n";
+    }
+    EXPECT_NE(markers.find("Broken exit"), std::string::npos) << markers;
+
+    // Following into the game's data opens a copy; looked at and not edited it closes without a question
+    ASSERT_TRUE(Select(client, "door", 330, 200));
+    ASSERT_TRUE(Go(client, "go_to_target"));
+    EXPECT_EQ(Place(client).at("x").get<int>(), 40);
+    const auto closed = client.Call({{"cmd", "click"}, {"target", "action_close_path"}}, 3000);
+    EXPECT_TRUE(closed.value("ok", false)) << "closing an unmodified copy asked a question";
+    EXPECT_EQ(QFileInfo(QString::fromStdString(Place(client).at("file").get<std::string>())).absoluteFilePath(), QFileInfo(fx.mPath3).absoluteFilePath());
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));

@@ -3,8 +3,12 @@
 #include "EditorGraphicsScene.hpp"
 #include "EditorCamera.hpp"
 #include "Selection.hpp"
+#include "SwitchConnect.hpp"
+#include <QMenu>
+#include <QCursor>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOptionGraphicsItem>
@@ -41,6 +45,47 @@ LinkOverlay::LinkOverlay(EditorTab& tab, TargetResolver::FindFile findFile)
     setFlag(QGraphicsItem::ItemHasNoContents, false);
     setAcceptedMouseButtons(Qt::NoButton);
     mTab.GetModel().AddObserver(mObserver.get());
+    // Other paths are read one at a time between events, not in a loop of their own
+    mPrefetch.setInterval(0);
+    mPrefetch.setSingleShot(true);
+    connect(&mPrefetch, &QTimer::timeout, this, &LinkOverlay::LoadNextWanted);
+    // A path file that changes on disk (saved from another tab, or by hand) is read again
+    connect(&mWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString& file)
+        {
+            mResolver.ForgetFile(file.toStdString());
+            if (QFileInfo::exists(file))
+            {
+                mWatcher.addPath(file);
+            }
+            update();
+        });
+}
+
+void LinkOverlay::UpdateWatches()
+{
+    for (const std::string& f : mResolver.LoadedFiles())
+    {
+        if (!mWatcher.files().contains(QString::fromStdString(f)))
+        {
+            mWatcher.addPath(QString::fromStdString(f));
+        }
+    }
+}
+
+void LinkOverlay::LoadNextWanted()
+{
+    const bool more = mResolver.LoadOneWanted();
+    UpdateWatches();
+    update();
+    if (more)
+    {
+        mPrefetch.start();
+    }
+}
+
+int LinkOverlay::PendingExits() const
+{
+    return mResolver.HasWanted() ? 1 : 0;
 }
 
 LinkOverlay::~LinkOverlay()
@@ -155,15 +200,7 @@ std::vector<LinkOverlay::VisibleExit> LinkOverlay::ExitsOf(const std::vector<Map
             VisibleExit e;
             e.mObject = object;
             e.mTarget = t;
-            const bool samePath = t.mHasPoint || ((t.mLevel.empty() || t.mLevel == model.LevelName()) && (t.mPath < 0 || t.mPath == model.GetPathId()));
-            if (samePath || resolveOtherPaths)
-            {
-                e.mResolved = mResolver.Resolve(t, model);
-            }
-            else
-            {
-                e.mResolved.mSamePath = false;
-            }
+            e.mResolved = mResolver.Resolve(t, model, resolveOtherPaths);
             out.push_back(std::move(e));
         }
     }
@@ -176,8 +213,13 @@ std::vector<LinkOverlay::VisibleExit> LinkOverlay::VisibleExits()
     {
         return {};
     }
-    // Other paths are loaded only for the selected objects (a path file each): "show all" names the destinations without checking them
+    // The selected objects' exits load the other paths at once; "show all" asks for them to be loaded between events (they show as checked as they arrive)
     std::vector<VisibleExit> exits = ExitsOf(Focus(), mMode == Mode::Selection);
+    if (mResolver.HasWanted() && !mPrefetch.isActive())
+    {
+        mPrefetch.start();
+    }
+    UpdateWatches();
     const QFontMetricsF fm{QFont()};
     for (VisibleExit& e : exits)
     {
@@ -237,8 +279,54 @@ static QPointF Edge(const QRectF& r, const QPointF& towards)
     return c + d * s;
 }
 
-static void DrawArrow(QPainter* p, const QPointF& from, const QPointF& to, const QColor& colour, bool dashed, const QString& label)
+static void DrawArrow(QPainter* p, const QPointF& fromIn, const QPointF& toIn, const QColor& colour, bool dashed, const QString& label, const QRectF& fromRect = QRectF(), const QRectF& toRect = QRectF())
 {
+    QPointF from = fromIn;
+    QPointF to = toIn;
+    // Two objects side by side: the straight arrow would be a few pixels. It is drawn from the top of one over to the top of the other in an arc, so there is always an arrow to follow
+    const qreal gap = std::hypot((to - from).x(), (to - from).y());
+    if (gap < 60.0 && !fromRect.isNull() && !toRect.isNull())
+    {
+        from = QPointF(fromRect.center().x(), fromRect.top());
+        to = QPointF(toRect.center().x(), toRect.top());
+        if (std::hypot((to - from).x(), (to - from).y()) < 14.0)
+        {
+            to.setX(to.x() + 14.0);
+        }
+        QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
+        pen.setCosmetic(true);
+        p->setPen(pen);
+        p->setBrush(Qt::NoBrush);
+        const QPointF ctrl((from.x() + to.x()) / 2, std::min(from.y(), to.y()) - 52.0);
+        QPainterPath path(from);
+        path.quadTo(ctrl, to);
+        p->drawPath(path);
+        const QPointF tangent = to - ctrl;
+        const qreal tl = std::max<qreal>(1.0, std::hypot(tangent.x(), tangent.y()));
+        const QPointF u = tangent / tl;
+        const QPointF n(-u.y(), u.x());
+        QPolygonF head;
+        head << to << (to - u * 12.0 + n * 6.0) << (to - u * 12.0 - n * 6.0);
+        p->setBrush(colour);
+        p->setPen(Qt::NoPen);
+        p->drawPolygon(head);
+        if (!label.isEmpty())
+        {
+            QFont f;
+            f.setPixelSize(13);
+            f.setBold(true);
+            p->setFont(f);
+            const QFontMetricsF fm(f);
+            const QPointF lp((from.x() + to.x()) / 2, ctrl.y() + 26.0);
+            const QRectF box = fm.boundingRect(label).adjusted(-4, -2, 4, 2).translated(lp.x() - fm.horizontalAdvance(label) / 2, lp.y() - 8);
+            p->setBrush(QColor(0, 0, 0, 190));
+            p->setPen(Qt::NoPen);
+            p->drawRoundedRect(box, 3, 3);
+            p->setPen(colour.lighter(130));
+            p->drawText(box, Qt::AlignCenter, label);
+        }
+        return;
+    }
     QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
     pen.setCosmetic(true);
     p->setPen(pen);
@@ -288,7 +376,8 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
     const QRectF exposed = option->exposedRect.adjusted(-60, -60, 60, 60);
     painter->setRenderHint(QPainter::Antialiasing, true);
 
-    // Switch links, one per writer and reader of an id, labelled with the id and the operation
+    // Switch links, one per writer and reader of an id, labelled with the id and the operation; both objects of a link get an outline in the link's colour
+    std::set<const MapObjectBase*> ends;
     for (const SwitchGraph::Link& l : VisibleSwitchLinks())
     {
         const QRectF a = RectOf(l.mWriter->mObject);
@@ -302,7 +391,20 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         {
             label += QStringLiteral(" ") + QString::fromStdString(l.mWriter->mOperation).replace('_', ' ');
         }
-        DrawArrow(painter, Edge(a, b.center()), Edge(b, a.center()), kSwitchColour, false, label);
+        DrawArrow(painter, Edge(a, b.center()), Edge(b, a.center()), kSwitchColour, false, label, a, b);
+        ends.insert(l.mWriter->mObject);
+        ends.insert(l.mReader->mObject);
+    }
+
+    {
+        QPen pen(kSwitchColour, 3.0);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->setBrush(Qt::NoBrush);
+        for (const MapObjectBase* o : ends)
+        {
+            painter->drawRect(RectOf(o).adjusted(-3, -3, 3, 3));
+        }
     }
 
     // Exits: an arrow to the arrival object (or the camera) of this path, a badge for another path
@@ -346,7 +448,7 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             }
             if (e.mResolved.mResult == ResolvedTarget::Result::Found && exposed.intersects(from.united(to)))
             {
-                DrawArrow(painter, Edge(from, to.center()), Edge(to, from.center()), colour, !e.mResolved.mHasObject, label);
+                DrawArrow(painter, Edge(from, to.center()), Edge(to, from.center()), colour, !e.mResolved.mHasObject, label, from, to);
             }
         }
         if (!e.mBadge.isEmpty() && exposed.intersects(e.mBadge))
@@ -365,6 +467,31 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             painter->setPen(colour.lighter(140));
             painter->drawText(e.mBadge, Qt::AlignCenter, text);
         }
+    }
+
+    // The link handles of the selected objects that set a switch, and the line being dragged from one
+    if (mMode != Mode::Off)
+    {
+        for (const SelectionHandle& h : mTab.GetSelection().Handles())
+        {
+            if (h.mObject && mTab.GetModel().HasObject(h.mObject) && !SwitchConnect::WriterFields(Graph(), h.mObject).empty())
+            {
+                const QRectF hr = HandleRect(h.mObject);
+                QPen pen(kSwitchColour, 2.0);
+                pen.setCosmetic(true);
+                painter->setPen(pen);
+                painter->setBrush(QColor(20, 50, 10, 220));
+                painter->drawEllipse(hr);
+                painter->drawLine(QPointF(hr.left() + 4, hr.center().y()), QPointF(hr.right() - 4, hr.center().y()));
+            }
+        }
+    }
+    if (mConnectFrom)
+    {
+        QPen pen(kSwitchColour, 2.5, Qt::DotLine);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->drawLine(RectOf(mConnectFrom).center(), mConnectPos);
     }
 
     // Markers: an object with a problem the overlay knows of
@@ -417,4 +544,148 @@ bool LinkOverlay::FollowAt(const QPointF& scenePos)
         }
     }
     return false;
+}
+
+QRectF LinkOverlay::HandleRect(const MapObjectBase* object) const
+{
+    const QRectF r = RectOf(object);
+    return QRectF(r.right() + 4, r.center().y() - 8, 16, 16);
+}
+
+MapObjectBase* LinkOverlay::HandleObjectAt(const QPointF& scenePos)
+{
+    if (mMode == Mode::Off)
+    {
+        return nullptr;
+    }
+    for (const SelectionHandle& h : mTab.GetSelection().Handles())
+    {
+        if (h.mObject && mTab.GetModel().HasObject(h.mObject) && HandleRect(h.mObject).adjusted(-3, -3, 3, 3).contains(scenePos) && !SwitchConnect::WriterFields(Graph(), h.mObject).empty())
+        {
+            return h.mObject;
+        }
+    }
+    return nullptr;
+}
+
+bool LinkOverlay::BeginConnect(MapObjectBase* writer, const std::string& writerLabel, bool armed)
+{
+    std::string label = writerLabel;
+    const std::vector<std::string> fields = SwitchConnect::WriterFields(Graph(), writer);
+    if (fields.empty())
+    {
+        mTab.ShowMessage(QObject::tr("%1 does not set a switch").arg(QString::fromStdString(SwitchConnect::NameOf(writer))));
+        return false;
+    }
+    if (label.empty())
+    {
+        if (fields.size() == 1)
+        {
+            label = fields[0];
+        }
+        else
+        {
+            QMenu menu;
+            for (const std::string& f : fields)
+            {
+                menu.addAction(QString::fromStdString(f))->setData(QString::fromStdString(f));
+            }
+            QAction* chosen = menu.exec(QCursor::pos());
+            if (!chosen)
+            {
+                return false;
+            }
+            label = chosen->data().toString().toStdString();
+        }
+    }
+    mConnectFrom = writer;
+    mConnectField = label;
+    mConnectArmed = armed;
+    mConnectDragging = !armed;
+    mConnectPos = RectOf(writer).center();
+    mTab.ShowMessage(armed ? QObject::tr("Click the object that should read this switch (Escape cancels)") : QString());
+    update();
+    return true;
+}
+
+void LinkOverlay::CancelConnect()
+{
+    mConnectFrom = nullptr;
+    mConnectArmed = false;
+    mConnectDragging = false;
+    update();
+}
+
+bool LinkOverlay::OnPress(const QPointF& scenePos)
+{
+    if (mConnectFrom && mConnectArmed)
+    {
+        FinishConnect(scenePos);
+        return true;
+    }
+    if (MapObjectBase* obj = HandleObjectAt(scenePos))
+    {
+        return BeginConnect(obj, std::string(), false);
+    }
+    return false;
+}
+
+void LinkOverlay::OnMove(const QPointF& scenePos)
+{
+    mConnectPos = scenePos;
+    update();
+}
+
+bool LinkOverlay::OnRelease(const QPointF& scenePos)
+{
+    if (mConnectFrom && mConnectDragging)
+    {
+        FinishConnect(scenePos);
+        return true;
+    }
+    return false;
+}
+
+void LinkOverlay::FinishConnect(const QPointF& scenePos)
+{
+    MapObjectBase* writer = mConnectFrom;
+    const std::string writerLabel = mConnectField;
+    CancelConnect();
+    // The reader: the smallest object under the point that reads a switch
+    MapObjectBase* reader = nullptr;
+    qreal best = 1e18;
+    for (const auto& camera : mTab.GetModel().GetCameras())
+    {
+        for (const auto& o : camera->mMapObjects)
+        {
+            const QRectF r = RectOf(o.get());
+            if (o.get() != writer && r.contains(scenePos) && !SwitchConnect::ReaderFields(Graph(), o.get()).empty() && r.width() * r.height() < best)
+            {
+                best = r.width() * r.height();
+                reader = o.get();
+            }
+        }
+    }
+    if (!reader)
+    {
+        mTab.ShowMessage(QObject::tr("There is no object there that reads a switch"));
+        return;
+    }
+    std::string readerLabel;
+    const std::vector<std::string> fields = SwitchConnect::ReaderFields(Graph(), reader);
+    if (fields.size() > 1)
+    {
+        QMenu menu;
+        for (const std::string& f : fields)
+        {
+            menu.addAction(QString::fromStdString(f))->setData(QString::fromStdString(f));
+        }
+        QAction* chosen = menu.exec(QCursor::pos());
+        if (!chosen)
+        {
+            return;
+        }
+        readerLabel = chosen->data().toString().toStdString();
+    }
+    mTab.ConnectSwitch(writer, writerLabel, reader, readerLabel);
 }

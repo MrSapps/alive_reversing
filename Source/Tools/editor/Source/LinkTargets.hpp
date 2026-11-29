@@ -38,6 +38,7 @@ struct ResolvedTarget final
         NoCamera,     // the path has no camera of that number
         NoObject,     // the camera is there but has no arrival object with that id: a broken exit (the game stops with "Couldn't find target door")
         Nothing,      // the object has no target (a point, or no destination fields set)
+        Pending,      // another path that is not loaded yet (asked for with allowLoad false): it is queued, LoadOneWanted() loads it
     };
     Result mResult = Result::Nothing;
     bool mSamePath = false;
@@ -71,11 +72,29 @@ public:
     {
     }
     ~TargetResolver();
-    ResolvedTarget Resolve(const ExitTarget& target, const Model& thisPath);
+    // allowLoad false: a path that is not loaded yet gives Result::Pending (and is wanted) instead of being loaded now
+    ResolvedTarget Resolve(const ExitTarget& target, const Model& thisPath, bool allowLoad = true);
+    // Loads one wanted path (a file read and parse). True while more are wanted.
+    bool LoadOneWanted();
+    bool HasWanted() const
+    {
+        return !mWanted.empty();
+    }
+    // The files loaded so far (to watch them)
+    std::vector<std::string> LoadedFiles() const;
+    // A file changed on disk: its model is dropped (loaded again when asked for)
+    void ForgetFile(const std::string& file);
     // Forgets the loaded paths (a path file changed)
     void Forget();
 
 private:
     FindFile mFindFile;
-    std::map<std::string, std::shared_ptr<Model>> mLoaded;
+    std::map<std::string, std::shared_ptr<Model>> mLoaded; // key: file and its time
+    struct Wanted final
+    {
+        std::string mFile;
+        std::string mLevel;
+    };
+    std::vector<Wanted> mWanted;
+    std::shared_ptr<Model> LoadModel(const std::string& file, const std::string& level, std::string& error);
 };

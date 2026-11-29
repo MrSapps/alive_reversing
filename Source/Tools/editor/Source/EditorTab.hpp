@@ -32,6 +32,7 @@ class ResizeableArrowItem;
 class ResizeableRectItem;
 class CameraGraphicsItem;
 class MapObjectBase;
+struct SwitchPlan;
 class CollisionObject;
 class ClipBoard;
 class GridSnapSettings;
@@ -42,6 +43,8 @@ struct PendingEdit;
 class AutosaveObserver;
 class LinkOverlay;
 class SwitchesPanel;
+class LeadsHerePanel;
+struct LeadSource;
 class MapObjectBase;
 class SpriteContext;
 
@@ -103,14 +106,18 @@ public:
     // Adds a collision line from p1 to p2 (clamped into the map) and selects it.
     void AddCollisionLine(QPoint p1, QPoint p2);
 
-    void AddCommand(QUndoCommand* pCmd)
-    {
-        mUndoStack.push(pCmd);
-    }
+    void AddCommand(QUndoCommand* pCmd);
 
     bool IsClean() const
     {
-        return !mIsTempFile && mUndoStack.isClean() && !mStartsModified;
+        return (!mIsTempFile || mGameDataCopy) && mUndoStack.isClean() && !mStartsModified;
+    }
+    // A tab that holds a copy of the game's own path file (opened by following an exit): it is not a document of its own until edited, so it closes without a question while nothing is changed;
+    // Save (As) never writes the game's file
+    void SetGameDataCopy(bool copy)
+    {
+        mGameDataCopy = copy;
+        UpdateTabTitle(IsClean());
     }
 
     // The recovery document of this tab (see RecoveryStore).
@@ -182,6 +189,10 @@ public:
     {
         return mLinks;
     }
+    LeadsHerePanel* LeadsHere() const
+    {
+        return mLeads;
+    }
     SwitchesPanel* Switches() const
     {
         return mSwitches;
@@ -192,6 +203,15 @@ public:
     void SelectObjects(const std::vector<MapObjectBase*>& objects, bool frame);
     // Follows exit `index` of an object (see LinkTargets::Of): the window opens the target path and selects the arrival object
     void GoToTarget(MapObjectBase* object, int index);
+    void RequestFindLeads(MapObjectBase* object)
+    {
+        emit FindLeadsRequested(object);
+    }
+    // Connects a writer's switch field to a reader's (see SwitchConnect): one undo step "Connect Lever to Door via switch 12". Empty labels pick the only field. False (with a message in the status bar) if it cannot.
+    bool ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel);
+    // Sets a reader's field to "none": one undo step "Disconnect Door from switch 12"
+    bool DisconnectSwitch(MapObjectBase* object, const std::string& label);
+    void ShowMessage(const QString& text, int ms = 6000);
     // A double click at a scene point on an exit badge follows it; true if it did
     bool FollowLinkAt(const QPointF& scenePos);
     // Selects the object at this place of the path whose TLV is this (the arrival object of a followed exit), frames its camera
@@ -203,6 +223,8 @@ signals:
     void CleanChanged();
     void PlayFromHereRequested(QPointF scenePos, bool withPosition);
     void GoToTargetRequested(MapObjectBase* object, int index);
+    void FollowLeadRequested(const LeadSource& source);
+    void FindLeadsRequested(MapObjectBase* object);
 
 private slots:
 
@@ -226,6 +248,7 @@ private:
 
     QTabWidget* mParent = nullptr;
     bool mIsTempFile = false;
+    bool mGameDataCopy = false;
 
     QStatusBar* mStatusBar = nullptr;
 
@@ -236,6 +259,7 @@ private:
     class MotionPreviewPanel* mMotionPreview = nullptr;
     LinkOverlay* mLinks = nullptr;
     SwitchesPanel* mSwitches = nullptr;
+    LeadsHerePanel* mLeads = nullptr;
     std::function<std::string(const std::string&, int, bool&)> mPathFinder;
 
     // Autosave: the recovery copy is written a short while after the last change to the model.

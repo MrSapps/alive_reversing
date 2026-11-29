@@ -4,6 +4,7 @@
 #include "ReflectedFields.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <cstdlib>
+#include <nlohmann/json.hpp>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -85,10 +86,18 @@ std::vector<ExitTarget> LinkTargets::Of(MapObjectBase& object)
     else if (f.mTlv == "bird_portal")
     {
         ExitTarget t;
+        // The exit level is a field of the TLV (exit_level) that the editor's reflection does not show (it is commented out in EditorMapObjects.cpp since the first version, no reason given), so it is read from the object's json
+        {
+            const nlohmann::json j = object.SerializeObject();
+            if (j.contains("exit_level") && j["exit_level"].is_string() && j["exit_level"].get<std::string>() != "none")
+            {
+                t.mLevel = j["exit_level"].get<std::string>();
+            }
+        }
         t.mPath = IntOf(f, "BirdPortalExit Path");
         t.mCamera = IntOf(f, "BirdPortalExit Camera");
         t.mArrivalTlv = "bird_portal_exit";
-        t.mSourceField = "BirdPortalExit Path / Camera (its level is not shown: the exit is in this level)";
+        t.mSourceField = "exit_level (not shown in the property panel), BirdPortalExit Path / Camera";
         out.push_back(t);
     }
     else if (f.mTlv == "level_loader")
@@ -225,7 +234,71 @@ static ResolvedTarget Search(const Model& model, const ExitTarget& target, Resol
     return r;
 }
 
-ResolvedTarget TargetResolver::Resolve(const ExitTarget& target, const Model& thisPath)
+static std::string KeyOf(const std::string& file)
+{
+    return file + "|" + std::to_string(QFileInfo(QString::fromStdString(file)).lastModified().toMSecsSinceEpoch());
+}
+
+std::shared_ptr<Model> TargetResolver::LoadModel(const std::string& file, const std::string& level, std::string& error)
+{
+    const std::string key = KeyOf(file);
+    auto it = mLoaded.find(key);
+    if (it != mLoaded.end())
+    {
+        return it->second;
+    }
+    auto model = std::make_shared<Model>();
+    QFile f(QString::fromStdString(file));
+    if (!f.open(QIODevice::ReadOnly))
+    {
+        error = "Could not read " + file;
+        return nullptr;
+    }
+    try
+    {
+        model->LoadJsonFromString(f.readAll().toStdString(), level);
+    }
+    catch (...)
+    {
+        error = "Could not load " + file;
+        return nullptr;
+    }
+    mLoaded[key] = model;
+    return model;
+}
+
+std::vector<std::string> TargetResolver::LoadedFiles() const
+{
+    std::vector<std::string> out;
+    for (const auto& [key, model] : mLoaded)
+    {
+        out.push_back(key.substr(0, key.rfind('|')));
+    }
+    return out;
+}
+
+void TargetResolver::ForgetFile(const std::string& file)
+{
+    for (auto it = mLoaded.begin(); it != mLoaded.end();)
+    {
+        it = it->first.compare(0, file.size() + 1, file + "|") == 0 ? mLoaded.erase(it) : std::next(it);
+    }
+}
+
+bool TargetResolver::LoadOneWanted()
+{
+    if (mWanted.empty())
+    {
+        return false;
+    }
+    const Wanted w = mWanted.back();
+    mWanted.pop_back();
+    std::string error;
+    LoadModel(w.mFile, w.mLevel, error);
+    return !mWanted.empty();
+}
+
+ResolvedTarget TargetResolver::Resolve(const ExitTarget& target, const Model& thisPath, bool allowLoad)
 {
     ResolvedTarget r;
     if (target.mHasPoint)
@@ -255,29 +328,27 @@ ResolvedTarget TargetResolver::Resolve(const ExitTarget& target, const Model& th
     }
     r.mFile = file;
     r.mFromMod = fromMod;
-    const std::string key = file + "|" + std::to_string(QFileInfo(QString::fromStdString(file)).lastModified().toMSecsSinceEpoch());
-    auto it = mLoaded.find(key);
-    if (it == mLoaded.end())
+    if (!allowLoad && !mLoaded.count(KeyOf(file)))
     {
-        auto model = std::make_shared<Model>();
-        QFile f(QString::fromStdString(file));
-        if (!f.open(QIODevice::ReadOnly))
+        r.mResult = ResolvedTarget::Result::Pending;
+        bool queued = false;
+        for (const Wanted& w : mWanted)
         {
-            r.mResult = ResolvedTarget::Result::NoPath;
-            r.mMessage = "Could not read " + file;
-            return r;
+            queued = queued || w.mFile == file;
         }
-        try
+        if (!queued)
         {
-            model->LoadJsonFromString(f.readAll().toStdString(), level);
+            mWanted.push_back({file, level});
         }
-        catch (...)
-        {
-            r.mResult = ResolvedTarget::Result::NoPath;
-            r.mMessage = "Could not load " + file;
-            return r;
-        }
-        it = mLoaded.emplace(key, std::move(model)).first;
+        return r;
     }
-    return Search(*it->second, target, r);
+    std::string error;
+    std::shared_ptr<Model> model = LoadModel(file, level, error);
+    if (!model)
+    {
+        r.mResult = ResolvedTarget::Result::NoPath;
+        r.mMessage = error;
+        return r;
+    }
+    return Search(*model, target, r);
 }

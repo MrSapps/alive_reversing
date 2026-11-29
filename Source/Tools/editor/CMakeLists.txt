@@ -171,8 +171,12 @@ set(PROJECT_SOURCES
     Source/SwitchRoles.cpp
     Source/ReflectedFields.cpp
     Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
+    Source/SwitchConnect.hpp
     Source/LinkTargets.cpp
     Source/LinkOverlay.cpp
+    Source/LeadsHere.cpp
+    Source/LeadsHere.hpp
     Source/SwitchesPanel.cpp
     Source/SwitchesPanel.hpp
     Source/LinkOverlay.hpp
@@ -316,6 +320,7 @@ add_executable(EditorModelTests
     Source/SwitchRoles.cpp
     Source/ReflectedFields.cpp
     Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
     Source/LinkTargets.cpp
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp

@@ -1,6 +1,8 @@
 #include "SwitchRoles.hpp"
 #include <algorithm>
 #include <cctype>
+#include <string>
+#include <unordered_map>
 
 const std::vector<SwitchRoleEntry>& SwitchRoles::All()
 {
@@ -14,14 +16,17 @@ const std::vector<SwitchRoleEntry>& SwitchRoles::All()
 
 const SwitchRoleEntry* SwitchRoles::Find(const std::string& tlv, const std::string& label)
 {
-    for (const SwitchRoleEntry& e : All())
+    static const std::unordered_map<std::string, const SwitchRoleEntry*> index = []
     {
-        if (tlv == e.mTlv && label == e.mLabel)
+        std::unordered_map<std::string, const SwitchRoleEntry*> m;
+        for (const SwitchRoleEntry& e : All())
         {
-            return &e;
+            m[std::string(e.mTlv) + "|" + e.mLabel] = &e;
         }
-    }
-    return nullptr;
+        return m;
+    }();
+    const auto it = index.find(tlv + "|" + label);
+    return it == index.end() ? nullptr : it->second;
 }
 
 bool SwitchRoles::LooksLikeSwitchField(const std::string& label)

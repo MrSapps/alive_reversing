@@ -1,4 +1,5 @@
 #include "EditorGraphicsScene.hpp"
+#include "LinkOverlay.hpp"
 #include "PendingEdit.hpp"
 #include "CameraLayersItem.hpp"
 #include "CollisionObject.hpp"
@@ -578,6 +579,12 @@ void EditorGraphicsScene::ToggleGrid()
 
 void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    // Connecting two objects by a switch (a drag from a link handle, or the click that ends "Connect to...")
+    if (pEvent->button() == Qt::LeftButton && !mPlacingCollisionLine && mTab->Links() && mTab->Links()->OnPress(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         if (pEvent->button() == Qt::LeftButton)
@@ -635,6 +642,12 @@ void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    if (mTab->Links() && mTab->Links()->IsConnecting())
+    {
+        mTab->Links()->OnMove(pEvent->scenePos());
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         if (mHaveCollisionLineFirstPoint && mCollisionLineGhost)
@@ -661,6 +674,11 @@ void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent)
 {
+    if (mTab->Links() && mTab->Links()->OnRelease(pEvent->scenePos()))
+    {
+        pEvent->accept();
+        return;
+    }
     if (mPlacingCollisionLine)
     {
         return;
@@ -693,6 +711,11 @@ void EditorGraphicsScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::keyPressEvent(QKeyEvent* keyEvent)
 {
+    if (keyEvent->key() == Qt::Key_Escape && mTab->Links() && mTab->Links()->IsConnecting())
+    {
+        mTab->Links()->CancelConnect();
+        return;
+    }
     if (mPlacingCollisionLine && keyEvent->key() == Qt::Key_Escape)
     {
         CancelPlaceCollisionLine();

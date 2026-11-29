@@ -44,6 +44,8 @@
 #include "ReflectedFields.hpp"
 #include <set>
 #include "SwitchesPanel.hpp"
+#include "SwitchConnect.hpp"
+#include "LeadsHere.hpp"
 #include "../../../relive_lib/Grid.hpp"
 #include "CollisionConnect.hpp"
 #include "Model.hpp"
@@ -222,6 +224,12 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mSwitches = new SwitchesPanel(this, mLinks);
     addDockWidget(Qt::RightDockWidgetArea, mSwitches);
     mSwitches->hide();
+    mLeads = new LeadsHerePanel(this);
+    addDockWidget(Qt::RightDockWidgetArea, mLeads);
+    connect(mLeads, &LeadsHerePanel::FollowRequested, this, [this](LeadSource s)
+        {
+            emit FollowLeadRequested(s);
+        });
 
     ui->propertyDockWidget->setMinimumWidth(310);
     // Wide enough that values such as "Abe's Exoddus" or a door type are not cut off
@@ -469,7 +477,7 @@ void EditorTab::UpdateTabTitle(bool clean)
 {
     QFileInfo fileInfo(mJsonFileName);
     QString title = fileInfo.fileName();
-    if (!clean || mIsTempFile)
+    if (!clean || (mIsTempFile && !mGameDataCopy))
     {
         title += "*";
     }
@@ -650,6 +658,10 @@ void EditorTab::Redo()
 
 bool EditorTab::Save()
 {
+    if (mGameDataCopy && IsClean())
+    {
+        return true; // nothing changed: nothing to save (Save all passes here)
+    }
     if (mIsTempFile)
     {
         return SaveAs();
@@ -1054,4 +1066,59 @@ bool EditorTab::SelectObjectAt(const std::string& tlv, int x, int y)
         }
     }
     return false;
+}
+
+void EditorTab::AddCommand(QUndoCommand* pCmd)
+{
+    // A selection is an undo step but not a change: a game-data copy that has only been looked at stays unmodified
+    const bool onlyLooking = mGameDataCopy && mUndoStack.isClean() && dynamic_cast<SetSelectionCommand*>(pCmd) != nullptr;
+    mUndoStack.push(pCmd);
+    if (onlyLooking)
+    {
+        mUndoStack.setClean();
+    }
+}
+
+void EditorTab::ShowMessage(const QString& text, int ms)
+{
+    if (mStatusBar)
+    {
+        mStatusBar->showMessage(text, ms);
+    }
+}
+
+static bool ApplyPlan(EditorTab& tab, const SwitchPlan& plan)
+{
+    PendingEdit pending = tab.BeginEdit(plan.mText);
+    for (const SwitchPlan::Change& c : plan.mChanges)
+    {
+        tab.GetModel().EditObject(c.mObject, [&](MapObjectBase&)
+            {
+                c.mField.Set(c.mNewValue);
+            });
+    }
+    tab.CommitEdit(pending, tab.GetSelection().Handles(), plan.mText);
+    return true;
+}
+
+bool EditorTab::ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel)
+{
+    const SwitchPlan plan = SwitchConnect::Connect(mLinks->Graph(), writer, writerLabel, reader, readerLabel);
+    if (!plan.mOk)
+    {
+        ShowMessage(QString::fromStdString(plan.mError));
+        return false;
+    }
+    return ApplyPlan(*this, plan);
+}
+
+bool EditorTab::DisconnectSwitch(MapObjectBase* object, const std::string& label)
+{
+    const SwitchPlan plan = SwitchConnect::Disconnect(mLinks->Graph(), object, label);
+    if (!plan.mOk)
+    {
+        ShowMessage(QString::fromStdString(plan.mError));
+        return false;
+    }
+    return ApplyPlan(*this, plan);
 }
