@@ -7701,23 +7701,24 @@ void Abe::Motion_88_HandstoneBegin()
             auto pFade = sObjectIds.Find<Fade>(mFadeId, ReliveTypes::eFade);
             if (pFade && pFade->mDone)
             {
-                Path_Stone_camera camera = {};
+                // The stone's levels are the TLV's own (a mod level has no original game number)
+                struct { EReliveLevelIds level; s16 path; s16 camera; } camera = {};
                 switch (field_16E_cameraIdx)
                 {
                     case 0:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel1);
+                        camera.level = mHandStone->mLevel1;
                         camera.path = mHandStone->mPath1;
                         camera.camera = mHandStone->mCameraId1;
                         break;
 
                     case 1:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel2);
+                        camera.level = mHandStone->mLevel2;
                         camera.path = mHandStone->mPath2;
                         camera.camera = mHandStone->mCameraId2;
                         break;
 
                     case 2:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel3);
+                        camera.level = mHandStone->mLevel3;
                         camera.path = mHandStone->mPath3;
                         camera.camera = mHandStone->mCameraId3;
                         break;
@@ -7725,7 +7726,7 @@ void Abe::Motion_88_HandstoneBegin()
                     default:
                         LOG_ERROR("CameraIdx out of bounds %d", field_16E_cameraIdx);
                 }
-                if (field_16E_cameraIdx > 2 || (camera.level == LevelIds::eForestChase_14 || camera.level == LevelIds::eDesertEscape_15))
+                if (field_16E_cameraIdx > 2 || (camera.level == EReliveLevelIds::eForestChase || camera.level == EReliveLevelIds::eDesertEscape))
                 {
                     field_110_state.stone = StoneStates::eSetActiveCamToAbe_12;
                 }
@@ -7736,7 +7737,7 @@ void Abe::Motion_88_HandstoneBegin()
                     field_16E_cameraIdx++;
                     pFade = relive_new Fade(Layer::eLayer_FadeFlash_40, FadeOptions::eFadeOut, 0, 8, relive::TBlendModes::eBlend_2, mResMan, mMap);
                     mFadeId = pFade->mBaseGameObjectId;
-                    mMap.SetActiveCam(MapWrapper::FromAO(camera.level), camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, {}, 0);
+                    mMap.SetActiveCam(camera.level, camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, {}, 0);
                 }
             }
             break;
