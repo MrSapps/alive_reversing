@@ -350,98 +350,83 @@ Result for a: no code change is left that this round may make; FlintLockFire wai
 
 a needed no code. b and c are done (section 14). d is a design only (section 13).
 
-## 13. Design for d: story rules as flags and rules (for the user to read BEFORE anything is built)
+## 13. Design for d: story progress as switches (revised; for the user to read BEFORE anything is built)
 
-The pattern the user gave: "beat X to unlock Y; Z needs X beaten and A to progress". Everything below is a site of the original code rewritten in that pattern; nothing of this is built yet.
+The first design (a new named-flag store) is dropped on the user's question: the game already has the mechanism, the global switch ids. "Beat X to unlock Y; Z needs X and A" is what a level designer does with switch ids inside a path; story progress is the same across levels. Nothing of this is built; the first version (a flag store) was written, measured equal to the old tree (world hash, quickload, restore checks), and is kept only as a patch outside the repository (`build-data/proof/d1_flagstore.patch`), not committed.
 
-### 13.1 The sites, rewritten
+### 13.1 What the switches are today (code facts)
+* `gSwitchStates` (`relive_lib/SwitchStates.hpp`): `s8 mData[256]`. `SwitchStates_Get(0)` is always 0 and `Get(1)` always 1; an id above 255 logs "exceeds 255" and reads 0 (`SwitchStates.cpp:26`). Ops: set, clear, toggle, increment, decrement (`SwitchOp`).
+* Lifetime. AE clears ids 2..255 when the LEVEL changes, not on a path or camera change and not when a quick load forces a reload (`AliveLibAE/Map.cpp:261-263`). AO clears ids 0..235 when the level changes (`AliveLibAO/Map.cpp:423-426`): ids 236..255 survive a level change in AO. The engine clears all 256 at start (`Engine.cpp:282`).
+* Saving. Both games' quicksave holds `mSwitchStates` and `mRestartPathSwitchStates` (AE `QuikSave.cpp:1427`, `Abe.cpp:1156`; AO `QuikSave.cpp:160, 896`), put back by a load (AE `QuikSave.cpp:1354, 1405`, `PauseMenu.cpp:423`; AO `QuikSave.cpp:227, 929`). In the json: `switch_states`, `restart_path_switch_states` (`AESaveSerialization.cpp:34-35`), an array of 256.
+* What already ANDs or combines switches, as TLVs a level can contain: `Path_MultiSwitchController` (up to six input ids, all on, then sets or clears an output id, with an on/off delay), `Path_WheelSyncer` (two to six inputs: all on, 1 on and 2 off, 1 or 2 on, ...: output id), `Path_TimerTrigger`, `Path_InvisibleSwitch` (sets/toggles an id when Abe touches the zone). A door already takes a `switch_id` that flips its start state (`Door.cpp:105-115`; `switch_id 1` is cleared to 0).
 
-Flags today are scattered: AE `Abe::mMudancheeDone`, `mMudomoDone` (members, saved in Abe's save state: `Abe.cpp:668, 1465` area), `gVisitedBonewerkz`, `gVisitedBarracks`, `gVisitedFeecoEnder` (`DDCheat.cpp:20-22`, plain globals, NOT in a quicksave: a restored game forgets them), `Abe::mHaveHealing` (an ability, saved); AO `Abe::mParamoniaDone`, `mScrabaniaDone`, `mGiveShrykullFromBigFace`, `mGotShrykullFromBigFace` (members, saved: `Abe.cpp:2771, 2908`), `GameEnderController::gRestartRuptureFarmsSavedMuds/KilledMuds` (restart counters, a different thing: see 13.3).
+### 13.2 A band of persistent switches (the one engine change)
+Ids 256..511 are a second array, `mPersistent[256]`: `Get/Set/Add/Do_Operation` index it for ids 256..511 (ids above 511 still log and read 0). It is NEVER cleared by a level change in either game, only by the start of the engine and by a load. Ids 0..255 behave exactly as today, in both games (each game keeps its own clear rule). Nothing in the original games' data uses an id above 255, so no original level is affected.
+* Save format: the quicksave json gets `persistent_switch_states` (and `restart_path_persistent_switch_states`), next to the old arrays, which keep their 256 entries. `kSaveFileVersion` goes up by one. An older save has no such key and loads: the band is built from what the old save has, once: Abe's `mudanchee_done`, `mudomo_done` (AE) and the four AO flags from Abe's state, and the three AE `visited_*` from the world info. So an old save means what it meant; the old fields stay written (from the band) for older readers and for the bot.
+* Hash and dumps: `StateHash` hashes the band after the array; the old tree has no band, so old-vs-new proofs compare with the band left out (as the proofs already leave out Abe's raw bytes), and the automation dump lists the nonzero persistent ids.
+* A mod can use any id in 256..511 as story progress, set by the same TLVs as any switch, and read by anything that takes a switch id (a door's `switch_id`, lever, electric wall, multi switch controller). The editor's switch id fields are `s16` already; the editor has to allow the larger range (its agent's side).
 
-Sets a flag:
+### 13.3 The existing flags become ids (a table in the conversion code; the converter writes it into the game's data)
+| id | name | was | set by | read by |
+| --- | --- | --- | --- | --- |
+| 256 | `mudanchee_done` | AE `Abe::mMudancheeDone` (saved in Abe's state) | arriving in Necrum from the Mudanchee ender | the Mudomo ender's forced return; the healing rule |
+| 257 | `mudomo_done` | AE `Abe::mMudomoDone` (saved) | arriving in Necrum from the Mudomo ender | the Mudanchee ender's forced return; the healing rule |
+| 258 | `visited_bonewerkz` | AE `gVisitedBonewerkz` | the Bonewerkz story Glukkon | FeeCo doors 30000, 30002, 30003 |
+| 259 | `visited_barracks` | AE `gVisitedBarracks` | the Barracks story Glukkon | FeeCo doors 30001, 30002, 30003, 30004 |
+| 260 | `visited_feeco_ender` | AE `gVisitedFeecoEnder` | the FeeCo ender Glukkon | FeeCo doors 30002, 30003 |
+| 261 | `paramonia_done` | AO `mParamoniaDone` (saved) | first use of the Lines well to the Forest | the same well (second use is local), Shrykull, bird portal movies |
+| 262 | `scrabania_done` | AO `mScrabaniaDone` (saved) | first use of the Lines well to the Desert | the same, Shrykull, portal movies |
+| 263 | `shrykull_to_give` | AO `mGiveShrykullFromBigFace` (saved) | both done and the next level is Lines | Lines: gives the Shrykull |
+| 264 | `got_shrykull` | AO `mGotShrykullFromBigFace` (saved) | the Shrykull is given | the same rule |
+
+CORRECTION to the earlier text: the three `visited_*` globals ARE saved today. AE's quicksave world info has `mVisitedBonewerkz/Barracks/FeecoEnder` (`QuikSave.hpp:24-26`; written `QuikSave.cpp:1586-1588`, read `1554-1556`), for both the quicksave and the restart-path copy, and the original save converter carries them (`AESaveConverter.hpp:5168, 5198`). What is not saved is anything between a load and the DDCheat globals' use. So moving them to switches changes no behaviour at all: the question put to the user ("should they start being saved") has no content. The game ender clearing them in a bad ending is a clear of ids 258..260; the quicksave restore puts the band back with the rest.
+
+`mHaveHealing` is not progress but an ability Abe holds (like `mHaveShrykull`, `mHaveInvisibility`, with a ring timer): it stays in Abe's state; the story only decides when it is given (13.4).
+
+### 13.4 The sites, rewritten as "sets switch N when ..." / "when switch N then ..."
+Three small additions, all optional and absent = as today: a Glukkon TLV field `done_switch_id` (set when his story movie is over; the converter sets 258/259/260 by his type), an AO express well TLV field `once_switch_id` (first use sets it, a use when it is already set is the local well: today's `Motion_78_InsideWellLocal`), and `game_config.json`, which holds only what is not an object's own business:
 | site | rewritten |
 | --- | --- |
-| AE `Abe.cpp:1318-1325` (the screen change to Necrum, coming from `mudanchee_vault_ender` / `mudomo_vault_ender`) | arriving in Necrum from the Mudanchee ender sets `mudanchee_done`, from the Mudomo ender sets `mudomo_done` |
-| AE `Glukkon.cpp:1617-1625` (a story Glukkon possessed to the end: `eStoryAslik` / `eStoryDripik` / the other) | the Glukkon TLV sets `visited_feeco_ender` / `visited_barracks` / `visited_bonewerkz`: a field of the Glukkon TLV (`sets_flag`) |
-| AE `GameEnderController.cpp:166-168` (the bad endings) | the game ender clears the three: `clears_flags` on the controller TLV (or the restart-from-FeeCo rule) |
-| AO `Abe.cpp:7342-7365` (a well into Lines coming from the Forest / the Desert) | arriving in Lines from the Forest sets `paramonia_done`, from the Desert `scrabania_done` (the second time the well is a no-op local well: `Motion_78_InsideWellLocal`) |
-| AO `Abe.cpp:943-947` (`mParamoniaDone && mScrabaniaDone`, next level Lines) | when both are set and the next level is Lines, `give_shrykull` is set |
-| AO `Abe.cpp:963-968` | while in Lines with `give_shrykull` and not `got_shrykull`: Abe gets the Shrykull, `got_shrykull` is set |
+| AE `Abe.cpp:1318-1325` (to Necrum from the two enders) | config rule `on_arrive {level necrum, from mudanchee_vault_ender}` sets 256 (from the other: 257): unchanged vocabulary, no flag store |
+| AE `Abe.cpp:1119-1128` (healing in Necrum when both done) | config rule `on_arrive necrum when [256, 257] then give healing, clear 256 257` |
+| AE `Glukkon.cpp:1617-1625` (visited by the story Glukkon) | Glukkon TLV `done_switch_id` 258/259/260 |
+| AE `GameEnderController.cpp:166-168` | the same ids cleared (`clear` ids in the ender TLV, or the restart rule) |
+| AE `Abe.cpp:7015-7040` (Mudomo ender path 13 camera 14 and Mudanchee ender path 11 camera 2 force Abe to Necrum path 3 camera 10 with REWARD.DDV when the other trial is done) | config rule `on_camera {level mudomo_vault_ender, path 13, camera 14} when [256] then go {necrum, 3, 10, movie REWARD.DDV, x 2287, y 800}`, and the same for the other with 257. Not a door TLV: it is Abe arriving at a camera, as today. This is the only new rule form that is not a plain switch |
+| AE `Door.cpp:196-260` (FeeCo doors 30000-30004) | no code. In the converted FeeCo path: doors 30000/30001/30004 get `switch_id` 258 / 259 (flips an open door shut while set; the door's own previous switch id, if any, is kept by a controller); 30003 starts closed and gets `switch_id` = the output of a MultiSwitchController(258, 259, 260) the converter inserts; the walls' ids 250/251/253 are outputs of one-input controllers on 258/259/260 and 254/255 outputs of WheelSyncers (`1 on and 2 off`: 255 = 258 and not 260, 254 = 259 and not 260). Risk: a controller updates in a frame, the old code set the switch in the door's constructor: one frame later; to be measured |
+| AO `Abe.cpp:7342-7365` (wells into Lines) | express well TLVs in Lines: `once_switch_id` 261 (to the Forest), 262 (to the Desert) |
+| AO `Abe.cpp:943-968` (Shrykull from the big face) | config rules: `on_arrive` (next level) lines `when [261, 262]` sets 263; in Lines `when [263] unless [264]` give shrykull, set 264 |
+| AO `BirdPortal.cpp:693` (all-done movies) | portal TLV field `movie_switch_id`, with a MultiSwitchController(261, 262) output in the portal's path (converter-inserted) |
+| menu / credits / start / entry greeting / level select / demos | `game_config.json` (`start`, `menu_level`, `credits_level`, `entry_greeting`, `level_select`, `demos`): not progress, game-wide |
 
-Reads flags ("when [flags] then effect"):
-| site | rewritten |
-| --- | --- |
-| AE `Abe.cpp:1119-1128`: `mMudancheeDone && mMudomoDone` and in Necrum | when [mudanchee_done, mudomo_done] and arriving in Necrum: Abe gets healing, the two flags are cleared |
-| AE `Abe.cpp:7015-7040` (a door in the Mudomo ender path 13 camera 14 / the Mudanchee ender path 11 camera 2): "when both are done, force back to Necrum with REWARD.DDV" | that door TLV: `needs_flags: [mudanchee_done]` (Mudomo ender's door) or `[mudomo_done]` (Mudanchee's), `else_leads_to` stays the TLV's own destination, `leads_to_when: {level necrum, path 3, camera 10, movie REWARD.DDV, x 2287, y 800}` |
-| AE `relive_lib/GameObjects/Door.cpp:196-260` (`HandleFeeCoDepotSwitches`, FeeCo doors 30000-30004) | the door TLV: `flag_rules`: 30000 closed when [visited_bonewerkz]; 30001 and 30004 closed when [visited_barracks]; 30003 open when all three; switch rules: 30002 sets switch 255 when [bonewerkz], 254 when [barracks], clears both when [feeco_ender]; 30003 sets switch 250 / 251 / 253 for the single flags |
-| AE `GameEnderController.cpp:100-160` (which ending plays) | already data: the Mudokon thresholds are in `level_info.json` `mudokons` (round 1); the destinations (`brewery_ender` path 1 cameras 15-18, the movies GDENDING / BDENDING, the restart in FeeCo path 1 camera 1) are the controller TLV's fields: `endings: [{when: {rescued_at_least: "good"}, ...}]` |
-| AE `WorkWheel.cpp:151`, `Mudokon.cpp:4926` (the Brewery ender's wheel starts the game ender; angry workers wait 90 ticks there) | `Path_WorkWheel.starts_ending` and a Mudokon TLV field for the delay: object fields, not flags |
-| AO `BirdPortal.cpp:693` (`mParamoniaDone && mScrabaniaDone` plays the "all done" movies) | the portal TLV: `movies_when: {flags: [paramonia_done, scrabania_done], movie_1: ...}` |
-| AO `Abe.cpp:2423` (restart counters in Rupture Farms return, path 19) | a continue-point rule: see 13.3 |
-| AE/AO `Map.cpp` (the credits, the menu as the next level), `Abe.cpp:1331` (Abe is removed in the menu and the credits), AE `Abe.cpp:1289` (the "hello" in the first screen of the mines) | game config: `menu_level`, `credits_level`, `start` (level, path, camera) and `entry_greeting: {level}`; the original menus' own level and movie lists stay in the original-menu tables (a mod supplies `level_select` and `demos` in the same file) |
-| `CheatController.cpp:170` (cheat entries that apply to one level) | the entry's own field (`apply_to_level`): a level name in a cheat file, not code |
+A multi-condition rule needs no new concept: a MultiSwitchController or WheelSyncer already ANDs (or ands-not) up to six ids; the config rule form `when [ids]` is only for the three effects that no object can do (arrival, give an ability, send Abe to a camera).
 
-### 13.2 The data
+### 13.5 Names
+`game_config.json` may carry `"switch_names": {"256": "mudanchee_done", ...}`; optional, a mod's own table the editor can show as `mudanchee_done (256)`. The engine does not read it (log text aside). The converter writes the nine above for the original games.
 
-Flags are strings in one set, `story.flags`, saved with the game. Where a rule lives:
-* On the object, when it is about that object: a door, a well, a bird portal, a hand stone, a Glukkon, the game ender, a continue point. New TLV fields (all optional, absent = as today): `needs_flags` (all of), `blocked_by_flags` (none of), `sets_flags`, `clears_flags`, and for a door `closed_when`, `open_when`, `set_switch_when`.
-* In `game_config.json` (data directory, mod first), when it is about the game as a whole: `start`, `menu_level`, `credits_level`, `rules` (arrival rules), `level_select`, `demos`.
-
-AE, the trials as arrival rules in the game config (the converter writes them):
+### 13.6 A mod author's three-level chain, switches only
+Levels `a`, `b`, `c`. Beat `a` to open `b`; `c` needs `a` and `b`, then ends.
 ```json
-{"rules": [
-  {"on_arrive": {"level": "necrum", "from": "mudanchee_vault_ender"}, "sets": ["mudanchee_done"]},
-  {"on_arrive": {"level": "necrum", "from": "mudomo_vault_ender"},   "sets": ["mudomo_done"]},
-  {"on_arrive": {"level": "necrum"}, "when": ["mudanchee_done", "mudomo_done"], "effects": [{"ability": "healing"}], "clears": ["mudanchee_done", "mudomo_done"]}
- ],
- "start": {"level": "mines", "path": 1, "camera": 4}, "menu_level": "menu", "credits_level": "credits"}
+// game_config.json: arrival rules and names
+{"start": {"level": "a", "path": 1, "camera": 1},
+ "rules": [{"on_arrive": {"level": "b", "from": "a"}, "set": [300]},
+           {"on_arrive": {"level": "c", "from": "b"}, "set": [301]}],
+ "switch_names": {"300": "beat_a", "301": "beat_b"}}
+// in level b path 1: a door to level c opened by a switch, plus a multi switch controller (inputs 300, 301, output 302)
+{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "start_state": "closed", "switch_id": 302}
+{"tlv_type": "multi_switch_controller", "input_switch_id_1": 300, "input_switch_id_2": 301, "output_switch_id": 302}
 ```
-AE, FeeCo's doors (on the door TLVs):
-```json
-{"tlv_type": "door", "door_id": 30003, "flag_rules": [
-  {"when": ["visited_bonewerkz", "visited_barracks", "visited_feeco_ender"], "door": "open"},
-  {"when": ["visited_bonewerkz"], "set_switch": [250, 1]}, {"when": ["visited_barracks"], "set_switch": [251, 1]}, {"when": ["visited_feeco_ender"], "set_switch": [253, 1]}]}
-{"tlv_type": "glukkon", "glukkon_type": "story_aslik", "sets_flags": ["visited_feeco_ender"]}
-```
-AO:
-```json
-{"rules": [
-  {"on_arrive": {"level": "lines", "from": "forest"},  "sets": ["paramonia_done"]},
-  {"on_arrive": {"level": "lines", "from": "desert"},  "sets": ["scrabania_done"]},
-  {"on_arrive": {"level": "lines"}, "when": ["paramonia_done", "scrabania_done"], "unless": ["got_shrykull"], "effects": [{"ability": "shrykull", "ring_frames": 32000}], "sets": ["got_shrykull"]}
- ]}
-{"tlv_type": "bird_portal", "movies_when": {"flags": ["paramonia_done", "scrabania_done"], "movie_1": "..."}}
-```
-(Levels in the config are the level names of the data, as everywhere in the json: `"necrum"`, `"lines"`. The engine compares the loaded level's name; it never has a list of levels.)
-Evaluated at three points only: a level or path arrival (`on_arrive`), a door/well/portal being used (the object's own rules), and the object's construction (the FeeCo doors: the rules set the state the door starts in).
+(Without the arrival rules the same can be a level object: an invisible switch in the last room of `a` with id 300.) Nothing of a, b or c is in the engine; ids 300, 301 survive the level changes and a save.
 
-### 13.3 What does NOT fit, and is left as an object field or code
-* The game ender's states and destinations (`GameEnderController` both games): a small state machine whose destinations are cameras. Becomes fields of its TLV (`endings`), not flags.
-* The restart counters of AO Rupture Farms return (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423`, `6479`): counters, not flags; a continue-point field `snapshot_muds: true`.
-* AE `Abe.cpp:5850` (a well to FeeCo path 1 camera 1 places Abe elsewhere), `Abe.cpp:2050` (the mine car does not scream in the Mines), `BaseAliveGameObject.cpp:724` (Necrum path 2 death motion), `Factory.cpp:2493, 2660`, `Map.cpp:721` (which levels keep sound channels): placement and object setup of single levels, the other round's.
-* AO `Elum.cpp:3425-3429` (the Elum lets go in Lines and Desert path 9): an object rule on where Elum may follow: a path transition TLV field.
+### 13.7 What does NOT fit, left as it is
+* The game ender's states and destinations (`GameEnderController` both games): a state machine over cameras, fields of its TLV.
+* AO Rupture Farms return restart counters (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423, 6479`): counters, not switches.
+* AE `Abe.cpp:5850`, `2050`, `BaseAliveGameObject.cpp:724`, `Factory.cpp:2493, 2660`, `Map.cpp:721` (placement and object setup of single levels: the other round's); AO `Elum.cpp:3425-3429`.
+* Abilities (healing, Shrykull, invisibility) stay in Abe's state.
 
-### 13.4 Save state
-* `story.flags` is a new list in the save. A save written before has none: on load it is built from what the old save has (`mMudancheeDone`, `mMudomoDone`, the AO four, and for AE nothing for the `visited_*` ones: they were never saved, so an old save loads as it always did, with them off). Abe's own members are kept as they are (they ARE the flags for the original games' rules, so an old save's meaning does not change); the flag set is the single source from then on, and Abe's members are written from it for older readers. Save file version +1 with that upgrade; the bot's and the automation's `visited` command set the flags by name.
-* The `visited_*` flags will be saved (a restored AE game no longer forgets them): a deliberate fix, called out because it is the one place where a restored game differs from before.
-
-### 13.5 A mod author's three-level chain
-Levels `a`, `b`, `c`: beat `a` to open `b`; `c` needs `a` and `b` and then ends the game.
-```json
-// game_config.json in the mod
-{"start": {"level": "a", "path": 1, "camera": 1}, "menu_level": "menu", "credits_level": "credits",
- "rules": [{"on_arrive": {"level": "b", "from": "a"}, "sets": ["beat_a"]},
-           {"on_arrive": {"level": "c", "from": "b"}, "when": ["beat_a"], "sets": ["beat_b"]}]}
-// a door in level b path 1 that leads to c, on its TLV
-{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "needs_flags": ["beat_a", "beat_b"], "blocked_message_switch": 0}
-// the game ender of level c: endings as its own TLV fields
-```
-Nothing about a, b or c is in the engine.
-
-### 13.6 Needs the user
-* Whether the `visited_*` flags should start being saved (13.4): it changes restore behaviour in FeeCo.
-* The names of the flags (they become the mod-facing vocabulary): `mudanchee_done`, `mudomo_done`, `visited_bonewerkz`, `visited_barracks`, `visited_feeco_ender`, `paramonia_done`, `scrabania_done`, `got_shrykull` are proposed.
-* Whether `on_arrive` ("arriving in level L from level M") is the right trigger vocabulary, or arrivals should be tied to a trigger TLV in the level: the original code keys off the level change itself, so the rule format follows it; an explicit TLV would be an editing change for the original levels too.
+### 13.8 Needs the user
+* The band at ids 256..511 and the save version bump with an upgrade of old saves (13.2). The alternative (a list of persistent ids inside 0..255) would change what those ids do in the original paths and is not recommended.
+* The `on_camera` rule form for the two vault enders (13.4), the only place where a rule is not a plain switch.
+* The FeeCo doors as converter-inserted controllers (a frame later than today) versus a rule in `game_config.json` that sets 250..255 on arrival in FeeCo: both are possible; the first needs a measurement.
 
 ## 14. b and c, built (fourth round)
 
