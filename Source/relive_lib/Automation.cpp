@@ -528,6 +528,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(2, "expect_objects <type> <count>") && expectNumber(command.mArgs[1], 0);
     }
 
+    if (name == "expect_abe_near")
+    {
+        return expectArgs(3, "expect_abe_near <x> <y> <range>") && expectNumber(command.mArgs[0], -100000) && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], 0);
+    }
+
     if (name == "screenshot")
     {
         return expectArgs(1, "screenshot <file.png>");
@@ -1451,6 +1456,23 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         if (count != std::stoi(args[1]))
         {
             Fail(command, "expected " + args[1] + " " + args[0] + ", found " + std::to_string(count));
+        }
+        return true;
+    }
+
+    if (name == "expect_abe_near")
+    {
+        // Where the controlled character is, give or take range on x and y (a respawn at the checkpoint, say)
+        if (!sControlledCharacter)
+        {
+            Fail(command, "there is no controlled character");
+            return true;
+        }
+        const s32 x = FP_GetExponent(sControlledCharacter->mXPos);
+        const s32 y = FP_GetExponent(sControlledCharacter->mYPos);
+        if (std::abs(x - std::stoi(args[0])) > std::stoi(args[2]) || std::abs(y - std::stoi(args[1])) > std::stoi(args[2]))
+        {
+            Fail(command, "the controlled character is at " + std::to_string(x) + ", " + std::to_string(y) + ", not near " + args[0] + ", " + args[1]);
         }
         return true;
     }

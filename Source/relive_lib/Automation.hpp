@@ -62,6 +62,8 @@ class Bot;
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
+//   expect_abe_near <x> <y> <range>
+//       Fail unless the controlled character is within range of that world position on both x and y.
 //   screenshot <file.png>
 //       The next frame's 640x240 framebuffer, before it's scaled to the window.
 //   dump_state <file.json>
