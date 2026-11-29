@@ -277,9 +277,19 @@ namespace Placement
         return seen;
     }
 
+    bool InRange(const Rect& rect)
+    {
+        return rect.mX >= -kCoordinateLimit && rect.mY >= -kCoordinateLimit && rect.mX + rect.mW <= kCoordinateLimit && rect.mY + rect.mH <= kCoordinateLimit && rect.mX <= kCoordinateLimit && rect.mY <= kCoordinateLimit
+            && rect.mX + rect.mW >= -kCoordinateLimit && rect.mY + rect.mH >= -kCoordinateLimit;
+    }
+
     std::vector<UsablePosition> UsablePositions(Game game, bool isDoor, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
     {
         std::vector<UsablePosition> result;
+        if (!InRange(rect))
+        {
+            return result;
+        }
         const s32 doorX = SnapX(game, halfScale, rect.mX + rect.mW / 2, cameraLeft, true);
         for (const bool half : {false, true})
         {
@@ -384,6 +394,13 @@ namespace Placement
     // game finds a floor under it. A rectangle dropped in the editor gets its bottom kDoorBottomBelowFloor below the floor under its middle.
     Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original)
     {
+        if (!InRange(rect))
+        {
+            Result outside;
+            outside.mRect = rect;
+            outside.mReason = "Outside the range of the game's coordinates";
+            return outside;
+        }
         Result result = PlaceOne(game, rule, halfScale, rect, cameraLeft, lines);
         s32 floorY = 0;
         if (!DoorFloor(game, halfScale, result.mRect, rayEnd, lines, floorY))
@@ -402,6 +419,13 @@ namespace Placement
 
     Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
+        if (!InRange(rect))
+        {
+            Result outside;
+            outside.mRect = rect;
+            outside.mReason = "Outside the range of the game's coordinates";
+            return outside;
+        }
         if (rule.mDoorBottom)
         {
             return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength, false);
@@ -465,6 +489,10 @@ namespace Placement
     Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
     {
         Standing standing;
+        if (!InRange(rect))
+        {
+            return standing;
+        }
         if (rule.mFixedOffset)
         {
             standing.mFound = true;
@@ -521,6 +549,10 @@ namespace Placement
     Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const CollisionLineView& lines)
     {
         Standing standing;
+        if (!InRange(rect))
+        {
+            return standing;
+        }
         if (rule.mFixedOffset)
         {
             standing.mFound = true;

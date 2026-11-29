@@ -898,10 +898,6 @@ public:
     bool mBlockChanting = false;
     bool mLandSoft = true;
     bool mLaughAtChantEnd = false;
-    bool mParamoniaDone = false;
-    bool mScrabaniaDone = false;
-    bool mGotShrykullFromBigFace = false;
-    bool mGiveShrykullFromBigFace = false;
     bool mAbeRespawnFlipX = false;
     bool mSfxPlaying = false;
     bool mElumMountBegin = false;

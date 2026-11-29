@@ -130,6 +130,7 @@ HoistRocksEffect::HoistRocksEffect(relive::Path_Hoist* pTlv, const Guid& tlvInfo
 {
     mTlvXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
     mTlvYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mRuptureFarmsRocks = pTlv->mRocks == "RuptureFarms";
 }
 
 void HoistRocksEffect::VUpdate()
@@ -140,7 +141,7 @@ void HoistRocksEffect::VUpdate()
         if (rnd == 1)
         {
             AnimId hoistRock = AnimId::AO_HoistRock2;
-            if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (mRuptureFarmsRocks)
             {
                 hoistRock = AnimId::RuptureFarms_HoistRock2;
             }
@@ -158,7 +159,7 @@ void HoistRocksEffect::VUpdate()
         else
         {
             AnimId hoistRock = AnimId::AO_HoistRock3;
-            if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (mRuptureFarmsRocks)
             {
                 hoistRock = AnimId::RuptureFarms_HoistRock3;
             }

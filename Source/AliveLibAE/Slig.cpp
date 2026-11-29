@@ -401,7 +401,7 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 
     VStackOnObjectsOfType(ReliveTypes::eSlig);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz && mMap.mCurrentPath == 2 && mMap.mCurrentCamera == 5)
+    if (pTlv->mNoEyesXOffset)
     {
         mXOffset = 0;
     }
@@ -4456,7 +4456,7 @@ Slig::~Slig()
 
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

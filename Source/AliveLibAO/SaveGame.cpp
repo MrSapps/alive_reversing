@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Abe.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "Elum.hpp"
 #include "Engine.hpp"
@@ -236,9 +237,9 @@ void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
     pSaveData->mAbe_GnFrame = gAbe->field_114_gnFrame;
     pSaveData->mAbe_Timer = gAbe->field_118_timer;
     pSaveData->mAbe_ThrowableCount = gAbe->field_19C_throwable_count;
-    pSaveData->mAbe_ScrabaniaDone = gAbe->mScrabaniaDone;
+    pSaveData->mAbe_ScrabaniaDone = (SwitchStates_Get(StorySwitch::Scrabania()) != 0);
     pSaveData->mInfiniteGrenades = gInfiniteThrowables ? -1 : 0;
-    pSaveData->mAbe_ParamoniaDone = gAbe->mParamoniaDone;
+    pSaveData->mAbe_ParamoniaDone = (SwitchStates_Get(StorySwitch::Paramonia()) != 0);
     pSaveData->mElumExists = gElum != nullptr;
 
     if (gElum)

@@ -1,0 +1,8 @@
+start board_room 6 1 565 231
+wait_frames 40
+hold up 10
+wait_frames 60
+hold confirm 5
+wait_frames 60
+dump_state OUT/uaf4.json
+quit

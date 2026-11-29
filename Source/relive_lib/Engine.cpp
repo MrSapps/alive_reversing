@@ -49,6 +49,7 @@
 #include "../AliveLibAE/ColourfulMeter.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "StoryRules.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/GameObjects/PlatformBase.hpp"
 
@@ -262,13 +263,14 @@ void Engine::Init_GameStates()
 {
     if (GetGameType() == GameType::eAo)
     {
-        gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
-        gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
+        // AO's tally is its own pair, not AE's (this used to write AE's, so a new Abe left AO's tally as it was)
+        AO::gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
+        AO::gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
     }
     else
     {
-        gKilledMudokons = gFeeco_Restart_KilledMudCount;
-        gRescuedMudokons = gFeecoRestart_SavedMudCount;
+        gKilledMudokons = 0;
+        gRescuedMudokons = 0;
     }
 
     gDeathGasOn = false; // GasCountDown
@@ -318,6 +320,8 @@ void Engine::Init_Sound_DynamicArrays_And_Others()
         SND_Init_Ambiance();
         AO::MusicController::Create(*mResMan, *mMap);
     }
+    SwitchStates_DeclareGlobals(mResMan->GlobalSwitchNames());
+    mMap->mStory = StoryConfig::Parse(mResMan->GameConfigText());
     Init_GameStates(); // Init other vars + switch states
 
 }
@@ -1038,7 +1042,7 @@ void Engine::Run()
     GetGameAutoPlayer().DisableRecorder();
 
     // TODO: HACK mini loop till Game.cpp is merged
-    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm);
+    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm, mOptions.mSpritePageSize);
     if (dcu.ConversionRequired())
     {
         do
@@ -1082,15 +1086,11 @@ void Engine::Run()
     GetGameAutoPlayer().Pause(false);
     GetGameAutoPlayer().EnableRecorder();
 
-    if (mGameType == GameType::eAe)
-    {
-        LOG_INFO("AE standalone starting...");
-        //Game_Main(EReliveLevelIds::eMines, 1, 4);
-        Game_Main(EReliveLevelIds::eMenu, 1, 25);
-    }
-    else
-    {
-        LOG_INFO("AO standalone starting...");
-        Game_Main(EReliveLevelIds::eMenu, 1, 10);
-    }
+    // The game opens where its game_config.json says (the menu, for the original games)
+    EReliveLevelIds startLevel = EReliveLevelIds::eMenu;
+    s32 startPath = 1;
+    s32 startCamera = mGameType == GameType::eAe ? 25 : 10;
+    StoryConfig::ParseStart(mResMan->GameConfigText(), startLevel, startPath, startCamera);
+    LOG_INFO("%s standalone starting...", mGameType == GameType::eAe ? "AE" : "AO");
+    Game_Main(startLevel, startPath, startCamera);
 }

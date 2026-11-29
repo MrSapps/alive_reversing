@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/relive_config.h"
 #include "MainMenu.hpp"
+#include "../relive_lib/StoryRules.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Map.hpp"
 #include "Engine.hpp"
@@ -352,80 +353,33 @@ inline std::int16_t operator"" _s(unsigned long long value)
     return static_cast<std::int16_t>(value);
 }
 
-MenuFMV sFmvs_561540[28] = {
-    {"GT Logo", EReliveLevelIds::eMenu, 65535_s, 65535_s, 3_s, 65535_s, 65535_s},
-    {"Oddworld Intro", EReliveLevelIds::eMenu, 65535_s, 65535_s, 1, 65535_s, 65535_s},
-    {"Abe's Exoddus", EReliveLevelIds::eMenu, 65535_s, 65535_s, 5, 65535_s, 65535_s},
-    {"Backstory", EReliveLevelIds::eMenu, 65535_s, 65535_s, 4, 65535_s, 65535_s},
-    {"Prophecy", EReliveLevelIds::eMines, 65535_s, 65535_s, 1, 65535_s, 65535_s},
-    {"Vision", EReliveLevelIds::eMines, 65535_s, 65535_s, 24, 65535_s, 65535_s},
-    {"Game Opening", EReliveLevelIds::eMines, 65535_s, 65535_s, 2, 65535_s, 65535_s},
-    {"Brew", EReliveLevelIds::eMines, 65535_s, 65535_s, 26, 65535_s, 65535_s},
-    {"Brew Transition", EReliveLevelIds::eMines, 65535_s, 65535_s, 31, 65535_s, 65535_s},
-    {"Escape", EReliveLevelIds::eMines, 65535_s, 65535_s, 25, 65535_s, 65535_s},
-    {"Reward", EReliveLevelIds::eNecrum, 65535_s, 65535_s, 22, 65535_s, 65535_s},
-    {"FeeCo", EReliveLevelIds::eFeeCoDepot, 65535_s, 65535_s, 4, 65535_s, 65535_s},
-    {"Information Booth", EReliveLevelIds::eFeeCoDepot, 65535_s, 65535_s, 3, 65535_s, 65535_s},
-    {"Train 1", EReliveLevelIds::eBarracks, 65535_s, 65535_s, 5, 65535_s, 65535_s},
-    {"Train 2", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 15, 65535_s, 65535_s},
-    {"Train 3", EReliveLevelIds::eBonewerkz, 65535_s, 65535_s, 6, 65535_s, 65535_s},
-    {"Aslik Info", EReliveLevelIds::eFeeCoDepot, 65535_s, 65535_s, 2, 65535_s, 65535_s},
-    {"Aslik Explodes", EReliveLevelIds::eFeeCoDepot, 65535_s, 65535_s, 1, 65535_s, 65535_s},
-    {"Dripek Info", EReliveLevelIds::eBarracks, 65535_s, 65535_s, 4, 65535_s, 65535_s},
-    {"Dripek Explodes", EReliveLevelIds::eBarracks, 65535_s, 65535_s, 3, 65535_s, 65535_s},
-    {"Phleg Info", EReliveLevelIds::eBonewerkz, 65535_s, 65535_s, 4, 65535_s, 65535_s},
-    {"Phleg Explodes", EReliveLevelIds::eBonewerkz, 65535_s, 65535_s, 5, 65535_s, 65535_s},
-    {"Soulstorm Info", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 14, 65535_s, 65535_s},
-    {"Ingredient", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 16, 65535_s, 65535_s},
-    {"Conference", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 13, 65535_s, 65535_s},
-    {"Happy Ending", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 17, 65535_s, 65535_s},
-    {"Sad Ending", EReliveLevelIds::eBrewery, 65535_s, 65535_s, 18, 65535_s, 65535_s},
-    {"Credits", EReliveLevelIds::eCredits, 65535_s, 65535_s, 65535_s, 65535_s, 65535_s}};
+// The menus' lists, made from the game's config (game_config.json: movie_select, level_select, demos) the first time a menu needs them. The rows point
+// into the config, which the map keeps.
+static std::vector<MenuFMV> sFmvList;
+static std::vector<PerLvlData> sLevelList;
+static std::vector<PerLvlData> sDemoList;
 
-// Used by the level skip cheat/ui/menu
-PerLvlData gPerLvlData_561700[17] = {
-    {"Mines", EReliveLevelIds::eMines, 1, 4, 65535u, 2712, 1300},
-    {"Mines Ender", EReliveLevelIds::eMines, 6, 10, 65535u, 2935, 2525},
-    {"Necrum", EReliveLevelIds::eNecrum, 2, 1, 65535u, 2885, 1388},
-    {"Mudomo Vault", EReliveLevelIds::eMudomoVault, 1, 1, 65535u, 110, 917},
-    {"Mudomo Vault Ender", EReliveLevelIds::eMudomoVault_Ender, 13, 1, 65535u, 437, 454},
-    {"Mudanchee Vault", EReliveLevelIds::eMudancheeVault, 6, 3, 65535u, 836, 873},
-    {"Mudanchee Vault Ender", EReliveLevelIds::eMudancheeVault_Ender, 9, 4, 65534u, 1600, 550},
-    {"FeeCo Depot", EReliveLevelIds::eFeeCoDepot, 1, 1, 65535u, 4563, 972},
-    {"FeeCo Depot Ender", EReliveLevelIds::eFeeCoDepot_Ender, 11, 5, 65535u, 1965, 1650},
-    {"Barracks", EReliveLevelIds::eBarracks, 1, 4, 65535u, 1562, 1651},
-    {"Barracks Ender", EReliveLevelIds::eBarracks_Ender, 11, 5, 65535u, 961, 1132},
-    {"Bonewerkz", EReliveLevelIds::eBonewerkz, 1, 1, 65535u, 813, 451},
-    {"Bonewerkz Ender", EReliveLevelIds::eBonewerkz_Ender, 14, 10, 65535u, 810, 710},
-    {"Brewery", EReliveLevelIds::eBrewery, 16, 6, 65535u, 1962, 1232},
-    {"Game Ender", EReliveLevelIds::eBrewery_Ender, 1, 1, 65535u, 460, 968},
-    {"Credits", EReliveLevelIds::eCredits, 1, 1, 65535u, 0, 0},
-    {"Menu", EReliveLevelIds::eMenu, 1, 1, 65535u, 0, 0}};
-
-PerLvlData sDemos_5617F0[23] = {
-    {"Mudokons 1", EReliveLevelIds::eMines, 8, 5, 0, 0, 0},
-    {"Mudokons 2", EReliveLevelIds::eMines, 8, 32, 1, 0, 0},
-    {"Mudokons 3", EReliveLevelIds::eMines, 8, 21, 2, 0, 0},
-    {"Flying Slig", EReliveLevelIds::eMines, 9, 18, 4, 0, 0},
-    {"Blind Mudokons 1", EReliveLevelIds::eMines, 11, 27, 5, 0, 0},
-    {"Blind Mudokons 2", EReliveLevelIds::eMines, 11, 22, 3, 0, 0},
-    {"Minecar", EReliveLevelIds::eMines, 12, 2, 6, 0, 0},
-    {"Fleeches", EReliveLevelIds::eNecrum, 7, 1, 7, 0, 0},
-    {"Paramite Chase", EReliveLevelIds::eMudomoVault, 2, 13, 8, 0, 0},
-    {"Paramites Talk", EReliveLevelIds::eMudomoVault, 6, 8, 27, 0, 0},
-    {"Scrab and Fleeches", EReliveLevelIds::eMudancheeVault, 12, 2, 9, 0, 0},
-    {"Invisibility", EReliveLevelIds::eMudancheeVault, 13, 5, 10, 0, 0},
-    {"Farts-a-poppin'", EReliveLevelIds::eFeeCoDepot, 6, 3, 12, 0, 0},
-    {"Flying Sligs 2", EReliveLevelIds::eFeeCoDepot, 12, 1, 14, 0, 0},
-    {"Baggage Claim", EReliveLevelIds::eFeeCoDepot_Ender, 13, 1, 15, 0, 0},
-    {"Shrykull", EReliveLevelIds::eBarracks, 3, 10, 16, 0, 0},
-    {"Crawling Sligs", EReliveLevelIds::eBarracks, 4, 6, 17, 0, 0},
-    {"Slogs Attack", EReliveLevelIds::eBonewerkz, 11, 7, 18, 0, 0},
-    {"Glukkon", EReliveLevelIds::eBonewerkz_Ender, 13, 9, 19, 0, 0},
-    {"Angry Mudokons", EReliveLevelIds::eBrewery, 13, 10, 22, 0, 0},
-    {"Sligs", EReliveLevelIds::eBrewery, 26, 4, 23, 0, 0},
-    {"Tortured Mudokons", EReliveLevelIds::eBrewery, 27, 7, 24, 0, 0},
-    {"Greeters Go Boom", EReliveLevelIds::eBrewery, 28, 4, 25, 0, 0}};
+static void EnsureMenuLists(BaseMap& map)
+{
+    if (!map.mStory || !sFmvList.empty())
+    {
+        return;
+    }
+    for (const MenuRow& row : map.mStory->MovieSelect())
+    {
+        MenuFMV entry = {row.mName.c_str(), row.mLevel, -1, -1, static_cast<s16>(row.mMovie.empty() ? -1 : 0), -1, -1};
+        entry.mMovie = row.mMovie.c_str();
+        sFmvList.push_back(entry);
+    }
+    for (const MenuRow& row : map.mStory->LevelSelect())
+    {
+        sLevelList.push_back({row.mName.c_str(), row.mLevel, static_cast<u16>(row.mPath), static_cast<u16>(row.mCamera), static_cast<u16>(row.mStartScale), static_cast<u16>(row.mAbeX), static_cast<u16>(row.mAbeY)});
+    }
+    for (const MenuRow& row : map.mStory->Demos())
+    {
+        sDemoList.push_back({row.mName.c_str(), row.mLevel, static_cast<u16>(row.mPath), static_cast<u16>(row.mCamera), static_cast<u16>(row.mDemoId), 0, 0});
+    }
+}
 
 void MainMenuController::LoadAnimations()
 {
@@ -527,8 +481,6 @@ MainMenuController::MainMenuController(relive::Path_TLV* /*pTlv*/, const Guid& t
     gRescuedMudokons = 0;
     gAttract = 0;
     gSavedKilledMudsPerZulag.mData[ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData) - 1] = 0;
-    gFeeco_Restart_KilledMudCount = 0;
-    gFeecoRestart_SavedMudCount = 0;
 
     if (mMap.mCurrentCamera == MainMenuCams::eCheatMenu_SelectFMVCam)
     {
@@ -537,8 +489,9 @@ MainMenuController::MainMenuController(relive::Path_TLV* /*pTlv*/, const Guid& t
         field_254 = FP_FromInteger(0);
         field_258 = FP_FromInteger(0);
         field_25C_Inside_FMV_Screen = 1;
-        pDemosOrFmvs_BB4414.mFmvRec = &sFmvs_561540[0];
-        sMenuItemCount_561538 = ALIVE_COUNTOF(sFmvs_561540);
+        EnsureMenuLists(mMap);
+        pDemosOrFmvs_BB4414.mFmvRec = sFmvList.data();
+        sMenuItemCount_561538 = static_cast<s16>(sFmvList.size());
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MenuAbeSpeak_Idle));
         Load_Anim_Pal_4D06A0(&GetAnimation());
         return;
@@ -550,8 +503,9 @@ MainMenuController::MainMenuController(relive::Path_TLV* /*pTlv*/, const Guid& t
         field_250_selected_entry_index = sDemoIdChosenFromDemoMenu_5C1B9E;
         field_254 = FP_FromInteger(0);
         field_258 = FP_FromInteger(0);
-        pDemosOrFmvs_BB4414.mDemoRec = &sDemos_5617F0[0];
-        sMenuItemCount_561538 = ALIVE_COUNTOF(sDemos_5617F0);
+        EnsureMenuLists(mMap);
+        pDemosOrFmvs_BB4414.mDemoRec = sDemoList.data();
+        sMenuItemCount_561538 = static_cast<s16>(sDemoList.size());
         field_230_target_entry_index = sDemoIdChosenFromDemoMenu_5C1B9E;
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MenuAbeSpeak_Idle));
         Load_Anim_Pal_4D06A0(&GetAnimation());
@@ -1378,9 +1332,7 @@ MainMenuNextCam MainMenuController::Page_FMV_Level_Update_4D4AB0(u32 input_held)
         MenuFMV* pMenuFMV = &pDemosOrFmvs_BB4414.mFmvRec[field_230_target_entry_index];
         if (pMenuFMV->mFmvId >= 0)
         {
-            relive::FmvInfoEntry* pFmvRecord = Path_Get_FMV_Record(pMenuFMV->mLevel, pMenuFMV->mFmvId);
-
-            PlayMovie(pFmvRecord->mName, AfterMovie::eRestoreMenu);
+            PlayMovie(pMenuFMV->mMovie, AfterMovie::eRestoreMenu);
         }
         else
         {
@@ -1553,8 +1505,9 @@ MainMenuNextCam MainMenuController::Page_Front_Update_4D0720(u32 input)
         // To FMV list menu
         CheatController::gEnableCheatFMV = false;
         field_25C_Inside_FMV_Screen = 1;
-        pDemosOrFmvs_BB4414.mFmvRec = &sFmvs_561540[0];
-        sMenuItemCount_561538 = ALIVE_COUNTOF(sFmvs_561540);
+        EnsureMenuLists(mMap);
+        pDemosOrFmvs_BB4414.mFmvRec = sFmvList.data();
+        sMenuItemCount_561538 = static_cast<s16>(sFmvList.size());
         field_230_target_entry_index = 0;
         field_250_selected_entry_index = 0;
         field_254 = FP_FromInteger(0);
@@ -1567,8 +1520,9 @@ MainMenuNextCam MainMenuController::Page_Front_Update_4D0720(u32 input)
         // To level select menu
         CheatController::gEnableCheatLevelSelect = false;
         field_25E_Inside_CheatLevelSelect_Screen = 1;
-        pDemosOrFmvs_BB4414.mDemoRec = &gPerLvlData_561700[0];
-        sMenuItemCount_561538 = ALIVE_COUNTOF(gPerLvlData_561700) - 2; // exclude menu and credits levels
+        EnsureMenuLists(mMap);
+        pDemosOrFmvs_BB4414.mDemoRec = sLevelList.data();
+        sMenuItemCount_561538 = static_cast<s16>(sLevelList.size());
         field_230_target_entry_index = 0;
         field_250_selected_entry_index = 0;
         field_254 = FP_FromInteger(0);
@@ -1687,9 +1641,9 @@ MainMenuNextCam MainMenuController::LoadNewGame_Update_4D0920(u32 /*input*/)
         gAbe->SetUpdateDelay(1);
         mMap.SetActiveCam(field_244_lvl_id, field_246_path_id, field_248_camera, CameraSwapEffects::eInstantChange_0, {}, 0);
 
-        const relive::PathBlyRec* pPathData = Path_Get_Bly_Record(field_244_lvl_id, field_246_path_id);
-        gAbe->mXPos = FP_FromInteger(field_24A_abeXOff - pPathData->mPathData->mAbeStartXPos);
-        gAbe->mYPos = FP_FromInteger(field_24C_abeYOff - pPathData->mPathData->mAbeStartYPos);
+        // The level select's row says where Abe starts (the config has the path's own start taken off already)
+        gAbe->mXPos = FP_FromInteger(field_24A_abeXOff);
+        gAbe->mYPos = FP_FromInteger(field_24C_abeYOff);
 
         if (field_24E_start_scale == -1)
         {
@@ -1733,10 +1687,8 @@ MainMenuNextCam MainMenuController::BackStory_Or_NewGame_Update_4D1C60(u32 input
     {
         if (field_1FC_button_index == 0) // Show backstory
         {
-            relive::FmvInfoEntry* pFmvRecord = Path_Get_FMV_Record(EReliveLevelIds::eMenu, 4u);
-
             // The movie waits for Enter to be released so it doesn't skip itself
-            PlayMovie(pFmvRecord->mName, AfterMovie::eRestoreMenuSelectStartGame);
+            PlayMovie(mMap.mStory ? mMap.mStory->BackstoryMovie().c_str() : "", AfterMovie::eRestoreMenuSelectStartGame);
             return MainMenuNextCam(MainMenuCams::eNoChange);
         }
         else if (field_1FC_button_index == 1) // Start game
@@ -1807,7 +1759,8 @@ s16 gIsDemoStartedManually = false;
 u8 sCurrentDemoIdForIdlingDemoPlayback_5C1BA2 = 0;
 MainMenuNextCam MainMenuController::LoadDemo_Update_4D1040(u32)
 {
-    const s32 maxDemoId = ALIVE_COUNTOF(sDemos_5617F0);
+    EnsureMenuLists(mMap);
+    const s32 maxDemoId = static_cast<s32>(sDemoList.size());
 
     if (mLoading)
     {
@@ -1823,7 +1776,7 @@ MainMenuNextCam MainMenuController::LoadDemo_Update_4D1040(u32)
         char_type lvFilename[256] = {};
         strcpy(lvFilename, "ATTRACT");
         memset(&lvFilename[8], 0, 0xF8u);
-        strcpy(&lvFilename[7], CdLvlName((sDemos_5617F0[demoId].level)));
+        strcpy(&lvFilename[7], CdLvlName((sDemoList[demoId].level)));
         auto lvFilenameNoPrefix = &lvFilename[7];
 
         // The message about the demo file being missing was closed since this last ran
@@ -1912,8 +1865,8 @@ MainMenuNextCam MainMenuController::LoadDemo_Update_4D1040(u32)
         }
 
         char_type file[32] = {};
-        sprintf(file, "ATTR%04d.SAV.json", sDemos_5617F0[demoId].demoId);
-        sprintf(gActiveDemoName, "PLAYBK%02d.JOY.json", sDemos_5617F0[demoId].demoId);
+        sprintf(file, "ATTR%04d.SAV.json", sDemoList[demoId].demoId);
+        sprintf(gActiveDemoName, "PLAYBK%02d.JOY.json", sDemoList[demoId].demoId);
 
         std::string jsonStr = mResMan.LoadDemoFile(file);
 
@@ -2154,8 +2107,9 @@ MainMenuNextCam MainMenuController::Options_Update_4D1AB0(u32 input)
             field_250_selected_entry_index = 0;
             field_254 = FP_FromInteger(0);
             field_258 = FP_FromInteger(0);
-            pDemosOrFmvs_BB4414.mDemoRec = &sDemos_5617F0[0];
-            sMenuItemCount_561538 = ALIVE_COUNTOF(sDemos_5617F0);
+            EnsureMenuLists(mMap);
+            pDemosOrFmvs_BB4414.mDemoRec = sDemoList.data();
+            sMenuItemCount_561538 = static_cast<s16>(sDemoList.size());
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MenuAbeSpeak_Idle));
             Load_Anim_Pal_4D06A0(&GetAnimation());
             field_230_target_entry_index = 0;

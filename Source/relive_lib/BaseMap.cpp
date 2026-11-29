@@ -2,6 +2,7 @@
 #include "WorldStatic.hpp"
 #include "stdafx.h"
 #include "BaseMap.hpp"
+#include "StoryRules.hpp"
 #include "Psx.hpp"
 #include "../relive_lib/Engine.hpp"// DestroyObjects
 #include "../AliveLibAE/Map.hpp"
@@ -38,11 +39,10 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
 
-const LevelInfo& BaseMap::GetLevelInfo()
+bool BaseMap::NextPathKillsElum()
 {
-    static const LevelInfo kNone;
-    const BinaryPath* pPath = GetPathResourceBlockPtr(mCurrentPath);
-    return pPath ? pPath->GetLevelInfo() : kNone;
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+    return pPath && pPath->KillsElum();
 }
 
 PathThrowable BaseMap::NextThrowable()
@@ -918,4 +918,14 @@ void BaseMap::EndAllModals()
 void BaseMap::RemoveModal(BaseGameObject& obj)
 {
     mModals.erase(std::remove(mModals.begin(), mModals.end(), &obj), mModals.end());
+}
+
+bool BaseMap::IsMenuLevel(EReliveLevelIds level) const
+{
+    return mStory ? mStory->IsMenu(level) : level == EReliveLevelIds::eMenu;
+}
+
+bool BaseMap::IsCreditsLevel(EReliveLevelIds level) const
+{
+    return mStory ? mStory->IsCredits(level) : level == EReliveLevelIds::eCredits;
 }

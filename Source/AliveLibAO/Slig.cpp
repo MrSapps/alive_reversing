@@ -307,7 +307,7 @@ Slig::~Slig()
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eType0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu && mMap.mNextLevel != EReliveLevelIds::eNone)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel) && mMap.mNextLevel != EReliveLevelIds::eNone)
             mMap.SetActiveCam(
                 mAbeLevel,
                 mAbePath,
@@ -3301,10 +3301,8 @@ void Slig::Motion_35_Knockback()
 
     EventBroadcast(Event::kEventNoise, this);
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 4)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 4)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }

@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "DDCheat.hpp"
+#include "OriginalMenuTables.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "PathData.hpp"
 #include "Abe.hpp"
@@ -144,7 +145,7 @@ void DDCheat::VUpdate()
         field_18_backInputPressed = 0;
     }
 
-    if (mMap.mCurrentLevel != EReliveLevelIds::eMenu)
+    if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
     {
         if (Input().IsAnyPressed(InputCommands::eCheatMode))
         {
@@ -319,8 +320,7 @@ void DDCheat::Teleport()
     {
         if (sTeleport_Path <= 21u)
         {
-            const auto pPathRec = Path_Get_Bly_Record(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path);
-            if (pPathRec && pPathRec->mBlyName && pPathRec->mPathData && pPathRec->mCollisionData)
+            if (MenuPathExists(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path))
             {
                 if (sTeleport_Cam <= 21)
                 {

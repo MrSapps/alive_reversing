@@ -24,6 +24,7 @@
 #include "Map.hpp"
 #include "../relive_lib/GameObjects/BirdPortalTerminator.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 
 namespace AO {
 
@@ -39,6 +40,7 @@ BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, Resourc
     mMovie2 = pTlv->mMovie2;
     mMovie3 = pTlv->mMovie3;
     mMovieAllDone1 = pTlv->mMovieAllDone1;
+    mMovieSwitches = pTlv->mMovieSwitches;
     mMovieAllDone2 = pTlv->mMovieAllDone2;
     mMovieAllDone3 = pTlv->mMovieAllDone3;
     mMudCountForShrykull = pTlv->mMudCountForShrykull;
@@ -690,7 +692,12 @@ void BirdPortal::VGetMapChange(EReliveLevelIds* level, u16* path, u16* camera, C
 
     // mMovieAllDone1-3 are only ever populated for the negative-sentinel case (see
     // relive::Path_BirdPortal), i.e. "return from paramonia"/"return from scrabania" portals.
-    if (!mMovieAllDone1.empty() && gAbe->mParamoniaDone && gAbe->mScrabaniaDone)
+    bool allSwitchesOn = true;
+    for (const SwitchId& id : mMovieSwitches)
+    {
+        allSwitchesOn = allSwitchesOn && SwitchStates_Get(id.Resolve()) != 0;
+    }
+    if (!mMovieAllDone1.empty() && !mMovieSwitches.empty() && allSwitchesOn)
     {
         *fmvIds = FmvIds{mMovieAllDone1, mMovieAllDone2, mMovieAllDone3};
         *screenChangeEffect = CameraSwapEffects::ePlay1FMV_5;

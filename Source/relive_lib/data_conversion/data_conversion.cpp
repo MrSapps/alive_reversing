@@ -1,10 +1,15 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
 #include "FmvList.hpp"
+#include "GameConfig.hpp"
+#include "LegacyOutputs.hpp"
 #include "PathMeta.hpp"
+#include "PathAreaBoards.hpp"
 #include "PathPlacement.hpp"
 #include "file_system.hpp"
 #include "../../AliveLibAO/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../../AliveLibAO/Path.hpp"
 #include "../../relive_lib/Font.hpp"
 #include "../AnimResources.hpp"
@@ -456,7 +461,7 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
 
     if (!isAo)
     {
-        PathMeta::AreaBoardsToCameras(camerasArray, pathBndChunk.Id());
+        PathAreaBoards::ToCameras(camerasArray, pathBndChunk.Id());
     }
 
     nlohmann::json j = {
@@ -486,8 +491,13 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         else
         {
             PathMeta::WritePathKeys(jmap, isAo, reliveLvl, static_cast<u16>(pathBndChunk.Id()));
+            // And the keys of the objects the original games' code treated differently in one level
+            PathMeta::WriteObjectKeys(j, isAo, reliveLvl, false);
         }
     }
+
+    // The switches of the story the original games' code set where a TLV was
+    PathMeta::WriteStorySwitches(j, isAo, reliveLvl);
 
     // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
     PathPlacement::Report placementReport;
@@ -1515,9 +1525,10 @@ static void ScanPaletteProgressTotal(bool isAo, ConversionProgress& progress)
     progress.AddToTotal(ConversionCategory::Misc, count);
 }
 
-void DataConversion::ConvertAll(GameType game, u32 spritePageSize, const std::vector<std::string>& modLayers, bool encodeWebm)
+void DataConversion::ConvertAll(GameType game, u32 spritePageSize, const std::vector<std::string>& modLayers, bool encodeWebm, bool removeLegacyOutputs)
 {
     mEncodeWebm = encodeWebm;
+    mRemoveLegacyOutputs = removeLegacyOutputs;
     DataVersions zeroVersions;
     zeroVersions.mWantedSpritePageSize = spritePageSize;
 
@@ -1648,7 +1659,15 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, true);
+        GameConfig::Write(fs, dataDir, true);
     }
+    // Off unless asked for (-clean_legacy_conversion): what an older conversion left that today's does not write (LegacyOutputs.hpp). Before the sprite pages are
+    // made, as the sheets of a leftover would be on them
+    if (mRemoveLegacyOutputs && !mThreadPool->IsCancelRequested())
+    {
+        LegacyOutputs::Remove(dataDir.GetPath());
+    }
+
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);
@@ -1754,7 +1773,15 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
     if (dv.ConvertPaths())
     {
         FmvList::Write(fs, dataDir, false);
+        GameConfig::Write(fs, dataDir, false);
     }
+    // Off unless asked for (-clean_legacy_conversion): what an older conversion left that today's does not write (LegacyOutputs.hpp). Before the sprite pages are
+    // made, as the sheets of a leftover would be on them
+    if (mRemoveLegacyOutputs && !mThreadPool->IsCancelRequested())
+    {
+        LegacyOutputs::Remove(dataDir.GetPath());
+    }
+
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);

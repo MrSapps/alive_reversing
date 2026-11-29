@@ -17,5 +17,7 @@ namespace relive
         s16 mFmvId;
         s16 mAbeSpawnX;
         s16 mAbeSpawnY;
+        // The movie to play (game_config.json "movie_select"); null for none
+        const char_type* mMovie = nullptr;
     };
 } // namespace relive

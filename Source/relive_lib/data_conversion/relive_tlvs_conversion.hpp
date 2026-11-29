@@ -11,6 +11,8 @@
 #include "../AliveLibAE/Path.hpp"
 #include "../AliveLibAO/PathData.hpp"
 #include "../AliveLibAE/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 
 // Convert an AO or AE TLV to a relive TLV
 
@@ -3203,6 +3205,9 @@ public:
         Path_GasCountDown r;
         BaseConvert(r, tlv, tlvId);
         r.mStartTimerSwitchId = tlv.mStartTimerSwitchId;
+        // AO's original TLV has neither: the game used the board room's values for every one (the only one there is)
+        r.mGasCountdownTimer = 3600;
+        r.mStopTimerSwitchId = 70;
         return r;
     }
 

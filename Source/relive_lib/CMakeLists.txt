@@ -147,6 +147,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/SligSpawner.cpp
    ../AliveLibAO/PathData.hpp
    ../AliveLibAO/PathData.cpp
+   ../AliveLibAO/OriginalMenuTables.hpp
+   ../AliveLibAO/OriginalMenuTables.cpp
    ../AliveLibAO/AnimationCallBacks.cpp
    ../AliveLibAO/AnimationCallBacks.hpp
    ../AliveLibAO/MusicController.hpp
@@ -188,6 +190,8 @@ SET(AliveLibAESrc
     ../AliveLibAE/AnimationCallBacks.hpp
     ../AliveLibAE/PathData.cpp
     ../AliveLibAE/PathData.hpp
+    ../AliveLibAE/OriginalMenuTables.hpp
+    ../AliveLibAE/OriginalMenuTables.cpp
     ../AliveLibAE/StringFormatters.hpp
     ../AliveLibAE/StringFormatters.cpp
     ../AliveLibAE/Abe.hpp
@@ -616,9 +620,22 @@ SET(data_conversion_src
     data_conversion/fmv_converter.cpp
     data_conversion/fmv_converter.hpp
     data_conversion/FmvList.cpp
+    data_conversion/GameConfig.hpp
+    data_conversion/GameConfig.cpp
+    data_conversion/LegacyOutputs.hpp
+    data_conversion/LegacyOutputs.cpp
     data_conversion/FmvList.hpp
     data_conversion/PathMeta.cpp
     data_conversion/PathMeta.hpp
+    data_conversion/PathAreaBoards.cpp
+    data_conversion/PathAreaBoards.hpp
+    data_conversion/original_tables/AEOriginalTables.cpp
+    data_conversion/original_tables/AEOriginalTables.hpp
+    data_conversion/original_tables/AOOriginalTables.cpp
+    data_conversion/original_tables/AOOriginalTables.hpp
+    data_conversion/original_tables/AEOriginalMusic.cpp
+    data_conversion/original_tables/AOOriginalMusic.cpp
+    data_conversion/original_tables/OriginalMusic.hpp
     data_conversion/ConversionProgress.hpp
     data_conversion/ConversionProgress.cpp
     data_conversion/ProgressBar.hpp
@@ -745,6 +762,8 @@ SET(relive_lib_src
     MenuFmv.hpp
     FmvInfo.hpp
     PathInfoTypes.hpp
+    StoryRules.hpp
+    StoryRules.cpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp

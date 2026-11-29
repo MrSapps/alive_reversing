@@ -57,6 +57,7 @@ public:
 
     FP mTlvXPos = {};
     FP mTlvYPos = {};
+    bool mRuptureFarmsRocks = false;
     Guid mTlvId;
 };
 

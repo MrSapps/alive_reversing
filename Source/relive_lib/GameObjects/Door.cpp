@@ -16,6 +16,7 @@
 
 #include "../Function.hpp"
 #include "../SwitchStates.hpp"
+#include "../StoryRules.hpp"
 #include "../Events.hpp"
 #include "../Sound/Midi.hpp"
 #include "../Grid.hpp"
@@ -69,10 +70,7 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         mSwitchId = 0;
     }
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot)
-    {
-        HandleFeeCoDepotSwitches();
-    }
+    HandleStoryRules();
 
     if (mDoorType == relive::Path_Door::DoorTypes::eTasksDoor ||
         mDoorType == relive::Path_Door::DoorTypes::eTasksDoorWithSecretMusic || 
@@ -194,70 +192,21 @@ void Door::Open()
     }
 }
 
-void Door::HandleFeeCoDepotSwitches()
+// The rules of the game's story that are about this door (game_config.json "on_door"): a start state, and switches (FeeCo Depot's doors and electric walls)
+void Door::HandleStoryRules()
 {
-    switch (mDoorId)
+    if (!mMap.mStory)
     {
-        case 30000:
-            if (gVisitedBonewerkz)
-            {
-                mStartState = relive::Path_Door::DoorStates::eClosed;
-            }
-            break;
-
-        case 30001:
-        case 30004:
-            if (gVisitedBarracks)
-            {
-                mStartState = relive::Path_Door::DoorStates::eClosed;
-            }
-            break;
-
-        case 30002:
-            if (gVisitedBonewerkz)
-            {
-                SwitchStates_Set(255u, 1);
-            }
-
-            if (gVisitedBarracks)
-            {
-                SwitchStates_Set(254u, 1);
-            }
-
-            if (gVisitedFeecoEnder)
-            {
-                SwitchStates_Set(255u, 0);
-                SwitchStates_Set(254u, 0);
-            }
-            break;
-
-        case 30003:
-            if (gVisitedBonewerkz)
-            {
-                if (gVisitedBarracks)
-                {
-                    if (gVisitedFeecoEnder)
-                    {
-                        mStartState = relive::Path_Door::DoorStates::eOpen;
-                    }
-                }
-                if (gVisitedBonewerkz)
-                {
-                    SwitchStates_Set(250u, 1);
-                }
-            }
-
-            if (gVisitedBarracks)
-            {
-                SwitchStates_Set(251u, 1);
-            }
-            if (gVisitedFeecoEnder)
-            {
-                SwitchStates_Set(253u, 1);
-            }
-            break;
-        default:
-            break;
+        return;
+    }
+    const s32 state = mMap.mStory->OnDoor(mMap.mCurrentLevel, mDoorId);
+    if (state == 1)
+    {
+        mStartState = relive::Path_Door::DoorStates::eOpen;
+    }
+    else if (state == 2)
+    {
+        mStartState = relive::Path_Door::DoorStates::eClosed;
     }
 }
 
@@ -296,9 +245,7 @@ void Door::PlaySound()
 {
     s16 volume = 0;
 
-    const bool isRuptureFarms =
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms ||
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn;
+    const bool isRuptureFarms = mMap.GetLevelInfo().mSound.mDoorAlarm;
 
     if (isRuptureFarms)
     {

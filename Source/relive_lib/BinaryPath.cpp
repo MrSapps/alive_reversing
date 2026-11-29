@@ -284,6 +284,7 @@ void BinaryPath::CreateFromJson(nlohmann::json& pathJson)
     mGeometry.mBottom = static_cast<s16>(mYSize * gridHeight);
 
     mThrowable = PathThrowableFromString(map.value("throwable", std::string("none")), ("path " + std::to_string(mPathId)).c_str());
+    mKillsElum = map.value("kills_elum", false);
 }
 
 void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
@@ -296,6 +297,48 @@ void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
     if (levelInfo.contains("background_music"))
     {
         mLevelInfo.mBackgroundMusic = levelInfo["background_music"].get<s16>();
+    }
+    if (levelInfo.contains("world_rules"))
+    {
+        mLevelInfo.mPurpleLight = levelInfo["world_rules"].value("purple_light", true);
+        mLevelInfo.mAlarmFlash = levelInfo["world_rules"].value("alarm_flash", true);
+        mLevelInfo.mKeepSoundChannels = levelInfo["world_rules"].value("keep_sound_channels", false);
+    }
+    if (levelInfo.contains("sound_environment"))
+    {
+        // Replaces what the level had (a path of an ender level has its own)
+        const nlohmann::json& env = levelInfo["sound_environment"];
+        SoundEnvironment parsed;
+        if (env.contains("ambient"))
+        {
+            for (size_t i = 0; i < 3 && i < env["ambient"].size(); i++)
+            {
+                parsed.mAmbient[i].mCount = env["ambient"][i][0].get<s32>();
+                parsed.mAmbient[i].mMin = env["ambient"][i][1].get<s32>();
+                parsed.mAmbient[i].mMax = env["ambient"][i][2].get<s32>();
+            }
+        }
+        parsed.mAmbientRepeat = env.value("ambient_repeat", 1);
+        parsed.mBeat = env.value("beat", 16);
+        if (env.contains("records"))
+        {
+            for (auto& [name, r] : env["records"].items())
+            {
+                parsed.mRecords[name] = {r[0].get<s32>(), r[1].get<s32>(), r[2].get<s32>() != 0};
+            }
+        }
+        if (env.contains("overrides"))
+        {
+            for (auto& [name, o] : env["overrides"].items())
+            {
+                parsed.mOverrides[name] = {o[0].get<s32>(), o[1].get<s32>()};
+            }
+        }
+        parsed.mIndustrialMachines = env.value("industrial_machines", false);
+        parsed.mIndustrialSteps = env.value("industrial_steps", false);
+        parsed.mDoorAlarm = env.value("door_alarm", false);
+        parsed.mLaughVariant = env.value("laugh_variant", false);
+        mLevelInfo.mSound = std::move(parsed);
     }
     if (levelInfo.contains("mudokons"))
     {

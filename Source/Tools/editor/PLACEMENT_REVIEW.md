@@ -275,3 +275,50 @@ Last group proof (wells, lift point, hanging Fleech, Dove, Meat saw, doors; 27 A
 Reference engine: `editor-work-ui` at b5ec90c05 (the commit merged), built in `alive_reversing-ref/build-ref`, copied to `build-editor/stage11/relive_ref`. New engine: the merged `editor-work` build (`build-editor/Source/relive/relive`). Data: chain8 (spawn dumps, hash, pixels, restore_check on 100 AE and 76 AO cameras) ran both engines on `editor_game_data3/{ae,ao}` (path version 30, converted by `relive_ref`; the directory turned out to be the third agent's, which is a mistake of mine); everything after it (the 8 cameras chain8 could not run, the level-change hash scripts, the drill, world and meter proofs, the placed-objects test) used `editor_game_data_m/{ae,ao}`, a copy of my own converted data converted by the merged binary (path version 30), for both engines. ctest and the editor tests use `editor_game_data_m` too (`RELIVE_AE_DATA_DIR`, `RELIVE_AO_DATA_DIR`).
 
 Results: spawn dump AE 7641 rows (85 types) and AO 3305 rows (74 types), reference against merged, identical on every row and field; world hash 200 frames identical on 96 AE and 72 AO cameras of chain8 and the 3 AE and 4 AO that chain8 could not run (glued camera names, my union list) on `editor_game_data_m`; pixels 0 on all; restore_check: the failures are the AO::Well counter of section 12 and AE `mudomo_vault 1:10`, `1:4` (section 13), all failing on the reference engine too. ctest 17 of 18 (only `relive_lib_tests`: the 4 known bot tests), `EditorDisplayPlacementDump` passes; placed-objects test AE and AO 0 mismatches; level-change hash scripts AE `bonewerkz` 1:18, 4:25 and `barracks` 11:4 and AO `rupture_farms` 15:8 identical (AO `board_room` 6:1 and `rupture_farms_return` 11:4 abort at `start` under ASan in both engines: not exercised); drill proof 28 cameras identical hash and pixels; world proof 4 AE and 3 AO cameras identical; meter check 0 pixels.
+
+## 15. `start` aborts at two AO cameras (pre-existing, both engines)
+
+`start rupture_farms_return 11 4 <x> <y>` and `start board_room 6 1 <x> <y>` (a position given) abort under ASan in the reference engine (editor-work-ui b5ec90c05) and in the merged tree alike when `hash_log full` is on. The stack, both times:
+
+```
+ERROR: AddressSanitizer: heap-use-after-free  READ of size 16
+  #0 BaseAliveGameObject::GetPathTlvId()  relive_lib/GameObjects/BaseAliveGameObject.cpp:445
+  #1 BaseGameObject::SaveState(SerializedObjectData&)  BaseGameObject.cpp:146
+  #2 HashObject  StateHash.cpp:380
+  #3 StateHash::Compute(BaseMap&, bool)  StateHash.cpp:668
+  #4 Automation::LogHash(BaseMap&)  Automation.cpp:2163
+  #5 Automation::Update  Automation.cpp:784
+```
+
+An object keeps the pointer of the TLV it was made from (`BaseAliveGameObjectPathTLV`) after the path's TLVs were reloaded by the `start`; the hash (and a quicksave) reads it. This is the use after free the third agent saw on the AO door cameras; it is not the null movie name in `AO::Map::FMV_Camera_Change` (`CameraSwapper`) that the data agent found: that one is a null `std::string`, this one is a dangling TLV pointer. Not fixed here.
+
+## 16. The merge of editor-work-data (f0117a887), proof
+
+Reference engine: `editor-work-data` f0117a887 (`alive_reversing-ref/build-ref`, `build-editor/stage11/relive_ref2`) on `editor_game_data_r/{ae,ao}`; new engine: the merged `editor-work` (`stage11/relive_m2`) on `editor_game_data_n/{ae,ao}`. Both data directories are fresh copies of `editor_game_data/original`, each converted by its own engine (`-convert`; path version 31, animation 15). The reference includes the `global_switches` hash part too, so no part of the hash was left out beyond the pointer-bearing `raw` parts `hash_compare.py` always leaves out. A shorter camera list than before: every second camera of the floor group list plus all of the door, track-line, fixed-position, platform, well, lift, dove, Meat saw and Fleech cameras (79 AE, 62 AO).
+
+Spawn dump AE 7641 rows (85 types), AO 3305 rows (74 types): identical on every row and field. World hash over 200 frames: identical on all 79 AE and 62 AO cameras. Pixels (frames 20, 60, 120): 0 differing. restore_check: AE 78 of 79 and AO 50 of 62 pass; the 13 failures are the AO::Well counter of section 12 and AE `mudomo_vault 1:4` (section 13); the one AE and five AO of them that I ran on the reference engine and its own data (`mudomo_vault 1:4`, `monsaic_lines 1:10`, `paramonia 1:3`, `paramonia_temple 1:2`, `scrabania_temple 10:1`, `paramonia 9:1`) fail there too. ctest 17 of 18 (`relive_lib_tests`: only the 4 known bot tests), the editor tests and `EditorDisplayPlacementDump` pass, with `RELIVE_AE_DATA_DIR` and `RELIVE_AO_DATA_DIR` pointing at `editor_game_data_n`; placed-objects test AE and AO: 0 mismatches.
+
+## 17. Stage 12a and the merge of editor-work-data (c2ec01eca): proof
+
+Reference: the data branch c2ec01eca (`alive_reversing-ref/build-ref`, `build-editor/stage11/relive_ref3`) on `editor_game_data_s`; new: editor-work with c2ec01eca merged and 12a (`relive_q`) on `editor_game_data_q`. Both data directories are conversions from scratch of `editor_game_data_raw/{ae,ao}` (the game files only, no `relive_data`, no legacy outputs), each by its own engine. 60 AE and 72 AO cameras: the 12a hack cameras and the places they are not taken, the doors, wells, lifts and the floor group types.
+
+* Spawn dump: AE 7641 rows, AO 3305: identical but for the three Fleech rows of `mudanchee_vault` 9:4 (the Fleeches that are never made in the ender: `start` puts the game in the vault's level, not the ender's, so the old test never fired in the harness; it does in the game).
+* World hash 200 frames: AO 72 of 72 identical; AE 58 of 60: `mudanchee_vault` 9:4 (the same Fleeches) and `mines` 6:1 (only the explosion set's save blob differs: it has the new fields).
+* Pixels: 0, but `mudanchee_vault` 9:4.
+* restore_check: AE 60 of 60 pass; AO 61 of 72 (the 11 failures are the AO::Well counter of section 12, and fail on the reference too).
+* ctest: 17 of 18 with the right test configuration, `relive_lib_tests` having only the 4 known bot tests; `EditorDisplayPlacementDump` needs `RELIVE_EDITOR_ORIGINAL_DATA` to be a directory whose `../ae` is the converted data (a mistake gives a message now).
+* Placed-objects test (`editor_game_data_q`): AE 232 and AO 116 placements, 0 mismatches.
+* `check_pended_animations.py --convert` (a from-scratch conversion by `relive_q`): 608 requests, 0 missing.
+* The data agent's story scripts (`Source/Tools/editor/repro`, run on both engines): 9 of 11 identical; `ao_portal_all_done_movies` (the `loading` flag at frame 2000 differs from run to run on each engine) and `ao_lines_well_to_temple_aborts_start_commit` (`script_frame` counts frames of a movie) are timing dependent.
+
+## 18. The merge of editor-work-data (907361938) and the 12a leftovers: proof
+
+Reference: the data branch 907361938 (`relive_ref4`, `editor_game_data_s2`); new: editor-work with it merged (no conflicts) and the leftovers of 12a, path version 34 (`relive_q2`, `editor_game_data_q2`). Both data directories are from-scratch conversions of `editor_game_data_raw` by their own engine. 72 AE and 120 AO cameras (the 12a hack cameras, the Mines death drops, the Necrum and vault lifts, the AO trial, hub and other doors of the temples and Rupture Farms return, and the earlier list).
+
+* Spawn dump AE 7641 rows, AO 3305: identical but for the three Fleech rows of `mudanchee_vault` 9:4 (see section 17 and the next paragraph).
+* The enders started under their own level names (`start mudanchee_vault_ender 9 4` and the other four AE enders, 75 cameras, 560 rows): reference and new identical on every row, hash of 34 cameras identical, pixels 0, `restore_check` 34 of 34; the reference makes no Fleech at 9:4 there (its level test fires) and neither does the new engine (the key). Started under the vault's name the harness gets the three Fleeches in both; started under their own names the ender paths also differ from the parent-named start in: Mudanchee ender 3 Fleeches (the test), Barracks ender 3 shadow zones and 1 boom machine less, Bonewerkz ender 2 lifts more. Path 9 of the Mudanchee Vault is entered only by one door, in path 7, whose target level is `mudanchee_vault_ender`: no door or well goes into path 9 of the vault itself.
+* World hash: AE 70 of 72 identical (`mudanchee_vault` 9:4 and the explosion set's save blob at `mines` 6:1); AO 120 of 120. Pixels 0 but 9:4. `restore_check`: AE 71 of 72 (`mudomo_vault` 1:10, a known failure), AO 103 of 120 (the AO::Well counter of section 12; the new ones among them I ran on the reference: they fail there too).
+* The data agent's story scripts: 10 of 11 identical, the other one a frame counter.
+* `check_pended_animations.py --convert`: 608 requests, 0 missing.
+* ctest: the one failure it had, `EditorRoundTripAO` (the editor dropped the path map's `kills_elum`: its kept keys list had the old text and my edit of it had not applied after the merge), is fixed; the rest as in section 17. Placed-objects test AE 232 and AO 116, 0 mismatches.
+* The `Rope_Themed` warning of the second `start rupture_farms_return 7 5`: the data branch tip and this tree both log the same two warnings (animation ids 24 and 690) at that second start: nothing extra in the merged tree.

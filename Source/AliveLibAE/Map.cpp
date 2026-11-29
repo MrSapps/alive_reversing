@@ -177,7 +177,7 @@ ScreenChangeResult Map::GoTo_Camera()
 
 ScreenChangeResult Map::StartLoadCamera()
 {
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged()
             || mForceLoad
@@ -280,6 +280,8 @@ void Map::ContinueLoadCamera()
     mCurrentPath = mNextPath;
     mCurrentLevel = mNextLevel;
     mCurrentCamera = mNextCamera;
+    // What the level of the current path says of itself, taken where the level and path become the current ones
+    mCurrentLevelInfo = GetPathResourceBlockPtr(mNextPath)->GetLevelInfo();
 
     mPath.Init(
         GetPathResourceBlockPtr(mNextPath)->Geometry(),
@@ -501,7 +503,7 @@ ScreenChangeResult Map::ScreenChange()
         return ScreenChangeResult::eDone;
     }
 
-    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevel != EReliveLevelIds::eBoardRoom)
+    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevelInfo.mPurpleLight)
     {
         if (RemoveObjectsWithPurpleLight(1) == PurpleLightResult::eShowing)
         {
@@ -555,13 +557,13 @@ void Map::NotifyObjectsOfScreenChange()
 
     if (mNextLevel != EReliveLevelIds::eNone)
     {
-        if (mNextLevel == EReliveLevelIds::eCredits)
+        if (IsCreditsLevel(mNextLevel))
         {
             mSoundChannelsMask = 0;
             return;
         }
     }
-    else if (mCurrentLevel == EReliveLevelIds::eMenu)
+    else if (IsMenuLevel(mCurrentLevel))
     {
         mSoundChannelsMask = 0;
         return;

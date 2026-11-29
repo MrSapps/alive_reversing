@@ -155,6 +155,8 @@ public:
     s32 CamsX() const { return mXSize; }
     s32 CamsY() const { return mYSize; }
     PathThrowable Throwable() const { return mThrowable; }
+    // AO: the Elum does not follow Abe into this path (path.json map "kills_elum")
+    bool KillsElum() const { return mKillsElum; }
     const LevelInfo& GetLevelInfo() const { return mLevelInfo; }
 
     u32 GetPathId() const
@@ -264,5 +266,6 @@ private:
     s32 mXSize = 0;
     s32 mYSize = 0;
     PathThrowable mThrowable = PathThrowable::eNone;
+    bool mKillsElum = false;
     LevelInfo mLevelInfo;
 };

@@ -51,6 +51,12 @@ class Bot;
 //   healing
 //       AE only. Gives Abe the healing power he has in Necrum once both vault trials are done (his chant
 //       then cures sick Mudokons), so that Necrum's last part can be started at without playing the trials.
+//   take_damage <victim type> <damaging type>
+//       The live object of the first type nearest to the controlled character is hit as by an object of the second (a type name as dump_objects shows it,
+//       e.g. take_damage eMudokon eScrab): through its own VTakeDamage, so a knockback or a death plays as in the game.
+//   kill_mudokon
+//       AE only. The Mudokon nearest to the controlled character dies as the game counts a death (health 0, taken away): its destructor tallies it against the Zulag the camera is in.
+//       dump_state then has "killed_mudokons", "rescued_mudokons" and "killed_per_zulag".
 //   give_throwables <count>
 //       AE only. Abe has that many more throwables, as if he had picked them up: a throw then makes the one the path says (its "throwable").
 //   expect_objects <type> <count>
@@ -232,6 +238,8 @@ private:
 
     bool mPlayMode = false;
     u32 mStartTicks = 0;
+    // The timeout clock starts with the first command, not with the process: a first run on data that is still converting (the movies) took more than the default 120 seconds before the script began
+    bool mClockStarted = false;
     u32 mTimeoutMs = 120 * 1000;
     // Frames started since the script began
     u32 mFrames = 0;

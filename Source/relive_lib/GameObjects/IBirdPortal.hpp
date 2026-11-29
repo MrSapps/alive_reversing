@@ -112,6 +112,7 @@ protected:
     std::string mMovie2;
     std::string mMovie3;
     std::string mMovieAllDone1;
+    std::vector<SwitchId> mMovieSwitches;
     std::string mMovieAllDone2;
     std::string mMovieAllDone3;
 

@@ -1613,17 +1613,10 @@ s16 Glukkon::Brain_3_PlayerControlled()
                 return mBrainSubState;
             }
 
-            if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryAslik)
+            // The story's progress: this Glukkon's movie is over (a switch of the game config's, or a level one)
+            if (mTlvData.mDoneSwitch.IsSet())
             {
-                gVisitedFeecoEnder = true;
-            }
-            else if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryDripik)
-            {
-                gVisitedBarracks = true;
-            }
-            else
-            {
-                gVisitedBonewerkz = true;
+                SwitchStates_Set(mTlvData.mDoneSwitch.Resolve(), 1);
             }
 
             auto pFadeMem = relive_new Fade(Layer::eLayer_FadeFlash_40, FadeOptions::eFadeIn, 0, 8, relive::TBlendModes::eBlend_2, mResMan, mMap);
@@ -2756,7 +2749,7 @@ void Glukkon::ToDead()
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

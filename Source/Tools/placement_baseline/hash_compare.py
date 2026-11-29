@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stage 11: the per-frame world hash (hash_log) of two engines on the same converted data, over N frames of each camera given: they must match line for line.
+HASH_BASE_DATA (env): the data dir of the base engine when it is not the same as the new one's.
 usage: hash_compare.py <base relive> <new relive> <game ae|ao> <data dir> <out dir> <frames> <level:path:cam> ..."""
 import os, subprocess, sys
 
@@ -45,7 +46,7 @@ for spec in cams:
         log = os.path.join(out, '%s_%s_%s_%s.hash' % (level, path, cam, tag))
         script = log + '.txt'
         open(script, 'w').write('timeout 300\nstart %s %s %s\nwait_until in_game\ndraw 0\nhash_log %s full\nwait_frames %s\nquit\n' % (level, path, cam, log, frames))
-        subprocess.run([binary] + flag + ['-automation=' + script], cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
+        subprocess.run([binary] + flag + ['-automation=' + script], cwd=(os.environ.get('HASH_BASE_DATA', data) if tag == 'base' else data), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
         try:
             logs[tag] = Filter(open(log).read().splitlines())
         except Exception:

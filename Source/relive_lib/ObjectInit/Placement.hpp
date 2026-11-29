@@ -20,6 +20,13 @@ namespace Placement
     };
 
     // As the editor stores an object: top left and size.
+    // The game's coordinates are 16.16 fixed point (and the ray's 24.8): a rectangle with a corner further than this from the origin is not one the game could have, and the arithmetic
+    // of a ray from it would overflow. The editor can be given such a position (an object dragged far off the map): every entry point answers "not found" for it without casting a ray.
+    constexpr s32 kCoordinateLimit = 30000;
+
+    struct Rect;
+    bool InRange(const Rect& rect);
+
     struct Rect final
     {
         s32 mX = 0;

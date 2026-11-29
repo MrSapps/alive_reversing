@@ -164,7 +164,13 @@ public:
         // 29: a movie of an original list that two lists give different behaviour is a name of its own (see FmvList.hpp); fmvs.json is written with the paths.
         // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
         // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
-        static constexpr u32 kPathVersion = 30;
+        // 31: level_info.json (and an ender path's map) has "sound_environment": the music tables and special cases of the level (see PathInfoTypes.hpp).
+        // 32: the story Glukkons have "done_switch", the AO wells from Lines to the temples "once_switch", the AO portals that play other movies "movie_switches" (global switches
+        // of the game's story, see DATA_DRIVEN.md section 13); the map has "story_switches".
+        // 33: the single-level hacks of objects are TLV fields: a Slig's "no_eyes_x_offset", a Fleech's "disabled", a rolling ball's "ends_as_crushed_bees" with its place, a z ball's
+        // "use_start_pos_effects", an explosion set's "air_explosions" and "falling_item_theme", a hoist's "rocks", a falling item's tint, and AO's gas countdown has its time and stop switch (see PathMeta.hpp).
+        // 34: more of them: a death drop's "silent_for_mine_car", an AO trial or hub door's "exit_half_scale", an AE lift's "wheel_squeaks_every_frame" and "wheel_in_front_of_lift", and AO's path map has "kills_elum".
+        static constexpr u32 kPathVersion = 34;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.
@@ -184,7 +190,8 @@ public:
         static constexpr u32 kAnimationVersion = 15;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
-        static constexpr u32 kSaveFileVersion = 3;
+        // 4: a quicksave also holds the global switch states (ids 256..511) (older ones load, with the story's nine built from their fields)
+        static constexpr u32 kSaveFileVersion = 4;
         static constexpr u32 kFontFileVersion = 4;
         static constexpr u32 kDemoFileVersion = 2;
 
@@ -316,9 +323,10 @@ public:
     // modLayers are the data directories of the active mod and the games' (see
     // SpritePageWriter::Repack), empty if there is no mod: the mod's sprite pages are made once
     // the game's data is up to date.
-    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false);
+    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false, bool removeLegacyOutputs = false);
 
 private:
+    bool mRemoveLegacyOutputs = false;
     std::unique_ptr<ThreadPool> mThreadPool;
     ConversionProgress mProgress;
 };

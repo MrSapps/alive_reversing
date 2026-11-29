@@ -44,6 +44,11 @@ CommandLineOptions CommandLineOptions::Parse(const CommandLineParser& clp)
 
     options.mConvertOnly = clp.HasSwitch("-convert");
     options.mEncodeWebm = clp.HasSwitch("-encode_webm");
+    options.mCleanLegacyConversion = clp.HasSwitch("-clean_legacy_conversion");
+    if (const auto pageSize = clp.GetValue("-sprite_page_size"))
+    {
+        options.mSpritePageSize = static_cast<u32>(std::max(0, std::atoi(pageSize->c_str())));
+    }
     options.mDdCheat = clp.HasSwitch("-ddcheat") || clp.HasSwitch("-it_is_me_your_father");
     options.mShowFps = clp.HasSwitch("-ddfps") || clp.HasSwitch("-show_fps") || clp.HasSwitch("-showfps");
     options.mNoFrameSkip = clp.HasSwitch("-ddnoskip");
@@ -151,6 +156,8 @@ const char* CommandLineOptions::Usage()
            "  -dump_live_audio=<file.wav> Save the audio as it's rendered for the audio device\n"
            "  -convert                    Convert the game data if it's out of date, then exit\n"
            "                              (no window)\n"
+           "  -sprite_page_size=<n>       With -convert: the size of the sprite pages (512 to 2048; the game itself picks it from the GPU)\n"
+           "  -clean_legacy_conversion    After converting, remove the files an older conversion left that this one does not write\n"
            "  -encode_webm                Encode the movies to AV1 webm when converting the game\n"
            "                              data, instead of copying the game's own (slow)\n"
            "  -help, --help, -h, /?       Show this and exit\n"

@@ -61,6 +61,8 @@
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "RollingBall.hpp"
+#include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/StoryRules.hpp"
 
 Abe* gAbe = nullptr;
 
@@ -272,11 +274,7 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, BaseAliveGam
             break;
 
         case EnvironmentSfx::eKnockback_13:
-            if (map.mCurrentLevel == EReliveLevelIds::eMines
-                || map.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                || map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                || map.mCurrentLevel == EReliveLevelIds::eBarracks
-                || map.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (map.GetLevelInfo().mSound.mIndustrialSteps)
             {
                 sndIndex = 2;
             }
@@ -443,6 +441,9 @@ void Abe::PendResources(ResourceManager& resMan)
 Abe::Abe(ResourceManager& resMan, BaseMap& map) :
     BaseAbe(kResourceArraySize, resMan, map)
 {
+    // A new Abe has not done the trials (the switches outlive him)
+    SwitchStates_Set(StorySwitch::Mudanchee(), 0);
+    SwitchStates_Set(StorySwitch::Mudomo(), 0);
     SetType(ReliveTypes::eAbe);
 
     SetSurviveDeathReset(true);
@@ -713,8 +714,8 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mHaveHealing = pData.mHaveHealing;
     gAbe->SetTeleporting(pData.mTeleporting);
 
-    gAbe->mMudancheeDone = pData.mMudancheeDone;
-    gAbe->mMudomoDone = pData.mMudomoDone;
+    SwitchStates_Set(StorySwitch::Mudanchee(), pData.mMudancheeDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::Mudomo(), pData.mMudomoDone ? 1 : 0);
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
@@ -1114,18 +1115,16 @@ void Abe::VUpdate()
             }
         }
 
-        // After the trials give Abe the healing power for the Necrum muds.
-        if (mMudancheeDone)
+        // After the trials give Abe the healing power for the Necrum muds (a rule of game_config.json)
+        if (mMap.mStory)
         {
-            if (mMudomoDone)
+            for (const StoryRule::Ability& ability : mMap.mStory->While(StoryRule::Kind::eWhileIn, mMap.mCurrentLevel))
             {
-                if (mMap.mCurrentLevel == EReliveLevelIds::eNecrum)
+                if (ability.mName == "healing")
                 {
-                    mRingPulseTimer = MakeTimer(200000);
+                    mRingPulseTimer = MakeTimer(ability.mRingFrames);
                     mHaveShrykull = 0;
                     mHaveInvisibility = 0;
-                    mMudomoDone = false;
-                    mMudancheeDone = false;
                     mHaveHealing = true;
                 }
             }
@@ -1286,7 +1285,7 @@ void Abe::VScreenChanged()
     if (mMap.LevelChanged())
     {
         // Hack to make Abe mSay hello in the first screen of the mines
-        if (mMap.mNextLevel == EReliveLevelIds::eMines && !gAttract)
+        if (mMap.mStory && mMap.mStory->IsEntryGreeting(mMap.mNextLevel) && !gAttract)
         {
             mSay = MudSounds::eHelloNeutral_3;
             mAutoSayTimer = MakeTimer(35);
@@ -1315,20 +1314,13 @@ void Abe::VScreenChanged()
             mRingPulseTimer = 0;
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eNecrum)
+        // The story's rules for arriving in the next level (game_config.json): the trials are done when Abe leaves their enders for Necrum
+        if (mMap.mStory)
         {
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
-            {
-                mMudancheeDone = true;
-            }
-
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
-            {
-                mMudomoDone = true;
-            }
+            mMap.mStory->OnArrive(mMap.mCurrentLevel, mMap.mNextLevel);
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);
@@ -1594,8 +1586,8 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mPlayLedgeGrabSounds = mPlayLedgeGrabSounds;
     pSaveState.mHaveHealing = mHaveHealing;
     pSaveState.mTeleporting = GetTeleporting();
-    pSaveState.mMudancheeDone = mMudancheeDone;
-    pSaveState.mMudomoDone = mMudomoDone;
+    pSaveState.mMudancheeDone = (SwitchStates_Get(StorySwitch::Mudanchee()) != 0);
+    pSaveState.mMudomoDone = (SwitchStates_Get(StorySwitch::Mudomo()) != 0);
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
@@ -2047,7 +2039,7 @@ void Abe::VOnTlvCollision(TlvIterator tlvIterator)
         }
         else if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eDeathDrop)
         {
-            if (sControlledCharacter->Type() != ReliveTypes::eMineCar || mMap.mCurrentLevel != EReliveLevelIds::eMines)
+            if (sControlledCharacter->Type() != ReliveTypes::eMineCar || !tlvIterator.GetTlv<relive::Path_DeathDrop>()->mSilentForMineCar)
             {
                 Mudokon_SFX(MudSounds::eDeathDropScream_15, 0, 0, this, mMap);
                 EventBroadcast(Event::kEventNoise, this);
@@ -5454,11 +5446,7 @@ void Abe::Motion_71_Knockback_455090()
 
             MoveWithVelocity_450FA0(FP_FromDouble(0.67));
 
-            if ((mMap.mCurrentLevel == EReliveLevelIds::eMines
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                 || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBarracks
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (mMap.GetLevelInfo().mSound.mIndustrialSteps
                 && GetAnimation().GetCurrentFrame() == 7)
             {
                 Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
@@ -7018,32 +7006,19 @@ void Abe::Motion_114_DoorEnter()
                 }
             }
 
-            // An OWI hack. When both Mudomo and Mundanchee are done, force back to Necrum Mines.
-            bool hackChange = false;
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
-            {
-                if (mMap.mCurrentPath == 13 && mMap.mCurrentCamera == 14 && mMudancheeDone)
-                {
-                    hackChange = true;
-                }
-            }
-            else if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
-            {
-                if (mMap.mCurrentPath == 11 && mMap.mCurrentCamera == 2 && mMudomoDone)
-                {
-                    hackChange = true;
-                }
-            }
+            // A rule of the story (game_config.json) can send Abe elsewhere from this camera: the vault enders with the other trial done
+            const StoryRule* pCameraRule = mMap.mStory ? mMap.mStory->OnCamera(mMap.mCurrentLevel, mMap.mCurrentPath, mMap.mCurrentCamera) : nullptr;
+            const bool hackChange = pCameraRule && pCameraRule->mHasGo;
 
             if (hackChange)
             {
                 // Plays FMV where the weirdos give Abe the drunk mud healing power and then dumps Abe at the portal that leads
                 // back to Necrum mines.
-                mMap.SetActiveCam(EReliveLevelIds::eNecrum, 3, 10, CameraSwapEffects::ePlay1FMV_5, FmvIds{"REWARD.DDV"}, 0);
+                mMap.SetActiveCam(pCameraRule->mGo.mLevel, static_cast<s16>(pCameraRule->mGo.mPath), static_cast<s16>(pCameraRule->mGo.mCamera), CameraSwapEffects::ePlay1FMV_5, FmvIds{pCameraRule->mGo.mMovie}, 0);
                 mVelY = FP_FromInteger(0);
                 mVelX = FP_FromInteger(0);
-                mXPos = FP_FromInteger(2287);
-                mYPos = FP_FromInteger(800);
+                mXPos = FP_FromInteger(pCameraRule->mGo.mX);
+                mYPos = FP_FromInteger(pCameraRule->mGo.mY);
                 mLandSoftly = true;
                 GetAnimation().SetRender(true);
                 mCurrentMotion = eAbeMotions::jMotion_85_Fall_455070;

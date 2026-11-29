@@ -329,6 +329,7 @@ public:
         r.Visit("(AE) Close On Exit", mTlv.mCloseOnExit);
         r.Visit("(AE) Clear Throwables", mTlv.mClearThrowables);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eDoor);
+        r.Visit("(AO) Exit Half Scale", mTlv.mExitHalfScale);
     }
 
     std::string GetIconPath() const override
@@ -381,6 +382,7 @@ public:
         r.Visit("Hoist Type", mTlv.mHoistType);
         r.Visit("Grab Direction", mTlv.mGrabDirection);
         r.Visit("(AE) Scale", mTlv.mScale);
+        r.VisitChoice("Rocks", mTlv.mRocks, {"", "RuptureFarms"});
     }
 
     std::string GetIconPath() const override
@@ -465,6 +467,7 @@ public:
         r.Visit("(AE) Unlimited Spawns", mTlv.mUnlimitedSpawns); // HIDDEN
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -501,6 +504,7 @@ public:
         r.Visit("Can Wake Up Switch ID", mTlv.mCanWakeUpSwitchId);
         r.Role("Can Wake Up Switch ID", SwitchRole::Reads, "AE Fleech.cpp:2656", "It can only wake while this is set.");
         r.Visit("Persistant", mTlv.mPersistant);
+        r.Visit("Disabled", mTlv.mDisabled);
     }
 
     std::string GetIconPath() const override
@@ -1072,6 +1076,8 @@ public:
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Ignore Lift Mover", mTlv.mIgnoreLiftMover);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eLiftPoint);
+        r.Visit("(AE) Wheel Squeaks Every Frame", mTlv.mWheelSqueaksEveryFrame);
+        r.Visit("(AE) Wheel In Front Of Lift", mTlv.mWheelInFrontOfLift);
     }
 
     std::string GetIconPath() const override
@@ -1392,6 +1398,7 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("(AE) Silent For Mine Car", mTlv.mSilentForMineCar);
     }
 
     std::string GetIconPath() const override
@@ -1470,6 +1477,7 @@ public:
         r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -1494,6 +1502,7 @@ public:
         r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -1518,6 +1527,7 @@ public:
         r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
+        r.Visit("(AE) No Eyes X Offset", mTlv.mNoEyesXOffset);
     }
 
     std::string GetIconPath() const override
@@ -1953,6 +1963,8 @@ public:
         r.Visit("Grid Spacing", mTlv.mGridSpacing);
         r.Visit("Increasing Grid Spacing", mTlv.mIncreasingGridSpacing);
         r.Visit("Scale", mTlv.mScale);
+        r.Visit("Air Explosions", mTlv.mAirExplosions);
+        r.Visit("Falling Item Theme", mTlv.mFallingItemTheme);
     }
 
     std::string GetIconPath() const override
@@ -2649,6 +2661,10 @@ public:
         r.Visit("Maximum Falling Items", mTlv.mMaxFallingItems);
         r.Visit("Reset Switch ID After Use", mTlv.mResetSwitchIdAfterUse);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eFallingItem);
+        r.Visit("Tinted", mTlv.mTinted);
+        r.Visit("Tint R", mTlv.mTintR);
+        r.Visit("Tint G", mTlv.mTintG);
+        r.Visit("Tint B", mTlv.mTintB);
     }
 
     std::string GetIconPath() const override
@@ -3567,6 +3583,9 @@ public:
         r.Role("Release Switch ID", SwitchRole::Reads, "AE RollingBall.cpp:104,163; AO RollingBall.cpp:106,233", "The ball is released when set.");
         r.Visit("Max Speed", mTlv.mMaxSpeed);
         r.Visit("Acceleration", mTlv.mAcceleration);
+        r.Visit("Ends As Crushed Bees", mTlv.mEndsAsCrushedBees);
+        r.Visit("Crushed Bees X", mTlv.mCrushedBeesX);
+        r.Visit("Crushed Bees Y", mTlv.mCrushedBeesY);
     }
 
     std::string GetIconPath() const override
@@ -3645,6 +3664,7 @@ public:
         r.Visit("Start Position", mTlv.mStartPos);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Speed", mTlv.mSpeed);
+        r.Visit("Use Start Position Effects", mTlv.mUseStartPosEffects);
     }
 
     std::string GetIconPath() const override

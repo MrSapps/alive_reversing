@@ -920,6 +920,7 @@ void QuikSave::SaveCheckpoint(BaseMap& map)
 
 void QuikSave::RestoreCheckpoint(ResourceManager& resMan, BaseMap& map)
 {
+    LOG_INFO("Restart path: going back to the restart point");
     // Destroy everything except objects that opt out (Abe included - see
     // Abe's constructor) so the deferred restore below recreates the rest
     // fresh from the checkpoint snapshot instead of leaving stale/dead

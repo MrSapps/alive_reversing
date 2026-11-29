@@ -330,6 +330,12 @@ public:
     // conversion, else the name as it is (the original file in the working directory)
     std::string FmvPath(const std::string& fmvName);
 
+    // The names of the game's global switches (game_config.json: the first search path that has one, so a mod's own list replaces the
+    // game's). Converted data from before the file gets the original game's list.
+    std::vector<std::string> GlobalSwitchNames();
+    // The text of the game's game_config.json (the first search path that has one, else the original game's)
+    std::string GameConfigText();
+
     // What a movie named in a TLV (or by the game) is: the file to play and how the camera swapper treats it.
     // Read from the "fmvs.json" of the data directories (the converter writes the originals' movies there; a mod
     // can add its own, or change one). A name no fmvs.json has is a movie as it is, with no flags: its file is
@@ -345,6 +351,8 @@ public:
     // The throwable path.json says for a path of a level whose paths may not be loaded (the next level at the start of a change of level): the file is read for it,
     // once per path. none if there is no such path.
     PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
+    // Whether the level's level_info.json says the sound channels go on into it (world_rules keep_sound_channels), read before the level is loaded
+    bool PeekKeepSoundChannels(EReliveLevelIds level);
 
     FileSystem& Fs() { return mFs; }
 
@@ -500,6 +508,7 @@ public:
 private:
     // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
     std::map<std::pair<s32, u32>, PathThrowable> mPeekedThrowables;
+    std::map<s32, bool> mPeekedKeepSoundChannels;
     std::map<std::string, FmvEntry> mFmvEntries;
     bool mFmvEntriesLoaded = false;
     std::set<std::string> mReportedMissingFmvs;

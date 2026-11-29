@@ -354,7 +354,7 @@ ScreenChangeResult Map::GoTo_Camera()
 ScreenChangeResult Map::StartLoadCamera()
 {
     // NOTE: None check changed to match AE
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged() || (PathChanged() && mCameraSwapEffect == CameraSwapEffects::ePlay1FMV_5))
         {
@@ -445,6 +445,8 @@ void Map::ContinueLoadCamera()
     mCurrentCamera = mNextCamera;
     mCurrentPath = mNextPath;
     mCurrentLevel = mNextLevel;
+    // What the level of the current path says of itself, taken where the level and path become the current ones
+    mCurrentLevelInfo = GetPathResourceBlockPtr(mNextPath)->GetLevelInfo();
 
     BinaryPath* pNextPath = GetPathResourceBlockPtr(mNextPath);
     mPath.Init(pNextPath->Geometry(), mNextLevel, mNextPath, mNextCamera, pNextPath);
@@ -652,7 +654,7 @@ ScreenChangeResult Map::ScreenChange()
         return ScreenChangeResult::eDone;
     }
 
-    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevel != EReliveLevelIds::eBoardRoom)
+    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevelInfo.mPurpleLight)
     {
         if (RemoveObjectsWithPurpleLight(1) == PurpleLightResult::eShowing)
         {
@@ -716,9 +718,10 @@ void Map::NotifyObjectsOfScreenChange()
         }
 
         // TODO: Re-check this logic
-        if (mNextLevel != EReliveLevelIds::eMenu)
+        if (!IsMenuLevel(mNextLevel))
         {
-            if ((mNextLevel != EReliveLevelIds::eRuptureFarmsReturn && mNextLevel != EReliveLevelIds::eForestChase && mNextLevel != EReliveLevelIds::eDesertEscape) || (mNextLevel == EReliveLevelIds::eBoardRoom && mCurrentLevel == EReliveLevelIds::eBoardRoom))
+            // Going into some levels the music goes on (their level_info.json says so: world_rules keep_sound_channels)
+            if (!mResourceManager.PeekKeepSoundChannels(mNextLevel))
             {
                 mSoundChannelsMask = 0;
             }

@@ -18,6 +18,10 @@ struct CommandLineOptions final
     // -encode_webm: the data conversion encodes the movies to AV1/Vorbis webm instead of copying the
     // game's own files
     bool mEncodeWebm = false;
+    // -clean_legacy_conversion: after a conversion, remove the files an older conversion left that today's does not write (data_conversion/LegacyOutputs.hpp)
+    bool mCleanLegacyConversion = false;
+    // -sprite_page_size=<n>: the size of the sprite pages -convert makes (the game picks it from the GPU's biggest texture, which a headless conversion cannot know)
+    u32 mSpritePageSize = 0;
 
     // AE/-AE or AO/-AO. nullopt if neither is given, or if both are (which is logged).
     std::optional<GameType> mGame;

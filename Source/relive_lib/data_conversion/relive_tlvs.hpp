@@ -1,4 +1,6 @@
 #pragma once
+#include <vector>
+#include "../SwitchId.hpp"
 
 #include "../../AliveLibAO/Slig_DisabledResources.hpp"
 #include "../MapWrapper.hpp"
@@ -172,6 +174,9 @@ public:
         eLeft,
     };
     spawnDirection mAbeSpawnDir = spawnDirection::eRight;
+    // The first time Abe takes this continue point while no tally is remembered, the game remembers the Mudokons he has rescued and killed so far: a restart
+    // after a bad ending (GameEnderController) goes back to that tally (AO: the Rupture Farms return's first continue point)
+    bool mSnapshotMuds = false;
 
     // AE fields
     enum class Scale : s16
@@ -206,6 +211,8 @@ struct Path_LiftPoint final : public Path_TLV
     LiftPointStopType mLiftPointStopType = LiftPointStopType::eTopFloor;
     reliveScale mScale = reliveScale::eFull;
     bool mIgnoreLiftMover = false;
+    bool mWheelSqueaksEveryFrame = false;
+    bool mWheelInFrontOfLift = false;
     static constexpr char kClassName[] = "lift_point";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eLiftPoint;
 
@@ -268,6 +275,7 @@ struct Path_ZBall final : public Path_TLV
     StartPos mStartPos = StartPos::eCenter;
     reliveScale mScale = reliveScale::eFull;
     Speed mSpeed = Speed::eNormal;
+    bool mUseStartPosEffects = false;
     static constexpr char kClassName[] = "z_ball";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eZBall;
 };
@@ -284,6 +292,10 @@ struct Path_FallingItem final : public Path_TLV
     s16 mFallInterval = 0;
     s16 mMaxFallingItems = 0;
     bool mResetSwitchIdAfterUse = true;
+    bool mTinted = false;
+    s16 mTintR = 0;
+    s16 mTintG = 0;
+    s16 mTintB = 0;
     static constexpr char kClassName[] = "falling_item";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFallingItem;
 
@@ -364,6 +376,7 @@ struct Path_Hoist final : public Path_TLV
 
     // AE only
     reliveScale mScale = reliveScale::eFull;
+    std::string mRocks = "";
     static constexpr char kClassName[] = "hoist";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eHoist;
 };
@@ -642,6 +655,8 @@ struct Path_BirdPortal final : public Path_TLV
     std::string mMovieAllDone1;
     std::string mMovieAllDone2;
     std::string mMovieAllDone3;
+    // The alternate set plays when all of these switches are on (AO: the two temples done)
+    std::vector<SwitchId> mMovieSwitches;
     PortalType mPortalType = PortalType::eWorker;
     s16 mMudCountForShrykull = 0;
 
@@ -858,6 +873,9 @@ struct Path_RollingBall final : public Path_TLV
     s16 mReleaseSwitchId = 0;
     u16 mMaxSpeed = 0;
     u16 mAcceleration = 0;
+    bool mEndsAsCrushedBees = false;
+    s16 mCrushedBeesX = 0;
+    s16 mCrushedBeesY = 0;
     static constexpr char kClassName[] = "rolling_ball";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eRollingBall;
 };
@@ -905,6 +923,9 @@ struct Path_BellHammer final : public Path_TLV
 struct Path_SligBound : public Path_TLV
 {
     s16 mSligBoundId = 0;
+
+    // AE: the Slig this bound makes is drawn with its glowing eyes at no x offset (what the game did for every Slig made in Bonewerkz path 2 camera 5)
+    bool mNoEyesXOffset = false;
     
     // TODO: Remove me after disabled resources removed
     BitField16<AO::SligFlags_DisabledRes> mDisabledResourcesAO;
@@ -1121,7 +1142,8 @@ struct Path_ZSligCover final : public Path_TLV
 
 struct Path_DeathDrop final : public Path_TLV
 {
-    // No fields
+    // AE: a mine car that falls does not make Abe scream (the Mines' death drops): the controlled character is a mine car and this is set
+    bool mSilentForMineCar = false;
     Path_DeathDrop()
     {
         mTlvType = ReliveTypes::eDeathDrop;
@@ -1412,6 +1434,8 @@ struct Path_Door final : public Path_TLV
     // AE only
     bool mCloseOnExit = false;
     bool mClearThrowables = false;
+    // AO: Abe comes out of a trial or hub door at half scale (the original did outside Rupture Farms return, whatever the door's own scale)
+    bool mExitHalfScale = false;
     static constexpr char kClassName[] = "door";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eDoor;
 };
@@ -1838,6 +1862,8 @@ struct Path_WellExpress final : public relive::Path_WellBase
     s16 mOnDestPath = 0;
     s16 mOnDestCamera = 0;
     s16 mOnOtherWellId = 0;
+    // The first use of this well, to its On destination, sets this switch; with it set the well leads nowhere (AO's wells from Lines to the two temples)
+    SwitchId mOnceSwitch;
     bool mEmitLeaves = false;
     s16 mLeafX = 0;
     s16 mLeafY = 0;
@@ -2018,6 +2044,9 @@ struct Path_Slig : public Path_TLV
 
     // AE only
     bool mUnlimitedSpawns = false;
+
+    // AE: the glowing eyes are drawn with no x offset (the one Slig of Bonewerkz path 2 camera 5 had one)
+    bool mNoEyesXOffset = false;
 
     static constexpr char kClassName[] = "slig";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eSlig;
@@ -2213,6 +2242,8 @@ struct Path_ExplosionSet final : public Path_TLV
     s16 mGridSpacing = 0;
     s16 mIncreasingGridSpacing = 0;
     reliveScale mScale = reliveScale::eFull;
+    bool mAirExplosions = false;
+    std::string mFallingItemTheme = "";
     static constexpr char kClassName[] = "explosion_set";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eExplosionSet;
 };
@@ -2415,6 +2446,7 @@ struct Path_Fleech final : public Path_TLV
     s16 mWakeUpSwitchAngerValue = 0;
     s16 mCanWakeUpSwitchId = 0;
     bool mPersistant = false;
+    bool mDisabled = false;
     static constexpr char kClassName[] = "fleech";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eFleech;
 };
@@ -2539,6 +2571,8 @@ struct Path_Glukkon final : public Path_TLV
     s16 mDeathSwitchId = 0;
     s16 mPlayMovieSwitchId = 0;
     std::string mMovieName; // Empty means no movie
+    // The story's progress this Glukkon sets when his movie is over (the game config's global switch: the original games' story Glukkons set theirs)
+    SwitchId mDoneSwitch;
     static constexpr char kClassName[] = "glukkon";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eGlukkon;
 };

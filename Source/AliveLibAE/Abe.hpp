@@ -519,7 +519,6 @@ public:
     bool mLaughAtChantEnd = false;
     bool mPlayLedgeGrabSounds = false;
     bool mHaveHealing = false;
-    bool mMudancheeDone = false;
     s32 field_0_abe_timer = 0;
     s32 mRegenHealthTimer = 0;
     FP field_8_x_vel_slow_by = {};
@@ -756,7 +755,6 @@ private:
     s16 mDstWellCamera = 0;
     PortalSubStates mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;
     bool mDoQuicksave = false;
-    bool mMudomoDone = false;
     s16 mSaveFileId = 0;
 
     using TAbeMotionFunction = decltype(&Abe::Motion_0_Idle_44EEB0);

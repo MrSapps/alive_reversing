@@ -51,8 +51,10 @@ namespace PathPlacement
     // For an older path json: PlaceOriginals, then the version is the current one; and every lift, trap door, slam door, foot switch, lever and pull ring rope that has no theme
     // is given the one the old code gave it in this level (levelName is the level's data folder, "mines"; with none the themes are left out: ThemeSelection.hpp). Returns whether
     // it upgraded (a path at the current version, with its themes, is left alone).
-    // fromOriginalData: the file is the base data directory's own (converted from the original game), so the original tables may fill in what it lacks (see PathMeta.hpp)
-    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName = std::string(), bool fromOriginalData = false);
+    // Fills in what a path converted from the original game lacks from the original tables (PathMeta::UpgradePathByFolderName); given only for the base data directory's own files, so a mod's
+    // path or a file of unknown origin never gets another level's values. The editor passes none, so it does not link the tables.
+    using OriginalUpgrade = bool (*)(nlohmann::json& root, const std::string& levelName);
+    bool UpgradeToCurrent(nlohmann::json& root, Report* pReport, const std::string& levelName = std::string(), OriginalUpgrade fromOriginalData = nullptr);
 
     // The types that have a rule (the editor places these when they are added or moved)
     bool HasRule(Placement::Game game, const std::string& tlvTypeName);

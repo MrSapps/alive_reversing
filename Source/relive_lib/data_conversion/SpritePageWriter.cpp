@@ -559,6 +559,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     }
     if (!anyPage)
     {
+        LOG_INFO("Sprite pages: stale, there are none");
         return true;
     }
 
@@ -566,6 +567,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     const std::string manifestPath = (std::filesystem::path(layers[0]) / kManifestPath).generic_string();
     if (fs.LoadToString(manifestPath.c_str()) != BuildManifest(sources, pageSize))
     {
+        LOG_INFO("Sprite pages: stale, %s is not what the sheets and the page size of %u say", manifestPath.c_str(), pageSize);
         return true;
     }
 
@@ -574,6 +576,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     {
         if (files.mNewestSource > oldestPage)
         {
+            LOG_INFO("Sprite pages: stale, a sheet is newer than the oldest page");
             return true;
         }
     }

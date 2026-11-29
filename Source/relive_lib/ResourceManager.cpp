@@ -9,6 +9,7 @@
 #include "data_conversion/data_conversion.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "data_conversion/PathMeta.hpp"
+#include "data_conversion/GameConfig.hpp"
 #include "data_conversion/AnimConversionInfo.hpp"
 #include "data_conversion/PNGFile.hpp"
 #include "data_conversion/SpritePageWriter.hpp"
@@ -569,7 +570,10 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
                 }
                 else
                 {
-                    PathMeta::UpgradePathByFolderName(small, LvlDirName(level), basePath != mModPath);
+                    if (basePath != mModPath)
+                    {
+                        PathMeta::UpgradePathByFolderName(small, LvlDirName(level));
+                    }
                 }
                 result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
             }
@@ -578,6 +582,40 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
     }
     mPeekedThrowables[key] = result;
     return result;
+}
+
+bool ResourceManager::PeekKeepSoundChannels(EReliveLevelIds level)
+{
+    const auto key = static_cast<s32>(level);
+    auto cached = mPeekedKeepSoundChannels.find(key);
+    if (cached != mPeekedKeepSoundChannels.end())
+    {
+        return cached->second;
+    }
+    bool keep = false;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path levelInfo = PerLvlBasePath(basePath, level);
+        levelInfo.Append("level_info.json");
+        const std::string text = mFs.LoadToString(levelInfo);
+        if (text.empty())
+        {
+            continue;
+        }
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded())
+        {
+            // Level info from before the key is the original game's
+            if (basePath != mModPath)
+            {
+                PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(level));
+            }
+            keep = j.contains("world_rules") && j["world_rules"].value("keep_sound_channels", false);
+        }
+        break;
+    }
+    mPeekedKeepSoundChannels[key] = keep;
+    return keep;
 }
 
 ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
@@ -620,6 +658,49 @@ ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
     FmvEntry e;
     e.mFile = fmvName;
     return e;
+}
+
+std::string ResourceManager::GameConfigText()
+{
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path file(basePath);
+        file.Append("game_config.json");
+        std::string text = mFs.LoadToString(file);
+        if (text.empty())
+        {
+            continue;
+        }
+        // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
+        const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 5)
+        {
+            break;
+        }
+        return text;
+    }
+    // Converted data from before the file, which is the original game's (a mod's directory has its own or none)
+    return GameConfig::OriginalText(GetGameType() == GameType::eAo);
+}
+
+std::vector<std::string> ResourceManager::GlobalSwitchNames()
+{
+    const std::string text = GameConfigText();
+    std::vector<std::string> names;
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.contains("global_switches") || !j["global_switches"].is_array())
+    {
+        LOG_ERROR("game_config.json is not a game config: no global switches");
+        return names;
+    }
+    for (const auto& name : j["global_switches"])
+    {
+        if (name.is_string())
+        {
+            names.push_back(name.get<std::string>());
+        }
+    }
+    return names;
 }
 
 std::string ResourceManager::FmvPath(const std::string& fmvName)
@@ -1293,7 +1374,7 @@ private:
                     // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
                     try
                     {
-                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData))
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData ? &PathMeta::UpgradePathByFolderName : nullptr))
                         {
                             LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
                         }
@@ -1574,6 +1655,8 @@ void ResourceManager::FlushMissingResourceReports()
             message += "  " + path + "\n";
         }
     }
+
+    LOG_ERROR("%s", message.c_str());
 
     // A batch listing every location searched for several missing resources can easily be
     // longer than ALIVE_FATAL's stack buffer - it falls back to a heap one sized to fit rather

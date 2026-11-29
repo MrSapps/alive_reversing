@@ -32,11 +32,6 @@ enum class LevelIds : s16
     eCredits_16 = 16
 };
 
-struct PathRootContainer final
-{
-    relive::PathRoot paths[17];
-};
-
 struct PerLvlData final
 {
     const char_type* displayName;
@@ -53,14 +48,8 @@ struct SeqHandleTable final
     OpenSeqHandle mSeqs[145];
 };
 
-[[nodiscard]] const relive::PathBlyRec* Path_Get_Bly_Record(EReliveLevelIds lvlId, u16 pathId);
 
-// note: has to be writable
-relive::FmvInfoEntry* Path_Get_FMV_Record(EReliveLevelIds lvlId, u16 fmvId);
 
-// All real, unique FMV (.DDV) filenames referenced by any level's FmvInfo table -
-// used to drive FMV data conversion without a separately-maintained hardcoded list.
-[[nodiscard]] std::vector<std::string> Path_GetAllFmvNames();
 
 void Path_Format_CameraName(char_type* pStrBuffer, EReliveLevelIds levelId, s16 pathId, s16 cameraId);
 
@@ -68,26 +57,16 @@ const char_type* CdLvlName(EReliveLevelIds lvlId);
 
 const char_type* Path_Get_Lvl_Name(EReliveLevelIds lvlId);
 
-s16 Path_Get_Num_Paths(EReliveLevelIds lvlId);
-
-s16 Path_Get_Unknown(EReliveLevelIds lvlId);
-
-const char_type* Path_Get_BndName(EReliveLevelIds lvlId);
-
-// note: has to be writable
-relive::SoundBlockInfo* Path_Get_MusicInfo(EReliveLevelIds lvlId);
 
 
-const char_type* Path_Get_BsqFileName(EReliveLevelIds lvlId);
 
 
-s32 Path_Get_Paths_Count();
 
-relive::PathRoot* Path_Get_PathRoot(s32 lvlId);
 
-CollisionInfo* GetCollisions(s32 lvlId);
 
-relive::PathData* GetPathData(s32 lvlId);
+
+
+
 
 
 

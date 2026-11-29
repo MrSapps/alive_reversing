@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include <nlohmann/json.hpp>
 #include "AESaveConverter.hpp"
 #include "CommonTypesSerialization.hpp"
@@ -1714,6 +1716,9 @@ inline void to_json(nlohmann::json& j, const ExplosionSetSaveState& p)
         {"switch_id", p.mSwitchId},
         {"asset_interval", p.mAssetInterval},
         {"grid_spacing", p.mGridSpacing},
+        {"rules_saved", p.mRulesSaved},
+        {"air_explosions", p.mAirExplosions},
+        {"falling_item_theme", std::string(p.mFallingItemTheme)},
     };
 }
 
@@ -1739,6 +1744,13 @@ inline void from_json(const nlohmann::json& j, ExplosionSetSaveState& p)
         j.at("switch_id").get_to(p.mSwitchId);
         j.at("asset_interval").get_to(p.mAssetInterval);
         j.at("grid_spacing").get_to(p.mGridSpacing);
+    }
+    p.mRulesSaved = j.value("rules_saved", false);
+    if (p.mRulesSaved)
+    {
+        p.mAirExplosions = j.value("air_explosions", false);
+        const std::string theme = j.value("falling_item_theme", std::string());
+        std::strncpy(p.mFallingItemTheme, theme.c_str(), sizeof(p.mFallingItemTheme) - 1);
     }
 }
 
@@ -3463,6 +3475,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(GameEnderControllerStates, {
     {GameEnderControllerStates::eGoodEnding_4, "good_ending"},
     {GameEnderControllerStates::eAngelicEnding_5, "angelic_ending"},
     {GameEnderControllerStates::eAngelicEndingCredits_6, "angelic_ending_credits"},
+    {GameEnderControllerStates::eStep_7, "step"},
     })
 
 inline void to_json(nlohmann::json& j, const GameEnderControllerSaveState& p)
@@ -3472,6 +3485,8 @@ inline void to_json(nlohmann::json& j, const GameEnderControllerSaveState& p)
         {"obj_id", p.mObjId},
         {"timer", p.mTimer},
         {"state", p.mState},
+        {"ending_index", p.mEndingIndex},
+        {"step_index", p.mStepIndex},
     };
 }
 
@@ -3481,6 +3496,9 @@ inline void from_json(const nlohmann::json& j, GameEnderControllerSaveState& p)
     j.at("obj_id").get_to(p.mObjId);
     j.at("timer").get_to(p.mTimer);
     j.at("state").get_to(p.mState);
+    // A save from before the endings were in the config has neither: its state (3 to 6) says which ending it is in
+    p.mEndingIndex = j.value("ending_index", static_cast<s16>(-1));
+    p.mStepIndex = j.value("step_index", static_cast<s16>(0));
 }
 inline void to_json(nlohmann::json& j, const SlapLockWhirlWindSaveState& p)
 {

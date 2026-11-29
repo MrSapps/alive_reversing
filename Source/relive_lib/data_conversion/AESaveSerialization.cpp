@@ -1,4 +1,5 @@
 #include "AESaveSerialization.hpp"
+#include "SwitchStates.hpp"
 
 // TODO: Not AE specific move out of here
 static nlohmann::json WriteObjectBlyJson(const Quicksave& q)
@@ -25,6 +26,8 @@ static nlohmann::json WriteObjectBlyJson(const Quicksave& q)
     return j;
 }
 
+static nlohmann::json GlobalSwitchesToJson(const SwitchStates& switches);
+
 void to_json(nlohmann::json& j, const Quicksave& p)
 {
     j = nlohmann::json{
@@ -32,7 +35,9 @@ void to_json(nlohmann::json& j, const Quicksave& p)
         {"restart_path_world_info", p.mRestartPathWorldInfo},
         {"restart_path_abe_state", p.mRestartPathAbeState},
         {"restart_path_switch_states", p.mRestartPathSwitchStates},
-        {"switch_states", p.mSwitchStates}, 
+        {"switch_states", p.mSwitchStates},
+        {"global_switch_states", GlobalSwitchesToJson(p.mSwitchStates)},
+        {"restart_path_global_switch_states", GlobalSwitchesToJson(p.mRestartPathSwitchStates)},
         {"object_states", WriteObjectStateJson(p.mObjectsStateData)}, 
         {"object_bly_data", WriteObjectBlyJson(p)}
     };
@@ -598,6 +603,84 @@ static void ReadObjectBlyJson(const nlohmann::json& j, Quicksave& q)
     }
 }
 
+// The first Abe state in a json (a save's object states hold it as one of its objects), null if none
+static const nlohmann::json* FindAbeState(const nlohmann::json& j)
+{
+    if (j.is_object())
+    {
+        if (j.contains("mudanchee_done") && j.contains("mudomo_done"))
+        {
+            return &j;
+        }
+        for (const auto& item : j.items())
+        {
+            if (const nlohmann::json* pFound = FindAbeState(item.value()))
+            {
+                return pFound;
+            }
+        }
+    }
+    else if (j.is_array())
+    {
+        for (const auto& item : j)
+        {
+            if (const nlohmann::json* pFound = FindAbeState(item))
+            {
+                return pFound;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// A save holds the global switches by name, so a mod can add or reorder them without breaking its saves
+static nlohmann::json GlobalSwitchesToJson(const SwitchStates& switches)
+{
+    nlohmann::json j = nlohmann::json::object();
+    for (const std::string& name : SwitchStates_GlobalNames())
+    {
+        const u16 id = SwitchStates_GlobalId(name);
+        j[name] = switches.mGlobal[SwitchStates::GlobalIndex(id)];
+    }
+    return j;
+}
+
+static void GlobalSwitchesFromJson(const nlohmann::json& j, SwitchStates& switches)
+{
+    memset(switches.mGlobal, 0, sizeof(switches.mGlobal));
+    for (const auto& item : j.items())
+    {
+        const u16 id = SwitchStates_GlobalId(item.key());
+        if (id == SwitchStates::kNoSwitch)
+        {
+            LOG_WARNING("a save has the global switch \"%s\", which the game does not declare any more: dropped", item.key().c_str());
+            continue;
+        }
+        switches.mGlobal[SwitchStates::GlobalIndex(id)] = item.value().get<s8>();
+    }
+}
+
+// A save from before the global switches: the story's are what the fields it has say
+static void SetStorySwitch(SwitchStates& switches, u16 id, bool value)
+{
+    if (id != SwitchStates::kNoSwitch)
+    {
+        switches.mGlobal[SwitchStates::GlobalIndex(id)] = value ? 1 : 0;
+    }
+}
+
+static void UpgradeStorySwitches(SwitchStates& switches, const Quicksave_WorldInfo& worldInfo, const nlohmann::json* pAbeState)
+{
+    SetStorySwitch(switches, StorySwitch::VisitedBonewerkz(), worldInfo.mVisitedBonewerkz != 0);
+    SetStorySwitch(switches, StorySwitch::VisitedBarracks(), worldInfo.mVisitedBarracks != 0);
+    SetStorySwitch(switches, StorySwitch::VisitedFeecoEnder(), worldInfo.mVisitedFeecoEnder != 0);
+    if (pAbeState)
+    {
+        SetStorySwitch(switches, StorySwitch::Mudanchee(), pAbeState->value("mudanchee_done", false));
+        SetStorySwitch(switches, StorySwitch::Mudomo(), pAbeState->value("mudomo_done", false));
+    }
+}
+
 void from_json(const nlohmann::json& j, Quicksave& p)
 {
     j.at("world_info").get_to(p.mWorldInfo);
@@ -605,6 +688,22 @@ void from_json(const nlohmann::json& j, Quicksave& p)
     j.at("restart_path_abe_state").get_to(p.mRestartPathAbeState);
     j.at("restart_path_switch_states").get_to(p.mRestartPathSwitchStates);
     j.at("switch_states").get_to(p.mSwitchStates);
+    if (j.contains("global_switch_states"))
+    {
+        GlobalSwitchesFromJson(j.at("global_switch_states"), p.mSwitchStates);
+    }
+    else
+    {
+        UpgradeStorySwitches(p.mSwitchStates, p.mWorldInfo, FindAbeState(j.contains("object_states") ? j["object_states"] : j));
+    }
+    if (j.contains("restart_path_global_switch_states"))
+    {
+        GlobalSwitchesFromJson(j.at("restart_path_global_switch_states"), p.mRestartPathSwitchStates);
+    }
+    else
+    {
+        UpgradeStorySwitches(p.mRestartPathSwitchStates, p.mRestartPathWorldInfo, FindAbeState(j.at("restart_path_abe_state")));
+    }
     ReadObjectStateJson(j, p.mObjectsStateData);
     ReadObjectBlyJson(j, p);
 }

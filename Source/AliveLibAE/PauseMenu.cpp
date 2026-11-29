@@ -349,7 +349,7 @@ std::vector<BaseGameObject::NotStateMemory> PauseMenu::VNotStateMemory()
 
 void PauseMenu::VScreenChanged()
 {
-    if (mMap.mNextLevel == EReliveLevelIds::eCredits)
+    if (mMap.IsCreditsLevel(mMap.mNextLevel))
     {
         SetDead(true);
     }
@@ -414,6 +414,7 @@ void PauseMenu::Page_Base_Render(OrderingTable& ot, PauseMenu::PauseMenuPage* pP
 
 void PauseMenu::RestartPath()
 {
+    LOG_INFO("Restart path: going back to the restart point");
     DestroyObjects();
 
     // Objects that removed themselves for good (e.g. an opened slam door) leave their TLV flagged

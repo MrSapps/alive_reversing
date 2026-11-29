@@ -18,10 +18,6 @@
 WorldStatic<s32> gDeathGasTimer("GasCountDown.gDeathGasTimer", 0);
 WorldStatic<bool> gDeathGasOn("GasCountDown.gDeathGasOn", false);
 
-// hardcoded values for the boardroom in AO
-constexpr u32 kGasCountDownSwitchIdAO = 70;
-constexpr u32 kGasCountdownTimeAO = 3600;
-
 GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo, ResourceManager& resMan, BaseMap& map)
     : BaseGameObject(true, 0, resMan, map)
 {
@@ -43,9 +39,10 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
 
     if (GetGameType() == GameType::eAo)
     {
-        mGasTimeLeftSecs = kGasCountdownTimeAO / 30;
-        mStopTimerSwitchId = kGasCountDownSwitchIdAO;
-        mGasCountdownTimer = kGasCountdownTimeAO;
+        // The stop switch and the time are in the TLV in both games (the converter writes AO's board room values, 70 and 3600)
+        mGasCountdownTimer = pTlv->mGasCountdownTimer;
+        mStopTimerSwitchId = pTlv->mStopTimerSwitchId;
+        mGasTimeLeftSecs = mGasCountdownTimer / 30;
     }
     else
     {
