@@ -328,22 +328,22 @@ static const nlohmann::json& FirstObject(const nlohmann::json& path)
 
 TEST(DataDriven, ASligOfBonewerkzPath2Camera5HasNoEyesOffsetAndNoOtherSligHas)
 {
-    nlohmann::json hack = PathWithObject(2, "05", "slig");
+    nlohmann::json hack = PathWithObject(2, "5", "slig");
     EXPECT_TRUE(PathMeta::WriteObjectKeys(hack, false, EReliveLevelIds::eBonewerkz, true));
     EXPECT_EQ(FirstObject(hack)["no_eyes_x_offset"], true);
 
-    nlohmann::json otherCamera = PathWithObject(2, "06", "slig");
+    nlohmann::json otherCamera = PathWithObject(2, "6", "slig");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherCamera, false, EReliveLevelIds::eBonewerkz, true));
     EXPECT_FALSE(FirstObject(otherCamera).contains("no_eyes_x_offset"));
 
-    nlohmann::json otherPath = PathWithObject(3, "05", "slig");
+    nlohmann::json otherPath = PathWithObject(3, "5", "slig");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherPath, false, EReliveLevelIds::eBonewerkz, true));
 
-    nlohmann::json otherLevel = PathWithObject(2, "05", "slig");
+    nlohmann::json otherLevel = PathWithObject(2, "5", "slig");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherLevel, false, EReliveLevelIds::eMines, true));
 
     // A file that has the key keeps its value (onlyMissing), and the converter writes over the default
-    nlohmann::json own = PathWithObject(2, "05", "slig");
+    nlohmann::json own = PathWithObject(2, "5", "slig");
     own["map"]["cameras"][0]["map_objects"][0]["no_eyes_x_offset"] = false;
     EXPECT_FALSE(PathMeta::WriteObjectKeys(own, false, EReliveLevelIds::eBonewerkz, true));
     EXPECT_EQ(FirstObject(own)["no_eyes_x_offset"], false);
@@ -354,22 +354,22 @@ TEST(DataDriven, ASligOfBonewerkzPath2Camera5HasNoEyesOffsetAndNoOtherSligHas)
 TEST(DataDriven, TheFleechOfTheMudancheeVaultEnderCameraIsDisabledAndNoOtherIs)
 {
     // The ender's paths are in the folder of the vault: path 9 of it is the ender
-    nlohmann::json hack = PathWithObject(9, "04", "fleech");
+    nlohmann::json hack = PathWithObject(9, "4", "fleech");
     EXPECT_TRUE(PathMeta::WriteObjectKeys(hack, false, EReliveLevelIds::eMudancheeVault, true));
     EXPECT_EQ(FirstObject(hack)["disabled"], true);
 
-    nlohmann::json otherCamera = PathWithObject(9, "05", "fleech");
+    nlohmann::json otherCamera = PathWithObject(9, "5", "fleech");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherCamera, false, EReliveLevelIds::eMudancheeVault, true));
-    nlohmann::json otherLevel = PathWithObject(9, "04", "fleech");
+    nlohmann::json otherLevel = PathWithObject(9, "4", "fleech");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(otherLevel, false, EReliveLevelIds::eMudomoVault, true));
 }
 
 TEST(DataDriven, TheMinesExplosionSetHasAirExplosionsAndNoOtherDoes)
 {
-    nlohmann::json mines = PathWithObject(1, "01", "explosion_set");
+    nlohmann::json mines = PathWithObject(1, "1", "explosion_set");
     EXPECT_TRUE(PathMeta::WriteObjectKeys(mines, false, EReliveLevelIds::eMines, true));
     EXPECT_EQ(FirstObject(mines)["air_explosions"], true);
-    nlohmann::json bonewerkz = PathWithObject(1, "01", "explosion_set");
+    nlohmann::json bonewerkz = PathWithObject(1, "1", "explosion_set");
     EXPECT_FALSE(PathMeta::WriteObjectKeys(bonewerkz, false, EReliveLevelIds::eBonewerkz, true));
 }
 
@@ -377,7 +377,7 @@ TEST(DataDriven, TheAoHacksAreWrittenForTheirLevelsOnly)
 {
     const auto aoPath = [](int pathId, const char* type)
     {
-        nlohmann::json path = PathWithObject(pathId, "01", type);
+        nlohmann::json path = PathWithObject(pathId, "1", type);
         path["game"] = "AO";
         return path;
     };
@@ -417,7 +417,7 @@ TEST(DataDriven, TheAoHacksAreWrittenForTheirLevelsOnly)
 TEST(DataDriven, AnOlderAoGasCountdownGetsTheBoardRoomsValues)
 {
     nlohmann::json path = OldPath("AO", 1);
-    path["map"]["cameras"] = nlohmann::json::array({nlohmann::json{{"name", "01"}, {"map_objects", nlohmann::json::array({nlohmann::json{{"tlv_type", "gas_countdown"}, {"gas_countdown_timer", 0}, {"stop_timer_switch_id", 0}}})}}});
+    path["map"]["cameras"] = nlohmann::json::array({nlohmann::json{{"name", "1"}, {"map_objects", nlohmann::json::array({nlohmann::json{{"tlv_type", "gas_countdown"}, {"gas_countdown_timer", 0}, {"stop_timer_switch_id", 0}}})}}});
     EXPECT_TRUE(PathMeta::WriteObjectKeys(path, true, EReliveLevelIds::eBoardRoom, true));
     EXPECT_EQ(FirstObject(path)["gas_countdown_timer"], 3600);
     EXPECT_EQ(FirstObject(path)["stop_timer_switch_id"], 70);

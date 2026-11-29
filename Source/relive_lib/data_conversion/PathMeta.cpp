@@ -172,11 +172,11 @@ bool PathMeta::WriteObjectKeys(nlohmann::json& pathRoot, bool isAo, EReliveLevel
             }
             else
             {
-                if (type == "slig" && level == EReliveLevelIds::eBonewerkz && pathId == 2 && cameraName == "05")
+                if (type == "slig" && level == EReliveLevelIds::eBonewerkz && pathId == 2 && cameraName == "5")
                 {
                     changed |= SetKey(object, "no_eyes_x_offset", true, onlyMissing);
                 }
-                else if (type == "fleech" && level == EReliveLevelIds::eMudancheeVault_Ender && pathId == 9 && cameraName == "04")
+                else if (type == "fleech" && level == EReliveLevelIds::eMudancheeVault_Ender && pathId == 9 && cameraName == "4")
                 {
                     changed |= SetKey(object, "disabled", true, onlyMissing);
                 }
