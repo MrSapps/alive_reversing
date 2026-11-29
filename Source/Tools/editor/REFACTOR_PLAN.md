@@ -682,6 +682,10 @@ Merge commit 423dfa11d, no conflicts (`Automation.cpp` and `.hpp` merged by them
 * Story scripts: AE identical; AO differ in `continue_point` (camera, level, path from -1/2000/-1 to real values), in `ao_restart_abe_at_x0` also Abe's camera 16 to 1 and x 0 to 1464 (the fix itself), and the known `script_frame` timing in `ao_lines_well_to_temple_aborts_start_commit`.
 * `check_pended_animations.py --convert`: 622 requests, 0 missing. Placed-objects test output unchanged. ctest after `cmake .`: 19 of 20, the failure being `relive_lib_tests` with only the 4 known bot tests (658 passed).
 
+### Merge of editor-work-ui (d21c8411e) into editor-work: proof
+
+Merge commit b0ed1a107, no conflicts; editor tests, the two new automation ctests and docs only. Build, `cmake .`, full ctest: 21 of 22 pass (the mod-tree double-click test and `automation_start_wins_over_config_start_ao` and `_xy` pass); the one failure is `relive_lib_tests` with only the 4 known bot tests.
+
 ### Known warnings (not changed)
 
 A from-scratch start of `rupture_farms_return 7 5` twice logs two "wasn't pended" warnings, for animation ids 24 (`Meat_Gib` by the enum order) and 690 (`Explosion_Stick`): they are the same on the data branch before the merges and on this tree, and the AE `Explosion_Stick` ones are older. Not changed on purpose.
