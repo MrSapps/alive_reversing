@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "DDCheat.hpp"
+#include "OriginalMenuTables.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "PathData.hpp"
 #include "Abe.hpp"
@@ -319,7 +320,7 @@ void DDCheat::Teleport()
     {
         if (sTeleport_Path <= 21u)
         {
-            // (The path is not checked against the original game's tables any more: a path that is not there is reported by the loader)
+            if (MenuPathExists(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path))
             {
                 if (sTeleport_Cam <= 21)
                 {

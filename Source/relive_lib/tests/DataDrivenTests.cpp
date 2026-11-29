@@ -10,6 +10,8 @@
 #include "data_conversion/original_tables/AEOriginalTables.hpp"
 #include "data_conversion/original_tables/AOOriginalTables.hpp"
 #include "MapWrapper.hpp"
+#include "../AliveLibAE/OriginalMenuTables.hpp"
+#include "../AliveLibAO/OriginalMenuTables.hpp"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -156,4 +158,78 @@ TEST(DataDriven, AMovieTwoListsTreatDifferentlyIsAnEntryOfItsOwn)
     }
     EXPECT_EQ(plain, "R1P18P1.DDV");
     EXPECT_EQ(stops, "R1P18P1.DDV~STOP");
+}
+
+// The original menus' own tables (AliveLibA?/OriginalMenuTables.*) are copies of the original tables' values: they are the same
+TEST(DataDriven, TheAEMenuTablesAreTheOriginalTablesValues)
+{
+    for (s32 lvl = 0; lvl < 17; lvl++)
+    {
+        if (lvl == 15)
+        {
+            continue; // the test level has no EReliveLevelIds
+        }
+        const EReliveLevelIds level = MapWrapper::FromAE(static_cast<::LevelIds>(lvl));
+        const relive::FmvInfoArray& list = ::Path_Get_PathRoot(lvl)->mFmvArray;
+        EXPECT_EQ(MenuMovieCount(level), list.mCount ? list.mCount : 1u) << "level " << lvl;
+        for (size_t i = 0; i < list.mCount + 2; i++)
+        {
+            const char* want = i < list.mCount ? list.mArray[i].mName : nullptr;
+            const char* got = MenuMovieName(level, static_cast<u16>(i));
+            EXPECT_EQ(want == nullptr, got == nullptr) << "level " << lvl << " movie " << i;
+            if (want && got)
+            {
+                EXPECT_STREQ(want, got);
+            }
+        }
+    }
+    // The level select's Abe starts: the record of the path
+    s32 found = 0;
+    for (s32 lvl = 1; lvl < 15; lvl++)
+    {
+        const EReliveLevelIds level = MapWrapper::FromAE(static_cast<::LevelIds>(lvl));
+        for (u16 path = 1; path < 30; path++)
+        {
+            s16 x = 0;
+            s16 y = 0;
+            if (MenuAbeStart(level, path, &x, &y))
+            {
+                const relive::PathBlyRec* pRec = ::Path_Get_Bly_Record(level, path);
+                EXPECT_EQ(x, pRec->mPathData->mAbeStartXPos);
+                EXPECT_EQ(y, pRec->mPathData->mAbeStartYPos);
+                found++;
+            }
+        }
+    }
+    EXPECT_EQ(found, 15);
+}
+
+TEST(DataDriven, TheAOMenuTablesAreTheOriginalTablesValues)
+{
+    for (s32 lvl = 0; lvl < 16; lvl++)
+    {
+        if (lvl == 7 || lvl == 11)
+        {
+            continue;
+        }
+        const EReliveLevelIds level = MapWrapper::FromAO(static_cast<AO::LevelIds>(lvl));
+        const relive::FmvInfoArray& list = AO::Path_Get_PathRoot(lvl)->mFmvArray;
+        for (size_t i = 0; i < list.mCount + 2; i++)
+        {
+            const char* want = i < list.mCount ? list.mArray[i].mName : nullptr;
+            const char* got = AO::MenuMovieName(level, static_cast<u16>(i));
+            // (an entry with an empty name is an entry without a movie)
+            EXPECT_EQ(want == nullptr || *want == 0, got == nullptr || *got == 0) << "level " << lvl << " movie " << i;
+            if (want && got && *want)
+            {
+                EXPECT_STREQ(want, got);
+            }
+        }
+        for (u16 path = 1; path < 30; path++)
+        {
+            const relive::PathBlyRec* pRec = &AO::Path_Get_PathRoot(lvl)->mBlyArrayPtr[path];
+            const bool real = pRec->mBlyName && pRec->mPathData && pRec->mCollisionData;
+            EXPECT_EQ(real, AO::MenuPathExists(level, path)) << "level " << lvl << " path " << path;
+        }
+    }
 }

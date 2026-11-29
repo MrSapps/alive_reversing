@@ -10,4 +10,7 @@ namespace AO {
 // The name of movie `index` of the level's movie list (index 0 and a number past the end: nullptr)
 const char_type* MenuMovieName(EReliveLevelIds level, u16 index);
 
+// Whether the original game has that path in that level (the debug teleport's check)
+bool MenuPathExists(EReliveLevelIds level, u16 path);
+
 } // namespace AO

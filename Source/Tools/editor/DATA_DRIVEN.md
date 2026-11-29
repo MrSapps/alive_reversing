@@ -137,7 +137,8 @@ a camera with only an area is kept).
 ## 6. Original-game tables kept for conversion
 
 The compiled tables of the originals are needed for one reason only: the original data files do not contain these values. **They now live in conversion-only files and
-no game code includes their headers** (the check: `grep -rl OriginalTables.hpp Source` lists only files under `relive_lib/data_conversion/` and one test).
+no game code includes their headers.** The check: `grep -rl OriginalTables.hpp Source` lists only files under `relive_lib/data_conversion/` (the converter, `PathMeta`, `FmvList`, `AESaveConverter`, the two table files) and one test (`tests/DataDrivenTests.cpp`); no file under `AliveLibAE`, `AliveLibAO`, `relive` or the rest of `relive_lib` is in it.
+This is about the two `*OriginalTables.hpp` headers. The small menu table headers `AliveLibAE/OriginalMenuTables.hpp` and `AliveLibAO/OriginalMenuTables.hpp` are runtime (the original menus' own data, see the table below), and `relive_lib/CMakeLists.txt` lists all of these files.
 The game exe still links them (the game converts the original data at its first start, in the same exe), but only conversion code and the upgrade of older converted data call them.
 
 | table | where it lives | who reads it | what replaced it at run time |
@@ -264,8 +265,10 @@ Both are in the engine as it was at the start commit, and both were seen with th
 * Aligned on the first non-silent sample, two runs of the same build differ after 45568 samples (about a second) in the later pair, 45862 in an earlier pair, and an old build against a new one after 41452. A shift of up to +-3000 samples does not make the later part equal (the difference is as large as the signal), so it is content, not delay.
 * Not found: whether it is the music or the effects that differ (the dump is one mixed stream), whether the dummy driver matters (the offline render does not use the device: `SDLSoundSystem::RenderDumpFrame` calls `RenderAudio` directly), or which sound varies. One thing to try: dump the SEQ playback (the Libsnd port) and the SPU voice keys per frame beside the WAV and compare two runs.
 
-**`GetPathTlvId` use after free when the game state is hashed (or quicksaved) in the frames after a change of level or path by a door.** The freed memory is the `Path_Door` TLV that Abe stood at: `FreePathResourceBlocks` (from `StartLoadCamera`) destroys the old level's paths while an object still holds its TLV, and `BaseAliveGameObject::GetPathTlvId` (called from `BaseGameObject::SaveState`) reads it.
-* Minimal script (AO, the start commit's own build and this one):
+**An engine bug for the user to decide on: objects keep an iterator to a TLV of a path that has been freed (`BaseAliveGameObjectPathTLV`), and anything that saves or hashes object state then reads freed memory.**
+Not a harness problem: `FreePathResourceBlocks` (called from `StartLoadCamera` when the level changes) destroys the old paths and their TLVs (`BinaryPath::~BinaryPath`, `TlvList::~TlvList`, `Path_Door::~Path_Door`) while a live object's `BaseAliveGameObjectPathTLV` (a `TlvIterator`: a raw pointer into the old `TlvList`) still points at the TLV it stood at (the door Abe used). `BaseAliveGameObject::GetPathTlvId()` (`BaseAliveGameObject.cpp:445`, `return BaseAliveGameObjectPathTLV.GetTlv()->mId`), called by `BaseGameObject::SaveState`, reads it.
+It is the same kind of fault as the one another agent found, an Abe death motion reading a freed TLV after a level change (the pointer outlives the path it points into).
+* Minimal script (AO, the start commit's build and this one):
 ```
 start board_room 6 1 565 231
 hash_log hashes.txt full
@@ -273,19 +276,43 @@ wait_frames 40
 hold up 10
 wait_frames 60
 ```
-* ASan: `heap-use-after-free ... READ of size 16 in BaseAliveGameObject::GetPathTlvId() (BaseAliveGameObject.cpp:445) <- BaseGameObject::SaveState (BaseGameObject.cpp:146) <- HashObject (StateHash.cpp:380) <- StateHash::Compute <- Automation::LogHash <- Automation::Update <- Engine::Game_Loop`; freed by `relive::Path_Door::~Path_Door <- TlvList::~TlvList <- BinaryPath::~BinaryPath <- BaseMap::FreePathResourceBlocks (BaseMap.cpp:55) <- AO::Map::StartLoadCamera (AO/Map.cpp:392) <- GoTo_Camera`.
-* Without `hash_log` (or with `hash_log` started after the change) the same script runs. In AE the same shows when `start` (which quicksaves) is run for many levels one after another in a single script (`area_ae` in the proofs: a quicksave in `start` read a freed TLV).
-* Why it matters: a quicksave taken in those frames (the game's autosave or the bot's checkpoints) would read the freed TLV too. Possibly why the AO doors that change level could not be scripted with hashing here.
+* ASan: `heap-use-after-free ... READ of size 16 in BaseAliveGameObject::GetPathTlvId() (BaseAliveGameObject.cpp:445) <- BaseGameObject::SaveState (BaseGameObject.cpp:146) <- HashObject (StateHash.cpp:380) <- StateHash::Compute <- Automation::LogHash <- Automation::Update <- Engine::Game_Loop`; freed by `relive::Path_Door::~Path_Door <- TlvList::~TlvList <- BinaryPath::CamEntry::~CamEntry <- BinaryPath::~BinaryPath <- BaseMap::FreePathResourceBlocks (BaseMap.cpp:55) <- AO::Map::StartLoadCamera (AO/Map.cpp:392) <- GoTo_Camera`.
+* The same script without `hash_log` runs and reaches `rupture_farms_return 11 4` (checked on the start commit's build).
+* The hash saves the state of every object including the ones already marked dead; a quicksave skips the dead (`SaveToMemory_4C91A0`: `if (!pObj->GetDead())`). With the `quicksave` command run on every one of 150 frames across a door (AE: `bonewerkz` path 4 to `bonewerkz_ender`, a level change; AO: `rupture_farms` path 15 to 16, a path change) nothing crashed. So in those two doors a real quicksave did not hit it, a hash did.
+* A quicksave CAN hit it: in AE, running `start` (which quicksaves) for many levels one after another in one script crashed in `Automation::Start -> DoQuicksave -> SaveState -> GetPathTlvId` (the objects of the level before were still alive with TLVs of the freed paths).
+* Can the player quicksave in the frames of a door transition? The key (F5 AE, the pause menu's save AO) only sets `gQuicksave_SaveNextFrame`, and `PauseMenu::VUpdate` (AE and AO) does the save on the next frame, and the pause menu is an object that updates during a camera change; so in principle yes, in the frames between `FreePathResourceBlocks` and the old objects being destroyed. Whether such a frame exists for a live object (not a dead one) was not shown here by a keypress; only by the harness' `start` chain and the hash.
+* Not fixed (the user decides). Two ways: clear (`Invalid()`) every object's TLV iterator when the paths are freed, or resolve the TLV by id (`GetPathTlvId` is already an id) instead of holding a pointer.
 
 ## 10. Hidden boards, quick loads and kills: what was run in the third round
 
-* `kill_mudokon` (new automation command: health 0 and taken away, so the destructor tallies it as the game does) and `dump_state` fields `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag`. Measured on this build only: `mines 1 33` (area 1/31 from a former hidden board): after `kill_mudokon`, `killed_per_zulag[1]` is 1 and `killed_mudokons` is 1; running right into camera 34 keeps area 1/31 and the tally. The start commit's engine has neither the command nor the fields, so the old and new tallies were **not** compared by a run: the tally is `gSavedKilledMudsPerZulag[gZulagNumber]++` in `Mudokon::~Mudokon`, and `gZulagNumber` was measured equal at 185 of the 187 board cameras (section 8).
+* `kill_mudokon` (new automation command: health 0 and taken away, so the destructor tallies it as the game does) and `dump_state` fields `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag`. First measured on this build only; compared with the start commit's engine in 10b below. The first measurement: `mines 1 33` (area 1/31 from a former hidden board): after `kill_mudokon`, `killed_per_zulag[1]` is 1 and `killed_mudokons` is 1; running right into camera 34 keeps area 1/31 and the tally. (The start commit's engine had neither the command nor the fields at that time, so only the argument was available then: the tally is `gSavedKilledMudsPerZulag[gZulagNumber]++` in `Mudokon::~Mudokon`, and `gZulagNumber` was measured equal at 185 of the 187 board cameras (section 8).)
 * `restore_check 200 up` (save, run 200 frames holding up, so the door is taken to another area, restore, check the restored world, run again and check it equals the first run) from `feeco_depot 14 2` (area 14/10) through the door to `2 8` (area 2/3): `OK` in the start commit's engine and in this one. This is a quick load across two areas; it does not print the areas in between. The `quicksave` + `quickload` commands could not be used for it: `quickload` after a door returned with the camera still in the second area in this build (`dump_state` showed `2 8`), and that was not looked into.
 * A Mudokon saved (not killed) in such a camera was not scripted: it needs a bird portal.
 * The throwable across a level change with a throwable picked up from a sack: not done (the sacks drop their rocks only to a character that jumps into them, and no compared old run was possible). With `give_throwables` on this build only: holding a bone in `bonewerkz` path 4 and going through the door to `bonewerkz_ender` path 14 (both `bone`) Abe had no throwable on the other side (`Mudokon_DunnoBegin` on a throw), whatever the door's `clear_throwables` says; not compared with the old engine.
 
-## 11. Third round: proofs of the table split (all measured, on the build `relive_m9`)
+## 11. Third round: proofs of the table split (measured, on the build `relive_m9`; each line says against what)
 
 After the split (section 6): spawn dumps AO 3317 rows identical, AE 7737 rows identical except the 87 hidden-board rows (same five cameras fail to start); per-frame world hash AE mines 312003 lines, AO rupture_farms 200693 lines, AE `bonewerkz` door to the ender 295737 lines, AO path change 221983 lines: all identical to the start commit's runs; the reverb/music/Mudokon log line at the first camera of all 21 levels identical to the start commit's;
 `relive_lib_tests` 614 pass (the 4 known failures); `ctest` 13 of 14 (`relive_render_test` not built); `relive-editor` has no original tables in it.
 An earlier run of these checks in this round was on a binary that had not been relinked after the split (an include path error in a new file was missed by the build log); they were all repeated on the verified build (`nm` shows `MenuMovieName` in it).
+
+### 10b. Old against new for the Mudokon tally (measured, both engines, third round)
+
+The start commit's tree was rebuilt (throwaway, not committed) with the same `kill_mudokon` command and the same `dump_state` fields. Script: `start`, 40 frames, `kill_mudokon`, 10 frames, `quicksave`, `kill_mudokon`, 10 frames, `quickload`, 300 frames, `dump_state` at each step; path, camera, `zulag_number`, `muds_in_area`, `killed_mudokons`, `rescued_mudokons`, `killed_per_zulag` compared:
+
+| area | steps a, b, c, d (start, first kill, second kill after the save, after the restore) |
+| --- | --- |
+| `mines 1 33`, area 1/31 from a former hidden board | all four equal; tally in zulag 1: 0, 1, 2, 1 |
+| `barracks 10 5`, area 10/6 from a board that is shown | all four equal; tally in zulag 10: 0, 1, 2, 1 |
+| `mines 4 27`, area 5/11, door to `4 26` (area 4/2) | all four equal, but the door stayed closed (a closed door with switch 0 does not open by `switch 0 1`), so **no crossing from one area to another was exercised with a kill**; there is no Mudokon in the cameras the open doors lead to |
+
+The restore returns the tally of the save (1) in both engines. A rescue (bird portal) was not scripted.
+
+### 10c. `quickload` after a door (found: the game, not the harness)
+After a door, `quickload` came back in the second area because the game saves by itself there: `Abe::VUpdate` on touching a continue point sets `mDoQuicksave` (`Abe.cpp:2043`), and the next update runs `QuikSave::DoQuicksave` (`Abe.cpp:1154-1161`), which overwrites `gActiveQuicksaveData`. `feeco_depot` path 2 camera 8, where the door from path 14 leads, has a continue point right at the arrival (`continue_point` at 1175,1381). Seen in the run: after the restore Abe is at (1187, 1499), the point's place, not at the door in path 14. The harness' `quicksave` and `quickload` do what they say (`DoQuicksave` and `LoadActive`). So a script, and the bot, that relies on its own save must take a new one after a continue point is touched, or choose a door whose arrival has none. The bot (`Bot/Checkpoint.cpp`) saves for itself, and the game's own saves are the continue points.
+
+### 10d. The three debug and menu changes of the table split, looked at again
+* AE debug movie select (`DDCheat::Menu_Movies`): the old code wrapped to entry 1 when the record's `mId` was 0 or below, `Down` decremented that `mId` (editing the compiled table), `Up` played the movie, and the line showed the index, `mId` (a frame count) and the name. Now: it wraps when the entry has no name, `Up` plays, the line shows the index and the name. The `Down` edit and the frame count are gone: the edit changed a table entry only to make the entry wrap, and the frame count is conversion data (not in the menu tables). Acceptable for a developer tool; not restored.
+* AO debug teleport: the check that the path exists in the original game is restored, with the same answer: `MenuPathExists` (`AliveLibAO/OriginalMenuTables.cpp`), a table of the paths of each level, and a unit test that it equals the original records (`TheAOMenuTablesAreTheOriginalTablesValues`).
+* AE level select's Abe start: the same values as before, in `MenuAbeStart`; a unit test compares every one of the 15 paths against the original record (`TheAEMenuTablesAreTheOriginalTablesValues`).
+* That test found a real error of the table split: the AE movie lists in `OriginalMenuTables.cpp` had been generated one entry short at the front and missed the unnamed entries, so the menu's movie numbers (the Backstory, the movie select) pointed at the next movie. Fixed and covered by the test; the commit `475339f57` has it.
