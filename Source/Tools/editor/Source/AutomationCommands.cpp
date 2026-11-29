@@ -292,6 +292,7 @@ namespace Automation
             // from visualItemRect (column 0's row rect - public) combined with the requested
             // column's own viewport position/width (also public), rather than going through a
             // QModelIndex at all.
+            tree->doItemsLayout();
             const QRect rowRect = tree->visualItemRect(found);
             // Column 0 dead center can land on the expand/collapse branch arrow for a nested,
             // indented item (its horizontal position depends on depth) - a real left-click there
@@ -303,8 +304,9 @@ namespace Automation
             const int cellLeft = tree->columnViewportPosition(column);
             const int cellWidth = tree->columnWidth(column);
             const int x = column == 0 ? (cellLeft + cellWidth - std::min(10, cellWidth / 2)) : (cellLeft + cellWidth / 2);
-            const QPoint center(x, rowRect.center().y());
             QWidget* viewport = tree->viewport();
+            // The column can be wider than the viewport (the window still being laid out, a long path name, a horizontal scrollbar): a point beyond the viewport hits no row and the click is lost
+            const QPoint center(std::clamp(x, 1, std::max(1, viewport->width() - 2)), rowRect.center().y());
 
             if (request.value("right_click", false))
             {

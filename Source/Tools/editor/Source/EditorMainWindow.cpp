@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "EditorMainWindow.hpp"
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/data_conversion/file_system.hpp"
@@ -63,7 +64,7 @@
     const QString msg = QString::vasprintf(fmt, args);
     va_end(args);
 
-    QMessageBox::critical(nullptr, QMessageBox::tr("Unrecoverable error"), msg);
+    Dialogs::Critical(nullptr, QMessageBox::tr("Unrecoverable error"), msg);
     exit(EXIT_FAILURE);
 }
 
@@ -638,7 +639,7 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
 void EditorMainWindow::ShowAutosaveSettings()
 {
     AutosaveSettingsDialog dlg(this, mRecovery->mEnabled, m_Settings.value("autosave/delay_seconds", 5).toInt());
-    if (dlg.exec() == QDialog::Accepted)
+    if (Dialogs::Exec(dlg) == QDialog::Accepted)
     {
         m_Settings.setValue("autosave/enabled", dlg.Enabled());
         m_Settings.setValue("autosave/delay_seconds", dlg.DelaySeconds());
@@ -677,7 +678,7 @@ bool EditorMainWindow::RecoverDocument(const RecoveryInfo& info)
         std::string text;
         if (!mRecovery->mStore.ReadModelJson(info.mDocumentId, text) || !LevelProperties::FromJsonText(text).mKnown)
         {
-            QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+            Dialogs::Critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
             return false;
         }
         LevelDocument* pLevel = EnsureLevelDocument(info.mOriginalPath, info.mName, std::string());
@@ -704,12 +705,12 @@ bool EditorMainWindow::RecoverDocument(const RecoveryInfo& info)
     }
     catch (const Model::ModelException&)
     {
-        QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+        Dialogs::Critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
         return false;
     }
     catch (const std::exception&)
     {
-        QMessageBox::critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
+        Dialogs::Critical(this, tr("Error"), tr("The recovery copy could not be read. It is kept, so it can be looked at or discarded."));
         return false;
     }
 
@@ -955,14 +956,14 @@ bool EditorMainWindow::ResolveUnsavedLevels()
         box.setInformativeText(tr("Do you want to save them (to its level_info.json)?"));
         box.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
         box.setDefaultButton(QMessageBox::Save);
-        const int ret = box.exec();
+        const int ret = Dialogs::ExecBox(box);
         if (ret == QMessageBox::Cancel)
         {
             return false;
         }
         if (ret == QMessageBox::Save && !doc->Save())
         {
-            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
+            Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
             return false;
         }
     }
@@ -1362,7 +1363,7 @@ bool EditorMainWindow::OpenModDirectory(const QString& dir)
     auto mod = ExecASync<std::unique_ptr<EditorMod>>("Loading mod...", [&]() { return EditorMod::LoadFromDirectory(dir); });
     if (!mod)
     {
-        QMessageBox::critical(this, tr("Error"), tr("That folder doesn't contain a modinfo.json."));
+        Dialogs::Critical(this, tr("Error"), tr("That folder doesn't contain a modinfo.json."));
         return false;
     }
     return SwitchToMod(std::move(mod));
@@ -1428,7 +1429,7 @@ bool EditorMainWindow::CreateAndOpenNewPath(QString jsonFileName, s32 pathId, Ga
 void EditorMainWindow::on_actionNewMod_triggered()
 {
     NewModDialog dlg(this);
-    if (dlg.exec() == QDialog::Accepted)
+    if (Dialogs::Exec(dlg) == QDialog::Accepted)
     {
         SwitchToMod(dlg.TakeMod());
     }
@@ -1436,7 +1437,7 @@ void EditorMainWindow::on_actionNewMod_triggered()
 
 void EditorMainWindow::on_actionOpenMod_triggered()
 {
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Open mod"));
+    const QString dir = Dialogs::ExistingDirectory(this, tr("Open mod"));
     if (dir.isEmpty())
     {
         return;
@@ -1545,12 +1546,12 @@ bool EditorMainWindow::onOpenPath(QString fullFileName)
     }
     catch (const Model::JsonKeyNotFoundException& e)
     {
-        QMessageBox::critical(this, "Error", QString("Key missing from json: ") + e.Key().c_str());
+        Dialogs::Critical(this, "Error", QString("Key missing from json: ") + e.Key().c_str());
         return false;
     }
     catch (const Model::ModelException&)
     {
-        QMessageBox::critical(this, "Error", tr("Failed to load json"));
+        Dialogs::Critical(this, "Error", tr("Failed to load json"));
         return false;
     }
 }
@@ -1562,7 +1563,7 @@ void EditorMainWindow::onCloseTab(int index)
     bool close = true;
     if (!tab->IsClean())
     {
-        close = QMessageBox::question(this, "Confirm", tr("Close without saving changes?")) == QMessageBox::Yes;
+        close = Dialogs::Question(this, "Confirm", tr("Close without saving changes?")) == QMessageBox::Yes;
     }
 
     if (close)
@@ -1639,20 +1640,24 @@ void EditorMainWindow::on_actionDark_theme_triggered()
 
 void EditorMainWindow::on_action_about_qt_triggered()
 {
+    if (Dialogs::WatchdogMs() > 0)
+    {
+        return; // (automation: Qt's own about box cannot be closed from outside)
+    }
     QMessageBox::aboutQt(this);
 }
 
 void EditorMainWindow::on_action_about_triggered()
 {
     auto about = new AboutDialog(this);
-    about->exec();
+    Dialogs::Exec(*about);
     delete about;
 }
 
 void EditorMainWindow::on_action_open_path_triggered()
 {
     QString lastOpenDir = m_Settings.value("last_open_dir").toString();
-    QString fileName = QFileDialog::getOpenFileName(this, tr("Open level"), lastOpenDir, tr("Json Files (*.json);;All Files (*)"));
+    QString fileName = Dialogs::OpenFileName(this, tr("Open level"), lastOpenDir, tr("Json Files (*.json);;All Files (*)"));
     if (!fileName.isEmpty())
     {
         if (onOpenPath(fileName))
@@ -1758,7 +1763,7 @@ void EditorMainWindow::on_action_save_path_triggered()
         }
         else if (!mLevelShown->Save())
         {
-            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(mLevelShown->FileName()));
+            Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(mLevelShown->FileName()));
         }
         else
         {
@@ -1784,7 +1789,7 @@ void EditorMainWindow::on_actionSave_all_triggered()
     {
         if (!doc->IsClean() && doc->ReadOnlyReason().empty() && !doc->Save())
         {
-            QMessageBox::critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
+            Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
         }
     }
 }
@@ -1855,7 +1860,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         msgBox.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
         msgBox.setDefaultButton(QMessageBox::Save);
 
-        const int ret = msgBox.exec();
+        const int ret = Dialogs::ExecBox(msgBox);
         switch (ret)
         {
         case QMessageBox::Save:
@@ -1930,26 +1935,26 @@ void EditorMainWindow::on_actionEdit_map_size_triggered()
 void EditorMainWindow::on_actionNew_path_triggered()
 {
     bool ok = false;
-    const int newPathId = QInputDialog::getInt(this, tr("Enter new path Id"), tr("Path Id"), 0, 0, 99, 1, &ok);
+    const int newPathId = Dialogs::GetInt(this, tr("Enter new path Id"), tr("Path Id"), 0, 0, 99, 1, &ok);
     if (!ok)
     {
         return;
     }
 
     const QStringList gameNames = { "AO", "AE" };
-    const QString gameName = QInputDialog::getItem(this, tr("Select game"), tr("Game"), gameNames, 0, false, &ok);
+    const QString gameName = Dialogs::GetItem(this, tr("Select game"), tr("Game"), gameNames, 0, false, &ok);
     if (!ok)
     {
         return;
     }
 
-    const int xSize = QInputDialog::getInt(this, tr("New path size"), tr("Width (cameras)"), 4, 1, 99, 1, &ok);
+    const int xSize = Dialogs::GetInt(this, tr("New path size"), tr("Width (cameras)"), 4, 1, 99, 1, &ok);
     if (!ok)
     {
         return;
     }
 
-    const int ySize = QInputDialog::getInt(this, tr("New path size"), tr("Height (cameras)"), 4, 1, 99, 1, &ok);
+    const int ySize = Dialogs::GetInt(this, tr("New path size"), tr("Height (cameras)"), 4, 1, 99, 1, &ok);
     if (!ok)
     {
         return;
@@ -2057,7 +2062,7 @@ void EditorMainWindow::on_actionPaste_triggered()
         {
             if (mClipBoard.SourceGame() != pTab->GetModel().Game())
             {
-                QMessageBox::critical(this, "Error", tr("You can't cut/copy paste data between AO and AE"));
+                Dialogs::Critical(this, "Error", tr("You can't cut/copy paste data between AO and AE"));
             }
             else
             {
@@ -2103,7 +2108,7 @@ void EditorMainWindow::ShowPlaySettings()
         form->addRow(label, row);
         connect(browse, &QPushButton::clicked, &dialog, [&dialog, edit, directory]()
         {
-            const QString chosen = directory ? QFileDialog::getExistingDirectory(&dialog, QString(), edit->text()) : QFileDialog::getOpenFileName(&dialog, QString(), edit->text());
+            const QString chosen = directory ? Dialogs::ExistingDirectory(&dialog, QString(), edit->text()) : Dialogs::OpenFileName(&dialog, QString(), edit->text());
             if (!chosen.isEmpty())
             {
                 edit->setText(chosen);
@@ -2124,7 +2129,7 @@ void EditorMainWindow::ShowPlaySettings()
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     form->addRow(buttons);
-    if (dialog.exec() == QDialog::Accepted)
+    if (Dialogs::Exec(dialog) == QDialog::Accepted)
     {
         m_Settings.setValue("play/engine", engineEdit->text());
         m_Settings.setValue("play/dataDir", dataEdit->text());
@@ -2196,7 +2201,7 @@ void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool
     if (!prepared.mOk)
     {
         qWarning() << "Play from here:" << prepared.mError;
-        QMessageBox::warning(this, tr("Play from here"), prepared.mError);
+        Dialogs::Warning(this, tr("Play from here"), prepared.mError);
         return;
     }
 
@@ -2221,7 +2226,7 @@ void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool
         PlayFromHere::RemoveOverlay(overlay);
         if (status == QProcess::CrashExit || exitCode != 0)
         {
-            QMessageBox::warning(this, tr("Play from here"), tr("The game stopped with an error (exit code %1).\n\nIts last lines:\n%2").arg(exitCode).arg(lastLines->join('\n')));
+            Dialogs::Warning(this, tr("Play from here"), tr("The game stopped with an error (exit code %1).\n\nIts last lines:\n%2").arg(exitCode).arg(lastLines->join('\n')));
         }
         else
         {
@@ -2234,7 +2239,7 @@ void EditorMainWindow::RunGameFrom(EditorTab* tab, const QPointF& scenePos, bool
         if (error == QProcess::FailedToStart)
         {
             PlayFromHere::RemoveOverlay(overlay);
-            QMessageBox::warning(this, tr("Play from here"), tr("The game could not be started: %1").arg(process->errorString()));
+            Dialogs::Warning(this, tr("Play from here"), tr("The game could not be started: %1").arg(process->errorString()));
             process->deleteLater();
         }
     });

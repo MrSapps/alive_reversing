@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "LinkOverlay.hpp"
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
@@ -627,7 +628,7 @@ bool LinkOverlay::BeginConnect(MapObjectBase* writer, const std::string& writerL
             {
                 menu.addAction(QString::fromStdString(f))->setData(QString::fromStdString(f));
             }
-            QAction* chosen = menu.exec(QCursor::pos());
+            QAction* chosen = Dialogs::ExecMenu(menu, QCursor::pos());
             if (!chosen)
             {
                 return false;
@@ -717,7 +718,7 @@ void LinkOverlay::FinishConnect(const QPointF& scenePos)
         {
             menu.addAction(QString::fromStdString(f))->setData(QString::fromStdString(f));
         }
-        QAction* chosen = menu.exec(QCursor::pos());
+        QAction* chosen = Dialogs::ExecMenu(menu, QCursor::pos());
         if (!chosen)
         {
             return;

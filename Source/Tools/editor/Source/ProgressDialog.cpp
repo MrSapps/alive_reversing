@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "ProgressDialog.hpp"
 #include "ui_ProgressDialog.h"
 #include <QFutureWatcher>
@@ -33,5 +34,5 @@ void ExecASyncImpl(const QString& dialogTitle, const std::function<void()>& fnDo
     QObject::connect(&watcher, &QFutureWatcher<void>::finished, &dlg, &QDialog::close);
     watcher.setFuture(f);
 
-    dlg.exec();
+    Dialogs::Exec(dlg, true); // closes itself when the work is done
 }

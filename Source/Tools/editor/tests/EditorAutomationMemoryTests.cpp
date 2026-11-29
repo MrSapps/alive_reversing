@@ -154,3 +154,37 @@ TEST(EditorMemory, AnEditedPictureThatWasNotSavedSurvivesEvictionAndASaveWritesI
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// A modal that nothing answers must never hang an automated editor: the watchdog closes it and the command that opened it fails, naming the dialog.
+TEST(EditorDialogs, AnUnansweredDialogMakesTheCommandFailWithinAFewSeconds)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    QString bigPath;
+    ASSERT_TRUE(MakeBigPath(dir.path(), bigPath));
+    QImage green(640, 240, QImage::Format_RGB32);
+    green.fill(QColor(10, 200, 30));
+    const QString greenFile = dir.filePath("green_source.png");
+    ASSERT_TRUE(green.save(greenFile, "PNG"));
+
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", bigPath.toStdString()}}).value("ok", false));
+
+    // Camera 1 already has its picture on disk: replacing it asks "overwrite?", and nobody answers
+    QElapsedTimer timer;
+    timer.start();
+    const auto resp = client.Call({{"cmd", "set_camera_image"}, {"x", 0}, {"y", 0}, {"layer", "main"}, {"image_path", greenFile.toStdString()}});
+    EXPECT_FALSE(resp.value("ok", true)) << resp.dump();
+    EXPECT_NE(QString::fromStdString(resp.value("error", std::string())).indexOf("existing camera image"), -1) << resp.dump();
+    EXPECT_LT(timer.elapsed(), 3000) << "the watchdog (1 s) did not close the dialog in time";
+    // the editor is alive and answers
+    EXPECT_TRUE(client.Call({{"cmd", "ping"}}).value("ok", false));
+    // and the file was not overwritten (the unanswered box counts as No)
+    EXPECT_EQ(QImage(dir.filePath("1.png")).size(), QSize(640, 480));
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

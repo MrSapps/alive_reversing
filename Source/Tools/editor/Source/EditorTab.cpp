@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "EditorTab.hpp"
 #include "SpriteLoader.hpp"
 #include "EditorGraphicsView.hpp"
@@ -359,7 +360,7 @@ void EditorTab::SyncPropertyEditor()
 void EditorTab::EditTransparency()
 {
     auto transparencyDialog = new TransparencyDialog(this, this);
-    transparencyDialog->exec();
+    Dialogs::Exec(*transparencyDialog);
     delete transparencyDialog;
 }
 
@@ -687,7 +688,7 @@ bool EditorTab::Save()
 
 bool EditorTab::SaveAs()
 {
-    QString jsonSaveFileName = QFileDialog::getSaveFileName(this, tr("Save " + mJsonFileName.toLocal8Bit() + " as json"), "", tr("Json Files (*.json);;All Files (*)"));
+    QString jsonSaveFileName = Dialogs::SaveFileName(this, tr("Save " + mJsonFileName.toLocal8Bit() + " as json"), "", tr("Json Files (*.json);;All Files (*)"));
     if (jsonSaveFileName.isEmpty())
     {
         // They didn't want to save it
@@ -871,7 +872,7 @@ void EditorTab::MoveRecoveredImagesTo(const QString& directory)
     bool overwrite = true;
     if (!conflicts.isEmpty())
     {
-        overwrite = QMessageBox::question(this, tr("Overwrite camera files?"),
+        overwrite = Dialogs::Question(this, tr("Overwrite camera files?"),
                         tr("These camera files already exist where the path is saved:\n%1\n\nOverwrite them with the ones of this path?").arg(conflicts.join("\n"))) == QMessageBox::Yes;
     }
 
@@ -932,7 +933,7 @@ bool EditorTab::DoSave(QString fileName)
     }
     else
     {
-        QMessageBox::critical(this, "Error", "Failed to save " + fileName);
+        Dialogs::Critical(this, "Error", "Failed to save " + fileName);
         mStatusBar->showMessage(tr("Save failed"));
         return false;
     }
@@ -941,7 +942,7 @@ bool EditorTab::DoSave(QString fileName)
 void EditorTab::EditMapSize()
 {
     auto pDlg = new ChangeMapSizeDialog(this, this);
-    pDlg->exec();
+    Dialogs::Exec(*pDlg);
     delete pDlg;
 }
 
@@ -953,7 +954,7 @@ void EditorTab::UpdateCleanState()
 void EditorTab::AddObject()
 {
     auto pDlg = new AddObjectDialog(this, this);
-    pDlg->exec();
+    Dialogs::Exec(*pDlg);
     delete pDlg;
 }
 
@@ -988,7 +989,7 @@ void EditorTab::ConnectCollisions()
 
     if (collisions.size() != 2)
     {
-        QMessageBox::critical(this, tr("Error"), tr("Select exactly two collision lines to connect."));
+        Dialogs::Critical(this, tr("Error"), tr("Select exactly two collision lines to connect."));
         return;
     }
 

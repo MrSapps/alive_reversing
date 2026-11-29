@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "ModTreeWidget.hpp"
 #include "ModTreeItem.hpp"
 #include "EditorMod.hpp"
@@ -740,7 +741,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
                 {
                     const QPoint scenePos(pCamera->mX * pTab->GetModel().CameraGridWidth(), pCamera->mY * pTab->GetModel().CameraGridHeight());
                     CameraManager cameraManager(this, pTab, &scenePos);
-                    cameraManager.exec();
+                    Dialogs::Exec(cameraManager);
                 });
                 menu.addAction(pEditCameraAction);
             }
@@ -749,21 +750,21 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
 
     if (menu.actions().count() > 0)
     {
-        menu.exec(viewport()->mapToGlobal(pos));
+        Dialogs::ExecMenu(menu, viewport()->mapToGlobal(pos));
     }
 }
 
 void ModTreeWidget::PromptNewLevel()
 {
     bool ok = false;
-    const QString levelDir = QInputDialog::getText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const QString levelDir = Dialogs::GetText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || levelDir.isEmpty())
     {
         return;
     }
     if (mMod->DiscoverLevels().contains(levelDir))
     {
-        QMessageBox::warning(this, tr("New Level"), tr("That level already exists."));
+        Dialogs::Warning(this, tr("New Level"), tr("That level already exists."));
         return;
     }
 
@@ -781,14 +782,14 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
     }
 
     bool ok = false;
-    const int pathId = QInputDialog::getInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
+    const int pathId = Dialogs::GetInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
     if (!ok)
     {
         return;
     }
     if (existingIds.contains(pathId))
     {
-        QMessageBox::warning(this, tr("New Path"), tr("That path id already exists in this level."));
+        Dialogs::Warning(this, tr("New Path"), tr("That path id already exists in this level."));
         return;
     }
 
@@ -805,7 +806,7 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
     if (!mMainWindow->CreateAndOpenNewPath(jsonFileName, pathId, mMod->mTargetGame))
     {
         delete pLevelItem->takeChild(pLevelItem->indexOfChild(pPathItem));
-        QMessageBox::warning(this, tr("New Path"), tr("Failed to create the new path."));
+        Dialogs::Warning(this, tr("New Path"), tr("Failed to create the new path."));
         return;
     }
 

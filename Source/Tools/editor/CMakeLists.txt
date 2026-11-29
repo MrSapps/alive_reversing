@@ -163,6 +163,7 @@ set(PROJECT_SOURCES
         Source/AutomationProtocol.hpp
         Source/AutomationServer.hpp
         Source/AutomationServer.cpp
+        Source/Dialogs.cpp
         Source/AutomationCommands.hpp
         Source/AutomationCommands.cpp
         Source/AutomationSceneCommands.hpp

@@ -1,3 +1,4 @@
+#include "Dialogs.hpp"
 #include "EditorGraphicsView.hpp"
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
@@ -150,7 +151,7 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
                 {
                     // Child of the main window, not of this view: the dialog must not die with the tab.
                     CameraManager cameraManager(window(), mEditorTab, &scenePos);
-                    cameraManager.exec(); });
+                    Dialogs::Exec(cameraManager); });
         menu.addAction(pEditCameraAction);
     }
 
@@ -274,7 +275,7 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
 
     if (menu.actions().count() > 0)
     {
-        menu.exec(pEvent->globalPos());
+        Dialogs::ExecMenu(menu, pEvent->globalPos());
     }
 }
 
@@ -296,13 +297,13 @@ void EditorGraphicsView::dropEvent(QDropEvent* pEvent)
 
     if (!imgUrl.isLocalFile())
     {
-        QMessageBox::critical(this, "Error", "Reading from remote file systems is unsupported.");
+        Dialogs::Critical(this, "Error", "Reading from remote file systems is unsupported.");
         return;
     }
 
     if (!img.load(imgUrl.toLocalFile()))
     {
-        QMessageBox::critical(this, "Error", "The file dropped could not be understood as an image.");
+        Dialogs::Critical(this, "Error", "The file dropped could not be understood as an image.");
         return;
     }
 

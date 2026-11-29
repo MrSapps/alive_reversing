@@ -52,3 +52,28 @@ Ten biggest AE paths open in tabs, Debug + ASan with the quarantine off (`quaran
 | open time of the biggest path (mines 4, 44 cameras) | 1.37 s | 1.74 s (one run; 1.10 s in the first measurement: noise is about 0.3 s, so the same) |
 
 What held the memory per path before: the camera pictures (368 x 240 x 4 = 345 KiB each, so 15 MiB for 44 cameras), plus up to four layer pictures per camera and the masked copy `CameraLayersItem` kept per camera; sprites are 0.7 to 0.9 MiB for the whole editor (shared); the model keeps no copies of the image bytes (undo steps hold handles). The decoded budget bounds the pictures; the rest of the RSS (Qt, scene items, ASan metadata) is per object and is not a picture. Tests: `ImageStoreDecodedBudget.*` (store accounting, sharing, tab switch, placeholder, unsaved edit survives eviction, moved files) and `EditorMemory.*` (a 24 camera path scrolled end to end stays within a 5 MiB budget, a left tab holds nothing decoded and gets its pictures back, an edited picture survives a budget of zero and is saved).
+
+## Modals and the automated editor (2026-11-29)
+
+A modal that nobody answers used to hang an automated editor inside `exec()` (found: the "overwrite existing camera image?" box under `set_camera_image`). Now every modal goes through `Source/Dialogs.hpp`. Normally each function is the Qt call it replaces. With `--automation-socket` the watchdog is on (1000 ms, `set_dialog_timeout_ms` changes it): a modal that no automation command has touched for that long is rejected (a box counts as Escape: Cancel, else No), and the command that opened it returns `ok: false` with `not answered, closed by the watchdog: <dialog>`. Every command counts as activity, so a test that answers a dialog by clicking its widgets (the existing way) is unaffected. Test: `EditorDialogs.AnUnansweredDialogMakesTheCommandFailWithinAFewSeconds`.
+
+Audit of every modal in `Source/` (all through `Dialogs`, none left raw; `grep -n "\.exec()\|QMessageBox::\(critical\|warning\|question\)\|QFileDialog::get\|QInputDialog::get" Source/*.cpp` finds only `Dialogs.cpp`):
+
+| Where | What | Automation | Could become non-modal later |
+|---|---|---|---|
+| `EditorMainWindow` close/quit prompts (Save/Discard/Cancel, "Close without saving?"), level save prompt | `ExecBox`, `Question` | answered by clicking its buttons; unanswered: Cancel | yes (a banner with the buttons) |
+| `EditorMainWindow` errors (could not write, key missing from json, bad modinfo, recovery copy unreadable, AO/AE paste, Play from here errors) | `Critical`/`Warning` | unanswered: closed, command fails | yes (status bar / toast; the Play errors are already results of a process) |
+| `EditorMainWindow` Open path/mod, Play settings (file and directory pickers), autosave settings, New path size/id/game (`GetInt`/`GetItem`), New mod, About | file/input dialogs, `Exec` | closed by the watchdog, command fails; tests drive them with clicks or use `open_path`, `new_path` | file pickers no (OS dialogs); the small value dialogs could become docked forms |
+| `EditorMainWindow` About Qt | skipped under automation | none | no |
+| `EditorTab` save as (file picker), overwrite camera files, "select two lines", save failed, Transparency, Map size, Add object | `SaveFileName`, `Question`, `Critical`, `Exec` | as above | Add object and Map size could be non-modal panels |
+| `CameraManager` (camera editor `Exec`, overwrite camera image, invalid image, no free ids, id in use, image file picker) | modal | as above; `set_camera_image` reports the unanswered overwrite box as an error | the overwrite question could be a result of the command (replace flag) |
+| `ModTreeWidget` new level/path (`GetText`, `GetInt`), duplicate errors, camera editor, context menu | modal | as above | yes |
+| `EditorGraphicsView` / `LinkOverlay` context menus, dropped image errors, Edit camera | `ExecMenu` closes the menu | as above | menus are the Qt idiom; keep |
+| `NewModDialog` pickers and validation warnings | modal | as above | validation could be inline |
+| `ProgressDialog` (conversion, runs the work in a thread and closes itself) | `Exec(dialog, exempt)` | never closed by the watchdog | yes: a progress bar in the status bar |
+| `EditorMainWindow` fatal error box (Unrecoverable error, ends the process) | `Critical` | same watchdog; the handler exits afterwards | no |
+| `RecoveryDialogs`, `ColourPickerProperty` | `open()`/shown, not `exec()` | clicked like any widget | already non-modal |
+
+The "could become non-modal" column is for the nested-loop rule in CLAUDE.md; nothing was rewritten.
+
+Also in this round: the `ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicating` failure (one full-suite run, not reproduced since: 50 runs alone and 6 full suites at once with four busy loops, 130 tests each, 0 failures). The failing run's log shows the first double-click on the level row had no effect and the second took it (`expanded` was true after the first, false after the second). `click_tree_item` aimed at `columnViewportPosition + columnWidth - 10`, which lies outside the viewport when the column is wider than it (a window still being laid out, a horizontal scrollbar): such a click hits no row and is silently lost. It now clamps the point into the viewport and runs `doItemsLayout()` first. This is the cause that fits the log; it is not proven by a reproduction.
