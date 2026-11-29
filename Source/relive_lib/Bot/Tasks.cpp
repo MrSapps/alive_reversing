@@ -18720,9 +18720,13 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 seen = seen || (!s.mPossessed && !s.mAsleep && s.mHalf == abe.mHalfScale && std::abs(s.mY - abe.mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == cam && s.mFacingLeft == (s.mX > abe.mX) && s.mMotion == kSligFreeze);
             }
-            if (seen || mShowWaits > 900)
+            // (or down on its floor behind it, with it to turn and see him there: on at once at a run, not to where
+            // it sees him first and stood there in its sight till it has. The brewery's Zulag 4: "climb down behind
+            // him and run left. He'll chase you"; walked to 762 first, he was shot there as he got to it.)
+            const bool down = mShowDown && std::abs(abe.mY - nav.Nodes()[mShow].mY) <= 30 && abe.mHalfScale == nav.Nodes()[mShow].mHalf && abe.Settled();
+            if (seen || down || mShowWaits > 900)
             {
-                bot.Log(seen ? "the Slig has seen him: off to the ledge" : "the Slig never turned to him: off to the ledge");
+                bot.Log(seen ? "the Slig has seen him: off to the ledge" : down ? "down on the Slig's floor: off to the ledge in its sight" : "the Slig never turned to him: off to the ledge");
                 // (off its screen at once, at a run: it shoots 30 frames after it has said "Freeze!", and one
                 // that has shot doesn't come after him. Zulag 14: the way to the ledge first waited 21 frames, then
                 // walked, and he went off its screen as it fired.)
@@ -18731,6 +18735,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                 mFleeFrames = 0;
                 mFleeJumped = false;
                 mShow = -1;
+                mShowDown = false;
                 mAtShow = false;
                 mToShow.reset();
                 const s32 perch = mPerch;
@@ -18772,8 +18777,13 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                 if ((near || (!any && mShowNearWaits < 300)) && abe.mY < showAt.mY - 30 && abe.mMove == Move::eIdle && mShowNearWaits++ < 900)
                 {
                     mToShow.reset();
+                    mShowDown = false;
                     return TaskStep::Do(Prim::Wait(1));
                 }
+                // (on his way down onto its floor, and on along it to where it sees him: that is the way off it, not a
+                // run from it instead. The brewery's Zulag 4: down behind it as it walked away, he turned back past it
+                // as it turned and was shot.)
+                mShowDown = true;
                 if (!mToShow)
                 {
                     const s32 show = mShow;

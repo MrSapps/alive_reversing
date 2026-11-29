@@ -2257,9 +2257,10 @@ public:
     // floor and on the screen it lands on is ahead of it there and walks away
     static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left);
     // On his way along the Slig's floor to where it is taken over from: it is meant to see him and come after
+    // (and down on its floor already on his way to where it sees him)
     bool Luring() const
     {
-        return mLure != nullptr || mAtShow;
+        return mLure != nullptr || mAtShow || mShowDown;
     }
     // The Sligs it kills once the lock is open, before it is burst
     void Kill(const std::vector<u32>& sligs)
@@ -2304,6 +2305,8 @@ private:
     // The stretch of its floor the Slig has been seen to walk while he waited above it (mShowLo > mShowHi: none yet)
     s32 mShowLo = 1;
     s32 mShowHi = 0;
+    // On his way down onto that floor to where it sees him
+    bool mShowDown = false;
     // Seen there: off its screen at a run first, this way
     s32 mFleeCam = -1;
     bool mFleeRight = false;
