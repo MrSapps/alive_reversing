@@ -3332,7 +3332,7 @@ TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
     QTemporaryDir dir;
     GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
     std::vector<std::pair<std::string, std::string>> applied;
-    doc.SetPathRenamer([&](const std::vector<std::pair<std::string, std::string>>& renames)
+    doc.SetPathRenamer([&](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<GameConfigDocument::PathWrite>&)
         {
             applied = renames;
             return true;
@@ -3349,7 +3349,7 @@ TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
 
     // A failing path write keeps the file as it was
     GameConfigDocument doc2(dir.filePath("other.json"), BaseConfigText(), std::string(), nullptr);
-    doc2.SetPathRenamer([](const std::vector<std::pair<std::string, std::string>>&)
+    doc2.SetPathRenamer([](const std::vector<std::pair<std::string, std::string>>&, std::vector<GameConfigDocument::PathWrite>&)
         {
             return false;
         });
@@ -3552,7 +3552,7 @@ TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheD
     QTemporaryDir dir;
     GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
     std::vector<GameConfigDocument::Renames> applied;
-    doc.SetPathRenamer([&](const GameConfigDocument::Renames& r)
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames& r, std::vector<GameConfigDocument::PathWrite>&)
         {
             applied.push_back(r);
             return true;
@@ -3719,4 +3719,83 @@ TEST(GameConfigRows, ACellThatIsWrongIsRefusedWithAReasonAndLeavesTheRowAlone)
     ASSERT_TRUE(GameConfigRows::EndingFromRow(ec, ending, declared, out, error));
     EXPECT_FALSE(out.at("when").contains("rescued_at_least"));
     EXPECT_TRUE(out.at("when").contains("future"));
+}
+
+TEST(GameConfigDocument, ASaveIsPreparedAsTemporaryFilesAndCommittedOrCancelledAsAWhole)
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("game_config.json");
+    const QString path = dir.filePath("path.json");
+    QFile(path).open(QIODevice::WriteOnly);
+    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames&, std::vector<GameConfigDocument::PathWrite>& writes)
+        {
+            writes.push_back({path, "renamed path text"});
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    // prepared: the temporary files are there, nothing is in place
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+        EXPECT_TRUE(QFile::exists(file + ".tmp"));
+        EXPECT_TRUE(QFile::exists(path + ".tmp"));
+        EXPECT_FALSE(QFile::exists(file));
+        EXPECT_FALSE(doc.IsClean());
+        prepared->Cancel();
+        EXPECT_FALSE(QFile::exists(file + ".tmp"));
+        EXPECT_FALSE(QFile::exists(path + ".tmp"));
+    }
+    // a prepared save that is dropped is cancelled
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+    }
+    EXPECT_FALSE(QFile::exists(file + ".tmp"));
+    // committed: both files, and the document is saved
+    {
+        auto prepared = doc.PrepareSave();
+        ASSERT_TRUE(prepared);
+        ASSERT_TRUE(prepared->Commit());
+    }
+    EXPECT_TRUE(QFile::exists(file));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll().toStdString(), "renamed path text");
+    EXPECT_TRUE(doc.IsClean());
+    EXPECT_TRUE(doc.PendingPathRenames().empty());
+
+    // a file that cannot be written fails the whole save: no temporary file is left, the config on disk is as it was
+    const std::string before = [&]() { QFile c(file); c.open(QIODevice::ReadOnly); return c.readAll().toStdString(); }();
+    doc.SetPathRenamer([&](const GameConfigDocument::Renames&, std::vector<GameConfigDocument::PathWrite>& writes)
+        {
+            writes.push_back({dir.filePath("no_such_dir/path.json"), "x"});
+            return true;
+        });
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_beaten", "again"));
+    EXPECT_FALSE(doc.PrepareSave());
+    EXPECT_FALSE(doc.Save());
+    EXPECT_FALSE(QFile::exists(file + ".tmp"));
+    QFile c(file);
+    ASSERT_TRUE(c.open(QIODevice::ReadOnly));
+    EXPECT_EQ(c.readAll().toStdString(), before);
+    EXPECT_FALSE(doc.IsClean());
+}
+
+TEST(GameConfigDocument, TheRecoveryTextKeepsTheRenameBaseline)
+{
+    QTemporaryDir dir;
+    GameConfigDocument doc(dir.filePath("g.json"), BaseConfigText(), std::string(), nullptr);
+    ASSERT_TRUE(doc.Save());
+    ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
+    const std::string text = doc.RecoveryText();
+    GameConfigDocument recovered(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    recovered.ApplyRecovered(text);
+    EXPECT_EQ(recovered.Json(), doc.Json());
+    EXPECT_EQ(recovered.PendingPathRenames(), (GameConfigDocument::Renames{{"mudomo_done", "mudomo_beaten"}})) << "the recovered document knows what was renamed";
+    EXPECT_FALSE(recovered.IsClean()) << "and starts out modified";
+    // a copy from before the baseline was kept is only the config
+    GameConfigDocument old(dir.filePath("g3.json"), BaseConfigText(), std::string(), nullptr);
+    old.ApplyRecovered(doc.TextToSave());
+    EXPECT_EQ(old.Json(), doc.Json());
 }

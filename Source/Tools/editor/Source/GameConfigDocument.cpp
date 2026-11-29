@@ -433,21 +433,88 @@ std::string GameConfigDocument::TextToSave() const
 
 bool GameConfigDocument::Save()
 {
+    std::unique_ptr<Prepared> prepared = PrepareSave();
+    return prepared && prepared->Commit();
+}
+
+std::unique_ptr<GameConfigDocument::Prepared> GameConfigDocument::PrepareSave()
+{
     if (!ReadOnlyReason().empty())
     {
-        return false;
+        return nullptr;
     }
+    auto prepared = std::make_unique<Prepared>();
+    prepared->mDoc = this;
+    prepared->mNames = CurrentNames();
     const Renames pending = PendingPathRenames();
-    if (!pending.empty() && mPathRenamer && !mPathRenamer(pending))
+    if (!pending.empty() && mPathRenamer && !mPathRenamer(pending, prepared->mFiles))
+    {
+        return nullptr;
+    }
+    prepared->mFiles.push_back({mFileName, TextToSave()});
+    std::size_t written = 0;
+    for (; written < prepared->mFiles.size(); ++written)
+    {
+        if (!RecoveryStore::WriteTemporary(prepared->mFiles[written].first, prepared->mFiles[written].second))
+        {
+            break;
+        }
+    }
+    if (written < prepared->mFiles.size())
+    {
+        // one could not be written: the temporary files of the others go, nothing has changed
+        for (std::size_t i = 0; i <= written && i < prepared->mFiles.size(); ++i)
+        {
+            QFile::remove(prepared->mFiles[i].first + ".tmp");
+        }
+        prepared->mDone = true;
+        return nullptr;
+    }
+    return prepared;
+}
+
+GameConfigDocument::Prepared::~Prepared()
+{
+    Cancel();
+}
+
+void GameConfigDocument::Prepared::Cancel()
+{
+    if (mDone)
+    {
+        return;
+    }
+    mDone = true;
+    for (const PathWrite& f : mFiles)
+    {
+        QFile::remove(f.first + ".tmp");
+    }
+}
+
+bool GameConfigDocument::Prepared::Commit()
+{
+    if (mDone)
     {
         return false;
     }
-    if (!RecoveryStore::WriteFileAtomically(mFileName, TextToSave()))
+    mDone = true;
+    bool ok = true;
+    for (const PathWrite& f : mFiles)
+    {
+        ok = RecoveryStore::CommitTemporary(f.first) && ok;
+    }
+    if (!ok)
     {
         return false;
     }
+    mDoc->MarkSaved(mNames);
+    return true;
+}
+
+void GameConfigDocument::MarkSaved(const IdNames& namesNow)
+{
     // The files have the names of this state now; an undo after the save is a difference to it, and the next save puts the files back
-    mSavedNames = CurrentNames();
+    mSavedNames = namesNow;
     mInherited = false;
     mStartsModified = false;
     mUndo.setClean();
@@ -457,7 +524,6 @@ bool GameConfigDocument::Save()
         mRecovery->mStore.RemoveDocument(mRecoveryId);
     }
     emit Changed();
-    return true;
 }
 
 void GameConfigDocument::ReloadIfClean()
@@ -484,11 +550,47 @@ void GameConfigDocument::ReloadIfClean()
     }
 }
 
+std::string GameConfigDocument::RecoveryText() const
+{
+    nlohmann::json j = {{"game_config", mState.mJson}, {"next_id", mNextId}};
+    j["ids"] = mState.mIds;
+    j["saved_names"] = nlohmann::json::array();
+    for (const auto& [id, name] : mSavedNames)
+    {
+        j["saved_names"].push_back({id, name});
+    }
+    return j.dump(2);
+}
+
 void GameConfigDocument::ApplyRecovered(const std::string& jsonText)
 {
-    const nlohmann::json recovered = Parse(jsonText);
-    if (!recovered.is_null())
+    nlohmann::json recovered = Parse(jsonText);
+    if (!recovered.is_null() && recovered.contains("game_config") && recovered["game_config"].is_object() && recovered.contains("saved_names"))
     {
+        // a copy with its rename baseline: the identities and the names the files had
+        mState.mJson = recovered["game_config"];
+        mState.mIds = recovered.value("ids", std::vector<int>());
+        const std::size_t count = SwitchNames().size();
+        while (mState.mIds.size() < count)
+        {
+            mState.mIds.push_back(mNextId++);
+        }
+        mState.mIds.resize(count);
+        mSavedNames.clear();
+        for (const auto& n : recovered["saved_names"])
+        {
+            mSavedNames.push_back({n[0].get<int>(), n[1].get<std::string>()});
+            mNextId = std::max(mNextId, n[0].get<int>() + 1);
+        }
+        for (int id : mState.mIds)
+        {
+            mNextId = std::max(mNextId, id + 1);
+        }
+        mNextId = std::max(mNextId, recovered.value("next_id", 1));
+    }
+    else if (!recovered.is_null())
+    {
+        // (a copy from before: only the config)
         const State before = mState;
         mState.mJson = recovered;
         AssignIds(before, mState);
@@ -525,7 +627,7 @@ void GameConfigDocument::WriteRecoveryCopy()
     info.mTimeMs = QDateTime::currentMSecsSinceEpoch();
     info.mPid = RecoveryStore::OwnPid();
     info.mStartToken = RecoveryStore::StartTokenOf(info.mPid);
-    if (!mRecovery->mStore.WriteDocument(info, TextToSave()))
+    if (!mRecovery->mStore.WriteDocument(info, RecoveryText()))
     {
         qWarning() << "Could not write the recovery copy to" << mRecovery->mStore.DocumentDirectory(mRecoveryId);
     }

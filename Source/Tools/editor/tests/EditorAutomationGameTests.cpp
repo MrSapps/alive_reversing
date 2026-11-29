@@ -328,11 +328,13 @@ TEST(EditorGame, ARenameChangesOpenPathsAtOnceAndClosedFilesWhenTheGameConfigIsS
         EXPECT_EQ(data.indexOf("beat_a"), -1);
         EXPECT_NE(data.indexOf("beat_x"), -1);
     }
-    // The fixture's path.json of the open tab is untouched on disk (the tab has not been saved)
+    // The open tab was saved in the same operation (its file and the game config cannot disagree)
     {
         QFile f(modDir + "/levels/mines/1/path.json");
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
-        EXPECT_NE(f.readAll().indexOf("beat_a"), -1);
+        const QByteArray data = f.readAll();
+        EXPECT_EQ(data.indexOf("beat_a"), -1);
+        EXPECT_NE(data.indexOf("beat_x"), -1);
     }
     EXPECT_FALSE(Accepted(client, {{"cmd", "game_delete_switch"}, {"name", "beat_x"}}, &error)) << "the open path still names it";
 
@@ -476,10 +478,30 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
             for (const auto& n : j.at("global_switches")) { out.push_back(n.get<std::string>()); }
             return out;
         }();
-        const int what = rnd(0, 14);
+        const int what = rnd(0, 15);
         std::string desc = "step " + std::to_string(step) + " op " + std::to_string(what);
         switch (what)
         {
+            case 15:
+                if (tabOpen)
+                {
+                    // the path is saved: while the game config has renames that are not saved it is saved in the same operation
+                    const nlohmann::json pending = GameState(client).at("pending_path_renames");
+                    client.Call({{"cmd", "focus"}, {"target", "@visible:graphicsView"}});
+                    if (client.Call({{"cmd", "click"}, {"target", "action_save_path"}}).value("ok", false))
+                    {
+                        const nlohmann::json after = GameState(client);
+                        if (!pending.empty())
+                        {
+                            EXPECT_TRUE(after.at("pending_path_renames").empty()) << "a path saved with renames pending must save the game config too";
+                            QFile cf(modDir + "/game_config.json");
+                            EXPECT_TRUE(cf.open(QIODevice::ReadOnly));
+                            EXPECT_EQ(nlohmann::json::parse(cf.readAll().toStdString()).dump(), after.at("json").dump()) << "the game config on disk is not the document after saving the path";
+                        }
+                    }
+                    desc += " save path";
+                }
+                break;
             case 14:
                 if (!tabOpen && client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}}).value("ok", false))
                 {
@@ -687,7 +709,8 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
         for (const QString& name : QDir(recoveryDir).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
         {
             QFile f(QDir(recoveryDir).filePath(name + "/model.json"));
-            if (f.open(QIODevice::ReadOnly) && nlohmann::json::parse(f.readAll().toStdString(), nullptr, false) == before.at("json"))
+            const nlohmann::json recorded = f.open(QIODevice::ReadOnly) ? nlohmann::json::parse(f.readAll().toStdString(), nullptr, false) : nlohmann::json();
+            if (recorded.is_object() && recorded.contains("game_config") && recorded.at("game_config") == before.at("json"))
             {
                 QFile info(QDir(recoveryDir).filePath(name + "/info.json"));
                 if (info.open(QIODevice::ReadOnly) && info.readAll().contains("\"game\""))
@@ -943,4 +966,164 @@ TEST(EditorGame, TheGameAndLevelPanelsGoAwayWhenAPathHasTheFocusUnlessTheirNodeI
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// ---- Saving a path and the game config together ------------------------------------------------------
+
+namespace
+{
+    QByteArray ReadAll(const QString& file)
+    {
+        QFile f(file);
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly)) << file.toStdString();
+        return f.readAll();
+    }
+}
+
+TEST(EditorGame, SavingAPathWhileTheGameConfigHasUnsavedRenamesSavesBothAndASaveOfTheGameConfigSavesTheChangedPaths)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("TogetherMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Together Mod", "Tester"));
+    ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
+    const QString p1 = modDir + "/levels/mines/1/path.json";
+    const QString p2 = modDir + "/levels/mines/2/path.json";
+    const QString p3 = modDir + "/levels/mines/3/path.json";
+    QDir().mkpath(modDir + "/levels/mines/2");
+    QDir().mkpath(modDir + "/levels/mines/3");
+    ASSERT_TRUE(QFile::copy(p1, p2));
+    ASSERT_TRUE(QFile::copy(p1, p3));
+    {
+        QFile info(modDir + "/levels/mines/level_info.json");
+        ASSERT_TRUE(info.open(QIODevice::WriteOnly));
+        info.write("{\"paths\":[{\"path_id\":\"1\"},{\"path_id\":\"2\"},{\"path_id\":\"3\"}]}");
+    }
+    const QString config = modDir + "/game_config.json";
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", p1.toStdString()}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", p2.toStdString()}}).value("ok", false)); // p2 is the current tab, p1 open too, p3 closed
+
+    // The rename is not saved. Saving the path that is current (p2) saves the game config, the other open path and the closed one too
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));
+    EXPECT_NE(ReadAll(p3).indexOf("beat_a"), -1);
+    ASSERT_TRUE(client.Call({{"cmd", "focus"}, {"target", "@visible:graphicsView"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_save_path"}}).value("ok", false));
+    for (const QString& file : {p1, p2, p3})
+    {
+        EXPECT_EQ(ReadAll(file).indexOf("beat_a"), -1) << file.toStdString();
+        EXPECT_NE(ReadAll(file).indexOf("beat_x"), -1) << file.toStdString();
+    }
+    EXPECT_NE(ReadAll(config).indexOf("beat_x"), -1) << "the game config was saved in the same operation";
+    nlohmann::json state = GameState(client);
+    EXPECT_FALSE(state.at("dirty").get<bool>());
+    EXPECT_TRUE(state.at("pending_path_renames").empty());
+
+    // The other way: a rename, then Save of the game config: the open paths that it changes are saved with it
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_x"}, {"to", "beat_y"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    for (const QString& file : {p1, p2, p3})
+    {
+        EXPECT_EQ(ReadAll(file).indexOf("beat_x"), -1) << file.toStdString();
+        EXPECT_NE(ReadAll(file).indexOf("beat_y"), -1) << file.toStdString();
+    }
+    EXPECT_NE(ReadAll(config).indexOf("beat_y"), -1);
+
+    // A path that cannot be written fails the whole save: nothing changes, the game config is not saved
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_y"}, {"to", "beat_z"}}));
+    const QByteArray configBefore = ReadAll(config);
+    const QByteArray p3Before = ReadAll(p3);
+    ASSERT_TRUE(QFile::setPermissions(p2, QFile::ReadOwner));
+    ASSERT_TRUE(QFile::setPermissions(modDir + "/levels/mines/2", QFile::ReadOwner | QFile::ExeOwner)); // (a file cannot be replaced in a read only folder)
+    const auto failed = client.Call({{"cmd", "game_save"}}); // (the path's "Failed to save" box is closed by the watchdog: the command itself fails)
+    EXPECT_FALSE(failed.value("ok", false) && failed.at("result").value("ok", false)) << failed.dump();
+    ASSERT_TRUE(QFile::setPermissions(modDir + "/levels/mines/2", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    ASSERT_TRUE(QFile::setPermissions(p2, QFile::ReadOwner | QFile::WriteOwner));
+    EXPECT_EQ(ReadAll(config), configBefore) << "the game config is as it was";
+    EXPECT_EQ(ReadAll(p3), p3Before) << "the closed path is as it was";
+    EXPECT_FALSE(QFile::exists(config + ".tmp"));
+    EXPECT_FALSE(QFile::exists(p3 + ".tmp"));
+    state = GameState(client);
+    EXPECT_TRUE(state.at("dirty").get<bool>());
+    // and once the path can be written again the save goes through
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    EXPECT_NE(ReadAll(p3).indexOf("beat_z"), -1);
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+TEST(EditorGame, ARecoveredGameConfigKnowsWhatWasRenamedBeforeTheCrashSoTheNextSaveRenamesTheClosedPaths)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("CrashMod");
+    EditorProcess first;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(first, client, socketName));
+    const QString recoveryDir = first.RecoveryDirectory();
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Crash Mod", "Tester"));
+    ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
+    const QString p1 = modDir + "/levels/mines/1/path.json";
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));
+    const nlohmann::json before = GameState(client);
+    // wait for the autosave of the game config (its copy holds the rename baseline)
+    bool copy = false;
+    for (int i = 0; i < 100 && !copy; ++i)
+    {
+        for (const QString& name : QDir(recoveryDir).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        {
+            QFile f(QDir(recoveryDir).filePath(name + "/model.json"));
+            if (f.open(QIODevice::ReadOnly))
+            {
+                const nlohmann::json j = nlohmann::json::parse(f.readAll().toStdString(), nullptr, false);
+                copy = copy || (j.is_object() && j.contains("saved_names") && j.at("game_config") == before.at("json"));
+            }
+        }
+        if (!copy)
+        {
+            QThread::msleep(50);
+        }
+    }
+    ASSERT_TRUE(copy) << "no recovery copy with the rename baseline";
+    first.Crash();
+
+    EditorProcess second;
+    AutomationClient secondClient;
+    ASSERT_TRUE(LaunchEditorAndConnect(second, secondClient, socketName, recoveryDir));
+    bool offered = false;
+    for (int i = 0; i < 100 && !offered; ++i)
+    {
+        offered = secondClient.Call({{"cmd", "get_state"}, {"target", "RecoveryDialog"}}).value("ok", false);
+        QThread::msleep(50);
+    }
+    ASSERT_TRUE(offered);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (secondClient.Call({{"cmd", "get_state"}, {"target", "recoverButton_" + std::to_string(i)}}).value("ok", false))
+        {
+            ASSERT_TRUE(secondClient.Call({{"cmd", "click"}, {"target", "recoverButton_" + std::to_string(i)}}).value("ok", false));
+        }
+    }
+    nlohmann::json state = GameState(secondClient);
+    EXPECT_EQ(state.at("json").dump(), before.at("json").dump());
+    EXPECT_TRUE(state.at("dirty").get<bool>());
+    ASSERT_EQ(state.at("pending_path_renames").size(), 1u) << state.at("pending_path_renames").dump();
+    EXPECT_EQ(state.at("pending_path_renames")[0], nlohmann::json::array({"beat_a", "beat_x"}));
+    EXPECT_NE(ReadAll(p1).indexOf("beat_a"), -1) << "the closed path still has the old name";
+    ASSERT_TRUE(Accepted(secondClient, {{"cmd", "game_save"}}));
+    EXPECT_EQ(ReadAll(p1).indexOf("beat_a"), -1);
+    EXPECT_NE(ReadAll(p1).indexOf("beat_x"), -1) << "the save after the recovery renamed the closed path";
+    StopEditor(second);
+    ASSERT_TRUE(second.waitForFinished(5000));
 }

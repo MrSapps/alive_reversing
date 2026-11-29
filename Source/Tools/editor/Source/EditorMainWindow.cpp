@@ -1014,9 +1014,9 @@ void EditorMainWindow::EnsureGameDocument()
         }
     }
     mGameDoc = std::make_unique<GameConfigDocument>(mCurrentMod->mDirectory + "/game_config.json", base, std::string(), mRecovery);
-    mGameDoc->SetPathRenamer([this](const std::vector<std::pair<std::string, std::string>>& renames)
+    mGameDoc->SetPathRenamer([this](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<std::pair<QString, std::string>>& writes)
         {
-            return RenameGlobalSwitchInClosedPaths(renames);
+            return CollectClosedPathRenames(renames, writes);
         });
     connect(mGameDoc.get(), &GameConfigDocument::Changed, this, [this]()
         {
@@ -1197,7 +1197,7 @@ void EditorMainWindow::ReconcileTabNames(EditorTab* pTab)
     pTab->SetGlobalNamesGiven(mGameDoc->CurrentNames());
 }
 
-bool EditorMainWindow::RenameGlobalSwitchInClosedPaths(const std::vector<std::pair<std::string, std::string>>& renames)
+bool EditorMainWindow::CollectClosedPathRenames(const std::vector<std::pair<std::string, std::string>>& renames, std::vector<std::pair<QString, std::string>>& writes)
 {
     QSet<QString> open;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
@@ -1232,12 +1232,66 @@ bool EditorMainWindow::RenameGlobalSwitchInClosedPaths(const std::vector<std::pa
         {
             data.replace("\"\x01" + QByteArray::number(static_cast<qulonglong>(i)) + "\x01\"", "\"" + QByteArray::fromStdString(renames[i].second) + "\"");
         }
-        if (changed && !RecoveryStore::WriteFileAtomically(file, data.toStdString()))
+        if (changed)
         {
-            return false;
+            writes.push_back({file, data.toStdString()});
         }
     }
     return true;
+}
+
+// The names the paths of the mod that are open have been given differ from the names their files have
+static bool TabNeedsRenames(const GameConfigDocument& doc, const EditorTab& tab)
+{
+    return !GameConfigDocument::Difference(doc.SavedNames(), tab.GlobalNamesGiven()).empty();
+}
+
+bool EditorMainWindow::SaveTogether(EditorTab* self, const std::function<bool()>& saveSelf)
+{
+    if (!mGameDoc)
+    {
+        return saveSelf ? saveSelf() : true;
+    }
+    // One operation: the game config and the closed paths are written as temporary files first; then the path (and every other open path of the mod that the renames changed) is saved; then the
+    // temporary files are put in place. If any step fails the temporary files go and the game config is as it was.
+    const bool wasSaving = mSavingTogether;
+    mSavingTogether = true;
+    std::unique_ptr<GameConfigDocument::Prepared> prepared = mGameDoc->PrepareSave();
+    bool ok = prepared != nullptr;
+    int tabs = 0;
+    if (ok && saveSelf)
+    {
+        ok = saveSelf();
+        ++tabs;
+    }
+    for (int i = 0; ok && i < m_ui->tabWidget->count(); i++)
+    {
+        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        if (pTab != self && IsInOpenMod(pTab->GetJsonFileName()) && TabNeedsRenames(*mGameDoc, *pTab))
+        {
+            ok = pTab->Save();
+            ++tabs;
+        }
+    }
+    if (ok)
+    {
+        ok = prepared->Commit();
+    }
+    else if (prepared)
+    {
+        prepared->Cancel();
+    }
+    mSavingTogether = wasSaving;
+    if (ok && tabs > 0)
+    {
+        statusBar()->showMessage(tr("Saved the game config together with %n path(s): the switches that were renamed have the same names in both", nullptr, tabs), 8000);
+    }
+    return ok;
+}
+
+bool EditorMainWindow::SaveGame()
+{
+    return SaveTogether(nullptr, nullptr);
 }
 
 void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
@@ -1343,7 +1397,7 @@ bool EditorMainWindow::ResolveUnsavedLevels()
         {
             return false;
         }
-        if (ret == QMessageBox::Save && !mGameDoc->Save())
+        if (ret == QMessageBox::Save && !SaveGame())
         {
             Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(mGameDoc->FileName()));
             return false;
@@ -1843,6 +1897,15 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     {
         view->SetGlobalNamesGiven(mGameDoc->SavedNames());
     }
+    // A path of the mod saved while the game config has renames that are not saved: both are saved in the same operation
+    view->SetSaveWrapper([this, view](const std::function<bool()>& save)
+        {
+            if (!mGameDoc || mSavingTogether || !IsInOpenMod(view->GetJsonFileName()) || mGameDoc->PendingPathRenames().empty() || !mGameDoc->ReadOnlyReason().empty())
+            {
+                return save();
+            }
+            return SaveTogether(view, save);
+        });
     // What a switch field's drop-down offers: the global switches of the game node (none known without a mod)
     view->SetGlobalSwitchNames([this]() -> std::optional<std::vector<std::string>>
         {
@@ -2175,7 +2238,7 @@ void EditorMainWindow::on_action_save_path_triggered()
         {
             statusBar()->showMessage(tr("The game config is read only: %1").arg(QString::fromStdString(mGameDoc->ReadOnlyReason())), 6000);
         }
-        else if (!mGameDoc->Save())
+        else if (!SaveGame())
         {
             Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(mGameDoc->FileName()));
         }
@@ -2222,7 +2285,7 @@ void EditorMainWindow::on_actionSave_all_triggered()
             Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(doc->FileName()));
         }
     }
-    if (mGameDoc && !mGameDoc->IsClean() && mGameDoc->ReadOnlyReason().empty() && !mGameDoc->Save())
+    if (mGameDoc && !mGameDoc->IsClean() && mGameDoc->ReadOnlyReason().empty() && !SaveGame())
     {
         Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(mGameDoc->FileName()));
     }
@@ -2321,7 +2384,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
                     return;
                 }
             }
-            if (mGameDoc && !mGameDoc->IsClean() && !mGameDoc->Save())
+            if (mGameDoc && !mGameDoc->IsClean() && !SaveGame())
             {
                 pEvent->ignore();
                 return;

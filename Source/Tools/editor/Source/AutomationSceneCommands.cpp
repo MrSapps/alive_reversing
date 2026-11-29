@@ -600,7 +600,7 @@ namespace Automation
             }
             else if (cmd == "game_save")
             {
-                ok = doc->Save();
+                ok = mainWindow->SaveGame();
                 if (!ok)
                 {
                     error = doc->ReadOnlyReason().empty() ? "could not write the file" : doc->ReadOnlyReason();

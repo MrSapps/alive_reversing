@@ -86,7 +86,9 @@ public:
     {
         return Difference(mSavedNames, CurrentNames());
     }
-    using PathRenamer = std::function<bool(const Renames&)>;
+    // The files of the closed paths that the renames change, as (file, new text): the callback only says what to write, the document writes them all together with its own file
+    using PathWrite = std::pair<QString, std::string>;
+    using PathRenamer = std::function<bool(const Renames&, std::vector<PathWrite>& writes)>;
     void SetPathRenamer(PathRenamer renamer)
     {
         mPathRenamer = std::move(renamer);
@@ -98,7 +100,26 @@ public:
 
     // Writes the file (by a temporary file and a rename); applies the recorded renames to the paths; the recovery copy goes. False if it could not.
     bool Save();
+    // A save in two steps, so that it can be done together with another file: Prepare writes every file as a temporary one next to it (the game config and the paths the renames change) and changes
+    // nothing else; Commit puts them in place (renames each over its file) and marks the document saved; Cancel removes the temporary files. A failure to write one of them removes the others: nothing changed.
+    class Prepared final
+    {
+    public:
+        ~Prepared();
+        bool Commit();
+        void Cancel();
+
+    private:
+        friend class GameConfigDocument;
+        GameConfigDocument* mDoc = nullptr;
+        std::vector<PathWrite> mFiles;
+        IdNames mNames;
+        bool mDone = false;
+    };
+    std::unique_ptr<Prepared> PrepareSave();
     std::string TextToSave() const;
+    // What the autosave keeps: the config plus what a recovery needs to know about the renames (the identity of each switch, and the names the files have)
+    std::string RecoveryText() const;
     void ReloadIfClean();
     void ApplyRecovered(const std::string& jsonText);
 
@@ -136,4 +157,5 @@ private:
     QString mRecoveryId;
     QTimer mAutosaveTimer;
     PathRenamer mPathRenamer;
+    void MarkSaved(const IdNames& namesNow);
 };

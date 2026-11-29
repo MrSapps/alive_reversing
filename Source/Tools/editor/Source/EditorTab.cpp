@@ -891,6 +891,18 @@ void EditorTab::MoveRecoveredImagesTo(const QString& directory)
 
 bool EditorTab::DoSave(QString fileName)
 {
+    if (mSaveWrapper)
+    {
+        return mSaveWrapper([this, fileName]()
+            {
+                return DoSaveFile(fileName);
+            });
+    }
+    return DoSaveFile(fileName);
+}
+
+bool EditorTab::DoSaveFile(QString fileName)
+{
     // The layers files of the cameras whose layers were edited, as they are now.
     for (const auto& [camX, camY] : mLayersFileDirty)
     {

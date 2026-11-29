@@ -248,7 +248,13 @@ private:
     int GlobalSwitchUsagesInPaths(const std::string& name, std::vector<QString>* where) const;
     // Brings the names in a tab of the mod to what the game config says they are now (one undo step in the tab), from the names the tab was last given
     void ReconcileTabNames(EditorTab* pTab);
-    bool RenameGlobalSwitchInClosedPaths(const std::vector<std::pair<std::string, std::string>>& renames);
+    bool CollectClosedPathRenames(const std::vector<std::pair<std::string, std::string>>& renames, std::vector<std::pair<QString, std::string>>& writes);
+    // Saves the game config together with the paths that the renames of its switches change: see SaveTogether
+    bool SaveTogether(EditorTab* self, const std::function<bool()>& saveSelf);
+public:
+    bool SaveGame();
+private:
+    bool mSavingTogether = false;
     // Paths of the open mod, as files (open or not)
     QStringList ModPathFiles() const;
     // Asks what to do with each level whose values have unsaved changes (Save, Discard or Cancel). False: cancelled (or a save failed).

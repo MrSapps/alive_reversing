@@ -191,6 +191,11 @@ public:
     {
         mGlobalNamesGiven = std::move(names);
     }
+    // What the window wraps around the write of this path's file (the game config is saved in the same operation when it has renames that are not saved)
+    void SetSaveWrapper(std::function<bool(const std::function<bool()>&)> wrapper)
+    {
+        mSaveWrapper = std::move(wrapper);
+    }
     ImageStore& Images() const
     {
         return *mImageStore;
@@ -294,6 +299,8 @@ private:
     GridSnapSettings& mSnapSettings;
     std::shared_ptr<ImageStore> mImageStore;
     GlobalNamesFn mGlobalNames;
+    std::function<bool(const std::function<bool()>&)> mSaveWrapper;
+    bool DoSaveFile(QString fileName);
     std::vector<std::pair<int, std::string>> mGlobalNamesGiven;
     int mImageTabId = 0;
     QString mPathDirectory;
