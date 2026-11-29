@@ -103,6 +103,23 @@ add_test(NAME automation_start_wins_over_config_start
         -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
 
+# ...the same in AO, with a config start that has x and y (a place in the other level)
+add_test(NAME automation_start_wins_over_config_start_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        "-DSTART=rupture_farms,15,7" -DWANT_LEVEL=rupture_farms -DWANT_PATH=15 -DWANT_CAMERA=7
+        "-DCONFIG_START={\"level\": \"monsaic_lines\", \"path\": 1, \"camera\": 2, \"x\": 400, \"y\": 200}"
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_wins_ao.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+add_test(NAME automation_start_wins_over_config_start_xy
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        "-DCONFIG_START={\"level\": \"mines\", \"path\": 1, \"camera\": 3, \"x\": 500, \"y\": 300, \"scale\": \"half\", \"at\": \"continue_point\"}"
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins_xy
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+
 # The same script run twice must hash the whole world the same on every frame
 add_test(NAME automation_determinism
     COMMAND ${CMAKE_COMMAND}

@@ -1,0 +1,5 @@
+# relive -AO -mod=<mod whose config start is another level, with x and y> -start=rupture_farms,15,7
+wait_until camera rupture_farms 15 7
+wait_frames 60
+dump_state ${OUT}
+quit

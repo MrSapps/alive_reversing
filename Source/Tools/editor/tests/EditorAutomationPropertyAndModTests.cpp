@@ -1,6 +1,8 @@
 // Editor automation tests: the property panel, creating mods and the mod tree.
 // Helpers and main() are in EditorAutomationTestHelpers.cpp.
 
+#include <thread>
+#include <chrono>
 #include "EditorAutomationTestHelpers.hpp"
 
 using namespace AutomationTest;
@@ -433,6 +435,60 @@ TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicat
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
+}
+
+// The first click of a double-click on a level shows the Level dock, which used to narrow the tree under the mouse: a click on the right part of the row lost the
+// double-click. Both the far right of the row and its name must toggle, and the tree keeps its width.
+TEST(EditorAutomation, ModTreeDoubleClickOnTheFarRightOfALevelRowAndOnItsNameBothToggle)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("MyMod");
+
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, modDir));
+
+    auto levelExpanded = [&]() -> bool
+    {
+        const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
+        return resp.at("result").at("items")[0].at("children")[1].value("expanded", false);
+    };
+    auto treeWidth = [&]() -> int
+    {
+        const auto resp = client.Call({{"cmd", "get_state"}, {"target", "modTreeWidget"}});
+        return resp.at("result").at("geometry").at("w").get<int>();
+    };
+    // A click that shows the Level dock must not change the tree's width under the mouse
+    const int widthBefore = treeWidth();
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    for (int i = 0; i < 5; ++i)
+    {
+        EXPECT_EQ(treeWidth(), widthBefore) << "the mod tree changed width after the click that showed the Level dock (sample " << i << ")";
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    }
+    // and the same when the Game dock is the one shown and the level's click swaps it for the Level dock
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    const int widthWithGame = treeWidth();
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    for (int i = 0; i < 5; ++i)
+    {
+        EXPECT_EQ(treeWidth(), widthWithGame) << "the mod tree changed width when the Level dock replaced the Game dock (sample " << i << ")";
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    }
+    const bool start = levelExpanded();
+    bool expected = start;
+    for (const char* at : {"right", "name", "right", "name"})
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}, {"at", at}}).value("ok", false));
+        expected = !expected;
+        EXPECT_EQ(levelExpanded(), expected) << "a double-click at the " << at << " of the level row did not toggle it";
+    }
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
 }
 
 // The tree's Cameras/Collisions listing for an open path must track every add/undo/redo, not

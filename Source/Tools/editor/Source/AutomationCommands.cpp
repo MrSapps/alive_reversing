@@ -306,7 +306,9 @@ namespace Automation
             const int cellWidth = tree->columnWidth(column);
             // Column 0 is clicked a little inside the row's own rect (past the branch arrow, on its icon and text), not at the cell's far edge: the first click of a double-click can
             // show a dock, which grows the window and narrows the tree, and a point at the edge of the wide cell is then outside it (as it would be for a person aiming at the row's name)
-            const int x = column == 0 ? std::min(rowRect.x() + 20, cellLeft + cellWidth - 2) : (cellLeft + cellWidth / 2);
+            // "at": "right" aims at the far edge of the cell instead (where a person who clicks the empty part of a wide row would)
+            const bool farRight = request.value("at", std::string()) == "right";
+            const int x = column == 0 ? (farRight ? cellLeft + cellWidth - std::min(10, cellWidth / 2) : std::min(rowRect.x() + 20, cellLeft + cellWidth - 2)) : (cellLeft + cellWidth / 2);
             QWidget* viewport = tree->viewport();
             // The column can be wider than the viewport (the window still being laid out, a long path name, a horizontal scrollbar): a point beyond the viewport hits no row and the click is lost
             const QPoint center(std::clamp(x, 1, std::max(1, viewport->width() - 2)), rowRect.center().y());

@@ -7,6 +7,8 @@
 // shelling out to relive-editor-automation-cli, so a bug in the CLI can't mask a protocol bug.
 
 
+#include <chrono>
+#include <thread>
 #include "EditorAutomationTestHelpers.hpp"
 #ifndef _WIN32
 #include <atomic>
@@ -531,6 +533,8 @@ void EditorProcess::Untrack() {}
             ADD_FAILURE() << "failed to right-click the new level";
             return false;
         }
+        // The docks are still settling (the window grows and the tree narrows within the first moments of the new level): later tests aim at rows by their geometry
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
         return true;
     }
 
