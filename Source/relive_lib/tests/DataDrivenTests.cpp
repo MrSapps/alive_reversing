@@ -2,6 +2,7 @@
 // the level's music, and a hidden status board as the camera's area.
 
 #include "data_conversion/PathMeta.hpp"
+#include "data_conversion/relive_tlvs_serialization.hpp"
 #include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
 #include "data_conversion/GameConfig.hpp"
@@ -500,6 +501,32 @@ TEST(DataDriven, ThePathsOfBeforeTheStorySwitchesGetThemFromTheirTlvs)
     EXPECT_EQ(aoObjects[0]["once_switch"], "paramonia_done");
     EXPECT_FALSE(aoObjects[1].contains("once_switch"));
     EXPECT_EQ(aoObjects[2]["movie_switches"].size(), 2u);
+}
+
+TEST(DataDriven, ASwitchFieldOfATlvIsANumberOrTheNameOfAGlobalSwitch)
+{
+    relive::Path_Door door;
+    door.mSwitchId = 7;
+    door.mHub2.mName = "a_global";
+    const nlohmann::json j = door;
+    // a level switch stays a plain number in the json, a global is its name
+    EXPECT_TRUE(j["switch_id"].is_number_unsigned());
+    EXPECT_EQ(j["switch_id"], 7);
+    EXPECT_EQ(j["hub_1"], 0);
+    EXPECT_EQ(j["hub_2"], "a_global");
+    const relive::Path_Door back = j.get<relive::Path_Door>();
+    EXPECT_EQ(back.mSwitchId.mId, 7);
+    EXPECT_TRUE(back.mSwitchId.mName.empty());
+    EXPECT_EQ(back.mHub2.mName, "a_global");
+    // an old path json (numbers only) reads as before, and the field reads as the number
+    EXPECT_EQ(static_cast<u16>(back.mSwitchId), 7);
+    EXPECT_FALSE(back.mHub1.IsSet());
+
+    // a name the game declares reads as its global id, one it does not is no switch
+    SwitchStates_DeclareGlobals({"a_global"});
+    EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kGlobalFirst);
+    SwitchStates_DeclareGlobals({});
+    EXPECT_EQ(static_cast<u16>(back.mHub2), SwitchStates::kNoSwitch);
 }
 
 TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCredits)
