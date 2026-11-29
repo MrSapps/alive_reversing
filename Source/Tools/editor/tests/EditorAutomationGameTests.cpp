@@ -3,6 +3,7 @@
 #include "EditorAutomationTestHelpers.hpp"
 #include <QDir>
 #include <QFile>
+#include <QThread>
 #include <set>
 
 using namespace AutomationTest;
@@ -500,4 +501,89 @@ TEST(EditorRandomGui, RandomGameConfigOperationsKeepTheTablesEqualToTheDocumentS
         StopEditor(second);
         ASSERT_TRUE(second.waitForFinished(5000));
     }
+}
+
+// ---- The switch field widget -------------------------------------------------------------------
+
+TEST(EditorGame, ASwitchFieldTakesANumberOrAGlobalNameAndTheLinksAndThePanelShowTheNames)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("FieldMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, modDir, "Field Mod", "Tester"));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_b"}}));
+    const QString pathFile = tempDir.filePath("game_path.json");
+    ASSERT_TRUE(QFile::copy(QStringLiteral(RELIVE_EDITOR_FIXTURES) + "/game/path.json", pathFile));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", pathFile.toStdString()}}).value("ok", false));
+
+    const auto glukkonJson = [&]() {
+        const auto model = Cmd(client, {{"cmd", "get_model_json"}}).at("json");
+        const nlohmann::json j = model.is_string() ? nlohmann::json::parse(model.get<std::string>()) : model;
+        for (const auto& camera : j.at("map").at("cameras"))
+        {
+            for (const auto& o : camera.at("map_objects"))
+            {
+                if (o.at("tlv_type") == "glukkon")
+                {
+                    return o;
+                }
+            }
+        }
+        return nlohmann::json();
+    };
+    ASSERT_TRUE(client.Call({{"cmd", "select_object_at"}, {"tlv", "glukkon"}, {"x", 200}, {"y", 100}}).at("result").value("selected", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), "beat_a");
+
+    // The row shows the name; picking another name from the drop-down, a number, and nonsense
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "@visible:treeWidget"}, {"row_text", "Done Switch"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "beat_b"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), "beat_b");
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "7"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), 7) << "a number stays a number";
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "no good!"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), 7) << "not a switch: the field keeps its value";
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "300"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), 7) << "a level switch is 0 to 255";
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "undeclared_x"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), "undeclared_x") << "a name the game does not declare is kept (shown in red)";
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "beat_b"}}).value("ok", false));
+
+    // Each change was an undo step of the tab: undo goes back through them
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    EXPECT_EQ(glukkonJson().at("done_switch"), "undeclared_x");
+
+    // The links overlay tags the object with the name, the Switches panel lists it
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Done Switch"}, {"value", "beat_b"}}).value("ok", false));
+    nlohmann::json links = Cmd(client, {{"cmd", "links"}, {"mode", "all"}});
+    bool tagged = false;
+    for (const auto& t : links.at("globalTags"))
+    {
+        tagged = tagged || (t.at("tlv") == "glukkon" && t.at("text") == "sets beat_b");
+    }
+    EXPECT_TRUE(tagged) << links.at("globalTags").dump();
+    bool listed = false;
+    for (int i = 0; i < 40 && !listed; ++i)
+    {
+        client.Call({{"cmd", "ping"}});
+        QThread::msleep(25);
+        const nlohmann::json panel = Cmd(client, {{"cmd", "switches_panel"}});
+        for (const auto& row : panel.at("rows"))
+        {
+            listed = listed || (row.at("id") == "beat_b" && row.at("writerCount") == 1);
+        }
+    }
+    EXPECT_TRUE(listed) << "the Switches panel lists the global switch by its name";
+
+    // Connecting by drawing a link does not touch a global name
+    const auto connect = client.Call({{"cmd", "connect_switch"}, {"writer", {{"tlv", "glukkon"}, {"x", 200}, {"y", 100}}}, {"reader", {{"tlv", "bird_portal"}, {"x", 280}, {"y", 100}}}});
+    EXPECT_FALSE(connect.at("result").value("ok", true)) << connect.dump();
+    EXPECT_EQ(glukkonJson().at("done_switch"), "beat_b");
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
 }

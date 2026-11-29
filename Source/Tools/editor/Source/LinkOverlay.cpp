@@ -1,5 +1,6 @@
 #include "Dialogs.hpp"
 #include "LinkOverlay.hpp"
+#include <map>
 #include "EditorTab.hpp"
 #include "EditorGraphicsScene.hpp"
 #include "EditorCamera.hpp"
@@ -21,6 +22,7 @@ static const QColor kSwitchColour(110, 235, 70);
 static const QColor kExitColour(175, 120, 255);
 static const QColor kWarnColour(255, 200, 30);
 static const QColor kBrokenColour(255, 70, 70);
+static const QColor kGlobalColour(120, 200, 255);
 
 class LinkOverlay::Observer final : public IModelObserver
 {
@@ -266,6 +268,26 @@ std::vector<LinkOverlay::Marker> LinkOverlay::Markers()
     return out;
 }
 
+std::vector<LinkOverlay::GlobalTag> LinkOverlay::GlobalTags()
+{
+    std::vector<GlobalTag> out;
+    if (mMode == Mode::Off)
+    {
+        return out;
+    }
+    for (MapObjectBase* object : Focus())
+    {
+        for (const SwitchEndpoint* ep : Graph().EndpointsOf(object))
+        {
+            if (ep->mId.IsGlobal())
+            {
+                out.push_back({object, std::string(ep->mRole == SwitchRole::Writes ? "sets " : "reads ") + ep->mId.Name(), ep->mId.Name(), ep->mRole});
+            }
+        }
+    }
+    return out;
+}
+
 QRectF LinkOverlay::boundingRect() const
 {
     const Model& m = mTab.GetModel();
@@ -427,6 +449,22 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         for (const MapObjectBase* o : ends)
         {
             painter->drawRect(RectOf(o).adjusted(-3 * u, -3 * u, 3 * u, 3 * u));
+        }
+    }
+
+    // Global switches: a tag with the name under the object (one line per field)
+    if (!farOut)
+    {
+        std::map<const MapObjectBase*, int> lines;
+        for (const GlobalTag& tag : GlobalTags())
+        {
+            const QRectF r = RectOf(tag.mObject);
+            if (!exposed.intersects(r.adjusted(0, 0, 0, 80 * u)))
+            {
+                continue;
+            }
+            const int line = lines[tag.mObject]++;
+            DrawText(painter, QPointF(r.center().x(), r.bottom() + (14 + 20 * line) * u), QString::fromStdString(tag.mText), kGlobalColour, u, &placed);
         }
     }
 

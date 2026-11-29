@@ -63,6 +63,15 @@ public:
         std::string mText;
     };
     std::vector<Marker> Markers();
+    // The global switches of the focused objects (a name cannot be drawn as a link across the path): one tag per field, "sets beat_a" or "reads beat_a"
+    struct GlobalTag final
+    {
+        MapObjectBase* mObject = nullptr;
+        std::string mText;
+        std::string mName;
+        SwitchRole mRole = SwitchRole::Reads;
+    };
+    std::vector<GlobalTag> GlobalTags();
 
     // Connecting by a switch: a drag from the link handle (drawn at the right of a selected writer) to a reader, or "Connect to..." from the context menu and a click on the reader. Each ends in
     // EditorTab::ConnectSwitch (one undo step).

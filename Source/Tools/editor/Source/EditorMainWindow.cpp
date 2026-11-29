@@ -1045,6 +1045,12 @@ void EditorMainWindow::ShowGame()
     SetGameIsCurrent(true);
 }
 
+void EditorMainWindow::HideGame()
+{
+    mGameDock->setVisible(false);
+    SetGameIsCurrent(false);
+}
+
 QStringList EditorMainWindow::ModPathFiles() const
 {
     QStringList files;

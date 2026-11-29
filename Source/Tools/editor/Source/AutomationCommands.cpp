@@ -22,6 +22,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QTabWidget>
 #include <QList>
 #include <QListWidget>
 #include <QMouseEvent>
@@ -538,6 +539,10 @@ namespace Automation
                 colourDlg->setCurrentColor(QColor(QString::fromStdString(value.get<std::string>())));
                 colourDlg->accept();
             }
+            else if (auto* tabs = qobject_cast<QTabWidget*>(widget))
+            {
+                tabs->setCurrentIndex(value.get<int>());
+            }
             else if (auto* combo = qobject_cast<QComboBox*>(widget))
             {
                 if (value.is_number_integer())
@@ -547,6 +552,11 @@ namespace Automation
                 else
                 {
                     combo->setCurrentText(QString::fromStdString(value.get<std::string>()));
+                    // An editable drop-down commits when the user presses Enter or leaves it: the same signal
+                    if (combo->isEditable() && combo->lineEdit())
+                    {
+                        QMetaObject::invokeMethod(combo->lineEdit(), "editingFinished");
+                    }
                 }
             }
             else if (auto* listWidget = qobject_cast<QListWidget*>(widget))

@@ -94,6 +94,8 @@ public:
         return mGameIsCurrent;
     }
     void ShowGame();
+    // Hides the Game panel (the document stays)
+    void HideGame();
     // The document of a level_info.json that has one (a level shown, or with a path open in the open mod)
     LevelDocument* FindLevelDocument(const QString& levelInfoFile) const;
 

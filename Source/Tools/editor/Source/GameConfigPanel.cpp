@@ -686,6 +686,7 @@ void GameConfigPanel::RebuildTable(const std::string& name)
         }
         ++r;
     }
+    table->resizeColumnsToContents();
 }
 
 void GameConfigPanel::RebuildFlow()

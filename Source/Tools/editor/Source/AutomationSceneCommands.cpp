@@ -443,6 +443,12 @@ namespace Automation
                 markers.push_back({{"tlv", ReflectedFields::Of(*m.mObject).mTlv}, {"x", m.mObject->XPos()}, {"y", m.mObject->YPos()}, {"text", m.mText}});
             }
             result["markers"] = markers;
+            nlohmann::json tags = nlohmann::json::array();
+            for (const LinkOverlay::GlobalTag& t : links->GlobalTags())
+            {
+                tags.push_back({{"tlv", ReflectedFields::Of(*t.mObject).mTlv}, {"x", t.mObject->XPos()}, {"y", t.mObject->YPos()}, {"text", t.mText}, {"name", t.mName}});
+            }
+            result["globalTags"] = tags;
             result["pending"] = links->PendingExits();
             result["buildMicros"] = links->LastBuildMicros();
             result["endpoints"] = static_cast<int>(links->Graph().Endpoints().size());
@@ -487,6 +493,10 @@ namespace Automation
             if (cmd == "game_show")
             {
                 mainWindow->ShowGame();
+            }
+            else if (cmd == "game_hide")
+            {
+                mainWindow->HideGame();
             }
             GameConfigDocument* doc = mainWindow->GameDocument();
             if (!doc || !panel)
@@ -599,7 +609,7 @@ namespace Automation
             {
                 doc->Undo().redo();
             }
-            else if (cmd != "game_show")
+            else if (cmd != "game_show" && cmd != "game_hide")
             {
                 throw CommandError("unknown game command: " + cmd);
             }
