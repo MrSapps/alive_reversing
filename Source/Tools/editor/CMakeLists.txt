@@ -334,6 +334,7 @@ add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
 add_executable(EditorModelTests
     tests/EditorModelTests.cpp
     tests/SwitchTests.cpp
+    tests/ReflectionCoverageTests.cpp
     tests/SpriteTests.cpp
     tests/DisplayDumpTests.cpp
     Source/SpriteLoader.cpp

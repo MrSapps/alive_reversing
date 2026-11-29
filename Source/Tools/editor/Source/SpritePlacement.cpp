@@ -5,6 +5,9 @@
 #include "../../relive_lib/ObjectInit/SligInit.hpp"
 #include "../../relive_lib/ObjectInit/SlogInit.hpp"
 #include "../../relive_lib/ObjectInit/GreeterInit.hpp"
+#include "../../relive_lib/ObjectInit/MudokonInit.hpp"
+#include "../../relive_lib/ObjectInit/FleechInit.hpp"
+#include "../../relive_lib/ObjectInit/GlukkonInit.hpp"
 #include "Model.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/Grid.hpp"
@@ -282,7 +285,9 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             {
                 mudAnim = tlv.mJob == Job::eSitScrub ? "Mudokon_CrouchScrub" : tlv.mJob == Job::eStandScrub ? "Mudokon_StandScrubLoop" : tlv.mJob == Job::eSitChant ? "Mudokon_CrouchChant" : "Mudokon_Idle";
             }
-            spec = {"abe", mudAnim, midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            // Which way it faces and its scale are MudokonInit's (the constructor's): the floor is not asked (the rectangle is its placement here)
+            const MudokonInit::Result init = isAe ? MudokonInit::RunAe(tlv, MudokonInit::RunTime(), CollisionLineView()) : MudokonInit::RunAo(tlv, MudokonInit::RunTime(), CollisionLineView());
+            spec = {"abe", mudAnim, midX, y + h, ScaleOf(init.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eScrab:
@@ -454,7 +459,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 {
                     // A hanging Fleech: Fleech_SleepingWithTongue (AliveLibAE/Fleech.cpp:138-146), at the floor under its top plus its height
                     const auto& tlv = static_cast<const relive::Path_Fleech&>(base);
-                    spec = {"fleech", "Fleech_SleepingWithTongue", sx, sy, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+                    const FleechInit::Result init = FleechInit::Run(tlv, Placement::Game::eAe, FleechInit::RunTime(), CollisionLineView());
+                    spec = {"fleech", "Fleech_SleepingWithTongue", sx, sy, ScaleOf(init.mScale), init.mFacingLeft};
                     return true;
                 }
                 default:
@@ -807,7 +813,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             // the game makes it at the left of its rectangle, its y below that, and the picture shows it there (Fleech.cpp:140-143). Scale: != full is half,
             // :105-112. Flip: Fleech.cpp:117.
             const auto& tlv = static_cast<const relive::Path_Fleech&>(base);
-            spec = {"fleech", tlv.mAsleep ? "Fleech_Sleeping" : "Fleech_Idle", tlv.mHanging ? x : midX, tlv.mHanging ? y + h : y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            const FleechInit::Result init = FleechInit::Run(tlv, Placement::Game::eAe, FleechInit::RunTime(), CollisionLineView());
+            spec = {"fleech", tlv.mAsleep ? "Fleech_Sleeping" : "Fleech_Idle", tlv.mHanging ? x : midX, y + h, ScaleOf(init.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eGlukkon:
@@ -830,7 +837,9 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 default:
                     break;
             }
-            spec = {"glukkons", anim, midX, y + h, ScaleOf(tlv.mScale), tlv.mFacing == relive::Path_Glukkon::Facing::eLeft};
+            // facing (the spawn type overrides it) and scale: GlukkonInit's
+            const GlukkonInit::Result init = GlukkonInit::Run(tlv, Placement::Game::eAe, GlukkonInit::RunTime(), CollisionLineView());
+            spec = {"glukkons", anim, midX, y + h, ScaleOf(init.mScale), init.mFacingLeft};
             return true;
         }
         case ReliveTypes::eFlyingSlig:

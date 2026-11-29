@@ -61,14 +61,15 @@ public:
     }
     RELIVE_EDITOR_ENUM_FIELD_TYPES(RELIVE_EDITOR_COLLECT_ENUM)
 #undef RELIVE_EDITOR_COLLECT_ENUM
-    void Visit(const char*, RGB16&) override {}
-    void Visit(const char*, bool&) override {}
+    void Visit(const char* n, RGB16& f) override { mOut.mColours[n] = std::to_string(f.r) + "," + std::to_string(f.g) + "," + std::to_string(f.b); }
+    void Visit(const char* n, bool& f) override { mOut.mBools[n] = f; }
     void Visit(const char* n, u16& f) override { Add(n, &f, ReflectedInt::Kind::U16); }
     void Visit(const char* n, s16& f) override { Add(n, &f, ReflectedInt::Kind::S16); }
     void Visit(const char* n, u32& f) override { Add(n, &f, ReflectedInt::Kind::U32); }
     void Visit(const char* n, s32& f) override { Add(n, &f, ReflectedInt::Kind::S32); }
     void Visit(const char* n, std::string& f) override { mOut.mStrings[n] = f; }
     void Describe(const char*, const char*) override {}
+    void Role(const char* n, SwitchRole role, const char* source, const char* note) override { mOut.mRoles[n] = {role, source, note}; }
     void VisitReadOnly(const char*, const std::string&) override {}
     void VisitChoice(const char* n, std::string& f, const std::vector<std::string>&) override { mOut.mStrings[n] = f; }
     void VisitTheme(const char* n, std::string& f, ThemedType) override { mOut.mStrings[n] = f; }

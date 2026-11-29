@@ -81,14 +81,32 @@ public:
         mCreatedProperties.append(new BasicTypeProperty(IntegerType::Int_S32, &field, fieldName, mPropertyTree));
     }
 
+    void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) override
+    {
+        // The row's tooltip says what the game does with the switch
+        static const char* names[] = {"The game reads this switch", "The game sets this switch", "The game reads and sets this switch", "Not a switch id", "The game does not use this field"};
+        for (QTreeWidgetItem* item : mCreatedProperties)
+        {
+            if (item->text(0) == QString::fromLatin1(fieldName))
+            {
+                const QString text = QString("%1 (%2). %3").arg(QString::fromLatin1(names[static_cast<int>(role)]), QString::fromLatin1(source), QString::fromUtf8(note));
+                item->setToolTip(0, item->toolTip(0).isEmpty() ? text : item->toolTip(0) + "\n\n" + text);
+                item->setToolTip(1, item->toolTip(1).isEmpty() ? text : item->toolTip(1) + "\n\n" + text);
+            }
+        }
+    }
+
     void Describe(const char* fieldName, const char* text) override
     {
         for (QTreeWidgetItem* item : mCreatedProperties)
         {
             if (item->text(0) == QString::fromLatin1(fieldName))
             {
-                item->setToolTip(0, QString::fromUtf8(text));
-                item->setToolTip(1, QString::fromUtf8(text));
+                // what the field is, then (if a role was given first) what the game does with the switch
+                const QString old = item->toolTip(0);
+                const QString full = old.isEmpty() ? QString::fromUtf8(text) : QString::fromUtf8(text) + "\n\n" + old;
+                item->setToolTip(0, full);
+                item->setToolTip(1, full);
             }
         }
     }

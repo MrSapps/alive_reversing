@@ -1,16 +1,37 @@
 #include "SwitchRoles.hpp"
+#include "ReflectedFields.hpp"
 #include <algorithm>
 #include <cctype>
 #include <string>
 #include <unordered_map>
 
+// The roles are attributes of the fields in the reflection (IReflector::Role in EditorMapObjects.cpp), collected from every object type once
 const std::vector<SwitchRoleEntry>& SwitchRoles::All()
 {
-    static const std::vector<SwitchRoleEntry> table = {
-#define SWITCH_ROLE(tlv, label, role, source) {tlv, label, SwitchRole::role, source},
-#include "SwitchRolesTable.inc"
-#undef SWITCH_ROLE
-    };
+    static const std::vector<SwitchRoleEntry> table = []
+    {
+        std::vector<SwitchRoleEntry> out;
+        for (auto& [type, funcs] : MapObjectBase::GetEditorFactoryRegistry())
+        {
+            if (!funcs.mNewFunc)
+            {
+                continue;
+            }
+            auto object = funcs.mNewFunc();
+            const ReflectedFields f = ReflectedFields::Of(*object);
+            for (const auto& [label, role] : f.mRoles)
+            {
+                SwitchRoleEntry e;
+                e.mTlv = f.mTlv;
+                e.mLabel = label;
+                e.mRole = role.mRole;
+                e.mSource = role.mSource;
+                e.mNote = role.mNote;
+                out.push_back(std::move(e));
+            }
+        }
+        return out;
+    }();
     return table;
 }
 
@@ -21,7 +42,7 @@ const SwitchRoleEntry* SwitchRoles::Find(const std::string& tlv, const std::stri
         std::unordered_map<std::string, const SwitchRoleEntry*> m;
         for (const SwitchRoleEntry& e : All())
         {
-            m[std::string(e.mTlv) + "|" + e.mLabel] = &e;
+            m[e.mTlv + "|" + e.mLabel] = &e;
         }
         return m;
     }();

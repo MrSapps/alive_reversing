@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../relive_lib/Types.hpp"
+#include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <map>
 #include <string>
 #include <vector>
@@ -26,7 +27,15 @@ struct ReflectedFields final
     std::vector<ReflectedInt> mInts;
     std::map<std::string, std::string> mEnums; // enum field label -> the string the file has
     std::map<std::string, std::string> mStrings;
-    std::vector<std::string> mBools;           // labels (not used yet)
+    std::map<std::string, bool> mBools;
+    std::map<std::string, std::string> mColours;
+    struct RoleInfo final
+    {
+        SwitchRole mRole = SwitchRole::Reads;
+        std::string mSource;
+        std::string mNote;
+    };
+    std::map<std::string, RoleInfo> mRoles; // by label: the switch fields
 
     const ReflectedInt* Int(const std::string& label) const;
     std::string Enum(const std::string& label) const;

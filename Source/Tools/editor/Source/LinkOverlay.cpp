@@ -398,7 +398,9 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
 
     // Switch links, one per writer and reader of an id, labelled with the id and the operation; both objects of a link get an outline in the link's colour
     std::set<const MapObjectBase*> ends;
-    for (const SwitchGraph::Link& l : VisibleSwitchLinks())
+    // Far out in "show all" the switch links are a cluster nobody can read: only the exits (which connect the cameras) and the warnings are drawn; the switch links are back from a quarter of the size
+    const bool farOut = mMode == Mode::All && scale < 0.25;
+    for (const SwitchGraph::Link& l : farOut ? std::vector<SwitchGraph::Link>() : VisibleSwitchLinks())
     {
         const QRectF a = RectOf(l.mWriter->mObject);
         const QRectF b = RectOf(l.mReader->mObject);

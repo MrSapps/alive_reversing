@@ -3,22 +3,15 @@
 #include <string>
 #include <vector>
 
-// What the game does with a switch field of a TLV (derived from the engine code, one line each in SwitchRolesTable.inc; see SWITCH_ROLES.md for the source lines and what is unclear)
-enum class SwitchRole
-{
-    Reads,   // the object reads the switch (an input)
-    Writes,  // it sets it (an output)
-    Both,    // it does both on the same id
-    NotAnId, // named like a switch, but a value, a flag or a pairing number
-    Unused,  // the TLV has the field but the object never reads it
-};
+#include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
 struct SwitchRoleEntry final
 {
-    const char* mTlv;    // the TLV's json name ("lever")
-    const char* mLabel;  // the field's label as the property panel shows it
-    SwitchRole mRole;
-    const char* mSource; // where in the engine
+    std::string mTlv;    // the TLV's json name ("lever")
+    std::string mLabel;  // the field's label as the property panel shows it
+    SwitchRole mRole = SwitchRole::Reads;
+    std::string mSource; // where in the engine
+    std::string mNote;
 };
 
 class SwitchRoles final

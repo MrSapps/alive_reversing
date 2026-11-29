@@ -136,6 +136,7 @@ public:
         MapObjectBase::Visit(r);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "lib GameObjects/ElectricWall.cpp:65,97", "The wall is on or off by the switch compared with its Start State.");
         r.Visit("Start State", mTlv.mStartState);
     }
 
@@ -162,12 +163,14 @@ public:
         r.Visit("Facing", mTlv.mFacing);
         r.Visit("Voice Pitch", mTlv.mVoicePitch);
         r.Visit("Rescue Switch ID", mTlv.mRescueSwitchId);
+        r.Role("Rescue Switch ID", SwitchRole::Writes, "AE Mudokon.cpp:6113; AO Mudokon.cpp:2203", "Set to 1 when the Mudokon is rescued.");
         r.Visit("Deaf", mTlv.mDeaf);
         r.Visit("Disabled Resources", mTlv.mDisabledResources);
         r.Visit("Persist & Reset Offscreen", mTlv.mPersistAndResetOffscreen);
         r.Visit("Emotion", mTlv.mEmotion);
         r.Visit("Blind", mTlv.mBlind);
         r.Visit("Angry Switch ID", mTlv.mAngrySwitchId);
+        r.Role("Angry Switch ID", SwitchRole::Reads, "AE Mudokon.cpp:1895,2341,3004", "AE only: the AO Mudokon never reads it. The Mudokon gets angry when it is set.");
         r.Visit("Work After Turning Wheel", mTlv.mWorkAfterTurningWheel);
         r.Visit("Gets Depressed", mTlv.mGetsDepressed);
         r.Visit("Ring Pulse Interval", mTlv.mRingPulseInterval);
@@ -220,8 +223,9 @@ public:
     {
         MapObjectBase::Visit(r);
         r.Visit("Enter Side", mTlv.mEnterSide);
-        // r.Visit("BirdPortalExit Level", mTlv.mExitLevel);
-         r.Visit("BirdPortalExit Path", mTlv.mExitPath);
+        r.Visit("BirdPortalExit Level", mTlv.mExitLevel);
+        r.Describe("BirdPortalExit Level", "The level the portal leads to (the camera and path below are in that level)");
+        r.Visit("BirdPortalExit Path", mTlv.mExitPath);
         r.Visit("BirdPortalExit Camera", mTlv.mExitCamera);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Movie 1", mTlv.mMovie1);
@@ -233,7 +237,9 @@ public:
         r.Visit("Portal Type", mTlv.mPortalType);
         r.Visit("Mudokon Amount For Shrykull", mTlv.mMudCountForShrykull);
         r.Visit("(AE) Create Portal Switch ID", mTlv.mCreatePortalSwitchId);
+        r.Role("(AE) Create Portal Switch ID", SwitchRole::Reads, "lib Factory.cpp:1983", "Read once when the portal is created: the portal exists only if it is set.");
         r.Visit("(AE) Delete Portal Switch ID", mTlv.mDeletePortalSwitchId);
+        r.Role("(AE) Delete Portal Switch ID", SwitchRole::Reads, "AE BirdPortal.cpp:129", "The portal goes away when it is set.");
     }
 
     std::string GetIconPath() const override
@@ -293,17 +299,26 @@ public:
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Door ID", mTlv.mDoorId);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "AE Door.cpp:214,226 (Get), 204,208 (Do_Operation); AO Door.cpp:384 (Get), 389,393 (Do_Operation); lib GameObjects/Door.cpp:94,98,104,116", "Opens or closes the door. The door also WRITES it itself: when every Hub ID is set it sets the switch true, else false. Id 1 means none (Door.cpp:119, AO :94 turn it into 0).");
         r.Visit("Target Door ID", mTlv.mTargetDoorId);
         r.Visit("Door Type", mTlv.mDoorType);
         r.Visit("Start State", mTlv.mStartState);
         r.Visit("Hub 1 ID", mTlv.mHub1);
+        r.Role("Hub 1 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:374", "Hub switches: the door sets its own switch when all eight are set. 1 = unused (Get(1) is always true).");
         r.Visit("Hub 2 ID", mTlv.mHub2);
+        r.Role("Hub 2 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:375", "See Hub 1.");
         r.Visit("Hub 3 ID", mTlv.mHub3);
+        r.Role("Hub 3 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:376", "See Hub 1.");
         r.Visit("Hub 4 ID", mTlv.mHub4);
+        r.Role("Hub 4 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:377", "See Hub 1.");
         r.Visit("Hub 5 ID", mTlv.mHub5);
+        r.Role("Hub 5 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:378", "See Hub 1.");
         r.Visit("Hub 6 ID", mTlv.mHub6);
+        r.Role("Hub 6 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:379", "See Hub 1.");
         r.Visit("Hub 7 ID", mTlv.mHub7);
+        r.Role("Hub 7 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:380", "See Hub 1.");
         r.Visit("Hub 8 ID", mTlv.mHub8);
+        r.Role("Hub 8 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:381", "See Hub 1.");
         r.Visit("Wipe Effect", mTlv.mWipeEffect);
         r.Visit("Movie 1", mTlv.mMovie1);
         r.Visit("Movie 2", mTlv.mMovie2);
@@ -340,6 +355,7 @@ public:
         r.Visit("Off Sound", mTlv.mOffSound);
         r.Visit("Sound Direction", mTlv.mSoundDirection);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE Lever.cpp:152; AO Lever.cpp:114", "Pulled: does its Action (set true, set false, toggle...) on the switch. The AO lever also reads it for its picture (AO Lever.cpp:138,219).");
         r.Visit("(AE) Persist Offscreen", mTlv.mPersistOffscreen);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eLever);
     }
@@ -445,6 +461,7 @@ public:
         r.Visit("Stay Awake", mTlv.mStayAwake);
         r.Visit("Noise Wake Up Distance (Grids)", mTlv.mNoiseWakeUpDistance);
         r.Visit("Slig Spawner Switch ID", mTlv.mSligSpawnerSwitchId);
+        r.Role("Slig Spawner Switch ID", SwitchRole::Unused, "AE Slig.cpp (no use of mSligSpawnerSwitchId)", "The Slig object ignores it; only the Slig spawner TLV (Path_SligSpawner) uses the field.");
         r.Visit("(AE) Unlimited Spawns", mTlv.mUnlimitedSpawns); // HIDDEN
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
@@ -474,12 +491,15 @@ public:
         r.Visit("Asleep", mTlv.mAsleep);
         r.Visit("Attack Anger Increaser", mTlv.mAttackAngerIncreaser);
         r.Visit("Wake Up Switch ID", mTlv.mWakeUpSwitchId);
+        r.Role("Wake Up Switch ID", SwitchRole::Reads, "AE Fleech.cpp:90,2036", "The Fleech wakes when the switch changes from its value at start.");
         r.Visit("Hanging", mTlv.mHanging);
         r.Visit("Lost Target Timeout", mTlv.mLostTargetTimeout);
         r.Visit("Goes To Sleep", mTlv.mGoesToSleep);
         r.Visit("Patrol Range (Grids)", mTlv.mPatrolRangeInGrids);
         r.Visit("Wake Up Switch Anger Value", mTlv.mWakeUpSwitchAngerValue);
+        r.Role("Wake Up Switch Anger Value", SwitchRole::NotAnId, "AE Fleech.cpp:2828", "A number added to its anger, not an id.");
         r.Visit("Can Wake Up Switch ID", mTlv.mCanWakeUpSwitchId);
+        r.Role("Can Wake Up Switch ID", SwitchRole::Reads, "AE Fleech.cpp:2656", "It can only wake while this is set.");
         r.Visit("Persistant", mTlv.mPersistant);
     }
 
@@ -504,6 +524,7 @@ public:
 
         r.Visit("Stop Direction", mTlv.mStopDirection);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Slig.cpp:5926, Paramite.cpp:5620, Fleech.cpp:2008, Slog.cpp:3396, Scrab.cpp:206,4211, Glukkon.cpp:2477, CrawlingSlig.cpp:467; AO Slig.cpp:1295, Paramite.cpp:885,1875,2667, Slog.cpp:785, Scrab.cpp:2534...", "Read by the enemies that walk into it (the stopper has no object of its own): stops them while the switch is set.");
     }
 
     std::string GetIconPath() const override
@@ -526,11 +547,14 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Teleporter Switch ID", mTlv.mTeleporterId);
+        r.Role("Teleporter Switch ID", SwitchRole::NotAnId, "AE Teleporter.cpp:241,249; AE Map.cpp:473", "Not a switch: the teleporter's own number. The other teleporter is the one with this number in the target camera.");
         r.Visit("Other Teleporter Switch ID", mTlv.mOtherTeleporterId);
+        r.Role("Other Teleporter Switch ID", SwitchRole::NotAnId, "AE Teleporter.cpp:226,241,249", "Not a switch: the number of the teleporter this one leads to.");
         r.Visit("Destination Camera", mTlv.mDestCamera);
         r.Visit("Destination Path", mTlv.mDestPath);
         r.Visit("Destination Level", mTlv.mDestLevel);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Teleporter.cpp:43,115,120", "The teleporter fires when this switch changes.");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Screen Change Effect", mTlv.mWipeEffect);
         r.Visit("Movie 1", mTlv.mMovie1);
@@ -597,6 +621,7 @@ public:
 
         r.Visit("(AE) Message 2 ID", mTlv.mMessageId2);
         r.Visit("(AE) Toggle Message Switch ID", mTlv.mToggleMessageSwitchId);
+        r.Role("(AE) Toggle Message Switch ID", SwitchRole::Reads, "AE LCDScreen.cpp:49,110", "Shows the second message while it is set. AO has no such field in use (AO LCDScreen.cpp does not read it).");
     }
 
     std::string GetIconPath() const override
@@ -650,12 +675,18 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Input Switch ID", mTlv.mInputSwitchId);
+        r.Role("Input Switch ID", SwitchRole::Reads, "AE StatusLight.cpp:124", "The light is on while it is set.");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Linked Status Light Switch ID 1", mTlv.mLinkedStatusLightSwitchId1);
+        r.Role("Linked Status Light Switch ID 1", SwitchRole::Reads, "AE StatusLight.cpp:93,141", "Linked lights: the light turns green when all linked switches are set (read at :126-130, :141-145).");
         r.Visit("Linked Status Light Switch ID 2", mTlv.mLinkedStatusLightSwitchId2);
+        r.Role("Linked Status Light Switch ID 2", SwitchRole::Reads, "AE StatusLight.cpp:142", "See 1.");
         r.Visit("Linked Status Light Switch ID 3", mTlv.mLinkedStatusLightSwitchId3);
+        r.Role("Linked Status Light Switch ID 3", SwitchRole::Reads, "AE StatusLight.cpp:143", "See 1.");
         r.Visit("Linked Status Light Switch ID 4", mTlv.mLinkedStatusLightSwitchId4);
+        r.Role("Linked Status Light Switch ID 4", SwitchRole::Reads, "AE StatusLight.cpp:144", "See 1.");
         r.Visit("Linked Status Light Switch ID 5", mTlv.mLinkedStatusLightSwitchId5);
+        r.Role("Linked Status Light Switch ID 5", SwitchRole::Reads, "AE StatusLight.cpp:145", "See 1.");
         r.Visit("Ignore Grid Snapping", mTlv.mIgnoreGridSnapping);
     }
 
@@ -703,6 +734,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE WorkWheel.cpp:158,162,198", "Set while a Mudokon turns the wheel, cleared when it stops. Mudokon.cpp:1538,1547 read it to know the wheel is turning.");
         r.Visit("Activation Time", mTlv.mActivationTime);
         r.Visit("Turn Off Time", mTlv.mTurnOffTime);
         r.Visit("Turn Off When Stopped", mTlv.mTurnOffWhenStopped);
@@ -730,6 +762,7 @@ public:
         r.Visit("Music Type", mTlv.mMusicType);
         r.Visit("Triggered By", mTlv.mTriggeredBy);
         r.Visit("(AO) Switch ID", mTlv.mSwitchId);
+        r.Role("(AO) Switch ID", SwitchRole::Reads, "AO MusicTrigger.cpp:158,183", "AO only (the AE MusicTrigger.cpp does not use it): the music follows the switch when the trigger type says so.");
         r.Visit("Music Delay", mTlv.mMusicDelay);
     }
 
@@ -773,6 +806,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("(AE) Switch ID", mTlv.mSwitchId);
+        r.Role("(AE) Switch ID", SwitchRole::Reads, "AE Abe.cpp:2923", "The soft landing works only while the switch is set.");
     }
 
     std::string GetIconPath() const override
@@ -797,12 +831,17 @@ public:
         // Path_WellBase
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Well.cpp:135, Abe.cpp:5818; AO Well.cpp:179, Abe.cpp:7325", "Picks the enabled (set) or disabled (clear) destination; the well shows when it is on (id 0 = always on).");
         r.Visit("(AO) Other Well ID", mTlv.mOtherWellId);
         r.Visit("(AO) Animation ID", mTlv.mAnimId);  // leftover from AO well FG hack
 
         // Path_WellExpress
         r.Visit("Exit X", mTlv.mExitX);
         r.Visit("Exit Y", mTlv.mExitY);
+        r.Visit("(AO) Disabled XPos", mTlv.mOffDestX);
+        r.Visit("(AO) Disabled YPos", mTlv.mOffDestY);
+        r.Describe("(AO) Disabled XPos", "AO only (a local well's field kept in the express well's data); the game does not use it for an express well");
+        r.Describe("(AO) Disabled YPos", "AO only (a local well's field kept in the express well's data); the game does not use it for an express well");
         r.Visit("Disabled Well Level", mTlv.mOffDestLevel);
         r.Visit("Disabled Well Path", mTlv.mOffDestPath);
         r.Visit("Disabled Well Camera", mTlv.mOffDestCamera);
@@ -841,6 +880,7 @@ public:
         r.Visit("Start Shut", mTlv.mStartClosed);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE SlamDoor.cpp:96,223", "Opens or closes the slam door (Start Closed says which way round).");
         r.Visit("Flip On Y Axis", mTlv.mFlipY);
         r.Visit("Delete", mTlv.mDelete);
         r.VisitTheme("Theme", mTlv.mTheme, ThemedType::eSlamDoor);
@@ -870,6 +910,7 @@ public:
         r.Visit("Camera ID 2", mTlv.mCameraId2);
         r.Visit("Camera ID 3", mTlv.mCameraId3);
         r.Visit("(AE) Trigger Switch ID", mTlv.mTriggerSwitchId);
+        r.Role("(AE) Trigger Switch ID", SwitchRole::Writes, "AE Abe.cpp:6019,6041", "Set to 1 when Abe uses the stone.");
 
         r.Visit("(AO) Level 1", mTlv.mLevel1);
         r.Visit("(AO) Path 1", mTlv.mPath1);
@@ -899,6 +940,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Laughing Gas Switch ID", mTlv.mLaughingGasSwitchId);
+        r.Role("Laughing Gas Switch ID", SwitchRole::Reads, "AE LaughingGas.cpp:50,261", "The gas works only while it is set.");
     }
 
     std::string GetIconPath() const override
@@ -921,6 +963,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "lib GameObjects/InvisibleSwitch.cpp:87", "Abe or a creature walks in: does its Action on the switch.");
         r.Visit("Action", mTlv.mAction);
         r.Visit("Activation Delay", mTlv.mActivationDelay);
         r.Visit("Set Off Alarm", mTlv.mSetOffAlarm);
@@ -948,6 +991,7 @@ public:
 
         r.Visit("Max Drops", mTlv.mMaxDrops);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Water.cpp:256,313,377", "The water drops while the switch is set.");
         r.Visit("Splash Time", mTlv.mSplashTime);
         r.Visit("Splash X Velocity", mTlv.mSplashVelX);
         r.Visit("Water Duration", mTlv.mWaterDuration);
@@ -973,6 +1017,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("(AE) Switch ID", mTlv.mSwitchId);
+        r.Role("(AE) Switch ID", SwitchRole::Reads, "lib GameObjects/GasEmitter.cpp:75", "Emits gas while it is set.");
         r.Visit("(AE) Colour", mTlv.mColour);
     }
 
@@ -1049,6 +1094,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE PullRingRope.cpp:162; AO PullRingRope.cpp:239", "Pulled: does its Action on the switch.");
         r.Visit("Action", mTlv.mAction);
         r.Visit("Rope Length", mTlv.mRopeLength);
         r.Visit("Scale", mTlv.mScale);
@@ -1078,14 +1124,21 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Output Switch ID", mTlv.mOutputSwitchId);
+        r.Role("Output Switch ID", SwitchRole::Writes, "AE MultiSwitchController.cpp:133,265", "Does the Action on this switch when the inputs are met.");
         r.Visit("Action", mTlv.mAction);
         r.Visit("On/Off Delay", mTlv.mOnOffDelay);
         r.Visit("Input Switch ID 1", mTlv.mInputSwitchId1);
+        r.Role("Input Switch ID 1", SwitchRole::Reads, "AE MultiSwitchController.cpp:69,123", "An input; the controller also CLEARS an input id (> 1) after it has fired (:141-168). Id 1 = unused input.");
         r.Visit("Input Switch ID 2", mTlv.mInputSwitchId2);
+        r.Role("Input Switch ID 2", SwitchRole::Reads, "AE MultiSwitchController.cpp:78,123", "See 1.");
         r.Visit("Input Switch ID 3", mTlv.mInputSwitchId3);
+        r.Role("Input Switch ID 3", SwitchRole::Reads, "AE MultiSwitchController.cpp:87,123", "See 1.");
         r.Visit("Input Switch ID 4", mTlv.mInputSwitchId4);
+        r.Role("Input Switch ID 4", SwitchRole::Reads, "AE MultiSwitchController.cpp:96,123", "See 1.");
         r.Visit("Input Switch ID 5", mTlv.mInputSwitchId5);
+        r.Role("Input Switch ID 5", SwitchRole::Reads, "AE MultiSwitchController.cpp:105,123", "See 1.");
         r.Visit("Input Switch ID 6", mTlv.mInputSwitchId6);
+        r.Role("Input Switch ID 6", SwitchRole::Reads, "AE MultiSwitchController.cpp:114,123", "See 1.");
     }
 
     std::string GetIconPath() const override
@@ -1178,13 +1231,20 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Input Switch ID 1", mTlv.mInputSwitchId1);
+        r.Role("Input Switch ID 1", SwitchRole::Reads, "AE WheelSyncer.cpp:25", "The wheels it syncs.");
         r.Visit("Input Switch ID 2", mTlv.mInputSwitchId2);
+        r.Role("Input Switch ID 2", SwitchRole::Reads, "AE WheelSyncer.cpp:26", "See 1.");
         r.Visit("Output Switch ID", mTlv.mOutputSwitchId);
+        r.Role("Output Switch ID", SwitchRole::Writes, "AE WheelSyncer.cpp:85", "Set to whether the wheels are in sync.");
         r.Visit("Output Requirement", mTlv.mOutputRequirement);
         r.Visit("Input Switch ID 3", mTlv.mInputSwitchId3);
+        r.Role("Input Switch ID 3", SwitchRole::Reads, "AE WheelSyncer.cpp:27", "See 1.");
         r.Visit("Input Switch ID 4", mTlv.mInputSwitchId4);
+        r.Role("Input Switch ID 4", SwitchRole::Reads, "AE WheelSyncer.cpp:28", "See 1.");
         r.Visit("Input Switch ID 5", mTlv.mInputSwitchId5);
+        r.Role("Input Switch ID 5", SwitchRole::Reads, "AE WheelSyncer.cpp:29", "See 1.");
         r.Visit("Input Switch ID 6", mTlv.mInputSwitchId6);
+        r.Role("Input Switch ID 6", SwitchRole::Reads, "AE WheelSyncer.cpp:30", "See 1.");
     }
 
     std::string GetIconPath() const override
@@ -1207,6 +1267,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE LevelLoader.cpp:37; AE Abe.cpp:7416", "Loads the destination when set.");
         r.Visit("Destination Level", mTlv.mDestLevel);
         r.Visit("Destination Path", mTlv.mDestPath);
         r.Visit("Destination Camera", mTlv.mDestCamera);
@@ -1266,9 +1327,11 @@ public:
         r.Visit("Slig Bound/Persist ID", mTlv.mSligBoundId);
         r.Visit("Alerted Listen Time", mTlv.mAlertedListenTime);
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Unused, "AE FlyingSlig.cpp (no use)", "The flying Slig ignores it; the spawner TLV uses the field.");
         r.Visit("Grenade Delay", mTlv.mGrenadeDelay);
         r.Visit("Max Velocity", mTlv.mMaxVelocity);
         r.Visit("Launch Grenade Switch ID", mTlv.mLaunchGrenadeSwitchId);
+        r.Role("Launch Grenade Switch ID", SwitchRole::Reads, "AE FlyingSlig.cpp:202,721", "Throws grenades while it is set.");
         r.Visit("Persistant", mTlv.mPersistant);
     }
 
@@ -1303,9 +1366,11 @@ public:
         r.Visit("Slig Bound/Persist ID", mTlv.mSligBoundId);
         r.Visit("Listen Time", mTlv.mAlertedListenTime);
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Both, "AE FlyingSligSpawner.cpp:85 (Do_Operation false), :90 (Get)", "Spawns when set and clears it again.");
         r.Visit("Grenade Delay", mTlv.mGrenadeDelay);
         r.Visit("Max Velocity", mTlv.mMaxVelocity);
         r.Visit("Launch Grenade Switch ID", mTlv.mLaunchGrenadeSwitchId);
+        r.Role("Launch Grenade Switch ID", SwitchRole::Reads, "AE FlyingSlig.cpp:202,721 (passed to the Slig it spawns)", "Handed to the spawned Slig.");
         r.Visit("Persistant", mTlv.mPersistant);
     }
 
@@ -1377,6 +1442,7 @@ public:
         r.Visit("Stay Awake", mTlv.mStayAwake);
         r.Visit("Noise Wake Up Distance (Grids)", mTlv.mNoiseWakeUpDistance);
         r.Visit("Slig Spawner Switch ID", mTlv.mSligSpawnerSwitchId);
+        r.Role("Slig Spawner Switch ID", SwitchRole::Both, "AE SligSpawner.cpp:74 (Set 0), :80 (Get); AO SligSpawner.cpp:45 (Get)", "Spawns a Slig when set (the AE spawner clears it again).");
         r.Visit("(AE) Unlimited Spawns", mTlv.mUnlimitedSpawns); // HIDDEN
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
@@ -1400,6 +1466,10 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("Slig Bound ID", mTlv.mSligBoundId);
+        r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
+        r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
+        r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
     }
 
     std::string GetIconPath() const override
@@ -1420,6 +1490,10 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("Slig Bound ID", mTlv.mSligBoundId);
+        r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
+        r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
+        r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
     }
 
     std::string GetIconPath() const override
@@ -1440,6 +1514,10 @@ public:
     void Visit(IReflector& r) override
     {
         MapObjectBase::Visit(r);
+        r.Visit("Slig Bound ID", mTlv.mSligBoundId);
+        r.Describe("Slig Bound ID", "Ties this bound to the Sligs that have the same Slig Bound/Persist ID: they patrol between the left and right bounds of that id");
+        r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
+        r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
     }
 
     std::string GetIconPath() const override
@@ -1484,6 +1562,7 @@ public:
         // Path_WellBase
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Well.cpp:135, Abe.cpp:5687; AO Well.cpp:179, Abe.cpp:7201", "Picks the on or off destination.");
         r.Visit("(AO) Other Well ID", mTlv.mOtherWellId);     // hidden because this is only used by the well express
         r.Visit("(AO) Animation ID (Unused?)", mTlv.mAnimId); // leftover from AO well FG hack
         r.Visit("(AO) Exit X", mTlv.mExitX);
@@ -1492,6 +1571,10 @@ public:
         // Path_WellLocal
         r.Visit("(AO) Disabled XPos", mTlv.mOffDestX);
         r.Visit("(AO) Disabled YPos", mTlv.mOffDestY);
+        r.Visit("(AO) Disabled Level", mTlv.mOffDestLevel);
+        r.Visit("(AO) Disabled Path", mTlv.mOffDestPath);
+        r.Describe("(AO) Disabled Level", "AO only: kept in a local well's data; the game uses the level and path of an express well only");
+        r.Describe("(AO) Disabled Path", "AO only: kept in a local well's data; the game uses the level and path of an express well only");
         r.Visit("Enabled XPos", mTlv.mOnDestX);
         r.Visit("Enabled YPos", mTlv.mOnDestY);
         r.Visit("Emit Leaves", mTlv.mEmitLeaves);
@@ -1544,6 +1627,7 @@ public:
         r.Visit("Min Off Time", mTlv.mOnMinPauseTime);
         r.Visit("Max Off Time", mTlv.mOnMaxPauseTime);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE Drill.cpp:81", "The drill runs while it is set (for a drill on a switch).");
         r.Visit("Behavior", mTlv.mDrillBehavior);
         r.Visit("Speed", mTlv.mOnSpeed);
         r.Visit("Start State On", mTlv.mStartStateOn);
@@ -1612,6 +1696,7 @@ public:
         r.Visit("Chase Anger", mTlv.mChaseAnger);
         r.Visit("Chase Delay", mTlv.mChaseDelay);
         r.Visit("Anger Switch ID", mTlv.mAngerSwitchId);
+        r.Role("Anger Switch ID", SwitchRole::Reads, "AE Slog.cpp:1578; AO Slog.cpp:1995", "The Slog gets angry when set.");
         r.Visit("(AE) Bone Eating Time", mTlv.mBoneEatingTime);
     }
 
@@ -1663,6 +1748,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "lib GameObjects/TrapDoor.cpp:69,163,244,277,305", "Opens when the switch differs from its start state; the trap door also SETS the switch itself when it opens or closes (:163,305).");
         r.Visit("Start State", mTlv.mStartState);
         r.Visit("Self Closing", mTlv.mSelfClosing);
         r.Visit("Scale", mTlv.mScale);
@@ -1721,6 +1807,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Lift Mover Switch ID", mTlv.mLiftMoverSwitchId);
+        r.Role("Lift Mover Switch ID", SwitchRole::Reads, "AE LiftMover.cpp:65,170; AO LiftMover.cpp:74,190", "Moves the lift while it is set.");
         r.Visit("Target Lift Point ID", mTlv.mTargetLiftPointId);
         r.Visit("Move Direction", mTlv.mMoveDirection);
     }
@@ -1771,11 +1858,16 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Input Switch ID", mTlv.mInputSwitchId);
+        r.Role("Input Switch ID", SwitchRole::Reads, "lib GameObjects/TimerTrigger.cpp:24,44,60", "Starts the timer when it changes.");
         r.Visit("Activation Delay", mTlv.mActivationDelay);
         r.Visit("Output Switch ID 1", mTlv.mOutputSwitchId1);
+        r.Role("Output Switch ID 1", SwitchRole::Writes, "lib GameObjects/TimerTrigger.cpp:29-33", "Toggled when the timer ends.");
         r.Visit("Output Switch ID 2", mTlv.mOutputSwitchId2);
+        r.Role("Output Switch ID 2", SwitchRole::Writes, "lib GameObjects/TimerTrigger.cpp:29-33", "See 1.");
         r.Visit("Output Switch ID 3", mTlv.mOutputSwitchId3);
+        r.Role("Output Switch ID 3", SwitchRole::Writes, "lib GameObjects/TimerTrigger.cpp:29-33", "See 1.");
         r.Visit("Output Switch ID 4", mTlv.mOutputSwitchId4);
+        r.Role("Output Switch ID 4", SwitchRole::Writes, "lib GameObjects/TimerTrigger.cpp:29-33", "See 1.");
     }
 
     std::string GetIconPath() const override
@@ -1804,7 +1896,9 @@ public:
         r.Visit("Initial Move Direction", mTlv.mInitialMoveDirection);
         r.Visit("Draw Flare", mTlv.mDrawFlare);
         r.Visit("Disable Switch ID", mTlv.mDisableSwitchId);
+        r.Role("Disable Switch ID", SwitchRole::Reads, "AE MotionDetector.cpp:110,186,263; AO MotionDetector.cpp:112,159,296", "The detector is off while set.");
         r.Visit("Alarm Switch ID", mTlv.mAlarmSwitchId);
+        r.Role("Alarm Switch ID", SwitchRole::Writes, "AE MotionDetector.cpp:311; AO MotionDetector.cpp:219; lib GameObjects/Alarm.cpp:127,218", "Handed to the Alarm it creates, which sets it to 1 while the alarm sounds and clears it after.");
         r.Visit("Alarm Duration", mTlv.mAlarmDuration);
     }
 
@@ -1851,6 +1945,7 @@ public:
 
         r.Visit("Start Enabled", mTlv.mStartEnabled);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE ExplosionSet.cpp:126", "Explodes when set (an id > 0).");
         r.Visit("Spawn Assets", mTlv.mSpawnAssets);
         r.Visit("Start Delay", mTlv.mStartDelay);
         r.Visit("Start Direction", mTlv.mStartDirection);
@@ -1880,6 +1975,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE ColourfulMeter.cpp:39,80,97", "The meter fills (or empties) when the switch changes.");
         r.Visit("Number Of Meter Bars", mTlv.mNumberOfMeterBars);
         r.Visit("Mines Alarm Countdown (Seconds)", mTlv.mMinesAlarmCountdown);
         r.Visit("Start Filled", mTlv.mStartFilled);
@@ -1905,6 +2001,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "lib GameObjects/Alarm.cpp:127,175,213,218", "The alarm sets it to 1 while it sounds and clears it again; it starts counting only when it is enabled (:19).");
         r.Visit("Duration", mTlv.mAlarmDuration);
     }
 
@@ -1949,11 +2046,14 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Target Tomb ID 1", mTlv.mTargetTombSwitchId1);
+        r.Role("Target Tomb ID 1", SwitchRole::Writes, "AE SlapLock.cpp:438 -> SlapLockWhirlWind.cpp:20,141", "Handed to the whirlwind the lock releases, which sets it.");
         r.Visit("Target Tomb ID 2", mTlv.mTargetTombSwitchId2);
+        r.Role("Target Tomb ID 2", SwitchRole::Both, "AE SlapLock.cpp:71,77,439 -> SlapLockWhirlWind.cpp:20,141", "Read to see the tomb is already open, and handed to the whirlwind, which sets it.");
         r.Visit("Has Ghost", mTlv.mHasGhost);
         r.Visit("Give Invisibility Power-up", mTlv.mGiveInvisibilityPowerup);
         r.Visit("Invisibility Duration", mTlv.mInvisibilityDuration);
         r.Visit("Toggle Switch ID", mTlv.mSlapOutputSwitchId);
+        r.Role("Toggle Switch ID", SwitchRole::Writes, "AE SlapLock.cpp:451", "Toggled when the lock is solved.");
     }
 
     std::string GetIconPath() const override
@@ -1979,6 +2079,7 @@ public:
         r.Visit("Start Direction", mTlv.mFacing);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID (increment by 1 on death)", mTlv.mSlurgSwitchId);
+        r.Role("Switch ID (increment by 1 on death)", SwitchRole::Writes, "AE Slurg.cpp:188 (SwitchStates_Add)", "A COUNTER: every Slurg that dies adds 1 (ids > 1). Not a boolean.");
     }
 
     std::string GetIconPath() const override
@@ -2002,6 +2103,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE DoorBlocker.cpp:39,74", "Removes the blocker when set.");
     }
 
     std::string GetIconPath() const override
@@ -2071,6 +2173,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AE DoorFlame.cpp:333,420,456; AO DoorFlame.cpp:324,388,427", "The flame is on while set.");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Colour", mTlv.mColour);
     }
@@ -2198,6 +2301,7 @@ public:
         r.Visit("Movie Name", mTlv.mMovieName);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("(AE) Trigger Switch ID", mTlv.mTriggerSwitchId);
+        r.Role("(AE) Trigger Switch ID", SwitchRole::Writes, "AE Abe.cpp:6030,6041", "Set to 1 when Abe uses the stone.");
     }
 
     std::string GetIconPath() const override
@@ -2221,6 +2325,7 @@ public:
 
         r.Visit("Speed", mTlv.mSpeed);
         r.Visit("Start Moving Switch ID", mTlv.mStartMovingSwitchId);
+        r.Role("Start Moving Switch ID", SwitchRole::Reads, "AE MovingBomb.cpp:333; AO MovingBomb.cpp:372", "The bomb starts moving when set.");
         r.Visit("Triggered By Alarm", mTlv.mTriggeredByAlarm);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Start Speed", mTlv.mStartSpeed);
@@ -2271,6 +2376,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE SecurityDoor.cpp:286; AO SecurityDoor.cpp:251", "Set to 1 when Abe says the right password.");
         r.Visit("Code 1", mTlv.mCode1);
         r.Visit("Code 2", mTlv.mCode2);
         r.Visit("X Position", mTlv.mXPos);
@@ -2300,6 +2406,7 @@ public:
         r.Visit("Start State", mTlv.mStartState);
         r.Visit("Crawl Direction", mTlv.mCrawlDirection);
         r.Visit("Panic Switch ID", mTlv.mPanicSwitchId);
+        r.Role("Panic Switch ID", SwitchRole::Reads, "AE CrawlingSlig.cpp:680", "The crawling Slig panics when set.");
         r.Visit("Respawn On Death", mTlv.mRespawnOnDeath);
     }
 
@@ -2351,6 +2458,7 @@ public:
         r.Visit("Stay Awake", mTlv.mStayAwake);
         r.Visit("Noise Wake Up Distance (Grids)", mTlv.mNoiseWakeUpDistance);
         r.Visit("Slig Spawner Switch ID", mTlv.mSligSpawnerSwitchId);
+        r.Role("Slig Spawner Switch ID", SwitchRole::Unused, "AE SligGetPantsAndWings.cpp (no use)", "Ignored by the object.");
         r.Visit("(AE) Unlimited Spawns", mTlv.mUnlimitedSpawns); // HIDDEN
         r.Visit("(AO) Disabled Resources", mTlv.mDisabledResourcesAO.Raw().all);
         r.Visit("(AE) Disabled Resources", mTlv.mDisabledResourcesAE);
@@ -2387,9 +2495,11 @@ public:
         r.Visit("Slig Bound/Persist ID", mTlv.mSligBoundId);
         r.Visit("Alerted Listen Time", mTlv.mAlertedListenTime);
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Unused, "AE SligGetPantsAndWings.cpp (no use)", "Ignored by the object.");
         r.Visit("Grenade Delay", mTlv.mGrenadeDelay);
         r.Visit("Max Velocity", mTlv.mMaxVelocity);
         r.Visit("Launch Grenade Switch ID", mTlv.mLaunchGrenadeSwitchId);
+        r.Role("Launch Grenade Switch ID", SwitchRole::Unused, "AE SligGetPantsAndWings.cpp (no use)", "Ignored by the object.");
         r.Visit("Persistant", mTlv.mPersistant);
     }
 
@@ -2414,6 +2524,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE CrawlingSligButton.cpp:94", "Pressed: does its Action on the switch.");
         r.Visit("Action", mTlv.mAction);
         r.Visit("On Sound", mTlv.mOnSound);
         r.Visit("Off Sound", mTlv.mOffSound);
@@ -2444,13 +2555,17 @@ public:
         r.Visit("Behavior", mTlv.mBehavior);
         r.Visit("Scream Help Delay", mTlv.mScreamHelpDelay);
         r.Visit("Help Switch ID", mTlv.mHelpSwitchId);
+        r.Role("Help Switch ID", SwitchRole::Writes, "AE Glukkon.cpp:888,1371,1503,2150,2790,2945", "Set while it calls for help, cleared again.");
         r.Visit("To Calm Delay", mTlv.mToCalmDelay);
         r.Visit("Spawner Switch ID", mTlv.mSpawnSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Both, "AE Glukkon.cpp:1878 (Get), 2811 (Do_Operation false)", "Spawns when set and clears it again (ids > 1).");
         r.Visit("Spawn Type", mTlv.mSpawnType);
         r.Visit("Spawn Delay", mTlv.mSpawnDelay);
         r.Visit("Glukkon Type", mTlv.mGlukkonType);
         r.Visit("Death Switch ID", mTlv.mDeathSwitchId);
+        r.Role("Death Switch ID", SwitchRole::Writes, "AE Glukkon.cpp:2798", "Set when it dies.");
         r.Visit("Play Movie Switch ID", mTlv.mPlayMovieSwitchId);
+        r.Role("Play Movie Switch ID", SwitchRole::Reads, "AE Glukkon.cpp:1603,1639,2795", "Plays its movie when set.");
         r.Visit("Movie To Play (Name)", mTlv.mMovieName);
     }
 
@@ -2475,7 +2590,9 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("OK Switch ID", mTlv.mOkSwitchId);
+        r.Role("OK Switch ID", SwitchRole::Writes, "AE GlukkonSwitch.cpp:244", "Toggled when the Glukkon answers right.");
         r.Visit("Fail Switch ID", mTlv.mFailSwitchId);
+        r.Role("Fail Switch ID", SwitchRole::Writes, "AE GlukkonSwitch.cpp:269", "Set when it answers wrong.");
         r.Visit("X Position", mTlv.mXPos);
         r.Visit("Y Position", mTlv.mYPos);
     }
@@ -2500,8 +2617,10 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Start Timer Switch ID", mTlv.mStartTimerSwitchId);
+        r.Role("Start Timer Switch ID", SwitchRole::Reads, "lib GameObjects/GasCountDown.cpp:100", "The countdown starts when set. AO uses a fixed id 70 (GasCountDown.cpp:22).");
         r.Visit("(AE) Gas Countdown Time", mTlv.mGasCountdownTimer);
         r.Visit("(AE) Stop Timer Switch ID", mTlv.mStopTimerSwitchId);
+        r.Role("(AE) Stop Timer Switch ID", SwitchRole::Reads, "lib GameObjects/GasCountDown.cpp:100,114", "The countdown stops when set.");
     }
 
     std::string GetIconPath() const override
@@ -2524,6 +2643,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "AE FallingItem.cpp:196 (Get), 347 (Do_Operation false); AO FallingItem.cpp:134, 271", "Falls when set; clears the id after use when \"Reset Switch ID After Use\" is on.");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Fall Interval", mTlv.mFallInterval);
         r.Visit("Maximum Falling Items", mTlv.mMaxFallingItems);
@@ -2578,6 +2698,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Alarm Switch ID", mTlv.mAlarmSwitchId);
+        r.Role("Alarm Switch ID", SwitchRole::Writes, "AO SecurityClaw.cpp:332 -> lib GameObjects/Alarm.cpp:218", "Handed to the Alarm it creates.");
         r.Visit("Alarm Duration", mTlv.mAlarmDuration);
     }
 
@@ -2601,6 +2722,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AE FootSwitch.cpp:112; AO FootSwitch.cpp:50,72", "Stepped on: does its Action on the switch (AO also clears it at start).");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Action", mTlv.mAction);
         r.Visit("Triggered By", mTlv.mTriggeredBy);
@@ -2628,6 +2750,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "lib GameObjects/ZzzSpawner.cpp:51", "Spawns Zzz while NOT set.");
         r.Visit("Zzz Interval", mTlv.mZzzInterval);
     }
 
@@ -2655,6 +2778,7 @@ public:
         r.Visit("Start Direction", mTlv.mStartDirection);
         r.Visit("Slog Spawn Interval", mTlv.mSlogSpawnInterval);
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Reads, "AE SlogSpawner.cpp:51; AO SlogSpawner.cpp:51", "Spawns when set.");
         r.Visit("(AE) Listen To Sligs", mTlv.mListenToSligs);
         r.Visit("(AE) Chase Delay", mTlv.mChaseDelay);
     }
@@ -2746,6 +2870,7 @@ public:
 
         // Spawner properties
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Both, "AE ScrabSpawner.cpp:114 (false), :121 (Get)", "Spawns when set and clears it again.");
         r.Visit("Facing", mTlv.mFacing);
     }
 
@@ -2773,11 +2898,13 @@ public:
         r.Visit("Facing", mTlv.mFacing);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID (increment by 1 on death)", mTlv.mSlurgSwitchId);
+        r.Role("Switch ID (increment by 1 on death)", SwitchRole::Unused, "AE SlurgSpawner.cpp (not used)", "Ignored by the spawner.");
 
         // Spawner properties
         r.Visit("Spawn Interval", mTlv.mSpawnInterval);
         r.Visit("Max Slurgs", mTlv.mMaxSlurgs);
         r.Visit("Spawner Switch ID", mTlv.mSpawnerSwitchId);
+        r.Role("Spawner Switch ID", SwitchRole::Reads, "AE SlurgSpawner.cpp:16,46", "Spawns when set.");
     }
 
     std::string GetIconPath() const override
@@ -2806,6 +2933,7 @@ public:
         r.Visit("Meat Eating Time", mTlv.mMeatEatingTime);
         r.Visit("Group - Chase Delay", mTlv.mGroupChaseDelay);
         r.Visit("Surprise Web Switch ID", mTlv.mSurpriseWebSwitchId);
+        r.Role("Surprise Web Switch ID", SwitchRole::Reads, "AE Paramite.cpp:1931,2886; AO Paramite.cpp:1402,1421", "Drops its web when set.");
         r.Visit("Hiss Before Attacking", mTlv.mHissBeforeAttack);
         r.Visit("Delete When Out Of Sight", mTlv.mDeleteWhenOutOfSight);
         r.Visit("(AE) Attack Fleeches", mTlv.mAttackFleeches);
@@ -2879,7 +3007,9 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Kill Switch ID", mTlv.mKillSwitchId);
+        r.Role("Kill Switch ID", SwitchRole::Reads, "AE TorturedMudokon.cpp:125", "Dies when set.");
         r.Visit("Release Switch ID", mTlv.mReleaseSwitchId);
+        r.Role("Release Switch ID", SwitchRole::Reads, "AE TorturedMudokon.cpp:210", "Is released when set.");
     }
 
     std::string GetIconPath() const override
@@ -2950,6 +3080,7 @@ public:
         r.Visit("Code 1", mTlv.mCode1);
         r.Visit("Code 2", mTlv.mCode2);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Writes, "AO Abe.cpp:7614", "Set true when Abe finishes the bellsong.");
     }
 
     std::string GetIconPath() const override
@@ -2974,6 +3105,7 @@ public:
         r.Visit("Type", mTlv.mType);
         r.Visit("Size", mTlv.mSize);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AO DoorLight.cpp:36,44,124", "The light is lit while set.");
         r.Visit("Direction", mTlv.mDirection);
     }
 
@@ -3064,6 +3196,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "AO BellHammer.cpp:80 (Get), 92 (Set 0)", "Rings when set and clears it.");
         r.Visit("Action", mTlv.mAction);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Direction", mTlv.mDirection);
@@ -3204,11 +3337,15 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch Min Time Off", mTlv.mSwitchMinTimeOff);
+        r.Role("Switch Min Time Off", SwitchRole::NotAnId, "AO MeatSaw.cpp", "A time, not an id.");
         r.Visit("Switch Max Time Off", mTlv.mSwitchMaxTimeOff);
+        r.Role("Switch Max Time Off", SwitchRole::NotAnId, "AO MeatSaw.cpp", "A time, not an id.");
         r.Visit("Y Travel Distance", mTlv.mYTravelDistance);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AO MeatSaw.cpp:23,99,105,115", "Runs by the switch (id 0 = always).");
         r.Visit("Type", mTlv.mType);
         r.Visit("Switch Speed", mTlv.mSwitchSpeed);
+        r.Role("Switch Speed", SwitchRole::NotAnId, "AO MeatSaw.cpp", "A speed, not an id.");
         r.Visit("Start State", mTlv.mStartState);
         r.Visit("Automatic Speed", mTlv.mAutomaticSpeed);
         r.Visit("Automatic Min Time Off", mTlv.mAutomaticMinTimeOff);
@@ -3237,9 +3374,11 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Solve Switch ID", mTlv.mSolveSwitchId);
+        r.Role("Solve Switch ID", SwitchRole::Both, "AO ChimeLock.cpp:125 (Get), 410 (Do_Operation true)", "Set when the lock is solved; read at start to see it is already solved.");
         r.Visit("Code 1", mTlv.mCode1);
         r.Visit("Code 2", mTlv.mCode2);
         r.Visit("Password Switch ID", mTlv.mPasswordSwitchId);
+        r.Role("Password Switch ID", SwitchRole::Reads, "AO ChimeLock.cpp:123", "The lock only works when this is set.");
     }
 
     std::string GetIconPath() const override
@@ -3263,6 +3402,7 @@ public:
 
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Reads, "AO FlintLockFire.cpp:150,184", "Fires while set.");
     }
 
     std::string GetIconPath() const override
@@ -3320,6 +3460,7 @@ public:
 
         r.Visit("How Far To Walk", mTlv.mHowFarToWalk);
         r.Visit("Lift Switch ID", mTlv.mLiftSwitchId);
+        r.Role("Lift Switch ID", SwitchRole::NotAnId, "AO Mudokon.cpp:3012", "Not a switch: compared with a Lift Point ID.");
         r.Visit("Facing", mTlv.mFacing);
         r.Visit("Give Password", mTlv.mGivePassword);
         r.Visit("Scale", mTlv.mScale);
@@ -3423,6 +3564,7 @@ public:
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Roll Direction", mTlv.mRollDirection);
         r.Visit("Release Switch ID", mTlv.mReleaseSwitchId);
+        r.Role("Release Switch ID", SwitchRole::Reads, "AE RollingBall.cpp:104,163; AO RollingBall.cpp:106,233", "The ball is released when set.");
         r.Visit("Max Speed", mTlv.mMaxSpeed);
         r.Visit("Acceleration", mTlv.mAcceleration);
     }
@@ -3447,8 +3589,10 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Stopper Switch ID", mTlv.mStopperSwitchId);
+        r.Role("Stopper Switch ID", SwitchRole::Both, "lib GameObjects/RollingBallStopper.cpp:66 (Set 0), :126 (Get)", "Lets the ball through when set; cleared at start.");
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Ball Switch ID", mTlv.mBallSwitchId);
+        r.Role("Ball Switch ID", SwitchRole::Writes, "lib GameObjects/RollingBallStopper.cpp:65,116,146", "Set to 1 when the ball is stopped/released; cleared at start.");
         r.Visit("Stop Direction", mTlv.mStopDirection);
     }
 
@@ -3472,6 +3616,7 @@ public:
         MapObjectBase::Visit(r);
 
         r.Visit("Switch ID", mTlv.mSwitchId);
+        r.Role("Switch ID", SwitchRole::Both, "AO BeeNest.cpp:61 (Get), 87 (Set 0)", "The bees come when set; cleared again.");
         r.Visit("Swarm Size", mTlv.mSwarmSize);
         r.Visit("Chase Time", mTlv.mChaseTime);
         r.Visit("Speed", mTlv.mSpeed);
