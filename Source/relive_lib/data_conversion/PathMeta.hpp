@@ -17,6 +17,12 @@ namespace PathMeta
 // Adds what path.json lacks of the original path (level, path id) to the json's "map". False if the path is not one of the originals or nothing was missing.
 bool UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level);
 
+// The switches of the story the original games' code set where a TLV was (see DATA_DRIVEN.md section 13): the story Glukkons'
+// "done_switch", the "once_switch" of the AO wells from Lines to the temples, the "movie_switches" of the AO portals that play other movies once
+// both temples are done. Written when the path is converted, and added to a path converted before (a path that has any is marked by the map's "story_switches").
+// True if it changed the path.
+bool WriteStorySwitches(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level);
+
 // The same, finding the level by the name of its folder in the data (the way the loader and the editor know it). False if there is no such level.
 // The original games' tables are consulted only for data that was converted from the originals (fromOriginalData: the base data directory's own files); a path of a mod, or of
 // a file whose origin is not known (the editor's), is never given another level's values: it gets the game's defaults when loaded.

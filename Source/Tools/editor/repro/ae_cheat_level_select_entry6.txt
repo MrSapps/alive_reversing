@@ -1,0 +1,55 @@
+timeout 3000
+wait_frames 100
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+wait_until camera menu 1 1
+wait_frames 60
+hold run 2
+hold run+down 3
+hold run 2
+hold run+right 3
+hold run 2
+hold run+left 3
+hold run 2
+hold run+right 3
+hold run 2
+hold run+left 3
+hold run 2
+hold run+right 3
+hold run 2
+hold run+left 3
+hold run 2
+hold run+up 3
+hold run 2
+wait_frames 120
+dump_state OUT/ls5_e6_a_new.json
+hold down 3
+wait_frames 25
+hold down 3
+wait_frames 25
+hold down 3
+wait_frames 25
+hold down 3
+wait_frames 25
+hold down 3
+wait_frames 25
+hold down 3
+wait_frames 25
+hold confirm 3
+wait_frames 900
+dump_state OUT/ls5_e6_b_new.json
+quit

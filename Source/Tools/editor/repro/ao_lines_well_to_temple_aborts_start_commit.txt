@@ -1,0 +1,25 @@
+start monsaic_lines 6 5 2418 316 half
+wait_frames 30
+switch 198 1
+hold up 5
+wait_frames 60
+dump_state OUT/h6_2418_old.json
+start monsaic_lines 6 5 2423 316 half
+wait_frames 30
+switch 198 1
+hold up 5
+wait_frames 60
+dump_state OUT/h6_2423_old.json
+start monsaic_lines 6 5 2428 316 half
+wait_frames 30
+switch 198 1
+hold up 5
+wait_frames 60
+dump_state OUT/h6_2428_old.json
+start monsaic_lines 6 5 2432 316 half
+wait_frames 30
+switch 198 1
+hold up 5
+wait_frames 60
+dump_state OUT/h6_2432_old.json
+quit

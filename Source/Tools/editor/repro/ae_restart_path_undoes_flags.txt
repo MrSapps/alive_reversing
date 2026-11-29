@@ -1,0 +1,25 @@
+start mines 1 6
+wait_frames 40
+story_flag mudanchee_done 1
+story_flag visited_bonewerkz 1
+story_flag healing 1
+wait_frames 5
+dump_state OUT/rp_ae_A_old.json
+hold pause 3
+wait_frames 20
+hold down 3
+wait_frames 5
+hold down 3
+wait_frames 5
+hold down 3
+wait_frames 5
+hold down 3
+wait_frames 5
+hold down 3
+wait_frames 5
+hold down 3
+wait_frames 5
+hold confirm 3
+wait_frames 120
+dump_state OUT/rp_ae_B_old.json
+quit

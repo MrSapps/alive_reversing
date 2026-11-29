@@ -22,6 +22,8 @@ namespace AO {
 CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map,bool bPutDispEnv1, const std::string& pFmv1, bool bPutDispEnv2, const std::string& pFmv2, bool bPutDispEnv3, const std::string& pFmv3)
     : BaseGameObject(true, 0, resMan, map)
 {
+    // Every movie a screen change is given, as the caller named them (what the proofs read)
+    LOG_INFO("CameraSwapper movies: [%s] [%s] [%s]", pFmv1.c_str(), pFmv2.c_str(), pFmv3.c_str());
     mFmvs[0] = pFmv1;
     mPutDispEnv[0] = bPutDispEnv1;
 

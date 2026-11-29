@@ -62,6 +62,7 @@
 #include "../relive_lib/Collisions.hpp"
 #include "RollingBall.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/StoryRules.hpp"
 
 Abe* gAbe = nullptr;
 
@@ -1114,18 +1115,16 @@ void Abe::VUpdate()
             }
         }
 
-        // After the trials give Abe the healing power for the Necrum muds.
-        if ((SwitchStates_Get(StorySwitch::Mudanchee()) != 0))
+        // After the trials give Abe the healing power for the Necrum muds (a rule of game_config.json)
+        if (mMap.mStory)
         {
-            if ((SwitchStates_Get(StorySwitch::Mudomo()) != 0))
+            for (const StoryRule::Ability& ability : mMap.mStory->While(StoryRule::Kind::eWhileIn, mMap.mCurrentLevel))
             {
-                if (mMap.mCurrentLevel == EReliveLevelIds::eNecrum)
+                if (ability.mName == "healing")
                 {
-                    mRingPulseTimer = MakeTimer(200000);
+                    mRingPulseTimer = MakeTimer(ability.mRingFrames);
                     mHaveShrykull = 0;
                     mHaveInvisibility = 0;
-                    SwitchStates_Set(StorySwitch::Mudomo(), 0);
-                    SwitchStates_Set(StorySwitch::Mudanchee(), 0);
                     mHaveHealing = true;
                 }
             }
@@ -1286,7 +1285,7 @@ void Abe::VScreenChanged()
     if (mMap.LevelChanged())
     {
         // Hack to make Abe mSay hello in the first screen of the mines
-        if (mMap.mNextLevel == EReliveLevelIds::eMines && !gAttract)
+        if (mMap.mStory && mMap.mStory->IsEntryGreeting(mMap.mNextLevel) && !gAttract)
         {
             mSay = MudSounds::eHelloNeutral_3;
             mAutoSayTimer = MakeTimer(35);
@@ -1315,20 +1314,13 @@ void Abe::VScreenChanged()
             mRingPulseTimer = 0;
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eNecrum)
+        // The story's rules for arriving in the next level (game_config.json): the trials are done when Abe leaves their enders for Necrum
+        if (mMap.mStory)
         {
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
-            {
-                SwitchStates_Set(StorySwitch::Mudanchee(), 1);
-            }
-
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
-            {
-                SwitchStates_Set(StorySwitch::Mudomo(), 1);
-            }
+            mMap.mStory->OnArrive(mMap.mCurrentLevel, mMap.mNextLevel);
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);
@@ -7014,32 +7006,19 @@ void Abe::Motion_114_DoorEnter()
                 }
             }
 
-            // An OWI hack. When both Mudomo and Mundanchee are done, force back to Necrum Mines.
-            bool hackChange = false;
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender)
-            {
-                if (mMap.mCurrentPath == 13 && mMap.mCurrentCamera == 14 && (SwitchStates_Get(StorySwitch::Mudanchee()) != 0))
-                {
-                    hackChange = true;
-                }
-            }
-            else if (mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
-            {
-                if (mMap.mCurrentPath == 11 && mMap.mCurrentCamera == 2 && (SwitchStates_Get(StorySwitch::Mudomo()) != 0))
-                {
-                    hackChange = true;
-                }
-            }
+            // A rule of the story (game_config.json) can send Abe elsewhere from this camera: the vault enders with the other trial done
+            const StoryRule* pCameraRule = mMap.mStory ? mMap.mStory->OnCamera(mMap.mCurrentLevel, mMap.mCurrentPath, mMap.mCurrentCamera) : nullptr;
+            const bool hackChange = pCameraRule && pCameraRule->mHasGo;
 
             if (hackChange)
             {
                 // Plays FMV where the weirdos give Abe the drunk mud healing power and then dumps Abe at the portal that leads
                 // back to Necrum mines.
-                mMap.SetActiveCam(EReliveLevelIds::eNecrum, 3, 10, CameraSwapEffects::ePlay1FMV_5, FmvIds{"REWARD.DDV"}, 0);
+                mMap.SetActiveCam(pCameraRule->mGo.mLevel, static_cast<s16>(pCameraRule->mGo.mPath), static_cast<s16>(pCameraRule->mGo.mCamera), CameraSwapEffects::ePlay1FMV_5, FmvIds{pCameraRule->mGo.mMovie}, 0);
                 mVelY = FP_FromInteger(0);
                 mVelX = FP_FromInteger(0);
-                mXPos = FP_FromInteger(2287);
-                mYPos = FP_FromInteger(800);
+                mXPos = FP_FromInteger(pCameraRule->mGo.mX);
+                mYPos = FP_FromInteger(pCameraRule->mGo.mY);
                 mLandSoftly = true;
                 GetAnimation().SetRender(true);
                 mCurrentMotion = eAbeMotions::jMotion_85_Fall_455070;

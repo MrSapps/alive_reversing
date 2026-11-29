@@ -1,0 +1,4 @@
+start mines 6 10
+wait_frames 60
+dump_state OUT/me.json
+quit

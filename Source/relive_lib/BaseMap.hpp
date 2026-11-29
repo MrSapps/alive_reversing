@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "MapWrapper.hpp"
@@ -323,6 +324,9 @@ public:
     // tools (speedrun auto-splitters) read via a fixed memory layout and can't be given a
     // string-based field without breaking that ABI.
     u16 mFmvPending = 0;
+
+    // The story of the game: game_config.json's rules (StoryRules.hpp), null before the game starts
+    std::shared_ptr<const class StoryConfig> mStory;
     MapDirections mMapDirection = MapDirections::eMapLeft_0;
     BaseAliveGameObject* mAliveObj = nullptr;
     CamChangeStates mCamState = CamChangeStates::eInactive_0;

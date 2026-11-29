@@ -622,6 +622,8 @@ SET(data_conversion_src
     data_conversion/FmvList.cpp
     data_conversion/GameConfig.hpp
     data_conversion/GameConfig.cpp
+    data_conversion/LegacyOutputs.hpp
+    data_conversion/LegacyOutputs.cpp
     data_conversion/FmvList.hpp
     data_conversion/PathMeta.cpp
     data_conversion/PathMeta.hpp
@@ -760,6 +762,8 @@ SET(relive_lib_src
     MenuFmv.hpp
     FmvInfo.hpp
     PathInfoTypes.hpp
+    StoryRules.hpp
+    StoryRules.cpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp

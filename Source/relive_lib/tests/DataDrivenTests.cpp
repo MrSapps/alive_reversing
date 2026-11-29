@@ -5,7 +5,10 @@
 #include "data_conversion/PathAreaBoards.hpp"
 #include "data_conversion/FmvList.hpp"
 #include "data_conversion/GameConfig.hpp"
+#include "data_conversion/LegacyOutputs.hpp"
+#include <filesystem>
 #include "SwitchStates.hpp"
+#include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
 #include "../AliveLibAE/PathData.hpp"
 #include "../AliveLibAO/PathData.hpp"
@@ -427,4 +430,173 @@ TEST(DataDriven, AnOlderAoGasCountdownGetsTheBoardRoomsValues)
     EXPECT_EQ(FirstObject(path)["stop_timer_switch_id"], 70);
     // Done once: a second upgrade changes nothing
     EXPECT_FALSE(PathMeta::WriteObjectKeys(path, true, EReliveLevelIds::eBoardRoom, true));
+
+static void DeclareOriginalAe()
+{
+    std::vector<std::string> names;
+    const nlohmann::json config = nlohmann::json::parse(GameConfig::OriginalText(false));
+    for (const auto& n : config["global_switches"])
+    {
+        names.push_back(n.get<std::string>());
+    }
+    SwitchStates_DeclareGlobals(names);
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+}
+
+TEST(DataDriven, TheOriginalAeStoryRulesSetTheTrialsAndGiveHealingWhenBothAreDone)
+{
+    DeclareOriginalAe();
+    const auto story = StoryConfig::Parse(GameConfig::OriginalText(false));
+    // from the Mudanchee ender to Necrum: that trial is done; from elsewhere nothing
+    story->OnArrive(EReliveLevelIds::eMines, EReliveLevelIds::eNecrum);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 0);
+    story->OnArrive(EReliveLevelIds::eMudancheeVault_Ender, EReliveLevelIds::eNecrum);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 1);
+    EXPECT_TRUE(story->While(StoryRule::Kind::eWhileIn, EReliveLevelIds::eNecrum).empty());
+    story->OnArrive(EReliveLevelIds::eMudomoVault_Ender, EReliveLevelIds::eNecrum);
+    const auto abilities = story->While(StoryRule::Kind::eWhileIn, EReliveLevelIds::eNecrum);
+    ASSERT_EQ(abilities.size(), 1u);
+    EXPECT_EQ(abilities[0].mName, "healing");
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudanchee()), 0);
+    EXPECT_EQ(SwitchStates_Get(StorySwitch::Mudomo()), 0);
+
+    // the vault enders' door sends Abe back to Necrum only with the other trial done
+    EXPECT_EQ(story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 14), nullptr);
+    SwitchStates_Set(StorySwitch::Mudanchee(), 1);
+    const StoryRule* pRule = story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 14);
+    ASSERT_NE(pRule, nullptr);
+    EXPECT_EQ(pRule->mGo.mMovie, "REWARD.DDV");
+    EXPECT_EQ(story->OnCamera(EReliveLevelIds::eMudomoVault_Ender, 13, 15), nullptr);
+
+    // FeeCo's doors: shut with the Bonewerkz Glukkon dealt with, and the switches of the walls
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30000), 0);
+    SwitchStates_Set(StorySwitch::VisitedBonewerkz(), 1);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30000), 2);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30003), 0);
+    EXPECT_EQ(SwitchStates_Get(250), 1);
+    SwitchStates_Set(StorySwitch::VisitedBarracks(), 1);
+    SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), 1);
+    EXPECT_EQ(story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30003), 1);
+    story->OnDoor(EReliveLevelIds::eFeeCoDepot, 30002);
+    EXPECT_EQ(SwitchStates_Get(255), 0);
+    SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+    SwitchStates_DeclareGlobals({});
+}
+
+TEST(DataDriven, ThePathsOfBeforeTheStorySwitchesGetThemFromTheirTlvs)
+{
+    nlohmann::json path = {{"map", {{"cameras", {{{"map_objects", {{{"tlv_type", "glukkon"}, {"glukkon_type", "story_dripik"}}, {{"tlv_type", "glukkon"}, {"glukkon_type", "normal"}}}}}}}}}};
+    EXPECT_TRUE(PathMeta::WriteStorySwitches(path, false, EReliveLevelIds::eBarracks_Ender));
+    const auto& objects = path["map"]["cameras"][0]["map_objects"];
+    EXPECT_EQ(objects[0]["done_switch"], "visited_barracks");
+    EXPECT_FALSE(objects[1].contains("done_switch"));
+    // once only
+    EXPECT_FALSE(PathMeta::WriteStorySwitches(path, false, EReliveLevelIds::eBarracks_Ender));
+
+    nlohmann::json ao = {{"map", {{"cameras", {{{"map_objects", {{{"tlv_type", "well_express"}, {"on_dest_level", "paramonia"}}, {{"tlv_type", "well_express"}, {"on_dest_level", "monsaic_lines"}}, {{"tlv_type", "bird_portal"}, {"movie_all_done_1", "X.DDV"}}}}}}}}}};
+    EXPECT_TRUE(PathMeta::WriteStorySwitches(ao, true, EReliveLevelIds::eLines));
+    const auto& aoObjects = ao["map"]["cameras"][0]["map_objects"];
+    EXPECT_EQ(aoObjects[0]["once_switch"], "paramonia_done");
+    EXPECT_FALSE(aoObjects[1].contains("once_switch"));
+    EXPECT_EQ(aoObjects[2]["movie_switches"].size(), 2u);
+}
+
+TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCredits)
+{
+    EReliveLevelIds level = EReliveLevelIds::eNone;
+    s32 path = 0;
+    s32 camera = 0;
+    ASSERT_TRUE(StoryConfig::ParseStart(GameConfig::OriginalText(false), level, path, camera));
+    EXPECT_EQ(level, EReliveLevelIds::eMenu);
+    EXPECT_EQ(camera, 25);
+    ASSERT_TRUE(StoryConfig::ParseStart(GameConfig::OriginalText(true), level, path, camera));
+    EXPECT_EQ(camera, 10);
+    // a mod that opens in its first level
+    ASSERT_TRUE(StoryConfig::ParseStart(R"({"start": {"level": "mines", "path": 2, "camera": 3}})", level, path, camera));
+    EXPECT_EQ(level, EReliveLevelIds::eMines);
+    EXPECT_EQ(path, 2);
+    EXPECT_FALSE(StoryConfig::ParseStart(R"({"global_switches": []})", level, path, camera));
+
+    const auto ae = StoryConfig::Parse(GameConfig::OriginalText(false));
+    EXPECT_TRUE(ae->IsEntryGreeting(EReliveLevelIds::eMines));
+    EXPECT_FALSE(ae->IsEntryGreeting(EReliveLevelIds::eNecrum));
+    EXPECT_TRUE(ae->IsMenuOrCredits(EReliveLevelIds::eMenu));
+    EXPECT_TRUE(ae->IsMenuOrCredits(EReliveLevelIds::eCredits));
+    EXPECT_FALSE(ae->IsMenuOrCredits(EReliveLevelIds::eMines));
+    // a mod's config with none of it: the menu and the credits are the same, no greeting
+    const auto mod = StoryConfig::Parse(R"({"global_switches": []})");
+    EXPECT_TRUE(mod->IsMenuOrCredits(EReliveLevelIds::eMenu));
+    EXPECT_FALSE(mod->IsEntryGreeting(EReliveLevelIds::eMines));
+}
+
+TEST(DataDriven, TheMenusListsAreInTheGameConfigWithTheOriginalsRows)
+{
+    const auto ae = StoryConfig::Parse(GameConfig::OriginalText(false));
+    ASSERT_EQ(ae->LevelSelect().size(), 15u);
+    ASSERT_EQ(ae->Demos().size(), 23u);
+    ASSERT_EQ(ae->MovieSelect().size(), 28u);
+    EXPECT_EQ(ae->LevelSelect()[0].mName, "Mines");
+    EXPECT_EQ(ae->LevelSelect()[0].mLevel, EReliveLevelIds::eMines);
+    EXPECT_EQ(ae->LevelSelect()[0].mPath, 1);
+    // the position the list had, less the path's own start (the menu worked that out each time)
+    s16 startX = 0;
+    s16 startY = 0;
+    ASSERT_TRUE(MenuAbeStart(EReliveLevelIds::eMines, 1, &startX, &startY));
+    EXPECT_EQ(ae->LevelSelect()[0].mAbeX, 2712 - startX);
+    EXPECT_EQ(ae->LevelSelect()[0].mAbeY, 1300 - startY);
+    EXPECT_EQ(ae->LevelSelect()[6].mStartScale, -2);
+    EXPECT_EQ(ae->Demos()[9].mName, "Paramites Talk");
+    EXPECT_EQ(ae->Demos()[9].mDemoId, 27);
+    EXPECT_EQ(ae->MovieSelect()[3].mMovie, MenuMovieName(EReliveLevelIds::eMenu, 4));
+    EXPECT_EQ(ae->BackstoryMovie(), ae->MovieSelect()[3].mMovie);
+    EXPECT_TRUE(ae->MovieSelect()[27].mMovie.empty());
+
+    const auto ao = StoryConfig::Parse(GameConfig::OriginalText(true));
+    ASSERT_EQ(ao->LevelSelect().size(), 15u);
+    ASSERT_EQ(ao->MovieSelect().size(), 13u);
+    EXPECT_TRUE(ao->Demos().empty());
+    EXPECT_EQ(ao->LevelSelect()[0].mAbeX, 1390);
+    EXPECT_EQ(ao->MovieSelect()[4].mMovie, AO::MenuMovieName(EReliveLevelIds::eLines, 3));
+}
+
+TEST(DataDriven, TheLegacyOutputsRuleFindsOnlyWhatOlderConversionsLeft)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "relive_legacy_outputs_test";
+    fs::remove_all(root);
+    auto touch = [&](const char* rel) {
+        fs::create_directories((root / rel).parent_path());
+        FILE* f = fopen((root / rel).string().c_str(), "wb");
+        fclose(f);
+    };
+    // today's files
+    touch("animations/lifts/Mines/Lift_Platform.json");
+    touch("animations/doors/Door_Open.json");
+    touch("ledfont_1.png");
+    touch("angry_mud.pal");
+    touch("animations/pages/menu_abe_speak_3.png");
+    touch("fmvs/A.DDV");
+    touch("fmvs/A.webm");
+    // an older conversion's
+    touch("animations/lifts/LiftPlatform_Mines.json");
+    touch("animations/falling_items/AE_FallingRock_Falling.png");
+    touch("ledfont_1.pal");
+    touch("main_menu_font_mainmenu.png");
+    touch("main_menu_font_mainmenu.pal");
+    touch("main_menu_font_mainmenu_mask.png");
+    touch("animations/pages/meat_sack_3.png");
+    touch("fmvs/A.DDV.webm");
+    touch("fmvs/B.DDV.webm"); // no B.webm: not removed
+
+    const std::vector<std::string> found = LegacyOutputs::Find(root.string());
+    const std::vector<std::string> expected = {"animations/falling_items/AE_FallingRock_Falling.png", "animations/lifts/LiftPlatform_Mines.json", "animations/pages/meat_sack_3.png", "fmvs/A.DDV.webm", "ledfont_1.pal", "main_menu_font_mainmenu.pal", "main_menu_font_mainmenu_mask.png"};
+    EXPECT_EQ(found, expected);
+    EXPECT_EQ(LegacyOutputs::Remove(root.string()), expected.size());
+    EXPECT_TRUE(fs::exists(root / "animations/lifts/Mines/Lift_Platform.json"));
+    EXPECT_TRUE(fs::exists(root / "angry_mud.pal"));
+    EXPECT_TRUE(fs::exists(root / "fmvs/B.DDV.webm"));
+    EXPECT_TRUE(LegacyOutputs::Find(root.string()).empty());
+    // a directory that is not there: nothing, no error
+    EXPECT_TRUE(LegacyOutputs::Find((root / "nothing").string()).empty());
+    fs::remove_all(root);
 }

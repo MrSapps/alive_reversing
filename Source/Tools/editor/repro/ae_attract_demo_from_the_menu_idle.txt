@@ -1,0 +1,24 @@
+timeout 3000
+wait_frames 100
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+hold confirm 3
+wait_frames 40
+wait_until camera menu 1 1
+wait_frames 1450
+hash_log OUT/dm3_hash_new.txt full
+wait_frames 1500
+dump_state OUT/dm3_new.json
+quit

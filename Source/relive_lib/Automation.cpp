@@ -18,6 +18,7 @@
 #include "Renderer/IRenderer.hpp"
 #include "GameObjects/BaseAliveGameObject.hpp"
 #include "GameObjects/PlatformBase.hpp"
+#include "GameObjects/IBirdPortal.hpp"
 #include "GameObjects/Electrocute.hpp"
 #include "ObjectIds.hpp"
 #include "../AliveLibAE/InvisibleEffect.hpp"
@@ -808,6 +809,12 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     if (mBot)
     {
         mBot->Update(map, betweenFrames);
+    }
+
+    if (!mClockStarted)
+    {
+        mClockStarted = true;
+        mStartTicks = static_cast<u32>(SDL_GetTicks());
     }
 
     // Commands that finish straight away all run now, e.g. a dump then a screenshot
@@ -2466,6 +2473,13 @@ std::string Automation::ObjectsJson() const
         object["dead"] = pObj->GetDead();
         object["updatable"] = pObj->GetUpdatable();
         object["drawable"] = pObj->GetDrawable();
+
+        // A bird portal is not an animated object: what its state machine is waiting at
+        if (auto* pPortal = dynamic_cast<IBirdPortal*>(pObj))
+        {
+            object["portal_state"] = static_cast<s32>(pPortal->mState);
+            object["portal_type"] = static_cast<s32>(pPortal->mPortalType);
+        }
 
         if (pObj->GetIsBaseAnimatedWithPhysicsObj())
         {

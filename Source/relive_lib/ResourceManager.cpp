@@ -626,24 +626,32 @@ ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
     return e;
 }
 
-std::vector<std::string> ResourceManager::GlobalSwitchNames()
+std::string ResourceManager::GameConfigText()
 {
-    std::string text;
     for (const auto& basePath : mSearchPaths)
     {
         FileSystem::Path file(basePath);
         file.Append("game_config.json");
-        text = mFs.LoadToString(file);
-        if (!text.empty())
+        std::string text = mFs.LoadToString(file);
+        if (text.empty())
+        {
+            continue;
+        }
+        // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
+        const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 4)
         {
             break;
         }
+        return text;
     }
-    if (text.empty())
-    {
-        // Converted data from before the file, which is the original game's (a mod's directory has its own or none)
-        text = GameConfig::OriginalText(GetGameType() == GameType::eAo);
-    }
+    // Converted data from before the file, which is the original game's (a mod's directory has its own or none)
+    return GameConfig::OriginalText(GetGameType() == GameType::eAo);
+}
+
+std::vector<std::string> ResourceManager::GlobalSwitchNames()
+{
+    const std::string text = GameConfigText();
     std::vector<std::string> names;
     const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
     if (j.is_discarded() || !j.contains("global_switches") || !j["global_switches"].is_array())
@@ -1613,6 +1621,8 @@ void ResourceManager::FlushMissingResourceReports()
             message += "  " + path + "\n";
         }
     }
+
+    LOG_ERROR("%s", message.c_str());
 
     // A batch listing every location searched for several missing resources can easily be
     // longer than ALIVE_FATAL's stack buffer - it falls back to a heap one sized to fit rather

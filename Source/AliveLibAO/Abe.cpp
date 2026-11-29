@@ -63,6 +63,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/GameObjects/Electrocute.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/StoryRules.hpp"
 #include "../relive_lib/Psx.hpp"
 #include "Path.hpp"
 #include "../relive_lib/data_conversion/PathTlvsAO.hpp"
@@ -945,30 +946,17 @@ void Abe::VUpdate()
                 field_130_say = -1;
             }
 
-            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0) && (SwitchStates_Get(StorySwitch::Scrabania()) != 0))
+            // The Shrykull from the big face in Lines, once both temples are done (rules of game_config.json)
+            if (mMap.mStory)
             {
-                if (!(SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0) && mMap.mNextLevel == EReliveLevelIds::eLines)
+                mMap.mStory->While(StoryRule::Kind::eWhileGoingTo, mMap.mNextLevel);
+                for (const StoryRule::Ability& ability : mMap.mStory->While(StoryRule::Kind::eWhileIn, mMap.mCurrentLevel))
                 {
-                    LOG_INFO("Set shrykull_to_give");
-                    SwitchStates_Set(StorySwitch::ShrykullToGive(), 1);
-                }
-            }
-
-            if ((SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0))
-            {
-                static bool bLogged = false;
-                if (!bLogged)
-                {
-                    LOG_INFO("Have shrykull_to_give %d", static_cast<s32>(mMap.mCurrentLevel));
-                    bLogged = true;
-                }
-
-                if (!(SwitchStates_Get(StorySwitch::GotShrykull()) != 0) && mMap.mCurrentLevel == EReliveLevelIds::eLines)
-                {
-                    LOG_INFO("Set mHaveShrykull true");
-                    mHaveShrykull = true;
-                    mRingPulseTimer = MakeTimer(32000);
-                    SwitchStates_Set(StorySwitch::GotShrykull(), 1);
+                    if (ability.mName == "shrykull")
+                    {
+                        mHaveShrykull = true;
+                        mRingPulseTimer = MakeTimer(ability.mRingFrames);
+                    }
                 }
             }
         }
@@ -2387,7 +2375,7 @@ void Abe::VScreenChanged()
             mRingPulseTimer = 0;
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);
@@ -7340,35 +7328,19 @@ void Abe::Motion_81_InsideWellExpress()
 
     field_120_x_vel_slow_by = FP_FromInteger(0);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
+    // The first use of a well with a "once" switch, to its On destination, sets it; with it set the well is a local one (the wells from Lines to the temples)
+    if (pExpressWell->mOnceSwitch.IsSet() && SwitchStates_Get(pExpressWell->mSwitchId))
     {
-        if (field_190_level == EReliveLevelIds::eForest)
+        const u16 onceId = pExpressWell->mOnceSwitch.Resolve();
+        if (SwitchStates_Get(onceId))
         {
-            if ((SwitchStates_Get(StorySwitch::Paramonia()) != 0))
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bParamoniaDone");
-            SwitchStates_Set(StorySwitch::Paramonia(), 1);
+            mWalkToRun = true;
+            field_114_gnFrame = 0;
+            mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
+            Motion_78_InsideWellLocal();
+            return;
         }
-
-        if (field_190_level == EReliveLevelIds::eDesert)
-        {
-            if ((SwitchStates_Get(StorySwitch::Scrabania()) != 0))
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bScrabinaDone");
-            SwitchStates_Set(StorySwitch::Scrabania(), 1);
-        }
+        SwitchStates_Set(onceId, 1);
     }
     if (field_190_level != mMap.mCurrentLevel
         || field_192_path != mMap.mCurrentPath

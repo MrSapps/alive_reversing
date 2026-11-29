@@ -18,6 +18,8 @@ struct CommandLineOptions final
     // -encode_webm: the data conversion encodes the movies to AV1/Vorbis webm instead of copying the
     // game's own files
     bool mEncodeWebm = false;
+    // -clean_legacy_conversion: after a conversion, remove the files an older conversion left that today's does not write (data_conversion/LegacyOutputs.hpp)
+    bool mCleanLegacyConversion = false;
 
     // AE/-AE or AO/-AO. nullopt if neither is given, or if both are (which is logged).
     std::optional<GameType> mGame;
