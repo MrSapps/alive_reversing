@@ -56,7 +56,16 @@ std::string GameConfig::OriginalText(bool isAo)
         door(30003, {{"when", {"visited_feeco_ender"}}, {"sets", {253}}});
     }
     json j;
-    j["version"] = 2;
+    j["version"] = 3;
+    // Where the game opens, and which levels its flow treats as the menu and the credits
+    j["start"] = {{"level", "menu"}, {"path", 1}, {"camera", isAo ? 10 : 25}};
+    j["menu_level"] = "menu";
+    j["credits_level"] = "credits";
+    if (!isAo)
+    {
+        // Abe greets in the first screen of the Mines
+        j["entry_greeting"] = {{"level", "mines"}};
+    }
     j["global_switches"] = names;
     j["rules"] = rules;
     return j.dump(2);

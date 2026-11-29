@@ -1285,7 +1285,7 @@ void Abe::VScreenChanged()
     if (mMap.LevelChanged())
     {
         // Hack to make Abe mSay hello in the first screen of the mines
-        if (mMap.mNextLevel == EReliveLevelIds::eMines && !gAttract)
+        if (mMap.mStory && mMap.mStory->IsEntryGreeting(mMap.mNextLevel) && !gAttract)
         {
             mSay = MudSounds::eHelloNeutral_3;
             mAutoSayTimer = MakeTimer(35);
@@ -1320,7 +1320,7 @@ void Abe::VScreenChanged()
             mMap.mStory->OnArrive(mMap.mCurrentLevel, mMap.mNextLevel);
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);

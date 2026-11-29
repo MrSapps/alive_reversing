@@ -49,7 +49,23 @@ std::shared_ptr<StoryConfig> StoryConfig::Parse(const std::string& jsonText)
 {
     auto config = std::make_shared<StoryConfig>();
     const nlohmann::json j = nlohmann::json::parse(jsonText, nullptr, false);
-    if (j.is_discarded() || !j.contains("rules") || !j["rules"].is_array())
+    if (j.is_discarded())
+    {
+        return config;
+    }
+    if (j.contains("menu_level"))
+    {
+        config->mMenuLevel = LevelFromJson(j, "menu_level");
+    }
+    if (j.contains("credits_level"))
+    {
+        config->mCreditsLevel = LevelFromJson(j, "credits_level");
+    }
+    if (j.contains("entry_greeting") && j["entry_greeting"].is_object())
+    {
+        config->mEntryGreeting = LevelFromJson(j["entry_greeting"], "level");
+    }
+    if (!j.contains("rules") || !j["rules"].is_array())
     {
         return config;
     }
@@ -210,4 +226,22 @@ s32 StoryConfig::OnDoor(EReliveLevelIds level, s32 doorId) const
         }
     }
     return state;
+}
+
+bool StoryConfig::ParseStart(const std::string& jsonText, EReliveLevelIds& level, s32& path, s32& camera)
+{
+    const nlohmann::json j = nlohmann::json::parse(jsonText, nullptr, false);
+    if (j.is_discarded() || !j.contains("start") || !j["start"].is_object())
+    {
+        return false;
+    }
+    const EReliveLevelIds start = LevelFromJson(j["start"], "level");
+    if (start == EReliveLevelIds::eNone)
+    {
+        return false;
+    }
+    level = start;
+    path = j["start"].value("path", 1);
+    camera = j["start"].value("camera", 1);
+    return true;
 }

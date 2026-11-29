@@ -383,3 +383,31 @@ TEST(DataDriven, ThePathsOfBeforeTheStorySwitchesGetThemFromTheirTlvs)
     EXPECT_FALSE(aoObjects[1].contains("once_switch"));
     EXPECT_EQ(aoObjects[2]["movie_switches"].size(), 2u);
 }
+
+TEST(DataDriven, TheGameConfigSaysWhereTheGameOpensAndWhichLevelsAreItsMenuAndCredits)
+{
+    EReliveLevelIds level = EReliveLevelIds::eNone;
+    s32 path = 0;
+    s32 camera = 0;
+    ASSERT_TRUE(StoryConfig::ParseStart(GameConfig::OriginalText(false), level, path, camera));
+    EXPECT_EQ(level, EReliveLevelIds::eMenu);
+    EXPECT_EQ(camera, 25);
+    ASSERT_TRUE(StoryConfig::ParseStart(GameConfig::OriginalText(true), level, path, camera));
+    EXPECT_EQ(camera, 10);
+    // a mod that opens in its first level
+    ASSERT_TRUE(StoryConfig::ParseStart(R"({"start": {"level": "mines", "path": 2, "camera": 3}})", level, path, camera));
+    EXPECT_EQ(level, EReliveLevelIds::eMines);
+    EXPECT_EQ(path, 2);
+    EXPECT_FALSE(StoryConfig::ParseStart(R"({"global_switches": []})", level, path, camera));
+
+    const auto ae = StoryConfig::Parse(GameConfig::OriginalText(false));
+    EXPECT_TRUE(ae->IsEntryGreeting(EReliveLevelIds::eMines));
+    EXPECT_FALSE(ae->IsEntryGreeting(EReliveLevelIds::eNecrum));
+    EXPECT_TRUE(ae->IsMenuOrCredits(EReliveLevelIds::eMenu));
+    EXPECT_TRUE(ae->IsMenuOrCredits(EReliveLevelIds::eCredits));
+    EXPECT_FALSE(ae->IsMenuOrCredits(EReliveLevelIds::eMines));
+    // a mod's config with none of it: the menu and the credits are the same, no greeting
+    const auto mod = StoryConfig::Parse(R"({"global_switches": []})");
+    EXPECT_TRUE(mod->IsMenuOrCredits(EReliveLevelIds::eMenu));
+    EXPECT_FALSE(mod->IsEntryGreeting(EReliveLevelIds::eMines));
+}

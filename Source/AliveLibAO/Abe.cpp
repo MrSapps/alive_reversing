@@ -2375,7 +2375,7 @@ void Abe::VScreenChanged()
             mRingPulseTimer = 0;
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);

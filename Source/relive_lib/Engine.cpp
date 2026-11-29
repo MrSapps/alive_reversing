@@ -1049,15 +1049,11 @@ void Engine::Run()
     GetGameAutoPlayer().Pause(false);
     GetGameAutoPlayer().EnableRecorder();
 
-    if (mGameType == GameType::eAe)
-    {
-        LOG_INFO("AE standalone starting...");
-        //Game_Main(EReliveLevelIds::eMines, 1, 4);
-        Game_Main(EReliveLevelIds::eMenu, 1, 25);
-    }
-    else
-    {
-        LOG_INFO("AO standalone starting...");
-        Game_Main(EReliveLevelIds::eMenu, 1, 10);
-    }
+    // The game opens where its game_config.json says (the menu, for the original games)
+    EReliveLevelIds startLevel = EReliveLevelIds::eMenu;
+    s32 startPath = 1;
+    s32 startCamera = mGameType == GameType::eAe ? 25 : 10;
+    StoryConfig::ParseStart(mResMan->GameConfigText(), startLevel, startPath, startCamera);
+    LOG_INFO("%s standalone starting...", mGameType == GameType::eAe ? "AE" : "AO");
+    Game_Main(startLevel, startPath, startCamera);
 }

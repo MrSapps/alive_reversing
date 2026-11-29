@@ -74,6 +74,24 @@ public:
 
     static bool Holds(const StoryRule& rule);
 
+    // Where the game opens (game_config.json "start"): false if it names none, then the engine's own default is used. Reads only that key, so it can be asked
+    // before the global switches are declared.
+    static bool ParseStart(const std::string& jsonText, EReliveLevelIds& level, s32& path, s32& camera);
+
+    // The levels the game's flow treats as its menu and its credits (game_config.json "menu_level", "credits_level"; the menu and the credits when it names none)
+    bool IsMenuOrCredits(EReliveLevelIds level) const
+    {
+        return level == mMenuLevel || level == mCreditsLevel;
+    }
+    // The level whose first screen Abe greets in (AE: the Mines; "entry_greeting")
+    bool IsEntryGreeting(EReliveLevelIds level) const
+    {
+        return mEntryGreeting != EReliveLevelIds::eNone && level == mEntryGreeting;
+    }
+
 private:
     std::vector<StoryRule> mRules;
+    EReliveLevelIds mMenuLevel = EReliveLevelIds::eMenu;
+    EReliveLevelIds mCreditsLevel = EReliveLevelIds::eCredits;
+    EReliveLevelIds mEntryGreeting = EReliveLevelIds::eNone;
 };
