@@ -131,7 +131,7 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
     {
         nlohmann::json kept = nlohmann::json::object();
-        for (const char* key : {"grid_width", "grid_height", "throwable", "reverb", "background_music", "mudokons"})
+        for (const char* key : {"grid_width", "grid_height", "throwable", "reverb", "background_music", "mudokons", "sound_environment", "world_rules"})
         {
             if (map.contains(key))
             {

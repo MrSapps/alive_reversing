@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../relive_lib/PathInfoTypes.hpp"
+
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
 #include "../relive_lib/MapWrapper.hpp"
 
@@ -82,6 +84,8 @@ private:
     bool mMusicDead = false;
     bool mUnknown4 = false;
     bool mAmbientMusicEnabled = false;
+    // The level's music tables (level_info.json "sound_environment"), taken when the level changes
+    SoundEnvironment mEnvironment;
     bool mUnPause = false;
     bool mUnknown7 = false;
 };

@@ -272,11 +272,7 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, BaseAliveGam
             break;
 
         case EnvironmentSfx::eKnockback_13:
-            if (map.mCurrentLevel == EReliveLevelIds::eMines
-                || map.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                || map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                || map.mCurrentLevel == EReliveLevelIds::eBarracks
-                || map.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (map.GetLevelInfo().mSound.mIndustrialSteps)
             {
                 sndIndex = 2;
             }
@@ -5454,11 +5450,7 @@ void Abe::Motion_71_Knockback_455090()
 
             MoveWithVelocity_450FA0(FP_FromDouble(0.67));
 
-            if ((mMap.mCurrentLevel == EReliveLevelIds::eMines
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                 || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBarracks
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+            if (mMap.GetLevelInfo().mSound.mIndustrialSteps
                 && GetAnimation().GetCurrentFrame() == 7)
             {
                 Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);

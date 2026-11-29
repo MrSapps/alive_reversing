@@ -7,6 +7,7 @@
 #include "original_tables/AOOriginalTables.hpp"
 #include "nlohmann/json.hpp"
 #include "data_conversion.hpp"
+#include "original_tables/OriginalMusic.hpp"
 #include <stdexcept>
 
 // The original games' tables of which throwable a path has, by the overlay id of the level record: one letter each, n(one) r(ock) m(eat) b(one) g(renade)
@@ -114,11 +115,13 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
 bool PathMeta::UpgradePath(nlohmann::json& pathRoot, bool isAo, EReliveLevelIds level)
 {
     nlohmann::json& map = pathRoot.at("map");
-    if (map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable"))
+    const u16 pathId = map.at("path_id").get<u16>();
+    // An ender's path says its own level's music too
+    const bool needsLevelKeys = !isAo && RecordLevel(level, pathId) != level && (!map.contains("sound_environment") || !map.contains("world_rules"));
+    if (!needsLevelKeys && map.contains("grid_width") && map.contains("grid_height") && map.contains("x_size") && map.contains("y_size") && map.contains("throwable"))
     {
         return false;
     }
-    const u16 pathId = map.at("path_id").get<u16>();
     nlohmann::json original = nlohmann::json::object();
     WritePathKeys(original, isAo, level, pathId);
     bool changed = false;
@@ -170,6 +173,9 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
         const AO::PathRoot* pRoot = AO::Path_Get_PathRoot(static_cast<s32>(MapWrapper::ToAO(level)));
         levelInfo["reverb"] = pRoot->mReverb;
         levelInfo["background_music"] = pRoot->mBgMusicId;
+        levelInfo["sound_environment"] = OriginalMusic::AoEnvironment(static_cast<s32>(MapWrapper::ToAO(level)));
+        // The Board Room has no purple light effect; the Stock Yards' alarm does not flash
+        levelInfo["world_rules"] = {{"purple_light", level != EReliveLevelIds::eBoardRoom}, {"alarm_flash", level != EReliveLevelIds::eStockYards && level != EReliveLevelIds::eStockYardsReturn}};
         levelInfo["mudokons"] = {{"total", 99}, {"good_ending", 50}, {"bad_ending", 75}, {"in_level", 0}};
     }
     else
@@ -178,13 +184,15 @@ void PathMeta::WriteLevelKeys(nlohmann::json& levelInfo, bool isAo, EReliveLevel
         const relive::PathRoot* pRoot = ::Path_Get_PathRoot(lvl);
         levelInfo["reverb"] = pRoot->mReverb;
         levelInfo["background_music"] = pRoot->mBgMusicId;
+        levelInfo["sound_environment"] = OriginalMusic::AeEnvironment(lvl);
+        levelInfo["world_rules"] = {{"purple_light", true}, {"alarm_flash", true}};
         levelInfo["mudokons"] = {{"total", 300}, {"good_ending", 150}, {"bad_ending", 255}, {"in_level", lvl < 15 ? kAeMudsInLevel[lvl] : 0}};
     }
 }
 
 bool PathMeta::UpgradeLevelInfo(nlohmann::json& levelInfo, bool isAo, EReliveLevelIds level)
 {
-    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons"))
+    if (levelInfo.contains("reverb") && levelInfo.contains("background_music") && levelInfo.contains("mudokons") && levelInfo.contains("sound_environment") && levelInfo.contains("world_rules"))
     {
         return false;
     }

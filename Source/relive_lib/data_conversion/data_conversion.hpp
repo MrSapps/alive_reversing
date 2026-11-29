@@ -164,7 +164,8 @@ public:
         // 29: a movie of an original list that two lists give different behaviour is a name of its own (see FmvList.hpp); fmvs.json is written with the paths.
         // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
         // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
-        static constexpr u32 kPathVersion = 30;
+        // 31: level_info.json (and an ender path's map) has "sound_environment": the music tables and special cases of the level (see PathInfoTypes.hpp).
+        static constexpr u32 kPathVersion = 31;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

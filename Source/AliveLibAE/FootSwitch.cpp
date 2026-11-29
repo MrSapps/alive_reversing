@@ -121,7 +121,7 @@ void FootSwitch::VUpdate()
                                                             BurstType::eBigRedSparks, mResMan, mMap,
                                                             9, true);
 
-                if (mMap.mCurrentLevel == EReliveLevelIds::eMines || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot || mMap.mCurrentLevel == EReliveLevelIds::eBarracks || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+                if (mMap.GetLevelInfo().mSound.mIndustrialSteps)
                 {
                     SFX_Play_Pitch(relive::SoundEffects::IndustrialTrigger, 30, 400);
                     SFX_Play_Pitch(relive::SoundEffects::IndustrialNoise1, 60, 800);

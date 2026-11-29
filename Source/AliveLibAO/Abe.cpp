@@ -392,9 +392,7 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, ::BaseAliveG
             sndIndex = 25;
             break;
         case EnvironmentSfx::eKnockback_13:
-            if (map.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                || map.mCurrentLevel == EReliveLevelIds::eBoardRoom
-                || map.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (map.GetLevelInfo().mSound.mIndustrialSteps)
             {
                 sndIndex = 2;
             }
@@ -445,7 +443,7 @@ s32 Mudokon_SFX(MudSounds idx, s32 volume, s32 pitch, ::BaseAliveGameObject* pHe
 {
     if (idx == MudSounds::eLaugh1_8
         && pHero == gAbe
-        && (map.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn || map.mCurrentLevel == EReliveLevelIds::eBoardRoom))
+        && map.GetLevelInfo().mSound.mLaughVariant)
     {
         idx = MudSounds::eLaugh2_11;
     }
@@ -6949,10 +6947,8 @@ void Abe::Motion_70_Knockback()
 
             MoveWithVelocity(FP_FromDouble(0.7));
 
-            if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                 || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-                && GetAnimation().GetCurrentFrame() == 7)
+            if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
             {
                 Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
                 EventBroadcast(Event::kEventNoise, this);

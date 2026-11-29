@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../relive_lib/PathInfoTypes.hpp"
+
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
 #include "../relive_lib/MapWrapper.hpp"
 #include "Midi.hpp"
@@ -66,6 +68,8 @@ public:
     s16 field_14 = 0;
     s16 field_16_bScreenChanged = 0;
     EReliveLevelIds field_18_level = EReliveLevelIds::eNone;
+    // The level's music tables (level_info.json "sound_environment"), taken when the level changes
+    SoundEnvironment mEnvironment;
     BaseGameObject* field_1C_pObj = nullptr;
     s16 field_20 = 0;
     s16 field_22 = 0;

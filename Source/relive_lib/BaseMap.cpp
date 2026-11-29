@@ -38,13 +38,6 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
 
-const LevelInfo& BaseMap::GetLevelInfo()
-{
-    static const LevelInfo kNone;
-    const BinaryPath* pPath = GetPathResourceBlockPtr(mCurrentPath);
-    return pPath ? pPath->GetLevelInfo() : kNone;
-}
-
 PathThrowable BaseMap::NextThrowable()
 {
     if (mNextLevel == mCurrentLevel)

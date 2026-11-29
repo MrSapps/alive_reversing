@@ -3301,10 +3301,8 @@ void Slig::Motion_35_Knockback()
 
     EventBroadcast(Event::kEventNoise, this);
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 4)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 4)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }

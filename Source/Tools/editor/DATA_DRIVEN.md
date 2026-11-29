@@ -346,4 +346,131 @@ Result for a: no code change is left that this round may make; FlintLockFire wai
 * `AliveLibAE/Abe.cpp:1289` (`mNextLevel == eMines`: the first game start), `1318-1331, 7023-7030` (Necrum and the vault enders: what the level change does to Abe), `5850` (a well to Feeco), `9036` (the Brewery ender), `2050` (the mine car only in the Mines), `1122` (Necrum); AO `Abe.cpp:947-963` (the Shrykull from the big face in Lines), `2373-2425` (continue points, the Rupture Farms return), `6479`, `7342-7358` (the hand stone's levels), `9165`; `GameEnderController` (both), `CheatController.cpp:170`, `Map.cpp` (AE 546-564, AO 719-721: the credits and the menu as the next level), `Engine.cpp:1050-1062` (the start screen), the menus' tables. Becomes: `game_config.json` in the data directory: `start`, `menu_level`, `credits_level`, `ending_levels`, `level_select`, `demos`.
 * Needs the user: these are story rules (what happens in the Necrum, which level is the credits): which are a mod's to define and what a new level order should do is a design decision. Listed, not decided.
 
-Not started in code: b, c, d. a needed no code.
+a needed no code. b and c are done (section 14). d is a design only (section 13).
+
+## 13. Design for d: story rules as flags and rules (for the user to read BEFORE anything is built)
+
+The pattern the user gave: "beat X to unlock Y; Z needs X beaten and A to progress". Everything below is a site of the original code rewritten in that pattern; nothing of this is built yet.
+
+### 13.1 The sites, rewritten
+
+Flags today are scattered: AE `Abe::mMudancheeDone`, `mMudomoDone` (members, saved in Abe's save state: `Abe.cpp:668, 1465` area), `gVisitedBonewerkz`, `gVisitedBarracks`, `gVisitedFeecoEnder` (`DDCheat.cpp:20-22`, plain globals, NOT in a quicksave: a restored game forgets them), `Abe::mHaveHealing` (an ability, saved); AO `Abe::mParamoniaDone`, `mScrabaniaDone`, `mGiveShrykullFromBigFace`, `mGotShrykullFromBigFace` (members, saved: `Abe.cpp:2771, 2908`), `GameEnderController::gRestartRuptureFarmsSavedMuds/KilledMuds` (restart counters, a different thing: see 13.3).
+
+Sets a flag:
+| site | rewritten |
+| --- | --- |
+| AE `Abe.cpp:1318-1325` (the screen change to Necrum, coming from `mudanchee_vault_ender` / `mudomo_vault_ender`) | arriving in Necrum from the Mudanchee ender sets `mudanchee_done`, from the Mudomo ender sets `mudomo_done` |
+| AE `Glukkon.cpp:1617-1625` (a story Glukkon possessed to the end: `eStoryAslik` / `eStoryDripik` / the other) | the Glukkon TLV sets `visited_feeco_ender` / `visited_barracks` / `visited_bonewerkz`: a field of the Glukkon TLV (`sets_flag`) |
+| AE `GameEnderController.cpp:166-168` (the bad endings) | the game ender clears the three: `clears_flags` on the controller TLV (or the restart-from-FeeCo rule) |
+| AO `Abe.cpp:7342-7365` (a well into Lines coming from the Forest / the Desert) | arriving in Lines from the Forest sets `paramonia_done`, from the Desert `scrabania_done` (the second time the well is a no-op local well: `Motion_78_InsideWellLocal`) |
+| AO `Abe.cpp:943-947` (`mParamoniaDone && mScrabaniaDone`, next level Lines) | when both are set and the next level is Lines, `give_shrykull` is set |
+| AO `Abe.cpp:963-968` | while in Lines with `give_shrykull` and not `got_shrykull`: Abe gets the Shrykull, `got_shrykull` is set |
+
+Reads flags ("when [flags] then effect"):
+| site | rewritten |
+| --- | --- |
+| AE `Abe.cpp:1119-1128`: `mMudancheeDone && mMudomoDone` and in Necrum | when [mudanchee_done, mudomo_done] and arriving in Necrum: Abe gets healing, the two flags are cleared |
+| AE `Abe.cpp:7015-7040` (a door in the Mudomo ender path 13 camera 14 / the Mudanchee ender path 11 camera 2): "when both are done, force back to Necrum with REWARD.DDV" | that door TLV: `needs_flags: [mudanchee_done]` (Mudomo ender's door) or `[mudomo_done]` (Mudanchee's), `else_leads_to` stays the TLV's own destination, `leads_to_when: {level necrum, path 3, camera 10, movie REWARD.DDV, x 2287, y 800}` |
+| AE `relive_lib/GameObjects/Door.cpp:196-260` (`HandleFeeCoDepotSwitches`, FeeCo doors 30000-30004) | the door TLV: `flag_rules`: 30000 closed when [visited_bonewerkz]; 30001 and 30004 closed when [visited_barracks]; 30003 open when all three; switch rules: 30002 sets switch 255 when [bonewerkz], 254 when [barracks], clears both when [feeco_ender]; 30003 sets switch 250 / 251 / 253 for the single flags |
+| AE `GameEnderController.cpp:100-160` (which ending plays) | already data: the Mudokon thresholds are in `level_info.json` `mudokons` (round 1); the destinations (`brewery_ender` path 1 cameras 15-18, the movies GDENDING / BDENDING, the restart in FeeCo path 1 camera 1) are the controller TLV's fields: `endings: [{when: {rescued_at_least: "good"}, ...}]` |
+| AE `WorkWheel.cpp:151`, `Mudokon.cpp:4926` (the Brewery ender's wheel starts the game ender; angry workers wait 90 ticks there) | `Path_WorkWheel.starts_ending` and a Mudokon TLV field for the delay: object fields, not flags |
+| AO `BirdPortal.cpp:693` (`mParamoniaDone && mScrabaniaDone` plays the "all done" movies) | the portal TLV: `movies_when: {flags: [paramonia_done, scrabania_done], movie_1: ...}` |
+| AO `Abe.cpp:2423` (restart counters in Rupture Farms return, path 19) | a continue-point rule: see 13.3 |
+| AE/AO `Map.cpp` (the credits, the menu as the next level), `Abe.cpp:1331` (Abe is removed in the menu and the credits), AE `Abe.cpp:1289` (the "hello" in the first screen of the mines) | game config: `menu_level`, `credits_level`, `start` (level, path, camera) and `entry_greeting: {level}`; the original menus' own level and movie lists stay in the original-menu tables (a mod supplies `level_select` and `demos` in the same file) |
+| `CheatController.cpp:170` (cheat entries that apply to one level) | the entry's own field (`apply_to_level`): a level name in a cheat file, not code |
+
+### 13.2 The data
+
+Flags are strings in one set, `story.flags`, saved with the game. Where a rule lives:
+* On the object, when it is about that object: a door, a well, a bird portal, a hand stone, a Glukkon, the game ender, a continue point. New TLV fields (all optional, absent = as today): `needs_flags` (all of), `blocked_by_flags` (none of), `sets_flags`, `clears_flags`, and for a door `closed_when`, `open_when`, `set_switch_when`.
+* In `game_config.json` (data directory, mod first), when it is about the game as a whole: `start`, `menu_level`, `credits_level`, `rules` (arrival rules), `level_select`, `demos`.
+
+AE, the trials as arrival rules in the game config (the converter writes them):
+```json
+{"rules": [
+  {"on_arrive": {"level": "necrum", "from": "mudanchee_vault_ender"}, "sets": ["mudanchee_done"]},
+  {"on_arrive": {"level": "necrum", "from": "mudomo_vault_ender"},   "sets": ["mudomo_done"]},
+  {"on_arrive": {"level": "necrum"}, "when": ["mudanchee_done", "mudomo_done"], "effects": [{"ability": "healing"}], "clears": ["mudanchee_done", "mudomo_done"]}
+ ],
+ "start": {"level": "mines", "path": 1, "camera": 4}, "menu_level": "menu", "credits_level": "credits"}
+```
+AE, FeeCo's doors (on the door TLVs):
+```json
+{"tlv_type": "door", "door_id": 30003, "flag_rules": [
+  {"when": ["visited_bonewerkz", "visited_barracks", "visited_feeco_ender"], "door": "open"},
+  {"when": ["visited_bonewerkz"], "set_switch": [250, 1]}, {"when": ["visited_barracks"], "set_switch": [251, 1]}, {"when": ["visited_feeco_ender"], "set_switch": [253, 1]}]}
+{"tlv_type": "glukkon", "glukkon_type": "story_aslik", "sets_flags": ["visited_feeco_ender"]}
+```
+AO:
+```json
+{"rules": [
+  {"on_arrive": {"level": "lines", "from": "forest"},  "sets": ["paramonia_done"]},
+  {"on_arrive": {"level": "lines", "from": "desert"},  "sets": ["scrabania_done"]},
+  {"on_arrive": {"level": "lines"}, "when": ["paramonia_done", "scrabania_done"], "unless": ["got_shrykull"], "effects": [{"ability": "shrykull", "ring_frames": 32000}], "sets": ["got_shrykull"]}
+ ]}
+{"tlv_type": "bird_portal", "movies_when": {"flags": ["paramonia_done", "scrabania_done"], "movie_1": "..."}}
+```
+(Levels in the config are the level names of the data, as everywhere in the json: `"necrum"`, `"lines"`. The engine compares the loaded level's name; it never has a list of levels.)
+Evaluated at three points only: a level or path arrival (`on_arrive`), a door/well/portal being used (the object's own rules), and the object's construction (the FeeCo doors: the rules set the state the door starts in).
+
+### 13.3 What does NOT fit, and is left as an object field or code
+* The game ender's states and destinations (`GameEnderController` both games): a small state machine whose destinations are cameras. Becomes fields of its TLV (`endings`), not flags.
+* The restart counters of AO Rupture Farms return (`gRestartRuptureFarmsSavedMuds/KilledMuds`, `Abe.cpp:2423`, `6479`): counters, not flags; a continue-point field `snapshot_muds: true`.
+* AE `Abe.cpp:5850` (a well to FeeCo path 1 camera 1 places Abe elsewhere), `Abe.cpp:2050` (the mine car does not scream in the Mines), `BaseAliveGameObject.cpp:724` (Necrum path 2 death motion), `Factory.cpp:2493, 2660`, `Map.cpp:721` (which levels keep sound channels): placement and object setup of single levels, the other round's.
+* AO `Elum.cpp:3425-3429` (the Elum lets go in Lines and Desert path 9): an object rule on where Elum may follow: a path transition TLV field.
+
+### 13.4 Save state
+* `story.flags` is a new list in the save. A save written before has none: on load it is built from what the old save has (`mMudancheeDone`, `mMudomoDone`, the AO four, and for AE nothing for the `visited_*` ones: they were never saved, so an old save loads as it always did, with them off). Abe's own members are kept as they are (they ARE the flags for the original games' rules, so an old save's meaning does not change); the flag set is the single source from then on, and Abe's members are written from it for older readers. Save file version +1 with that upgrade; the bot's and the automation's `visited` command set the flags by name.
+* The `visited_*` flags will be saved (a restored AE game no longer forgets them): a deliberate fix, called out because it is the one place where a restored game differs from before.
+
+### 13.5 A mod author's three-level chain
+Levels `a`, `b`, `c`: beat `a` to open `b`; `c` needs `a` and `b` and then ends the game.
+```json
+// game_config.json in the mod
+{"start": {"level": "a", "path": 1, "camera": 1}, "menu_level": "menu", "credits_level": "credits",
+ "rules": [{"on_arrive": {"level": "b", "from": "a"}, "sets": ["beat_a"]},
+           {"on_arrive": {"level": "c", "from": "b"}, "when": ["beat_a"], "sets": ["beat_b"]}]}
+// a door in level b path 1 that leads to c, on its TLV
+{"tlv_type": "door", "next_level": "c", "next_path": 1, "next_camera": 1, "needs_flags": ["beat_a", "beat_b"], "blocked_message_switch": 0}
+// the game ender of level c: endings as its own TLV fields
+```
+Nothing about a, b or c is in the engine.
+
+### 13.6 Needs the user
+* Whether the `visited_*` flags should start being saved (13.4): it changes restore behaviour in FeeCo.
+* The names of the flags (they become the mod-facing vocabulary): `mudanchee_done`, `mudomo_done`, `visited_bonewerkz`, `visited_barracks`, `visited_feeco_ender`, `paramonia_done`, `scrabania_done`, `got_shrykull` are proposed.
+* Whether `on_arrive` ("arriving in level L from level M") is the right trigger vocabulary, or arrivals should be tied to a trigger TLV in the level: the original code keys off the level change itself, so the rule format follows it; an explicit TLV would be an editing change for the original levels too.
+
+## 14. b and c, built (fourth round)
+
+### 14.1 The data
+`level_info.json` (and, for an AE ender level that shares the folder of the level before it, the ender path's `map`, which replaces the level's):
+```json
+"sound_environment": {
+  "ambient": [[320, 103, 103], [1280, 102, 102], [-1, 101, 101]], "ambient_repeat": 1, "beat": 20,
+  "records": {"tension": [seq, beat, ambient], "chase": [..], "possessed": [..], "slog_tension": [..], "slog_chase": [..], "slog_chase_tension": [..]},
+  "overrides": {"abe_on_elum": [86, 16], "intense_chase": [102, 1], "type11": [69, 16], "type12": [70, 16]},
+  "industrial_machines": true, "industrial_steps": true, "door_alarm": false, "laugh_variant": false},
+"world_rules": {"purple_light": true, "alarm_flash": true}
+```
+* `ambient`: three rows (count, min, max), `ambient_repeat`, `beat` (AE): the ambient sequences and the default beat period. `records`: one row per music type (sequence, beat or beats to wait, ambient music on). `overrides` (AO): a music type that plays another sequence on this level; absent means the code's default branch. Both controllers copy the level's `sound_environment` into themselves at the moment they copy the level (`MusicController` AE `field_24_currentLevelID`, AO `field_18_level`), so what they play lags the map exactly as it did.
+* `industrial_machines`: the metal clank of levers and trap doors (AE with the four ender levels; AO's Rupture Farms, Board Room and Rupture Farms return); AO pull rings too. `industrial_steps`: the metal footfalls, knockbacks and hits on the ground of Abe, Mudokons and Slig, and AE's foot switch and pull ring clank (the AE set has no enders). `door_alarm`: the Rupture Farms door sound (AO Rupture Farms and its return). `laugh_variant`: AO Abe's other laugh (Board Room, Rupture Farms return).
+* `world_rules.purple_light`: false in the Board Room; `alarm_flash`: false in the two Stock Yards levels.
+* `BaseMap::GetLevelInfo()` is now the info of the current level and path, taken in `ContinueLoadCamera` where `mCurrentLevel` and `mCurrentPath` become the current ones (`BaseMap::mCurrentLevelInfo`), so a flag changes at the moment the old `mCurrentLevel` test did.
+* Converter: `data_conversion/original_tables/AEOriginalMusic.cpp`, `AOOriginalMusic.cpp` hold the tables moved out of the two `MusicController.cpp`; `PathMeta::WriteLevelKeys` writes the keys; `UpgradeLevelInfo` (and an ender path's upgrade) adds them to data converted before. Path version 31. Older data in a mod gets none (defaults: no music record, no flags, purple light and alarm flash on).
+* The editor's model keeps `sound_environment` and `world_rules` of an ender path through a save (`Model.cpp`).
+
+### 14.2 Files touched in object code (for the merge: each edit replaces the level test with a flag read, nothing else)
+`AliveLibAE/{Abe.cpp (2 sites), FootSwitch.cpp, Lever.cpp, Mudokon.cpp (2), PullRingRope.cpp}`, `AliveLibAO/{Abe.cpp (3), Lever.cpp, Mudokon.cpp (2), PullRingRope.cpp, Slig.cpp}`, `relive_lib/GameObjects/{TrapDoor.cpp, Door.cpp (PlaySound), Alarm.cpp (constructor: the one test that hides the alarm's drawing)}`, `AliveLibA?/Map.cpp` (`mCurrentLevelInfo`, the purple light test), `AliveLibA?/MusicController.{cpp,hpp}`. Not touched: constructors' placement and animation code, tints, palettes.
+
+### 14.3 Proof (all against the start commit's own tree, built with the same log lines)
+The music and SFX requests are logged by the existing `RELIVE_MUSIC_LOG` (the controller's `MUSIC`, `FIND`, `VUPDATE`, `RAND`, `PLAY`, `STOP`, `SETVOL`, `SFXM`/`SFXS` with id, volume and pitch). Noise found and excluded: `KEYON` and `PITCH` lines (which SPU voice a note got) and `DBG` lines (they carry the music clock, which starts from the wall clock): two runs of the start commit's own tree differ in exactly those (136 lines in one script); nothing else varies.
+* Music: 27 scripts (every AE level incl. all five ender levels and the Mines ender, every AO level incl. the Forest Chase and Desert Escape levels, the Board Room), each asking for every music type 0 to 13 / 16 for 150 frames: 144630 lines identical with `DBG` (data converted before: upgraded in memory) and 110317 without, on the freshly converted data too.
+* Sound: 87 scripts (steps and runs in every level and ender, and a lever, a foot switch, a pull ring and a trap door where the level has one, AE 14 levels, AO 12) plus 15 (the AO doors of Rupture Farms, the Board Room and Rupture Farms return, speaking, AE speaking in 6 levels): 45024 + 7955 lines identical. The coverage of the branches is partial: the footfall branch fired in one of the AE logs; the lever, foot switch, pull ring and trap door scripts produce 4000 SFX lines in all, the door script the alarm door sound; the AE Mudokon steps and the AO laugh variant were not seen to fire (they are in the scripts' reach, the log did not show them).
+* World hash: AE mines 312003 lines, AO rupture_farms 200693, the AE door to the Bonewerkz ender 295737, the AO path change 221983: identical to the start commit's. Spawn dumps on freshly converted data: AO 3317 rows identical; AE 7737 rows identical except the 87 hidden-board rows, the same five cameras failing to start.
+* c, alarm: a hash over 120 frames in Stock Yards (an alarm made by an invisible switch: 55849 lines) and in Rupture Farms (90807 lines): identical, and the alarm existed in both. c, purple light: 40 screenshots over the Board Room's door change, old against new: 36 to 38 of the new run's frames are exactly among the old runs' frames; the others fall in the transition, whose phase moves between runs of the same tree (two runs of the old tree differ in 2 frames, two of the new in 21, by one screenshot of shift): not an exact proof.
+* Tests: `relive_lib_tests` 617 pass (+4 known failures), `ctest` as before, `EditorRoundTripAE/AO` (the ender path's new keys had to be kept by the editor's model: found by that test).
+
+### 14.4 Mod demos (throwaway mods on the data copy, headless)
+* `snddemo` (AE mines): `sound_environment.records.tension[0]` 100 instead of the original: `music 4` plays `PLAY 126` instead of `PLAY 131` in the log; the flags `industrial_machines`/`industrial_steps` were set false in the same mod but their effect was not shown by a log (the mines lever script did not reach the clank).
+* `worlddemo` (AO rupture farms): `world_rules.alarm_flash` false: with the alarm set off, the screen's mean red is 122 to 148 on the red frames of the game and 47.8 (no flash) in the mod, 153 thousand pixels differing in each of those frames.

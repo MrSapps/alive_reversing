@@ -351,9 +351,7 @@ void Door::PlaySound()
 {
     s16 volume = 0;
 
-    const bool isRuptureFarms =
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms ||
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn;
+    const bool isRuptureFarms = mMap.GetLevelInfo().mSound.mDoorAlarm;
 
     if (isRuptureFarms)
     {

@@ -280,6 +280,8 @@ void Map::ContinueLoadCamera()
     mCurrentPath = mNextPath;
     mCurrentLevel = mNextLevel;
     mCurrentCamera = mNextCamera;
+    // What the level of the current path says of itself, taken where the level and path become the current ones
+    mCurrentLevelInfo = GetPathResourceBlockPtr(mNextPath)->GetLevelInfo();
 
     mPath.Init(
         GetPathResourceBlockPtr(mNextPath)->Geometry(),
@@ -501,7 +503,7 @@ ScreenChangeResult Map::ScreenChange()
         return ScreenChangeResult::eDone;
     }
 
-    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevel != EReliveLevelIds::eBoardRoom)
+    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevelInfo.mPurpleLight)
     {
         if (RemoveObjectsWithPurpleLight(1) == PurpleLightResult::eShowing)
         {

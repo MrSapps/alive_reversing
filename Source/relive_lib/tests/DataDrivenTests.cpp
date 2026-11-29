@@ -233,3 +233,33 @@ TEST(DataDriven, TheAOMenuTablesAreTheOriginalTablesValues)
         }
     }
 }
+
+TEST(DataDriven, TheMusicTablesOfALevelAreWrittenAsItsSoundEnvironment)
+{
+    // AE mines: the ambient rows, the beat and the tension record of the original tables
+    nlohmann::json ae = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(ae, false, EReliveLevelIds::eMines);
+    const nlohmann::json& env = ae["sound_environment"];
+    EXPECT_EQ(env["ambient"][0], nlohmann::json::array({320, 103, 103}));
+    EXPECT_EQ(env["ambient"][2], nlohmann::json::array({-1, 101, 101}));
+    EXPECT_EQ(env["ambient_repeat"], 1);
+    EXPECT_EQ(env["beat"], 20);
+    EXPECT_EQ(env["records"]["tension"][1], 20);
+    EXPECT_EQ(env["records"].size(), 6u);
+
+    // AO: the Lines level has Abe on Elum play 86 after 16 beats, Rupture Farms has no such override
+    nlohmann::json ao = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(ao, true, EReliveLevelIds::eLines);
+    EXPECT_EQ(ao["sound_environment"]["overrides"]["abe_on_elum"], nlohmann::json::array({86, 16}));
+    nlohmann::json farms = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(farms, true, EReliveLevelIds::eRuptureFarms);
+    EXPECT_TRUE(farms["sound_environment"]["overrides"].empty());
+    nlohmann::json board = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(board, true, EReliveLevelIds::eBoardRoom);
+    EXPECT_EQ(board["sound_environment"]["overrides"]["intense_chase"], nlohmann::json::array({102, 1}));
+
+    // An older level_info gets the environment added, and only when the data was converted from the original
+    nlohmann::json old = nlohmann::json::parse(R"({"reverb": 32, "background_music": 1, "mudokons": {"total": 300}, "paths": []})");
+    EXPECT_TRUE(PathMeta::UpgradeLevelInfo(old, false, EReliveLevelIds::eMines));
+    EXPECT_TRUE(old.contains("sound_environment"));
+}

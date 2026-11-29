@@ -585,6 +585,9 @@ SET(data_conversion_src
     data_conversion/original_tables/AEOriginalTables.hpp
     data_conversion/original_tables/AOOriginalTables.cpp
     data_conversion/original_tables/AOOriginalTables.hpp
+    data_conversion/original_tables/AEOriginalMusic.cpp
+    data_conversion/original_tables/AOOriginalMusic.cpp
+    data_conversion/original_tables/OriginalMusic.hpp
     data_conversion/ConversionProgress.hpp
     data_conversion/ConversionProgress.cpp
     data_conversion/ProgressBar.hpp

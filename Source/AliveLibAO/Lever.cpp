@@ -90,9 +90,7 @@ void Lever::VUpdate()
         {
             EventBroadcast(Event::kEventNoise, this);
             EventBroadcast(Event::kEventSuspiciousNoise, this);
-            if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom
-                || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
             {
                 SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 60);
             }

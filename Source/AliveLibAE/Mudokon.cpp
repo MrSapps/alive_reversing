@@ -6289,11 +6289,7 @@ void Mudokon::Motion_45_KnockForward()
         Environment_SFX(EnvironmentSfx::eKnockback_13, 0, 32767, this, mMap);
     }
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eMines
-        || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz
-        || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-        || mMap.mCurrentLevel == EReliveLevelIds::eBarracks
-        || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
         && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
@@ -6315,7 +6311,7 @@ void Mudokon::Motion_46_Knockback()
 
     EventBroadcast(Event::kEventNoise, this);
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eMines || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot || mMap.mCurrentLevel == EReliveLevelIds::eBarracks || mMap.mCurrentLevel == EReliveLevelIds::eBrewery) && GetAnimation().GetCurrentFrame() == 7)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }

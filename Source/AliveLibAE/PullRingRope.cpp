@@ -142,7 +142,7 @@ void PullRingRope::VUpdate()
                 mIsPulled = false;
                 mState = States::eTriggerEvent_2;
 
-                if (mMap.mCurrentLevel == EReliveLevelIds::eMines || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot || mMap.mCurrentLevel == EReliveLevelIds::eBarracks || mMap.mCurrentLevel == EReliveLevelIds::eBrewery)
+                if (mMap.GetLevelInfo().mSound.mIndustrialSteps)
                 {
                     SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 0);
                 }

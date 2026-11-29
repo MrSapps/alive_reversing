@@ -124,15 +124,7 @@ void Lever::VUpdate()
 
         if (GetAnimation().GetIsLastFrame())
         {
-            if (mMap.mCurrentLevel == EReliveLevelIds::eMines
-                || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz
-                || mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz_Ender
-                || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot
-                || mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot_Ender
-                || mMap.mCurrentLevel == EReliveLevelIds::eBarracks
-                || mMap.mCurrentLevel == EReliveLevelIds::eBarracks_Ender
-                || mMap.mCurrentLevel == EReliveLevelIds::eBrewery
-                || mMap.mCurrentLevel == EReliveLevelIds::eBrewery_Ender)
+            if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
             {
                 SFX_Play_Pitch(relive::SoundEffects::IndustrialTrigger, 30, 400);
             }

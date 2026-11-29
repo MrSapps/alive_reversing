@@ -2,6 +2,7 @@
 
 #include "Types.hpp"
 #include <string>
+#include <map>
 
 // Which throwable Abe finds on a path ("throwable" in path.json). A game has the ones it has: AO has no bone
 enum class PathThrowable : u8
@@ -11,6 +12,57 @@ enum class PathThrowable : u8
     eMeat,
     eBone,
     eGrenade,
+};
+
+// What a level's music and sounds are: the rows of the original games' per level tables ("sound_environment" in level_info.json). The music controllers copy it
+// when they see the level change.
+struct SoundEnvironment final
+{
+    // How long the first, second and third ambient sequence runs (count < 0: the rest of the time) and which ambient sequences it picks between
+    struct Ambient final
+    {
+        s32 mCount = -1;
+        s32 mMin = -1;
+        s32 mMax = -1;
+    };
+    Ambient mAmbient[3];
+    s32 mAmbientRepeat = 1;
+    // AE: the beat period when no music type picks one
+    s32 mBeat = 16;
+
+    // What a music type plays on this level: the sequence (-1: none), its beat period or the beats to wait (AO: sync), and whether the ambient music goes on
+    struct MusicRecord final
+    {
+        s32 mSeq = -1;
+        s32 mBeat = 16;
+        bool mAmbient = false;
+    };
+    std::map<std::string, MusicRecord> mRecords;
+
+    // AO: a music type that plays something else on this level than the code's default: the sequence and the beats to wait
+    struct Override final
+    {
+        s32 mSeq = -1;
+        s32 mSync = 1;
+    };
+    std::map<std::string, Override> mOverrides;
+
+    // Which of the original games' level wide sound rules this level has (the sounds the objects choose by the level they are in)
+    bool mIndustrialMachines = false; // levers, trap doors (and AO's pull rings) clank
+    bool mIndustrialSteps = false;    // the footsteps, knockbacks and hits on the ground are the metal ones (and AE's foot switch and pull ring clank)
+    bool mDoorAlarm = false;          // doors sound the alarm's way (AO Rupture Farms)
+    bool mLaughVariant = false;       // AO: Abe's laugh is the other one
+
+    MusicRecord Record(const std::string& name) const
+    {
+        auto it = mRecords.find(name);
+        return it != mRecords.end() ? it->second : MusicRecord{};
+    }
+    const Override* FindOverride(const std::string& name) const
+    {
+        auto it = mOverrides.find(name);
+        return it != mOverrides.end() ? &it->second : nullptr;
+    }
 };
 
 // What a level says of itself ("level_info.json"); every path of the level carries a copy
@@ -23,6 +75,10 @@ struct LevelInfo final
     s32 mMudsGoodEnding = 0;
     s32 mMudsBadEnding = 0;
     s32 mMudsInLevel = 0;
+    SoundEnvironment mSound;
+    // Rules of the whole level ("world_rules" in level_info.json)
+    bool mPurpleLight = true; // a screen change out of it shows the purple light effect (the Board Room has none)
+    bool mAlarmFlash = true;  // the alarm flashes the screen red (the Stock Yards' does not)
 };
 
 // "rock", "meat", "bone", "grenade" or "none" (anything else is logged as being from `where` and is none)
