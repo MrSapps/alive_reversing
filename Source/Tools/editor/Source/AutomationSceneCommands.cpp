@@ -476,6 +476,27 @@ namespace Automation
             }
             return r;
         }
+        if (cmd == "recent_lists")
+        {
+            // The recent mods and paths with whether each is still there (the menus are rebuilt first); "clear": "mods"|"paths" clears one
+            if (request.contains("clear"))
+            {
+                mainWindow->ClearRecent(QString::fromStdString(request.at("clear").get<std::string>()));
+            }
+            mainWindow->RebuildRecentMenus();
+            nlohmann::json r = nlohmann::json::object();
+            for (const char* kind : {"mods", "paths"})
+            {
+                nlohmann::json list = nlohmann::json::array();
+                for (const QString& p : mainWindow->RecentList(kind))
+                {
+                    const bool exists = std::string(kind) == "mods" ? QFileInfo(p + "/modinfo.json").isFile() : QFileInfo(p).isFile();
+                    list.push_back({{"path", p.toStdString()}, {"exists", exists}});
+                }
+                r[kind] = list;
+            }
+            return r;
+        }
         if (cmd == "find_leads_here")
         {
             // Starts the scan for the selected object (the results come in between events: poll "leads_here")

@@ -321,6 +321,22 @@ Do you want to overwrite it?</source>
         <source>Go to target %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Find what leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect %1 to...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Then click the object that should read this switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disconnect %1 (switch %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorMainWindow</name>
@@ -951,6 +967,42 @@ Its last lines:
         <source>There is no later place</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Foreground layer (FG1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recent mods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recent paths</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find what leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>List the doors, wells and teleporters of the mod, this folder and the game&apos;s data that lead to the selected door, well, teleporter or bird portal exit; double-click one to go there</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a door, well, teleporter or bird portal exit first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 (no longer there)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(nothing yet)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -1027,6 +1079,29 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Snap to floor</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LeadsHerePanel</name>
+    <message>
+        <source>What leads here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Only a door, well, teleporter or bird portal exit can be arrived at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 exit(s) lead to %2 in %3 p%4 camera %5 (%6 paths looked at)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Looking for what leads to %1 (%2 of %3 paths)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Double-click to go there</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2332,6 +2407,18 @@ A start-filled meter never shows the countdown.</source>
         <source>Could not set up the temporary mod in %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>%1 does not set a switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the object that should read this switch (Escape cancels)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no object there that reads a switch</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RecoveryDialog</name>
@@ -3202,6 +3289,14 @@ A start-filled meter never shows the countdown.</source>
     </message>
     <message>
         <source>Lowest free id: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch %1
+Writers:
+%2
+Readers:
+%3</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

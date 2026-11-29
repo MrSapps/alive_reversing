@@ -120,6 +120,7 @@ private:
     SwitchGraph mGraph;
     bool mGraphValid = false;
     qint64 mLastBuildMicros = 0;
+    qreal mUnit = 1.0; // scene units per screen pixel as of the last paint: the annotations are a fixed size on the screen
     QTimer mPrefetch;
     QFileSystemWatcher mWatcher;
     std::vector<VisibleExit> mDrawnExits; // for hit testing, from the last paint

@@ -1,5 +1,6 @@
 #include "EditorGraphicsScene.hpp"
 #include "LinkOverlay.hpp"
+#include "EditorInfoLayer.hpp"
 #include "PendingEdit.hpp"
 #include "CameraLayersItem.hpp"
 #include "CollisionObject.hpp"
@@ -163,6 +164,8 @@ EditorGraphicsScene::EditorGraphicsScene(EditorTab* pTab)
     mForegroundLayers = new CameraLayersItem(this, true);
     addItem(mBackgroundLayers);
     addItem(mForegroundLayers);
+    mInfoLayer = new EditorInfoLayer(this);
+    addItem(mInfoLayer);
 
     mSelectionObserver = std::make_unique<SceneSelectionObserver>(*this, mTab->GetSelection());
     mTab->GetSelection().AddObserver(mSelectionObserver.get());
@@ -457,8 +460,17 @@ void EditorGraphicsScene::ObjectPreviewChanged()
 
 void EditorGraphicsScene::SetLayersShown(bool shown)
 {
+    mLayersShown = shown;
     mBackgroundLayers->setVisible(shown);
-    mForegroundLayers->setVisible(shown);
+    mForegroundLayers->setVisible(shown && mForegroundMode != 2);
+    mForegroundLayers->setOpacity(mForegroundMode == 1 ? 0.45 : 1.0);
+    mInfoLayer->update();
+}
+
+void EditorGraphicsScene::SetForegroundMode(int mode)
+{
+    mForegroundMode = mode < 0 || mode > 2 ? 1 : mode;
+    SetLayersShown(mLayersShown);
 }
 
 CameraGraphicsItem* EditorGraphicsScene::CameraAt(int x, int y)

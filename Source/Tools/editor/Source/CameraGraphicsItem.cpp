@@ -1,4 +1,5 @@
 #include "CameraGraphicsItem.hpp"
+#include <algorithm>
 #include <QPen>
 #include <QPainter>
 #include <QTextStream>
@@ -20,7 +21,7 @@ CameraGraphicsItem::CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos
 
 QRectF CameraGraphicsItem::LabelRect() const
 {
-    return QRectF(static_cast<int>(rect().x()) + 10, static_cast<int>(rect().y()) + 10, 80, 20);
+    return QRectF(rect().x() + 10 * mUnit, rect().y() + 10 * mUnit, 80 * mUnit, 20 * mUnit);
 }
 
 void CameraGraphicsItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
@@ -57,20 +58,36 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
     {
         return;
     }
+    (void)aWidget;
+    PaintInfo(aPainter, aOption);
+}
 
+void CameraGraphicsItem::PaintInfo(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption)
+{
     // Draw the rect outline of the camera
-    QGraphicsRectItem::paint(aPainter, aOption, aWidget);
+    QGraphicsRectItem::paint(aPainter, aOption, nullptr);
 
-    // Draw the camera name
+    // Draw the camera name: the same size on the screen at every zoom (an annotation, not part of the level), but never more than a third of the camera's width
     if (mCamera && !mCamera->mName.empty())
     {
+        const qreal scale = std::max(0.0001, aPainter->worldTransform().m11());
+        qreal unit = 1.0 / scale;
+        unit = std::min(unit, rect().width() / 3.0 / 80.0);
+        mUnit = unit;
+        aPainter->save();
         aPainter->setBrush(QBrush(QColor::fromRgb(240, 240, 240)));
         aPainter->setPen(Qt::black);
-        aPainter->setOpacity(0.8);
-
-        const QRect textRect = LabelRect().toRect();
-        aPainter->drawRect(textRect);
-        aPainter->drawText(textRect, Qt::AlignCenter, QString::fromStdString(mCamera->mName));
+        aPainter->setOpacity(0.85);
+        const QRectF box = LabelRect();
+        aPainter->drawRect(box);
+        // the text at pixel size, scaled with the box
+        aPainter->translate(box.topLeft());
+        aPainter->scale(unit, unit);
+        QFont f = aPainter->font();
+        f.setPixelSize(14);
+        aPainter->setFont(f);
+        aPainter->drawText(QRectF(0, 0, 80, 20), Qt::AlignCenter, QString::fromStdString(mCamera->mName));
+        aPainter->restore();
     }
 }
 

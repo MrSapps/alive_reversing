@@ -104,7 +104,22 @@ Switch ids and exits are drawn **on the path view** (the level is the graph's la
 
 ![An AO path with all links](../../../build-ui/shots/tour_ao_links_show_all.png)
 
-Not yet: connecting two objects by dragging (setting the switch field for you) and "what leads to this door" across the mod.
+**Connecting:** select an object that sets a switch (a lever, foot switch, pull ring...): a green **link handle** appears at its right; drag it onto an object that reads a switch (a door, wall, lift mover...). Or right-click the writer > "Connect <field> to..." and click the reader (Escape cancels). The reader's switch field gets the writer's id; a writer with no id yet takes the reader's, and when neither has one both get the lowest free id (2 to 255). It is one undo step ("Connect Lever to Door via switch 12"). When an object has several switch fields (a door has its Switch ID and the hub ids, a timer trigger four outputs) a small menu asks which. Right-click a reader > "Disconnect <field> (switch N)" sets the field to what a new object has there (0, or 1 for hub ids and inputs): "Disconnect Door from switch 12".
+
+**What leads here:** select a door, well, teleporter or bird portal exit and choose Edit > "Find what leads here" (or right-click). The editor looks through the path files of the mod, the folder the path is in and the game's data, a file at a time so it stays responsive, and lists every exit that arrives at the object; double-click a row to go there (it joins the back/forward history).
+
+**Show all** checks the exits of other paths too, in the background, and a broken one shows its red "!" without selecting it. Following into the game's own data opens a copy that is named "(game data copy)", closes without a question while you have not changed it, and is only ever saved with Save As.
+
+**Zoom:** all annotations (link labels, arrows' heads, exit badges, "!" marks, the link handles and the camera name labels) keep the same size on the screen at every zoom; the objects' own pictures, LCD text and names are part of the level and scale with it. Zoomed far out, labels of "show all" are left out (the arrows stay) and a badge becomes a dot; labels never cover each other.
+
+
+## 2a. Recent mods and paths, and the foreground layer
+
+* **File > Recent mods / Recent paths** (and Mod > Recent mods) list the last ten, most recent first, each as its **full path**; one that is no longer there is shown disabled; **Clear** empties a list. With nothing open the start page lists the same (double-click). They are kept in `relive-editor.ini` (in the folder the editor is started from): `[recent]` `mods=<dir>, <dir>` and `paths=<file>, <file>`.
+* **Options > Foreground layer (FG1):** the foreground layer of a camera picture is a preview of the game's drawing order for the sprites. *In game order* covers them completely (a background animation under it cannot be seen), *Dimmed* (the default) is semi-transparent so what is behind shows, *Hidden* does not draw it. Whatever the choice, the objects' outlines, the collision lines, the camera outlines and names and the links are drawn above it, and an object under it can be clicked. Example: FeeCo path 1 camera 1 has a background animation completely under FG1.
+
+![FeeCo, FG1 in game order](../../../build-ui/shots/tour_feeco_fg1_in_game_order.png)
+![FeeCo, FG1 dimmed (the default)](../../../build-ui/shots/tour_feeco_fg1_dimmed.png)
 
 ## 4. Placing and the displays
 

@@ -175,6 +175,8 @@ set(PROJECT_SOURCES
     Source/SwitchConnect.hpp
     Source/LinkTargets.cpp
     Source/LinkOverlay.cpp
+    Source/EditorInfoLayer.cpp
+    Source/EditorInfoLayer.hpp
     Source/LeadsHere.cpp
     Source/LeadsHere.hpp
     Source/SwitchesPanel.cpp
@@ -281,6 +283,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationPlacementTests.cpp
     tests/EditorAutomationLevelTests.cpp
     tests/EditorAutomationLinksTests.cpp
+    tests/EditorAutomationRecentTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)

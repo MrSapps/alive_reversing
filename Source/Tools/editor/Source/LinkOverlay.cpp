@@ -5,6 +5,7 @@
 #include "Selection.hpp"
 #include "SwitchConnect.hpp"
 #include <QMenu>
+#include <QDebug>
 #include <QCursor>
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include <QElapsedTimer>
@@ -41,7 +42,7 @@ private:
 LinkOverlay::LinkOverlay(EditorTab& tab, TargetResolver::FindFile findFile)
     : mTab(tab), mResolver(std::move(findFile)), mObserver(std::make_unique<Observer>(*this))
 {
-    setZValue(1900000.0);
+    setZValue(3000000.0);
     setFlag(QGraphicsItem::ItemHasNoContents, false);
     setAcceptedMouseButtons(Qt::NoButton);
     mTab.GetModel().AddObserver(mObserver.get());
@@ -154,7 +155,8 @@ std::vector<MapObjectBase*> LinkOverlay::Focus()
 
 QRectF LinkOverlay::RectOf(const MapObjectBase* object) const
 {
-    return QRectF(object->XPos(), object->YPos(), std::max(object->Width(), 8), std::max(object->Height(), 8));
+    // the editor's objects keep their size in the bottom right fields (the panel's "width" and "height"), not a corner
+    return QRectF(object->XPos(), object->YPos(), std::max<int>(object->mBaseTlv->mBottomRightX, 8), std::max<int>(object->mBaseTlv->mBottomRightY, 8));
 }
 
 QRectF LinkOverlay::CameraRect(int cellX, int cellY) const
@@ -227,7 +229,11 @@ std::vector<LinkOverlay::VisibleExit> LinkOverlay::VisibleExits()
         {
             const std::string text = LinkTargets::Describe(e.mTarget, mTab.GetModel().LevelName(), mTab.GetModel().GetPathId());
             const QRectF r = RectOf(e.mObject);
-            e.mBadge = QRectF(r.left(), r.bottom() + 4, 12.0 * static_cast<qreal>(text.size()) * 0.62 + 14.0, 16.0);
+            QFont f;
+            f.setPixelSize(13);
+            const qreal w = QFontMetricsF(f).horizontalAdvance(QString::fromStdString(text)) + 14.0;
+            // 16 pixels high, as wide as its text, under the object's left side (a dot of 10 pixels when zoomed far out): in scene units of the zoom it was last drawn at
+            e.mBadge = mUnit > 5.0 ? QRectF(r.left(), r.bottom() + 4 * mUnit, 10 * mUnit, 10 * mUnit) : QRectF(r.left(), r.bottom() + 4 * mUnit, w * mUnit, 16 * mUnit);
         }
     }
     return exits;
@@ -279,90 +285,98 @@ static QPointF Edge(const QRectF& r, const QPointF& towards)
     return c + d * s;
 }
 
-static void DrawArrow(QPainter* p, const QPointF& fromIn, const QPointF& toIn, const QColor& colour, bool dashed, const QString& label, const QRectF& fromRect = QRectF(), const QRectF& toRect = QRectF())
+// Text in screen pixels whatever the zoom (an annotation of the editor, not part of the level), kept off other labels already drawn in this paint
+static bool DrawText(QPainter* p, const QPointF& centre, const QString& text, const QColor& colour, qreal u, std::vector<QRectF>* placed)
+{
+    QFont f;
+    f.setPixelSize(13);
+    f.setBold(true);
+    const QFontMetricsF fm(f);
+    const qreal w = fm.horizontalAdvance(text) + 8;
+    const qreal h = 18;
+    const QRectF box(centre.x() - w * u / 2, centre.y() - h * u / 2, w * u, h * u);
+    if (placed)
+    {
+        for (const QRectF& r : *placed)
+        {
+            if (r.intersects(box))
+            {
+                return false;
+            }
+        }
+        placed->push_back(box);
+    }
+    p->save();
+    p->translate(box.topLeft());
+    p->scale(u, u);
+    p->setFont(f);
+    p->setBrush(QColor(0, 0, 0, 190));
+    p->setPen(Qt::NoPen);
+    p->drawRoundedRect(QRectF(0, 0, w, h), 3, 3);
+    p->setPen(colour.lighter(130));
+    p->drawText(QRectF(0, 0, w, h), Qt::AlignCenter, text);
+    p->restore();
+    return true;
+}
+
+static void DrawHead(QPainter* p, const QPointF& to, const QPointF& tangentFrom, const QColor& colour, qreal u, qreal armLength)
+{
+    const QPointF tangent = to - tangentFrom;
+    const qreal tl = std::max<qreal>(1.0e-6, std::hypot(tangent.x(), tangent.y()));
+    const QPointF dir = tangent / tl;
+    const QPointF n(-dir.y(), dir.x());
+    // 12 pixels, but not more than a third of the arrow, so a short arrow is still an arrow
+    const qreal hLen = std::min(12.0 * u, std::max(armLength / 3.0, 3.0 * u));
+    QPolygonF head;
+    head << to << (to - dir * hLen + n * (hLen * 0.5)) << (to - dir * hLen - n * (hLen * 0.5));
+    p->setBrush(colour);
+    p->setPen(Qt::NoPen);
+    p->drawPolygon(head);
+}
+
+static void DrawArrow(QPainter* p, const QPointF& fromIn, const QPointF& toIn, const QColor& colour, bool dashed, const QString& label, const QRectF& fromRect, const QRectF& toRect, qreal u, std::vector<QRectF>* placed, bool showLabel)
 {
     QPointF from = fromIn;
     QPointF to = toIn;
+    QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
+    pen.setCosmetic(true);
     // Two objects side by side: the straight arrow would be a few pixels. It is drawn from the top of one over to the top of the other in an arc, so there is always an arrow to follow
     const qreal gap = std::hypot((to - from).x(), (to - from).y());
-    if (gap < 60.0 && !fromRect.isNull() && !toRect.isNull())
+    if (gap < 60.0 * u && u <= 2.0 && !fromRect.isNull() && !toRect.isNull())
     {
         from = QPointF(fromRect.center().x(), fromRect.top());
         to = QPointF(toRect.center().x(), toRect.top());
-        if (std::hypot((to - from).x(), (to - from).y()) < 14.0)
+        if (std::hypot((to - from).x(), (to - from).y()) < 14.0 * u)
         {
-            to.setX(to.x() + 14.0);
+            to.setX(to.x() + 14.0 * u);
         }
-        QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
-        pen.setCosmetic(true);
         p->setPen(pen);
         p->setBrush(Qt::NoBrush);
-        const QPointF ctrl((from.x() + to.x()) / 2, std::min(from.y(), to.y()) - 52.0);
+        const QPointF ctrl((from.x() + to.x()) / 2, std::min(from.y(), to.y()) - 52.0 * u);
         QPainterPath path(from);
         path.quadTo(ctrl, to);
         p->drawPath(path);
-        const QPointF tangent = to - ctrl;
-        const qreal tl = std::max<qreal>(1.0, std::hypot(tangent.x(), tangent.y()));
-        const QPointF u = tangent / tl;
-        const QPointF n(-u.y(), u.x());
-        QPolygonF head;
-        head << to << (to - u * 12.0 + n * 6.0) << (to - u * 12.0 - n * 6.0);
-        p->setBrush(colour);
-        p->setPen(Qt::NoPen);
-        p->drawPolygon(head);
-        if (!label.isEmpty())
+        DrawHead(p, to, ctrl, colour, u, std::hypot((to - ctrl).x(), (to - ctrl).y()));
+        if (showLabel && !label.isEmpty())
         {
-            QFont f;
-            f.setPixelSize(13);
-            f.setBold(true);
-            p->setFont(f);
-            const QFontMetricsF fm(f);
-            const QPointF lp((from.x() + to.x()) / 2, ctrl.y() + 26.0);
-            const QRectF box = fm.boundingRect(label).adjusted(-4, -2, 4, 2).translated(lp.x() - fm.horizontalAdvance(label) / 2, lp.y() - 8);
-            p->setBrush(QColor(0, 0, 0, 190));
-            p->setPen(Qt::NoPen);
-            p->drawRoundedRect(box, 3, 3);
-            p->setPen(colour.lighter(130));
-            p->drawText(box, Qt::AlignCenter, label);
+            DrawText(p, QPointF((from.x() + to.x()) / 2, ctrl.y() + 26.0 * u), label, colour, u, placed);
         }
         return;
     }
-    QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
-    pen.setCosmetic(true);
     p->setPen(pen);
     p->setBrush(Qt::NoBrush);
     const QPointF mid = (from + to) / 2;
     const QPointF d = to - from;
-    const qreal len = std::max<qreal>(1.0, std::hypot(d.x(), d.y()));
-    // A gentle bend, so two links between the same objects do not lie on each other
-    const QPointF ctrl = mid + QPointF(-d.y(), d.x()) * (18.0 / len);
+    const qreal len = std::max<qreal>(1.0e-6, std::hypot(d.x(), d.y()));
+    // A gentle bend (18 pixels), so two links between the same objects do not lie on each other
+    const QPointF ctrl = mid + QPointF(-d.y(), d.x()) * (18.0 * u / len);
     QPainterPath path(from);
     path.quadTo(ctrl, to);
     p->drawPath(path);
-    // Arrow head at `to`
-    const QPointF tangent = to - ctrl;
-    const qreal tl = std::max<qreal>(1.0, std::hypot(tangent.x(), tangent.y()));
-    const QPointF u = tangent / tl;
-    const QPointF n(-u.y(), u.x());
-    const qreal h = 12.0;
-    QPolygonF head;
-    head << to << (to - u * h + n * (h * 0.5)) << (to - u * h - n * (h * 0.5));
-    p->setBrush(colour);
-    p->setPen(Qt::NoPen);
-    p->drawPolygon(head);
-    if (!label.isEmpty())
+    DrawHead(p, to, ctrl, colour, u, len);
+    if (showLabel && !label.isEmpty())
     {
-        const QPointF lp = (from + 2 * ctrl + to) / 4;
-        QFont f;
-        f.setPixelSize(13);
-        f.setBold(true);
-        p->setFont(f);
-        const QRectF box = QFontMetricsF(f).boundingRect(label).adjusted(-4, -2, 4, 2).translated(lp.x() - QFontMetricsF(f).horizontalAdvance(label) / 2, lp.y());
-        p->setBrush(QColor(0, 0, 0, 190));
-        p->setPen(Qt::NoPen);
-        p->drawRoundedRect(box, 3, 3);
-        p->setPen(colour.lighter(130));
-        p->drawText(box, Qt::AlignCenter, label);
+        DrawText(p, (from + 2 * ctrl + to) / 4, label, colour, u, placed);
     }
 }
 
@@ -373,8 +387,14 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
     {
         return;
     }
-    const QRectF exposed = option->exposedRect.adjusted(-60, -60, 60, 60);
+    const qreal scale = std::max(0.0001, painter->worldTransform().m11());
+    const qreal u = 1.0 / scale;
+    mUnit = u;
+    const QRectF exposed = option->exposedRect.adjusted(-60 * u, -60 * u, 60 * u, 60 * u);
     painter->setRenderHint(QPainter::Antialiasing, true);
+    // Zoomed far out the labels would pile up: in "show all" they go below a quarter of the real size (the arrows stay), and a label never covers another
+    const bool labels = !(mMode == Mode::All && scale < 0.25);
+    std::vector<QRectF> placed;
 
     // Switch links, one per writer and reader of an id, labelled with the id and the operation; both objects of a link get an outline in the link's colour
     std::set<const MapObjectBase*> ends;
@@ -391,7 +411,7 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         {
             label += QStringLiteral(" ") + QString::fromStdString(l.mWriter->mOperation).replace('_', ' ');
         }
-        DrawArrow(painter, Edge(a, b.center()), Edge(b, a.center()), kSwitchColour, false, label, a, b);
+        DrawArrow(painter, Edge(a, b.center()), Edge(b, a.center()), kSwitchColour, false, label, a, b, u, &placed, labels);
         ends.insert(l.mWriter->mObject);
         ends.insert(l.mReader->mObject);
     }
@@ -403,7 +423,7 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         painter->setBrush(Qt::NoBrush);
         for (const MapObjectBase* o : ends)
         {
-            painter->drawRect(RectOf(o).adjusted(-3, -3, 3, 3));
+            painter->drawRect(RectOf(o).adjusted(-3 * u, -3 * u, 3 * u, 3 * u));
         }
     }
 
@@ -421,7 +441,7 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             const QPointF to(e.mTarget.mX, e.mTarget.mY);
             if (exposed.intersects(from.united(QRectF(to, QSizeF(1, 1)))))
             {
-                DrawArrow(painter, Edge(from, to), to, colour, e.mTarget.mLabel == "disabled", label);
+                DrawArrow(painter, Edge(from, to), to, colour, e.mTarget.mLabel == "disabled", label, QRectF(), QRectF(), u, &placed, labels);
             }
         }
         else if (e.mResolved.mSamePath)
@@ -448,24 +468,34 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             }
             if (e.mResolved.mResult == ResolvedTarget::Result::Found && exposed.intersects(from.united(to)))
             {
-                DrawArrow(painter, Edge(from, to.center()), Edge(to, from.center()), colour, !e.mResolved.mHasObject, label, from, to);
+                DrawArrow(painter, Edge(from, to.center()), Edge(to, from.center()), colour, !e.mResolved.mHasObject, label, from, to, u, &placed, labels);
             }
         }
         if (!e.mBadge.isEmpty() && exposed.intersects(e.mBadge))
         {
-            QFont f;
-            f.setPixelSize(13);
-            painter->setFont(f);
-            const QString text = QString::fromStdString(LinkTargets::Describe(e.mTarget, thisLevel, mTab.GetModel().GetPathId()));
-            const qreal w = QFontMetricsF(f).horizontalAdvance(text) + 14;
-            e.mBadge.setWidth(w);
             QPen pen(colour, 1.5);
             pen.setCosmetic(true);
             painter->setPen(pen);
             painter->setBrush(QColor(20, 10, 40, 220));
-            painter->drawRoundedRect(e.mBadge, 5, 5);
-            painter->setPen(colour.lighter(140));
-            painter->drawText(e.mBadge, Qt::AlignCenter, text);
+            if (scale < 0.2)
+            {
+                // Far out: a dot (a double click on it still follows the exit)
+                painter->drawEllipse(e.mBadge);
+            }
+            else
+            {
+                const QString text = QString::fromStdString(LinkTargets::Describe(e.mTarget, thisLevel, mTab.GetModel().GetPathId()));
+                painter->drawRoundedRect(e.mBadge, 5 * u, 5 * u);
+                painter->save();
+                painter->translate(e.mBadge.topLeft());
+                painter->scale(u, u);
+                QFont f;
+                f.setPixelSize(13);
+                painter->setFont(f);
+                painter->setPen(colour.lighter(140));
+                painter->drawText(QRectF(0, 0, e.mBadge.width() / u, e.mBadge.height() / u), Qt::AlignCenter, text);
+                painter->restore();
+            }
         }
     }
 
@@ -482,7 +512,7 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
                 painter->setPen(pen);
                 painter->setBrush(QColor(20, 50, 10, 220));
                 painter->drawEllipse(hr);
-                painter->drawLine(QPointF(hr.left() + 4, hr.center().y()), QPointF(hr.right() - 4, hr.center().y()));
+                painter->drawLine(QPointF(hr.left() + 4 * u, hr.center().y()), QPointF(hr.right() - 4 * u, hr.center().y()));
             }
         }
     }
@@ -507,19 +537,24 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         {
             continue;
         }
-        const QPointF c(r.right() + 2, r.top() - 2);
+        const QPointF c(r.right() + 2 * u, r.top() - 2 * u);
         QPolygonF tri;
-        tri << c + QPointF(-9, 0) << c + QPointF(9, 0) << c + QPointF(0, -16);
+        tri << c + QPointF(-9, 0) * u << c + QPointF(9, 0) * u << c + QPointF(0, -16) * u;
         painter->setBrush(kWarnColour);
         QPen pen(QColor(60, 40, 0), 1.2);
         pen.setCosmetic(true);
         painter->setPen(pen);
         painter->drawPolygon(tri);
+        painter->save();
+        painter->translate(c);
+        painter->scale(u, u);
         QFont f;
         f.setPixelSize(11);
         f.setBold(true);
         painter->setFont(f);
-        painter->drawText(QRectF(c.x() - 9, c.y() - 15, 18, 15), Qt::AlignCenter, QStringLiteral("!"));
+        painter->setPen(QColor(60, 40, 0));
+        painter->drawText(QRectF(-9, -15, 18, 15), Qt::AlignCenter, QStringLiteral("!"));
+        painter->restore();
     }
 }
 
@@ -549,7 +584,7 @@ bool LinkOverlay::FollowAt(const QPointF& scenePos)
 QRectF LinkOverlay::HandleRect(const MapObjectBase* object) const
 {
     const QRectF r = RectOf(object);
-    return QRectF(r.right() + 4, r.center().y() - 8, 16, 16);
+    return QRectF(r.right() + 4 * mUnit, r.center().y() - 8 * mUnit, 16 * mUnit, 16 * mUnit);
 }
 
 MapObjectBase* LinkOverlay::HandleObjectAt(const QPointF& scenePos)
@@ -560,7 +595,7 @@ MapObjectBase* LinkOverlay::HandleObjectAt(const QPointF& scenePos)
     }
     for (const SelectionHandle& h : mTab.GetSelection().Handles())
     {
-        if (h.mObject && mTab.GetModel().HasObject(h.mObject) && HandleRect(h.mObject).adjusted(-3, -3, 3, 3).contains(scenePos) && !SwitchConnect::WriterFields(Graph(), h.mObject).empty())
+        if (h.mObject && mTab.GetModel().HasObject(h.mObject) && HandleRect(h.mObject).adjusted(-3 * mUnit, -3 * mUnit, 3 * mUnit, 3 * mUnit).contains(scenePos) && !SwitchConnect::WriterFields(Graph(), h.mObject).empty())
         {
             return h.mObject;
         }

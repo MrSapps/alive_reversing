@@ -28,6 +28,8 @@ class PropertyTreeWidget;
 class QDockWidget;
 class QUndoView;
 class QLabel;
+class QMenu;
+class QListWidget;
 
 class EditorMainWindow final : public QMainWindow
 {
@@ -84,6 +86,13 @@ public:
     // "Find what leads here" for an arrival object (door, well, teleporter, bird portal exit): scans the path files of the mod, the folder the path is in and the game's data between events and lists the exits
     bool FindLeadsHere(EditorTab* tab, MapObjectBase* object);
     bool FollowLead(EditorTab* tab, const LeadSource& source);
+    // Recent mods and paths (File and Mod menus, and the welcome page): full paths, most recent first, about 10 each, kept in the editor's ini (relive-editor.ini in the working directory):
+    //   [recent]  mods=<dir>, <dir>, ...   paths=<file>, <file>, ...
+    QStringList RecentList(const QString& kind) const;
+    void AddRecent(const QString& kind, const QString& path);
+    void ClearRecent(const QString& kind);
+    void RebuildRecentMenus();
+    bool OpenModDirectory(const QString& dir);
     bool GoBack();
     bool GoForward();
     // The shown place, for tests and automation
@@ -225,7 +234,13 @@ private:
     std::vector<Place> mNav;
     int mNavPos = -1;
     int mLinkMode = 1;
+    int mForegroundMode = 1;
     bool mShowSwitchesPanel = false;
+    QMenu* mRecentModsMenu = nullptr;
+    QMenu* mRecentModsMenu2 = nullptr;
+    QMenu* mRecentPathsMenu = nullptr;
+    QListWidget* mWelcomeMods = nullptr;
+    QListWidget* mWelcomePaths = nullptr;
     QAction* mShowLinksAction = nullptr;
     QAction* mShowAllLinksAction = nullptr;
     QAction* mShowSwitchesPanelAction = nullptr;

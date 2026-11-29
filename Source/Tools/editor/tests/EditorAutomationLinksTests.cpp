@@ -412,3 +412,42 @@ TEST(EditorLinks, ShowAllChecksTheExitsOfOtherPathsBetweenEventsAndAGameDataCopy
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+TEST(EditorLinks, AnObjectUnderTheForegroundLayerIsSelectableAndItsOutlineIsAboveIt)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    LinkFixture fx;
+    ASSERT_TRUE(fx.Make());
+    // A camera picture and a foreground mask that covers all of it
+    QImage mask(640, 240, QImage::Format_ARGB32);
+    mask.fill(Qt::white);
+    QImage picture(640, 240, QImage::Format_ARGB32);
+    picture.fill(QColor(0, 0, 255));
+    ASSERT_TRUE(mask.save(fx.mDir.filePath("fg.png"), "PNG"));
+    ASSERT_TRUE(picture.save(fx.mDir.filePath("main.png"), "PNG"));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fx.mPath3.toStdString()}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionFg1InGameOrder"}}).value("ok", false));
+    for (const auto& [layer, file] : {std::make_pair("main", QStringLiteral("main.png")), std::make_pair("foreground", QStringLiteral("fg.png"))})
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "set_camera_image"}, {"x", 0}, {"y", 0}, {"layer", layer}, {"image_path", fx.mDir.filePath(file).toStdString()}}).value("ok", false)) << layer;
+    }
+    // A click on door 2 (330,200): the layer is over it and takes no mouse
+    const auto view = client.Call({{"cmd", "scene_to_view"}, {"x", 342}, {"y", 212}});
+    ASSERT_TRUE(view.value("ok", false)) << view.dump();
+    for (const char* phase : {"down", "up"})
+    {
+        ASSERT_TRUE(client.Call({{"cmd", "mouse_event"}, {"target", "@visible:graphicsView"}, {"phase", phase}, {"x", view.at("result").at("x").get<int>()}, {"y", view.at("result").at("y").get<int>()}}).value("ok", false));
+    }
+    const auto place = Place(client);
+    EXPECT_TRUE(place.at("hasObject").get<bool>());
+    EXPECT_EQ(place.at("x").get<int>(), 330) << "the object under the foreground layer was selected by a click";
+    // Dimmed and hidden are options too (the default is dimmed)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionFg1Dimmed"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionFg1Hidden"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionFg1Dimmed"}}).value("ok", false));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

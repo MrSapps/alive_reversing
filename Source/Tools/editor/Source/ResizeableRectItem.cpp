@@ -217,6 +217,37 @@ void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
     }
 }
 
+void ResizeableRectItem::PaintOutline(QPainter* aPainter) const
+{
+    if (mSprites && !mSprites->OverlaysShown())
+    {
+        return;
+    }
+    QPen pen(Qt::black, 2, Qt::SolidLine);
+    if (isSelected())
+    {
+        pen = QPen(Qt::red, 2, Qt::DashLine);
+    }
+    else if (!PlacementProblem().isEmpty())
+    {
+        pen = QPen(QColor(220, 0, 200), 3, Qt::SolidLine);
+    }
+    else if (mSpriteState == SpriteState::eError)
+    {
+        pen = QPen(QColor(255, 140, 0), 2, Qt::SolidLine);
+    }
+    else
+    {
+        // A thin light line inside the black one: the black alone is lost on a dark foreground
+        aPainter->setPen(QPen(QColor(255, 255, 255, 170), 4, Qt::SolidLine));
+        aPainter->setBrush(Qt::NoBrush);
+        aPainter->drawRect(QRectF(0, 0, mWidth, mHeight));
+    }
+    aPainter->setPen(pen);
+    aPainter->setBrush(Qt::NoBrush);
+    aPainter->drawRect(QRectF(0, 0, mWidth, mHeight));
+}
+
 void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsItem* /*aOption*/, QWidget* /*aWidget*/)
 {
     QRectF cRect(0, 0, mWidth, mHeight);

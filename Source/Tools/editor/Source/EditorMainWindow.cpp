@@ -33,6 +33,8 @@
 #include "PropertyTreeWidget.hpp"
 #include <QDockWidget>
 #include <QUndoView>
+#include <QListWidget>
+#include <QMenu>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QApplication>
@@ -310,6 +312,42 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         }
     });
 
+    // Options > Foreground layer (FG1): a preview of the game's order for the sprites only. In game order hides what is under it completely; dimmed (the default) lets it show through; hidden does not draw it.
+    // The outlines, lines, labels and links are above it in every case, so an object under it can be found and clicked.
+    {
+        auto* fgMenu = m_ui->menuOptions->addMenu(tr("Foreground layer (FG1)"));
+        fgMenu->setObjectName("menuForegroundLayer");
+        auto* group = new QActionGroup(fgMenu);
+        const int saved = m_Settings.value("sprites/fg1", 1).toInt();
+        const struct { const char* name; const char* text; const char* tip; } modes[3] = {
+            {"actionFg1InGameOrder", "In game order", "The foreground layer covers the sprites behind it completely, as in the game"},
+            {"actionFg1Dimmed", "Dimmed", "The foreground layer is semi-transparent over the sprites, so what is behind it still shows"},
+            {"actionFg1Hidden", "Hidden", "The foreground layer is not drawn"}};
+        for (int i = 0; i < 3; ++i)
+        {
+            QAction* a = fgMenu->addAction(tr(modes[i].text));
+            a->setObjectName(modes[i].name);
+            a->setToolTip(tr(modes[i].tip));
+            a->setCheckable(true);
+            group->addAction(a);
+            a->setChecked(i == (saved < 0 || saved > 2 ? 1 : saved));
+            connect(a, &QAction::toggled, this, [this, i](bool checked)
+            {
+                if (!checked)
+                {
+                    return;
+                }
+                mForegroundMode = i;
+                m_Settings.setValue("sprites/fg1", i);
+                for (int t = 0; t < m_ui->tabWidget->count(); t++)
+                {
+                    static_cast<EditorTab*>(m_ui->tabWidget->widget(t))->GetScene().SetForegroundMode(i);
+                }
+            });
+        }
+        mForegroundMode = saved < 0 || saved > 2 ? 1 : saved;
+    }
+
     // Options > Show shadow zone colours: the sprites inside a shadow zone are drawn with the colour the game gives them there (saved, on)
     mShowShadowZonesAction = m_ui->menuOptions->addAction(tr("Show shadow zone colours"));
     mShowShadowZonesAction->setObjectName("actionShowShadowZones");
@@ -329,6 +367,56 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
             }
         }
     });
+
+    // Recent mods and paths: File and Mod menus and the welcome page
+    {
+        mRecentModsMenu = m_ui->menuFile->addMenu(tr("Recent mods"));
+        mRecentModsMenu->setObjectName("menuRecentMods");
+        mRecentPathsMenu = m_ui->menuFile->addMenu(tr("Recent paths"));
+        mRecentPathsMenu->setObjectName("menuRecentPaths");
+        mRecentModsMenu2 = m_ui->menuMod->addMenu(tr("Recent mods"));
+        mRecentModsMenu2->setObjectName("menuRecentMods2");
+        for (QMenu* menu : {mRecentModsMenu, mRecentModsMenu2, mRecentPathsMenu})
+        {
+            connect(menu, &QMenu::aboutToShow, this, &EditorMainWindow::RebuildRecentMenus);
+        }
+        // The welcome page (nothing open): the same lists with their full paths
+        QWidget* area = new QWidget(m_ui->page);
+        auto* vbox = new QVBoxLayout(area);
+        m_ui->horizontalLayout_3->removeWidget(m_ui->lblStatus);
+        vbox->addWidget(m_ui->lblStatus);
+        auto* hbox = new QHBoxLayout();
+        vbox->addLayout(hbox);
+        const auto column = [&](const QString& title, QListWidget*& list, const char* name)
+        {
+            auto* col = new QVBoxLayout();
+            col->addWidget(new QLabel(title, area));
+            list = new QListWidget(area);
+            list->setObjectName(name);
+            list->setMinimumWidth(120);
+            list->setTextElideMode(Qt::ElideMiddle);
+            col->addWidget(list);
+            hbox->addLayout(col);
+        };
+        column(tr("Recent mods"), mWelcomeMods, "welcomeRecentMods");
+        column(tr("Recent paths"), mWelcomePaths, "welcomeRecentPaths");
+        m_ui->horizontalLayout_3->addWidget(area);
+        connect(mWelcomeMods, &QListWidget::itemActivated, this, [this](QListWidgetItem* item)
+            {
+                if (item->flags() & Qt::ItemIsEnabled)
+                {
+                    OpenModDirectory(item->data(Qt::UserRole).toString());
+                }
+            });
+        connect(mWelcomePaths, &QListWidget::itemActivated, this, [this](QListWidgetItem* item)
+            {
+                if (item->flags() & Qt::ItemIsEnabled)
+                {
+                    onOpenPath(item->data(Qt::UserRole).toString());
+                }
+            });
+        RebuildRecentMenus();
+    }
 
     // Links: arrows from the writers of a switch to its readers, and from a door or well to where it leads, drawn on the path view (see LinkOverlay)
     {
@@ -1162,6 +1250,124 @@ bool EditorMainWindow::GoForward()
     return true;
 }
 
+
+// ---- Recent mods and paths ----
+
+QStringList EditorMainWindow::RecentList(const QString& kind) const
+{
+    return m_Settings.value("recent/" + kind).toStringList();
+}
+
+void EditorMainWindow::AddRecent(const QString& kind, const QString& path)
+{
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    QStringList list = RecentList(kind);
+    list.removeAll(clean);
+    list.prepend(clean);
+    while (list.size() > 10)
+    {
+        list.removeLast();
+    }
+    m_Settings.setValue("recent/" + kind, list);
+    m_Settings.sync();
+    RebuildRecentMenus();
+}
+
+void EditorMainWindow::ClearRecent(const QString& kind)
+{
+    m_Settings.remove("recent/" + kind);
+    RebuildRecentMenus();
+}
+
+static bool RecentExists(const QString& kind, const QString& path)
+{
+    return kind == QLatin1String("mods") ? QFileInfo(path + QStringLiteral("/modinfo.json")).isFile() : QFileInfo(path).isFile();
+}
+
+void EditorMainWindow::RebuildRecentMenus()
+{
+    if (!mRecentModsMenu || !mWelcomeMods)
+    {
+        return; // the window is still being built (a last mod is reopened before the menus exist; they are filled when they are made)
+    }
+    const auto fill = [this](QMenu* menu, const QString& kind)
+    {
+        menu->clear();
+        const QStringList list = RecentList(kind);
+        int i = 0;
+        for (const QString& path : list)
+        {
+            const bool exists = RecentExists(kind, path);
+            QString text = path;
+            text.replace(QLatin1Char('&'), QStringLiteral("&&"));
+            QAction* a = menu->addAction(text);
+            a->setObjectName(QString("actionRecent_%1_%2_%3").arg(kind).arg(menu->objectName()).arg(i++));
+            a->setEnabled(exists);
+            a->setToolTip(exists ? path : tr("%1 (no longer there)").arg(path));
+            a->setStatusTip(path);
+            a->setData(path);
+            connect(a, &QAction::triggered, this, [this, kind, path]()
+                {
+                    if (kind == QLatin1String("mods"))
+                    {
+                        OpenModDirectory(path);
+                    }
+                    else
+                    {
+                        onOpenPath(path);
+                    }
+                });
+        }
+        if (list.isEmpty())
+        {
+            menu->addAction(tr("(nothing yet)"))->setEnabled(false);
+        }
+        else
+        {
+            menu->addSeparator();
+            QAction* clear = menu->addAction(tr("Clear"));
+            clear->setObjectName(QString("actionClearRecent_%1_%2").arg(kind, menu->objectName()));
+            connect(clear, &QAction::triggered, this, [this, kind]()
+                {
+                    ClearRecent(kind);
+                });
+        }
+        // the menus are the full paths: a long menu is as wide as the longest
+        menu->setToolTipsVisible(true);
+    };
+    fill(mRecentModsMenu, QStringLiteral("mods"));
+    fill(mRecentModsMenu2, QStringLiteral("mods"));
+    fill(mRecentPathsMenu, QStringLiteral("paths"));
+    const auto fillList = [&](QListWidget* list, const QString& kind)
+    {
+        list->clear();
+        for (const QString& path : RecentList(kind))
+        {
+            auto* item = new QListWidgetItem(path, list);
+            item->setData(Qt::UserRole, path);
+            const bool exists = RecentExists(kind, path);
+            item->setToolTip(exists ? path : tr("%1 (no longer there)").arg(path));
+            if (!exists)
+            {
+                item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+            }
+        }
+    };
+    fillList(mWelcomeMods, QStringLiteral("mods"));
+    fillList(mWelcomePaths, QStringLiteral("paths"));
+}
+
+bool EditorMainWindow::OpenModDirectory(const QString& dir)
+{
+    auto mod = ExecASync<std::unique_ptr<EditorMod>>("Loading mod...", [&]() { return EditorMod::LoadFromDirectory(dir); });
+    if (!mod)
+    {
+        QMessageBox::critical(this, tr("Error"), tr("That folder doesn't contain a modinfo.json."));
+        return false;
+    }
+    return SwitchToMod(std::move(mod));
+}
+
 bool EditorMainWindow::CloseAllTabs()
 {
     while (m_ui->tabWidget->count() > 0)
@@ -1198,6 +1404,10 @@ bool EditorMainWindow::SwitchToMod(std::unique_ptr<EditorMod> pMod)
     UpdateWindowTitle();
 
     m_Settings.setValue("last_open_mod_dir", mCurrentMod ? mCurrentMod->mDirectory : QString());
+    if (mCurrentMod)
+    {
+        AddRecent(QStringLiteral("mods"), mCurrentMod->mDirectory);
+    }
     return true;
 }
 
@@ -1232,14 +1442,7 @@ void EditorMainWindow::on_actionOpenMod_triggered()
         return;
     }
 
-    auto mod = ExecASync<std::unique_ptr<EditorMod>>("Loading mod...", [&]() { return EditorMod::LoadFromDirectory(dir); });
-    if (!mod)
-    {
-        QMessageBox::critical(this, tr("Error"), tr("That folder doesn't contain a modinfo.json."));
-        return;
-    }
-
-    SwitchToMod(std::move(mod));
+    OpenModDirectory(dir);
 }
 
 EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery)
@@ -1271,6 +1474,7 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
         return FindPathFileFor(view, level, path, fromMod);
     });
     ApplyLinkOptions(view);
+    view->GetScene().SetForegroundMode(mForegroundMode);
 
     // Keeps actionAdd_collision visibly "depressed" for exactly as long as this tab's
     // click-to-place tool is active - covers every way placement can end (the second click,
@@ -1335,6 +1539,7 @@ bool EditorMainWindow::onOpenPath(QString fullFileName)
         TabRecovery recovery;
         recovery.mStartsModified = model->UpgradedOnLoad();
         AddModelTab(std::move(model), fullFileName, false, recovery);
+        AddRecent(QStringLiteral("paths"), fullFileName);
 
         return true;
     }
