@@ -211,9 +211,9 @@ void EditorGraphicsScene::BuildFromModel(const QString& pathDirectory)
         {
             EditorCamera* pCam = model.CameraAt(x, y);
             auto pCameraGraphicsItem = mTab->MakeCameraGraphicsItem(pCam, model.CameraGridWidth() * x, y * model.CameraGridHeight(), model.CameraGridWidth(), model.CameraGridHeight());
-            pCameraGraphicsItem->Load(pathDirectory, [this](const QPixmap& pixmap)
+            pCameraGraphicsItem->Load(pathDirectory, [this](const QString& file)
                 {
-                    return mTab->CreateImage(pixmap);
+                    return mTab->CreateImageFromFile(file);
                 });
             addItem(pCameraGraphicsItem);
             mCameraItems[{static_cast<int>(x), static_cast<int>(y)}] = pCameraGraphicsItem;

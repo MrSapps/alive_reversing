@@ -189,9 +189,15 @@ namespace AutomationTest {
                 kill();
                 waitForFinished(5000);
             }
+            Untrack();
         }
 
+        // Remembers the started editor's pid so that a signal that kills the test binary kills the editor too
+        void Track();
+        void Untrack();
+
     private:
+        long mTrackedPid = 0;
         QTemporaryDir mRecoveryDir;
     };
 

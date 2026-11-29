@@ -185,3 +185,17 @@ std::vector<std::string> SpriteContext::ThemeNames(GameType game, ThemedType typ
 {
     return Themes::List(*mFs, RootPaths(LoaderFor(game)), type);
 }
+
+qint64 SpriteLoader::MemoryBytes() const
+{
+    qint64 bytes = 0;
+    for (const auto& [key, frame] : mCache)
+    {
+        bytes += frame.mImage.sizeInBytes();
+    }
+    for (const auto& [key, image] : mSheets)
+    {
+        bytes += image.sizeInBytes();
+    }
+    return bytes;
+}

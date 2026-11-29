@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QObject>
 #include <QPixmap>
 #include <QString>
 #include <cstdint>
@@ -9,6 +10,22 @@
 
 class ImageRecord;
 class ImageStoreState;
+
+// Tells the views that a picture they asked for (ImageRef::TryPixmap) is decoded now
+class ImageStoreNotifier final : public QObject
+{
+    Q_OBJECT
+public:
+    explicit ImageStoreNotifier(std::weak_ptr<ImageStoreState> state);
+    // A picture was asked for: decode the asked for ones one at a time between events
+    void Wake();
+signals:
+    void Decoded();
+private:
+    void DecodeSome();
+    std::weak_ptr<ImageStoreState> mState;
+    bool mScheduled = false;
+};
 
 // A camera image. Cheap to copy; a copy is another handle to the same image. The pixels are not
 // held here but by the ImageStore, which may have moved them to disk: Pixmap() brings them back.
@@ -23,8 +40,13 @@ public:
         return !mRecord;
     }
 
-    // The pixels, loaded back from disk if the store had spilled them.
+    // The pixels, loaded back from disk if the store had spilled them (or decoded now if they never were: a blocking call; painting uses TryPixmap).
     QPixmap Pixmap() const;
+    // The pixels if they are decoded; else a null pixmap, and the picture is asked for: the store decodes it in an idle step of the event loop and tells ImageStore::Notifier() (so a view
+    // paints a placeholder and draws again). `ready` says which.
+    QPixmap TryPixmap(bool* ready = nullptr) const;
+    // Writes a picture that came from a file to the backing file now, if it was not yet. Call before the file is overwritten (an edit saves the new picture over it): undo gets the old one back.
+    void BackUp() const;
 
     // Size of the pixels in memory, and whether they are there right now.
     qint64 Bytes() const;
@@ -65,17 +87,19 @@ public:
 // The one place that knows where camera images are. There is one store for the whole editor, shared
 // by every tab.
 //
-// Images a model shows always stay in memory and do not count against the budget. Images that only
-// an undo history refers to (replaced images, images of deleted cameras) do: over the budget, the
-// least recently used of them, across all tabs, are written to a PNG in the tab's own subdirectory
-// of the store's directory and their pixels are dropped. Pixmap() loads one back when an undo or
-// redo makes it current again.
+// Two budgets, both across all tabs:
+//  * the DECODED budget (a setting of the editor, 256 MiB by default): the pixels of every picture the editor holds, shown or not. A picture is decoded when something asks for its pixels (a
+//    view that paints it: lazily, between events), the least recently used are dropped when the total is over, and decoded again on demand. A picture loaded from a file (CreateFromFile) is
+//    dropped for free: it comes back from its file. A picture made in the editor (Create: an edited camera picture, not saved yet) is first written to a PNG in the tab's subdirectory of the store's
+//    directory, so an eviction never loses it. Identical files are one picture (shared by file). SetCurrentTab drops what the other tabs hold.
+//  * the HISTORY budget (32 MiB): of the pictures that only an undo history refers to (replaced pictures, pictures of deleted cameras), the least recently used are written to the backing
+//    PNG and dropped, as before. A loaded picture that an edit replaces is written to the backing file at that moment (the file it came from may be overwritten by the next save).
 class ImageStore final
 {
 public:
     // directory is where the spilled files go (it must exist; the caller removes it, the store
     // removes what it put in it).
-    ImageStore(const QString& directory, qint64 historyBudgetBytes);
+    ImageStore(const QString& directory, qint64 historyBudgetBytes, qint64 decodedBudgetBytes = Q_INT64_C(1) << 60);
     ~ImageStore();
     ImageStore(const ImageStore&) = delete;
     ImageStore& operator=(const ImageStore&) = delete;
@@ -88,6 +112,27 @@ public:
 
     // Makes an image of the pixels (a null ref for a null pixmap).
     ImageRef Create(int tabId, const QPixmap& pixmap);
+    // A picture of a file, not decoded yet (only its size is read); the same file is the same picture however many cameras and tabs use it. A null ref if it cannot be read.
+    ImageRef CreateFromFile(int tabId, const QString& fileName);
+    // The tab that is on screen: what the other tabs' pictures hold in memory is dropped (they come back when the tab is current and paints)
+    void SetCurrentTab(int tabId);
+    // The files of the pictures moved from `from` to `to` (a recovered path's pictures when it is first saved)
+    void RebasePaths(const QString& from, const QString& to);
+
+    qint64 DecodedBudget() const;
+    void SetDecodedBudget(qint64 bytes);
+    // How many pictures the store knows, and how many are decoded
+    int RecordCount() const;
+    // Paints that showed a placeholder, and pictures decoded at once inside a paint (see ImageRef::TryPixmap), for measurements
+    // How long (ms) after a miss pictures are decoded inside the paint; 0: always a placeholder first (a test)
+    void SetSyncDecodeWindowMs(int ms);
+    int PlaceholderCount() const;
+    int SyncDecodeCount() const;
+    int DecodedCount() const;
+    ImageStoreNotifier* Notifier() const
+    {
+        return mNotifier.get();
+    }
 
     // Spills until the history-only images are within the budget. Call after something that can
     // add one (an edit was pushed).
@@ -108,4 +153,5 @@ private:
     static std::set<const ImageRecord*> ShownRecords(const ImageStoreState& state);
 
     std::shared_ptr<ImageStoreState> mState;
+    std::unique_ptr<ImageStoreNotifier> mNotifier;
 };

@@ -39,3 +39,16 @@ Runs made for this file: seeds 101, 202 and 303 with 1200 steps on brewery 17, b
 * Ten biggest AE paths open in tabs at once (`audit/tour/t_memory.py`): the editor starts at 64 MiB; each tab adds 25 to 120 MiB (mines 4: +314 MiB for the first, the rest 25 to 120: the camera pictures held as pixmaps in the `ImageStore`, 2 to 5 MiB of PNG on disk per path becoming 22 to 44 cameras of 368 x 240 pixels and more); **ten tabs: 790 MiB**.
 * The `ImageStore` budget (32 MiB, `kImageHistoryBudgetBytes`) is for images that **only the undo histories** hold (a camera picture that an edit replaced); the pictures a model shows are always in memory and are not part of the budget. So the budget cannot be what bounds ten open paths: they are bounded by the paths. The history is what the budget protects.
 * Undo history after edits (`audit/tour/t_memory2.py`, ASan quarantine off): 2000 edits of one object on mines 4: RSS 148 MiB after opening, +68 MiB after the first 500 edits, +19 for the next 500, +8, then +0 (the first edits fill caches of sprites and the property panel); undoing 1000 of them: no change. Every edit keeps at most two objects (`ModelMemory`). **Nothing grows without bound that this measured.** With the default ASan quarantine the same run grows about 200 KiB per edit up to the quarantine's 256 MiB limit: that is freed memory ASan has not reused yet.
+
+## Memory after the global decoded-picture budget (measured 2026-11-29, `audit/tour/t_memory3.py`)
+
+Ten biggest AE paths open in tabs, Debug + ASan with the quarantine off (`quarantine_size_mb=0`; ASan still inflates heap numbers about 2 to 3 times compared with a release build). "Before" is the same binary with `RELIVE_EDITOR_EAGER_PICTURES=1`, which decodes every picture at open and never drops any (the old behaviour). Before this change every shown picture was held and the budget covered undo history only.
+
+| | before (eager) | after (lazy, 256 MiB budget) |
+|---|---|---|
+| decoded pictures after ten tabs (store accounting) | 264.3 MiB (451 pictures) | 12.3 MiB (21; the tab on screen only) |
+| RSS after ten tabs (quarantine off) | 463.6 MiB | 208.1 MiB |
+| after scrolling the last path end to end | 264.3 MiB decoded | 18.2 MiB decoded |
+| open time of the biggest path (mines 4, 44 cameras) | 1.37 s | 1.74 s (one run; 1.10 s in the first measurement: noise is about 0.3 s, so the same) |
+
+What held the memory per path before: the camera pictures (368 x 240 x 4 = 345 KiB each, so 15 MiB for 44 cameras), plus up to four layer pictures per camera and the masked copy `CameraLayersItem` kept per camera; sprites are 0.7 to 0.9 MiB for the whole editor (shared); the model keeps no copies of the image bytes (undo steps hold handles). The decoded budget bounds the pictures; the rest of the RSS (Qt, scene items, ASan metadata) is per object and is not a picture. Tests: `ImageStoreDecodedBudget.*` (store accounting, sharing, tab switch, placeholder, unsaved edit survives eviction, moved files) and `EditorMemory.*` (a 24 camera path scrolled end to end stays within a 5 MiB budget, a left tab holds nothing decoded and gets its pictures back, an edited picture survives a budget of zero and is saved).

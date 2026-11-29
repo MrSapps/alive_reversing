@@ -77,7 +77,7 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     : QMainWindow(aParent),
     m_ui(new Ui::EditorMainWindow),
     m_Settings("relive-editor.ini", QSettings::IniFormat),
-    mImageStore(std::make_shared<ImageStore>(mImageTempDir.path(), kImageHistoryBudgetBytes)),
+    mImageStore(std::make_shared<ImageStore>(mImageTempDir.path(), kImageHistoryBudgetBytes, m_Settings.value("memory/picture_budget_mb", 256).toLongLong() * 1024 * 1024)),
     mFileSystem(std::make_shared<FileSystem>()),
     mSprites(std::make_shared<SpriteContext>(mFileSystem)),
     mUnthemedStyle(QApplication::style()->objectName())
@@ -1791,6 +1791,11 @@ void EditorMainWindow::on_actionSave_all_triggered()
 
 void EditorMainWindow::on_tabWidget_currentChanged(int /*index*/)
 {
+    // What the tabs that are not on screen hold decoded is dropped
+    if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
+    {
+        mImageStore->SetCurrentTab(pTab->ImageTabId());
+    }
     SetLevelIsCurrent(false);
     UpdateWindowTitle();
 }

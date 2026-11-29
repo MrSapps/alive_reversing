@@ -170,7 +170,20 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     ui->propertyDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
     ui->undoHistoryDockWidget->setContextMenuPolicy(Qt::PreventContextMenu);
 
+    // A picture that was asked for and is decoded now is drawn
+    connect(mImageStore->Notifier(), &ImageStoreNotifier::Decoded, mScene.get(), [this]()
+        {
+            mScene->update();
+        });
     mScene->BuildFromModel(QDir(mPathDirectory).absolutePath());
+    // (a measurement switch: decode every picture at once as the editor used to, to compare the open time and the memory)
+    if (qEnvironmentVariableIsSet("RELIVE_EDITOR_EAGER_PICTURES"))
+    {
+        mModel->ForEachShownImage([](const ImageRef& image)
+            {
+                image.Pixmap();
+            });
+    }
 
     // Layer images added since the last save are on disk, but the layers file that lists them is only
     // written at a save: put back the ones a recovered document had.
@@ -871,6 +884,8 @@ void EditorTab::MoveRecoveredImagesTo(const QString& directory)
         }
         MoveFile(mPathDirectory + "/" + file, directory + "/" + file);
     }
+    // the pictures that were loaded from where they were are now in the new directory
+    mImageStore->RebasePaths(mPathDirectory, directory);
 }
 
 bool EditorTab::DoSave(QString fileName)

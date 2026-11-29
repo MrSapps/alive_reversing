@@ -234,6 +234,8 @@ void CameraManager::ChangeImage(EditorCamera& camera, TabImageIdx index, const Q
     mTab->CommitEdit(pending, mTab->GetScene().SelectedHandles());
 }
 
+static ImageRef CameraLayerImage(EditorCamera* pCamera, TabImageIdx index);
+
 void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
 {
     EditorCamera* pCamera = SelectedCamera();
@@ -261,6 +263,8 @@ void CameraManager::CreateCamera(bool dropEvent, QPixmap img)
     if (!pCamera->mName.empty())
     {
         auto index = dropEvent ? TabImageIdx::Main : static_cast<TabImageIdx>(ui->tabWidget->currentIndex());
+        // The file that the old picture was loaded from is about to be overwritten: keep the old picture for undo
+        CameraLayerImage(pCamera, index).BackUp();
         if (!SaveCameraImage(img, mTab->GetPathDirectory(), pCamera->mName, index))
         {
             return;

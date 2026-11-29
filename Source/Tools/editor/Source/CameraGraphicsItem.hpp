@@ -61,7 +61,7 @@ public:
 
     // Reads the images of the camera from the files next to the path; makeImage puts one in the
     // ImageStore.
-    void Load(QString basePath, const std::function<ImageRef(const QPixmap&)>& makeImage);
+    void Load(QString basePath, const std::function<ImageRef(const QString&)>& makeImage);
 
 private:
     // Scene units per screen pixel as of the last paint (the label's size)

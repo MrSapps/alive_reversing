@@ -1,4 +1,5 @@
 #include "CameraGraphicsItem.hpp"
+#include <QFileInfo>
 #include <algorithm>
 #include <QPen>
 #include <QPainter>
@@ -51,7 +52,17 @@ void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsIte
 
         QRect camImgRect = QRect(static_cast<int>(rect().x()) + offX, static_cast<int>(rect().y()) + offY, 368, 240);
 
-        aPainter->drawPixmap(camImgRect, mCamera->mCameraImageandLayers.mCameraImage.Pixmap());
+        // Decoded when it is first painted, in an idle step: until then a dark placeholder of the picture's size
+        bool ready = false;
+        const QPixmap picture = mCamera->mCameraImageandLayers.mCameraImage.TryPixmap(&ready);
+        if (ready)
+        {
+            aPainter->drawPixmap(camImgRect, picture);
+        }
+        else
+        {
+            aPainter->fillRect(camImgRect, QColor(30, 30, 38));
+        }
     }
 
     if (!mShowOutline)
@@ -102,14 +113,13 @@ static QByteArray ReadAll(QString fileName)
     return f.readAll();
 }
 
-static ImageRef LoadImage(const QString& fileName, const std::function<ImageRef(const QPixmap&)>& makeImage)
+// The picture of a file, not decoded: the store decodes it when it is painted (and drops it again when the pictures held are over the budget)
+static ImageRef LoadImage(const QString& fileName, const std::function<ImageRef(const QString&)>& makeImage)
 {
-    QPixmap pixmap;
-    pixmap.loadFromData(ReadAll(fileName));
-    return makeImage(pixmap);
+    return QFileInfo::exists(fileName) ? makeImage(fileName) : ImageRef();
 }
 
-void CameraGraphicsItem::Load(QString basePath, const std::function<ImageRef(const QPixmap&)>& makeImage)
+void CameraGraphicsItem::Load(QString basePath, const std::function<ImageRef(const QString&)>& makeImage)
 {
     if (mCamera->mName.empty())
     {

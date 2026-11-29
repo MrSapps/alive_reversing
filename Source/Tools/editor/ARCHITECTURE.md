@@ -75,8 +75,25 @@ notification. What it must do:
 ## ImageStore
 
 `Source/ImageStore.*`. One store for the whole editor, owned (shared with every tab) by
-`EditorMainWindow`. Images a model shows stay in memory. Images only an undo history refers to count
-against one budget (`kImageHistoryBudgetBytes`, 32 MiB, in `EditorMainWindow.cpp`); over it, the
+`EditorMainWindow`. Two budgets, both across all tabs.
+
+**Decoded budget** (setting `memory/picture_budget_mb`, default 256 MiB): the pixels of every picture
+the editor holds, shown or not. A camera picture is an `ImageRef` made by `CreateFromFile`: only the
+header is read at open, and the same file is one record however many cameras or tabs use it.
+`CameraGraphicsItem::paint` and `CameraLayersItem::paint` ask with `TryPixmap`: a picture that is not
+decoded gives a placeholder (dark rectangle) and is decoded in an idle step of the event loop
+(`ImageStoreNotifier`, at most 8 ms per step); misses in the first 25 ms of a paint burst are decoded at once instead (no flash of placeholders on a tab switch: measured 0 placeholders for 4 visible cameras), then the scene is updated. No nested event loops.
+Over the budget the least recently used are dropped (`EvictToDecodedBudget`) and come back from their
+file (or from the backing PNG). `SetCurrentTab` (tab switch) drops everything the current tab does not
+show, so a background tab holds no decoded pictures. A picture made in the editor (`Create`) is
+written to the backing PNG before its pixels are dropped, so an unsaved edited picture is never lost;
+a loaded picture that an edit replaces is written there too (`BackUp`, called before the edit
+overwrites its file, and `Enforce`). The model never copies camera image bytes per undo step: an undo
+step holds `ImageRef` handles (a pointer to the one record), so ten steps on one picture are one
+picture. The masked FG/BG copies in `CameraLayersItem` are cached only for cameras painted just now.
+
+**History budget** (`kImageHistoryBudgetBytes`, 32 MiB, in `EditorMainWindow.cpp`): images only an undo history refers to count
+against one budget; over it, the
 least recently used, across all tabs, are written as PNG to a per-tab temporary subdirectory and
 loaded back when an undo or redo makes them current. Closing a tab removes its subdirectory,
 quitting the whole temporary directory. A camera's PNGs are written when the image is set; its

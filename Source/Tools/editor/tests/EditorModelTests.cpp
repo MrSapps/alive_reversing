@@ -3070,3 +3070,162 @@ TEST(ModelMemory, AMoveOfOneObjectKeepsOneObjectInTheEditAndTheHistoryDoesNotGro
         }
     }
 }
+
+// ---- The decoded budget: one bounded store for every picture the editor shows ------------------
+
+static QString WritePng(const QString& dir, const QString& name, int seed)
+{
+    const QString file = dir + "/" + name;
+    EXPECT_TRUE(PatternPixmap(100, 100, seed).save(file, "PNG"));
+    return file;
+}
+
+TEST(ImageStoreDecodedBudget, PicturesOfFilesAreDecodedOnDemandStayWithinTheBudgetAndComeBackIdentical)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 3 * kTestImageBytes);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    std::vector<ImageRef> refs;
+    for (int i = 0; i < 10; ++i)
+    {
+        refs.push_back(store.CreateFromFile(tab, WritePng(dir.path(), "p" + QString::number(i) + ".png", i)));
+        shown.mShown.push_back(refs.back());
+        ASSERT_FALSE(refs.back().IsNull());
+    }
+    EXPECT_EQ(store.DecodedCount(), 0) << "nothing is decoded until something asks for it";
+    EXPECT_EQ(refs[0].Bytes(), kTestImageBytes) << "the size is known from the header";
+
+    // Painting every one in turn: the decoded ones never pass the budget, and an evicted one is the same picture when it comes back
+    for (int round = 0; round < 2; ++round)
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            const QPixmap p = refs[static_cast<size_t>(i)].Pixmap();
+            EXPECT_EQ(p.toImage().convertToFormat(QImage::Format_ARGB32), PatternPixmap(100, 100, i).toImage().convertToFormat(QImage::Format_ARGB32));
+            EXPECT_LE(store.MemoryBytes(), 3 * kTestImageBytes) << "over the decoded budget after picture " << i;
+        }
+    }
+    EXPECT_GE(store.DecodedCount(), 1);
+    EXPECT_LE(store.DecodedCount(), 3);
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, TheSameFileIsOnePictureAndAnotherTabsPicturesAreDroppedWhenATabIsLeft)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 100 * kTestImageBytes);
+    ShownSet shown1, shown2;
+    const int tab1 = store.RegisterTab(&shown1);
+    const int tab2 = store.RegisterTab(&shown2);
+    const QString file = WritePng(dir.path(), "same.png", 1);
+    const ImageRef a = store.CreateFromFile(tab1, file);
+    const ImageRef b = store.CreateFromFile(tab2, file);
+    EXPECT_EQ(a, b) << "identical pictures are shared, not duplicated";
+    EXPECT_EQ(store.RecordCount(), 1);
+    shown1.mShown.push_back(a);
+    shown2.mShown.push_back(store.CreateFromFile(tab2, WritePng(dir.path(), "other.png", 2)));
+    a.Pixmap();
+    shown2.mShown[0].Pixmap();
+    EXPECT_EQ(store.DecodedCount(), 2);
+    // Tab 2 is on screen: what only tab 1 shows is dropped; tab 1 again: the other way round, and the pictures come back
+    store.SetCurrentTab(tab2);
+    EXPECT_EQ(store.DecodedCount(), 1);
+    EXPECT_FALSE(a.InMemory());
+    store.SetCurrentTab(tab1);
+    EXPECT_FALSE(shown2.mShown[0].InMemory()) << "a background tab holds no decoded pictures";
+    EXPECT_EQ(a.Pixmap().size(), QSize(100, 100));
+    store.UnregisterTab(tab1);
+    store.UnregisterTab(tab2);
+}
+
+TEST(ImageStoreDecodedBudget, APictureMadeInTheEditorIsNeverLostByEvictionAndAReplacedFileIsKept)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    // an edited picture: made in the editor, not saved anywhere
+    const QPixmap edited = PatternPixmap(100, 100, 77);
+    ImageRef made = store.Create(tab, edited);
+    shown.mShown.push_back(made);
+    store.SetDecodedBudget(0);
+    EXPECT_FALSE(made.InMemory());
+    EXPECT_EQ(made.Pixmap().toImage().convertToFormat(QImage::Format_ARGB32), edited.toImage().convertToFormat(QImage::Format_ARGB32)) << "it came back from the backing file";
+
+    // a picture of a file that an edit replaces: the file is overwritten (a save); the undo step still has the old pixels
+    const QString file = WritePng(dir.path(), "cam.png", 5);
+    ImageRef loaded = store.CreateFromFile(tab, file);
+    shown.mShown = {loaded};
+    store.Enforce();
+    shown.mShown = {store.Create(tab, PatternPixmap(100, 100, 6))}; // replaced: only the history holds `loaded`
+    store.Enforce();
+    ASSERT_TRUE(PatternPixmap(100, 100, 6).save(file, "PNG")); // the save writes the new picture over the file
+    EXPECT_EQ(loaded.Pixmap().toImage().convertToFormat(QImage::Format_ARGB32), PatternPixmap(100, 100, 5).toImage().convertToFormat(QImage::Format_ARGB32)) << "undo after the save gets the old picture";
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, AnUndecodedPictureGivesAPlaceholderAndIsDecodedBetweenEvents)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 10 * kTestImageBytes);
+    store.SetSyncDecodeWindowMs(0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    ImageRef ref = store.CreateFromFile(tab, WritePng(dir.path(), "late.png", 3));
+    shown.mShown.push_back(ref);
+    bool ready = true;
+    EXPECT_TRUE(ref.TryPixmap(&ready).isNull());
+    EXPECT_FALSE(ready) << "a placeholder is drawn first";
+    EXPECT_FALSE(ref.InMemory());
+    int decoded = 0;
+    QObject::connect(store.Notifier(), &ImageStoreNotifier::Decoded, [&]() { ++decoded; });
+    for (int i = 0; i < 200 && !ref.InMemory(); ++i)
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    EXPECT_TRUE(ref.InMemory()) << "decoded in an idle step";
+    EXPECT_GE(decoded, 1) << "the views are told";
+    EXPECT_FALSE(ref.TryPixmap(&ready).isNull());
+    EXPECT_TRUE(ready);
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, MovedPicturesAreFoundAtTheirNewPlace)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 0);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    QDir().mkpath(dir.filePath("from"));
+    QDir().mkpath(dir.filePath("to"));
+    const QString file = WritePng(dir.filePath("from"), "a.png", 9);
+    ImageRef ref = store.CreateFromFile(tab, file);
+    shown.mShown.push_back(ref);
+    ASSERT_TRUE(QFile::rename(file, dir.filePath("to/a.png")));
+    store.RebasePaths(dir.filePath("from"), dir.filePath("to"));
+    EXPECT_EQ(ref.Pixmap().size(), QSize(100, 100));
+    store.UnregisterTab(tab);
+}
+
+TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothingFlashes)
+{
+    QTemporaryDir dir;
+    ImageStore store(dir.path(), 1 << 30, 100 * kTestImageBytes);
+    ShownSet shown;
+    const int tab = store.RegisterTab(&shown);
+    std::vector<ImageRef> refs;
+    for (int i = 0; i < 4; ++i)
+    {
+        refs.push_back(store.CreateFromFile(tab, WritePng(dir.path(), "w" + QString::number(i) + ".png", i)));
+    }
+    bool ready = false;
+    for (const ImageRef& r : refs)
+    {
+        EXPECT_FALSE(r.TryPixmap(&ready).isNull());
+        EXPECT_TRUE(ready);
+    }
+    EXPECT_EQ(store.PlaceholderCount(), 0);
+    EXPECT_EQ(store.SyncDecodeCount(), 4);
+    store.UnregisterTab(tab);
+}

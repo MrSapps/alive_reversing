@@ -156,6 +156,19 @@ public:
     {
         return mImageStore->Create(mImageTabId, pixmap);
     }
+    // A picture of a file that is decoded when it is painted (see ImageStore::CreateFromFile)
+    ImageRef CreateImageFromFile(const QString& file)
+    {
+        return mImageStore->CreateFromFile(mImageTabId, file);
+    }
+    int ImageTabId() const
+    {
+        return mImageTabId;
+    }
+    ImageStore& Images() const
+    {
+        return *mImageStore;
+    }
 
     void EditTransparency();
 

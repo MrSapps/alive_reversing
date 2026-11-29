@@ -17,6 +17,8 @@
 #include "CameraManager.hpp"
 #include "LevelDocument.hpp"
 #include "LinkOverlay.hpp"
+#include "ImageStore.hpp"
+#include <QFile>
 #include "SwitchesPanel.hpp"
 #include "LinkTargets.hpp"
 #include "LeadsHere.hpp"
@@ -474,6 +476,45 @@ namespace Automation
                 MapObjectBase* o = find(request.at("object"));
                 r["ok"] = o && tab->DisconnectSwitch(o, request.at("object").value("field", std::string()));
             }
+            return r;
+        }
+        if (cmd == "memory_report")
+        {
+            // What holds memory (view state): the decoded pictures of the one store (all tabs), the budget, the sprites, this process's resident size. "budget_mb" sets the decoded budget first.
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            ImageStore& store = tab->Images();
+            if (request.contains("budget_mb"))
+            {
+                store.SetDecodedBudget(request.at("budget_mb").get<long long>() * 1024 * 1024);
+            }
+            nlohmann::json r = nlohmann::json::object();
+            r["decodedBytes"] = store.MemoryBytes();
+            r["decodedCount"] = store.DecodedCount();
+            r["records"] = store.RecordCount();
+            r["placeholders"] = store.PlaceholderCount();
+            r["syncDecodes"] = store.SyncDecodeCount();
+            r["spilled"] = store.SpilledCount();
+            r["budgetBytes"] = store.DecodedBudget();
+            r["historyOnlyBytes"] = store.HistoryOnlyBytes();
+            qint64 sprites = 0;
+            if (tab->GetSpriteContext())
+            {
+                sprites = tab->GetSpriteContext()->LoaderFor(tab->GetModel().Game()).MemoryBytes();
+            }
+            r["spriteBytes"] = sprites;
+            qint64 rss = 0;
+            QFile status("/proc/self/status");
+            if (status.open(QIODevice::ReadOnly))
+            {
+                for (const QByteArray& line : status.readAll().split('\n'))
+                {
+                    if (line.startsWith("VmRSS:"))
+                    {
+                        rss = line.mid(6).trimmed().split(' ').first().toLongLong() * 1024;
+                    }
+                }
+            }
+            r["rssBytes"] = rss;
             return r;
         }
         if (cmd == "recent_lists")
