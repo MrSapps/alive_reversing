@@ -95,6 +95,14 @@ add_test(NAME automation_start_option
         -DWORK_DIR=${CMAKE_BINARY_DIR}/start_option
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_option.cmake)
 
+# -start with a mod whose config start names another level: the -start wins (only one new game)
+add_test(NAME automation_start_wins_over_config_start
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+
 # The same script run twice must hash the whole world the same on every frame
 add_test(NAME automation_determinism
     COMMAND ${CMAKE_COMMAND}

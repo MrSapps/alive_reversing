@@ -86,6 +86,7 @@ BaseAliveGameObject* NewGame::MakeAbe(ResourceManager& resMan, BaseMap& map, con
 void NewGame::Finish(BaseMap& map, const Where& where)
 {
     const bool isAe = GetGameType() == GameType::eAe;
+    LOG_INFO("[new game] begun at level %d path %d camera %d", static_cast<int>(where.mLevel), static_cast<int>(where.mPath), static_cast<int>(where.mCamera));
     if (!where.mHasPosition && sControlledCharacter)
     {
         // Where DDCheat's teleport puts him

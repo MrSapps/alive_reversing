@@ -1118,7 +1118,15 @@ void Engine::Run()
     EReliveLevelIds startLevel = start.mLevel;
     s32 startPath = start.mPath;
     s32 startCamera = start.mCamera;
-    if (!mMap->IsMenuLevel(startLevel) && !mMap->IsCreditsLevel(startLevel))
+    // An explicit -start or a script's `start` wins: it begins the game itself, so the config's start must not begin a second one
+    const bool explicitStart = mAutomation && mAutomation->BeginsANewGame();
+    if (explicitStart)
+    {
+        startLevel = EReliveLevelIds::eMenu;
+        startPath = 1;
+        startCamera = mGameType == GameType::eAe ? 25 : 10;
+    }
+    if (!explicitStart && !mMap->IsMenuLevel(startLevel) && !mMap->IsCreditsLevel(startLevel))
     {
         mNewGameWhere.mLevel = startLevel;
         mNewGameWhere.mPath = static_cast<s16>(startPath);

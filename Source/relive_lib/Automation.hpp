@@ -192,6 +192,19 @@ public:
 
     Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands);
 
+    // True if a command begins a new game: then the game_config's own start must not also begin one
+    bool BeginsANewGame() const
+    {
+        for (const Command& command : mCommands)
+        {
+            if (command.mName == "start")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // For -start: run the commands (a `start`), then leave the game to the player instead of quitting; none of what a script run changes (the sound debug's script frame, the timeout) applies
     void SetPlayMode()
     {
