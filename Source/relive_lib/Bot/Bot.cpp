@@ -1216,16 +1216,48 @@ bool Bot::Replan(BaseMap& map)
         const EdgeKind kind = mKnow->mNav.Edges()[st.mEdge].mKind;
         return kind == EdgeKind::eWalk || kind == EdgeKind::eRoll || kind == EdgeKind::eHop || kind == EdgeKind::eRunJump || kind == EdgeKind::eFall || kind == EdgeKind::eHoistUp || kind == EdgeKind::eHoistDown;
     };
+    // (and only where they are walked back: the way from where they end to each Mudokon goes by where they
+    // begin. Zulag 14: the drop at 487,1400 down to the wheels of 1500, with the two Mudokons at 912 on the
+    // floor of 1400, which the Glukkon's Slig clears; gone straight at, along it past the two Sligs there.)
+    const auto walkedBack = [&](s32 lastEdge, const Goap::Action& together)
+    {
+        const NavGraph& nav = mKnow->mNav;
+        const s32 start = nav.Edges()[domain.mSteps[first.mTag].mEdge].mFrom;
+        const NavGraph::EdgeCost plain = [](const NavEdge& e) -> s32
+        {
+            return e.mCost;
+        };
+        for (const Goap::Fact& pre : together.mPre)
+        {
+            for (const Entity& mud : pre.mKey >= Key::Mud(0) && pre.mKey < Key::Mud(1000000) ? mWorld.mEntities : std::vector<Entity>{})
+            {
+                const s32 at = mud.mId == pre.mKey - Key::Mud(0) ? nav.NodeAt(mud.mLive ? mud.mLiveX : mud.CentreX(), mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf) : -1;
+                std::vector<s32> way;
+                if (at < 0)
+                {
+                    continue;
+                }
+                if (!nav.FindPath(nav.Edges()[lastEdge].mTo, at, plain, way) || std::none_of(way.begin(), way.end(), [&](s32 e)
+                                                                                               { return nav.Edges()[e].mTo == start; }))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
     if (mTask && doing == &first && onFoot(domain.mSteps[first.mTag]))
     {
+        s32 lastEdge = domain.mSteps[first.mTag].mEdge;
         for (std::size_t i = 1; i < best.mSteps.size(); i++)
         {
             const DomainStep& next = domain.mSteps[actions[best.mSteps[i]].mTag];
             if (next.mKind == StepKind::eLogic || onFoot(next))
             {
+                lastEdge = onFoot(next) ? next.mEdge : lastEdge;
                 continue;
             }
-            if (next.mKind == StepKind::eTogether)
+            if (next.mKind == StepKind::eTogether && walkedBack(lastEdge, actions[best.mSteps[i]]))
             {
                 doing = &actions[best.mSteps[i]];
                 Log("the crossings are on the way to the wheels: straight on to " + doing->mName);
