@@ -661,6 +661,12 @@ Each object's colour by the level it is made in (a `TintEntry` table in 33 objec
 * The Stock Yards' looks that were level tests in the objects are data: the AO Sligs' and timed mines' palettes (only a level with a row, as the original), the blue rocks and rock sacks, the Abe, Mudokon and Slog gibs' palettes, the doves' and the particle bursts' colour.
 * Objects with a tint table: 33 files lost their table; `TintEntry`, `SetTint(table)` and `SetTintTerminated` are gone.
 
+### Stage 12b proof gap closed: the spawn commands pend what they spawn
+
+The automation `spawn` command (`AutomationSpawn::Pend`, run by `Automation.cpp` before the object is made, then a wait for the loader threads so the object is made in that same frame) asks for the animations of what it makes, so the spawn scenarios no longer abort in AE. New spawns `gibs_mud` and `gibs_slog` make the Mudokon and Slog gibs, with the palettes of 12b. `burst_meat` stays AO only: AE has no Meat_Gib animation (the known warning, id 24). Test harness only: no game behaviour changes.
+
+Proof: the reference is the 12a tree (05c162f60) plus the identical four harness files (uncommitted, throwaway worktree), on data converted by it (`editor_game_data_q2`); the new side is this tree on `editor_game_data_q3`. Per camera: spawn all gibs, bursts and blood, then `take_damage eMudokon eAirExplosion` or `eSlog eAirExplosion` where the camera has one; full hash log and four screenshots. 9 AE cameras (all nine spawns) and 13 AO cameras (6 with a Mudokon, 8 with a Slog; AO has burst_meat): 22 of 22 identical in hash and in pixels, and every run draws the effects (thousands of pixels differ between the first and second screenshot). A first run with the spawn waiting a few frames for the load gave differences even between two runs of the reference: the spawn frame depended on thread timing. The blocking wait fixed that.
+
 ### Known warnings (not changed)
 
 A from-scratch start of `rupture_farms_return 7 5` twice logs two "wasn't pended" warnings, for animation ids 24 (`Meat_Gib` by the enum order) and 690 (`Explosion_Stick`): they are the same on the data branch before the merges and on this tree, and the AE `Explosion_Stick` ones are older. Not changed on purpose.

@@ -1052,6 +1052,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             return false;
         }
+        // Ask for what it needs first and wait for the worker threads to load it, so the object is made in this very frame
+        // whatever the load time (waiting a few frames instead would make the run depend on the timing of the threads)
+        AutomationSpawn::Pend(args[0], mResMan);
+        while (mResMan.IsLoading())
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
         if (!AutomationSpawn::Spawn(args[0], mResMan, map))
         {
             Fail(command, "there is no controlled character");
