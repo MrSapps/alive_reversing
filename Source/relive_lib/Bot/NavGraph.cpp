@@ -1484,7 +1484,18 @@ void NavGraph::Build(const NavInput& input)
             const bool standingWall = WallBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf, n.mHalf ? 25 : 50);
 
             s32 fy = 0;
-            const s32 nearLine = FloorNear(nx, n.mY, n.mHalf, step / 2 + 2, &fy);
+            s32 nearLine = FloorNear(nx, n.mY, n.mHalf, step / 2 + 2, &fy);
+            // (over a screen's edge where the floor goes on far off, as AO's cameras have: the game puts him on the first
+            // floor down from 40 over him to 40 under, MapFollowMeAO's VCheckCollisionLineStillValid(40). Monsaic Lines'
+            // path 1: off 5735,678 onto 6384,657, where the floor below at 757 was taken for where he would come down.)
+            if (std::abs(nx - n.mX) > 3 * step)
+            {
+                nearLine = FloorBelow(nx, n.mY - 40, n.mHalf, &fy);
+                if (nearLine >= 0 && fy > n.mY + 40)
+                {
+                    nearLine = -1;
+                }
+            }
             if (nearLine >= 0)
             {
                 const s32 to = NodeOnLine(nearLine, nx);
