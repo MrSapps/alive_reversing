@@ -1330,10 +1330,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // what it sees)
                     e.mInputs[2] = t.mNoiseWakeUpDistance;
                     e.mInputs[3] = t.mShootOnSightDelay;
-                    if (GetGameType() == GameType::eAe)
-                    {
-                        SligBeat(path, t.mSligBoundId, e.mBeatMin, e.mBeatMax);
-                    }
+                    SligBeat(path, t.mSligBoundId, e.mBeatMin, e.mBeatMax);
                     break;
                 }
                 case ReliveTypes::eTeleporter:
