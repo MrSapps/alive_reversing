@@ -7,11 +7,11 @@ e = Ed('ae','tfb1l'); opts(e)
 for level, path in (('mines',4),('feeco_depot',3),('barracks',1),('brewery',2)):
     e.open(level,path)
     mo = [i for i in e.items if i['kind']=='map_object']
-    r = e.call(cmd='links', mode='all', scale=1.0)
+    r = e.call(cmd='links', mode='all', scale=1.0, measure=True)
     drawn = r.get('drawn')
     if drawn is not None:
         bent = sum(1 for d in drawn if len(d['line'])>2)
-        print('%s/%d: %d objects, %d lines (%d bent, %d with a label), layout %.1f ms' % (level, path, len(mo), len(drawn), bent, sum(1 for d in drawn if d['labelBox']), r['layoutMicros']/1000.0), flush=True)
+        print('%s/%d: %d objects, %d lines (%d bent, %d with a label), full routes %.1f ms, zoom step %.1f ms, object drag step %.1f ms' % (level, path, len(mo), len(drawn), bent, sum(1 for d in drawn if d['labelBox']), r['fullMicros']/1000.0, r['zoomStepMicros']/1000.0, r['modelChangeStepMicros']/1000.0), flush=True)
     sw = r['switchLinks']
     if sw:
         w = sw[0]['writer']

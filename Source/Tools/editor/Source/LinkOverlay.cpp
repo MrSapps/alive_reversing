@@ -55,6 +55,13 @@ LinkOverlay::LinkOverlay(EditorTab& tab, TargetResolver::FindFile findFile)
     setFlag(QGraphicsItem::ItemHasNoContents, false);
     setAcceptedMouseButtons(Qt::NoButton);
     mTab.GetModel().AddObserver(mObserver.get());
+    mFullTimer.setSingleShot(true);
+    mFullTimer.setInterval(180);
+    connect(&mFullTimer, &QTimer::timeout, this, [this]()
+        {
+            mFullNow = true;
+            update();
+        });
     // Other paths are read one at a time between events, not in a loop of their own
     mPrefetch.setInterval(0);
     mPrefetch.setSingleShot(true);
@@ -115,6 +122,7 @@ void LinkOverlay::MarkDirty()
     // The graph holds pointers to objects: drop it now (an object that was removed may be gone), rebuild at the next question
     mGraph = SwitchGraph();
     mGraphValid = false;
+    mRouteCache.clear();
     mLayoutValid = false;
     update();
     emit GraphChanged();
@@ -398,10 +406,15 @@ QRectF LinkOverlay::DrawnBoxOf(const MapObjectBase* object) const
     return box;
 }
 
-void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut)
+void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut, bool full)
 {
     QElapsedTimer timer;
     timer.start();
+    mLayoutIsFull = true;
+    if (full)
+    {
+        mRouteCache.clear();
+    }
     mLayout = Layout();
     const Model& model = mTab.GetModel();
     if (model.Properties().mEditorData != mRoutesText)
@@ -602,7 +615,24 @@ void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut)
                 count = groupSize[key];
                 index = groupIndex[key]++;
             }
-            link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, obstacles, index, count);
+            // The route of the last full build if there is one for this link (zoom and selection do not change it); else the straight line while the model is changing, or the real route
+            char signature[256];
+            std::snprintf(signature, sizeof(signature), "%p|%p|%s|%s|%d|%d|%d|%.0f,%.0f,%.0f,%.0f", static_cast<const void*>(link.mFrom), static_cast<const void*>(link.mTo), link.mKey.mFromField.c_str(), link.mKey.mToField.c_str(), link.mIsSwitch ? 1 : 0, index, count, w.mTo.x(), w.mTo.y(), w.mTo.width(), w.mTo.height());
+            const auto cached = mRouteCache.find(signature);
+            if (!full && cached != mRouteCache.end())
+            {
+                link.mLine = cached->second;
+            }
+            else if (!full)
+            {
+                link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, {}, index, count);
+                mLayoutIsFull = false;
+            }
+            else
+            {
+                link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, obstacles, index, count);
+                mRouteCache[signature] = link.mLine;
+            }
             // Two objects side by side: the straight arrow would be a few pixels; it goes over the top in an arc so there is always an arrow to follow
             if (link.mLine.size() == 2 && w.mToIsObject && u <= 2.0 && LinkRoute::Length(link.mLine) < 60.0 * u)
             {
@@ -685,18 +715,50 @@ void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut)
     mLastLayoutMicros = timer.nsecsElapsed() / 1000;
 }
 
+LinkOverlay::Timing LinkOverlay::MeasureLayouts(qreal u)
+{
+    Timing t;
+    BuildLayout(u, true, false, true);
+    t.mFull = mLastLayoutMicros;
+    BuildLayout(u * 1.1, true, false, false);
+    t.mZoomStep = mLastLayoutMicros;
+    mRouteCache.clear();
+    BuildLayout(u, true, false, false);
+    t.mModelChangeStep = mLastLayoutMicros;
+    mFullNow = true;
+    mLayoutValid = false;
+    return t;
+}
+
 const LinkOverlay::Layout& LinkOverlay::LayoutFor(qreal u, bool labels, bool farOut)
 {
     const quint64 counter = mTab.GetModel().ChangeCounter();
-    if (!mLayoutValid || std::abs(mLayoutUnit - u) > 1e-9 || mLayoutLabels != labels || mLayoutFarOut != farOut || mLayoutCounter != counter || mLayoutDragSerial != mDrag.mSerial)
+    const bool changed = !mLayoutValid || std::abs(mLayoutUnit - u) > 1e-9 || mLayoutLabels != labels || mLayoutFarOut != farOut || mLayoutCounter != counter || mLayoutDragSerial != mDrag.mSerial || mFullNow;
+    if (changed)
     {
-        BuildLayout(u, labels, farOut);
+        const bool full = mFullNow;
+        if (mLayoutCounter != counter)
+        {
+            // The model changed: the routes are not valid any more
+            mRouteCache.clear();
+        }
+        BuildLayout(u, labels, farOut, full);
         mLayoutValid = true;
         mLayoutUnit = u;
         mLayoutLabels = labels;
         mLayoutFarOut = farOut;
         mLayoutCounter = counter;
         mLayoutDragSerial = mDrag.mSerial;
+        if (full)
+        {
+            mFullNow = false;
+            mFullUnit = u;
+        }
+        else if (!mLayoutIsFull || (mFullUnit > 0 && (u / mFullUnit > 1.6 || mFullUnit / u > 1.6)))
+        {
+            // Straight lines (or routes made for a very different zoom, whose tags were another size) are shown now; the real routes are built once nothing changes for a moment
+            mFullTimer.start();
+        }
     }
     return mLayout;
 }

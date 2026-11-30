@@ -469,6 +469,14 @@ namespace Automation
             {
                 QGraphicsView* view = tab->GetScene().views().at(0);
                 const qreal scale = request.value("scale", view->transform().m11());
+                if (request.value("measure", false))
+                {
+                    const LinkOverlay::Timing t = links->MeasureLayouts(1.0 / scale);
+                    result["fullMicros"] = t.mFull;
+                    result["zoomStepMicros"] = t.mZoomStep;
+                    result["modelChangeStepMicros"] = t.mModelChangeStep;
+                }
+                links->BuildFullLayoutNow();
                 const LinkOverlay::Layout& layout = links->LayoutFor(1.0 / scale, true, false);
                 nlohmann::json drawn = nlohmann::json::array();
                 for (const LinkOverlay::DrawnLink& l : layout.mLinks)
@@ -514,6 +522,7 @@ namespace Automation
             EditorTab* tab = RequireCurrentTab(mainWindow);
             LinkOverlay* links = tab->Links();
             QGraphicsView* view = tab->GetScene().views().at(0);
+            links->BuildFullLayoutNow();
             links->LayoutFor(1.0 / view->transform().m11(), true, false);
             nlohmann::json result = nlohmann::json::object();
             if (cmd == "link_route_reset")

@@ -9,6 +9,7 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QTimer>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -132,6 +133,25 @@ public:
     // The layout at a zoom (scene units per screen pixel `u`); `labels` false leaves the labels out (far out in show all)
     const Layout& LayoutFor(qreal u, bool labels, bool farOut);
     // Microseconds the last layout took (for measuring)
+    // True when the routes are the full ones (not the straight lines shown while the model is changing)
+    bool LayoutIsFull() const
+    {
+        return mLayoutIsFull;
+    }
+    // Builds the layout now with the full routes (for tests and measuring)
+    void BuildFullLayoutNow()
+    {
+        mFullNow = true;
+        mLayoutValid = false;
+    }
+    // Microseconds of a full build (the routes), of a build at another zoom with the routes kept (a zoom step) and of the first build after a model change (straight lines: an object drag step)
+    struct Timing final
+    {
+        qint64 mFull = 0;
+        qint64 mZoomStep = 0;
+        qint64 mModelChangeStep = 0;
+    };
+    Timing MeasureLayouts(qreal u);
     qint64 LastLayoutMicros() const
     {
         return mLastLayoutMicros;
@@ -167,7 +187,7 @@ private:
     QRectF HandleRect(const MapObjectBase* object) const;
     void FinishConnect(const QPointF& scenePos);
     QRectF DrawnBoxOf(const MapObjectBase* object) const;
-    void BuildLayout(qreal u, bool labels, bool farOut);
+    void BuildLayout(qreal u, bool labels, bool farOut, bool full);
     void CommitRoute(const LinkRouteStore::Entry& entry, const QString& text);
     EditorTab& mTab;
     // The link route being dragged
@@ -184,12 +204,19 @@ private:
     Drag mDrag;
     Layout mLayout;
     bool mLayoutValid = false;
+    bool mLayoutIsFull = false;
     qreal mLayoutUnit = 0;
     bool mLayoutLabels = true;
     bool mLayoutFarOut = false;
     quint64 mLayoutCounter = 0;
     int mLayoutDragSerial = -1;
     qint64 mLastLayoutMicros = 0;
+    // The automatic routes of the last full build, by link: a zoom or a selection change reuses them (only the labels and tags, which are screen-sized, are placed again); a model change
+    // drops them, shows straight lines at once and builds the routes again once the changes have stopped (a drag is not slowed by the routing)
+    std::map<std::string, LinkRoute::Polyline> mRouteCache;
+    QTimer mFullTimer;
+    bool mFullNow = false;
+    qreal mFullUnit = 0;
     std::string mRoutesText;
     std::vector<LinkRouteStore::Entry> mRoutes;
     MapObjectBase* mConnectFrom = nullptr;
