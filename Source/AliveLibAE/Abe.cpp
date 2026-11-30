@@ -625,6 +625,9 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mSay = pData.mSay;
     gAbe->mAutoSayTimer = pData.mAutoSayTimer;
     gAbe->mBaseThrowableCount = pData.mBaseThrowableCount;
+    // A save from before the type was kept has none: what he carries is then the path's when he throws it, as it was
+    gAbe->mThrowableCarry.mType = pData.mThrowableType;
+    ThrowableCarry::PendResources(resMan, gAbe->mThrowableCarry.mType);
     gAbe->mRingPulseTimer = pData.mRingPulseTimer;
     gAbe->mHaveShrykull = pData.mHaveShrykull;
 
@@ -1430,6 +1433,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mAutoSayTimer = mAutoSayTimer;
     pSaveState.mRingPulseTimer = mRingPulseTimer;
     pSaveState.mBaseThrowableCount = mBaseThrowableCount;
+    pSaveState.mThrowableType = mThrowableCarry.mType;
     pSaveState.mHaveShrykull = static_cast<s8>(mHaveShrykull);
     pSaveState.bHaveInvisiblity = static_cast<s8>(mHaveInvisibility);
 
@@ -1716,6 +1720,7 @@ bool Abe::VTakeDamage(BaseGameObject* pFrom)
             for (s32 i = 0; i < mBaseThrowableCount; i++)
             {
                 BaseThrowable* pThrowable = Make_Throwable(
+                    mThrowableCarry.ThrowType(mBaseThrowableCount, mMap.mThrowable),
                     mXPos,
                     mYPos - FP_FromInteger(30),
                     0, mResMan, mMap);
@@ -2602,6 +2607,7 @@ void Abe::Motion_0_Idle_44EEB0()
             if (mBaseThrowableCount > 0 || gInfiniteThrowables)
             {
                 mThrowableId = Make_Throwable(
+                                             mThrowableCarry.ThrowType(mBaseThrowableCount, mMap.mThrowable),
                                              mXPos,
                                              mYPos - FP_FromInteger(40),
                                              0, mResMan, mMap)
@@ -3432,7 +3438,7 @@ void Abe::Motion_17_CrouchIdle_456BC0()
         && mCurrentMotion == eAbeMotions::Motion_17_CrouchIdle_456BC0
         && (mBaseThrowableCount > 0 || gInfiniteThrowables))
     {
-        mThrowableId = Make_Throwable(mXPos, mYPos - FP_FromInteger(40), 0, mResMan, mMap)->mBaseGameObjectId;
+        mThrowableId = Make_Throwable(mThrowableCarry.ThrowType(mBaseThrowableCount, mMap.mThrowable), mXPos, mYPos - FP_FromInteger(40), 0, mResMan, mMap)->mBaseGameObjectId;
         if (!gThrowableIndicatorExists)
         {
             const FP yOff = mYPos + (GetSpriteScale() * FP_FromInteger(-30));
@@ -7536,6 +7542,12 @@ void Abe::PickUpThrowabe_Or_PressBomb_454090(FP fpX, s32 fpY, s32 bStandToCrouch
         if (pObj->GetInteractive())
         {
             BaseAliveGameObject* pAliveObj = static_cast<BaseAliveGameObject*>(pObj);
+            // A throwable of another type than the one he carries is not there for him
+            const PathThrowable itemType = ThrowableCarry::TypeOf(pAliveObj->Type());
+            if (itemType != PathThrowable::eNone && !mThrowableCarry.CanPickUp(mBaseThrowableCount, itemType, mMap.mThrowable))
+            {
+                continue;
+            }
             if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w)
             {
                 const FP yPos = FP_FromInteger(fpY);
@@ -7568,7 +7580,9 @@ void Abe::PickUpThrowabe_Or_PressBomb_454090(FP fpX, s32 fpY, s32 bStandToCrouch
             case ReliveTypes::eMeat:
             case ReliveTypes::eRock:
                 mCurrentMotion = eAbeMotions::Motion_111_PickupItem;
-                mBaseThrowableCount += static_cast<s8>(static_cast<BaseThrowable*>(pSlappableOrCollectable)->VGetCount()); // TODO: Check types are correct.
+                // The item's own type is what he carries then (the candidate loop above left out the types he can't take)
+                mThrowableCarry.OnPickedUp(mBaseThrowableCount, ThrowableCarry::TypeOf(pSlappableOrCollectable->Type()), mMap.mThrowable);
+                mBaseThrowableCount += static_cast<s8>(static_cast<BaseThrowable*>(pSlappableOrCollectable)->VGetCount());
                 if (!gThrowableIndicatorExists)
                 {
                     const FP yoff = (GetSpriteScale() * FP_FromInteger(-30)) + mYPos;

@@ -25,6 +25,8 @@ const char* Themes::TypeName(ThemedType type)
             return "pull_ring_rope";
         case ThemedType::eFallingItem:
             return "falling_items";
+        case ThemedType::eSack:
+            return "sacks";
         case ThemedType::eRope:
             return "ropes";
     }
@@ -92,11 +94,41 @@ ThemeData Themes::LoadData(FileSystem& fs, const std::vector<std::string>& searc
                 data.mRopeXOffsets[1] = j.at("ropeXOffsets").at(1).get<s32>();
             }
             data.mSmashDebris = j.value("smashDebris", false);
+            data.mHardHit = j.value("hardHit", true);
             data.mImagesFrom = j.value("imagesFrom", std::string());
         }
         break;
     }
     return data;
+}
+
+static const char* SackLookOf(PathThrowable throwable)
+{
+    switch (throwable)
+    {
+        case PathThrowable::eRock:
+            return "Rock";
+        case PathThrowable::eMeat:
+            return "Meat";
+        case PathThrowable::eBone:
+            return "Bone";
+        default:
+            return nullptr;
+    }
+}
+
+std::string Themes::SackThemeName(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind)
+{
+    if (!tlvTheme.empty())
+    {
+        return tlvTheme;
+    }
+    if (const char* look = SackLookOf(pathThrowable))
+    {
+        return look;
+    }
+    const char* own = SackLookOf(ownKind);
+    return own ? own : "Rock";
 }
 
 const char* Themes::DefaultTheme(ThemedType type, bool isAo)
@@ -118,6 +150,8 @@ const char* Themes::DefaultTheme(ThemedType type, bool isAo)
         case ThemedType::ePullRingRope:
             return isAo ? "Default" : "Industrial";
         case ThemedType::eFallingItem:
+            return "Rock";
+        case ThemedType::eSack:
             return "Rock";
         case ThemedType::eRope:
             return isAo ? "Lines" : "Default";
@@ -147,6 +181,10 @@ std::string Themes::ToJson(const ThemeData& data)
     if (data.mSmashDebris)
     {
         j["smashDebris"] = true;
+    }
+    if (!data.mHardHit)
+    {
+        j["hardHit"] = false;
     }
     if (!data.mImagesFrom.empty())
     {

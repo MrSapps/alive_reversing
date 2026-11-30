@@ -77,6 +77,7 @@ enum class EAnimGroup
     DoorLock,
     RollingBall,
     BackgroundAnimation,
+    Sack,
 };
 
 const char_type* AnimRecName(AnimId anim);
@@ -116,5 +117,5 @@ const char* ToString(PalId pal);
 // The palette a file name ("blue_rock.pal") says: PalId::Default if there is none by that name
 PalId PalIdByName(const std::string& name);
 
-extern AnimRecNames kAnimRecNames[1050];
+extern AnimRecNames kAnimRecNames[1060];
 extern AnimRecConversionInfo kAnimRecConversionInfo[1024];

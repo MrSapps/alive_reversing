@@ -1,0 +1,14 @@
+# AO: Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"). Paramonia Temple path 1 is a rock path, path 2 a meat path (path.json "throwable").
+timeout 300
+# A quicksave keeps the type: carrying meat in a rock path, the restore gives him his meat back
+start paramonia_temple 1 2
+wait_frames 100
+give_throwables 2 meat
+quicksave
+wait_frames 5
+quickload
+wait_frames 60
+hold throw 3
+expect_objects eMeat 1
+expect_objects eRock 0
+quit

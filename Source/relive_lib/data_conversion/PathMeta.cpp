@@ -105,7 +105,7 @@ void PathMeta::WritePathKeys(nlohmann::json& map, bool isAo, EReliveLevelIds fol
     map["y_size"] = (pData->mBottom - pData->mRight) / pData->mGridHeight;
     map["grid_width"] = pData->mGridWidth;
     map["grid_height"] = pData->mGridHeight;
-    map["overlay_id"] = overlayId;
+    // The original's overlay id is only an input of the conversion: what it decided is in the file ("throwable", a door's "theme"), the id is not
     map["throwable"] = ThrowableForOverlayId(isAo, overlayId);
     if (isAo)
     {

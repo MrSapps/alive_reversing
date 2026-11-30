@@ -54,8 +54,6 @@ void VisitPathProperties(const Model& model, PathProperties& properties, IReflec
             r.Describe(name, overrides);
         }
     }
-    r.Visit("Overlay id", properties.mOverlayId);
-    r.Describe("Overlay id", "The original level record's id this path was made from. Nothing in the game reads it now (the converter and the editor keep it); it stays a fact of where the path came from");
 }
 
 void VisitCameraProperties(EditorCamera& camera, IReflector& r)

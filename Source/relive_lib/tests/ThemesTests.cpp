@@ -169,3 +169,36 @@ TEST(Themes, AnUnknownThemeFallsBackToTheTypesDefaultAndAKnownOneIsKept)
     EXPECT_EQ(glass.mName, "Glass");
     EXPECT_EQ(glass.mImages, "Glass2");
 }
+
+TEST(Themes, ASacksLookIsItsOwnThemeThenThePathsThrowableThenItsOwnKinds)
+{
+    // The TLV's theme wins over everything
+    EXPECT_EQ(Themes::SackThemeName("Bone", PathThrowable::eMeat, PathThrowable::eRock), "Bone");
+    // Else what the path gives
+    EXPECT_EQ(Themes::SackThemeName("", PathThrowable::eMeat, PathThrowable::eRock), "Meat");
+    EXPECT_EQ(Themes::SackThemeName("", PathThrowable::eRock, PathThrowable::eBone), "Rock");
+    EXPECT_EQ(Themes::SackThemeName("", PathThrowable::eBone, PathThrowable::eRock), "Bone");
+    // A path with none (or a grenade, which no sack looks like) is the object's own kind
+    EXPECT_EQ(Themes::SackThemeName("", PathThrowable::eNone, PathThrowable::eMeat), "Meat");
+    EXPECT_EQ(Themes::SackThemeName("", PathThrowable::eGrenade, PathThrowable::eBone), "Bone");
+}
+
+TEST(Themes, ASackWhoseLookTheGameHasNoArtForFallsBackToItsOwnKind)
+{
+    // AO has Rock and Meat but no Bone: a bone path's sack there looks like the object's own kind
+    ScratchDir dir;
+    const std::string game = dir.SubPath("data");
+    MakeTheme(game, "sacks", "Rock");
+    MakeTheme(game, "sacks", "Meat", R"({"hardHit": false})");
+
+    FileSystem fs;
+    ResourceManager resMan(fs, "");
+    resMan.mSearchPaths = {game};
+    const Guid id;
+
+    EXPECT_EQ(resMan.ResolveSack("", PathThrowable::eMeat, PathThrowable::eRock, id).mName, "Meat");
+    EXPECT_FALSE(resMan.ResolveSack("", PathThrowable::eMeat, PathThrowable::eRock, id).mData.mHardHit);
+    EXPECT_EQ(resMan.ResolveSack("", PathThrowable::eBone, PathThrowable::eRock, id).mName, "Rock");
+    EXPECT_TRUE(resMan.ResolveSack("", PathThrowable::eBone, PathThrowable::eRock, id).mData.mHardHit);
+    EXPECT_EQ(resMan.ResolveSack("", PathThrowable::eNone, PathThrowable::eMeat, id).mName, "Meat");
+}

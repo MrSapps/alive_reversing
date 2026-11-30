@@ -183,6 +183,23 @@ static std::string ThemedGroup(const Model* pModel, ThemedType type, const std::
     return std::string(Themes::TypeName(type)) + "/" + (facts.mImages.empty() ? theme : facts.mImages);
 }
 
+// The group of a sack, bone bag or other giver: the same rule as the game's (Themes::SackThemeName, then its own kind's look where this game's data has no art for what the path
+// gives), by the path's Throwable in the model
+static std::string SackGroup(const Model* pModel, const std::string& tlvTheme, PathThrowable ownKind)
+{
+    PathThrowable throwable = PathThrowable::eNone;
+    if (pModel)
+    {
+        PathThrowableByName(pModel->Properties().mThrowable, throwable);
+    }
+    std::string theme = Themes::SackThemeName(tlvTheme, throwable, ownKind);
+    if (tlvTheme.empty() && (!pModel || pModel->ThemeFactsFor(ThemedType::eSack, theme).mImages.empty()))
+    {
+        theme = Themes::SackThemeName("", ownKind, ownKind);
+    }
+    return ThemedGroup(pModel, ThemedType::eSack, theme);
+}
+
 static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel);
 
 bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
@@ -619,9 +636,10 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 scale = ScaleOf(static_cast<const relive::Path_MineCar&>(base).mScale);
                 break;
             case ReliveTypes::eRockSack:
-                // RockSack_Idle: AE AliveLibAE/RockSack.cpp:20,31 (bottom centre); AO the top left
-                group = "rock_sack";
-                anim = "RockSack_Idle";
+                // Sack_Idle of the sack's theme (the path's throwable, SackLook.hpp): AE AliveLibAE/RockSack.cpp (bottom centre); AO the top left
+                themedGroup = SackGroup(pModel, static_cast<const relive::Path_RockSack&>(base).mTheme, PathThrowable::eRock);
+                group = themedGroup.c_str();
+                anim = "Sack_Idle";
                 scale = ScaleOf(static_cast<const relive::Path_RockSack&>(base).mScale);
                 if (!isAe)
                 {
@@ -630,8 +648,9 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 break;
             case ReliveTypes::eMeatSack:
                 // MeatSack_Idle at the top left: AE AliveLibAE/MeatSack.cpp:37,47, AO AliveLibAO/MeatSack.cpp
-                group = "meat_sack";
-                anim = "MeatSack_Idle";
+                themedGroup = SackGroup(pModel, static_cast<const relive::Path_MeatSack&>(base).mTheme, PathThrowable::eMeat);
+                group = themedGroup.c_str();
+                anim = "Sack_Idle";
                 scale = ScaleOf(static_cast<const relive::Path_MeatSack&>(base).mScale);
                 topLeft();
                 break;
@@ -852,7 +871,10 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
         {
             // BoneBag_Idle: AliveLibAE/BoneBag.cpp:58. Position = (mid X, bottom): BoneBag.cpp:62-63.
             const auto& tlv = static_cast<const relive::Path_BoneBag&>(base);
-            spec = {"bone_bag", "BoneBag_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
+            const std::string sackGroup = SackGroup(pModel, tlv.mTheme, PathThrowable::eBone);
+            spec = {"", "Sack_Idle", midX, y + h, ScaleOf(tlv.mScale), false};
+            spec.mGroupStorage = sackGroup;
+            spec.mGroup = spec.mGroupStorage.c_str();
             return true;
         }
         case ReliveTypes::eCrawlingSlig:

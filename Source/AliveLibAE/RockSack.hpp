@@ -28,7 +28,7 @@ public:
     RockSack(relive::Path_RockSack* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~RockSack();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_RockSack* pTlv, const Guid& tlvId);
 
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
@@ -36,6 +36,8 @@ public:
 private:
     Guid mTlvId;
     bool mHasBeenHit = false;
+    // The look has a harder hit (Sack_HardHit)
+    bool mThemeHasHardHit = true;
     s16 mRockAmount = 0;
     bool mPlayWobbleSound = false;
     bool mForceWobbleSound = false;

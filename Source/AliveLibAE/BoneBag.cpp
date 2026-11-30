@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "BoneBag.hpp"
@@ -10,22 +11,13 @@
 #include "Sfx.hpp"
 #include "../relive_lib/GameObjects/ThrowableArray.hpp"
 #include "Abe.hpp"
+#include "../relive_lib/GameObjects/SackLook.hpp"
 #include "Bone.hpp"
 
 
-void BoneBag::LoadAnimations()
+void BoneBag::LoadAnimations(const relive::Path_BoneBag* pTlv, const Guid& tlvId)
 {
-    const static AnimId sBoneBagAnimIds[] =
-    {
-        AnimId::BoneBag_Idle,
-        AnimId::BoneBag_SoftHit,
-        AnimId::BoneBag_HardHit
-    };
-
-    for (auto& animId : sBoneBagAnimIds)
-    {
-        mLoadedAnims.push_back(mResMan.LoadAnimation(animId));
-    }
+    mThemeHasHardHit = SackLook::Load(mResMan, mMap, pTlv->mTheme, PathThrowable::eBone, tlvId, mLoadedAnims);
 }
 
 BoneBag::BoneBag(relive::Path_BoneBag* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -37,8 +29,8 @@ BoneBag::BoneBag(relive::Path_BoneBag* pTlv, const Guid& tlvId, ResourceManager&
 {
     SetType(ReliveTypes::eBoneBag);
 
-    LoadAnimations();
-    Animation_Init(GetAnimRes(AnimId::BoneBag_Idle));
+    LoadAnimations(pTlv, tlvId);
+    Animation_Init(GetAnimRes(AnimId::Sack_Themed_Idle));
     GetAnimation().SetSemiTrans(false);
     SetLevelTint("bone_bag");
 
@@ -115,7 +107,7 @@ void BoneBag::VUpdate()
             return;
         }
 
-        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoneBag_Idle));
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Sack_Themed_Idle));
         mHasBeenHit = false;
         return;
     }
@@ -136,11 +128,11 @@ void BoneBag::VUpdate()
             {
                 if (gAbe->mCurrentMotion == eAbeMotions::Motion_31_RunJumpMid_452C10)
                 {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoneBag_HardHit));
+                    GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(true, mThemeHasHardHit)));
                 }
                 else
                 {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoneBag_SoftHit));
+                    GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
                 }
                 mHasBeenHit = true;
                 return;
@@ -153,23 +145,26 @@ void BoneBag::VUpdate()
 
         gThrowableArray->Add(mBoneAmount);
 
-        auto pBone = relive_new Bone(mXPos, mYPos - FP_FromInteger(30), mBoneAmount, mResMan, mMap);
+        // The path's throwable comes out of the bag (its own kind where the path has none)
+        auto pBone = Make_Throwable(SackThrowable(mMap, PathThrowable::eBone), mXPos, mYPos - FP_FromInteger(30), mBoneAmount, mResMan, mMap);
+        if (pBone)
+        {
+            pBone->SetSpriteScale(GetSpriteScale());
+            pBone->SetScale(GetScale());
 
-        pBone->SetSpriteScale(GetSpriteScale());
-        pBone->SetScale(GetScale());
-
-        pBone->VThrow(mTlvVelX, mTlvVelY);
+            pBone->VThrow(mTlvVelX, mTlvVelY);
+        }
 
         SfxPlayMono(relive::SoundEffects::SackHit, 0);
         Environment_SFX(EnvironmentSfx::eDeathNoise_7, 0, 0x7FFF, 0, mMap);
 
         if (gAbe->mCurrentMotion == eAbeMotions::Motion_31_RunJumpMid_452C10)
         {
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoneBag_HardHit));
+            GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(true, mThemeHasHardHit)));
         }
         else
         {
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoneBag_SoftHit));
+            GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
         }
 
         mHasBeenHit = true;

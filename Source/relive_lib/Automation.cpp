@@ -489,7 +489,13 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "give_throwables")
     {
-        return expectArgs(1, "give_throwables <count>") && expectNumber(command.mArgs[0], 0);
+        PathThrowable ignored = PathThrowable::eNone;
+        if (argCount == 2 && !PathThrowableByName(command.mArgs[1], ignored))
+        {
+            error = "expected: give_throwables <count> [rock|meat|bone|grenade|none]";
+            return false;
+        }
+        return (argCount == 1 || argCount == 2) && expectNumber(command.mArgs[0], 0);
     }
 
     if (name == "switch")
@@ -1236,14 +1242,29 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             return false;
         }
-        if (!gAbe || GetGameType() != GameType::eAe)
+        const bool isAe = GetGameType() == GameType::eAe;
+        if (isAe ? !gAbe : !AO::gAbe)
         {
-            Fail(command, "give_throwables needs AE and Abe");
+            Fail(command, "give_throwables needs Abe");
             return true;
         }
-        // What picking up that many from the floor does: Abe's own count and the throwable array's
+        // What picking up that many from the floor does: Abe's own count and the throwable array's. The type (default: none, the path's) is what he carries then
         const s16 count = static_cast<s16>(std::stoi(args[0]));
-        gAbe->mBaseThrowableCount = static_cast<s16>(gAbe->mBaseThrowableCount + count);
+        PathThrowable type = PathThrowable::eNone;
+        if (args.size() == 2)
+        {
+            PathThrowableByName(args[1], type);
+        }
+        if (isAe)
+        {
+            gAbe->mThrowableCarry.OnPickedUp(gAbe->mBaseThrowableCount, type, map.mThrowable);
+            gAbe->mBaseThrowableCount = static_cast<s16>(gAbe->mBaseThrowableCount + count);
+        }
+        else
+        {
+            AO::gAbe->mThrowableCarry.OnPickedUp(AO::gAbe->field_19C_throwable_count, type, map.mThrowable);
+            AO::gAbe->field_19C_throwable_count = static_cast<s8>(AO::gAbe->field_19C_throwable_count + count);
+        }
         if (!gThrowableArray)
         {
             gThrowableArray = relive_new ThrowableArray(mResMan, map);

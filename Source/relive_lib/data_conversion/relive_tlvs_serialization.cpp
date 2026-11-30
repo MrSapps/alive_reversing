@@ -231,6 +231,10 @@ void to_json(nlohmann::json& j, const Path_RockSack& p)
         {"scale", p.mScale},
         {"rock_amount", p.mRockAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_RockSack& p)
@@ -241,6 +245,7 @@ void from_json(const nlohmann::json& j, Path_RockSack& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("rock_amount").get_to(p.mRockAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 void to_json(nlohmann::json& j, const Path_ZBall& p)
@@ -1320,6 +1325,10 @@ void to_json(nlohmann::json& j, const Path_MeatSack& p)
         {"scale", p.mScale},
         {"meat_amount", p.mMeatAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_MeatSack& p)
@@ -1330,6 +1339,7 @@ void from_json(const nlohmann::json& j, Path_MeatSack& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("meat_amount").get_to(p.mMeatAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 // Path_BeeNest
@@ -2653,6 +2663,10 @@ void to_json(nlohmann::json& j, const Path_BoneBag& p)
         {"scale", p.mScale},
         {"bone_amount", p.mBoneAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_BoneBag& p)
@@ -2663,6 +2677,7 @@ void from_json(const nlohmann::json& j, Path_BoneBag& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("bone_amount").get_to(p.mBoneAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 // Path_MineCar

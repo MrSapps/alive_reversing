@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SackLook.hpp"
 #include "BaseAnimatedWithPhysicsGameObject.hpp"
 #include "../LevelColours.hpp"
 #include "../data_conversion/AnimConversionInfo.hpp"
@@ -57,9 +58,11 @@ void BaseAnimatedWithPhysicsGameObject::SetAnimatedState(const AnimatedObjectSav
     mScale = static_cast<Scale>(state.mScale);
     mSpriteScale = state.mSpriteScale;
     // It may have gone on to another animation than the one the object starts with
-    if (state.mAnim.mValid && static_cast<s32>(mAnim.mAnimRes.mId) != state.mAnim.mAnimId)
+    // (a quicksave from before the sacks' looks were themes has the old ids of their animations)
+    const AnimId savedId = SackLook::FromSaved(static_cast<AnimId>(state.mAnim.mAnimId));
+    if (state.mAnim.mValid && mAnim.mAnimRes.mId != savedId)
     {
-        const AnimId id = static_cast<AnimId>(state.mAnim.mAnimId);
+        const AnimId id = savedId;
         bool loaded = false;
         for (AnimResource& res : mLoadedAnims)
         {

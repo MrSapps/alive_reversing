@@ -1863,6 +1863,8 @@ public:
         r.Visit("Y Velocity", mTlv.mVelY);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Rock Amount", mTlv.mRockAmount);
+        r.VisitChoice("Theme", mTlv.mTheme, {"", "Rock", "Meat", "Bone"});
+        r.Describe("Theme", "The look of the sack: empty is the look of what the path gives (the path's Throwable), as the sack gives that; a name is the look of that throwable's sack (a game without its art uses the sack's own)");
     }
 
     std::string GetIconPath() const override
@@ -2797,6 +2799,8 @@ public:
         r.Visit("Y Velocity", mTlv.mVelY);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Bone Amount", mTlv.mBoneAmount);
+        r.VisitChoice("Theme", mTlv.mTheme, {"", "Rock", "Meat", "Bone"});
+        r.Describe("Theme", "The look of the sack: empty is the look of what the path gives (the path's Throwable), as the sack gives that; a name is the look of that throwable's sack (a game without its art uses the sack's own)");
     }
 
     std::string GetIconPath() const override
@@ -3107,6 +3111,8 @@ public:
         r.Visit("Y Velocity", mTlv.mVelY);
         r.Visit("Scale", mTlv.mScale);
         r.Visit("Amount Of Meat", mTlv.mMeatAmount);
+        r.VisitChoice("Theme", mTlv.mTheme, {"", "Rock", "Meat", "Bone"});
+        r.Describe("Theme", "The look of the sack: empty is the look of what the path gives (the path's Throwable), as the sack gives that; a name is the look of that throwable's sack (a game without its art uses the sack's own)");
     }
 
     std::string GetIconPath() const override

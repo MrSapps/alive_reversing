@@ -171,7 +171,8 @@ public:
         // "use_start_pos_effects", an explosion set's "air_explosions" and "falling_item_theme", a hoist's "rocks", a falling item's tint, and AO's gas countdown has its time and stop switch (see PathMeta.hpp).
         // 34: more of them: a death drop's "silent_for_mine_car", an AO trial or hub door's "exit_half_scale", an AE lift's "wheel_squeaks_every_frame" and "wheel_in_front_of_lift", and AO's path map has "kills_elum".
         // 35: level_info.json (and an ender path's map) has "tints" and "palettes": what colour and palette objects of each class get in the level (see LevelColours.hpp).
-        static constexpr u32 kPathVersion = 35;
+        // 36: no "overlay_id" in a path's map (see PathJsonVersion.hpp); a sack, a bone bag or a boom machine gives the path's "throwable" and Abe carries the type of what he picked up.
+        static constexpr u32 kPathVersion = 36;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.
@@ -188,7 +189,8 @@ public:
         // ender levels, which share a LVL with the level before them and are skipped, so they were missing).
         // 14: lifts, trap doors, slam doors, foot switches, levers, pull ring ropes and ropes are in themes, animations/<type>/<Theme>/<fixed name>, with a theme.json for what is not an image (see Themes.hpp).
         // 15: falling items are in themes (falling_items/<Theme>/FallingItem_Falling, FallingItem_Waiting).
-        static constexpr u32 kAnimationVersion = 15;
+        // 16: sacks and bone bags are in themes (sacks/<Rock|Meat|Bone>/Sack_Idle, Sack_SoftHit, Sack_HardHit, see SackLook.hpp).
+        static constexpr u32 kAnimationVersion = 16;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
         // 4: a quicksave also holds the global switch states (ids 256..511) (older ones load, with the story's nine built from their fields)

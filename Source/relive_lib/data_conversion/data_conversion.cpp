@@ -469,8 +469,6 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         {"game", isAo ? "AO" : "AE"},
         {"map", {
             {"path_id", pathBndChunk.Id()}, // TODO: Try to remove this in the future, ids make adding new paths a bit more tricky
-            // The overlay id of the path's record in the level data (the game reads it from there as Map::mOverlayId): a door's level adjustments depend on it
-            {"overlay_id", overlayId},
             {"cameras", camerasArray},
             {"collisions", collisionsArray},
             {"sound_info", soundInfo},
@@ -653,6 +651,8 @@ static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bo
         {ThemedType::ePullRingRope, "Industrial", {0, 0, "Default", ""}},
         // Breaks into sticks and an explosion when it lands
         {ThemedType::eFallingItem, "Crate", {0, 0, "", "", {0, 0}, true}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
     };
 
     static const ThemeDataRec kAo[] = {
@@ -666,6 +666,8 @@ static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bo
         {ThemedType::ePullRingRope, "Desert", {0, 2, "R1", ""}},
         {ThemedType::ePullRingRope, "Desert2", {0, 0, "R1", "Desert"}},
         {ThemedType::ePullRingRope, "Default", {0, 0, "Lines", "Desert"}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
     };
 
     const auto write = [&](const ThemeDataRec& rec)

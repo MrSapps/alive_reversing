@@ -900,19 +900,20 @@ TEST(EditorAutomationProperties, ThePathAndACameraHavePropertiesInThePanelAndEdi
 
     // Nothing selected: the path
     const std::string pathRows = rows();
-    EXPECT_NE(pathRows.find("Overlay id"), std::string::npos) << pathRows;
+    EXPECT_NE(pathRows.find("Throwable"), std::string::npos) << pathRows;
+    EXPECT_EQ(pathRows.find("Overlay id"), std::string::npos) << "the overlay id is gone: nothing reads it";
     EXPECT_NE(pathRows.find("Game"), std::string::npos);
     EXPECT_NE(pathRows.find("Path id"), std::string::npos);
     EXPECT_EQ(pathRows.find("\"Column\""), std::string::npos);
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Overlay id"}}).value("ok", false));
-    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Overlay id"}, {"value", 108}}).value("ok", false));
-    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Overlay id from -1 to 108"));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "treeWidget"}, {"row_text", "Throwable"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "propertyEditor_Throwable"}, {"value", "rock"}}).value("ok", false));
+    EXPECT_TRUE(UndoContains(GetUndoWidgetTextList(client), "Change property Throwable from none to rock"));
     auto modelJson = [&]() { const auto j = client.Call({{"cmd", "get_model_json"}}).at("result").at("json"); return (j.is_string() ? nlohmann::json::parse(j.get<std::string>()) : j).dump(); };
-    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+    EXPECT_NE(modelJson().find("\"throwable\":\"rock\""), std::string::npos);
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
-    EXPECT_EQ(modelJson().find("overlay_id"), std::string::npos) << "undo puts the overlay id back to none";
+    EXPECT_EQ(modelJson().find("\"throwable\":\"rock\""), std::string::npos) << "undo puts the throwable back to none";
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));
-    EXPECT_NE(modelJson().find("\"overlay_id\":108"), std::string::npos);
+    EXPECT_NE(modelJson().find("\"throwable\":\"rock\""), std::string::npos);
 
     // A rubber band over the camera (nothing else in it) selects nothing: the path's rows stay
     const nlohmann::json items = GetSceneItems(client);

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "BaseThrowable.hpp"
 #include "../ShadowZoneColour.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
@@ -94,12 +95,12 @@ void BoomMachinePipe::VUpdate()
                 {
                     directedScale = GetSpriteScale();
                 }
-                auto pGrenade = relive_new Grenade(
+                // The path's throwable comes out of the pipe (a grenade where the path has none)
+                auto pGrenade = Make_Throwable(
+                    SackThrowable(mMap, PathThrowable::eGrenade),
                     mXPos + (FP_FromInteger(6) * directedScale),
                     mYPos + (-FP_FromInteger(6) * GetSpriteScale()),
                     mGrenadeCount,
-                    false,
-                    nullptr,
                     mResMan, mMap);
                 if (pGrenade)
                 {

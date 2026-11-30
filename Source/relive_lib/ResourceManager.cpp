@@ -434,6 +434,17 @@ const ResourceManager::ResolvedTheme& ResourceManager::ResolveTheme(ThemedType t
     return mResolvedThemes.emplace(key, std::move(resolved)).first->second;
 }
 
+const ResourceManager::ResolvedTheme& ResourceManager::ResolveSack(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind, const Guid& id)
+{
+    std::string name = Themes::SackThemeName(tlvTheme, pathThrowable, ownKind);
+    if (tlvTheme.empty() && !Themes::Exists(mFs, mSearchPaths, ThemedType::eSack, name))
+    {
+        // Nothing in this game looks like what the path gives: it is its own kind's sack
+        name = Themes::SackThemeName("", ownKind, ownKind);
+    }
+    return ResolveTheme(ThemedType::eSack, name, "Sack", id);
+}
+
 void ResourceManager::PendAnimation(AnimId animId, const std::string& theme)
 {
     {

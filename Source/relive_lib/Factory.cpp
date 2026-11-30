@@ -152,6 +152,9 @@
 #include "../relive_lib/Engine.hpp"
 #include "../AliveLibAE/MeatSack.hpp"
 #include "../AliveLibAE/BoneBag.hpp"
+#include "GameObjects/SackLook.hpp"
+#include "GameObjects/ThrowableCarry.hpp"
+#include "GameObjects/BaseThrowable.hpp"
 #include "../AliveLibAE/RollingBall.hpp"
 
 namespace relive {
@@ -355,10 +358,9 @@ void Factory::RockSackAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Rock);
-        resMan.PendAnimation(AnimId::RockSack_Idle);
-        resMan.PendAnimation(AnimId::RockSack_SoftHit);
-        resMan.PendAnimation(AnimId::RockSack_HardHit);
+        // What the sack looks like and what it gives are the path's throwable (SackLook.hpp)
+        SackLook::Pend(resMan, map, static_cast<Path_RockSack*>(pTlv)->mTheme, PathThrowable::eRock, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eRock));
 
     }
     else
@@ -1030,9 +1032,8 @@ void Factory::MeatSackAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Meat);
-        resMan.PendAnimation(AnimId::MeatSack_Idle);
-        resMan.PendAnimation(AnimId::MeatSack_Hit);
+        SackLook::Pend(resMan, map, static_cast<Path_MeatSack*>(pTlv)->mTheme, PathThrowable::eMeat, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eMeat));
     }
     else
     {
@@ -1695,10 +1696,8 @@ void Factory::RockSackAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Rock);
-        resMan.PendAnimation(AnimId::RockSack_Idle);
-        resMan.PendAnimation(AnimId::RockSack_SoftHit);
-        resMan.PendAnimation(AnimId::RockSack_HardHit);
+        SackLook::Pend(resMan, map, static_cast<Path_RockSack*>(pTlv)->mTheme, PathThrowable::eRock, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eRock));
     }
     else
     {
@@ -2092,9 +2091,8 @@ void Factory::MeatSackAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Meat);
-        resMan.PendAnimation(AnimId::MeatSack_Idle);
-        resMan.PendAnimation(AnimId::MeatSack_Hit);
+        SackLook::Pend(resMan, map, static_cast<Path_MeatSack*>(pTlv)->mTheme, PathThrowable::eMeat, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eMeat));
     }
     else
     {
@@ -2610,10 +2608,8 @@ void Factory::BoneBagAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Re
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::BoneBag_Idle);
-        resMan.PendAnimation(AnimId::BoneBag_HardHit);
-        resMan.PendAnimation(AnimId::BoneBag_SoftHit);
-        resMan.PendAnimation(AnimId::Bone);
+        SackLook::Pend(resMan, map, static_cast<Path_BoneBag*>(pTlv)->mTheme, PathThrowable::eBone, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eBone));
     }
     else
     {

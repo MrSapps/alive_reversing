@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
 #include "../relive_lib/Events.hpp"
@@ -11,6 +12,7 @@
 #include "../relive_lib/AnimResources.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 #include "Abe.hpp"
+#include "../relive_lib/GameObjects/SackLook.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "../relive_lib/data_conversion/relive_tlvs.hpp"
@@ -19,11 +21,9 @@
 
 namespace AO {
 
-void RockSack::LoadAnimations()
+void RockSack::LoadAnimations(const relive::Path_RockSack* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RockSack_Idle));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RockSack_SoftHit));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RockSack_HardHit));
+    mThemeHasHardHit = SackLook::Load(mResMan, mMap, pTlv->mTheme, PathThrowable::eRock, tlvId, mLoadedAnims);
 }
 
 RockSack::RockSack(relive::Path_RockSack* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -31,8 +31,8 @@ RockSack::RockSack(relive::Path_RockSack* pTlv, const Guid& tlvId, ResourceManag
 {
     SetType(ReliveTypes::eRockSack);
 
-    LoadAnimations();
-    Animation_Init(GetAnimRes(AnimId::RockSack_Idle));
+    LoadAnimations(pTlv, tlvId);
+    Animation_Init(GetAnimRes(AnimId::Sack_Themed_Idle));
 
     GetAnimation().SetSemiTrans(false);
 
@@ -114,7 +114,7 @@ void RockSack::VUpdate()
     {
         if (GetAnimation().GetIsLastFrame())
         {
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::RockSack_Idle));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Sack_Themed_Idle));
             mHasBeenHit = false;
         }
     }
@@ -140,11 +140,11 @@ void RockSack::VUpdate()
                 {
                     if (gAbe->mCurrentMotion == eAbeMotions::Motion_33_RunJumpMid)
                     {
-                        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::RockSack_HardHit));
+                        GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(true, mThemeHasHardHit)));
                     }
                     else
                     {
-                        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::RockSack_SoftHit));
+                        GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
                     }
                     mHasBeenHit = true;
                     return;
@@ -157,7 +157,8 @@ void RockSack::VUpdate()
 
             gThrowableArray->Add(mRockAmount);
 
-            auto pRock = relive_new Rock(mXPos, mYPos - FP_FromInteger(30), mRockAmount, mResMan, mMap);
+            // The path's throwable comes out of the sack (its own kind where the path has none)
+            auto pRock = Make_Throwable(SackThrowable(mMap, PathThrowable::eRock), mXPos, mYPos - FP_FromInteger(30), mRockAmount, mResMan, mMap);
             if (pRock)
             {
                 pRock->VThrow(mTlvVelX, mTlvVelY);
@@ -168,11 +169,11 @@ void RockSack::VUpdate()
 
             if (gAbe->mCurrentMotion == eAbeMotions::Motion_33_RunJumpMid)
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::RockSack_HardHit));
+                GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(true, mThemeHasHardHit)));
             }
             else
             {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::RockSack_SoftHit));
+                GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
             }
 
             mHasBeenHit = true;

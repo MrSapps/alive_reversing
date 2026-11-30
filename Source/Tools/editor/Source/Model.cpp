@@ -135,7 +135,6 @@ void Model::LoadJsonFromString(const std::string& json, const std::string& level
     mProperties = PathProperties();
     mColourInfoValid = false;
     mProperties.mEditorData = root.contains("editor") && root["editor"].is_object() ? root["editor"].dump() : std::string();
-    mProperties.mOverlayId = map.contains("overlay_id") ? ReadNumber(map, "overlay_id") : -1;
     mProperties.mThrowable = map.contains("throwable") && map["throwable"].is_string() ? map["throwable"].get<std::string>() : std::string("none");
     mProperties.mGridWidth = map.contains("grid_width") ? ReadNumber(map, "grid_width") : 0;
     mProperties.mGridHeight = map.contains("grid_height") ? ReadNumber(map, "grid_height") : 0;
@@ -310,10 +309,6 @@ std::string Model::ToJson() const
     nlohmann::json map = nlohmann::json::object();
     map["path_id"] = mPathId;
     map["sound_info"] = nlohmann::json::parse(mSoundInfo);
-    if (mProperties.mOverlayId >= 0)
-    {
-        map["overlay_id"] = mProperties.mOverlayId;
-    }
     map["throwable"] = mProperties.mThrowable;
     if (mProperties.mGridWidth > 0)
     {

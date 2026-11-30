@@ -16,6 +16,7 @@
 #include <QImage>
 #include "ImageStore.hpp"
 #include "SwitchGraph.hpp"
+#include "SpritePlacement.hpp"
 #include "ReflectedFields.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
@@ -2378,27 +2379,37 @@ int main(int argc, char** argv)
 TEST(ModelEdits, APathPropertyAndACameraPropertyAreOneUndoableEditEach)
 {
     Harness h;
-    ASSERT_EQ(h.M().Properties().mOverlayId, -1);
+    ASSERT_EQ(h.M().Properties().mThrowable, "none");
 
-    auto edit = h.Do("Change property Overlay id from -1 to 108", [&](Model& m)
+    auto edit = h.Do("Change property Throwable from none to rock", [&](Model& m)
         {
             m.EditProperties([&](PathProperties& p)
                 {
-                    p.mOverlayId = 108;
+                    p.mThrowable = "rock";
                 });
         });
     ASSERT_NE(edit, nullptr);
-    EXPECT_EQ(h.M().Properties().mOverlayId, 108);
+    EXPECT_EQ(h.M().Properties().mThrowable, "rock");
     // It is in the saved file, and comes back
     Model loaded;
     loaded.LoadJsonFromString(h.M().ToJson());
-    EXPECT_EQ(loaded.OverlayId(), 108);
+    EXPECT_EQ(loaded.Properties().mThrowable, "rock");
+    // The path's "overlay_id" of a file from before is dropped: the game does not read it, and a save does not write it back
+    {
+        nlohmann::json file = nlohmann::json::parse(h.M().ToJson());
+        file["map"]["overlay_id"] = 108;
+        const std::string text = file.dump();
+        Model old;
+        old.LoadJsonFromString(text);
+        EXPECT_EQ(old.ToJson().find("overlay_id"), std::string::npos);
+        EXPECT_EQ(old.Properties().mThrowable, "rock");
+    }
     // Setting the same value again is no edit
     auto same = h.Do("same", [&](Model& m)
         {
             m.EditProperties([&](PathProperties& p)
                 {
-                    p.mOverlayId = 108;
+                    p.mThrowable = "rock";
                 });
         });
     EXPECT_EQ(same, nullptr);
@@ -2814,7 +2825,6 @@ static void RunRandomOnPath(const std::string& label, const std::string& pathJso
                             const std::vector<std::string> names = PathThrowableNames();
                             p.mThrowable = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
                         }
-                        p.mOverlayId = rnd(-1, 120);
                         if (p.mHasOwnReverb)
                         {
                             p.mOwnReverb = rnd(0, 40);
@@ -4174,4 +4184,52 @@ TEST(PathIds, AreFromOneAndNewPathsRefuseZeroNegativeAndTooBig)
     EXPECT_THROW(model.CreateAsNewPath(0, GameType::eAe, 1, 1), Model::ModelException);
     EXPECT_THROW(model.CreateAsNewPath(-3, GameType::eAe, 1, 1), Model::ModelException);
     EXPECT_NO_THROW(model.CreateAsNewPath(1, GameType::eAe, 1, 1));
+}
+
+// ---- The look of a sack follows the path's throwable (DATA_DRIVEN.md 15.8) ----
+
+TEST(ModelEdits, TheSackPreviewFollowsThePathsThrowableAndComesBackOnUndo)
+{
+    Harness h(2, 2, GameType::eAe);
+    // The data has Rock and Meat looks but no Bone (like AO's)
+    h.M().SetThemeFacts([](ThemedType type, const std::string& theme)
+        {
+            ThemeFacts facts;
+            if (type == ThemedType::eSack && (theme == "Rock" || theme == "Meat"))
+            {
+                facts.mImages = theme;
+            }
+            return facts;
+        });
+    MapObjectBase* sack = AddObj(h, ReliveTypes::eRockSack, 100, 100, 24, 24);
+    ASSERT_NE(sack, nullptr);
+    auto group = [&]
+    {
+        SpriteSpec spec;
+        EXPECT_TRUE(SpritePlacement::SpecFor(*sack, GameType::eAe, spec, 0, &h.M()));
+        EXPECT_STREQ(spec.mAnim, "Sack_Idle");
+        return std::string(spec.mGroup);
+    };
+    // No throwable: its own kind's look
+    EXPECT_EQ(group(), "sacks/Rock");
+    auto edit = h.Do("Change property Throwable from none to meat", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mThrowable = "meat";
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    // Do leaves the model after the edit: the picture is the meat sack's
+    EXPECT_EQ(group(), "sacks/Meat");
+    h.M().Apply(*edit, EditSide::Backward);
+    EXPECT_EQ(group(), "sacks/Rock");
+    h.M().Apply(*edit, EditSide::Forward);
+    EXPECT_EQ(group(), "sacks/Meat");
+    // A throwable the game has no art for (bone here) is the object's own kind's look
+    h.M().MutableProperties().mThrowable = "bone";
+    EXPECT_EQ(group(), "sacks/Rock");
+    // The sack's own theme wins over the path
+    static_cast<relive::Path_RockSack&>(*sack->mBaseTlv).mTheme = "Meat";
+    EXPECT_EQ(group(), "sacks/Meat");
 }

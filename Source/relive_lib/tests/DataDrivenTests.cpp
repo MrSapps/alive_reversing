@@ -11,6 +11,7 @@
 #include <fstream>
 #include "SwitchStates.hpp"
 #include "LevelRegistry.hpp"
+#include "GameObjects/ThrowableCarry.hpp"
 #include "data_conversion/file_system.hpp"
 #include "StoryRules.hpp"
 #include "data_conversion/PathPlacement.hpp"
@@ -600,6 +601,49 @@ TEST(DataDriven, TheLevelsOfADataRootAndAModAreListedWithoutTheRegistryAndScanne
     EXPECT_EQ(LevelRegistry::DataFolder(LevelRegistry::FromName("alpha_ender")), "zeta");
     LevelRegistry::Reset();
     fs::remove_all(root);
+}
+
+TEST(DataDriven, WhatAbeCarriesHasItsTypeAndTheRulesOfPickingUp)
+{
+    ThrowableCarry carry;
+    // Nothing carried: he throws the path's, picks up anything, and takes the type of what he picks up
+    EXPECT_EQ(carry.ThrowType(0, PathThrowable::eRock), PathThrowable::eRock);
+    EXPECT_TRUE(carry.CanPickUp(0, PathThrowable::eMeat, PathThrowable::eRock));
+    carry.OnPickedUp(0, PathThrowable::eMeat, PathThrowable::eRock);
+    EXPECT_EQ(carry.mType, PathThrowable::eMeat);
+    // Carrying meat in a rock path: he throws meat, can pick up meat, not a rock
+    EXPECT_EQ(carry.ThrowType(2, PathThrowable::eRock), PathThrowable::eMeat);
+    EXPECT_TRUE(carry.CanPickUp(2, PathThrowable::eMeat, PathThrowable::eRock));
+    EXPECT_FALSE(carry.CanPickUp(2, PathThrowable::eRock, PathThrowable::eRock));
+    EXPECT_FALSE(carry.CanPickUp(1, PathThrowable::eBone, PathThrowable::eRock));
+    // Having thrown the last, he takes what he finds next (the stale type is no obstacle)
+    EXPECT_TRUE(carry.CanPickUp(0, PathThrowable::eRock, PathThrowable::eRock));
+    carry.OnPickedUp(0, PathThrowable::eRock, PathThrowable::eRock);
+    EXPECT_EQ(carry.mType, PathThrowable::eRock);
+
+    // A count with no type (infinite throwables, the automation, a save from before the type was kept) is the path's
+    ThrowableCarry unknown;
+    EXPECT_EQ(unknown.ThrowType(3, PathThrowable::eBone), PathThrowable::eBone);
+    EXPECT_TRUE(unknown.CanPickUp(3, PathThrowable::eBone, PathThrowable::eBone));
+    EXPECT_FALSE(unknown.CanPickUp(3, PathThrowable::eRock, PathThrowable::eBone));
+    unknown.OnPickedUp(3, PathThrowable::eBone, PathThrowable::eBone);
+    EXPECT_EQ(unknown.mType, PathThrowable::eBone);
+
+    EXPECT_EQ(ThrowableCarry::TypeOf(ReliveTypes::eRock), PathThrowable::eRock);
+    EXPECT_EQ(ThrowableCarry::TypeOf(ReliveTypes::eGrenade), PathThrowable::eGrenade);
+    EXPECT_EQ(ThrowableCarry::TypeOf(ReliveTypes::eAbe), PathThrowable::eNone);
+}
+
+TEST(DataDriven, ThePathsMapHasNoOverlayIdAndTheThrowableOfTheOriginalTable)
+{
+    nlohmann::json map = nlohmann::json::object();
+    PathMeta::WritePathKeys(map, false, EReliveLevelIds::eMines, 1);
+    EXPECT_EQ(map.value("throwable", std::string()), "rock");
+    EXPECT_FALSE(map.contains("overlay_id"));
+    nlohmann::json ao = nlohmann::json::object();
+    PathMeta::WritePathKeys(ao, true, EReliveLevelIds::eForestTemple, 2);
+    EXPECT_EQ(ao.value("throwable", std::string()), "meat");
+    EXPECT_FALSE(ao.contains("overlay_id"));
 }
 
 TEST(DataDriven, TheStartOfTheConfigSaysWhereAbeBeginsInALevel)

@@ -343,10 +343,6 @@ public:
     {
         return mEngineMapKeys;
     }
-    s32 OverlayId() const
-    {
-        return mProperties.mOverlayId;
-    }
     // Where the game puts the object a placed type's rectangle makes (Placement::StandingOf: the rectangle keeps its left, right and top, so this is no longer its bottom
     // centre): what its sprite is drawn at. nullopt for a type with no placement rule.
     std::optional<Placement::Standing> StandingOf(const MapObjectBase& object) const;
@@ -540,7 +536,6 @@ private:
     mutable u64 mChangeCounter = 0;
     // The path's "sound_info" object, kept as dumped json so this header needs no json include
     std::string mSoundInfo = "{}";
-    // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
     PathProperties mProperties;
     LevelFacts mLevelFacts;
     mutable LevelInfo mColourInfo;

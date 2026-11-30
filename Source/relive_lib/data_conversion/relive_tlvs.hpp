@@ -247,6 +247,8 @@ struct Path_RockSack final : public Path_TLV
     u16 mVelY = 0;
     reliveScale mScale = reliveScale::eFull;
     s16 mRockAmount = 0;
+    // The look (a theme of ThemedType::eSack: Rock, Meat, Bone): empty is the look of what the path gives (its "throwable"), as the sack gives that
+    std::string mTheme;
     static constexpr char kClassName[] = "rock_sack";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eRockSack;
 };
@@ -1234,6 +1236,8 @@ struct Path_MeatSack final : public Path_TLV
     u16 mVelY = 0;
     reliveScale mScale = reliveScale::eFull;
     s16 mMeatAmount = 0;
+    // The look (a theme of ThemedType::eSack: Rock, Meat, Bone): empty is the look of what the path gives (its "throwable"), as the sack gives that
+    std::string mTheme;
     static constexpr char kClassName[] = "meat_sack";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eMeatSack;
 };
@@ -2267,6 +2271,8 @@ struct Path_BoneBag final : public Path_TLV
     u16 mVelY = 0;
     reliveScale mScale = reliveScale::eFull;
     s16 mBoneAmount = 0;
+    // The look (a theme of ThemedType::eSack: Rock, Meat, Bone): empty is the look of what the path gives (its "throwable"), as the sack gives that
+    std::string mTheme;
     static constexpr char kClassName[] = "bone_bag";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eBoneBag;
 };

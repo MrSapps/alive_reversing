@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Types.hpp"
+#include "PathInfoTypes.hpp"
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@ enum class ThemedType
     eLever,
     ePullRingRope,
     eFallingItem,
+    eSack, // rock sacks, meat sacks and bone bags: the look of a thing that gives a throwable (the theme is named after what it gives)
     eRope, // not a TLV: a lift's theme says which rope its ropes are (ThemeData::mRope)
 };
 
@@ -41,6 +43,8 @@ struct ThemeData final
     s32 mRopeXOffsets[2] = {0, 0};
     // "smashDebris": falling items only. When it lands it breaks into sticks and an explosion (the crate)
     bool mSmashDebris = false;
+    // "hardHit": sacks only. The theme has a harder hit (Sack_HardHit, for a run jump into the sack); false: the hit is always Sack_SoftHit (the meat sack)
+    bool mHardHit = true;
 };
 
 // What the editor's drawing and placement need to know of a theme without the game: where its animations are, and what is in its data and its first frames
@@ -74,6 +78,11 @@ public:
 
     // The facts of a theme (an unknown theme has none: mImages is empty)
     static ThemeFacts ReadFacts(FileSystem& fs, const std::vector<std::string>& searchPaths, ThemedType type, const std::string& theme);
+
+    // The theme of a sack, bone bag or other giver of a throwable (ThemedType::eSack): the TLV's own if it says one, else the look of what the path gives (the path's
+    // throwable: Rock, Meat, Bone), else that of its own kind (the path has none, or nothing that looks like a sack). The caller falls back to the own kind's again if the
+    // game's data has no theme of that name (AO has no bone bag art): the engine in ResourceManager::ResolveSack, the editor's preview through the same function
+    static std::string SackThemeName(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind);
 
     // What an object whose theme is not there falls back to, and what the editor gives a new one
     static const char* DefaultTheme(ThemedType type, bool isAo);

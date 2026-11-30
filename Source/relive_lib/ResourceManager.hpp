@@ -367,6 +367,8 @@ public:
         ThemeData mData;
         std::string mRopeImages; // lifts and pull ring ropes: the theme of the ropes' animations
     };
+    // The theme of a sack, bone bag or boom machine pipe (see Themes::SackThemeName): falls back to its own kind's when this game has no art for what the path gives
+    const ResolvedTheme& ResolveSack(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind, const Guid& id);
     const ResolvedTheme& ResolveTheme(ThemedType type, const std::string& theme, const char* what, const Guid& id);
 
     // Starts loading anim on a worker thread. Whatever needs it asks the main loop to wait for
