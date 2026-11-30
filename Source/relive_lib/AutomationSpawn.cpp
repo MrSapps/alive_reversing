@@ -18,6 +18,7 @@
 #include "GameObjects/OrbWhirlWind.hpp"
 #include "GameObjects/PossessionFlicker.hpp"
 #include "GameObjects/ThrowableTotalIndicator.hpp"
+#include "GameObjects/BaseThrowable.hpp"
 #include "FixedPoint.hpp"
 #include "AnimResources.hpp"
 #include "ResourceManager.hpp"
@@ -60,6 +61,11 @@ static const SpawnEntry kEntries[] = {
     {"throwable_indicator", [](FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map) { relive_new ThrowableTotalIndicator(x, y, Layer::eLayer_Above_FG1_39, scale, 5, true, resMan, map); }},
     {"bullet_shell", [](FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map) { relive_new BulletShell(x, y, false, scale, resMan, map); }},
     {"electrocute", [](FP, FP, FP, ResourceManager& resMan, BaseMap& map) { relive_new Electrocute(sControlledCharacter, true, false, resMan, map); }},
+    // A throwable of that type falls where Abe stands and lies there for him to pick up (one of it: a thrown one that was left)
+    {"item_rock", [](FP x, FP y, FP, ResourceManager& resMan, BaseMap& map) { if (BaseThrowable* p = Make_Throwable(PathThrowable::eRock, x, y, 1, resMan, map)) { p->VThrow(FP_FromInteger(0), FP_FromInteger(0)); } }},
+    {"item_meat", [](FP x, FP y, FP, ResourceManager& resMan, BaseMap& map) { if (BaseThrowable* p = Make_Throwable(PathThrowable::eMeat, x, y, 1, resMan, map)) { p->VThrow(FP_FromInteger(0), FP_FromInteger(0)); } }},
+    {"item_bone", [](FP x, FP y, FP, ResourceManager& resMan, BaseMap& map) { if (BaseThrowable* p = Make_Throwable(PathThrowable::eBone, x, y, 1, resMan, map)) { p->VThrow(FP_FromInteger(0), FP_FromInteger(0)); } }},
+    {"item_grenade", [](FP x, FP y, FP, ResourceManager& resMan, BaseMap& map) { if (BaseThrowable* p = Make_Throwable(PathThrowable::eGrenade, x, y, 1, resMan, map)) { p->VThrow(FP_FromInteger(0), FP_FromInteger(0)); } }},
     {"blood", [](FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map) { relive_new Blood(x, y, FP_FromInteger(4), FP_FromInteger(-6), scale, 24, resMan, map); }},
 };
 

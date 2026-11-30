@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ShadowZoneColour.hpp"
 #include "MeatSack.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
@@ -128,7 +129,9 @@ void MeatSack::VUpdate()
                 gThrowableArray->Add(mMeatAmount);
             }
 
-            auto pMeat = relive_new Meat(
+            // The path's throwable comes out of the sack (its own kind where the path has none)
+            auto pMeat = Make_Throwable(
+                SackThrowable(mMap, PathThrowable::eMeat),
                 mXPos,
                 mYPos - FP_FromInteger(30),
                 mMeatAmount,

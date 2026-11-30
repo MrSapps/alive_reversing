@@ -2,6 +2,7 @@
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/GameObjects/BaseAbe.hpp"
+#include "../relive_lib/GameObjects/ThrowableCarry.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
 
@@ -404,6 +405,7 @@ struct AbeSaveState final : public SaveStateBase
     s16 mDoorId;                   // field_196_door_id
 
     s8 mThrowableCount; // field_19C_throwable_count
+    PathThrowable mThrowableType; // what the count is of
     s8 mThrowDirection;
 
     PortalSubStates mBirdPortalSubState; // field_19E_portal_sub_state
@@ -888,6 +890,7 @@ public:
     s16 field_196_door_id = 0;
     Guid mThrowable = {};
     s8 field_19C_throwable_count = 0;
+    ThrowableCarry mThrowableCarry;
     s8 mThrowDirection = 0;
     PortalSubStates field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
     IBirdPortal* field_1A0_portal = nullptr;

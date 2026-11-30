@@ -2690,6 +2690,7 @@ struct AbeSaveState final
         d.mAutoSayTimer = data.mAutoSayTimer;
         d.mRingPulseTimer = data.mRingPulseTimer;
         d.mBaseThrowableCount = data.mBaseThrowableCount;
+        d.mThrowableType = PathThrowable::eNone; // the original's saves do not say: it is the path's
         d.mShrivel = data.bShrivel;
         d.mHaveShrykull = data.mHaveShrykull;
         d.bHaveInvisiblity = data.bHaveInvisiblity;

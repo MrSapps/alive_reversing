@@ -12,6 +12,8 @@
 
 class BaseMap;
 
+#include "../relive_lib/PathInfoTypes.hpp"
+
 namespace AO {
 
 // Note this is the "relive" copy/format of the save data
@@ -43,6 +45,7 @@ struct SaveData final
     u32 mAbe_GnFrame;
     s32 mAbe_Timer;
     s16 mAbe_ThrowableCount;
+    PathThrowable mAbe_ThrowableType; // what the count is of (none: the path's)
     s8 mAbe_ParamoniaDone;
     s8 mAbe_ScrabaniaDone;
     s32 mAbe_RingPulseTimer;

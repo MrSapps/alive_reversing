@@ -483,6 +483,8 @@ SET(game_objects_src
     GameObjects/PlatformBase.cpp
     GameObjects/PlatformBase.hpp
     GameObjects/BaseThrowable.cpp
+    GameObjects/ThrowableCarry.cpp
+    GameObjects/ThrowableCarry.hpp
     GameObjects/BaseThrowable.hpp
     GameObjects/PossessionFlicker.hpp
     GameObjects/PossessionFlicker.cpp

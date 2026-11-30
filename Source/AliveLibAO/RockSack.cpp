@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
 #include "../relive_lib/Events.hpp"
@@ -157,7 +158,8 @@ void RockSack::VUpdate()
 
             gThrowableArray->Add(mRockAmount);
 
-            auto pRock = relive_new Rock(mXPos, mYPos - FP_FromInteger(30), mRockAmount, mResMan, mMap);
+            // The path's throwable comes out of the sack (its own kind where the path has none)
+            auto pRock = Make_Throwable(SackThrowable(mMap, PathThrowable::eRock), mXPos, mYPos - FP_FromInteger(30), mRockAmount, mResMan, mMap);
             if (pRock)
             {
                 pRock->VThrow(mTlvVelX, mTlvVelY);

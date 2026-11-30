@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "BoneBag.hpp"
@@ -153,12 +154,15 @@ void BoneBag::VUpdate()
 
         gThrowableArray->Add(mBoneAmount);
 
-        auto pBone = relive_new Bone(mXPos, mYPos - FP_FromInteger(30), mBoneAmount, mResMan, mMap);
+        // The path's throwable comes out of the bag (its own kind where the path has none)
+        auto pBone = Make_Throwable(SackThrowable(mMap, PathThrowable::eBone), mXPos, mYPos - FP_FromInteger(30), mBoneAmount, mResMan, mMap);
+        if (pBone)
+        {
+            pBone->SetSpriteScale(GetSpriteScale());
+            pBone->SetScale(GetScale());
 
-        pBone->SetSpriteScale(GetSpriteScale());
-        pBone->SetScale(GetScale());
-
-        pBone->VThrow(mTlvVelX, mTlvVelY);
+            pBone->VThrow(mTlvVelX, mTlvVelY);
+        }
 
         SfxPlayMono(relive::SoundEffects::SackHit, 0);
         Environment_SFX(EnvironmentSfx::eDeathNoise_7, 0, 0x7FFF, 0, mMap);

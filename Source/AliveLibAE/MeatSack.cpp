@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../relive_lib/GameObjects/BaseThrowable.hpp"
 #include "../relive_lib/ShadowZoneColour.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
@@ -125,9 +126,13 @@ void MeatSack::VUpdate()
 
             gThrowableArray->Add(mMeatAmount);
 
-            auto pMeat = relive_new Meat(mXPos, mYPos - FP_FromInteger(30), mMeatAmount, mResMan, mMap);
-            pMeat->VThrow(mTlvVelX, mTlvVelY);
-            pMeat->SetSpriteScale(GetSpriteScale());
+            // The path's throwable comes out of the sack (its own kind where the path has none)
+            auto pMeat = Make_Throwable(SackThrowable(mMap, PathThrowable::eMeat), mXPos, mYPos - FP_FromInteger(30), mMeatAmount, mResMan, mMap);
+            if (pMeat)
+            {
+                pMeat->VThrow(mTlvVelX, mTlvVelY);
+                pMeat->SetSpriteScale(GetSpriteScale());
+            }
 
             SfxPlayMono(relive::SoundEffects::SackHit, 0);
             Environment_SFX(EnvironmentSfx::eDeathNoise_7, 0, 0x7FFF, 0, mMap);

@@ -5,6 +5,7 @@
 #include "../relive_lib/SaveStateBase.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/GameObjects/BaseAbe.hpp"
+#include "../relive_lib/GameObjects/ThrowableCarry.hpp"
 
 enum class eAbeMotions
 {
@@ -270,6 +271,7 @@ struct AbeSaveState final : public SaveStateBase
     u32 mAutoSayTimer;
     u32 mRingPulseTimer;
     s8 mBaseThrowableCount;
+    PathThrowable mThrowableType; // what the count is of
     bool mShrivel;
     s8 mHaveShrykull;
     s8 bHaveInvisiblity;
@@ -529,6 +531,7 @@ public:
     s32 field_124_timer = 0;
     Guid mBirdPortalId;
     s8 mBaseThrowableCount = 0;
+    ThrowableCarry mThrowableCarry;
     Guid mThrowableId;
     s16 field_1A0_door_id = 0;
     s8 mThrowDirection = 0;

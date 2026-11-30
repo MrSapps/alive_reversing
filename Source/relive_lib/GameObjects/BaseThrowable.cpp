@@ -15,9 +15,9 @@
 
 bool gInfiniteThrowables = false;
 
-static BaseThrowable* Make_Throwable_AO(FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
+static BaseThrowable* Make_Throwable_AO(PathThrowable type, FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
 {
-    switch (map.mThrowable)
+    switch (type)
     {
         case PathThrowable::eGrenade:
             return relive_new Grenade(xpos, ypos, count, false, nullptr, resMan, map);
@@ -30,9 +30,9 @@ static BaseThrowable* Make_Throwable_AO(FP xpos, FP ypos, s16 count, ResourceMan
     }
 }
 
-static BaseThrowable* Make_Throwable_AE(FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
+static BaseThrowable* Make_Throwable_AE(PathThrowable type, FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
 {
-    switch (map.mThrowable)
+    switch (type)
     {
         case PathThrowable::eBone:
             return relive_new Bone(xpos, ypos, count, resMan, map);
@@ -47,16 +47,21 @@ static BaseThrowable* Make_Throwable_AE(FP xpos, FP ypos, s16 count, ResourceMan
     }
 }
 
-BaseThrowable* Make_Throwable(FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
+BaseThrowable* Make_Throwable(PathThrowable type, FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
 {
     if (GetGameType() == GameType::eAo)
     {
-        return Make_Throwable_AO(xpos, ypos, count, resMan, map);
+        return Make_Throwable_AO(type, xpos, ypos, count, resMan, map);
     }
     else
     {
-        return Make_Throwable_AE(xpos, ypos, count, resMan, map);
+        return Make_Throwable_AE(type, xpos, ypos, count, resMan, map);
     }
+}
+
+PathThrowable SackThrowable(const BaseMap& map, PathThrowable ownKind)
+{
+    return map.mThrowable != PathThrowable::eNone ? map.mThrowable : ownKind;
 }
 
 BaseThrowable::BaseThrowable(ResourceManager& resMan, BaseMap& map)

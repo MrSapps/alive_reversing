@@ -1660,6 +1660,12 @@ void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
         if (pObj->GetInteractive())
         {
             BaseAliveGameObject* pAliveObj = static_cast<BaseAliveGameObject*>(pObj);
+            // A throwable of another type than the one he carries is not there for him
+            const PathThrowable itemType = ThrowableCarry::TypeOf(pAliveObj->Type());
+            if (itemType != PathThrowable::eNone && !mThrowableCarry.CanPickUp(field_19C_throwable_count, itemType, mMap.mThrowable))
+            {
+                continue;
+            }
             if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w)
             {
                 const FP yPos = FP_FromInteger(fpY);
@@ -1696,6 +1702,8 @@ void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
             {
                 mCurrentMotion = eAbeMotions::Motion_149_PickupItem;
                 auto pThrowable = static_cast<::BaseThrowable*>(sObjectIds.Find_Impl(field_15C_pThrowable));
+                // The item's own type is what he carries then (the candidate loop above left out the types he can't take)
+                mThrowableCarry.OnPickedUp(field_19C_throwable_count, ThrowableCarry::TypeOf(pSlapableOrCollectable->Type()), mMap.mThrowable);
                 field_19C_throwable_count += static_cast<s8>(pThrowable->VGetCount());
 
                 if (!gThrowableIndicatorExists)
@@ -2744,6 +2752,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mDoorId = field_196_door_id;
 
     pSaveState.mThrowableCount = field_19C_throwable_count;
+    pSaveState.mThrowableType = mThrowableCarry.mType;
     pSaveState.mThrowDirection = mThrowDirection;
 
     pSaveState.mBirdPortalSubState = field_19E_portal_sub_state;
@@ -2877,6 +2886,9 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->field_196_door_id = pData.mDoorId;
 
     gAbe->field_19C_throwable_count = pData.mThrowableCount;
+    // A save from before the type was kept has none: what he carries is then the path's when he throws it, as it was
+    gAbe->mThrowableCarry.mType = pData.mThrowableType;
+    ThrowableCarry::PendResources(resMan, gAbe->mThrowableCarry.mType);
     gAbe->mThrowDirection = pData.mThrowDirection;
 
     gAbe->field_19E_portal_sub_state = pData.mBirdPortalSubState;
@@ -3067,7 +3079,7 @@ bool Abe::VTakeDamage(BaseGameObject* pFrom)
             // The zap makes Abe drop his stuff everywhere
             for (s32 i = 0; i < field_19C_throwable_count; i++)
             {
-                auto pThrowable = Make_Throwable(mXPos, mYPos - FP_FromInteger(30), 0, mResMan, mMap);
+                auto pThrowable = Make_Throwable(mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable), mXPos, mYPos - FP_FromInteger(30), 0, mResMan, mMap);
                 mThrowable = pThrowable->mBaseGameObjectId;
 
                 const FP rand1 = FP_FromRaw((Math_NextRandom() - 127) << 11); // TODO: Wat?
@@ -3682,6 +3694,7 @@ void Abe::Motion_0_Idle()
             if (field_19C_throwable_count > 0 || gInfiniteThrowables)
             {
                 auto pThrowable = Make_Throwable(
+                    mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable),
                     mXPos,
                     mYPos - FP_FromInteger(40),
                     0, mResMan, mMap);
@@ -4575,6 +4588,7 @@ void Abe::Motion_19_CrouchIdle()
             if (field_19C_throwable_count > 0 || gInfiniteThrowables)
             {
                 auto pThrowable = Make_Throwable(
+                    mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable),
                     mXPos,
                     mYPos - FP_FromInteger(40),
                     0, mResMan, mMap);

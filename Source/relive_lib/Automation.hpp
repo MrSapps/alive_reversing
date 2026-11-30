@@ -57,8 +57,9 @@ class Bot;
 //   kill_mudokon
 //       AE only. The Mudokon nearest to the controlled character dies as the game counts a death (health 0, taken away): its destructor tallies it against the Zulag the camera is in.
 //       dump_state then has "killed_mudokons", "rescued_mudokons" and "killed_per_zulag".
-//   give_throwables <count>
-//       AE only. Abe has that many more throwables, as if he had picked them up: a throw then makes the one the path says (its "throwable").
+//   give_throwables <count> [rock|meat|bone|grenade]
+//       Abe has that many more throwables, as if he had picked them up (both games). The type is what he then carries if he carried none; with none given a throw makes
+//       the one the path says (its "throwable"), as before the type was kept.
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).

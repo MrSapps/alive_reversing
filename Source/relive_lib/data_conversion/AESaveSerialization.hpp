@@ -4149,6 +4149,11 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"previous_motion", p.mPreviousMotion},
         {"anim", p.mAnim},
     };
+    // What the count is of, written when something is carried (a save from before has none: it is the path's)
+    if (p.mThrowableType != PathThrowable::eNone)
+    {
+        j["throwable_type"] = PathThrowableName(p.mThrowableType);
+    }
 }
 
 inline void from_json(const nlohmann::json& j, AbeSaveState& p)
@@ -4191,6 +4196,11 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     j.at("auto_say_timer").get_to(p.mAutoSayTimer);
     j.at("ring_pulse_timer").get_to(p.mRingPulseTimer);
     j.at("base_throwable_count").get_to(p.mBaseThrowableCount);
+    p.mThrowableType = PathThrowable::eNone;
+    if (j.contains("throwable_type"))
+    {
+        PathThrowableByName(j["throwable_type"].get<std::string>(), p.mThrowableType);
+    }
     j.at("shrivel").get_to(p.mShrivel);
     j.at("have_shrykull").get_to(p.mHaveShrykull);
     j.at("have_invisibility").get_to(p.bHaveInvisiblity);
