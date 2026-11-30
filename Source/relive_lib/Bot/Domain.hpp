@@ -349,6 +349,10 @@ struct Domain final
     // one nearest the mine, or -1
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);
     // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
+    // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
+    // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
+    // them
+    static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e);
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;
     // How far along the floors a mine is still taken to be on its way

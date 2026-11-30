@@ -7804,6 +7804,54 @@ void Domain::Builder::SligBursts()
         const s32 cam = nav.CameraOf(sx, sy - 5);
         bool alone = true;
         for (const Entity& other : world.mEntities)
+// A sentry (AO's SlingMudokon) is got past by saying its password back to it, from out of its reach on its floor: it
+// is gone then. (Monsaic Lines: "Mimic his calls ("high, high, fart") to pass.")
+void Domain::Builder::Sentries()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& sentry : world.mEntities)
+    {
+        // (one that is gone, as things stand)
+        if (sentry.mKind == EntityKind::eSentry && world.Switch(sentry.mSwitch) != 0)
+        {
+            d.mStart.Set(Key::Switch(sentry.mSwitch), 1);
+        }
+        if (sentry.mKind != EntityKind::eSentry || sentry.mGone)
+        {
+            continue;
+        }
+        const s32 scale = sentry.mHalf ? 2 : 1;
+        const s32 cam = nav.CameraOf(sentry.CentreX(), sentry.mY2 - 5);
+        std::map<s32, s32> from;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            const s32 off = std::abs(at.mX - sentry.CentreX()) * scale;
+            if (at.mHalf != sentry.mHalf || std::abs(at.mY - sentry.mY2) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam || off <= kSentryReach + 25 || off > kSentryReach + 100 || at.mHazard)
+            {
+                continue;
+            }
+            // (the nearest such cell of each region)
+            const auto it = from.find(d.mRegions[n]);
+            if (it == from.end() || off < std::abs(nav.Nodes()[it->second].mX - sentry.CentreX()) * scale)
+            {
+                from[d.mRegions[n]] = static_cast<s32>(n);
+            }
+        }
+        for (const auto& at : from)
+        {
+            DomainStep step;
+            step.mKind = StepKind::ePassword;
+            step.mEntity = sentry.mId;
+            step.mEdge = at.second;
+            add("Say the password to Sentry#" + std::to_string(sentry.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), {regionFact(at.second)},
+                {{Key::Switch(sentry.mSwitch), 1}}, 300, step);
+        }
+    }
+}
+
         {
             alone = alone && !(other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
                                nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam);

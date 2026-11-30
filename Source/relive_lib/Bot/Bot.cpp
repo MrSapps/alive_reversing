@@ -2235,55 +2235,10 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // (unseen it is no matter)
         // (hung from the end of its floor he is not seen: GoToTask::Sentry)
         // (hidden stood still where he lands is enough: he stands. Zulag 9, out of the well at 412,460.)
-        if (!pastFacing && !unseenNow && !to.mHidden && !to.mHiddenStill && !e.mHung && std::abs(to.mY - from.mY) * (to.mHalf ? 2 : 1) > 30 && (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWell))
+        if (!pastFacing && !unseenNow && Domain::LandsBySlig(know->mNav, *world, e))
         {
-            const s32 scale = to.mHalf ? 2 : 1;
-            // (one not seen yet, its screen not loaded, is where and how the map starts it)
-            std::vector<SligAt> sligs = world->mSligs;
-            for (const Entity& ent : world->mEntities)
-            {
-                // (not a spawner's: there is none there until its switch makes one, and that one is live)
-                if (ent.mKind != EntityKind::eSlig || ent.mGone || ent.mLive || ent.mSwitch > 1)
-                {
-                    continue;
-                }
-                bool seen = false;
-                for (const SligAt& live : world->mSligs)
-                {
-                    seen = seen || (live.mHalf == ent.mHalf && std::abs(live.mY - ent.mY2) <= 45 && std::abs(live.mX - ent.CentreX()) < 400);
-                }
-                if (!seen)
-                {
-                    SligAt at;
-                    at.mX = ent.CentreX();
-                    at.mY = ent.mY2;
-                    at.mHalf = ent.mHalf;
-                    at.mAsleep = ent.mState == 1;
-                    at.mFacingLeft = ent.mOp == 1;
-                    at.mSeen = false;
-                    sligs.push_back(at);
-                }
-            }
-            for (const SligAt& slig : sligs)
-            {
-                if (slig.mPossessed || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) * scale > 30)
-                {
-                    continue;
-                }
-                const s32 off = std::abs(slig.mX - to.mX) * scale;
-                // (a hop down beside one that looks one way and the other is timed to its turn where it
-                // is made, GoToTask: which way it looks now is no matter here, and a way that is there or not by
-                // that has him walk to and fro between two ways)
-                if (e.mKind == EdgeKind::eHop && know->mNav.Input().mIsAe && !slig.mAsleep)
-                {
-                    continue;
-                }
-                if (!slig.mAsleep && off < 250 && (to.mX < slig.mX) == slig.mFacingLeft)
-                {
-                    *refused = __LINE__;
-                    return -1;
-                }
-            }
+            *refused = __LINE__;
+            return -1;
         }
         // Down right by a Slig awake on that floor, out of the shadows, where there are Brews to fart it with: no,
         // as Domain has it (that Slig dead first). It turns to the landing and shoots. Zulag 9: let down at
