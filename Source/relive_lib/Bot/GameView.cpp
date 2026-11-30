@@ -2428,9 +2428,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
 
-    // Bird portals that are open: one can be gone into
+    // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
     world.mPortalsOpen.clear();
-    for (s32 i = 0; isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eBirdPortal)
