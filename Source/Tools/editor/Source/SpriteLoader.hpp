@@ -20,6 +20,8 @@ struct SpriteFrame final
     bool mOk = false;
     // The first frame cropped out of its sheet (empty if it could not be loaded).
     QImage mImage;
+    // The sheet's mask cropped the same way (name_mask.png, SpriteMask.hpp: red palette rank, green glow, blue keep visible); null if the sheet has none
+    QImage mMask;
     // Where the frame's top left is from the object's position, in the units of the animation's
     // json (what the game adds to the object's position when it draws; see SpritePlacement).
     int mXOffset = 0;
@@ -53,6 +55,12 @@ public:
     // Cached (a failure too), the reference stays valid until the loader is destroyed.
     const QImage& Sheet(const QString& name);
 
+    // A colour effect file of the data (<name>.pal, the file a level's "palettes" names): the 3 by 4 matrix of 32 bit floats the renderers apply to every pixel first (SpriteFx::ApplyMatrix). The first root
+    // that has it; false if none does or the file is not exactly 48 bytes (what ResourceManager::LoadPal insists on)
+    bool ColourEffect(const QString& file, float (&matrix)[3][4]);
+    // The effect files of the roots (what a level's recolour drop-down offers)
+    QStringList ColourEffectFiles() const;
+
     const QStringList& Roots() const
     {
         return mRoots;
@@ -70,6 +78,7 @@ private:
     SpriteFrame Load(const QString& group, const QString& animName, int frameIndex) const;
 
     QStringList mRoots;
+    std::map<QString, std::vector<float>> mEffects; // a failure is an empty vector
     std::map<QString, SpriteFrame> mCache;
     std::map<QString, QImage> mSheets;
     int mLoadAttempts = 0;

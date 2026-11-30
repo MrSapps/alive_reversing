@@ -56,6 +56,52 @@ const QImage& SpriteLoader::Sheet(const QString& name)
     return it->second;
 }
 
+bool SpriteLoader::ColourEffect(const QString& file, float (&matrix)[3][4])
+{
+    auto it = mEffects.find(file);
+    if (it == mEffects.end())
+    {
+        std::vector<float> values;
+        for (const QString& root : mRoots)
+        {
+            QFile f(root + QLatin1Char('/') + file);
+            if (f.exists() && f.open(QIODevice::ReadOnly))
+            {
+                const QByteArray bytes = f.readAll();
+                if (static_cast<size_t>(bytes.size()) == sizeof(matrix))
+                {
+                    values.resize(12);
+                    memcpy(values.data(), bytes.constData(), sizeof(matrix));
+                }
+                break;
+            }
+        }
+        it = mEffects.emplace(file, std::move(values)).first;
+    }
+    if (it->second.empty())
+    {
+        return false;
+    }
+    memcpy(matrix, it->second.data(), sizeof(matrix));
+    return true;
+}
+
+QStringList SpriteLoader::ColourEffectFiles() const
+{
+    QStringList out;
+    for (const QString& root : mRoots)
+    {
+        for (const QString& name : QDir(root).entryList({QStringLiteral("*.pal")}, QDir::Files, QDir::Name))
+        {
+            if (!out.contains(name))
+            {
+                out << name;
+            }
+        }
+    }
+    return out;
+}
+
 SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, int frameIndex) const
 {
     SpriteFrame frame;
@@ -112,6 +158,13 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, in
     }
 
     frame.mImage = sheet.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    {
+        const QImage mask(base + QStringLiteral("_mask.png"));
+        if (!mask.isNull() && mask.size() == sheet.size())
+        {
+            frame.mMask = mask.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_RGBA8888);
+        }
+    }
     frame.mBoundMinX = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("x")).toInt();
     frame.mBoundMinY = first.value(QStringLiteral("bound_min")).toObject().value(QStringLiteral("y")).toInt();
     frame.mBoundMaxX = first.value(QStringLiteral("bound_max")).toObject().value(QStringLiteral("x")).toInt();

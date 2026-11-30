@@ -123,6 +123,22 @@ struct SpriteFx final
         memcpy(mMatrix, matrix, sizeof(mMatrix));
     }
 
+    // The colour change of a matrix on one pixel's colour (0 to 1 per channel), clamped: what the renderers (Sdl3Texture::ConvertTexel, the GLSL shader) do first, before the level tint's shading. Shared
+    // so the editor's preview does the same sum
+    static void ApplyMatrix(const f32 (&matrix)[3][4], f32 (&rgb)[3])
+    {
+        const f32 in[4] = {rgb[0], rgb[1], rgb[2], 1.0f};
+        for (s32 ch = 0; ch < 3; ch++)
+        {
+            f32 v = 0.0f;
+            for (s32 c = 0; c < 4; c++)
+            {
+                v += matrix[ch][c] * in[c];
+            }
+            rgb[ch] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+        }
+    }
+
     void ResetMatrix()
     {
         const SpriteFx identity;

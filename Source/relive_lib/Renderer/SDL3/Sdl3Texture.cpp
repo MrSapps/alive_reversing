@@ -256,16 +256,7 @@ RGBA32 Sdl3Texture::ConvertTexel(const RGBA32& texel, u32 mask, const SpriteFx& 
         // (the palette order if the mask has it, see SpriteMask.hpp)
         const u8 paletteRank = SpriteMask::PackedPaletteRank(mask);
         const f32 rank = paletteRank != 0 ? paletteRank / 255.0f : LumaRank(fx, rgb[0] * 0.299f + rgb[1] * 0.587f + rgb[2] * 0.114f);
-        const f32 in[4] = {rgb[0], rgb[1], rgb[2], 1.0f};
-        for (s32 ch = 0; ch < 3; ch++)
-        {
-            f32 v = 0.0f;
-            for (s32 c = 0; c < 4; c++)
-            {
-                v += fx.mMatrix[ch][c] * in[c];
-            }
-            rgb[ch] = std::min(1.0f, std::max(0.0f, v - 0.0f));
-        }
+        SpriteFx::ApplyMatrix(fx.mMatrix, rgb);
 
         // The invisibility leaves some of the colours alone
         if (!keepVisible)

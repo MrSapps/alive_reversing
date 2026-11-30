@@ -139,12 +139,12 @@ sets it and who reads it. The connect and disconnect tools leave a global name a
 
 ![A Glukkon's Done Switch set to a global name, with the tag under him](../../../build-ui/shots/tour_game_ae_switch_field_view.png)
 
-## 3e. Colours: tints and palettes of a level and of an ender path
+## 3e. Colours: tints and recolours of a level and of an ender path
 
 The objects of the games are made with a colour that depends on the level (the original games had a table of it in each object's code):
 the level says it now, in `level_info.json` (`tints`: a class of objects and a colour; `palettes`: a class and a `.pal` file), and the
 engine and the editor read it with the same code (`LevelColours`). Select a **level** in the mod tree: under its values the Level panel has
-a **Tints** table and a **Palettes** table.
+a **Tints** table and a **Recolours** table (the data still calls the key `palettes`: see below).
 
 ![The Level panel's tint and palette tables](../../../build-ui/shots/tour_tint_level_panel.png)
 
@@ -152,9 +152,7 @@ a **Tints** table and a **Palettes** table.
   about (a class the file has that the editor does not know is kept and shown). **Red, Green, Blue** are 0 to 255 and **127 means "no
   change"** (the renderer multiplies a sprite by colour / 127.5: 255 is twice as bright, 64 half). The **Colour** cell is a swatch; click it
   for a colour picker. **A class with no row has no tint**: the object is made as it is. Add tint / Remove tint add and remove rows.
-* **Palettes.** One row per class and the name of a `.pal` file of the mod's or the game's data (the drop-down lists them). **The editor's
-  previews show the tints but not the palette swaps** (the sprites in the editor are the converted pictures, not paletted ones); the file
-  and the game have the palettes.
+* **Recolours.** One row per class and the name of an effect file (`.pal`) of the mod's or the game's data (the drop-down lists them; a name that no data root has is red). Sprites are true colour now, so a `.pal` file is no longer a palette: it is a 3 by 4 colour change matrix (`SpriteFx`) that takes the class's sprite to the colours the old palette gave it (the Stock Yards Slig, the blue rock sack, the Mudokon moods). **The previews apply it** with the renderers' own sum (`SpriteFx::ApplyMatrix`), first, then the level tint and the shadow zone's colour as the shading, less where the sheet's glow mask says the pixel glows (the Slig's eyes): the same order as `Sdl3Texture::ConvertTexel`. The data keeps the old names (`palettes` in `level_info.json`, the `.pal` extension, `PalId`).
 * Like the level's other values, every change is **one undo step of the level** ("Change tint slig to 255, 40, 40", "Add tint abe"), the star
   on the level's node and the panel says it is not saved, **Save writes `level_info.json`** and keeps every key the editor has no table for.
 * **The previews follow at once.** An object on the path view is drawn with the level's tint for its class, then the shadow zones add theirs on

@@ -969,7 +969,7 @@ void EditorMainWindow::RefreshLevelColours()
         return;
     }
     const bool editable = pLevel->ReadOnlyReason().empty();
-    mLevelColours->SetSource(pLevel->Properties().mColours, editable, editable ? tr("The colours of this level's objects (level_info.json: tints, palettes). Every path of the level has them; an ender path that has colours of its own uses those instead.") : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())),
+    mLevelColours->SetSource(pLevel->Properties().mColours, editable, editable ? tr("The colours of this level's objects (level_info.json: tints, and recolours, the key 'palettes' in the file). Every path of the level has them; an ender path that has colours of its own uses those instead.") : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())),
         [pLevel](const ColourTables& tables, const QString& text)
         {
             return pLevel->Edit([&]()

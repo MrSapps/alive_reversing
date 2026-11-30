@@ -233,6 +233,8 @@ private:
     // In the item's coordinates (shown only).
     mutable QRectF mSpriteRect;
     mutable QImage mSpriteImage;
+    mutable QImage mSpriteMask;
+    mutable QString mTintEffect;
     mutable qint64 mOpaqueKey = 0;
     mutable QRectF mOpaqueFraction = QRectF(0, 0, 1, 1); // the opaque part of the frame as fractions of it, before any flip
     mutable bool mSpriteFlipX = false;

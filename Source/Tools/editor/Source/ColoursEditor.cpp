@@ -13,7 +13,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
-// A cell that is a drop-down: the classes, or the palette files
+// A cell that is a drop-down: the classes, or the recolour (effect) files
 class ColoursChoiceDelegate final : public QStyledItemDelegate
 {
 public:
@@ -141,10 +141,10 @@ ColoursEditor::ColoursEditor(QWidget* parent)
             }
         });
 
-    body->addWidget(new QLabel(tr("Palettes: the palette objects of a class load (a .pal file of the mod's or the game's data)"), mBody));
+    body->addWidget(new QLabel(tr("Recolours: the colour effect the objects of a class are drawn with (a .pal file of the mod's or the game's data: sprites are true colour now, so the file is a colour change, not a palette)"), mBody));
     mPalettes = new QTableWidget(0, 2, mBody);
     mPalettes->setObjectName("coloursPalettesTable");
-    mPalettes->setHorizontalHeaderLabels({tr("Class"), tr("Palette file")});
+    mPalettes->setHorizontalHeaderLabels({tr("Class"), tr("Effect file (.pal)")});
     mPalettes->horizontalHeader()->setStretchLastSection(true);
     mPalettes->setItemDelegateForColumn(0, new ColoursChoiceDelegate(ClassNames, mPalettes));
     mPalettes->setItemDelegateForColumn(1, new ColoursChoiceDelegate([this]()
@@ -153,14 +153,14 @@ ColoursEditor::ColoursEditor(QWidget* parent)
         }, mPalettes));
     mPalettes->setMinimumHeight(80);
     body->addWidget(mPalettes, 1);
-    auto* palNote = new QLabel(tr("The editor's previews show the tints but not the palette swaps (the sprites are the converted pictures, not paletted ones)."), mBody);
+    auto* palNote = new QLabel(tr("The editor's previews show the recolour and the tint, in the renderers' order: the colour change first, then the tint."), mBody);
     palNote->setObjectName("coloursPaletteNote");
     palNote->setWordWrap(true);
     body->addWidget(palNote);
     auto* palButtons = new QHBoxLayout();
-    auto* addPal = new QPushButton(tr("Add palette"), mBody);
+    auto* addPal = new QPushButton(tr("Add recolour"), mBody);
     addPal->setObjectName("coloursAddPalette");
-    auto* removePal = new QPushButton(tr("Remove palette"), mBody);
+    auto* removePal = new QPushButton(tr("Remove recolour"), mBody);
     removePal->setObjectName("coloursRemovePalette");
     palButtons->addWidget(addPal);
     palButtons->addWidget(removePal);
@@ -258,7 +258,14 @@ void ColoursEditor::Rebuild()
     {
         mPalettes->insertRow(row);
         mPalettes->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(cls)));
-        mPalettes->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(file)));
+        auto* fileItem = new QTableWidgetItem(QString::fromStdString(file));
+        if (mPaletteChoices && !mPaletteChoices().contains(QString::fromStdString(file)))
+        {
+            // a name no data root has: the game would stop at it (ResourceManager::LoadPal)
+            fileItem->setForeground(QColor(200, 0, 0));
+            fileItem->setToolTip(tr("No such effect file in the game's data or the mod: the game cannot load it"));
+        }
+        mPalettes->setItem(row, 1, fileItem);
         ++row;
     }
     for (QTableWidget* t : {mTints, mPalettes})
@@ -395,12 +402,12 @@ bool ColoursEditor::AddPalette(const std::string& tintClass, std::string* error)
     {
         if (error)
         {
-            *error = "There is a palette for that class already";
+            *error = "There is a recolour for that class already";
         }
         return false;
     }
     t.mPalettes[cls] = std::string();
-    return Commit(t, tr("Add palette for %1").arg(QString::fromStdString(cls)), error);
+    return Commit(t, tr("Add recolour for %1").arg(QString::fromStdString(cls)), error);
 }
 
 bool ColoursEditor::SetPalette(const std::string& tintClass, const std::string& file, std::string* error)
@@ -409,14 +416,14 @@ bool ColoursEditor::SetPalette(const std::string& tintClass, const std::string& 
     {
         if (error)
         {
-            *error = "A palette is the name of a .pal file";
+            *error = "A recolour is the name of a .pal file";
         }
         Rebuild();
         return false;
     }
     ColourTables t = mTables;
     t.mPalettes[tintClass] = file;
-    return Commit(t, tr("Change palette of %1 to %2").arg(QString::fromStdString(tintClass), QString::fromStdString(file)), error);
+    return Commit(t, tr("Change recolour of %1 to %2").arg(QString::fromStdString(tintClass), QString::fromStdString(file)), error);
 }
 
 bool ColoursEditor::RemovePalette(const std::string& tintClass, std::string* error)
@@ -426,11 +433,11 @@ bool ColoursEditor::RemovePalette(const std::string& tintClass, std::string* err
     {
         if (error)
         {
-            *error = "No such palette";
+            *error = "No such recolour";
         }
         return false;
     }
-    return Commit(t, tr("Remove palette of %1").arg(QString::fromStdString(tintClass)), error);
+    return Commit(t, tr("Remove recolour of %1").arg(QString::fromStdString(tintClass)), error);
 }
 
 bool ColoursEditor::SetPaletteClass(const std::string& from, const std::string& to, std::string* error)
@@ -439,7 +446,7 @@ bool ColoursEditor::SetPaletteClass(const std::string& from, const std::string& 
     {
         if (error)
         {
-            *error = to.empty() ? "A palette needs a class" : "There is a palette for that class already";
+            *error = to.empty() ? "A recolour needs a class" : "There is a recolour for that class already";
         }
         Rebuild();
         return false;
@@ -448,7 +455,7 @@ bool ColoursEditor::SetPaletteClass(const std::string& from, const std::string& 
     const std::string file = t.mPalettes[from];
     t.mPalettes.erase(from);
     t.mPalettes[to] = file;
-    return Commit(t, tr("Change the class of palette %1 to %2").arg(QString::fromStdString(from), QString::fromStdString(to)), error);
+    return Commit(t, tr("Change the class of recolour %1 to %2").arg(QString::fromStdString(from), QString::fromStdString(to)), error);
 }
 
 void ColoursEditor::PickColour(int row)

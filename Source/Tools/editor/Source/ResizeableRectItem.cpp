@@ -1,4 +1,5 @@
 #include "ResizeableRectItem.hpp"
+#include "../../relive_lib/SpriteFx.hpp"
 #include "../../relive_lib/ObjectInit/RectUse.hpp"
 #include "../../relive_lib/LevelColours.hpp"
 #include "CameraLayersItem.hpp"
@@ -201,6 +202,9 @@ const QImage& ResizeableRectItem::ColouredSprite() const
     }
     // The colour the level gives objects of this class (LevelColours, the code the game asks), then the shadow zones add theirs on top, as in the game
     s16 r = 127, g = 127, b = 127;
+    QString effectFile;
+    float matrix[3][4] = {};
+    bool hasEffect = false;
     {
         const char* tintClass = LevelColours::ClassOf(mMapObject->mBaseTlv->mTlvType);
         u8 tr = 0, tg = 0, tb = 0;
@@ -209,6 +213,12 @@ const QImage& ResizeableRectItem::ColouredSprite() const
             r = tr;
             g = tg;
             b = tb;
+        }
+        if (*tintClass)
+        {
+            // The level's recolour of the class (its "palettes" entry, a .pal file: a colour change matrix since sprites are true colour), applied before the tint as the renderers do
+            effectFile = QString::fromStdString(LevelColours::Palette(mModel.ColourInfo(), tintClass));
+            hasEffect = !effectFile.isEmpty() && mSprites->LoaderFor(mModel.Game()).ColourEffect(effectFile, matrix);
         }
     }
     const auto* editorScene = dynamic_cast<const EditorGraphicsScene*>(scene());
@@ -222,29 +232,44 @@ const QImage& ResizeableRectItem::ColouredSprite() const
         ShadowZoneColour::Calculate(editorScene->ShadowZones(), static_cast<s32>(mSpriteObjX), (top + bottom) / 2, mSpriteScale < 0.75, r, g, b);
     }
     const int rgb = (r << 16) | (g << 8) | b;
-    if (r == 127 && g == 127 && b == 127)
+    if (r == 127 && g == 127 && b == 127 && !hasEffect)
     {
         return mSpriteImage;
     }
-    if (mTintRgb != rgb || mTintedFor != mSpriteImage.cacheKey())
+    if (mTintRgb != rgb || mTintedFor != mSpriteImage.cacheKey() || mTintEffect != effectFile)
     {
-        // The renderer's shading: the colour over 127.5, clamped (Sdl3Texture: vertexColour)
-        mTintedImage = mSpriteImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        // The renderer's order (Sdl3Texture::ConvertTexel): the colour change matrix (SpriteFx::ApplyMatrix, the renderers' own sum), then the shading by colour / 127.5, less where the sheet's mask says
+        // the texel glows
+        mTintedImage = mSpriteImage.convertToFormat(QImage::Format_ARGB32);
+        const bool masked = !mSpriteMask.isNull() && mSpriteMask.size() == mTintedImage.size();
         const float factors[3] = {r / 127.5f, g / 127.5f, b / 127.5f};
         for (int y = 0; y < mTintedImage.height(); y++)
         {
             QRgb* line = reinterpret_cast<QRgb*>(mTintedImage.scanLine(y));
+            const uchar* maskLine = masked ? mSpriteMask.constScanLine(y) : nullptr;
             for (int x = 0; x < mTintedImage.width(); x++)
             {
                 const int a = qAlpha(line[x]);
-                const int nr = std::min<int>(a, static_cast<int>(qRed(line[x]) * factors[0]));
-                const int ng = std::min<int>(a, static_cast<int>(qGreen(line[x]) * factors[1]));
-                const int nb = std::min<int>(a, static_cast<int>(qBlue(line[x]) * factors[2]));
-                line[x] = qRgba(nr, ng, nb, a);
+                float c[3] = {qRed(line[x]) / 255.0f, qGreen(line[x]) / 255.0f, qBlue(line[x]) / 255.0f};
+                if (hasEffect)
+                {
+                    SpriteFx::ApplyMatrix(matrix, c);
+                }
+                // the mask is RGBA8888: the green byte is the glow
+                const float glow = maskLine ? maskLine[x * 4 + 1] / 255.0f : 0.0f;
+                for (int ch = 0; ch < 3; ++ch)
+                {
+                    const float plain = c[ch] * 255.0f;
+                    const float shaded = std::min(255.0f, plain * factors[ch]);
+                    c[ch] = (plain + (shaded - plain) * (1.0f - glow)) / 255.0f;
+                }
+                line[x] = qRgba(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), a);
             }
         }
+        mTintedImage = mTintedImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
         mTintRgb = rgb;
         mTintedFor = mSpriteImage.cacheKey();
+        mTintEffect = effectFile;
     }
     return mTintedImage;
 }
@@ -752,6 +777,7 @@ void ResizeableRectItem::ResolveSprite() const
         mSpriteRect = mSpriteRect.united(more);
     }
     mSpriteImage = frame.mImage;
+    mSpriteMask = frame.mMask;
     mSpriteFlipX = spec.mFlipX;
     mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
     mSpriteScale = spec.mScale;

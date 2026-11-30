@@ -37,7 +37,7 @@ Written by the editor agent for the user's final review, the counterpart of `ASS
 
 ## 4. Known gaps
 
-- **Palette previews**: the Colours editor shows tints, not the palette colours of a level (`ColoursEditor`).
+- **Recolour previews** (was "palette previews"): done in batch 2 (see below); the audit of other indexed-colour leftovers is in the batch 2 section.
 - **Level rename is not undoable** (it rewrites files on disk at once; the undo stack of an open path would then point at a stale name). It asks first and says what it changed.
 - **Gib, particle and flash tints are not previewed.**
 - **The mod tree lists the mod's own levels only**, not the base game's (a base level is chosen in a drop-down, never browsed or opened from the tree).
@@ -114,3 +114,9 @@ The automatic routes are kept per link (`LinkOverlay::mRouteCache`): a zoom or s
 
   "127 means no change" is right for the tints by the renderer's colour / 127.5 shading (`Sdl3Texture`); I did **not** compare a tinted editor preview with a game screenshot (only a test, `ASpritePreviewChangesWhenATintRowIsEditedAndComesBackOnUndo`, checks the editor's own preview).
 * **Not done in batch 2**: A3 (pulley and ropes) and A4 (teleporter picture): not started.
+
+### Item 18: palettes are colour effects now (2026-11-30)
+
+* **Wording**: the editor's UI says "Recolours" / "Effect file (.pal)" (Colours editor: label, header, buttons, undo texts, errors, the Level tab's tooltip). Not renamed, by instruction: the `palettes` key in `level_info.json` (and the automation commands `colours_*_palette`, the object names `coloursPalettesTable` etc., `ColourTables::mPalettes`), the `.pal` extension, `PalId`, `LevelColours::Palette`, `PaletteFit`, `palette_version` in `data_version.json`, `AnimAttributes`'s palette notes, and the sprite fx doc `Renderer/PALETTE_EFFECTS_MASTER.md`.
+* **Preview**: `SpriteFx::ApplyMatrix` is now shared (the SDL3 renderer calls it, the editor calls it), applied before the tint, with the sheet's glow mask (`SpriteMask`, green channel) reducing the tint as in `ConvertTexel`. The matrix is read from the data root's `.pal` file (48 bytes, as `ResourceManager::LoadPal` insists). **Not verified against a game screenshot** (Stock Yards slig, blue rock sack, AE Mudokon moods: not taken); the editor does not show Mudokon emotion states at all. The before/after swatch next to the effect file drop-down was not built.
+* **Indexed colour leftovers**: none found in the editor's code: it reads the sheets as ARGB, has no palette index, colour table or transparent index. The sheet's mask was ignored before (glow, keep-visible, palette rank): now the glow is honoured; keep-visible and palette rank concern the invisibility and electrocution effects, which the editor does not preview.

@@ -200,26 +200,6 @@ Do you want to overwrite it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Palettes: the palette objects of a class load (a .pal file of the mod&apos;s or the game&apos;s data)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Palette file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The editor&apos;s previews show the tints but not the palette swaps (the sprites are the converted pictures, not paletted ones).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Add palette</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Remove palette</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Click for a colour picker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -240,23 +220,47 @@ Do you want to overwrite it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Add palette for %1</source>
+        <source>Recolours: the colour effect the objects of a class are drawn with (a .pal file of the mod&apos;s or the game&apos;s data: sprites are true colour now, so the file is a colour change, not a palette)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Change palette of %1 to %2</source>
+        <source>Effect file (.pal)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remove palette of %1</source>
+        <source>The editor&apos;s previews show the recolour and the tint, in the renderers&apos; order: the colour change first, then the tint.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Change the class of palette %1 to %2</source>
+        <source>Add recolour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Tint of %1 (each of red, green, blue is what 127 means: no change)</source>
+        <source>Remove recolour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No such effect file in the game&apos;s data or the mod: the game cannot load it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add recolour for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change recolour of %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove recolour of %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change the class of recolour %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tint of %1 (white is 127: no change; the numbers in the table can go past it)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1118,10 +1122,6 @@ Its last lines:
         <source>Game undo history</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>The colours of this level&apos;s objects (level_info.json: tints, palettes). Every path of the level has them; an ender path that has colours of its own uses those instead.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message numerus="yes">
         <source>%1 (open): %n place(s)</source>
         <translation type="unfinished">
@@ -1343,6 +1343,26 @@ Make a new mod from this path? It is copied in; the file itself is not changed.<
     </message>
     <message>
         <source>%1 could not be copied into the mod.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The colours of this level&apos;s objects (level_info.json: tints, and recolours, the key &apos;palettes&apos; in the file). Every path of the level has them; an ender path that has colours of its own uses those instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not copied</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 has an invalid path id (paths are numbered from 1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Warning: this path has the id %1; path ids are from 1 to 99 and the game never has a path 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Path id %1 is not a valid path id (1 to 99)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1771,6 +1791,10 @@ Remove those first.</source>
     </message>
     <message>
         <source>Take level %1 out of the mod? Its folder goes to deleted_levels/ in the mod: nothing is deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A path id is from 1 to 99.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2969,11 +2993,6 @@ The game fills in the numbers while it runs (shown here: %2 Mudokon(s) and nothi
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Gas countdown %1
-The game counts it down while it runs, from the time in the object (%2 seconds).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Brew machine counter %1
 The game counts the bottles left while it runs, from the number in the object (%2).</source>
         <translation type="unfinished"></translation>
@@ -3075,6 +3094,15 @@ A start-filled meter never shows the countdown.</source>
     </message>
     <message>
         <source>Endings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The colour a white sprite in the middle of the zone is drawn with. The numbers are added to the sprite&apos;s own colour (127 on each channel is no change), so they can be negative: darker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gas countdown %1
+The game counts it down while it runs, from the time in the object (%2 frames, 30 a second: %3 seconds).</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
