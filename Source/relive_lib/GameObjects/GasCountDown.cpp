@@ -42,7 +42,7 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
         // The stop switch and the time are in the TLV in both games (the converter writes AO's board room values, 70 and 3600)
         mGasCountdownTimer = pTlv->mGasCountdownTimer;
         mStopTimerSwitchId = pTlv->mStopTimerSwitchId;
-        mGasTimeLeftSecs = mGasCountdownTimer / 30;
+        mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
     }
     else
     {
@@ -60,7 +60,7 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
         }
         else
         {
-            mGasTimeLeftSecs = mGasCountdownTimer / 30;
+            mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
         }
     }
 }
@@ -103,7 +103,7 @@ void GasCountDown::VUpdate()
     if (!gDeathGasTimer)
     {
         // Off/idle
-        mGasTimeLeftSecs = mGasCountdownTimer / 30;
+        mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
     }
     else
     {

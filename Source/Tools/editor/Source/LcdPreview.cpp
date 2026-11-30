@@ -104,11 +104,11 @@ bool LcdPreview::For(const MapObjectBase& object, GameType game, LcdPreview& out
         case ReliveTypes::eGasCountDown:
         {
             const auto& tlv = static_cast<const relive::Path_GasCountDown&>(base);
-            const s32 seconds = tlv.mGasCountdownTimer != 0 ? tlv.mGasCountdownTimer : 90;
+            const s32 seconds = LcdLayout::GasSecondsFromTimer(tlv.mGasCountdownTimer);
             const LcdLayout::Row row = LcdLayout::GasCountDown(game, left, top, seconds);
             AddRow(out, game, row);
             out.mSheet = QStringLiteral("ledfont_red");
-            out.mTooltip = QObject::tr("Gas countdown %1\nThe game counts it down while it runs, from the time in the object (%2 seconds).").arg(QString::fromStdString(row.mText)).arg(seconds);
+            out.mTooltip = QObject::tr("Gas countdown %1\nThe game counts it down while it runs, from the time in the object (%2 frames, 30 a second: %3 seconds).").arg(QString::fromStdString(row.mText)).arg(tlv.mGasCountdownTimer).arg(seconds);
             return true;
         }
         case ReliveTypes::eBrewMachine:

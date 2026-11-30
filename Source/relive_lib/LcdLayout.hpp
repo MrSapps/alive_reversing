@@ -92,6 +92,11 @@ public:
     static Row BrewMachineCounter(s32 textX, s32 textY, s32 remaining);
     // GasCountDown (AE and AO): "%02d:%02d" from seconds, at the TLV's left and top
     static Row GasCountDown(GameType game, s32 x, s32 y, s32 secondsLeft);
+    // The TLV's time is in FRAMES (30 a second): GasCountDown's constructor shows timer / 30 seconds at the start. 900 is 00:30, not 15:00
+    static s32 GasSecondsFromTimer(s32 timerFrames)
+    {
+        return timerFrames / 30;
+    }
     // ColourfulMeter (AE): "%01d:%02d" from the explosion timer in frames (30 a second), one right and five above its text position
     static Row MeterCountdown(s32 textX, s32 textY, u32 timerFrames);
 
