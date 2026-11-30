@@ -236,6 +236,14 @@ public:
         r.Visit("Movie 2 (Paramonia+Scrabania done)", mTlv.mMovieAllDone2);
         r.Visit("Movie 3 (Paramonia+Scrabania done)", mTlv.mMovieAllDone3);
         r.Visit("Portal Type", mTlv.mPortalType);
+        if (!Path_BirdPortal::UsesExit(mTlv.mPortalType))
+        {
+            // The values stay in the file; the game just never reads them for this kind of portal
+            for (const char* name : {"BirdPortalExit Level", "BirdPortalExit Path", "BirdPortalExit Camera", "Movie 1", "Movie 2", "Movie 3", "Movie 1 (Paramonia+Scrabania done)", "Movie 2 (Paramonia+Scrabania done)", "Movie 3 (Paramonia+Scrabania done)"})
+            {
+                r.NotUsed(name, "The game does not use this field here (BirdPortal.cpp:445-452, Abe.cpp eSetNewActiveCamera_1). Only a portal Abe walks through (Abe or Mud Teleport) leads anywhere; a worker or shrykull portal ends before that, so the exit is never used.");
+            }
+        }
         r.Visit("Mudokon Amount For Shrykull", mTlv.mMudCountForShrykull);
         r.Visit("(AE) Create Portal Switch ID", mTlv.mCreatePortalSwitchId);
         r.Role("(AE) Create Portal Switch ID", SwitchRole::Reads, "lib Factory.cpp:1983", "Read once when the portal is created: the portal exists only if it is set.");

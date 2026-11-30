@@ -453,8 +453,8 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                         const double dy = FP_FromRaw(dove.mYRaw).fpValue / 65536.0;
                         if (i == 0)
                         {
+                            // (not dimmed: the doves are the portal as the user sees it; the later start is in the tooltip, not in the picture)
                             spec = {"dove", "Dove_Flying", dx, dy, static_cast<double>(scale.fpValue) / 65536.0, false};
-                            spec.mDimmed = true;
                         }
                         else
                         {
@@ -471,6 +471,10 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                     // Security_Door_Idle at the TLV's own X and Y (the middle of the rectangle where one is 0 or less in AE): SecurityDoorInit, AliveLibAE/SecurityDoor.cpp:53-60,
                     // AliveLibAO/SecurityDoor.cpp. The game draws it only while Abe is near; the editor always shows it.
                     spec = {"security_door", "Security_Door_Idle", sx, sy, ScaleOf(static_cast<const relive::Path_SecurityDoor&>(base).mScale), false};
+                    return true;
+                case ReliveTypes::eStatusLight:
+                    // Status_Light_Red at the place StatusLightInit works out (AliveLibAE/StatusLight.cpp:53-64). The game draws it only while its switches say so (red or green); the editor shows the red one.
+                    spec = {"status_light", "Status_Light_Red", sx, sy, ScaleOf(static_cast<const relive::Path_StatusLight&>(base).mScale), false};
                     return true;
                 case ReliveTypes::eMotionDetector:
                     // MotionDetector_Flare at the device position: AliveLibAE/MotionDetector.cpp:42,74-83, AliveLibAO/MotionDetector.cpp:31-32,58-59

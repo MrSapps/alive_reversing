@@ -859,3 +859,19 @@ TEST(SpritePlacement, EveryPictureWhoseTypeHasADirectionFollowsItOrIsListed)
         }
     }
 }
+
+#include "../../../relive_lib/ObjectInit/DisplayPlacement.hpp"
+TEST(DisplayPlacementStatusLight, AStatusLightHasARuleAndIsPlacedByStatusLightInit)
+{
+    EXPECT_TRUE(DisplayPlacement::HasRule(Placement::Game::eAe, "status_light"));
+    DisplayPlacement::Object o;
+    o.mGame = Placement::Game::eAe;
+    o.mType = "status_light";
+    o.mRect = {100, 200, 25, 20};
+    o.mFacts["ignore_grid_snapping"] = "true";
+    DisplayPlacement::Scene scene;
+    const DisplayPlacement::Spot spot = DisplayPlacement::Where(o, scene);
+    EXPECT_NE(spot.mOutcome, DisplayPlacement::Outcome::eNone) << "the light is drawn where the game puts it, not left to its rectangle";
+    EXPECT_EQ(spot.X(), 112.0) << "ignoring the grid: the middle of the rectangle";
+    EXPECT_EQ(spot.Y(), 210.0);
+}

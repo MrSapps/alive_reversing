@@ -159,6 +159,8 @@ public:
         qint64 mModelChangeStep = 0;
     };
     Timing MeasureLayouts(qreal u);
+    bool LayoutIsFinal() const { return mLayoutIsFull; }
+    const Layout& GetLayout() const { return mLayout; }
     qint64 LastLayoutMicros() const
     {
         return mLastLayoutMicros;

@@ -54,6 +54,8 @@ public:
     // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
     // What the field just visited does (its tooltip)
     virtual void Describe(const char* fieldName, const char* text) = 0;
+    // The game never reads this field for this object as it is set now (another field decides): greyed in the panel with the reason, the value kept
+    virtual void NotUsed(const char* /*fieldName*/, const char* /*reason*/) {}
     // What the game does with the switch field just visited (an attribute of the field): the links, the Switches panel and SWITCH_ROLES.md are made from it. `source`: where in the engine, `note`: what it means
     virtual void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) = 0;
     // A fact shown but not editable

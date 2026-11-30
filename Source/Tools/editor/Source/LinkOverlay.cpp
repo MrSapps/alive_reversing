@@ -749,7 +749,7 @@ const LinkOverlay::Layout& LinkOverlay::LayoutFor(qreal u, bool labels, bool far
             mRouteCache.clear();
         }
         // Only a change of the model or a drag leaves the missing routes straight for a moment; a selection or zoom change makes them at once
-        mComputeMissing = mLayoutValid && mLayoutCounter == counter && !mDrag.mActive && mLayoutDragSerial == mDrag.mSerial;
+        mComputeMissing = mLayoutCounter == counter && !mDrag.mActive && mLayoutDragSerial == mDrag.mSerial;
         BuildLayout(u, labels, farOut, full);
         mComputeMissing = false;
         mLayoutValid = true;

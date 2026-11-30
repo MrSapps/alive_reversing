@@ -2577,6 +2577,10 @@ bool EditorMainWindow::CreateAndOpenNewPath(QString jsonFileName, s32 pathId, Ga
     // EditorTab::Save()/DoSave() just opens jsonFileName for writing - it doesn't create any
     // missing parent directories (matching QFile::open's own behavior), so the mod's
     // levels/<level>/<id>/ folder has to exist before the save below, or it silently fails.
+    if (!Model::IsValidPathId(pathId))
+    {
+        return false;
+    }
     QDir().mkpath(QFileInfo(jsonFileName).path());
 
     auto model = std::make_unique<Model>();
@@ -2854,6 +2858,11 @@ void EditorMainWindow::AddFromTheGame(bool wholeLevel)
     {
         const QString level = key.section('/', 0, 0);
         const int id = key.section('/', 1, 1).toInt();
+        if (!Model::IsValidPathId(id))
+        {
+            Dialogs::Warning(this, tr("Not copied"), tr("%1 has an invalid path id (paths are numbered from 1).").arg(key));
+            continue;
+        }
         if (!QFileInfo::exists(mCurrentMod->LevelInfoFile(level)) && !AddModLevel(level, level, &error))
         {
             Dialogs::Critical(this, tr("Error"), error);
@@ -2919,7 +2928,17 @@ bool EditorMainWindow::OpenPathFile(QString fullFileName)
         // An older path is placed on loading (see Model::UpgradedOnLoad): what the tab shows is not yet what the file has
         TabRecovery recovery;
         recovery.mStartsModified = model->UpgradedOnLoad();
+        const s32 openedId = model->GetPathId();
         AddModelTab(std::move(model), fullFileName, false, recovery);
+        if (!Model::IsValidPathId(openedId))
+        {
+            // Not fatal (the file is shown as it is) and not a dialog: said in the status bar, and the path's tab says so on hover
+            statusBar()->showMessage(tr("Warning: this path has the id %1; path ids are from 1 to 99 and the game never has a path 0.").arg(openedId), 15000);
+            if (EditorTab* opened = getActiveTab(m_ui->tabWidget))
+            {
+                m_ui->tabWidget->setTabToolTip(m_ui->tabWidget->indexOf(opened), tr("Path id %1 is not a valid path id (1 to 99)").arg(openedId));
+            }
+        }
         if (!EnclosingModDir(fullFileName).isEmpty())
         {
             AddRecent(QStringLiteral("paths"), fullFileName); // (only a path of a mod is remembered)
@@ -3463,7 +3482,7 @@ void EditorMainWindow::on_actionEdit_map_size_triggered()
 void EditorMainWindow::on_actionNew_path_triggered()
 {
     bool ok = false;
-    const int newPathId = Dialogs::GetInt(this, tr("Enter new path Id"), tr("Path Id"), 0, 0, 99, 1, &ok);
+    const int newPathId = Dialogs::GetInt(this, tr("Enter new path Id"), tr("Path Id"), 1, 1, 99, 1, &ok);
     if (!ok)
     {
         return;

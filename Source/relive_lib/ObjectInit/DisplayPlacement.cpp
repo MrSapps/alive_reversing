@@ -1,4 +1,5 @@
 #include "DisplayPlacement.hpp"
+#include "StatusLightInit.hpp"
 #include "BirdPortalInit.hpp"
 #include "LiftInit.hpp"
 #include "FleechInit.hpp"
@@ -100,7 +101,7 @@ namespace DisplayPlacement
         }
         if (ae)
         {
-            return type == "flying_slig" || type == "flying_slig_spawner" || type == "paramite_web_line" || type == "fleech" || type == "drill" || type == "glukkon_switch" || type == "door_flame";
+            return type == "flying_slig" || type == "flying_slig_spawner" || type == "paramite_web_line" || type == "fleech" || type == "drill" || type == "glukkon_switch" || type == "door_flame" || type == "status_light";
         }
         return type == "bat" || type == "sling_mudokon" || type == "meat_saw" || type == "door_flame";
     }
@@ -347,6 +348,14 @@ namespace DisplayPlacement
     }
 
     // DoorFlame: AE AliveLibAE/DoorFlame.cpp:330-331 (x = left + 12 * scale, y = top + 15 * scale); AO AliveLibAO/DoorFlame.cpp:297-304 (left + 12, top + 15 at either scale)
+    // StatusLight (AE): StatusLightInit's rule (x on the grid unless it ignores it, 56 * scale above the floor under it), the one the game's constructor runs
+    static Spot StatusLight(const Object& o, const Scene& scene)
+    {
+        const bool ignoreGrid = Fact(o.mFacts, "ignore_grid_snapping", "true");
+        const Placement::Standing standing = Placement::StandingOfLines(o.mGame, StatusLightInit::Rule(ignoreGrid), o.mHalfScale, o.mRect, 0, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        return AtFp(FP_FromInteger(standing.mX), FP_FromRaw(standing.mYFixed));
+    }
+
     static Spot DoorFlame(const Object& o, const Scene&)
     {
         const FixedSpotRaw point = DoorFlameInit::Position(o.mGame, o.mRect, o.mHalfScale);
@@ -422,6 +431,10 @@ namespace DisplayPlacement
         if (t == "door_flame")
         {
             return DoorFlame(o, scene);
+        }
+        if (ae && t == "status_light")
+        {
+            return StatusLight(o, scene);
         }
         if (ae)
         {

@@ -114,6 +114,20 @@ public:
         }
     }
 
+    void NotUsed(const char* fieldName, const char* reason) override
+    {
+        for (QTreeWidgetItem* item : mCreatedProperties)
+        {
+            if (item->text(0) == QString::fromLatin1(fieldName))
+            {
+                item->setForeground(0, QBrush(Qt::gray));
+                item->setForeground(1, QBrush(Qt::gray));
+                item->setToolTip(0, QString::fromUtf8(reason));
+                item->setToolTip(1, QString::fromUtf8(reason));
+            }
+        }
+    }
+
     void Describe(const char* fieldName, const char* text) override
     {
         for (QTreeWidgetItem* item : mCreatedProperties)

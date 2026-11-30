@@ -345,3 +345,21 @@ TEST(SwitchGraph, AFormerlyNumericFieldCanNameAGlobalSwitchAndANumberStillLinks)
     // and the name is written back as a string, the number as a number
     EXPECT_NE(nlohmann::json::parse(model.ToJson()).dump().find("\"switch_id\":\"story_done\""), std::string::npos);
 }
+
+TEST(LinkTargets, OnlyABirdPortalAbeWalksThroughHasAnExit)
+{
+    // The fixture's portal is a worker portal: the game never reads its exit, so there is none to tag, link or warn about
+    const std::string worker = ReadFixture("sprites/bird_portal_path.json");
+    ASSERT_NE(worker.find("\"portal_type\": \"worker\""), std::string::npos);
+    for (const char* type : {"worker", "shrykull", "abe", "mud_teleport"})
+    {
+        std::string text = worker;
+        text.replace(text.find("\"portal_type\": \"worker\""), 23, std::string("\"portal_type\": \"") + type + "\"");
+        Model model;
+        model.LoadJsonFromString(text, "mines");
+        MapObjectBase* portal = FindObject(model, "bird_portal", 300);
+        ASSERT_NE(portal, nullptr) << type;
+        const bool uses = std::string(type) == "abe" || std::string(type) == "mud_teleport";
+        EXPECT_EQ(!LinkTargets::Of(*portal).empty(), uses) << type;
+    }
+}

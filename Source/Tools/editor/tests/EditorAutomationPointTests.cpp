@@ -349,9 +349,9 @@ TEST(EditorAutomationPoint, ASecurityDoorsPictureIsDraggedAloneFollowsTheRectang
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
 
-// A bird portal: an area (Abe and the Mudokons look it up by area), so its box stays; its picture is the ring of six doves the game makes on its first update, dimmed, at the places BirdPortalInit
+// A bird portal: an area (Abe and the Mudokons look it up by area), so its box stays; its picture is the ring of six doves the game makes on its first update at the places BirdPortalInit
 // gives (the portal at the middle of the rectangle and the floor its ray finds less 55; the ring's centre 30 below that, a worker portal's ring 30 wide, 35 high).
-TEST(EditorAutomationPoint, ABirdPortalShowsItsDimmedRingOfDovesAndKeepsItsBox)
+TEST(EditorAutomationPoint, ABirdPortalShowsItsRingOfDovesAndKeepsItsBox)
 {
     EditorProcess editor;
     AutomationClient client;
@@ -374,7 +374,7 @@ TEST(EditorAutomationPoint, ABirdPortalShowsItsDimmedRingOfDovesAndKeepsItsBox)
     const nlohmann::json portal = ObjectNamed(items, "bird_portal");
     ASSERT_FALSE(portal.is_null());
     ASSERT_EQ(portal.value("sprite", std::string()), "shown") << portal.dump();
-    EXPECT_TRUE(portal.value("spriteDimmed", false)) << "the doves are made later: shown dimmed";
+    EXPECT_FALSE(portal.value("spriteDimmed", true)) << "the doves are drawn fully: the portal must be easy to see";
     EXPECT_FALSE(portal.value("outlinedByPicture", true)) << "the portal is an area: its box stays";
     // The ring: centre x = the middle of the rectangle (312), centre y = floor 240 - 55 + 30 = 215; the ring is 30 wide and 35 high around it, plus a dove's own size
     const double left = portal.at("spriteX").get<double>();

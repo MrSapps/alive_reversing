@@ -1,3 +1,4 @@
+#include <QElapsedTimer>
 #include "CameraLayersItem.hpp"
 #include "SpriteLoader.hpp"
 #include "MotionPreview.hpp"
@@ -1059,6 +1060,26 @@ namespace Automation
             EditorTab* tab = RequireCurrentTab(mainWindow);
             nlohmann::json r = nlohmann::json::object();
             r["selected"] = tab->SelectObjectAt(request.at("tlv").get<std::string>(), request.at("x").get<int>(), request.at("y").get<int>());
+            return r;
+        }
+        if (cmd == "select_and_time_links")
+        {
+            // Selects an object, then builds the layout of the view's zoom as a repaint would (not a full build): the time a click takes to have its final routes, and whether any link is still straight
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            LinkOverlay* links = tab->Links();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            const qreal u = 1.0 / view->transform().m11();
+            links->BuildFullLayoutNow();
+            links->LayoutFor(u, true, false);
+            nlohmann::json r = nlohmann::json::object();
+            r["selected"] = tab->SelectObjectAt(request.at("tlv").get<std::string>(), request.at("x").get<int>(), request.at("y").get<int>());
+            QElapsedTimer timer;
+            timer.start();
+            links->LayoutFor(u, true, false);
+            r["micros"] = timer.nsecsElapsed() / 1000;
+            r["layoutMicros"] = links->LastLayoutMicros();
+            r["straightPending"] = !links->LayoutIsFinal();
+            r["links"] = static_cast<int>(links->GetLayout().mLinks.size());
             return r;
         }
         if (cmd == "go_to_target")

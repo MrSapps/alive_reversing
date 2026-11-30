@@ -632,6 +632,13 @@ struct Path_BirdPortal final : public Path_TLV
         eMudTeleport,
     };
 
+    // Whether the game ever reads the exit (level, path, camera) and the movies of a portal of this type: only Abe walking in does (VGetMapChange, called from Abe's
+    // PortalSubStates::eSetNewActiveCamera_1 once the portal is in AbeInsidePortal_16). BirdPortal.cpp:445-452 (KillPortal_15): a worker or shrykull portal is dead by then, never reaching that state
+    static constexpr bool UsesExit(PortalType type)
+    {
+        return type != PortalType::eWorker && type != PortalType::eShrykull;
+    }
+
     // used for Path_BirdPortal and Path_BirdPortalExit
     enum class PortalSide : s16
     {

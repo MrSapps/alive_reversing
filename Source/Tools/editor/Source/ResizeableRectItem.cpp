@@ -152,7 +152,7 @@ void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
     // What a spawner will make is dimmed
     if (mSpriteDimmed)
     {
-        aPainter->setOpacity(aPainter->opacity() * 0.45);
+        aPainter->setOpacity(aPainter->opacity() * 0.7);
     }
     // The sprites too are scaled by the nearest pixel past 4x
     aPainter->setRenderHint(QPainter::SmoothPixmapTransform, aPainter->worldTransform().m11() < 4.0);
@@ -378,6 +378,15 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         aPainter->drawPixmap( cRect.x(), cRect.y(), cRect.width(), cRect.height(), m_Pixmap );
     }
 
+    // A ring of pictures (the bird portal's doves): the area rectangle is a real area but is drawn thin and subdued; what is outlined, selected and linked is the ring
+    const bool ring = spriteShown && mSpriteRects.size() > 1;
+    const QPen itemPen = aPainter->pen();
+    if (ring)
+    {
+        aPainter->setPen(ScreenPen(isSelected() ? QColor(255, 120, 120) : QColor(150, 150, 150), 1, Qt::DotLine));
+        aPainter->setBrush(Qt::NoBrush);
+    }
+
     // Draw the rect outline.
     aPainter->drawRect(cRect);
 
@@ -387,7 +396,16 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         DrawSprite(aPainter);
 
         aPainter->setBrush(Qt::NoBrush);
-        aPainter->drawRect(cRect);
+        if (ring)
+        {
+            const qreal pad = 3.0 / std::max<qreal>(0.01, aPainter->worldTransform().m11());
+            aPainter->setPen(itemPen);
+            aPainter->drawRect(mSpriteRect.adjusted(-pad, -pad, pad, pad));
+        }
+        else
+        {
+            aPainter->drawRect(cRect);
+        }
 
         PaintLcd(aPainter);
     }
@@ -551,6 +569,14 @@ QPainterPath ResizeableRectItem::shape() const
         return picture.united(anchor).united(stroker.createStroke(line));
     }
     path.addRect(RectBounds());
+    ResolveSprite();
+    if (mSpriteState == SpriteState::eShown && mSpriteRects.size() > 1)
+    {
+        // a ring of pictures: all of it is the object
+        QPainterPath ring;
+        ring.addRect(mSpriteRect);
+        path = path.united(ring);
+    }
     if (HasOwnPosition())
     {
         // the picture is part of the object too: it is dragged by itself (united: two added rectangles that overlap would leave a hole where they do)

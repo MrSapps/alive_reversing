@@ -85,6 +85,11 @@ std::vector<ExitTarget> LinkTargets::Of(MapObjectBase& object)
     }
     else if (f.mTlv == "bird_portal")
     {
+        // A worker or shrykull portal never leads anywhere (relive::Path_BirdPortal::UsesExit): no exit, so no tag, link, go to target or warning
+        if (!relive::Path_BirdPortal::UsesExit(static_cast<const relive::Path_BirdPortal*>(object.mBaseTlv)->mPortalType))
+        {
+            return out;
+        }
         ExitTarget t;
         // The exit level is a field of the TLV (exit_level) that the editor's reflection does not show (it is commented out in EditorMapObjects.cpp since the first version, no reason given), so it is read from the object's json
         {

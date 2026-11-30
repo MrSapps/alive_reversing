@@ -142,6 +142,14 @@ static bool DescribeObject(const Model& model, const MapObjectBase& object, std:
             facts["y_travel_distance"] = std::to_string(saw.mYTravelDistance);
             return true;
         }
+        case ReliveTypes::eStatusLight:
+        {
+            const relive::Path_StatusLight& light = *static_cast<const relive::Path_StatusLight*>(tlv);
+            type = "status_light";
+            half = HalfScale(light.mScale);
+            facts["ignore_grid_snapping"] = Bool(light.mIgnoreGridSnapping);
+            return true;
+        }
         case ReliveTypes::eDoorFlame:
             type = "door_flame";
             half = HalfScale(static_cast<const relive::Path_DoorFlame*>(tlv)->mScale);
