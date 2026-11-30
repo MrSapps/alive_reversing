@@ -4608,14 +4608,33 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 pastIt = pastIt || ((x < slig.mX) != (here.mX < slig.mX) && !nav.Nodes()[nav.Edges()[path[i]].mTo].mHidden);
             }
         }
-        // (nor towards it: the wait is cut short by one that comes at it from within three cells, Brain_SpottedEnemy's
+        // (nor to a stop by it: the wait is cut short by one that he comes at from within three cells, Brain_SpottedEnemy's
         // VIsObj_GettingNear_On_X and VIsObjNearby, in both games. AO's Stock Yards' path 1: run for the hoist at 1389
-        // that the Slig stood by, shot 14 frames after it saw him.)
-        bool nearsIt = false;
-        for (std::size_t i = 0; i <= last; i++)
+        // that the Slig stood by, shot 14 frames after it saw him. A run on by it is the run it was measured for.)
+        const s32 endX = nav.Nodes()[nav.Edges()[path[last]].mTo].mX;
+        bool nearsIt = std::abs(endX - slig.mX) <= 4 * cell && std::abs(endX - slig.mX) < std::abs(here.mX - slig.mX);
+        // (nor where he is in front of it, out in the open, for longer than it waits: from the first such cell to the
+        // leg's end at what a run comes to with its stop, 4.5 a frame, and what he does there after. The same path: run
+        // past the two from behind to that hoist, shot as he went up it, 53 frames after he was by them.)
+        // (up to where he is off its screen or in a shadow: only a stop in its sight has the 25 more)
+        const auto inSight = [&](std::size_t i)
         {
-            const s32 x = nav.Nodes()[nav.Edges()[path[i]].mTo].mX;
-            nearsIt = nearsIt || (std::abs(x - slig.mX) <= 4 * cell && std::abs(x - slig.mX) < std::abs(here.mX - slig.mX));
+            const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            return !n.mHidden && nav.CameraOf(n.mX, n.mY - 5) == sligCam;
+        };
+        for (std::size_t i = 0; i <= last && !nearsIt; i++)
+        {
+            const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            if (inSight(i) && (n.mX < slig.mX) == slig.mFacingLeft)
+            {
+                std::size_t k = i;
+                while (k < last && inSight(k + 1))
+                {
+                    k++;
+                }
+                nearsIt = std::abs(nav.Nodes()[nav.Edges()[path[k]].mTo].mX - n.mX) * 10 / 45 + (k == last ? 25 : 0) >= slig.mSightDelay;
+                break;
+            }
         }
         if (!slig.mAsleep && slig.mSightDelay >= World::kOutrunDelay && !pastIt && !nearsIt)
         {
