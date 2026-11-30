@@ -4608,7 +4608,16 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 pastIt = pastIt || ((x < slig.mX) != (here.mX < slig.mX) && !nav.Nodes()[nav.Edges()[path[i]].mTo].mHidden);
             }
         }
-        if (!slig.mAsleep && slig.mSightDelay >= World::kOutrunDelay && !pastIt)
+        // (nor towards it: the wait is cut short by one that comes at it from within three cells, Brain_SpottedEnemy's
+        // VIsObj_GettingNear_On_X and VIsObjNearby, in both games. AO's Stock Yards' path 1: run for the hoist at 1389
+        // that the Slig stood by, shot 14 frames after it saw him.)
+        bool nearsIt = false;
+        for (std::size_t i = 0; i <= last; i++)
+        {
+            const s32 x = nav.Nodes()[nav.Edges()[path[i]].mTo].mX;
+            nearsIt = nearsIt || (std::abs(x - slig.mX) <= 4 * cell && std::abs(x - slig.mX) < std::abs(here.mX - slig.mX));
+        }
+        if (!slig.mAsleep && slig.mSightDelay >= World::kOutrunDelay && !pastIt && !nearsIt)
         {
             // One that waits before it shoots at what it sees is run from: measured, he is off its screen
             // and up the next hoist before it has caught up, and it shoots at nothing on the way
@@ -4740,7 +4749,16 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             const s32 need = (static_cast<s32>(lastOpen) + 2) * cell * 10 / 25 + 12;
             // (ahead of him and going his way, or behind him and going the other)
             const bool away = slig.mFacingLeft == first.mLeft ? (slig.mX - here.mX) * way > cell / 2 : (here.mX - slig.mX) * way > cell / 2;
-            behind = away && std::max(0, left) * 10 / 27 + slig.mBeatPause >= need;
+            // (and when it stops, it has a cell more to walk to a stand, stands that end's own pause and takes
+            // kSligTurnFaces to come round. Measured in the Stock Yards' path 1: with its beat's left bound at 1350 it
+            // stopped walking at 1400 and stood at 1364 or 1389.)
+            const s32 pause = slig.mFacingLeft ? slig.mPauseLeft : slig.mPauseRight;
+            // (one that waits before it shoots longer than the last of it takes, the two cells and the margin into
+            // cover, has only to come round after he is at the last open cell: there he doesn't come at it, so it
+            // waits, Brain_SpottedEnemy)
+            const s32 last2 = 2 * cell * 10 / 25 + 12;
+            const s32 needNow = slig.mSightDelay >= last2 ? need - last2 + cell * 10 / 25 + 4 : need;
+            behind = away && (std::max(0, left) + cell) * 10 / 27 + pause + World::kSligTurnFaces >= needNow;
         }
         const bool safeHere = !open(here);
         // (one not about yet can't be watched: nothing to wait for)
