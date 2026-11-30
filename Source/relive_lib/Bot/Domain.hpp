@@ -359,8 +359,8 @@ struct Domain final
     // How far along the floors a mine is still taken to be on its way
     static const s32 kSlogMineReach = 1500;
     // How near a sentry (AO's SlingMudokon) shoots him once it is angry, which coming at it makes it: four cells
-    // (SpawnBrain's PrepareToShoot), and a cell over for the stop. The password is said from a cell or more past that.
-    static const s32 kSentryReach = 125;
+    // (SpawnBrain's PrepareToShoot). The password is said from a cell or more past that.
+    static const s32 kSentryReach = 100;
     // A security orb that a grenade is to go off by. An orb hangs over the floor, higher than the blast of a
     // grenade that lies on it reaches (AirExplosion.cpp: 60 up from 5 over the grenade), so the grenade has to
     // go off in the air: its fuse (Grenade.cpp: 90 frames) runs from when he takes it in his hand, and he holds
