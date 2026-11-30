@@ -6958,6 +6958,67 @@ static std::unique_ptr<GoToTask> GoToNode(s32 node)
                                       { return n == node; });
 }
 
+SlogMineTask::~SlogMineTask() = default;
+
+TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* mine = world.Find(mMine);
+    if (!mine || mine->mGone || world.Switch(World::HazardSwitch(mSlog)) != 0)
+    {
+        return TaskStep::Done();
+    }
+    if (mPhase == 0)
+    {
+        if (bot.AbeNode() != mBait)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mBait);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed)
+            {
+                return step;
+            }
+            if (bot.AbeNode() != mBait)
+            {
+                return TaskStep::Failed("not at the cell the Slog is called from");
+            }
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mPhase = 1;
+        bot.Log("a word to set the Slog after him, from " + std::to_string(abe.mX) + ", then over Mine #" + std::to_string(mMine));
+        return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        const s32 dir = mine->CentreX() > abe.mX ? 1 : -1;
+        const s32 takeoff = Domain::MineJump(nav, *mine, dir);
+        if (takeoff < 0)
+        {
+            return TaskStep::Failed("no jump over the mine");
+        }
+        return TaskStep::Do(Prim::RunJump(nav.Nodes()[takeoff].mX, dir < 0));
+    }
+    // (the blast, once it is onto the mine: it runs a little faster than he does, from a screen and more off)
+    if (++mWaits > 40)
+    {
+        return TaskStep::Failed("the Slog didn't run onto the mine");
+    }
+    return TaskStep::Do(Prim::Wait(5));
+}
+
 ClearSligTask::~ClearSligTask()
 {
     if (mHeld)

@@ -3101,6 +3101,7 @@ struct Domain::Builder final
     void MudLevers();
     void GuardedLevers();
     void SligBursts();
+    void SlogMineLures();
     void GlukkonCalls();
     void DrillSlogs();
     void Orbs();
@@ -3383,6 +3384,7 @@ Domain Domain::Builder::Run()
     DrillsOverMudokons();
     MudLevers();
     SligBursts();
+    SlogMineLures();
     GuardedLevers();
     PenGates();
     FollowersBelow();
@@ -7719,6 +7721,73 @@ void Domain::Builder::GuardedLevers()
 // the chant gives away one hidden on its own floor), with every orb of that screen gone, and no other Slig of its
 // size there for the chant to take instead. (Zulag 9's sixth level: "Possess the Slig and explode him", once the
 // Chant Protector is gone.)
+s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)
+{
+    const s32 scale = mine.mHalf ? 2 : 1;
+    const s32 mx = mine.CentreX();
+    s32 takeoff = -1;
+    for (const NavEdge& e : nav.Edges())
+    {
+        const NavNode& from = nav.Nodes()[e.mFrom];
+        const NavNode& to = nav.Nodes()[e.mTo];
+        if ((e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump) || from.mHalf != mine.mHalf || std::abs(from.mY - mine.mY2) * scale > 10 || (mx - from.mX) * dir <= 0 || (to.mX - mx) * dir <= 0)
+        {
+            continue;
+        }
+        if (takeoff < 0 || std::abs(from.mX - mx) < std::abs(nav.Nodes()[takeoff].mX - mx))
+        {
+            takeoff = e.mFrom;
+        }
+    }
+    return takeoff;
+}
+
+// A Slog lured onto a mine (SlogMines): the word from the end of its floor nearer the mine, on its screen, past where it
+// is kept off from, and the jump over the mine from its side
+void Domain::Builder::SlogMineLures()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const SlogMine& lure : SlogMines(world))
+    {
+        const Entity* slog = world.Find(lure.mSlog);
+        const Entity* mine = world.Find(lure.mMine);
+        if (!slog || !mine || d.mStart.Has({Key::Switch(World::HazardSwitch(lure.mSlog)), 1}))
+        {
+            continue;
+        }
+        const s32 scale = lure.mHalf ? 2 : 1;
+        const s32 sx = slog->mLive ? slog->mLiveX : slog->CentreX();
+        const s32 takeoff = MineJump(nav, *mine, lure.mDir);
+        s32 bait = -1;
+        const s32 cam = nav.CameraOf(sx, lure.mFloorY - 5);
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            if (at.mHalf != lure.mHalf || std::abs(at.mY - lure.mFloorY) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam || (at.mX - sx) * lure.mDir * scale <= kSlogMineKeepOff + 25)
+            {
+                continue;
+            }
+            if (bait < 0 || (at.mX - sx) * lure.mDir > (nav.Nodes()[bait].mX - sx) * lure.mDir)
+            {
+                bait = static_cast<s32>(n);
+            }
+        }
+        if (takeoff < 0 || bait < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eSlogMine;
+        step.mEntity = lure.mSlog;
+        step.mOther = lure.mMine;
+        step.mEdge = bait;
+        add("Lure Slog#" + std::to_string(lure.mSlog) + " onto Mine#" + std::to_string(lure.mMine) + " from " + std::to_string(nav.Nodes()[bait].mX) + "," + std::to_string(nav.Nodes()[bait].mY), {regionFact(bait)},
+            {{Key::Switch(World::HazardSwitch(lure.mSlog)), 1}, {Key::Switch(mine->mSwitch), 1}}, 500, step);
+    }
+}
+
 void Domain::Builder::SligBursts()
 {
     const NavGraph& nav = mNav;
@@ -10398,6 +10467,52 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
         corners.push_back({p.mX, p.mY});
     }
     return true;
+}
+
+std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
+{
+    std::vector<SlogMine> out;
+    for (const Entity& slog : world.mEntities)
+    {
+        // (one awake, of no stretch it keeps to with others: pens are SlogPens')
+        if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[3] > slog.mInputs[2] || world.mFleechKilled.count(slog.mId) != 0)
+        {
+            continue;
+        }
+        const s32 scale = slog.mHalf ? 2 : 1;
+        const s32 sx = slog.mLive ? slog.mLiveX : slog.CentreX();
+        const s32 sy = slog.mLive ? slog.mLiveY : slog.mY2;
+        const Entity* best = nullptr;
+        for (const Entity& mine : world.mEntities)
+        {
+            if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mHalf != slog.mHalf || std::abs(mine.mY2 - sy) * scale > 15 || std::abs(mine.CentreX() - sx) * scale > kSlogMineReach ||
+                std::abs(mine.CentreX() - sx) * scale <= kSlogMineKeepOff)
+            {
+                continue;
+            }
+            if (!best || std::abs(mine.CentreX() - sx) < std::abs(best->CentreX() - sx))
+            {
+                best = &mine;
+            }
+        }
+        if (!best)
+        {
+            continue;
+        }
+        SlogMine at;
+        at.mSlog = slog.mId;
+        at.mMine = best->mId;
+        at.mDir = best->CentreX() > sx ? 1 : -1;
+        at.mFloorY = sy;
+        at.mHalf = slog.mHalf;
+        // (its floor away from the mine, as far as it would come at him there, and a little of it towards the mine)
+        const s32 keepOff = kSlogMineKeepOff / scale;
+        const s32 away = 4 * kSlogMineKeepOff / scale;
+        at.mX1 = at.mDir > 0 ? sx - away : sx - keepOff;
+        at.mX2 = at.mDir > 0 ? sx + keepOff : sx + away;
+        out.push_back(at);
+    }
+    return out;
 }
 
 std::vector<Domain::SleeperMine> Domain::SleeperMines(const World& world)

@@ -379,6 +379,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<SendToWheelTask>(step.mEntity, step.mOther);
         case StepKind::eMudLever:
             return std::make_unique<MudLeverTask>(step.mEntity, step.mOther);
+        case StepKind::eSlogMine:
+            return std::make_unique<SlogMineTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eBurstSlig:
         {
             // (to the cell, then the chant there: ClearSligTask's ambush takes over the Slig of the screen,

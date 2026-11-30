@@ -1049,7 +1049,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    keep = GetGameType() == GameType::eAe && !static_cast<const relive::Path_Slog&>(tlv).mAsleep;
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep;
                     if (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
@@ -1953,6 +1953,26 @@ static void MarkSleeperMines(NavInput& in, const World& world)
     }
 }
 
+// The floors of Slogs to be lured onto a mine (Domain::SlogMines): nothing is crossed onto that stretch until the Slog
+// is dead
+static void MarkSlogMines(NavInput& in, const World& world)
+{
+    for (const Domain::SlogMine& lure : Domain::SlogMines(world))
+    {
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = lure.mX1;
+        f.mX2 = lure.mX2;
+        f.mY1 = lure.mFloorY - Domain::kGrenadeFloorY;
+        f.mY2 = lure.mFloorY + Domain::kGrenadeFloorY;
+        f.mHalf = lure.mHalf;
+        f.mA = 1;
+        f.mId = lure.mSlog;
+        f.mSwitch = World::HazardSwitch(lure.mSlog);
+        in.mFeatures.push_back(f);
+    }
+}
+
 static void MarkGrenadeTargets(NavInput& in, const World& world)
 {
     for (const Domain::GrenadeTarget& target : Domain::GrenadeTargets(in, world))
@@ -2017,6 +2037,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkRingSligs(input, world);
     MarkGrenadeTargets(input, world);
     MarkSleeperMines(input, world);
+    MarkSlogMines(input, world);
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
@@ -3036,6 +3057,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkRingSligs(in, things);
     MarkGrenadeTargets(in, things);
     MarkSleeperMines(in, things);
+    MarkSlogMines(in, things);
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);

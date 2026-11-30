@@ -138,6 +138,8 @@ enum class StepKind : u8
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
+    eSlogMine,  // from the cell mEdge on the screen of Slog mEntity, a word to set it after him, then a running jump
+                // at the cell mNode over Mine mOther and on away from it: the Slog runs onto the mine
     eSligLock,  // call Slig mOther with lever mEdge (an entity id), take it over, walk it to Slig lock mEntity
                 // and say the lock's code with it
     eFlierBomb, // from the cell mEdge take over the flying Slig that spawner mEntity makes and throw its grenades
@@ -325,6 +327,32 @@ struct Domain final
         bool mHalf = false;
     };
     static std::vector<SleeperMine> SleeperMines(const World& world);
+    // A Slog awake by a floor he has to cross, with a mine further along the floors its way, on the side he comes from:
+    // that much of its floor is gone onto only once it is dead, which a word from the end of its floor nearer the
+    // mine does: it runs after him, he jumps the mine and it runs onto it. (AO's Stock Yards' path 4, the walkthrough:
+    // "Fart to get the Slog's attention, run right, and jump the bomb so the Slog explodes". Measured there: set off
+    // by a word from 4711, 322 off, it ran 6.7 a frame across the screen's edge onto the mine at 5486.)
+    struct SlogMine final
+    {
+        u32 mSlog = 0;
+        u32 mMine = 0;
+        // Which way the mine is from it
+        s32 mDir = 0;
+        s32 mFloorY = 0;
+        // The stretch of its floor kept off
+        s32 mX1 = 0;
+        s32 mX2 = 0;
+        bool mHalf = false;
+    };
+    static std::vector<SlogMine> SlogMines(const World& world);
+    // The jump over a mine on its floor that leads on the way dir (1 right, -1 left): the cell it is made from, the
+    // one nearest the mine, or -1
+    static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);
+    // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
+    // the word is said from
+    static const s32 kSlogMineKeepOff = 150;
+    // How far along the floors a mine is still taken to be on its way
+    static const s32 kSlogMineReach = 1500;
     // A security orb that a grenade is to go off by. An orb hangs over the floor, higher than the blast of a
     // grenade that lies on it reaches (AirExplosion.cpp: 60 up from 5 over the grenade), so the grenade has to
     // go off in the air: its fuse (Grenade.cpp: 90 frames) runs from when he takes it in his hand, and he holds

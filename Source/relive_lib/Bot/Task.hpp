@@ -117,6 +117,34 @@ private:
     s32 mBeamWaits = 0;
 };
 
+// Lure a Slog onto a mine (Domain::SlogMines): from the cell mBait on its screen a word that sets it after him, then a
+// running jump over the mine and away (Domain::MineJump), and wait for the blast
+class SlogMineTask final : public Task
+{
+public:
+    SlogMineTask(u32 slog, u32 mine, s32 bait)
+        : mSlog(slog)
+        , mMine(mine)
+        , mBait(bait)
+    {
+    }
+    ~SlogMineTask() override;
+    std::string Name() const override
+    {
+        return "Lure Slog #" + std::to_string(mSlog) + " onto Mine #" + std::to_string(mMine);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mSlog;
+    u32 mMine;
+    s32 mBait;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 on the way to the cell, 1 the word said, 2 the jump made
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+};
+
 // Jump into a rock sack and pick up the rocks that fall out
 class GetRocksTask final : public Task
 {
