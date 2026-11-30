@@ -1703,7 +1703,14 @@ void NavGraph::Build(const NavInput& input)
                     // scale one of exactly 180 is lived through, measured too: Necrum's path 3, off 1187,980 to
                     // 1160, which the way through that path has always taken. So only the half-scale one is put
                     // right here.)
-                    if ((n.mHalf ? fy - n.mY >= kDeadlyFall / 2 : height >= kDeadlyFall) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy - 5, n.mHalf) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy, n.mHalf))
+                    // (less the game's own allowance for a long one: Monsaic Lines' path 5, "jump off the ledge to the
+                    // right", 417 down)
+                    s32 counted = n.mHalf ? fy - n.mY : height;
+                    if (mInput.mFallForgive > 0 && counted > mInput.mFallForgive)
+                    {
+                        counted -= mInput.mFallForgive;
+                    }
+                    if ((n.mHalf ? counted >= kDeadlyFall / 2 : counted >= kDeadlyFall) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy - 5, n.mHalf) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy, n.mHalf))
                     {
                         deadly = true;
                     }
@@ -1828,8 +1835,11 @@ void NavGraph::Build(const NavInput& input)
             {
                 // (the last two rows: further down, and only into a well. Measured in the Barracks' war room, off the
                 // tunnel's end at 1937,840 into the well at 2037,981: 99 out at 110 down, 101 out at 130.)
-                static const s32 kDrop[][2] = {{72, 0}, {80, 6}, {82, 17}, {83, 33}, {88, 51}, {92, 70}, {96, 90}, {100, 110}, {101, 130}, {102, 150}, {103, 170}};
+                // (and a last row for a fall the game lets him live through however long, mFallForgive: the drift has
+                // stopped by then)
+                static const s32 kDrop[][2] = {{72, 0}, {80, 6}, {82, 17}, {83, 33}, {88, 51}, {92, 70}, {96, 90}, {100, 110}, {101, 130}, {102, 150}, {103, 170}, {103, 1000}};
                 static const std::size_t kDropFloor = 9;
+                const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
                 const s32 scale = n.mHalf ? 2 : 1;
                 bool clear = !WallBetween(n.mX, n.mX + dir * step * 4, n.mY, n.mHalf);
                 for (s32 k = 1; k <= 3 && clear; k++)
@@ -1857,7 +1867,7 @@ void NavGraph::Build(const NavInput& input)
                         clear = false;
                     }
                 }
-                for (std::size_t k = 1; clear && k < sizeof(kDrop) / sizeof(kDrop[0]); k++)
+                for (std::size_t k = 1; clear && k < rows; k++)
                 {
                     s32 x = n.mX + dir * kDrop[k][0] / scale;
                     s32 gy = 0;
@@ -1876,7 +1886,11 @@ void NavGraph::Build(const NavInput& input)
                         // (onto a floor that far down too, on the background in AE: a fall kills from 180 at
                         // full size, 90 on the background (Abe.cpp, Motion_3_Fall). The brewery's fourth Zulag,
                         // "hop over to their area": off 2102,309 to the floor at 380, the only way on.)
-                        if (k >= kDropFloor && well < 0 && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170))
+                        // (or one that long that the game lets him live through: Monsaic Lines' path 5, "jump off the
+                        // ledge to the right", 417 down from 440,299 to the floor at 716)
+                        const s32 down = gy - n.mY;
+                        const bool lived = mInput.mFallForgive > 0 && down > mInput.mFallForgive && (down - mInput.mFallForgive) * scale < kDeadlyFall;
+                        if (k >= kDropFloor && well < 0 && !lived && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170))
                         {
                             break;
                         }

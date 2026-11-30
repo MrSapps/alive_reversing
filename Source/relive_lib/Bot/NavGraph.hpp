@@ -116,6 +116,9 @@ struct NavInput final
     // How high above his feet a ceiling has to be for Abe to stand up from a crouch (AE's Is_Celling_Above: 45; AO's
     // Motion_19_CrouchIdle looks 60 up)
     s32 mStandRoom = 45;
+    // A fall longer than this is counted that much shorter before it is held up against what kills (AO's Motion_3_Fall:
+    // the line he fell from is put 240 nearer, so a fall of 417 lands as 177 and is lived through; AE: 0, none)
+    s32 mFallForgive = 0;
     // The path it is of (-1: not said)
     s32 mPath = -1;
     // The size of a camera in world units, to tell which camera a point is in
