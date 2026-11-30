@@ -2,6 +2,7 @@
 // (ThemeSelection.hpp, PathPlacement::UpgradeToCurrent).
 
 #include "Themes.hpp"
+#include "GameObjects/SackLook.hpp"
 #include "ResourceManager.hpp"
 #include "GameType.hpp"
 #include "data_conversion/guid.hpp"
@@ -201,4 +202,19 @@ TEST(Themes, ASackWhoseLookTheGameHasNoArtForFallsBackToItsOwnKind)
     EXPECT_EQ(resMan.ResolveSack("", PathThrowable::eBone, PathThrowable::eRock, id).mName, "Rock");
     EXPECT_TRUE(resMan.ResolveSack("", PathThrowable::eBone, PathThrowable::eRock, id).mData.mHardHit);
     EXPECT_EQ(resMan.ResolveSack("", PathThrowable::eNone, PathThrowable::eMeat, id).mName, "Meat");
+}
+
+TEST(Themes, NoAnimIdMovedWhenTheSackLooksCame)
+{
+    // A save holds the number of an object's animation, and the dump of a world has it: the last id of before is where it was, and the sacks' are after it
+    EXPECT_EQ(static_cast<s32>(AnimId::BG_PinkFlame2), 1048);
+    EXPECT_EQ(static_cast<s32>(AnimId::Sack_Themed_Idle), 1049);
+    EXPECT_EQ(static_cast<s32>(AnimId::Sack_Themed_SoftHit), 1050);
+    EXPECT_EQ(static_cast<s32>(AnimId::Sack_Themed_HardHit), 1051);
+    // The old ids a save can hold are the themed ones now
+    EXPECT_EQ(SackLook::FromSaved(AnimId::BoneBag_SoftHit), AnimId::Sack_Themed_SoftHit);
+    EXPECT_EQ(SackLook::FromSaved(AnimId::MeatSack_Hit), AnimId::Sack_Themed_SoftHit);
+    EXPECT_EQ(SackLook::FromSaved(AnimId::RockSack_HardHit), AnimId::Sack_Themed_HardHit);
+    EXPECT_EQ(SackLook::FromSaved(AnimId::RockSack_Idle), AnimId::Sack_Themed_Idle);
+    EXPECT_EQ(SackLook::FromSaved(AnimId::Abe_Head_Gib), AnimId::Abe_Head_Gib);
 }

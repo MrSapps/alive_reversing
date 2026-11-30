@@ -87,6 +87,36 @@ add_test(NAME automation_hide_and_restart
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/hide_and_restart.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_rock_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/rock_idle.json
+        -DLVL=mines -DP=4 -DC=1 -DTYPE=eRockSack -DCOUNT=1
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_rock
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_bone_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/bone_idle.json
+        -DLVL=bonewerkz -DP=1 -DC=14 -DTYPE=eBoneBag -DCOUNT=1
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_bone
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_meat_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/meat_idle.json
+        -DLVL=mudomo_vault -DP=4 -DC=5 -DTYPE=eMeatSack -DCOUNT=2
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_meat
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
 # -start=<level>,<path>,<camera>,<x>,<y> begins at that camera with Abe at x
 add_test(NAME automation_start_option
     COMMAND ${CMAKE_COMMAND}
