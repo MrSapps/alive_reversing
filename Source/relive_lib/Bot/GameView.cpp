@@ -1217,7 +1217,6 @@ static void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eScrab:
                     e.mKind = EntityKind::eScrab;
-                    keep = GetGameType() == GameType::eAe;
                     e.mHalf = static_cast<const relive::Path_Scrab&>(tlv).mScale == relive::reliveScale::eHalf;
                     // (how long it waits before it goes for what it has caught up with)
                     e.mInputs[0] = static_cast<const relive::Path_Scrab&>(tlv).mAttackDelay;
@@ -2429,9 +2428,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             continue;
         }
         ScrabAt scrab;
+        // (AO's Scrab keeps the TLV it came from in a field of its own)
+        const Guid& tlvId = static_cast<const AO::Scrab*>(pObj)->field_134_tlvInfo;
         for (std::size_t k = 0; k < world.mEntities.size(); k++)
         {
-            if (world.mEntities[k].mKind == EntityKind::eScrab && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
+            if (world.mEntities[k].mKind == EntityKind::eScrab && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == tlvId)
             {
                 scrab.mId = world.mEntities[k].mId;
             }
