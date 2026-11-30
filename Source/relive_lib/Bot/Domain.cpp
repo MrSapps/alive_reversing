@@ -55,6 +55,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eMineCar: return "MineCar";
         case EntityKind::eParamite: return "Paramite";
         case EntityKind::eFootSwitch: return "FootSwitch";
+        case EntityKind::eSentry: return "Sentry";
     }
     return "?";
 }
@@ -3102,6 +3103,7 @@ struct Domain::Builder final
     void GuardedLevers();
     void SligBursts();
     void SlogMineLures();
+    void Sentries();
     void GlukkonCalls();
     void DrillSlogs();
     void Orbs();
@@ -3385,6 +3387,7 @@ Domain Domain::Builder::Run()
     MudLevers();
     SligBursts();
     SlogMineLures();
+    Sentries();
     GuardedLevers();
     PenGates();
     FollowersBelow();
@@ -7721,6 +7724,65 @@ void Domain::Builder::GuardedLevers()
 // the chant gives away one hidden on its own floor), with every orb of that screen gone, and no other Slig of its
 // size there for the chant to take instead. (Zulag 9's sixth level: "Possess the Slig and explode him", once the
 // Chant Protector is gone.)
+bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    // (hung from the end of its floor he is not seen: GoToTask::Sentry; hidden stood still where he lands is enough:
+    // he stands. Zulag 9, out of the well at 412,460.)
+    if (to.mHidden || to.mHiddenStill || e.mHung || std::abs(to.mY - from.mY) * (to.mHalf ? 2 : 1) <= 30 ||
+        (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eWell))
+    {
+        return false;
+    }
+    const s32 scale = to.mHalf ? 2 : 1;
+    // (one not seen yet, its screen not loaded, is where and how the map starts it)
+    std::vector<SligAt> all = world.mSligs;
+    for (const Entity& ent : world.mEntities)
+    {
+        // (not a spawner's: there is none there until its switch makes one, and that one is live)
+        if (ent.mKind != EntityKind::eSlig || ent.mGone || ent.mLive || ent.mSwitch > 1)
+        {
+            continue;
+        }
+        bool seen = false;
+        for (const SligAt& live : world.mSligs)
+        {
+            seen = seen || (live.mHalf == ent.mHalf && std::abs(live.mY - ent.mY2) <= 45 && std::abs(live.mX - ent.CentreX()) < 400);
+        }
+        if (!seen)
+        {
+            SligAt at;
+            at.mX = ent.CentreX();
+            at.mY = ent.mY2;
+            at.mHalf = ent.mHalf;
+            at.mAsleep = ent.mState == 1;
+            at.mFacingLeft = ent.mOp == 1;
+            at.mSeen = false;
+            all.push_back(at);
+        }
+    }
+    for (const SligAt& slig : all)
+    {
+        if (slig.mPossessed || slig.mAsleep || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) * scale > 30)
+        {
+            continue;
+        }
+        // (a hop down beside one that looks one way and the other is timed to its turn where it is made, GoToTask:
+        // which way it looks now is no matter here, and a way that is there or not by that has him walk to and fro
+        // between two ways)
+        if (e.mKind == EdgeKind::eHop && nav.Input().mIsAe)
+        {
+            continue;
+        }
+        if (std::abs(slig.mX - to.mX) * scale < 250 && (to.mX < slig.mX) == slig.mFacingLeft)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)
 {
     const s32 scale = mine.mHalf ? 2 : 1;
@@ -7740,6 +7802,54 @@ s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)
         }
     }
     return takeoff;
+}
+
+// A sentry (AO's SlingMudokon) is got past by saying its password back to it, from out of its reach on its floor: it
+// is gone then. (Monsaic Lines: "Mimic his calls ("high, high, fart") to pass.")
+void Domain::Builder::Sentries()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& sentry : world.mEntities)
+    {
+        // (one that is gone, as things stand)
+        if (sentry.mKind == EntityKind::eSentry && world.Switch(sentry.mSwitch) != 0)
+        {
+            d.mStart.Set(Key::Switch(sentry.mSwitch), 1);
+        }
+        if (sentry.mKind != EntityKind::eSentry || sentry.mGone)
+        {
+            continue;
+        }
+        const s32 scale = sentry.mHalf ? 2 : 1;
+        const s32 cam = nav.CameraOf(sentry.CentreX(), sentry.mY2 - 5);
+        std::map<s32, s32> from;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            const s32 off = std::abs(at.mX - sentry.CentreX()) * scale;
+            if (at.mHalf != sentry.mHalf || std::abs(at.mY - sentry.mY2) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam || off <= kSentryReach + 25 || off > kSentryReach + 100 || at.mHazard)
+            {
+                continue;
+            }
+            // (the nearest such cell of each region)
+            const auto it = from.find(d.mRegions[n]);
+            if (it == from.end() || off < std::abs(nav.Nodes()[it->second].mX - sentry.CentreX()) * scale)
+            {
+                from[d.mRegions[n]] = static_cast<s32>(n);
+            }
+        }
+        for (const auto& at : from)
+        {
+            DomainStep step;
+            step.mKind = StepKind::ePassword;
+            step.mEntity = sentry.mId;
+            step.mEdge = at.second;
+            add("Say the password to Sentry#" + std::to_string(sentry.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), {regionFact(at.second)},
+                {{Key::Switch(sentry.mSwitch), 1}}, 300, step);
+        }
+    }
 }
 
 // A Slog lured onto a mine (SlogMines): the word from the end of its floor nearer the mine, on its screen, past where it
@@ -7804,54 +7914,6 @@ void Domain::Builder::SligBursts()
         const s32 cam = nav.CameraOf(sx, sy - 5);
         bool alone = true;
         for (const Entity& other : world.mEntities)
-// A sentry (AO's SlingMudokon) is got past by saying its password back to it, from out of its reach on its floor: it
-// is gone then. (Monsaic Lines: "Mimic his calls ("high, high, fart") to pass.")
-void Domain::Builder::Sentries()
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
-    for (const Entity& sentry : world.mEntities)
-    {
-        // (one that is gone, as things stand)
-        if (sentry.mKind == EntityKind::eSentry && world.Switch(sentry.mSwitch) != 0)
-        {
-            d.mStart.Set(Key::Switch(sentry.mSwitch), 1);
-        }
-        if (sentry.mKind != EntityKind::eSentry || sentry.mGone)
-        {
-            continue;
-        }
-        const s32 scale = sentry.mHalf ? 2 : 1;
-        const s32 cam = nav.CameraOf(sentry.CentreX(), sentry.mY2 - 5);
-        std::map<s32, s32> from;
-        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-        {
-            const NavNode& at = nav.Nodes()[n];
-            const s32 off = std::abs(at.mX - sentry.CentreX()) * scale;
-            if (at.mHalf != sentry.mHalf || std::abs(at.mY - sentry.mY2) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam || off <= kSentryReach + 25 || off > kSentryReach + 100 || at.mHazard)
-            {
-                continue;
-            }
-            // (the nearest such cell of each region)
-            const auto it = from.find(d.mRegions[n]);
-            if (it == from.end() || off < std::abs(nav.Nodes()[it->second].mX - sentry.CentreX()) * scale)
-            {
-                from[d.mRegions[n]] = static_cast<s32>(n);
-            }
-        }
-        for (const auto& at : from)
-        {
-            DomainStep step;
-            step.mKind = StepKind::ePassword;
-            step.mEntity = sentry.mId;
-            step.mEdge = at.second;
-            add("Say the password to Sentry#" + std::to_string(sentry.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), {regionFact(at.second)},
-                {{Key::Switch(sentry.mSwitch), 1}}, 300, step);
-        }
-    }
-}
-
         {
             alone = alone && !(other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
                                nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam);

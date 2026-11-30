@@ -39,6 +39,7 @@
 #include "../../AliveLibAO/DDCheat.hpp"
 #include "../../AliveLibAO/MotionDetector.hpp"
 #include "../../AliveLibAO/Scrab.hpp"
+#include "../../AliveLibAO/SlingMudokon.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -1047,6 +1048,11 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = static_cast<const relive::Path_BoneBag&>(tlv).mBoneAmount;
                     e.mInputs[1] = 3;
                     break;
+                case ReliveTypes::SlingMud:
+                    e.mKind = EntityKind::eSentry;
+                    e.mHalf = static_cast<const relive::Path_SlingMudokon&>(tlv).mScale == relive::reliveScale::eHalf;
+                    e.mSwitch = World::HazardSwitch(e.mId);
+                    break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
                     keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep;
@@ -1930,9 +1936,6 @@ static void MarkSpawnTraps(NavInput& in, const World& world)
 
 // The floors of the Sligs a grenade is to be thrown at (Domain::GrenadeTargets): nothing is crossed onto one
 // until its Slig is dead
-// The floors by Sligs asleep that a mine beside them keeps from being got past quietly (Domain::SleeperMines): nothing
-// is crossed onto one until its Slig is dead
-static void MarkSleeperMines(NavInput& in, const World& world)
 // When a falling item falls next: 0 now, -1 not until its switch is on, and how often after that
 template <typename Item>
 static void FallerTiming(const Item& item, bool switchZeroCounts, RockAt& faller)
@@ -1944,6 +1947,9 @@ static void FallerTiming(const Item& item, bool switchZeroCounts, RockAt& faller
     faller.mFallIn = state == 3 ? 0 : state == 2 ? std::max(0, item.mFallIntervalTimer - static_cast<s32>(sGnFrame)) : state == 4 || on ? item.mFallInterval : -1;
 }
 
+// The floors by Sligs asleep that a mine beside them keeps from being got past quietly (Domain::SleeperMines): nothing
+// is crossed onto one until its Slig is dead
+static void MarkSleeperMines(NavInput& in, const World& world)
 {
     for (const Domain::SleeperMine& sleeper : Domain::SleeperMines(world))
     {
@@ -1977,6 +1983,30 @@ static void MarkSlogMines(NavInput& in, const World& world)
         f.mA = 1;
         f.mId = lure.mSlog;
         f.mSwitch = World::HazardSwitch(lure.mSlog);
+        in.mFeatures.push_back(f);
+    }
+}
+
+// Where a sentry shoots him (Domain::kSentryReach of it on its floor): nothing is crossed into that until it is gone
+static void MarkSentries(NavInput& in, const World& world)
+{
+    for (const Entity& sentry : world.mEntities)
+    {
+        if (sentry.mKind != EntityKind::eSentry || sentry.mGone)
+        {
+            continue;
+        }
+        const s32 reach = Domain::kSentryReach / (sentry.mHalf ? 2 : 1);
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = sentry.CentreX() - reach;
+        f.mX2 = sentry.CentreX() + reach;
+        f.mY1 = sentry.mY2 - Domain::kGrenadeFloorY;
+        f.mY2 = sentry.mY2 + Domain::kGrenadeFloorY;
+        f.mHalf = sentry.mHalf;
+        f.mA = 1;
+        f.mId = sentry.mId;
+        f.mSwitch = sentry.mSwitch;
         in.mFeatures.push_back(f);
     }
 }
@@ -2046,6 +2076,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkGrenadeTargets(input, world);
     MarkSleeperMines(input, world);
     MarkSlogMines(input, world);
+    MarkSentries(input, world);
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
@@ -2866,6 +2897,28 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
 
+    // AO's sentries, and what to say to them (Abe.cpp: speak 6 a high whistle, 5 a low one, 7 a fart, 8 a laugh)
+    world.mSentries.clear();
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::SlingMud)
+        {
+            continue;
+        }
+        const AO::SlingMudokon* pSentry = static_cast<const AO::SlingMudokon*>(pObj);
+        World::SentryAt sentry;
+        sentry.mX = FP_GetExponent(pObj->mXPos);
+        sentry.mY = FP_GetExponent(pObj->mYPos);
+        sentry.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+        sentry.mListens = pSentry->ListensForCode();
+        for (AO::GameSpeakEvents word : pSentry->Code())
+        {
+            sentry.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
+        }
+        world.mSentries.push_back(sentry);
+    }
+
     // The Mudokons that are about, each given to its TLV's entity: by id, or failing that the nearest
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
@@ -3065,6 +3118,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkGrenadeTargets(in, things);
     MarkSleeperMines(in, things);
     MarkSlogMines(in, things);
+    MarkSentries(in, things);
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);

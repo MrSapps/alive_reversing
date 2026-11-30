@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "GameSpeak.hpp"
 #include "../relive_lib/FatalError.hpp"
@@ -67,7 +69,7 @@ public:
     EBrainTypes VGetBrain() override { return EBrainTypes::GiveCode; }
 
     void SetState(EState state) { mBrainState = state; }
-    EState State() { return mBrainState; }
+    EState State() const { return mBrainState; }
 
 private:
     SlingMudokon& mSlingMudokon;
@@ -95,7 +97,7 @@ public:
     EBrainTypes VGetBrain() override { return EBrainTypes::Spawn; }
 
     void SetState(EState state) { mBrainState = state; }
-    EState State() { return mBrainState; }
+    EState State() const { return mBrainState; }
 
 private:
     SlingMudokon& mSlingMudokon;
@@ -125,7 +127,7 @@ public:
     EBrainTypes VGetBrain() override { return EBrainTypes::AskForPassword; }
 
     void SetState(EState state) { mBrainState = state; }
-    EState State() { return mBrainState; }
+    EState State() const { return mBrainState; }
 
 private:
     SlingMudokon& mSlingMudokon;
@@ -222,6 +224,11 @@ public:
     void Motion_5_AngryToIdle();
 
     GameSpeakEvents getLastIdx();
+
+    // For the bot: whether it listens for the password now (what is said to it then is held up against it)
+    bool ListensForCode() const;
+    // For the bot: the password, as Abe's game speak, in the order it is to be said
+    std::vector<GameSpeakEvents> Code() const;
 
 private:
     void SetBrain(ISlingMudokonBrain::EBrainTypes brain);

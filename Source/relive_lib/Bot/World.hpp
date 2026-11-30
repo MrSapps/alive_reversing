@@ -84,6 +84,9 @@ enum class EntityKind : u8
     eVoiceLock,
     eSlog, // a Slog the level puts there. In a level whose sacks give bones: mInputs[2..4] the stretch of floor
            // it has (x1, x2, the floor's y), kept off until a bone lies on it (GameView's MarkSlogPens)
+    // AO's Mudokon sentry with a sling (SlingMudokon): says a password, and shoots him if he comes near without it
+    // said back. Said back, it is gone: HazardSwitch(mId) on
+    eSentry,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -771,6 +774,17 @@ struct World final
         return quiet;
     }
     std::vector<SlogAt> mSlogs;
+    // The sentries about (EntityKind::eSentry): where, whether one listens for the password now, and the password as
+    // the buttons that say it
+    struct SentryAt final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mHalf = false;
+        bool mListens = false;
+        std::vector<u32> mSay;
+    };
+    std::vector<SentryAt> mSentries;
     std::vector<FlierAt> mFliers;
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path
@@ -1095,6 +1109,10 @@ struct World final
                     return SlogsAsleepUnder(e) == 0 ? 1 : 0;
                 }
                 // (the Slogs of a stretch of floor: on while a bone is on it, or in the air over it)
+                if (e.mKind == EntityKind::eSentry && HazardSwitch(e.mId) == id)
+                {
+                    return e.mGone ? 1 : 0;
+                }
                 if (e.mKind == EntityKind::eSlog && HazardSwitch(e.mId) == id)
                 {
                     // (or dropped by a ring, which the map does not mark: Zulag 5's big Slog, whose pen was kept off

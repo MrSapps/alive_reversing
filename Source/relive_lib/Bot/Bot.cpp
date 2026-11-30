@@ -379,6 +379,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<SendToWheelTask>(step.mEntity, step.mOther);
         case StepKind::eMudLever:
             return std::make_unique<MudLeverTask>(step.mEntity, step.mOther);
+        case StepKind::ePassword:
+            return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
         case StepKind::eSlogMine:
             return std::make_unique<SlogMineTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eBurstSlig:

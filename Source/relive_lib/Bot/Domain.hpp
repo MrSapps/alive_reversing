@@ -138,6 +138,7 @@ enum class StepKind : u8
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
+    ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it
     eSlogMine,  // from the cell mEdge on the screen of Slog mEntity, a word to set it after him, then a running jump
                 // at the cell mNode over Mine mOther and on away from it: the Slog runs onto the mine
     eSligLock,  // call Slig mOther with lever mEdge (an entity id), take it over, walk it to Slig lock mEntity
@@ -348,15 +349,18 @@ struct Domain final
     // The jump over a mine on its floor that leads on the way dir (1 right, -1 left): the cell it is made from, the
     // one nearest the mine, or -1
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);
-    // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e);
+    // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;
     // How far along the floors a mine is still taken to be on its way
     static const s32 kSlogMineReach = 1500;
+    // How near a sentry (AO's SlingMudokon) shoots him once it is angry, which coming at it makes it: four cells
+    // (SpawnBrain's PrepareToShoot), and a cell over for the stop. The password is said from a cell or more past that.
+    static const s32 kSentryReach = 125;
     // A security orb that a grenade is to go off by. An orb hangs over the floor, higher than the blast of a
     // grenade that lies on it reaches (AirExplosion.cpp: 60 up from 5 over the grenade), so the grenade has to
     // go off in the air: its fuse (Grenade.cpp: 90 frames) runs from when he takes it in his hand, and he holds

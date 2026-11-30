@@ -304,6 +304,29 @@ GameSpeakEvents SlingMudokon::getLastIdx()
     return mListener.Get(*gEventSystem);
 }
 
+bool SlingMudokon::ListensForCode() const
+{
+    if (mCurrentBrain == &mGiveCodeBrain)
+    {
+        return mGiveCodeBrain.State() == GiveCodeBrain::EState::WaitForCode || mGiveCodeBrain.State() == GiveCodeBrain::EState::CheckCodeMatching;
+    }
+    if (mCurrentBrain == &mAskForPasswordBrain)
+    {
+        return mAskForPasswordBrain.State() == AskForPasswordBrain::EState::Unknown_4 || mAskForPasswordBrain.State() == AskForPasswordBrain::EState::Unknown_5;
+    }
+    return false;
+}
+
+std::vector<GameSpeakEvents> SlingMudokon::Code() const
+{
+    std::vector<GameSpeakEvents> code;
+    for (s16 i = 0; i < mCodeLength; i++)
+    {
+        code.push_back(Code_LookUp(mCodeConverted, i, mCodeLength));
+    }
+    return code;
+}
+
 void SlingMudokon::SetBrain(ISlingMudokonBrain::EBrainTypes brain)
 {
     switch (brain)

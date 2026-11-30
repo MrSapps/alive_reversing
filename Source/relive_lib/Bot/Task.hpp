@@ -117,6 +117,37 @@ private:
     s32 mBeamWaits = 0;
 };
 
+// Say a sentry's password back to it (Domain::Sentries): at the cell mAt out of its reach, wait for it to listen,
+// say it word by word, and wait for it to be gone
+class PasswordTask final : public Task
+{
+public:
+    PasswordTask(u32 sentry, s32 at)
+        : mSentry(sentry)
+        , mAt(at)
+    {
+    }
+    ~PasswordTask() override;
+    std::string Name() const override
+    {
+        return "Say the password to Sentry #" + std::to_string(mSentry);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mSentry;
+    s32 mAt;
+    std::unique_ptr<GoToTask> mGo;
+    bool mThere = false;
+    // The words still to say, and whether it has stopped listening since they were said (then it gives the password
+    // again, and it is said again)
+    std::vector<u32> mSay;
+    bool mSaid = false;
+    bool mHeard = false;
+    s32 mWaits = 0;
+    s32 mTries = 0;
+};
+
 // Lure a Slog onto a mine (Domain::SlogMines): from the cell mBait on its screen a word that sets it after him, then a
 // running jump over the mine and away (Domain::MineJump), and wait for the blast
 class SlogMineTask final : public Task
