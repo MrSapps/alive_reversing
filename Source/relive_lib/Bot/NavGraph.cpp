@@ -287,8 +287,8 @@ s32 NavGraph::FloorNear(s32 x, s32 y, bool half, s32 tolerance, s32* floorY) con
 
 bool NavGraph::CeilingOver(s32 x, s32 y, bool half) const
 {
-    // What the games look for before letting Abe stand up: a ceiling from 5 to 45 above his feet
-    const s32 top = y - (half ? 23 : 45);
+    // What the games look for before letting Abe stand up: a ceiling from 5 to mStandRoom above his feet
+    const s32 top = y - (half ? (mInput.mStandRoom + 1) / 2 : mInput.mStandRoom);
     for (const NavLine& line : mInput.mLines)
     {
         if (line.mType != (half ? kBgCeiling : kCeiling) || line.mX1 == line.mX2 || x < std::min(line.mX1, line.mX2) || x > std::max(line.mX1, line.mX2))

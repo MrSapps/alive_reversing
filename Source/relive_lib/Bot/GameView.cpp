@@ -329,6 +329,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::vector<s32> voice;
     const bool isAe = GetGameType() == GameType::eAe;
     in.mIsAe = isAe;
+    in.mStandRoom = isAe ? 45 : 60;
     in.mCamW = isAe ? 375 : 1024;
     in.mCamH = isAe ? 260 : 480;
 
