@@ -117,6 +117,94 @@ add_test(NAME automation_old_save_meat_sack
         -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_meat
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
 
+# A mod's game_config.json is laid over the game's section by section (DATA_DRIVEN.md section 16)
+add_test(NAME automation_config_merge_none_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=none "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_none_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_complete_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=complete "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_complete_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_partial_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=partial "-DCONFIG={\"global_switches\": [\"merge_test_switch\"]}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_partial_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_union_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=union -DCONFIG=
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_union_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_empty_rules_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=empty_rules "-DCONFIG={\"rules\": []}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_empty_rules_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_start_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=start "-DCONFIG={\"start\": {\"level\": \"bonewerkz\", \"path\": 11, \"camera\": 10}}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_start_ae
+         -DSTART_LEVEL=bonewerkz
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_none_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=none "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_none_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_complete_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=complete "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_complete_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_partial_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=partial "-DCONFIG={\"global_switches\": [\"merge_test_switch\"]}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_partial_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_union_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=union -DCONFIG=
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_union_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_empty_rules_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=empty_rules "-DCONFIG={\"rules\": []}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_empty_rules_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_start_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=start "-DCONFIG={\"start\": {\"level\": \"rupture_farms\", \"path\": 15, \"camera\": 7}}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_start_ao
+         -DSTART_LEVEL=rupture_farms
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+
 # -start=<level>,<path>,<camera>,<x>,<y> begins at that camera with Abe at x
 add_test(NAME automation_start_option
     COMMAND ${CMAKE_COMMAND}
