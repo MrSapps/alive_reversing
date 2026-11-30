@@ -3267,15 +3267,24 @@ static std::string BaseConfigText()
  "endings": [{"name": "bad", "clears": ["mudomo_done"]}], "future_key": {"kept": true}})";
 }
 
-TEST(GameConfigDocument, AModWithoutAFileStartsFromTheBaseAndTheFirstSaveWritesItsOwn)
+static void WriteOwnFile(const QString& file, const std::string& text)
+{
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(text.c_str());
+}
+
+TEST(GameConfigDocument, AModWithoutAFileInheritsTheBaseAndTheFirstSaveWritesOnlyItsOwnSections)
 {
     QTemporaryDir dir;
     const QString file = dir.filePath("game_config.json");
     GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
     EXPECT_TRUE(doc.IsInherited());
     EXPECT_TRUE(doc.IsClean());
-    EXPECT_EQ(doc.SwitchNames(), (std::vector<std::string>{"mudanchee_done", "mudomo_done"}));
+    EXPECT_TRUE(doc.SwitchNames().empty()) << "the mod's own names: none";
+    EXPECT_EQ(doc.EffectiveSwitchNames(), (std::vector<std::string>{"mudanchee_done", "mudomo_done"})) << "the game's are inherited";
     ASSERT_TRUE(doc.AddSwitch("beat_a"));
+    EXPECT_EQ(doc.EffectiveSwitchNames(), (std::vector<std::string>{"beat_a", "mudanchee_done", "mudomo_done"})) << "the mod's names first, then the game's";
     EXPECT_FALSE(doc.IsClean());
     ASSERT_TRUE(doc.Save());
     EXPECT_TRUE(QFile::exists(file));
@@ -3285,14 +3294,18 @@ TEST(GameConfigDocument, AModWithoutAFileStartsFromTheBaseAndTheFirstSaveWritesI
     GameConfigDocument again(file, std::string(), std::string(), nullptr);
     EXPECT_FALSE(again.IsInherited());
     EXPECT_EQ(again.Json(), doc.Json()) << "the file round trips";
-    EXPECT_TRUE(again.Json().contains("future_key")) << "a key the editor has no table for is kept";
-    EXPECT_EQ(again.Json()["start"]["camera"], 4);
+    EXPECT_FALSE(again.Json().contains("start")) << "only the mod's own sections are written: the game's start is not copied in";
+    EXPECT_FALSE(again.Json().contains("rules"));
+    again.SetBase(BaseConfigText());
+    EXPECT_EQ(again.EffectiveJson()["start"]["camera"], 4);
+    EXPECT_TRUE(again.EffectiveJson().contains("future_key")) << "a key the editor has no table for is the game's";
 }
 
 TEST(GameConfigDocument, SwitchesAreAddedRenamedAndDeletedAsUndoSteps)
 {
     QTemporaryDir dir;
-    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("game_config.json"), BaseConfigText()); // (a mod whose own file has the sections)
+    GameConfigDocument doc(dir.filePath("game_config.json"), std::string(), std::string(), nullptr);
     std::string error;
     EXPECT_FALSE(doc.AddSwitch("mudomo_done", &error)) << "a name that exists";
     EXPECT_FALSE(doc.AddSwitch("1bad", &error));
@@ -3345,7 +3358,8 @@ TEST(GameConfigDocument, SwitchesAreAddedRenamedAndDeletedAsUndoSteps)
 TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
 {
     QTemporaryDir dir;
-    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("game_config.json"), BaseConfigText()); // (a mod whose own file has the sections)
+    GameConfigDocument doc(dir.filePath("game_config.json"), std::string(), std::string(), nullptr);
     std::vector<std::pair<std::string, std::string>> applied;
     doc.SetPathRenamer([&](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<GameConfigDocument::PathWrite>&)
         {
@@ -3363,14 +3377,19 @@ TEST(GameConfigDocument, SavingAppliesTheRecordedRenamesToThePathsOnce)
     EXPECT_TRUE(applied.empty());
 
     // A failing path write keeps the file as it was
-    GameConfigDocument doc2(dir.filePath("other.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("other.json"), BaseConfigText());
+    GameConfigDocument doc2(dir.filePath("other.json"), std::string(), std::string(), nullptr);
     doc2.SetPathRenamer([](const std::vector<std::pair<std::string, std::string>>&, std::vector<GameConfigDocument::PathWrite>&)
         {
             return false;
         });
     ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "x"));
     EXPECT_FALSE(doc2.Save());
-    EXPECT_FALSE(QFile::exists(dir.filePath("other.json")));
+    {
+        QFile f(dir.filePath("other.json"));
+        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        EXPECT_EQ(f.readAll().toStdString(), BaseConfigText()) << "a refused save left the file as it was";
+    }
     EXPECT_FALSE(doc2.IsClean());
 }
 
@@ -3478,7 +3497,8 @@ TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
         const auto rnd = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); };
         QTemporaryDir dir;
         const QString file = dir.filePath("game_config.json");
-        GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+        WriteOwnFile(file, BaseConfigText());
+        GameConfigDocument doc(file, std::string(), std::string(), nullptr);
         const nlohmann::json start = doc.Json();
         const char* const kNames[] = {"a1", "b2", "c3", "d4", "e5", "f6"};
         // a path that names "mudomo_done": its name follows the renames by differences, as the window applies them
@@ -3565,7 +3585,8 @@ TEST(GameConfigDocument, RandomOperationsKeepTheInvariantsAndUndoAllTheWayBack)
 TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheDocumentSays)
 {
     QTemporaryDir dir;
-    GameConfigDocument doc(dir.filePath("game_config.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("game_config.json"), BaseConfigText()); // (a mod whose own file has the sections)
+    GameConfigDocument doc(dir.filePath("game_config.json"), std::string(), std::string(), nullptr);
     std::vector<GameConfigDocument::Renames> applied;
     doc.SetPathRenamer([&](const GameConfigDocument::Renames& r, std::vector<GameConfigDocument::PathWrite>&)
         {
@@ -3594,7 +3615,8 @@ TEST(GameConfigDocument, RenamesAreADifferenceBetweenWhatTheFilesHaveAndWhatTheD
     EXPECT_TRUE(doc.PendingPathRenames().empty());
 
     // a swap is one difference of two entries (applied all at once by the caller)
-    GameConfigDocument doc2(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("g2.json"), BaseConfigText());
+    GameConfigDocument doc2(dir.filePath("g2.json"), std::string(), std::string(), nullptr);
     ASSERT_TRUE(doc2.RenameSwitch("mudanchee_done", "tmp"));
     ASSERT_TRUE(doc2.RenameSwitch("mudomo_done", "mudanchee_done"));
     ASSERT_TRUE(doc2.RenameSwitch("tmp", "mudomo_done"));
@@ -3736,13 +3758,20 @@ TEST(GameConfigRows, ACellThatIsWrongIsRefusedWithAReasonAndLeavesTheRowAlone)
     EXPECT_TRUE(out.at("when").contains("future"));
 }
 
+static std::string ReadWhole(const QString& file)
+{
+    QFile f(file);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().toStdString() : std::string("(no file)");
+}
+
 TEST(GameConfigDocument, ASaveIsPreparedAsTemporaryFilesAndCommittedOrCancelledAsAWhole)
 {
     QTemporaryDir dir;
     const QString file = dir.filePath("game_config.json");
     const QString path = dir.filePath("path.json");
     QFile(path).open(QIODevice::WriteOnly);
-    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(file, BaseConfigText());
+    GameConfigDocument doc(file, std::string(), std::string(), nullptr);
     doc.SetPathRenamer([&](const GameConfigDocument::Renames&, std::vector<GameConfigDocument::PathWrite>& writes)
         {
             writes.push_back({path, "renamed path text"});
@@ -3755,7 +3784,7 @@ TEST(GameConfigDocument, ASaveIsPreparedAsTemporaryFilesAndCommittedOrCancelledA
         ASSERT_TRUE(prepared);
         EXPECT_TRUE(QFile::exists(file + ".tmp"));
         EXPECT_TRUE(QFile::exists(path + ".tmp"));
-        EXPECT_FALSE(QFile::exists(file));
+        EXPECT_EQ(ReadWhole(file), BaseConfigText()) << "nothing is in place";
         EXPECT_FALSE(doc.IsClean());
         prepared->Cancel();
         EXPECT_FALSE(QFile::exists(file + ".tmp"));
@@ -3800,17 +3829,20 @@ TEST(GameConfigDocument, ASaveIsPreparedAsTemporaryFilesAndCommittedOrCancelledA
 TEST(GameConfigDocument, TheRecoveryTextKeepsTheRenameBaseline)
 {
     QTemporaryDir dir;
-    GameConfigDocument doc(dir.filePath("g.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("g.json"), BaseConfigText());
+    GameConfigDocument doc(dir.filePath("g.json"), std::string(), std::string(), nullptr);
     ASSERT_TRUE(doc.Save());
     ASSERT_TRUE(doc.RenameSwitch("mudomo_done", "mudomo_beaten"));
     const std::string text = doc.RecoveryText();
-    GameConfigDocument recovered(dir.filePath("g2.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("g2.json"), BaseConfigText());
+    GameConfigDocument recovered(dir.filePath("g2.json"), std::string(), std::string(), nullptr);
     recovered.ApplyRecovered(text);
     EXPECT_EQ(recovered.Json(), doc.Json());
     EXPECT_EQ(recovered.PendingPathRenames(), (GameConfigDocument::Renames{{"mudomo_done", "mudomo_beaten"}})) << "the recovered document knows what was renamed";
     EXPECT_FALSE(recovered.IsClean()) << "and starts out modified";
     // a copy from before the baseline was kept is only the config
-    GameConfigDocument old(dir.filePath("g3.json"), BaseConfigText(), std::string(), nullptr);
+    WriteOwnFile(dir.filePath("g3.json"), BaseConfigText());
+    GameConfigDocument old(dir.filePath("g3.json"), std::string(), std::string(), nullptr);
     old.ApplyRecovered(doc.TextToSave());
     EXPECT_EQ(old.Json(), doc.Json());
 }
@@ -4032,7 +4064,8 @@ TEST(GameConfigDocument, ARenamedLevelIsChangedInEveryRuleEndingAndListThatNames
       "rules": [{"on_arrive": {"level": "beta", "from": "mines"}}, {"while_in": {"level": "gamma"}}],
       "endings": [{"name": "e", "go": {"level": "beta", "path": 1, "camera": 1}, "then": [{"go": {"level": "beta"}}]}],
       "level_select": [{"name": "Beta", "level": "beta", "path": 1, "camera": 1}]})";
-    GameConfigDocument doc(dir.filePath("game_config.json"), base, std::string(), nullptr);
+    WriteOwnFile(dir.filePath("game_config.json"), base);
+    GameConfigDocument doc(dir.filePath("game_config.json"), std::string(), std::string(), nullptr);
     EXPECT_EQ(doc.CountLevel("beta"), 5) << "start, the rule, the ending and its screen, the level select";
     EXPECT_EQ(doc.CountLevel("gamma"), 1);
     ASSERT_TRUE(doc.RenameLevel("beta", "delta"));
@@ -4234,7 +4267,7 @@ TEST(ModelEdits, TheSackPreviewFollowsThePathsThrowableAndComesBackOnUndo)
     EXPECT_EQ(group(), "sacks/Meat");
 }
 
-TEST(GameConfigDocument, TheEngineUsesAModsFileWholeSoTheSectionsItLacksAreListedAndCopiedFromTheGame)
+TEST(GameConfigDocument, ASectionTheModsFileLacksIsInheritedOverriddenAndRemovedAndAnEmptyOneIsNotAnAbsentOne)
 {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
@@ -4242,21 +4275,42 @@ TEST(GameConfigDocument, TheEngineUsesAModsFileWholeSoTheSectionsItLacksAreListe
     {
         QFile f(file);
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(R"({"version": 5, "global_switches": ["a"], "rules": []})");
+        f.write(R"({"version": 5, "global_switches": ["a"]})");
     }
-    GameConfigDocument doc(file, std::string(), std::string(), nullptr); // the mod has its own file
-    doc.SetBase(BaseConfigText());
-    const auto missing = doc.SectionsMissingFromMod();
-    EXPECT_NE(std::find(missing.begin(), missing.end(), "start"), missing.end());
-    EXPECT_NE(std::find(missing.begin(), missing.end(), "movie_select"), missing.end());
-    EXPECT_NE(std::find(missing.begin(), missing.end(), "rules"), missing.end()) << "the mod's rules are empty, the game's are not";
-    ASSERT_TRUE(doc.CopySectionsFromGame(missing));
-    EXPECT_EQ(doc.Json().at("start").at("level"), "mines");
+    GameConfigDocument doc(file, BaseConfigText(), std::string(), nullptr); // the mod has its own file, with no rules and no start
+    // inherited: the effective file has the game's, the mod's own does not
+    EXPECT_FALSE(doc.SectionIsOwn("rules"));
+    EXPECT_TRUE(doc.GameHasSection("rules"));
+    EXPECT_EQ(doc.EffectiveJson().at("rules").size(), 2u);
+    EXPECT_EQ(doc.EffectiveJson().at("start").at("level"), "mines");
+    EXPECT_FALSE(doc.Json().contains("rules"));
+    // switch names are both: the mod's first, then the game's it did not list
+    const auto names = doc.EffectiveSwitchNames();
+    ASSERT_GE(names.size(), 3u);
+    EXPECT_EQ(names[0], "a");
+    EXPECT_EQ(doc.SwitchNames().size(), 1u) << "the mod's own names are what is edited";
+    // override: the game's section is copied in, one undo step
+    ASSERT_TRUE(doc.OverrideSections({"rules"}));
+    EXPECT_TRUE(doc.SectionIsOwn("rules"));
     EXPECT_EQ(doc.Json().at("rules").size(), 2u);
-    EXPECT_TRUE(doc.SectionsMissingFromMod().empty());
-    EXPECT_FALSE(doc.IsClean()) << "one undo step: the file changes only when saved";
+    // an empty section is not an absent one: [] means none, the game's rules are not looked at
+    ASSERT_TRUE(doc.Edit("empty", [](nlohmann::json& j) { j["rules"] = nlohmann::json::array(); }));
+    EXPECT_TRUE(doc.SectionIsOwn("rules"));
+    EXPECT_EQ(doc.EffectiveJson().at("rules").size(), 0u) << "the mod says none";
+    // remove override: the key goes, the game's section is inherited again
+    ASSERT_TRUE(doc.RemoveOverride({"rules"}));
+    EXPECT_FALSE(doc.Json().contains("rules"));
+    EXPECT_EQ(doc.EffectiveJson().at("rules").size(), 2u);
     doc.Undo().undo();
-    EXPECT_FALSE(doc.SectionsMissingFromMod().empty());
+    EXPECT_TRUE(doc.SectionIsOwn("rules"));
+    // a file with empty sections round trips through a save and a load: still empty, not absent
+    ASSERT_TRUE(doc.Edit("empty again", [](nlohmann::json& j) { j["rules"] = nlohmann::json::array(); j["demos"] = nlohmann::json::array(); j["start"] = nlohmann::json::object(); }));
+    ASSERT_TRUE(doc.Save());
+    GameConfigDocument again(file, BaseConfigText(), std::string(), nullptr);
+    EXPECT_TRUE(again.SectionIsOwn("rules"));
+    EXPECT_TRUE(again.SectionIsOwn("demos"));
+    EXPECT_TRUE(again.SectionIsOwn("start"));
+    EXPECT_EQ(again.EffectiveJson().at("rules").size(), 0u);
 }
 
 TEST(GameConfigRows, ARuleReadsAsASentenceAndTheColumnsTheGameDoesNotReadForItsTriggerAreKnown)

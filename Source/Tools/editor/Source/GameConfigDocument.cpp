@@ -1,4 +1,5 @@
 #include "GameConfigDocument.hpp"
+#include "../../relive_lib/GameConfigMerge.hpp"
 #include "RecoveryStore.hpp"
 #include "ModLevels.hpp"
 #include "../../relive_lib/MapWrapper.hpp"
@@ -73,14 +74,16 @@ GameConfigDocument::GameConfigDocument(QString fileName, const std::string& base
     }
     else
     {
+        // no file of its own yet: the mod's own file starts with nothing in it (the game's sections are inherited), the first save writes it
         mInherited = true;
-        text = baseText;
     }
     mState.mJson = Parse(text);
     if (mState.mJson.is_null())
     {
-        mState.mJson = {{"version", 5}, {"global_switches", nlohmann::json::array()}, {"rules", nlohmann::json::array()}};
+        mState.mJson = {{"version", 5}, {"global_switches", nlohmann::json::array()}};
     }
+    mBaseText = baseText;
+    mBase = baseText.empty() ? nlohmann::json() : Parse(baseText);
     for (const std::string& name : SwitchNames())
     {
         mState.mIds.push_back(mNextId++);
@@ -94,49 +97,70 @@ GameConfigDocument::GameConfigDocument(QString fileName, const std::string& base
         });
 }
 
-static const char* const kSections[] = {"start", "entry_greeting", "backstory_movie", "level_select", "demos", "movie_select", "endings", "rules"};
-
-static bool HasRows(const nlohmann::json& j, const char* key)
-{
-    return j.is_object() && j.contains(key) && ((j[key].is_array() || j[key].is_object()) ? !j[key].empty() : !j[key].is_null());
-}
-
 void GameConfigDocument::SetBase(const std::string& baseText)
 {
+    mBaseText = baseText;
     mBase = baseText.empty() ? nlohmann::json() : Parse(baseText);
+    emit Changed();
 }
 
-std::vector<std::string> GameConfigDocument::SectionsMissingFromMod() const
+nlohmann::json GameConfigDocument::EffectiveJson() const
 {
-    std::vector<std::string> out;
-    if (mInherited)
+    if (mBaseText.empty())
     {
-        return out;
+        return mState.mJson;
     }
-    for (const char* key : kSections)
+    const GameConfigMerge::Result r = GameConfigMerge::Merge(mBaseText, mState.mJson.dump());
+    const nlohmann::json j = Parse(r.mText);
+    return j.is_null() ? mState.mJson : j;
+}
+
+std::vector<std::string> GameConfigDocument::EffectiveSwitchNames() const
+{
+    std::vector<std::string> names;
+    const nlohmann::json j = EffectiveJson();
+    if (j.is_object() && j.contains("global_switches") && j["global_switches"].is_array())
     {
-        if (HasRows(mBase, key) && !HasRows(mState.mJson, key))
+        for (const auto& n : j["global_switches"])
         {
-            out.push_back(key);
+            if (n.is_string())
+            {
+                names.push_back(n.get<std::string>());
+            }
         }
     }
-    return out;
+    return names;
 }
 
-bool GameConfigDocument::CopySectionsFromGame(const std::vector<std::string>& keys)
+bool GameConfigDocument::OverrideSections(const std::vector<std::string>& keys)
 {
     if (keys.empty() || mBase.is_null())
     {
         return false;
     }
-    return Edit(QObject::tr("Copy the game's %1 into the mod").arg(QString::fromStdString(keys.front() + (keys.size() > 1 ? " and more" : ""))), [&](nlohmann::json& j)
+    return Edit(QObject::tr("Override %1 in this mod").arg(QString::fromStdString(keys.front() + (keys.size() > 1 ? " and more" : ""))), [&](nlohmann::json& j)
         {
             for (const std::string& key : keys)
             {
-                if (mBase.contains(key))
+                if (mBase.contains(key) && !j.contains(key))
                 {
                     j[key] = mBase[key];
                 }
+            }
+        });
+}
+
+bool GameConfigDocument::RemoveOverride(const std::vector<std::string>& keys)
+{
+    if (keys.empty())
+    {
+        return false;
+    }
+    return Edit(QObject::tr("Remove the override of %1 (inherit from the game)").arg(QString::fromStdString(keys.front() + (keys.size() > 1 ? " and more" : ""))), [&](nlohmann::json& j)
+        {
+            for (const std::string& key : keys)
+            {
+                j.erase(key);
             }
         });
 }
@@ -313,7 +337,8 @@ static void ForEachSwitchList(const nlohmann::json& root, Fn fn)
 std::vector<QString> GameConfigDocument::UsagesIn(const std::string& name) const
 {
     std::vector<QString> out;
-    ForEachSwitchList(mState.mJson, [&](const nlohmann::json& list, const QString& where, const nlohmann::json&)
+    const nlohmann::json effective = EffectiveJson(); // (the game's rules use switches too)
+    ForEachSwitchList(effective, [&](const nlohmann::json& list, const QString& where, const nlohmann::json&)
         {
             for (const auto& v : list)
             {
@@ -368,7 +393,7 @@ bool GameConfigDocument::AddSwitch(const std::string& name, std::string* error)
         Fail(error, "A switch name is letters, digits and _ and does not start with a digit");
         return false;
     }
-    const auto names = SwitchNames();
+    const auto names = EffectiveSwitchNames(); // (the game's names count: a mod cannot reuse one)
     if (std::find(names.begin(), names.end(), name) != names.end())
     {
         Fail(error, "There is a switch of that name already");

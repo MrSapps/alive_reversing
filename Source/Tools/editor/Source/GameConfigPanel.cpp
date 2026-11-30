@@ -193,24 +193,40 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
     mStatus->setObjectName("gameStatus");
     mStatus->setWordWrap(true);
     layout->addWidget(mStatus);
-    // What the game has that this mod's file lacks: the engine uses a mod's file whole, it does not merge it with the game's
+    // Inherited sections (GameConfigMerge): a page whose section the mod's own file does not have shows the game's, read-only, with a banner and the Override action; an overridden page has Remove override
     mMissing = new QLabel(this);
     mMissing->setObjectName("gameMissingSections");
     mMissing->setWordWrap(true);
     layout->addWidget(mMissing);
-    mCopyGame = new QPushButton(tr("Copy the game's rows into this mod"), this);
-    mCopyGame->setObjectName("gameCopyGameRows");
-    layout->addWidget(mCopyGame);
+    {
+        auto* buttons = new QHBoxLayout();
+        mCopyGame = new QPushButton(tr("Override in this mod"), this);
+        mCopyGame->setObjectName("gameOverrideSection");
+        mRemoveOverride = new QPushButton(tr("Remove override (inherit from the game)"), this);
+        mRemoveOverride->setObjectName("gameRemoveOverride");
+        buttons->addWidget(mCopyGame);
+        buttons->addWidget(mRemoveOverride);
+        buttons->addStretch(1);
+        layout->addLayout(buttons);
+    }
     connect(mCopyGame, &QPushButton::clicked, this, [this]()
         {
             if (mDoc)
             {
-                mDoc->CopySectionsFromGame(mDoc->SectionsMissingFromMod());
+                mDoc->OverrideSections(SectionsOfTab(mTabs->currentIndex()));
+            }
+        });
+    connect(mRemoveOverride, &QPushButton::clicked, this, [this]()
+        {
+            if (mDoc)
+            {
+                mDoc->RemoveOverride(SectionsOfTab(mTabs->currentIndex()));
             }
         });
     mTabs = new QTabWidget(this);
     mTabs->setObjectName("gameTabs");
     layout->addWidget(mTabs, 1);
+    connect(mTabs, &QTabWidget::currentChanged, this, [this]() { UpdateBanner(); });
 
     // Switches
     {
@@ -783,7 +799,8 @@ QStringList GameConfigPanel::StartWarnings() const
         return QStringList();
     }
     GameConfigRows::StartFacts facts;
-    const nlohmann::json& j = mDoc->Json();
+    const nlohmann::json effectiveStart = mDoc->EffectiveJson();
+    const nlohmann::json& j = effectiveStart;
     if (mStartFacts && j.contains("start") && j["start"].is_object() && j["start"].contains("level") && j["start"]["level"].is_string())
     {
         facts = mStartFacts(j["start"]["level"].get<std::string>(), j["start"].value("path", 1), j["start"].value("camera", 1));
@@ -836,17 +853,6 @@ void GameConfigPanel::SetDocument(GameConfigDocument* doc)
 
 void GameConfigPanel::Rebuild()
 {
-    {
-        const std::vector<std::string> missing = mDoc ? mDoc->SectionsMissingFromMod() : std::vector<std::string>();
-        QStringList names;
-        for (const std::string& key : missing)
-        {
-            names << QString::fromStdString(key);
-        }
-        mMissing->setVisible(!missing.empty());
-        mCopyGame->setVisible(!missing.empty());
-        mMissing->setText(tr("This mod's game_config.json has no rows for: %1. The game uses a mod's file whole (it does not add the game's own rows), so in the game these are empty. Copy the game's rows in to start from what the game does today.").arg(names.join(", ")));
-    }
     mRebuilding = true;
     RebuildSwitches();
     const int keptRule = mRules ? mRules->currentRow() : -1;
@@ -861,6 +867,7 @@ void GameConfigPanel::Rebuild()
     RebuildFlow();
     mRebuilding = false;
     SyncEndingForm();
+    UpdateBanner();
     if (mRuleSentence)
     {
         UpdateRuleSentence(TableOf("rules"), TableOf("rules")->currentRow());
@@ -878,6 +885,16 @@ void GameConfigPanel::RebuildSwitches()
         for (const std::string& n : mDoc->SwitchNames())
         {
             mSwitchList->addItem(QString::fromStdString(n));
+        }
+        // the game's names the mod did not list: shown after the mod's own, not editable here
+        const auto own = mDoc->SwitchNames();
+        for (const std::string& n : mDoc->EffectiveSwitchNames())
+        {
+            if (std::find(own.begin(), own.end(), n) == own.end())
+            {
+                auto* item = new QListWidgetItem(QString::fromStdString(n) + tr("  (from the game)"), mSwitchList);
+                item->setFlags(item->flags() & ~(Qt::ItemIsSelectable | Qt::ItemIsEnabled));
+            }
         }
     }
     const auto found = mSwitchList->findItems(keep, Qt::MatchExactly);
@@ -924,7 +941,7 @@ void GameConfigPanel::RebuildTable(const std::string& name)
     {
         return;
     }
-    nlohmann::json copy = mDoc->Json();
+    nlohmann::json copy = mDoc->EffectiveJson();
     const nlohmann::json* rows = ArrayOf(copy, name, false);
     if (!rows)
     {
@@ -1018,6 +1035,85 @@ void GameConfigPanel::RebuildTable(const std::string& name)
     }
 }
 
+std::vector<std::string> GameConfigPanel::SectionsOfTab(int index) const
+{
+    switch (index)
+    {
+        case 1:
+            return {"rules"};
+        case 2:
+            return {"start", "entry_greeting", "backstory_movie", "menu_level", "credits_level"};
+        case 3:
+            return {"level_select"};
+        case 4:
+            return {"demos"};
+        case 5:
+            return {"movie_select"};
+        case 6:
+            return {"endings"};
+        default:
+            return {};
+    }
+}
+
+void GameConfigPanel::UpdateBanner()
+{
+    if (!mMissing || !mTabs)
+    {
+        return;
+    }
+    const std::vector<std::string> keys = mDoc ? SectionsOfTab(mTabs->currentIndex()) : std::vector<std::string>();
+    std::vector<std::string> inherited, own;
+    for (const std::string& key : keys)
+    {
+        if (mDoc->SectionIsOwn(key))
+        {
+            own.push_back(key);
+        }
+        else if (mDoc->GameHasSection(key))
+        {
+            inherited.push_back(key);
+        }
+    }
+    QStringList inheritedNames;
+    for (const std::string& k : inherited)
+    {
+        inheritedNames << QString::fromStdString(k);
+    }
+    QString text;
+    if (mDoc && mTabs->currentIndex() == 0)
+    {
+        text = tr("The game's switch names are inherited: they are listed after yours, cannot be renamed or removed here, and every rule and drop-down can use them. Your own names are added.");
+    }
+    else if (!inherited.empty() && own.empty())
+    {
+        text = tr("From the game: this page shows what the game does (read-only). Override it in this mod to change it; the mod's file then holds its own copy of %1.").arg(inheritedNames.join(", "));
+    }
+    else if (!inherited.empty())
+    {
+        text = tr("Part of this page is from the game (%1) and part is this mod's own; changing a field of an inherited part overrides it.").arg(inheritedNames.join(", "));
+    }
+    else if (!own.empty())
+    {
+        text = tr("This mod's own section: it replaces the game's (an empty one means none in the game). Remove the override to inherit the game's again.");
+    }
+    mMissing->setText(text);
+    mMissing->setVisible(!text.isEmpty());
+    mCopyGame->setVisible(!inherited.empty() && mTabs->currentIndex() != 0);
+    mRemoveOverride->setVisible(!own.empty() && mTabs->currentIndex() != 0 && mTabs->currentIndex() != 2 ? true : (!own.empty() && mTabs->currentIndex() == 2));
+    // an inherited page is a read-only look: a table page is disabled while its section is the game's; the flow page stays editable (a field overrides its own key)
+    for (int i = 1; i < mTabs->count(); ++i)
+    {
+        const std::vector<std::string> pageKeys = SectionsOfTab(i);
+        bool allInherited = !pageKeys.empty() && mDoc;
+        for (const std::string& k : pageKeys)
+        {
+            allInherited = allInherited && mDoc && !mDoc->SectionIsOwn(k) && mDoc->GameHasSection(k);
+        }
+        mTabs->widget(i)->setEnabled(i == 2 || !allInherited);
+    }
+}
+
 void GameConfigPanel::SelectEnding(int row)
 {
     mSelectedEnding = row;
@@ -1033,7 +1129,8 @@ void GameConfigPanel::UpdateRuleSentence(QTableWidget* table, int row)
     QString text;
     if (mDoc && row >= 0 && row < table->rowCount())
     {
-        const nlohmann::json& rules = mDoc->Json().contains("rules") ? mDoc->Json()["rules"] : nlohmann::json::array();
+        const nlohmann::json effective = mDoc->EffectiveJson();
+        const nlohmann::json& rules = effective.contains("rules") ? effective["rules"] : nlohmann::json::array();
         if (rules.is_array() && row < static_cast<int>(rules.size()))
         {
             text = tr("This rule: ") + GameConfigRows::RuleSentence(rules[static_cast<size_t>(row)]);
@@ -1085,7 +1182,7 @@ void GameConfigPanel::SyncRuleForm()
             add->addItem(tr("+ switch"));
             if (mDoc)
             {
-                for (const std::string& n : mDoc->SwitchNames())
+                for (const std::string& n : mDoc->EffectiveSwitchNames())
                 {
                     add->addItem(QString::fromStdString(n));
                 }
@@ -1160,7 +1257,7 @@ void GameConfigPanel::RuleFormEdited(int column, const QString& text)
         const nlohmann::json* rules = ArrayOf(copy, "rules", false);
         nlohmann::json newRule;
         std::string error;
-        if (rules && row < static_cast<int>(rules->size()) && GameConfigRows::RuleFromRow(cells, (*rules)[static_cast<size_t>(row)], mDoc->SwitchNames(), newRule, error))
+        if (rules && row < static_cast<int>(rules->size()) && GameConfigRows::RuleFromRow(cells, (*rules)[static_cast<size_t>(row)], mDoc->EffectiveSwitchNames(), newRule, error))
         {
             mDoc->Edit(tr("Change the trigger of rule %1 to %2").arg(row + 1).arg(text), [&](nlohmann::json& j)
                 {
@@ -1272,7 +1369,8 @@ void GameConfigPanel::RebuildFlow()
         c->setToolTip(unknown ? tr("No level of the game or of the open mod has this name: the engine would make a level with no files. The name is kept.") : QString());
     };
     nlohmann::json empty = nlohmann::json::object();
-    const nlohmann::json& j = mDoc ? mDoc->Json() : empty;
+    const nlohmann::json effectiveJson = mDoc ? mDoc->EffectiveJson() : empty;
+    const nlohmann::json& j = effectiveJson;
     const nlohmann::json start = j.contains("start") && j["start"].is_object() ? j["start"] : empty;
     setCombo(mStartLevel, Str(start, "level"));
     mStartPath->setValue(start.value("path", 0));
@@ -1343,6 +1441,10 @@ bool GameConfigPanel::AddRow(const std::string& table, std::string* error)
         Fail(error, "Select an ending first");
         return false;
     }
+    if (table != "ending_steps" && !mDoc->SectionIsOwn(table) && mDoc->GameHasSection(table))
+    {
+        mDoc->OverrideSections({table}); // a row added to an inherited section overrides it: the game's rows come first, then the new one
+    }
     return mDoc->Edit(tr("Add a row to %1").arg(QString::fromStdString(table)), [&](nlohmann::json& j)
         {
             if (nlohmann::json* rows = ArrayOf(j, table, true))
@@ -1388,7 +1490,7 @@ bool GameConfigPanel::SetCell(const std::string& table, int row, int column, con
     cells[static_cast<std::size_t>(column)] = text.trimmed();
     nlohmann::json newRow;
     std::string err;
-    if (!FromRow(table, cells, (*rows)[static_cast<std::size_t>(row)], mDoc->SwitchNames(), newRow, err))
+    if (!FromRow(table, cells, (*rows)[static_cast<std::size_t>(row)], mDoc->EffectiveSwitchNames(), newRow, err))
     {
         Fail(error, err);
         Rebuild();
@@ -1458,6 +1560,14 @@ bool GameConfigPanel::SetFlow(const std::string& key, const QString& text, std::
     if (!mDoc)
     {
         return false;
+    }
+    {
+        // a field of an inherited key overrides that key: the game's value is copied in first (its own undo step), then the field is changed
+        const std::string top = key.substr(0, key.find('.'));
+        if (!mDoc->SectionIsOwn(top) && mDoc->GameHasSection(top))
+        {
+            mDoc->OverrideSections({top});
+        }
     }
     if (key.rfind("start.", 0) == 0 && !(key == "start.level" && text.trimmed().isEmpty()))
     {
@@ -1559,9 +1669,10 @@ QString GameConfigPanel::FlowText(const std::string& key) const
     }
     if (key == "start.mode" || key == "start.x" || key == "start.y" || key == "start.scale" || key == "start.at")
     {
-        return GameConfigRows::StartKeyText(mDoc->Json(), key);
+        return GameConfigRows::StartKeyText(mDoc->EffectiveJson(), key);
     }
-    const nlohmann::json& j = mDoc->Json();
+    const nlohmann::json effectiveFlow = mDoc->EffectiveJson();
+    const nlohmann::json& j = effectiveFlow;
     if (key == "start.level" || key == "start.path" || key == "start.camera")
     {
         if (!j.contains("start") || !j["start"].is_object())

@@ -101,6 +101,8 @@ public:
     void SelectRule(int row);
     void EndingFormEdited(int column, const QString& text);
     void SyncEndingForm();
+    std::vector<std::string> SectionsOfTab(int index) const;
+    void UpdateBanner();
     void UpdateRuleSentence(QTableWidget* table, int row);
     void SyncRuleForm();
     void RuleFormEdited(int column, const QString& text);
@@ -132,6 +134,7 @@ private:
 
     QLabel* mMissing = nullptr;
     QPushButton* mCopyGame = nullptr;
+    QPushButton* mRemoveOverride = nullptr;
     QLabel* mRuleSentence = nullptr;
     struct RuleField final
     {

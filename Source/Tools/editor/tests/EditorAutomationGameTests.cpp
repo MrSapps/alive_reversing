@@ -1320,3 +1320,46 @@ TEST(EditorGame, TheRulesAreOneColumnOfSentencesAndTheFormShowsOnlyWhatTheGameRe
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+TEST(EditorGame, ASectionTheModLacksIsTheGamesAndReadOnlyUntilOverriddenAnEmptyOverrideIsNotAnAbsentOneAndRemovingItInheritsAgain)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    const QString data = QStringLiteral(RELIVE_EDITOR_FIXTURES) + QStringLiteral("/sprites/data");
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1").arg(data)}));
+    ASSERT_TRUE(CreateNewMod(client, tempDir.filePath("InheritMod"), "Inherit Mod", "Tester", 1));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameTabs"}, {"value", 1}}).value("ok", false));
+    for (int i = 0; i < 3; ++i)
+    {
+        client.Call({{"cmd", "ping"}});
+    }
+    auto state = GameState(client);
+    EXPECT_FALSE(state.at("json").contains("rules")) << "the mod's own file has nothing of the game's";
+    // the page shows the game's rule, with a banner and the override action
+    const auto banner = client.Call({{"cmd", "get_state"}, {"target", "gameMissingSections"}});
+    ASSERT_TRUE(banner.value("ok", false));
+    EXPECT_NE(banner.dump().find("From the game"), std::string::npos) << banner.dump();
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}}).at("shown").size(), 1u) << "the game's rule is shown";
+    // override: the game's rule is copied in, one undo step
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "gameOverrideSection"}}).value("ok", false));
+    state = GameState(client);
+    ASSERT_TRUE(state.at("json").contains("rules"));
+    EXPECT_EQ(state.at("json").at("rules").size(), 1u);
+    // deleting the last row writes the EMPTY section: the game then has no rules (it is not the absent key)
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_delete_row"}, {"table", "rules"}, {"row", 0}}));
+    state = GameState(client);
+    ASSERT_TRUE(state.at("json").contains("rules")) << "an empty section stays in the file";
+    EXPECT_EQ(state.at("json").at("rules").size(), 0u);
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}}).at("shown").size(), 0u) << "the mod says none";
+    // remove override: the key goes and the game's rule is inherited again
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "gameRemoveOverride"}}).value("ok", false));
+    state = GameState(client);
+    EXPECT_FALSE(state.at("json").contains("rules"));
+    EXPECT_EQ(Cmd(client, {{"cmd", "game_table"}, {"table", "rules"}}).at("shown").size(), 1u);
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

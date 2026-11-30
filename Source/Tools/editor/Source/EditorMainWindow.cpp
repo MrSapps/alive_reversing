@@ -305,6 +305,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                 delayMs = arg.mid(QStringLiteral("--autosave-delay-ms=").size()).toInt();
             }
         }
+        if (mGameDoc)
+        {
+            mGameDoc->SetBase(GameConfigBaseText()); // (the last mod was reopened before the data directory was known)
+        }
         mRecovery = std::make_shared<RecoveryManager>(recoveryDir);
         mRecovery->mEnabled = m_Settings.value("autosave/enabled", true).toBool() && !forceOff;
         mRecovery->mDelayMs = std::max(delayMs, 1);
@@ -1734,24 +1738,32 @@ void EditorMainWindow::RefreshLevelRoots()
     }
 }
 
-void EditorMainWindow::EnsureGameDocument()
+std::string EditorMainWindow::GameConfigBaseText() const
 {
-    if (!mCurrentMod || mGameDoc)
+    // The game's own game_config.json (the first data root that has one): what the mod's file is laid over (GameConfigMerge)
+    if (!mCurrentMod)
     {
-        return;
+        return std::string();
     }
-    // A mod with no game_config.json starts from the game's (the first data root that has one), and its first save writes the mod's own
-    std::string base;
     const bool isAe = mCurrentMod->mTargetGame == GameType::eAe;
     for (const QString& root : SpriteDataLocator::FindRoots(isAe, QString(), mGameDataDir))
     {
         QFile f(root + "/game_config.json");
         if (f.open(QIODevice::ReadOnly))
         {
-            base = f.readAll().toStdString();
-            break;
+            return f.readAll().toStdString();
         }
     }
+    return std::string();
+}
+
+void EditorMainWindow::EnsureGameDocument()
+{
+    if (!mCurrentMod || mGameDoc)
+    {
+        return;
+    }
+    const std::string base = GameConfigBaseText();
     mGameDoc = std::make_unique<GameConfigDocument>(mCurrentMod->mDirectory + "/game_config.json", base, std::string(), mRecovery);
     mGameDoc->SetBase(base);
     mGameDoc->SetPathRenamer([this](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<std::pair<QString, std::string>>& writes)
@@ -1795,8 +1807,8 @@ void EditorMainWindow::ShowGame()
         return;
     }
     mGameDoc->ReloadIfClean();
-    mGameNote->setText(mGameDoc->IsInherited() ? tr("This mod has no game_config.json of its own yet: these are the game's values. Saving writes the mod's own file, which then replaces the game's lists for this mod.")
-                                               : tr("The game config of this mod (game_config.json): saved with Save while this panel is current."));
+    mGameNote->setText(mGameDoc->IsInherited() ? tr("This mod has no game_config.json of its own yet: the game's sections are inherited. Override a page to change it; saving writes only the mod's own sections.")
+                                               : tr("The game config of this mod (game_config.json: only its own sections; the rest is the game's): saved with Save while this panel is current."));
     SetPanelTitle(mGameDock, mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
     SetPanelShown(mGameDock, true);
     SetGameIsCurrent(true);
@@ -2697,7 +2709,7 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
             {
                 return std::nullopt;
             }
-            return mGameDoc->SwitchNames();
+            return mGameDoc->EffectiveSwitchNames();
         });
 
     connect(

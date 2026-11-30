@@ -53,12 +53,25 @@ public:
         return mInherited;
     }
 
-    // The game's own game_config.json (the base data's), to show what the game has that this mod's file lacks. The engine does NOT merge the two: a mod's file is used whole (ResourceManager::GameConfigText),
-    // so a section the mod's file does not have is empty in the game. The editor says that and offers to copy the game's section in as an undo step.
+    // The game's own game_config.json (the base data's). The game runs with the mod's file laid over it section by section (GameConfigMerge, DATA_DRIVEN.md section 16): a section the mod's file has (even
+    // an empty one: "none") is the mod's, a section it does not have is the game's, the global switch names are both. Json() is the mod's own file (what a save writes); the effective file is what the game uses.
     void SetBase(const std::string& baseText);
-    // The sections the game's file has rows in and this document has none: the names of the json keys
-    std::vector<std::string> SectionsMissingFromMod() const;
-    bool CopySectionsFromGame(const std::vector<std::string>& keys);
+    nlohmann::json EffectiveJson() const;
+    std::vector<std::string> EffectiveSwitchNames() const;
+    // Whether the mod's own file has the section (else the page shows the game's, inherited)
+    bool SectionIsOwn(const std::string& key) const
+    {
+        return mState.mJson.is_object() && mState.mJson.contains(key);
+    }
+    // Whether the game has the section at all
+    bool GameHasSection(const std::string& key) const
+    {
+        return mBase.is_object() && mBase.contains(key);
+    }
+    // Override: the game's section is copied into the mod's file (one undo step). Remove override: the key is dropped, so the game's section is inherited again (one undo step). An EMPTY section is
+    // not the same as an absent one: [] means none, and is what the editor writes when the last row of an overridden section is deleted.
+    bool OverrideSections(const std::vector<std::string>& keys);
+    bool RemoveOverride(const std::vector<std::string>& keys);
 
     // One undo step: `mutate` changes a copy of the JSON; nothing is recorded if it ends up as it was. Edits with the same non-zero mergeKey within a second merge. False if read only.
     bool Edit(const QString& text, const std::function<void(nlohmann::json&)>& mutate, std::uintptr_t mergeKey = 0);
@@ -157,6 +170,7 @@ private:
 
     QString mFileName;
     nlohmann::json mBase;
+    std::string mBaseText;
     std::string mReadOnlyReason;
     State mState;
     bool mInherited = false;

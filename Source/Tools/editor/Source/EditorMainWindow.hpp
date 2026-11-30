@@ -294,6 +294,7 @@ private:
     // The settings page that is the current tab, or nullptr
     QWidget* CurrentPanel() const;
     void EnsureGameDocument();
+    std::string GameConfigBaseText() const;
     void GameDocumentChanged();
     // What the game node asks of the paths of the mod: where a global switch is named, and changing the name in the open tabs and the closed files
     int GlobalSwitchUsagesInPaths(const std::string& name, std::vector<QString>* where) const;
