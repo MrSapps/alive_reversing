@@ -135,13 +135,11 @@
     <property name="title">
      <string>File</string>
     </property>
-    <addaction name="actionNew_path"/>
-    <addaction name="action_open_path"/>
+    <addaction name="actionNewMod"/>
+    <addaction name="actionOpenMod"/>
+    <addaction name="actionCloseMod"/>
     <addaction name="separator"/>
     <addaction name="action_save_path"/>
-    <addaction name="action_save_path_as"/>
-    <addaction name="action_run_level"/>
-    <addaction name="actionSave_As"/>
     <addaction name="actionSave_all"/>
     <addaction name="separator"/>
     <addaction name="action_close_path"/>
@@ -170,8 +168,7 @@
     <property name="title">
      <string>Mod</string>
     </property>
-    <addaction name="actionNewMod"/>
-    <addaction name="actionOpenMod"/>
+    <addaction name="action_run_level"/>
    </widget>
    <widget class="QMenu" name="menuEdit">
     <property name="title">
@@ -967,6 +964,14 @@
   <action name="actionOpenMod">
    <property name="text">
     <string>Open Mod...</string>
+   </property>
+  </action>
+  <action name="actionCloseMod">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Close Mod</string>
    </property>
   </action>
  </widget>

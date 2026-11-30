@@ -959,10 +959,6 @@ Its last lines:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Level</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Level undo history</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1263,6 +1259,90 @@ Its last lines:
     </message>
     <message>
         <source>Some paths, levels or the game config have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close Mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add path from the game...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy level from the game...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New mod from a path file...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Path file to make a mod from</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Settings of the open mod (a tab like a path&apos;s: Save, Undo and Redo act on it while it is the current tab)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not part of a mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1
+
+lies in no mod, and a path is edited as part of its mod (it needs the mod&apos;s game config, switches and levels).
+
+Make a new mod from this path? It is copied in; the file itself is not changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New mod from this path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name of the level to put the path in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The path could not be copied into the mod.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open or make a mod first: the paths are copied into it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No game data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game&apos;s converted data was not found (give --game-data-dir=&lt;dir&gt;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level to copy into the mod (all its paths)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Path to copy into the mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Already there</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The mod already has %1: it is kept as it is.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 could not be copied into the mod.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2967,6 +3047,34 @@ A start-filled meter never shows the countdown.</source>
     </message>
     <message>
         <source>Move link route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Story rules</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start and flow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Demos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Movie select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Endings</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

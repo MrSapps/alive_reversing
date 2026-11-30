@@ -19,6 +19,8 @@ public:
     {
         eModRoot,
         eGame,
+        eGamePage,
+        eLevels,
         eLevel,
         ePath,
         eCamerasGroup,
@@ -50,6 +52,24 @@ public:
         : ModTreeItem(eType::eGame, QStringLiteral("Game"))
     {
     }
+};
+
+// A page of the game settings (Switches, Story rules, ...): opens the Game tab at that page
+class GamePageTreeItem final : public ModTreeItem
+{
+public:
+    GamePageTreeItem(int page, const QString& name)
+        : ModTreeItem(eType::eGamePage, name), mPage(page)
+    {
+    }
+
+    int Page() const
+    {
+        return mPage;
+    }
+
+private:
+    int mPage;
 };
 
 // A level (a directory under the mod containing a paths/ folder).

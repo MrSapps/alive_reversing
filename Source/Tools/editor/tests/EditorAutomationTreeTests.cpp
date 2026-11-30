@@ -24,7 +24,7 @@ TEST(EditorAutomation, SceneSelectionSyncsToTreeSelection)
     // tree should show exactly one selected row, and it should be a map object, not the first.
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
 
     int selectedMapObjectRows = 0;
     for (const auto& camera : camerasGroup.at("children"))
@@ -77,7 +77,7 @@ TEST(EditorAutomation, TreeSelectionSyncsToSceneSelection)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -130,7 +130,7 @@ TEST(EditorAutomation, TreeSelectionIsUndoable)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -175,7 +175,7 @@ TEST(EditorAutomation, TreeExpansionSurvivesAddingMapObject)
 
     auto findCamerasGroupAndCamera = [&](const nlohmann::json& treeResp) -> std::pair<nlohmann::json, nlohmann::json>
     {
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -246,14 +246,14 @@ TEST(EditorAutomation, AddingFirstMapObjectAutoExpandsTreeToRevealIt)
 
     const auto treeRespBefore = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeRespBefore.value("ok", false));
-    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].value("expanded", false))
+    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0].value("expanded", false))
         << "test setup: Cameras group should start collapsed";
 
     ASSERT_TRUE(AddMapObject(client));
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
     ASSERT_TRUE(camerasGroup.value("expanded", false)) << "adding the first map object did not expand the Cameras group";
 
     bool foundExpandedCameraWithObject = false;
@@ -289,14 +289,14 @@ TEST(EditorAutomation, AddingFirstCollisionLineAutoExpandsTreeToRevealIt)
 
     const auto treeRespBefore = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeRespBefore.value("ok", false));
-    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[1].value("expanded", false))
+    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[1].value("expanded", false))
         << "test setup: Collisions group should start collapsed";
 
     ASSERT_TRUE(AddCollisionLine(client));
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& collisionsGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[1];
+    const auto& collisionsGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[1];
     EXPECT_TRUE(collisionsGroup.value("expanded", false)) << "adding the first collision line did not expand the Collisions group";
 
     StopEditor(editor);
@@ -329,7 +329,7 @@ TEST(EditorAutomation, DoubleClickCameraRowCentersView)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         cameraRowText = QString("%1,%2 @ empty").arg(camX).arg(camY).toStdString();
         bool found = false;
         for (const auto& camera : camerasGroup.at("children"))
@@ -482,7 +482,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
         // Path 1 is the second child under the level (Path 0 was created first).
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[1].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[1].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -547,7 +547,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeCentersView)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())

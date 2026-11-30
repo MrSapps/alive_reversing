@@ -211,6 +211,43 @@ TEST(EditorAutomationLinkRoute, LinesGoAroundObjectsAndNoLineCrossesALabelOrATag
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
 
+TEST(EditorLinkRoute, ALinkLineIsForgivingToHoverAndAMissNearItDoesNotDropTheSelection)
+{
+    RouteFixture fixture;
+    ASSERT_TRUE(fixture.Make(false));
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", fixture.mFile.toStdString()}}).at("result").value("opened", false));
+    const nlohmann::json drawn = Drawn(client);
+    const nlohmann::json* link = LeverToDoor(drawn);
+    ASSERT_NE(link, nullptr);
+    const auto& line = link->at("line");
+    const double ax = line[0][0].get<double>(), ay = line[0][1].get<double>();
+    const double bx = line[line.size() - 1][0].get<double>(), by = line[line.size() - 1][1].get<double>();
+    // a point 20% along, then the unit normal of the end to end direction
+    const double px = ax * 0.8 + bx * 0.2, py = ay * 0.8 + by * 0.2;
+    const double len = std::hypot(bx - ax, by - ay);
+    const double nx = -(by - ay) / len, ny = (bx - ax) / len;
+    auto kindAt = [&](double dist)
+    {
+        return client.Call({{"cmd", "link_hover"}, {"x", px + nx * dist}, {"y", py + ny * dist}}).at("result").at("kind").get<std::string>();
+    };
+    auto swallowedAt = [&](double dist)
+    {
+        return client.Call({{"cmd", "link_press_swallowed"}, {"x", px + nx * dist}, {"y", py + ny * dist}}).at("result").at("swallowed").get<bool>();
+    };
+    EXPECT_EQ(kindAt(0), "line");
+    EXPECT_EQ(kindAt(3), "line") << "a few pixels off still takes the line";
+    EXPECT_EQ(kindAt(80), "none");
+    // the zoom of the automation view is 1: scene units are pixels. 14 px: not on the line, but a miss that is swallowed; 80 px: a plain miss
+    EXPECT_TRUE(swallowedAt(14)) << "a press near the line must not reach the selection";
+    EXPECT_FALSE(swallowedAt(80));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
 TEST(EditorAutomationLinkRoute, ALineAndALabelAreDraggedKeptAcrossSaveAndReopenAndResetByUndoByResetAndByMovingAnEnd)
 {
     RouteFixture fixture;

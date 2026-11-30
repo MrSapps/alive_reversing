@@ -233,7 +233,9 @@ TEST(EditorAutomation, CreateModWritesModInfoAndShowsEmptyTree)
     const auto& items = treeResp.at("result").at("items");
     ASSERT_EQ(items.size(), 1u) << "expected just the mod root item";
     EXPECT_EQ(items[0].value("text", std::string()), "My Mod");
-    EXPECT_EQ(items[0].at("children").size(), 1u) << "a brand new mod has only the game node (no levels yet)";
+    EXPECT_EQ(items[0].at("children").size(), 2u) << "a brand new mod has the game node and an empty Levels node";
+    EXPECT_EQ(items[0].at("children")[1].value("text", std::string()), "Levels");
+    EXPECT_EQ(items[0].at("children")[1].at("children").size(), 0u);
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
@@ -296,7 +298,7 @@ TEST(EditorAutomation, NewModBasedOnExistingModCopiesItsLevels)
     ASSERT_EQ(items.size(), 1u);
     EXPECT_EQ(items[0].value("text", std::string()), "New Mod");
     ASSERT_EQ(items[0].at("children").size(), 2u) << "expected the game node and the copied MI level";
-    EXPECT_EQ(items[0].at("children")[1].value("text", std::string()), "MI");
+    EXPECT_EQ(items[0].at("children")[1].at("children")[0].value("text", std::string()), "MI");
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
@@ -340,7 +342,7 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
         ASSERT_TRUE(treeResp.value("ok", false));
         const auto& items = treeResp.at("result").at("items");
         ASSERT_EQ(items[0].at("children").size(), 2u) << "expected the game node and exactly one level after New Level";
-        EXPECT_EQ(items[0].at("children")[1].value("text", std::string()), "MI");
+        EXPECT_EQ(items[0].at("children")[1].at("children")[0].value("text", std::string()), "MI");
     }
 
     const int rightClickLevelId = client.SendCommand({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"right_click", true}});
@@ -369,7 +371,7 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& level = treeResp.at("result").at("items")[0].at("children")[1];
+    const auto& level = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0];
     ASSERT_EQ(level.at("children").size(), 1u);
     const auto& pathItem = level.at("children")[0];
     EXPECT_EQ(pathItem.value("text", std::string()), "Path 0");
@@ -384,7 +386,22 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
 // Double-clicking a LevelTreeItem toggles its expansion; double-clicking a PathTreeItem opens
 // it (or refocuses its tab if already open, via the same onOpenPath dedup-by-filename every
 // other way of opening a path already relies on) rather than ever duplicating the tab.
-TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicating)
+
+// How many widgets of the object name are in a get_state tree (the settings pages are tabs of the tab widget, named levelDockWidget and gameDockWidget)
+static int CountNamed(const nlohmann::json& node, const std::string& name)
+{
+    int n = node.value("objectName", std::string()) == name ? 1 : 0;
+    if (node.contains("children") && node.at("children").is_array())
+    {
+        for (const auto& child : node.at("children"))
+        {
+            n += CountNamed(child, name);
+        }
+    }
+    return n;
+}
+
+TEST(EditorAutomation, ModTreeDoubleClickOpensTheLevelsSettingsTabAndAPathWithoutDuplicating)
 {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
@@ -400,16 +417,28 @@ TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicat
     auto levelExpanded = [&]() -> bool
     {
         const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        return resp.at("result").at("items")[0].at("children")[1].value("expanded", false);
+        return resp.at("result").at("items")[0].at("children")[1].at("children")[0].value("expanded", false);
     };
     ASSERT_TRUE(levelExpanded()) << "test setup: a just-created level should start expanded";
-
+    auto levelTabs = [&]() -> int
+    {
+        const auto state = client.Call({{"cmd", "get_state"}, {"target", "tabWidget"}});
+        return CountNamed(state.at("result"), "levelDockWidget");
+    };
+    EXPECT_EQ(levelTabs(), 0) << "a level's settings are not a tab until it is opened";
+    // A single click only selects: no settings tab comes with the selection
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    EXPECT_EQ(levelTabs(), 0) << "a single click opened the level's settings";
+    // A double click opens them in a tab of the main tab widget (and does not expand or collapse the level: the arrow does that); again focuses it, never a second
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
-    EXPECT_FALSE(levelExpanded()) << "double-clicking an expanded level did not collapse it";
-
+    EXPECT_EQ(levelTabs(), 1);
+    EXPECT_TRUE(levelExpanded()) << "double-clicking the level changed its expansion";
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
-    EXPECT_TRUE(levelExpanded()) << "double-clicking a collapsed level did not re-expand it";
+    EXPECT_EQ(levelTabs(), 1) << "the level's settings tab was opened twice";
 
+    // The level's settings tab closes like any tab (nothing in it was changed: no question); the path's tab is the other one
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_close_path"}}).value("ok", false));
+    EXPECT_EQ(levelTabs(), 0) << "closing the current tab (the level's settings) did not close it";
     // Close the path's tab, then double-click it in the tree to reopen it. GetSceneItems needs
     // an active tab (get_scene_items errors with none open), so check the tab count via
     // tabWidget's own children instead of the scene here.
@@ -439,7 +468,7 @@ TEST(EditorAutomation, ModTreeDoubleClickTogglesLevelAndOpensPathWithoutDuplicat
 
 // The first click of a double-click on a level shows the Level dock, which used to narrow the tree under the mouse: a click on the right part of the row lost the
 // double-click. Both the far right of the row and its name must toggle, and the tree keeps its width.
-TEST(EditorAutomation, ModTreeDoubleClickOnTheFarRightOfALevelRowAndOnItsNameBothToggle)
+TEST(EditorAutomation, ModTreeDoubleClickOnTheFarRightOfALevelRowAndOnItsNameBothOpenItsSettingsOnce)
 {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
@@ -454,48 +483,36 @@ TEST(EditorAutomation, ModTreeDoubleClickOnTheFarRightOfALevelRowAndOnItsNameBot
     auto levelExpanded = [&]() -> bool
     {
         const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        return resp.at("result").at("items")[0].at("children")[1].value("expanded", false);
+        return resp.at("result").at("items")[0].at("children")[1].at("children")[0].value("expanded", false);
     };
     auto treeWidth = [&]() -> int
     {
         const auto resp = client.Call({{"cmd", "get_state"}, {"target", "modTreeWidget"}});
         return resp.at("result").at("geometry").at("w").get<int>();
     };
-    // A click that shows the Level dock must not change the tree's width under the mouse
+    auto levelTabs = [&]() -> int
+    {
+        const auto state = client.Call({{"cmd", "get_state"}, {"target", "tabWidget"}});
+        return CountNamed(state.at("result"), "levelDockWidget");
+    };
+    // Single clicks only select: nothing opens and the tree does not change width
     const int widthBefore = treeWidth();
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
-    for (int i = 0; i < 5; ++i)
-    {
-        EXPECT_EQ(treeWidth(), widthBefore) << "the mod tree changed width after the click that showed the Level dock (sample " << i << ")";
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
-    }
-    // and the same when the Game dock is the one shown and the level's click swaps it for the Level dock
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    const int widthWithGame = treeWidth();
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
-    for (int i = 0; i < 5; ++i)
-    {
-        EXPECT_EQ(treeWidth(), widthWithGame) << "the mod tree changed width when the Level dock replaced the Game dock (sample " << i << ")";
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
-    }
+    EXPECT_EQ(levelTabs(), 0);
+    EXPECT_EQ(treeWidth(), widthBefore) << "a click changed the tree's width";
     const bool start = levelExpanded();
-    bool expected = start;
+    // A double click at the far right of the row and one on its name both open the level's settings tab (once) and leave the expansion alone
     for (const char* at : {"right", "name", "right", "name"})
     {
         ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}, {"at", at}}).value("ok", false));
-        expected = !expected;
-        EXPECT_EQ(levelExpanded(), expected) << "a double-click at the " << at << " of the level row did not toggle it";
+        EXPECT_EQ(levelTabs(), 1) << "a double-click at the " << at << " of the level row did not open its settings once";
+        EXPECT_EQ(levelExpanded(), start) << "a double-click changed the level's expansion";
     }
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
 
-// The tree's Cameras/Collisions listing for an open path must track every add/undo/redo, not
-// just what it looked like when the path was first opened - ModTreeWidget connects to
-// EditorTab::GetUndoStack()'s indexChanged for exactly this, once when a path node is first
-// linked to its tab (see ModTreeWidget::NotifyTabOpened), rather than every individual command
-// (DeleteItemsCommand, AddCollisionCommand, ...) needing to know about the tree directly.
 TEST(EditorAutomation, ModTreeStaysInSyncWithAddAndUndoInOpenPath)
 {
     QTemporaryDir tempDir;
@@ -512,7 +529,7 @@ TEST(EditorAutomation, ModTreeStaysInSyncWithAddAndUndoInOpenPath)
     auto mapObjectNodeCount = [&]() -> int
     {
         const auto resp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& camerasGroup = resp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = resp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         int total = 0;
         for (const auto& camera : camerasGroup.at("children"))
         {
@@ -559,7 +576,7 @@ TEST(EditorAutomation, EmptyCameraListedInTreeAndEditCameraOpensCameraManager)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         EXPECT_EQ(camerasGroup.value("text", std::string()), "Cameras");
         ASSERT_EQ(camerasGroup.at("children").size(), 16u) << "not every still-imageless camera has a row in the tree";
         bool foundEmptyCamAtOrigin = false;
@@ -630,7 +647,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
     auto cameraRowText = [&]() -> std::string
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         return camerasGroup.at("children")[0].value("text", std::string());
     };
     ASSERT_EQ(cameraRowText(), "0,0 @ empty") << "test setup: camera at 0,0 should start with no name/image";

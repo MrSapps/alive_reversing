@@ -158,12 +158,15 @@ TEST(EditorLevels, AThreeLevelModOpensItsLevelsAreInEveryDropDownAndAFieldTakesT
     // the mod tree has the game node and the three levels
     {
         const auto tree = Cmd(client, {{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& children = tree.at("items")[0].at("children");
-        ASSERT_EQ(children.size(), 4u);
-        EXPECT_EQ(children[0].value("text", std::string()), "Game");
-        EXPECT_EQ(children[1].value("text", std::string()), "alpha");
-        EXPECT_EQ(children[2].value("text", std::string()), "beta");
-        EXPECT_EQ(children[3].value("text", std::string()), "gamma");
+        const auto& root = tree.at("items")[0].at("children");
+        ASSERT_EQ(root.size(), 2u);
+        EXPECT_EQ(root[0].value("text", std::string()), "Game");
+        EXPECT_EQ(root[1].value("text", std::string()), "Levels");
+        const auto& children = root[1].at("children");
+        ASSERT_EQ(children.size(), 3u);
+        EXPECT_EQ(children[0].value("text", std::string()), "alpha");
+        EXPECT_EQ(children[1].value("text", std::string()), "beta");
+        EXPECT_EQ(children[2].value("text", std::string()), "gamma");
     }
     // the drop-downs list the 28 originals, then the mod's levels
     const std::vector<std::string> names = LevelNamesOf(client);
@@ -300,9 +303,9 @@ TEST(EditorLevels, RenamingALevelFollowsItInOpenAndClosedPathsAndTheGameConfigAn
     EXPECT_EQ(DoorTarget(modDir + "/levels/delta/3/path.json"), "gamma") << "delta's own door still leads to gamma";
     {
         const auto tree = Cmd(client, {{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        const auto& children = tree.at("items")[0].at("children");
-        ASSERT_EQ(children.size(), 4u);
-        EXPECT_EQ(children[2].value("text", std::string()), "delta");
+        const auto& children = tree.at("items")[0].at("children")[1].at("children");
+        ASSERT_EQ(children.size(), 3u);
+        EXPECT_EQ(children[1].value("text", std::string()), "delta");
     }
     EXPECT_EQ(Cmd(client, {{"cmd", "game_state"}}).at("json").at("rules")[0].at("on_arrive").at("level"), "delta");
     EXPECT_FALSE(Cmd(client, {{"cmd", "game_state"}}).at("dirty").get<bool>()) << "the game config was saved with the files";

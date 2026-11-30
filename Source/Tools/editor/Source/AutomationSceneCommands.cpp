@@ -286,7 +286,9 @@ namespace Automation
             const std::string path = RequirePath(request);
 
             nlohmann::json result = nlohmann::json::object();
-            result["opened"] = mainWindow->OpenPath(QString::fromStdString(path));
+            // "strict": the rule of the user's routes (the mod the file lies in is opened first; a file in no mod is offered a new mod). Else the file is opened as it is, in no mod (fixtures)
+            const bool strict = request.value("strict", false);
+            result["opened"] = strict ? mainWindow->OpenPath(QString::fromStdString(path)) : mainWindow->OpenPathWithoutMod(QString::fromStdString(path));
             return result;
         }
 
@@ -513,6 +515,26 @@ namespace Automation
             result["pending"] = links->PendingExits();
             result["buildMicros"] = links->LastBuildMicros();
             result["endpoints"] = static_cast<int>(links->Graph().Endpoints().size());
+            return result;
+        }
+        if (cmd == "link_hover" || cmd == "link_press_swallowed")
+        {
+            // What the cursor over a scene point would do ("none", "handle", "line", "label"), and whether a press there is taken by the link overlay (a near miss is swallowed, so the selection stays)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            LinkOverlay* links = tab->Links();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            links->BuildFullLayoutNow();
+            links->LayoutFor(1.0 / view->transform().m11(), true, false);
+            const QPointF at(request.at("x").get<double>(), request.at("y").get<double>());
+            nlohmann::json result = nlohmann::json::object();
+            if (cmd == "link_press_swallowed")
+            {
+                result["swallowed"] = links->OnPress(at);
+                links->OnRelease(at);
+                return result;
+            }
+            static const char* names[] = {"none", "handle", "line", "label"};
+            result["kind"] = names[static_cast<int>(links->HoverAt(at))];
             return result;
         }
         if (cmd == "link_route_drag" || cmd == "link_label_drag" || cmd == "link_route_reset")
@@ -1004,6 +1026,13 @@ namespace Automation
                 rows.push_back({{"id", r.mId}, {"writers", r.mWriters}, {"readers", r.mReaders}, {"writerCount", r.mWriterCount}, {"readerCount", r.mReaderCount}, {"note", r.mNote}});
             }
             return nlohmann::json{{"rows", rows}, {"freeId", tab->Switches()->LowestFreeId()}};
+        }
+        if (cmd == "show_path")
+        {
+            // Brings the path tab that was last current to the front (a settings tab being current has no scene to look at)
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            mainWindow->MakeTabCurrent(tab);
+            return nlohmann::json::object();
         }
         if (cmd == "reset_picture_position")
         {

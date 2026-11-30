@@ -1,5 +1,6 @@
 #include "Dialogs.hpp"
 #include "ModTreeWidget.hpp"
+#include "GameConfigPanel.hpp"
 #include "LevelList.hpp"
 #include "EditorMod.hpp"
 #include "ModTreeItem.hpp"
@@ -71,18 +72,8 @@ ModTreeWidget::ModTreeWidget(QWidget* pParent, EditorMainWindow* pMainWindow)
     connect(this, &QTreeWidget::itemExpanded, this, &ModTreeWidget::onItemExpanded);
     connect(this, &QTreeWidget::customContextMenuRequested, this, &ModTreeWidget::onCustomContextMenuRequested);
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ModTreeWidget::onItemSelectionChanged);
-    // Clicking the level's node again (it stays selected) brings its Level panel back to what Undo, Redo and Save act on
-    connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* pItem, int)
-        {
-            if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
-            {
-                mMainWindow->ShowLevel(pLevelItem->LevelDir());
-            }
-            else if (dynamic_cast<GameTreeItem*>(pItem))
-            {
-                mMainWindow->ShowGame();
-            }
-        });
+    // Opening a settings node (Game, a game page, a level) is a double click or Enter (itemActivated); a single click only selects, so no panel comes and goes with the selection
+    connect(this, &QTreeWidget::itemActivated, this, &ModTreeWidget::onItemDoubleClicked);
 }
 
 void ModTreeWidget::SetMod(EditorMod* pMod)
@@ -113,17 +104,29 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
 
     auto* pRoot = new GroupTreeItem(ModTreeItem::eType::eModRoot, mMod->mName);
     addTopLevelItem(pRoot);
-    pRoot->addChild(new GameTreeItem());
+    // The mod's settings and its levels: the Game node (its pages are its children; a double click opens the Game tab), then a Levels node holding the levels
+    auto* pGameItem = new GameTreeItem();
+    pRoot->addChild(pGameItem);
+    {
+        const QStringList pages = GameConfigPanel::PageNames();
+        for (int page = 0; page < pages.size(); ++page)
+        {
+            pGameItem->addChild(new GamePageTreeItem(page, pages[page]));
+        }
+    }
+    auto* pLevelsItem = new GroupTreeItem(ModTreeItem::eType::eLevels, QStringLiteral("Levels"));
+    pRoot->addChild(pLevelsItem);
     for (const QString& levelDir : mMod->DiscoverLevels())
     {
         auto* pLevelItem = new LevelTreeItem(levelDir);
-        pRoot->addChild(pLevelItem);
+        pLevelsItem->addChild(pLevelItem);
         for (int pathId : mMod->DiscoverPathIds(levelDir))
         {
             pLevelItem->addChild(new PathTreeItem(levelDir, pathId));
         }
     }
     pRoot->setExpanded(true);
+    pLevelsItem->setExpanded(true);
 
     for (EditorTab* pTab : stillOpenTabs)
     {
@@ -568,19 +571,10 @@ void ModTreeWidget::onItemSelectionChanged()
         return;
     }
 
-    // A level: its own values are shown in the Level panel (a document of their own, not a path's)
-    if (selected.size() == 1)
+    // (a Game or level node only selects: its settings open in a tab with a double click or Enter)
+    if (selected.size() == 1 && (dynamic_cast<GameTreeItem*>(selected.first()) || dynamic_cast<GamePageTreeItem*>(selected.first()) || dynamic_cast<LevelTreeItem*>(selected.first())))
     {
-        if (dynamic_cast<GameTreeItem*>(selected.first()))
-        {
-            mMainWindow->ShowGame();
-            return;
-        }
-        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(selected.first()))
-        {
-            mMainWindow->ShowLevel(pLevelItem->LevelDir());
-            return;
-        }
+        return;
     }
 
     // A selection only ever makes sense within one open path at a time - use whichever path the
@@ -693,7 +687,19 @@ void ModTreeWidget::onItemDoubleClicked(QTreeWidgetItem* pItem, int /*column*/)
 {
     if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
     {
-        pLevelItem->setExpanded(!pLevelItem->isExpanded());
+        // The level's own settings (tints, music, ...) open in a tab; the arrow expands the level to its paths
+        mMainWindow->ShowLevel(pLevelItem->LevelDir());
+        return;
+    }
+    if (dynamic_cast<GameTreeItem*>(pItem))
+    {
+        mMainWindow->ShowGame();
+        return;
+    }
+    if (auto* pPage = dynamic_cast<GamePageTreeItem*>(pItem))
+    {
+        mMainWindow->ShowGame();
+        mMainWindow->ShowGamePage(pPage->Page());
         return;
     }
 
@@ -757,7 +763,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
     menu.setObjectName("modTreeContextMenu");
 
     const auto* pModRoot = dynamic_cast<ModTreeItem*>(pItem);
-    const bool isModRoot = pModRoot && pModRoot->Type() == ModTreeItem::eType::eModRoot;
+    const bool isModRoot = pModRoot && (pModRoot->Type() == ModTreeItem::eType::eModRoot || pModRoot->Type() == ModTreeItem::eType::eLevels);
 
     if (!pItem || isModRoot)
     {

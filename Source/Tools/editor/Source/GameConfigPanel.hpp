@@ -122,6 +122,11 @@ private:
 
     QLabel* mStatus = nullptr;
     QTabWidget* mTabs = nullptr;
+public:
+    // The page (tab) of the panel that is shown: 0 Switches, 1 Story rules, 2 Start and flow, 3 Level select, 4 Demos, 5 Movie select, 6 Endings
+    void ShowPage(int page);
+    static QStringList PageNames();
+private:
     QListWidget* mSwitchList = nullptr;
     QListWidget* mUsages = nullptr;
     QTableWidget* mRules = nullptr;

@@ -39,7 +39,7 @@ e.call(cmd='ping'); time.sleep(0.4)
 win(e, 'levels_unknown_level_red')
 e.call(cmd='click', target='action_undo')
 # the game node: its level cells; the unknown one is red
-e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='Game')
+e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='Game', double_click=True)
 e.call(cmd='set_value', target='gameTabs', value=1)
 e.call(cmd='ping'); time.sleep(0.4)
 win(e, 'levels_game_node_unknown_red')

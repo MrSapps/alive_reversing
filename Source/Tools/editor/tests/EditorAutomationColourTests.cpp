@@ -195,6 +195,7 @@ TEST(EditorColours, ASpritePreviewChangesWhenATintRowIsEditedAndComesBackOnUndo)
     // The fixture's slig picture has green and red pixels: a quarter in from the left is one of them
     const auto sample = [&]()
     {
+        client.Call({{"cmd", "show_path"}}); // (the level's settings are a tab: the path comes back to the front to be looked at)
         client.Call({{"cmd", "ping"}});
         const auto resp = client.Call({{"cmd", "screenshot"}, {"target", "@visible:graphicsView"}});
         QImage image;
@@ -217,7 +218,8 @@ TEST(EditorColours, ASpritePreviewChangesWhenATintRowIsEditedAndComesBackOnUndo)
     EXPECT_GT(std::max(otherClass.red(), otherClass.green()), 100) << "the tint is for another class";
     ASSERT_TRUE(Edit(client, "level", {{"cmd", "colours_set_tint_class"}, {"from", "mudokon"}, {"to", "slig"}}));
     EXPECT_LT(std::max(sample().red(), sample().green()), 50);
-    // Undo: the colour comes back (the Undo action acts on the level panel, which is what was used last)
+    // Undo: the colour comes back (the Undo action acts on the level's settings tab, which is brought back: the sampling showed the path)
+    ASSERT_TRUE(client.Call({{"cmd", "show_level"}, {"level", "mines"}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false)); // class back to mudokon
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false)); // class slig, tint 20
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false)); // tint 127 (the row added)
@@ -226,6 +228,7 @@ TEST(EditorColours, ASpritePreviewChangesWhenATintRowIsEditedAndComesBackOnUndo)
     const QColor back = sample();
     EXPECT_GT(std::max(back.red(), back.green()), 100) << "after undo the preview is as it was";
     EXPECT_EQ(back.name(), plain.name());
+    ASSERT_TRUE(client.Call({{"cmd", "show_level"}, {"level", "mines"}}).value("ok", false));
     for (int i = 0; i < 4; ++i)
     {
         ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_redo"}}).value("ok", false));

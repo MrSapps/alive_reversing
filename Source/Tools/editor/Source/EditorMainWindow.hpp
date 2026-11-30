@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <memory>
@@ -60,6 +61,13 @@ public:
     {
         return onOpenPath(fullFileName);
     }
+    // For the tests: a path file opened as it is, in no mod
+    bool OpenPathWithoutMod(QString fullFileName)
+    {
+        return OpenPathFile(fullFileName);
+    }
+    // The folder of the mod a path file lies in (<mod>/levels/<level>/<n>/path.json with a modinfo.json), or empty
+    static QString EnclosingModDir(const QString& file);
 
     // Creates a new path at an explicit on-disk location and opens+saves it immediately (no
     // Save-As dialog) - used by ModTreeWidget's "New Path" context menu action, which already
@@ -97,6 +105,8 @@ public:
         return mGameIsCurrent;
     }
     void ShowGame();
+    // The Game tab at one of its pages (the pages are the Game node's children in the mod tree)
+    void ShowGamePage(int page);
     // The levels the level fields and the game node offer for a game: the original 28, the game's data and the open mod's (LevelList)
     LevelList& Levels(GameType game);
     // The levels of the open mod, made, renamed and deleted from the mod tree. All three change files and say why when they refuse (`error`):
@@ -163,6 +173,7 @@ public:
 private slots:
     void on_actionNewMod_triggered();
     void on_actionOpenMod_triggered();
+    void on_actionCloseMod_triggered();
     void on_actionDark_Fusion_theme_triggered();
 
     void on_actionDark_theme_triggered();
@@ -232,7 +243,14 @@ private slots:
 private:
     void readSettings();
     void setMenuActionsEnabled(bool enable);
+    // Opens a path of a mod: the mod it lies in is found from the folder layout (<mod>/levels/<level>/<n>/path.json) and opened first when it is not the open one.
+    // A file that lies in no mod is not opened: the user is offered a new mod made from it
     bool onOpenPath(QString fileName);
+    // The path as a tab, whatever mod is open (what the test commands use to open a fixture; the routes of the user all go through onOpenPath)
+    bool OpenPathFile(QString fileName);
+    bool OfferNewModFromPath(const QString& file);
+    bool NewModFromPath(const QString& file);
+    void AddFromTheGame(bool wholeLevel);
     EditorTab* AddModelTab(std::unique_ptr<Model> model, QString fileName, bool isTempFile, const TabRecovery& tabRecovery = TabRecovery());
 
     // Autosave: at startup, offers the recovery copies earlier editors left; recovers one.
@@ -263,7 +281,17 @@ private:
     void SetLevelIsCurrent(bool current);
     void SetGameIsCurrent(bool current);
     // The Game and Level panels that the mod tree opened go away when a path tab has the focus and the tree's selection is not their node (they stay while their node is selected)
-    void HideDocksForTab();
+    // The Level and Game pages are tabs of the main tab widget: shown (added, or focused) and hidden (removed) here, and their tab text kept
+    void SetPanelShown(QWidget* page, bool shown);
+    bool PanelShown(const QWidget* page) const;
+    void SetPanelTitle(QWidget* page, const QString& title);
+    // The path tabs only (the tab widget also holds the settings pages)
+    std::vector<EditorTab*> PathTabs() const;
+    EditorTab* PathTabAt(int index) const;
+    // Closing a settings page: asks when its document has unsaved changes (Save, Discard, Cancel); false if cancelled
+    bool ClosePanelTab(QWidget* page);
+    // The settings page that is the current tab, or nullptr
+    QWidget* CurrentPanel() const;
     void EnsureGameDocument();
     void GameDocumentChanged();
     // What the game node asks of the paths of the mod: where a global switch is named, and changing the name in the open tabs and the closed files
@@ -296,8 +324,6 @@ private:
     int mForegroundMode = 1;
     bool mShowSwitchesPanel = false;
     QMenu* mRecentModsMenu = nullptr;
-    QMenu* mRecentModsMenu2 = nullptr;
-    QMenu* mRecentPathsMenu = nullptr;
     QListWidget* mWelcomeMods = nullptr;
     QListWidget* mWelcomePaths = nullptr;
     QAction* mShowLinksAction = nullptr;
@@ -309,7 +335,10 @@ private:
     std::map<QString, std::unique_ptr<LevelDocument>> mLevelDocs;
     LevelDocument* mLevelShown = nullptr;
     bool mLevelIsCurrent = false;
-    QDockWidget* mLevelDock = nullptr;
+    // The Level and Game settings are pages of the main tab widget (opened from the mod tree), not docks
+    QWidget* mLevelDock = nullptr;
+    // The path tab that was current last (a settings tab being current has no scene: path commands act on this one)
+    QPointer<EditorTab> mLastPathTab;
     PropertyTreeWidget* mLevelProperties = nullptr;
     QUndoView* mLevelHistory = nullptr;
     QLabel* mLevelNote = nullptr;
@@ -328,12 +357,10 @@ private:
     ColoursEditor* mLevelColours = nullptr;
     std::unique_ptr<GameConfigDocument> mGameDoc;
     bool mGameIsCurrent = false;
-    QDockWidget* mGameDock = nullptr;
+    QWidget* mGameDock = nullptr;
     GameConfigPanel* mGamePanel = nullptr;
     QUndoView* mGameHistory = nullptr;
     QLabel* mGameNote = nullptr;
-    bool mGameDockFromTree = false;
-    bool mLevelDockFromTree = false;
     Ui::EditorMainWindow* m_ui;
     QSettings m_Settings;
     ClipBoard mClipBoard;

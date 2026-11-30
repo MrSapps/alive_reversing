@@ -142,7 +142,7 @@ TEST(EditorLevel, AValueIsEditedUndoneRedoneSavedAndEveryPathOfTheLevelShowsIt)
     const std::string pathBefore = ReadAll(setup.mFirstPath);
 
     // Selecting the level's node shows its values
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
     auto state = LevelState(client);
     ASSERT_TRUE(state.value("shown", false));
     EXPECT_TRUE(state.value("current", false));
@@ -159,7 +159,7 @@ TEST(EditorLevel, AValueIsEditedUndoneRedoneSavedAndEveryPathOfTheLevelShowsIt)
     EXPECT_EQ(PathsLevelValues(client).value("reverb", -1), 5);
     ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", setup.mFirstPath.toStdString()}}).value("ok", false));
     EXPECT_EQ(PathsLevelValues(client).value("reverb", -1), 5);
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
 
     // An edit: one undo step with its own history text, the node and the path show it
     ASSERT_TRUE(SetLevelRow(client, "Reverb", 9));
@@ -175,7 +175,7 @@ TEST(EditorLevel, AValueIsEditedUndoneRedoneSavedAndEveryPathOfTheLevelShowsIt)
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "@visible:treeWidget"}, {"row_text", "Level: reverb"}}).value("ok", false));
 
     // The Level panel is what Undo and Redo act on while the level is what was selected last
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI *"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI *"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
     state = LevelState(client);
     EXPECT_EQ(state.value("reverb", -1), 5);
@@ -253,7 +253,7 @@ TEST(EditorLevel, ALevelEditSurvivesACrashAndIsRecovered)
     const QString recoveryDir = first.RecoveryDirectory();
     LevelSetup setup;
     ASSERT_TRUE(SetUpLevel(firstClient, setup));
-    ASSERT_TRUE(firstClient.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    ASSERT_TRUE(firstClient.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(SetLevelRow(firstClient, "Reverb", 11));
 
     // A recovery copy of the level's values is written
@@ -317,7 +317,7 @@ TEST(EditorLevel, ClosingWithUnsavedLevelValuesAsksAndDiscardingLeavesTheFileAlo
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
     LevelSetup setup;
     ASSERT_TRUE(SetUpLevel(client, setup));
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(SetLevelRow(client, "Reverb", 2));
     const std::string onDisk = ReadAll(setup.mLevelInfo);
 
@@ -348,9 +348,9 @@ TEST(EditorLevel, QuittingWithAnUnsavedGameConfigAndAnUnsavedLevelExitsCleanlyWh
         ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
         LevelSetup setup;
         ASSERT_TRUE(SetUpLevel(client, setup));
-        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
         ASSERT_TRUE(client.Call({{"cmd", "game_add_switch"}, {"name", "quit_test"}}).at("result").value("ok", false));
-        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"double_click", true}}).value("ok", false));
         ASSERT_TRUE(SetLevelRow(client, "Reverb", 2));
         ASSERT_TRUE(client.Call({{"cmd", "game_state"}}).at("result").value("dirty", false)) << "the game config has unsaved changes";
         ASSERT_TRUE(LevelState(client).value("dirty", false)) << "the level has unsaved changes";

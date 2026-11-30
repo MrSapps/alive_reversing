@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QThread>
+#include <functional>
 #include <set>
 
 using namespace AutomationTest;
@@ -68,10 +69,12 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     // The mod tree has the game node above the levels
     {
         const auto tree = Cmd(client, {{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
-        ASSERT_EQ(tree.at("items")[0].at("children").size(), 1u);
+        ASSERT_EQ(tree.at("items")[0].at("children").size(), 2u);
         EXPECT_EQ(tree.at("items")[0].at("children")[0].value("text", std::string()), "Game");
+        EXPECT_EQ(tree.at("items")[0].at("children")[1].value("text", std::string()), "Levels");
+        EXPECT_EQ(tree.at("items")[0].at("children")[0].at("children").size(), 7u) << "the game node's pages are its children";
     }
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     auto state = GameState(client);
     EXPECT_FALSE(state.at("dirty").get<bool>());
     EXPECT_TRUE(state.at("inherited").get<bool>()) << "no game_config.json of its own yet";
@@ -179,7 +182,7 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     EXPECT_EQ(Cmd(client, {{"cmd", "game_table"}, {"table", "level_select"}}).at("rows")[0][5], "2712");
 
     // Undo: the real Undo action acts on the game document while it is what was selected last
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
     state = GameState(client);
     EXPECT_TRUE(state.at("dirty").get<bool>());
@@ -209,7 +212,7 @@ TEST(EditorGame, APathOpenedAfterARenameShowsTheNewNameAndAnUndoAfterTheSavePuts
     ASSERT_TRUE(CreateNewMod(client, modDir, "Late Mod", "Tester"));
     ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
     const QString file = modDir + "/levels/mines/1/path.json";
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
     const auto fileHas = [&](const char* text)
@@ -268,7 +271,7 @@ TEST(EditorGame, AnUndoOfASavedRenameWritesTheClosedFilesBackOnTheNextSave)
         EXPECT_TRUE(f.open(QIODevice::ReadOnly));
         return f.readAll().indexOf(text) != -1;
     };
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));
@@ -304,12 +307,12 @@ TEST(EditorGame, ARenameChangesOpenPathsAtOnceAndClosedFilesWhenTheGameConfigIsS
         f.write(fixture);
     }
 
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}})); // (a switch is tied to the paths that name it once it is saved)
     // path 1 is open, path 2 is only a file: the usages say where
     ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/mines/1/path.json").toStdString()}}).value("ok", false));
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     const auto usages = Cmd(client, {{"cmd", "game_usages"}, {"name", "beat_a"}}).at("usages");
     EXPECT_EQ(usages.size(), 2u) << usages.dump() << ": the open path (done switch and movie switches: 2 places), the closed file (the same 2)";
     std::string error;
@@ -930,66 +933,76 @@ TEST(EditorGame, TheShippedGameConfigsOfBothGamesShowInTheTablesAndEveryCellSetT
 
 // ---- The docks ------------------------------------------------------------------------------------
 
-TEST(EditorGame, TheGameAndLevelPanelsGoAwayWhenAPathHasTheFocusUnlessTheirNodeIsSelected)
+TEST(EditorGame, TheGameAndLevelSettingsAreTabsOpenedByADoubleClickAndClosedLikeTabsWithAQuestionWhenUnsaved)
 {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
-    const QString modDir = tempDir.filePath("DockMod");
     EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
-    ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, modDir));
-    const auto visible = [&](const char* dock)
+    ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, tempDir.filePath("TabMod")));
+    auto tabs = [&](const char* name)
     {
-        const auto r = client.Call({{"cmd", "get_state"}, {"target", dock}});
-        EXPECT_TRUE(r.value("ok", false)) << dock;
-        return r.at("result").value("visible", false);
+        const auto state = client.Call({{"cmd", "get_state"}, {"target", "tabWidget"}});
+        int n = 0;
+        std::function<void(const nlohmann::json&)> walk = [&](const nlohmann::json& node)
+        {
+            n += node.value("objectName", std::string()) == name ? 1 : 0;
+            for (const auto& child : node.value("children", nlohmann::json::array()))
+            {
+                walk(child);
+            }
+        };
+        walk(state.at("result"));
+        return n;
     };
-    const auto select = [&](const char* row)
+    auto open = [&](const char* row)
     {
-        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", row}}).value("ok", false)) << row;
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", row}, {"double_click", true}}).value("ok", false));
     };
-    const auto focusPath = [&]()
+    // A single click selects and opens nothing
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    EXPECT_EQ(tabs("gameDockWidget"), 0);
+    // A double click opens the Game tab once, and again focuses it; the pages of the game are the Game node's children and open the same tab
+    open("Game");
+    EXPECT_EQ(tabs("gameDockWidget"), 1);
+    open("Game");
+    open("Demos");
+    EXPECT_EQ(tabs("gameDockWidget"), 1) << "never a second Game tab";
+    // The level's settings are a tab of their own next to it; both stay while the path has the focus
+    open("MI");
+    EXPECT_EQ(tabs("levelDockWidget"), 1);
+    EXPECT_EQ(tabs("gameDockWidget"), 1) << "opening the level's settings did not close the Game tab";
+    // An unsaved Game tab asks when it is closed; Cancel keeps it, Discard drops the change
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "tab_test"}}));
+    EXPECT_TRUE(GameState(client).at("dirty").get<bool>());
+    open("Game *");
     {
-        // (the focus goes to the tree first, as a click on a row does, then into the path)
-        ASSERT_TRUE(client.Call({{"cmd", "focus"}, {"target", "modTreeWidget"}}).value("ok", false));
-        ASSERT_TRUE(client.Call({{"cmd", "focus"}, {"target", "@visible:graphicsView"}}).value("ok", false));
-        client.Call({{"cmd", "ping"}});
-    };
-
-    // The game node: its panel opens; the path gets the focus and the node is still selected: the panel stays
-    select("Game");
-    EXPECT_TRUE(visible("gameDockWidget"));
-    EXPECT_FALSE(visible("levelDockWidget"));
-    focusPath();
-    EXPECT_TRUE(visible("gameDockWidget")) << "the game node is still what the tree has selected";
-    // Another row is selected, then the path has the focus: the panel goes
-    select("Path 0");
-    focusPath();
-    EXPECT_FALSE(visible("gameDockWidget")) << "a path has the focus and the tree selection is not the game node";
-
-    // The same for a level
-    select("MI");
-    EXPECT_TRUE(visible("levelDockWidget"));
-    focusPath();
-    EXPECT_TRUE(visible("levelDockWidget")) << "the level node is still selected";
-    select("Path 0");
-    focusPath();
-    EXPECT_FALSE(visible("levelDockWidget"));
-
-    // Opening the game panel hides the level panel and the other way round
-    select("Game");
-    EXPECT_TRUE(visible("gameDockWidget"));
-    select("MI");
-    EXPECT_FALSE(visible("gameDockWidget"));
-    EXPECT_TRUE(visible("levelDockWidget"));
-    select("Game");
-    EXPECT_FALSE(visible("levelDockWidget"));
-
+        const int closeId = client.SendCommand({{"cmd", "click"}, {"target", "action_close_path"}});
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "@active_modal_button:Cancel"}}).value("ok", false)) << "closing an unsaved Game tab asks";
+        client.WaitForResponse(closeId, 5000);
+    }
+    EXPECT_EQ(tabs("gameDockWidget"), 1);
+    EXPECT_TRUE(GameState(client).at("dirty").get<bool>()) << "Cancel keeps the change";
+    {
+        const int closeId = client.SendCommand({{"cmd", "click"}, {"target", "action_close_path"}});
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "@active_modal_button:Discard"}}).value("ok", false));
+        client.WaitForResponse(closeId, 5000);
+    }
+    EXPECT_EQ(tabs("gameDockWidget"), 0);
+    EXPECT_FALSE(GameState(client).at("dirty").get<bool>()) << "Discard drops the change";
+    // Reopened: one document, as it was
+    open("Game");
+    EXPECT_EQ(tabs("gameDockWidget"), 1);
+    // A clean level tab closes without a question
+    open("MI");
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_close_path"}}).value("ok", false));
+    EXPECT_EQ(tabs("levelDockWidget"), 0);
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
 
 // ---- Saving a path and the game config together ------------------------------------------------------
 
@@ -1027,7 +1040,7 @@ TEST(EditorGame, SavingAPathWhileTheGameConfigHasUnsavedRenamesSavesBothAndASave
         info.write("{\"paths\":[{\"path_id\":\"1\"},{\"path_id\":\"2\"},{\"path_id\":\"3\"}]}");
     }
     const QString config = modDir + "/game_config.json";
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
     ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", p1.toStdString()}}).value("ok", false));
@@ -1095,7 +1108,7 @@ TEST(EditorGame, ARecoveredGameConfigKnowsWhatWasRenamedBeforeTheCrashSoTheNextS
     ASSERT_TRUE(CreateNewMod(client, modDir, "Crash Mod", "Tester"));
     ASSERT_TRUE(WritePath(modDir, "mines", 1, FixtureBytes("game/path.json")));
     const QString p1 = modDir + "/levels/mines/1/path.json";
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "beat_a"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_save"}}));
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_x"}}));

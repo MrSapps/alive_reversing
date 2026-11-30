@@ -19,7 +19,7 @@ e.call(cmd='open_path', path=os.path.join(mod, 'levels/mines/1/path.json'))
 e.items = e.call(cmd='get_scene_items')['items']
 slig = [i for i in e.items if i['kind'] == 'map_object' and i['tlvName'] == 'slig'][0]
 cx, cy = slig['xpos'] + 20, slig['ypos'] + 30
-e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='mines')
+e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='mines', double_click=True)
 e.call(cmd='game_hide')
 e.call(cmd='ping'); time.sleep(0.4)
 e.shot('tint_before_view', '@visible:graphicsView', cx, cy, 4.0, 1000, 600)

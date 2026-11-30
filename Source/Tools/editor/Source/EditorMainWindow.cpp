@@ -112,9 +112,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
 
     // The Level panel: the values of the level selected in the mod tree (see LevelDocument), shown by the same property rows as a path's
     {
-        mLevelDock = new QDockWidget(tr("Level"), this);
-        mLevelDock->setObjectName(QStringLiteral("levelDockWidget"));
-        auto* contents = new QWidget(mLevelDock);
+        auto* contents = new QWidget(this);
+        contents->setObjectName(QStringLiteral("levelDockWidget"));
+        mLevelDock = contents;
+        contents->hide();
         auto* layout = new QVBoxLayout(contents);
         layout->setContentsMargins(0, 0, 0, 0);
         mLevelNote = new QLabel(contents);
@@ -132,11 +133,6 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mLevelHistory = new QUndoView(contents);
         mLevelHistory->setObjectName(QStringLiteral("levelUndoHistory"));
         layout->addWidget(mLevelHistory, 1);
-        mLevelDock->setWidget(contents);
-        mLevelDock->setMinimumWidth(310);
-        addDockWidget(Qt::RightDockWidgetArea, mLevelDock);
-        resizeDocks({mLevelDock}, {400}, Qt::Horizontal);
-        mLevelDock->setVisible(false);
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now)
             {
                 // Undo, Redo and Save act on what has the focus: the Level panel, the Game panel, or a path's tab
@@ -152,16 +148,16 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                 {
                     SetLevelIsCurrent(false);
                     SetGameIsCurrent(false);
-                    HideDocksForTab();
                 }
             });
     }
 
     // The Game panel: the open mod's game_config.json (see GameConfigDocument), shown when the game node of the mod tree is selected
     {
-        mGameDock = new QDockWidget(tr("Game"), this);
-        mGameDock->setObjectName(QStringLiteral("gameDockWidget"));
-        auto* contents = new QWidget(mGameDock);
+        auto* contents = new QWidget(this);
+        contents->setObjectName(QStringLiteral("gameDockWidget"));
+        mGameDock = contents;
+        contents->hide();
         auto* layout = new QVBoxLayout(contents);
         layout->setContentsMargins(0, 0, 0, 0);
         mGameNote = new QLabel(contents);
@@ -174,11 +170,6 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mGameHistory = new QUndoView(contents);
         mGameHistory->setObjectName(QStringLiteral("gameUndoHistory"));
         layout->addWidget(mGameHistory, 1);
-        mGameDock->setWidget(contents);
-        mGameDock->setMinimumWidth(420);
-        addDockWidget(Qt::RightDockWidgetArea, mGameDock);
-        resizeDocks({mGameDock}, {760}, Qt::Horizontal);
-        mGameDock->setVisible(false);
         GameConfigPanel::PathHooks hooks;
         hooks.mUsagesInPaths = [this](const std::string& name, std::vector<QString>* where)
         {
@@ -236,13 +227,6 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     // SwitchToMod (below, if the last mod auto-reopens, or later via actionOpenMod/actionNewMod)
     // is what reveals it once one actually is.
     m_ui->modTreeDockWidget->setVisible(false);
-    // The Level panel is not part of the restored layout (a saved one could leave it tabbed over the mod tree): it always starts hidden at the right
-    removeDockWidget(mLevelDock);
-    addDockWidget(Qt::RightDockWidgetArea, mLevelDock);
-    mLevelDock->setVisible(false);
-    removeDockWidget(mGameDock);
-    addDockWidget(Qt::RightDockWidgetArea, mGameDock);
-    mGameDock->setVisible(false);
 
     // Remember + auto-reopen the last mod that was open, same idiom as "last_open_dir" -
     // silently skip (no error box on boot) if the directory's gone or no longer looks like a
@@ -407,7 +391,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                 m_Settings.setValue("sprites/fg1", i);
                 for (int t = 0; t < m_ui->tabWidget->count(); t++)
                 {
-                    static_cast<EditorTab*>(m_ui->tabWidget->widget(t))->GetScene().SetForegroundMode(i);
+                    if (EditorTab* pForeground = PathTabAt(t))
+                    {
+                        pForeground->GetScene().SetForegroundMode(i);
+                    }
                 }
             });
         }
@@ -436,13 +423,38 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
 
     // Recent mods and paths: File and Mod menus and the welcome page
     {
-        mRecentModsMenu = m_ui->menuFile->addMenu(tr("Recent mods"));
+        // File: New Mod, Open Mod, Recent mods, Close Mod, ... (a path is opened from the mod tree, never from the File menu)
+        mRecentModsMenu = new QMenu(tr("Recent mods"), m_ui->menuFile);
         mRecentModsMenu->setObjectName("menuRecentMods");
-        mRecentPathsMenu = m_ui->menuFile->addMenu(tr("Recent paths"));
-        mRecentPathsMenu->setObjectName("menuRecentPaths");
-        mRecentModsMenu2 = m_ui->menuMod->addMenu(tr("Recent mods"));
-        mRecentModsMenu2->setObjectName("menuRecentMods2");
-        for (QMenu* menu : {mRecentModsMenu, mRecentModsMenu2, mRecentPathsMenu})
+        m_ui->menuFile->insertMenu(m_ui->actionCloseMod, mRecentModsMenu);
+        // Mod: what a modder takes from the game's own paths, and what turns a loose path file into a mod
+        {
+            QAction* addPath = m_ui->menuMod->addAction(tr("Add path from the game..."));
+            addPath->setObjectName("actionAddPathFromGame");
+            connect(addPath, &QAction::triggered, this, [this]() { AddFromTheGame(false); });
+            QAction* copyLevel = m_ui->menuMod->addAction(tr("Copy level from the game..."));
+            copyLevel->setObjectName("actionCopyLevelFromGame");
+            connect(copyLevel, &QAction::triggered, this, [this]() { AddFromTheGame(true); });
+            QAction* fromPath = m_ui->menuMod->addAction(tr("New mod from a path file..."));
+            fromPath->setObjectName("actionNewModFromPath");
+            connect(fromPath, &QAction::triggered, this, [this]()
+                {
+                    const QString file = Dialogs::OpenFileName(this, tr("Path file to make a mod from"), m_Settings.value("last_open_dir").toString(), tr("Json Files (*.json);;All Files (*)"));
+                    if (!file.isEmpty())
+                    {
+                        const QString modDir = EnclosingModDir(file);
+                        if (modDir.isEmpty())
+                        {
+                            NewModFromPath(file);
+                        }
+                        else
+                        {
+                            onOpenPath(file);
+                        }
+                    }
+                });
+        }
+        for (QMenu* menu : {mRecentModsMenu})
         {
             connect(menu, &QMenu::aboutToShow, this, &EditorMainWindow::RebuildRecentMenus);
         }
@@ -523,7 +535,10 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
                 mShowSwitchesPanel = checked;
                 for (int i = 0; i < m_ui->tabWidget->count(); i++)
                 {
-                    static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->Switches()->setVisible(checked);
+                    if (EditorTab* pSwitchTab = PathTabAt(i))
+                    {
+                        pSwitchTab->Switches()->setVisible(checked);
+                    }
                 }
             });
         // A toolbar button for the links, with an icon drawn here
@@ -973,7 +988,11 @@ void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
     // Every open path of the level shows the new values at once
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         if (LevelInfoFileOf(pTab) == pLevel->FileName())
         {
             PushLevelValuesTo(pTab);
@@ -985,7 +1004,7 @@ void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
     }
     if (pLevel == mLevelShown)
     {
-        mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
+        SetPanelTitle(mLevelDock, pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
         if (mLevelColours->Tables() != pLevel->Properties().mColours)
         {
             RefreshLevelColours(); // (an undo, a redo or a recovery changed the tables)
@@ -1023,18 +1042,81 @@ void EditorMainWindow::SetLevelIsCurrent(bool current)
     UpdateWindowTitle();
 }
 
-void EditorMainWindow::HideDocksForTab()
+void EditorMainWindow::SetPanelShown(QWidget* page, bool shown)
 {
-    if (mGameDock && mGameDock->isVisible() && mGameDockFromTree && !(mModTree && mModTree->IsGameSelected()))
+    if (!page)
     {
-        mGameDock->setVisible(false);
-        mGameDockFromTree = false;
+        return;
     }
-    if (mLevelDock && mLevelDock->isVisible() && mLevelDockFromTree && !(mModTree && mLevelShown && mModTree->IsLevelSelected(mLevelShown->LevelName())))
+    const int index = m_ui->tabWidget->indexOf(page);
+    if (shown)
     {
-        mLevelDock->setVisible(false);
-        mLevelDockFromTree = false;
+        if (index < 0)
+        {
+            const QString title = page->property("panelTitle").toString();
+            const int added = m_ui->tabWidget->addTab(page, title.isEmpty() ? page->objectName() : title);
+            m_ui->tabWidget->setTabToolTip(added, tr("Settings of the open mod (a tab like a path's: Save, Undo and Redo act on it while it is the current tab)"));
+            page->show();
+        }
+        m_ui->tabWidget->setCurrentWidget(page);
+        m_ui->stackedWidget->setCurrentIndex(1);
+        setMenuActionsEnabled(true);
     }
+    else if (index >= 0)
+    {
+        m_ui->tabWidget->removeTab(index);
+        page->hide();
+        page->setParent(this);
+        page->hide();
+        if (m_ui->tabWidget->count() == 0)
+        {
+            m_ui->stackedWidget->setCurrentIndex(0);
+            setMenuActionsEnabled(false);
+        }
+    }
+}
+
+bool EditorMainWindow::PanelShown(const QWidget* page) const
+{
+    return page && m_ui->tabWidget->indexOf(const_cast<QWidget*>(page)) >= 0;
+}
+
+void EditorMainWindow::SetPanelTitle(QWidget* page, const QString& title)
+{
+    if (!page)
+    {
+        return;
+    }
+    page->setProperty("panelTitle", title);
+    const int index = m_ui->tabWidget->indexOf(page);
+    if (index >= 0)
+    {
+        m_ui->tabWidget->setTabText(index, title);
+    }
+}
+
+std::vector<EditorTab*> EditorMainWindow::PathTabs() const
+{
+    std::vector<EditorTab*> tabs;
+    for (int i = 0; i < m_ui->tabWidget->count(); i++)
+    {
+        if (EditorTab* tab = qobject_cast<EditorTab*>(m_ui->tabWidget->widget(i)))
+        {
+            tabs.push_back(tab);
+        }
+    }
+    return tabs;
+}
+
+EditorTab* EditorMainWindow::PathTabAt(int index) const
+{
+    return qobject_cast<EditorTab*>(m_ui->tabWidget->widget(index));
+}
+
+QWidget* EditorMainWindow::CurrentPanel() const
+{
+    QWidget* current = m_ui->tabWidget->currentWidget();
+    return current && (current == mGameDock || current == mLevelDock) ? current : nullptr;
 }
 
 void EditorMainWindow::SetGameIsCurrent(bool current)
@@ -1130,7 +1212,11 @@ QStringList EditorMainWindow::ModLevelUsages(const QString& name)
     QSet<QString> open;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         const QString file = QDir::cleanPath(pTab->GetJsonFileName());
         open.insert(file);
         if (InFolder(file, ownFolder) || !IsInOpenMod(file))
@@ -1242,7 +1328,7 @@ bool EditorMainWindow::DeleteModLevel(const QString& name, QString* error)
     const QString folder = mCurrentMod->mDirectory + "/levels/" + name;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        if (InFolder(static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->GetJsonFileName(), folder))
+        if (PathTabAt(i) && InFolder(PathTabAt(i)->GetJsonFileName(), folder))
         {
             return fail(tr("A path of the level is open: close it first"));
         }
@@ -1309,7 +1395,11 @@ bool EditorMainWindow::RenameModLevel(const QString& from, const QString& to, QS
     std::vector<EditorTab*> tabs;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         if (!IsInOpenMod(pTab->GetJsonFileName()))
         {
             continue;
@@ -1626,11 +1716,14 @@ void EditorMainWindow::GameDocumentChanged()
     }
     if (mGameDoc)
     {
-        mGameDock->setWindowTitle(mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
+        SetPanelTitle(mGameDock, mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
         // an edit, an undo, a redo or a save: the open paths of the mod follow the renames
         for (int i = 0; i < m_ui->tabWidget->count(); i++)
         {
-            ReconcileTabNames(static_cast<EditorTab*>(m_ui->tabWidget->widget(i)));
+            if (EditorTab* pReconcile = PathTabAt(i))
+            {
+                ReconcileTabNames(pReconcile);
+            }
         }
     }
     UpdateWindowTitle();
@@ -1646,18 +1739,19 @@ void EditorMainWindow::ShowGame()
     mGameDoc->ReloadIfClean();
     mGameNote->setText(mGameDoc->IsInherited() ? tr("This mod has no game_config.json of its own yet: these are the game's values. Saving writes the mod's own file, which then replaces the game's lists for this mod.")
                                                : tr("The game config of this mod (game_config.json): saved with Save while this panel is current."));
-    mLevelDock->setVisible(false);
-    mLevelDockFromTree = false;
-    mGameDock->setVisible(true);
-    mGameDockFromTree = true;
-    mGameDock->raise();
-    mGameDock->setWindowTitle(mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
+    SetPanelTitle(mGameDock, mGameDoc->IsClean() ? tr("Game") : tr("Game*"));
+    SetPanelShown(mGameDock, true);
     SetGameIsCurrent(true);
+}
+
+void EditorMainWindow::ShowGamePage(int page)
+{
+    mGamePanel->ShowPage(page);
 }
 
 void EditorMainWindow::HideGame()
 {
-    mGameDock->setVisible(false);
+    SetPanelShown(mGameDock, false);
     SetGameIsCurrent(false);
 }
 
@@ -1684,7 +1778,11 @@ int EditorMainWindow::GlobalSwitchUsagesInPaths(const std::string& name, std::ve
     QSet<QString> open;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         open.insert(QDir::cleanPath(pTab->GetJsonFileName()));
         int inTab = 0;
         for (const auto& camera : pTab->GetModel().GetCameras())
@@ -1794,7 +1892,10 @@ bool EditorMainWindow::CollectClosedPathRenames(const std::vector<std::pair<std:
     QSet<QString> open;
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        open.insert(QDir::cleanPath(static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->GetJsonFileName()));
+        if (EditorTab* pOpen = PathTabAt(i))
+        {
+            open.insert(QDir::cleanPath(pOpen->GetJsonFileName()));
+        }
     }
     for (const QString& file : ModPathFiles())
     {
@@ -1858,7 +1959,11 @@ bool EditorMainWindow::SaveTogether(EditorTab* self, const std::function<bool()>
     }
     for (int i = 0; ok && i < m_ui->tabWidget->count(); i++)
     {
-        auto* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         if (pTab != self && IsInOpenMod(pTab->GetJsonFileName()) && TabNeedsRenames(*mGameDoc, *pTab))
         {
             ok = pTab->Save();
@@ -1896,12 +2001,8 @@ void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
     {
         mLevelNote->setText(pLevel->ReadOnlyReason().empty() ? tr("The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.")
                                                               : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())));
-        mLevelDock->setWindowTitle(pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
-        mGameDock->setVisible(false);
-        mGameDockFromTree = false;
-        mLevelDockFromTree = false; // (the tree's own ShowLevel sets it)
-        mLevelDock->setVisible(true);
-        mLevelDock->raise();
+        SetPanelTitle(mLevelDock, pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
+        SetPanelShown(mLevelDock, true);
     }
     SetLevelIsCurrent(pLevel != nullptr);
     UpdateWindowTitle();
@@ -1917,7 +2018,6 @@ void EditorMainWindow::ShowLevel(const QString& levelDir)
     LevelDocument* pLevel = EnsureLevelDocument(file, levelDir, std::string());
     pLevel->ReloadIfClean();
     ShowLevelDocument(pLevel);
-    mLevelDockFromTree = true;
 }
 
 void EditorMainWindow::ShowLevelOfCurrentTab()
@@ -2019,7 +2119,10 @@ void EditorMainWindow::SetLinkMode(int mode)
     }
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        ApplyLinkOptions(static_cast<EditorTab*>(m_ui->tabWidget->widget(i)));
+        if (EditorTab* pLinkTab = PathTabAt(i))
+        {
+            ApplyLinkOptions(pLinkTab);
+        }
     }
 }
 
@@ -2101,7 +2204,11 @@ EditorTab* EditorMainWindow::OpenTargetFile(const QString& file, bool fromMod, c
     const QString copyName = QStringLiteral("%1 p%2 (game data copy).json").arg(QString::fromStdString(level)).arg(path);
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* t = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* t = PathTabAt(i);
+        if (!t)
+        {
+            continue;
+        }
         if (t->GetJsonFileName().compare(file, Qt::CaseInsensitive) == 0 || t->property("sourceFile").toString() == file)
         {
             m_ui->tabWidget->setCurrentIndex(i);
@@ -2111,7 +2218,7 @@ EditorTab* EditorMainWindow::OpenTargetFile(const QString& file, bool fromMod, c
     const bool isGameData = !fromMod && file.contains(QStringLiteral("/relive_data/")) && !file.contains(QStringLiteral("/relive_data/mods/"));
     if (!isGameData)
     {
-        return onOpenPath(file) ? getActiveTab(m_ui->tabWidget) : nullptr;
+        return (mCurrentMod ? onOpenPath(file) : OpenPathFile(file)) ? getActiveTab(m_ui->tabWidget) : nullptr;
     }
     // The game's own data is never opened for saving over: a copy that is saved with Save As (its pictures are read from where they are)
     try
@@ -2135,7 +2242,11 @@ void EditorMainWindow::ShowPlace(const Place& place)
 {
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto* t = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto* t = PathTabAt(i);
+        if (!t)
+        {
+            continue;
+        }
         const QString key = t->property("sourceFile").toString().isEmpty() ? t->GetJsonFileName() : t->property("sourceFile").toString();
         if (key.compare(place.mFile, Qt::CaseInsensitive) == 0)
         {
@@ -2148,7 +2259,7 @@ void EditorMainWindow::ShowPlace(const Place& place)
         }
     }
     // The tab was closed: open it again
-    if (onOpenPath(place.mFile))
+    if ((mCurrentMod ? onOpenPath(place.mFile) : OpenPathFile(place.mFile)))
     {
         if (EditorTab* t = getActiveTab(m_ui->tabWidget); t && place.mHasObject)
         {
@@ -2320,7 +2431,7 @@ void EditorMainWindow::ClearRecent(const QString& kind)
 
 static bool RecentExists(const QString& kind, const QString& path)
 {
-    return kind == QLatin1String("mods") ? QFileInfo(path + QStringLiteral("/modinfo.json")).isFile() : QFileInfo(path).isFile();
+    return kind == QLatin1String("mods") ? QFileInfo(path + QStringLiteral("/modinfo.json")).isFile() : QFileInfo(path).isFile() && !EditorMainWindow::EnclosingModDir(path).isEmpty();
 }
 
 void EditorMainWindow::RebuildRecentMenus()
@@ -2375,13 +2486,15 @@ void EditorMainWindow::RebuildRecentMenus()
         menu->setToolTipsVisible(true);
     };
     fill(mRecentModsMenu, QStringLiteral("mods"));
-    fill(mRecentModsMenu2, QStringLiteral("mods"));
-    fill(mRecentPathsMenu, QStringLiteral("paths"));
     const auto fillList = [&](QListWidget* list, const QString& kind)
     {
         list->clear();
         for (const QString& path : RecentList(kind))
         {
+            if (kind == QLatin1String("paths") && EnclosingModDir(path).isEmpty())
+            {
+                continue; // (an entry of an older session whose path lies in no mod: not offered; the file is untouched)
+            }
             auto* item = new QListWidgetItem(path, list);
             item->setData(Qt::UserRole, path);
             const bool exists = RecentExists(kind, path);
@@ -2431,13 +2544,13 @@ bool EditorMainWindow::SwitchToMod(std::unique_ptr<EditorMod> pMod)
     // The level documents belong to the mod that closes (an unsaved one was resolved above)
     ShowLevelDocument(nullptr);
     mLevelDocs.clear();
-    mLevelDock->setVisible(false);
+    SetPanelShown(mLevelDock, false);
     // The game node's document belongs to the mod that closes (an unsaved one was resolved above)
     mGamePanel->SetDocument(nullptr);
     mGameHistory->setStack(nullptr);
     mGameDoc.reset();
     SetGameIsCurrent(false);
-    mGameDock->setVisible(false);
+    SetPanelShown(mGameDock, false);
 
     mCurrentMod = std::move(pMod);
     mSprites->SetLocation(mCurrentMod ? mCurrentMod->mDirectory : QString(), mGameDataDir);
@@ -2448,6 +2561,7 @@ bool EditorMainWindow::SwitchToMod(std::unique_ptr<EditorMod> pMod)
     // require a mod) until a mod is actually open - keep the dock hidden rather than showing an
     // empty, unusable tree.
     m_ui->modTreeDockWidget->setVisible(mCurrentMod != nullptr);
+    m_ui->actionCloseMod->setEnabled(mCurrentMod != nullptr);
     UpdateWindowTitle();
 
     m_Settings.setValue("last_open_mod_dir", mCurrentMod ? mCurrentMod->mDirectory : QString());
@@ -2588,13 +2702,204 @@ EditorTab* EditorMainWindow::AddModelTab(std::unique_ptr<Model> model, QString f
     return view;
 }
 
+QString EditorMainWindow::EnclosingModDir(const QString& file)
+{
+    const QFileInfo info(file);
+    if (info.fileName() != QLatin1String("path.json"))
+    {
+        return QString();
+    }
+    QDir dir = info.absoluteDir(); // <n>
+    if (!dir.cdUp() || !dir.cdUp() || dir.dirName() != QLatin1String("levels") || !dir.cdUp())
+    {
+        return QString();
+    }
+    return QFileInfo(dir.filePath(QStringLiteral("modinfo.json"))).isFile() ? QDir::cleanPath(dir.absolutePath()) : QString();
+}
+
 bool EditorMainWindow::onOpenPath(QString fullFileName)
+{
+    const QString modDir = EnclosingModDir(fullFileName);
+    if (modDir.isEmpty())
+    {
+        return OfferNewModFromPath(fullFileName);
+    }
+    if (!mCurrentMod || QFileInfo(mCurrentMod->mDirectory).canonicalFilePath() != QFileInfo(modDir).canonicalFilePath())
+    {
+        if (!OpenModDirectory(modDir))
+        {
+            return false;
+        }
+    }
+    return OpenPathFile(fullFileName);
+}
+
+bool EditorMainWindow::OfferNewModFromPath(const QString& file)
+{
+    const auto answer = Dialogs::Question(this, tr("Not part of a mod"),
+        tr("%1\n\nlies in no mod, and a path is edited as part of its mod (it needs the mod's game config, switches and levels).\n\nMake a new mod from this path? It is copied in; the file itself is not changed.").arg(file));
+    return answer == QMessageBox::Yes && NewModFromPath(file);
+}
+
+bool EditorMainWindow::NewModFromPath(const QString& file)
+{
+    NewModDialog dlg(this);
+    if (Dialogs::Exec(dlg) != QDialog::Accepted)
+    {
+        return false;
+    }
+    std::unique_ptr<EditorMod> mod = dlg.TakeMod();
+    if (!mod)
+    {
+        return false;
+    }
+    bool ok = false;
+    const QString parent = QFileInfo(file).absoluteDir().dirName();
+    QString level = Dialogs::GetText(this, tr("New mod from this path"), tr("Name of the level to put the path in"), QLineEdit::Normal, QFileInfo(QFileInfo(file).absolutePath()).dir().dirName(), &ok).trimmed();
+    if (!ok || level.isEmpty())
+    {
+        return false;
+    }
+    const QString dir = mod->mDirectory;
+    QString error;
+    if (!ModLevels::Create(dir, level, QString(), &error))
+    {
+        Dialogs::Critical(this, tr("Error"), error);
+        return false;
+    }
+    bool isNumber = false;
+    int id = parent.toInt(&isNumber);
+    if (!isNumber)
+    {
+        id = 1;
+    }
+    const QString target = mod->PathJsonFile(level, id);
+    QDir().mkpath(QFileInfo(target).path());
+    if (!QFile::copy(file, target))
+    {
+        Dialogs::Critical(this, tr("Error"), tr("The path could not be copied into the mod."));
+        return false;
+    }
+    if (!SwitchToMod(std::move(mod)))
+    {
+        return false;
+    }
+    return OpenPathFile(target);
+}
+
+void EditorMainWindow::AddFromTheGame(bool wholeLevel)
+{
+    if (!mCurrentMod)
+    {
+        Dialogs::Information(this, tr("No mod"), tr("Open or make a mod first: the paths are copied into it."));
+        return;
+    }
+    // The paths of the game's data: levels/<level>/<n>/path.json
+    QMap<QString, QString> choices; // "level/n" -> file
+    QStringList levels;
+    for (const QString& root : SpriteDataLocator::FindRoots(mCurrentMod->mTargetGame == GameType::eAe, QString(), mGameDataDir))
+    {
+        const QDir levelsDir(root + "/levels");
+        for (const QString& level : levelsDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        {
+            for (const QString& n : QDir(levelsDir.filePath(level)).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            {
+                const QString file = levelsDir.filePath(level + "/" + n + "/path.json");
+                if (QFileInfo(file).isFile() && !choices.contains(level + "/" + n))
+                {
+                    choices[level + "/" + n] = file;
+                    if (!levels.contains(level))
+                    {
+                        levels.append(level);
+                    }
+                }
+            }
+        }
+    }
+    if (choices.isEmpty())
+    {
+        Dialogs::Information(this, tr("No game data"), tr("The game's converted data was not found (give --game-data-dir=<dir>)."));
+        return;
+    }
+    bool ok = false;
+    QStringList picks;
+    if (wholeLevel)
+    {
+        levels.sort();
+        const QString level = Dialogs::GetItem(this, tr("Copy level from the game..."), tr("Level to copy into the mod (all its paths)"), levels, 0, false, &ok);
+        if (!ok)
+        {
+            return;
+        }
+        for (auto it = choices.begin(); it != choices.end(); ++it)
+        {
+            if (it.key().startsWith(level + "/"))
+            {
+                picks << it.key();
+            }
+        }
+    }
+    else
+    {
+        const QString pick = Dialogs::GetItem(this, tr("Add path from the game..."), tr("Path to copy into the mod"), choices.keys(), 0, false, &ok);
+        if (!ok)
+        {
+            return;
+        }
+        picks << pick;
+    }
+    QString error;
+    QString lastCopied;
+    for (const QString& key : picks)
+    {
+        const QString level = key.section('/', 0, 0);
+        const int id = key.section('/', 1, 1).toInt();
+        if (!QFileInfo::exists(mCurrentMod->LevelInfoFile(level)) && !AddModLevel(level, level, &error))
+        {
+            Dialogs::Critical(this, tr("Error"), error);
+            return;
+        }
+        const QString target = mCurrentMod->PathJsonFile(level, id);
+        if (QFileInfo::exists(target))
+        {
+            Dialogs::Warning(this, tr("Already there"), tr("The mod already has %1: it is kept as it is.").arg(key));
+            continue;
+        }
+        QDir().mkpath(QFileInfo(target).path());
+        if (!QFile::copy(choices[key], target))
+        {
+            Dialogs::Critical(this, tr("Error"), tr("%1 could not be copied into the mod.").arg(key));
+            return;
+        }
+        QFile(target).setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+        lastCopied = target;
+    }
+    mModTree->SetMod(mCurrentMod.get());
+    if (!lastCopied.isEmpty() && !wholeLevel)
+    {
+        OpenPathFile(lastCopied);
+    }
+}
+
+void EditorMainWindow::on_actionCloseMod_triggered()
+{
+    if (mCurrentMod)
+    {
+        SwitchToMod(nullptr);
+    }
+}
+
+bool EditorMainWindow::OpenPathFile(QString fullFileName)
 {
 
     // First check if we already have this json file open
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         // TODO: Probably need to normalize slashes in here, C:\foo.txt vs C:/foo.txt
         // could get past this check.
         if (pTab->GetJsonFileName().compare(fullFileName, Qt::CaseInsensitive) == 0)
@@ -2615,7 +2920,10 @@ bool EditorMainWindow::onOpenPath(QString fullFileName)
         TabRecovery recovery;
         recovery.mStartsModified = model->UpgradedOnLoad();
         AddModelTab(std::move(model), fullFileName, false, recovery);
-        AddRecent(QStringLiteral("paths"), fullFileName);
+        if (!EnclosingModDir(fullFileName).isEmpty())
+        {
+            AddRecent(QStringLiteral("paths"), fullFileName); // (only a path of a mod is remembered)
+        }
 
         return true;
     }
@@ -2631,9 +2939,74 @@ bool EditorMainWindow::onOpenPath(QString fullFileName)
     }
 }
 
+static void RevertToClean(QUndoStack& stack)
+{
+    if (stack.cleanIndex() >= 0)
+    {
+        stack.setIndex(stack.cleanIndex());
+    }
+    while (!stack.isClean() && stack.canUndo())
+    {
+        stack.undo();
+    }
+}
+
+bool EditorMainWindow::ClosePanelTab(QWidget* page)
+{
+    const bool isGame = page == mGameDock;
+    QUndoStack* stack = isGame ? (mGameDoc ? &mGameDoc->Undo() : nullptr) : (mLevelShown ? &mLevelShown->Undo() : nullptr);
+    if (stack && !stack->isClean())
+    {
+        QMessageBox box(this);
+        box.setText(isGame ? tr("The game config of the mod has unsaved changes.") : tr("The values of level %1 have unsaved changes.").arg(mLevelShown->LevelName()));
+        box.setInformativeText(isGame ? tr("Do you want to save it (to its game_config.json)?") : tr("Do you want to save them (to its level_info.json)?"));
+        box.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        box.setDefaultButton(QMessageBox::Save);
+        const int ret = Dialogs::ExecBox(box);
+        if (ret == QMessageBox::Cancel)
+        {
+            return false;
+        }
+        if (ret == QMessageBox::Save)
+        {
+            const bool saved = isGame ? SaveGame() : (mLevelShown->ReadOnlyReason().empty() && mLevelShown->Save());
+            if (!saved)
+            {
+                Dialogs::Critical(this, tr("Error"), tr("Could not write %1").arg(isGame ? mGameDoc->FileName() : mLevelShown->FileName()));
+                return false;
+            }
+        }
+        else
+        {
+            RevertToClean(*stack);
+        }
+    }
+    if (isGame)
+    {
+        SetGameIsCurrent(false);
+    }
+    else
+    {
+        SetLevelIsCurrent(false);
+    }
+    SetPanelShown(page, false);
+    UpdateWindowTitle();
+    return true;
+}
+
 void EditorMainWindow::onCloseTab(int index)
 {
-    auto tab = static_cast<EditorTab*>(m_ui->tabWidget->widget(index));
+    QWidget* widget = m_ui->tabWidget->widget(index);
+    if (widget == mGameDock || widget == mLevelDock)
+    {
+        ClosePanelTab(widget);
+        return;
+    }
+    auto tab = qobject_cast<EditorTab*>(widget);
+    if (!tab)
+    {
+        return;
+    }
 
     bool close = true;
     if (!tab->IsClean())
@@ -2748,14 +3121,19 @@ static EditorTab* getActiveTab(QTabWidget* pTabWidget)
     const int idx = pTabWidget->currentIndex();
     if (idx != -1)
     {
-        return static_cast<EditorTab*>(pTabWidget->widget(idx));
+        return qobject_cast<EditorTab*>(pTabWidget->widget(idx));
     }
     return nullptr;
 }
 
 EditorTab* EditorMainWindow::CurrentTab() const
 {
-    return getActiveTab(m_ui->tabWidget);
+    // The path the user is working on: the current tab if it is a path, else the last path tab that was current (a settings tab has no scene)
+    if (EditorTab* active = getActiveTab(m_ui->tabWidget))
+    {
+        return active;
+    }
+    return mLastPathTab;
 }
 
 void EditorMainWindow::MakeTabCurrent(EditorTab* pTab)
@@ -2883,7 +3261,11 @@ void EditorMainWindow::on_actionSave_all_triggered()
 {
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        EditorTab* pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        EditorTab* pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         pTab->Save();
     }
     for (auto& [key, doc] : mLevelDocs)
@@ -2905,10 +3287,12 @@ void EditorMainWindow::on_tabWidget_currentChanged(int /*index*/)
     if (EditorTab* pTab = getActiveTab(m_ui->tabWidget))
     {
         mImageStore->SetCurrentTab(pTab->ImageTabId());
+        mLastPathTab = pTab;
     }
-    SetLevelIsCurrent(false);
-    SetGameIsCurrent(false);
-    HideDocksForTab();
+    // Undo, Redo and Save act on the settings page that is the current tab, or on the path
+    QWidget* panel = CurrentPanel();
+    SetLevelIsCurrent(panel != nullptr && panel == mLevelDock);
+    SetGameIsCurrent(panel != nullptr && panel == mGameDock);
     UpdateWindowTitle();
 }
 
@@ -2948,7 +3332,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         bool anyTabsNeedSaving = AnyLevelDirty();
         for (int i = 0; i < m_ui->tabWidget->count(); i++)
         {
-            if (!static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->IsClean())
+            if (PathTabAt(i) && !PathTabAt(i)->IsClean())
             {
                 anyTabsNeedSaving = true;
                 break;
@@ -2975,7 +3359,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         bool pathsDirty = false;
         for (int i = 0; i < m_ui->tabWidget->count(); i++)
         {
-            pathsDirty = pathsDirty || !static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->IsClean();
+            pathsDirty = pathsDirty || (PathTabAt(i) && !PathTabAt(i)->IsClean());
         }
         QString strToShow;
         if (gameDirty && !levelsDirty && !pathsDirty)
@@ -3002,7 +3386,7 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         {
             for (int i = 0; i < m_ui->tabWidget->count(); i++)
             {
-                if (!static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->Save())
+                if (PathTabAt(i) && !PathTabAt(i)->Save())
                 {
                     pEvent->ignore();
                     return;
@@ -3055,7 +3439,11 @@ void EditorMainWindow::DisconnectTabSignals()
 {
     for (int i = 0; i < m_ui->tabWidget->count(); i++)
     {
-        auto pTab = static_cast<EditorTab*>(m_ui->tabWidget->widget(i));
+        auto pTab = PathTabAt(i);
+        if (!pTab)
+        {
+            continue;
+        }
         disconnect(
             pTab, &EditorTab::CleanChanged,
             this, &EditorMainWindow::UpdateWindowTitle

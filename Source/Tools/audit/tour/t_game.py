@@ -15,7 +15,7 @@ def run(game, tag):
     e = Ed(game, tag)
     time.sleep(1.0)
     e.call(cmd='resize_window', width=1900, height=1150)
-    e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='Game')
+    e.call(cmd='click_tree_item', target='modTreeWidget', column=0, row_text='Game', double_click=True)
     e.call(cmd='ping'); time.sleep(0.5)
     for i, name in enumerate(['switches', 'rules', 'flow', 'level_select', 'demos', 'movies', 'endings']):
         e.call(cmd='set_value', target='gameTabs', value=i)

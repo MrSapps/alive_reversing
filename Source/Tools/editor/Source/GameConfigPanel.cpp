@@ -604,6 +604,19 @@ QTableWidget* GameConfigPanel::TableOf(const std::string& table) const
     return table == "rules" ? mRules : (table == "level_select" ? mLevelSelect : (table == "demos" ? mDemos : (table == "movie_select" ? mMovieSelect : (table == "endings" ? mEndings : (table == "ending_steps" ? mEndingSteps : nullptr)))));
 }
 
+void GameConfigPanel::ShowPage(int page)
+{
+    if (mTabs && page >= 0 && page < mTabs->count())
+    {
+        mTabs->setCurrentIndex(page);
+    }
+}
+
+QStringList GameConfigPanel::PageNames()
+{
+    return {QObject::tr("Switches"), QObject::tr("Story rules"), QObject::tr("Start and flow"), QObject::tr("Level select"), QObject::tr("Demos"), QObject::tr("Movie select"), QObject::tr("Endings")};
+}
+
 void GameConfigPanel::SetDocument(GameConfigDocument* doc)
 {
     QObject::disconnect(mDocConnection);
