@@ -18,6 +18,9 @@ struct RockSaveState final : public SaveStateBase
     s16 mBaseThrowableCount;
     s16 mBaseThrowableDead;
     s32 mPathLineType;
+    // Which line it is, for one that has rolled on past its line's end and still goes by it (VUpdate keeps the line
+    // as MoveOnLine leaves it): no line is there to find where it is
+    s32 mPathLineIdx;
 };
 
 class Rock final : public ::BaseThrowable
@@ -58,6 +61,7 @@ public:
     RockStates mState = RockStates::eNone_0;
     // Only between a restore and VPostRestore: the type of line it was on
     s32 mSavedPathLineType = -1;
+    s32 mSavedPathLineIdx = -1;
     PathLine* mPathLine = nullptr;
     s16 mBounceCount = 0;
     FP mPreviousXPos = {};

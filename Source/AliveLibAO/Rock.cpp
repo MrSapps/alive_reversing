@@ -88,8 +88,13 @@ void Rock::VPostRestore()
             &hitX,
             &hitY,
             CollisionMask(static_cast<eLineTypes>(mSavedPathLineType)));
+        if (!mPathLine && mSavedPathLineIdx >= 0)
+        {
+            mPathLine = gCollisions->Get_Line_At_Idx(static_cast<s16>(mSavedPathLineIdx));
+        }
     }
     mSavedPathLineType = -1;
+    mSavedPathLineIdx = -1;
 }
 
 void Rock::VUpdate()
@@ -407,6 +412,7 @@ void Rock::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mBaseThrowableCount = mBaseThrowableCount;
     data.mBaseThrowableDead = mBaseThrowableDead;
     data.mPathLineType = mPathLine ? static_cast<s32>(mPathLine->mLineType) : -1;
+    data.mPathLineIdx = mPathLine ? static_cast<s32>(mPathLine - gCollisions->mCollisionArray) : -1;
     pSaveBuffer.Write(data);
 }
 
@@ -426,6 +432,7 @@ void Rock::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& res
     p->mBaseThrowableCount = state.mBaseThrowableCount;
     p->mBaseThrowableDead = state.mBaseThrowableDead;
     p->mSavedPathLineType = state.mPathLineType;
+    p->mSavedPathLineIdx = state.mPathLineIdx;
 }
 
 } // namespace AO
