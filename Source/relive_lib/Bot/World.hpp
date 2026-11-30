@@ -87,6 +87,9 @@ enum class EntityKind : u8
     // AO's Mudokon sentry with a sling (SlingMudokon): says a password, and shoots him if he comes near without it
     // said back. Said back, it is gone: HazardSwitch(mId) on
     eSentry,
+    // AO's bells to be played (ChimeLock): taken over with the chant, the notes of its code rung, and mSwitch goes on.
+    // mInputs[0]: the switch that has to be on as its screen comes in for the notes to count (its song learned)
+    eChimeLock,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -787,6 +790,17 @@ struct World final
         std::vector<u32> mSay;
     };
     std::vector<SentryAt> mSentries;
+    // The bells about (EntityKind::eChimeLock): where, whether they know the song, whether he is in them, and the
+    // buttons that ring the notes of their code in order
+    struct ChimeAt final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mKnowsSong = false;
+        bool mPossessed = false;
+        std::vector<u32> mRing;
+    };
+    std::vector<ChimeAt> mChimes;
     std::vector<FlierAt> mFliers;
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path

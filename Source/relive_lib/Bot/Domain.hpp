@@ -138,6 +138,7 @@ enum class StepKind : u8
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
+    eBells,     // at the cell mEdge on the screen of the bells mEntity (ChimeLock), take them over and ring their code
     ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it
     eSlogMine,  // from the cell mEdge on the screen of Slog mEntity, a word to set it after him, then a running jump
                 // at the cell mNode over Mine mOther and on away from it: the Slog runs onto the mine

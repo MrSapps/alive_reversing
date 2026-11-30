@@ -188,6 +188,16 @@ void ChimeLock::VUnPosses()
     SFX_Play_Pitch(relive::SoundEffects::PossessEffect, 70, 400);
 }
 
+std::vector<s32> ChimeLock::Code() const
+{
+    std::vector<s32> code;
+    for (s32 i = 0; i < field_120_max_idx; i++)
+    {
+        code.push_back(field_124_code1 / dword_4C5054[field_120_max_idx - i] % 10);
+    }
+    return code;
+}
+
 s16 ChimeLock::DoNote(s16 note)
 {
     if ((mHasBellSong || CheatController::gVoiceCheat) && field_124_code1 / dword_4C5054[field_120_max_idx - field_128_idx] % 10 == note)

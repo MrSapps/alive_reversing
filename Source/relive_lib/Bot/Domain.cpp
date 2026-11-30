@@ -56,6 +56,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eParamite: return "Paramite";
         case EntityKind::eFootSwitch: return "FootSwitch";
         case EntityKind::eSentry: return "Sentry";
+        case EntityKind::eChimeLock: return "ChimeLock";
     }
     return "?";
 }
@@ -3104,6 +3105,7 @@ struct Domain::Builder final
     void SligBursts();
     void SlogMineLures();
     void Sentries();
+    void ChimeLocks();
     void GlukkonCalls();
     void DrillSlogs();
     void Orbs();
@@ -3388,6 +3390,7 @@ Domain Domain::Builder::Run()
     SligBursts();
     SlogMineLures();
     Sentries();
+    ChimeLocks();
     GuardedLevers();
     PenGates();
     FollowersBelow();
@@ -7839,6 +7842,53 @@ s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)
         }
     }
     return takeoff;
+}
+
+// AO's bells (ChimeLock): taken over with the chant from anywhere on their screen, and their code rung on them. The song
+// has to be learned first (its stone, a hand stone that sets the bells' password switch): bells that come in without it
+// count no notes. (Monsaic Lines: "Use the Stone to learn the Bell Song", "chant to possess the bells and open the
+// door".)
+void Domain::Builder::ChimeLocks()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& lock : world.mEntities)
+    {
+        if (lock.mKind != EntityKind::eChimeLock || lock.mSwitch <= 1 || world.Switch(lock.mSwitch) != 0)
+        {
+            continue;
+        }
+        const s32 cam = nav.CameraOf(lock.mX1, lock.mY1 + 40);
+        std::map<s32, s32> from;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            if (at.mHazard || at.mLow || nav.CameraOf(at.mX, at.mY - 5) != cam)
+            {
+                continue;
+            }
+            const auto it = from.find(d.mRegions[n]);
+            if (it == from.end() || std::abs(at.mX - lock.mX1) < std::abs(nav.Nodes()[it->second].mX - lock.mX1))
+            {
+                from[d.mRegions[n]] = static_cast<s32>(n);
+            }
+        }
+        for (const auto& at : from)
+        {
+            DomainStep step;
+            step.mKind = StepKind::eBells;
+            step.mEntity = lock.mId;
+            step.mEdge = at.second;
+            std::vector<Goap::Fact> pre{regionFact(at.second)};
+            if (lock.mInputs[0] > 1)
+            {
+                pre.push_back({Key::Switch(lock.mInputs[0]), 1});
+            }
+            add("Ring the bells of ChimeLock#" + std::to_string(lock.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), pre,
+                {{Key::Switch(lock.mSwitch), 1}}, 300, step);
+        }
+    }
 }
 
 // A sentry (AO's SlingMudokon) is got past by saying its password back to it, from out of its reach on its floor: it

@@ -40,6 +40,7 @@
 #include "../../AliveLibAO/MotionDetector.hpp"
 #include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/SlingMudokon.hpp"
+#include "../../AliveLibAO/ChimeLock.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -1047,6 +1048,19 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mHalf = static_cast<const relive::Path_BoneBag&>(tlv).mScale == relive::reliveScale::eHalf;
                     e.mInputs[0] = static_cast<const relive::Path_BoneBag&>(tlv).mBoneAmount;
                     e.mInputs[1] = 3;
+                    break;
+                case ReliveTypes::eBellSongStone:
+                    // (AO's: read as a hand stone is, up in front of it, and it sets its switch as it is: the song
+                    // the bells of a chime lock want learned)
+                    e.mKind = EntityKind::eHandStone;
+                    e.mHalf = static_cast<const relive::Path_BellsongStone&>(tlv).mScale == relive::reliveScale::eHalf;
+                    e.mSwitch = static_cast<const relive::Path_BellsongStone&>(tlv).mSwitchId;
+                    break;
+                case ReliveTypes::eChimeLock:
+                    e.mKind = EntityKind::eChimeLock;
+                    e.mHalf = static_cast<const relive::Path_ChimeLock&>(tlv).mScale == relive::reliveScale::eHalf;
+                    e.mSwitch = static_cast<const relive::Path_ChimeLock&>(tlv).mSolveSwitchId;
+                    e.mInputs[0] = static_cast<const relive::Path_ChimeLock&>(tlv).mPasswordSwitchId;
                     break;
                 case ReliveTypes::SlingMud:
                     e.mKind = EntityKind::eSentry;
@@ -2920,6 +2934,29 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             sentry.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
         }
         world.mSentries.push_back(sentry);
+    }
+
+    // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
+    // right the small one)
+    world.mChimes.clear();
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eChimeLock)
+        {
+            continue;
+        }
+        const AO::ChimeLock* pLock = static_cast<const AO::ChimeLock*>(pObj);
+        World::ChimeAt chime;
+        chime.mX = FP_GetExponent(pObj->mXPos);
+        chime.mY = FP_GetExponent(pObj->mYPos);
+        chime.mKnowsSong = pLock->KnowsSong();
+        chime.mPossessed = sControlledCharacter == pObj;
+        for (s32 note : pLock->Code())
+        {
+            chime.mRing.push_back(note == 1 ? Btn::eLeft : note == 2 ? Btn::eUp : Btn::eRight);
+        }
+        world.mChimes.push_back(chime);
     }
 
     // The Mudokons that are about, each given to its TLV's entity: by id, or failing that the nearest

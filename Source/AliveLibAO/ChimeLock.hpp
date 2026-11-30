@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
+#include <vector>
 #include "../relive_lib/SaveStateBase.hpp"
 
 class SerializedObjectData;
@@ -66,6 +67,14 @@ public:
     virtual void VUnPosses() override;
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
+
+    // For the bot: the bells it opens to, in order (1 the big one on the left, 2 the middle, 3 the small one on the right),
+    // and whether it knows the song (it was made with its password switch on: without it no notes count)
+    std::vector<s32> Code() const;
+    bool KnowsSong() const
+    {
+        return mHasBellSong;
+    }
 
 private:
     s16 DoNote(s16 note);
