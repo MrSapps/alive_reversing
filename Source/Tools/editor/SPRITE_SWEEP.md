@@ -93,7 +93,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | paramite_web_line | icon | a web line the game draws as lines, not a sprite |
 | path_transition | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | pull_ring_rope | sprite | |
-| pulley | nothing | No game object reads the Pulley TLV (no Pulley class in either game): nothing is visible. |
+| pulley | sprite (Lift_TopWheel of the lift that uses it, at x between the lift's ropes and the pulley's top) | none shown when no lift uses it (and a warning); the ropes are drawn by the lift (two lines, PulleyInit::RopesAtRest) |
 | reset_path | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | ring_mudokon | sprite (new, AO) | A Mudokon in Mudokon_Idle at the bottom centre of its rectangle, facing as its TLV says (MudokonInit::RunAo); not in the dump's anchor table, so its position is not proved by a row. |
 | rock_sack | sprite | |

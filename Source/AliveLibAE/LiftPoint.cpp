@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "LiftPoint.hpp"
+#include "../relive_lib/ObjectInit/PulleyInit.hpp"
 #include "../relive_lib/ObjectInit/LiftInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/GameObjects/Rope.hpp"
@@ -644,54 +645,33 @@ void LiftPoint::VScreenChanged()
 
 void LiftPoint::CreatePulleyIfExists()
 {
-    relive::Path_TLV* pFound = nullptr;
-
+    // Which pulley TLV is the lift's and where its wheel is are PulleyInit's (the editor draws the wheel and the ropes with the same rule): the pulleys of this column of cameras, this row and each row above
     const PSX_Point gridSize = mMap.GetPath().VGetGridSize();
-    s16 yCamIdx = FP_GetExponent(mYPos) / gridSize.y;
-    // If we are in the top row of cameras then there can't be a pulley in the screen above because there are no more screens above!
-    while (yCamIdx >= 0)
+    const s16 liftRow = FP_GetExponent(mYPos) / gridSize.y;
+    std::vector<PulleyInit::Candidate> candidates;
+    std::vector<relive::Path_TLV*> tlvs;
+    for (s16 yCamIdx = liftRow; yCamIdx >= 0; yCamIdx--)
     {
         const s16 xCamIdx = (FP_GetExponent(mXPos) / gridSize.x) - mMap.mCamIdxOnX;
-        // Keep looking up 1 camera for any camera that has TLVs in it.
         TlvIterator tlvIter = mMap.Get_First_TLV_For_Offsetted_Camera(xCamIdx, yCamIdx - mMap.mCamIdxOnY);
         while (tlvIter.GetTlv())
         {
             if (tlvIter.GetTlv()->mTlvType == ReliveTypes::ePulley)
             {
-                const FP left = FP_FromInteger(mPlatformBaseCollisionLine->mRect.x) + (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
-                if (left <= FP_FromInteger(tlvIter.GetTlv()->mTopLeftX))
-                {
-                    const FP right = FP_FromInteger(mPlatformBaseCollisionLine->mRect.w) - (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
-                    if (FP_FromInteger(tlvIter.GetTlv()->mTopLeftX) <= right)
-                    {
-                        pFound = tlvIter.GetTlv();
-                        break;
-                    }
-                }
+                candidates.push_back({tlvIter.GetTlv()->mTopLeftX, tlvIter.GetTlv()->mTopLeftY, yCamIdx});
+                tlvs.push_back(tlvIter.GetTlv());
             }
             tlvIter = Path::TLV_Next_Of_Type(tlvIter, ReliveTypes::ePulley);
         }
-
-        if (pFound)
-        {
-            // Found a pulley, stop searching
-            break;
-        }
-
-        // Go 1 more camera up
-        yCamIdx--;
     }
-
-    if (!pFound)
+    const PulleyInit::Found found = PulleyInit::Find(Placement::Game::eAe, mXPos.fpValue, GetSpriteScale() != FP_FromInteger(1), mPlatformBaseCollisionLine->mRect.x, mPlatformBaseCollisionLine->mRect.w, liftRow, candidates);
+    if (!found.mFound)
     {
         return;
     }
+    relive::Path_TLV* pFound = tlvs[static_cast<size_t>(found.mIndex)];
 
-    // Calculate pulley position
-    const FP k13_scaled = FP_FromInteger(13) * GetSpriteScale();
-    const FP kM10_scaled = FP_FromInteger(-10) * GetSpriteScale();
-
-    mPulleyXPos = FP_GetExponent(((kM10_scaled + k13_scaled) / FP_FromInteger(2)) + FP_NoFractional(mXPos));
+    mPulleyXPos = static_cast<s16>(found.mWheelX);
     mPulleyYPos = pFound->mTopLeftY;
 
     mPulleyAnim.Init(

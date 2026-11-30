@@ -382,6 +382,30 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             spec.mFlipX = false;
             return true;
         }
+        case ReliveTypes::ePulley:
+        {
+            // The wheel at the top of a lift's ropes: Lift_TopWheel of the lift's theme, at the x between the lift's two ropes and the pulley TLV's top (AliveLibAE/LiftPoint.cpp:645-700, PulleyInit). The pulley
+            // has no picture of its own: the lift that finds it draws it, so a pulley no lift uses shows none.
+            if (!pModel)
+            {
+                return false;
+            }
+            const auto lifts = pModel->Pulleys().LiftsOf(&object);
+            if (lifts.empty())
+            {
+                return false;
+            }
+            const auto& lift = static_cast<const relive::Path_LiftPoint&>(*lifts.front()->mBaseTlv);
+            const PulleyPairs::LiftEnd* end = pModel->Pulleys().ForLift(lifts.front());
+            spec.mGroupStorage = ThemedGroup(pModel, ThemedType::eLiftPoint, lift.mTheme);
+            spec.mGroup = spec.mGroupStorage.c_str();
+            spec.mAnim = "Lift_TopWheel";
+            spec.mObjX = end->mFound.mWheelX;
+            spec.mObjY = end->mFound.mWheelY;
+            spec.mScale = ScaleOf(lift.mScale);
+            spec.mFlipX = false;
+            return true;
+        }
         case ReliveTypes::eBoomMachine:
         {
             // BoomMachine_Button_Off: relive_lib/GameObjects/BoomMachine.cpp:29. Position = (x + gridSize / 2, y): BoomMachine.cpp:43-44.

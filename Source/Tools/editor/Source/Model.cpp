@@ -525,3 +525,25 @@ const LevelInfo& Model::ColourInfo() const
     }
     return mColourInfo;
 }
+
+u64 Model::PulleyKey() const
+{
+    // (the counter plus the number of objects: a path is filled object by object without the counter moving)
+    u64 objects = 0;
+    for (const auto& camera : mCameras)
+    {
+        objects += camera->mMapObjects.size();
+    }
+    return mChangeCounter * 1000003ull + objects;
+}
+
+const PulleyPairs& Model::Pulleys() const
+{
+    const u64 key = PulleyKey();
+    if (!mPulleyPairs || mPulleyPairsCounter != key)
+    {
+        mPulleyPairs = std::make_unique<PulleyPairs>(PulleyPairs::Build(*this));
+        mPulleyPairsCounter = key;
+    }
+    return *mPulleyPairs;
+}

@@ -78,6 +78,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/ObjectInit/MineCarInit.cpp
     ../../relive_lib/ObjectInit/WellInit.cpp
     ../../relive_lib/ObjectInit/LiftInit.cpp
+    ../../relive_lib/ObjectInit/PulleyInit.cpp
     ../../relive_lib/ObjectInit/WorkWheelInit.cpp
     ../../relive_lib/ObjectInit/SlamDoorInit.cpp
     ../../relive_lib/ObjectInit/SlurgInit.cpp
@@ -219,6 +220,7 @@ set(PROJECT_SOURCES
         Source/DrillPreview.cpp
         Source/SpriteLoader.hpp
         Source/SpritePlacement.cpp
+        Source/PulleyPairs.cpp
         Source/SpritePlacement.hpp
         Source/LcdPreview.cpp
         Source/LcdPreview.hpp
@@ -377,6 +379,7 @@ add_executable(EditorModelTests
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
+    Source/PulleyPairs.cpp
     Source/SpritePlacement.hpp
     Source/LcdPreview.cpp
     Source/LcdPreview.hpp

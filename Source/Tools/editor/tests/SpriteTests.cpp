@@ -935,3 +935,32 @@ TEST(SpriteShading, TheColourChangeIsAppliedBeforeTheTintAndTheGlowMaskLeavesAPi
     const QImage same = SpriteShading::Apply(image, QImage(), nullptr, 127, 127, 127).convertToFormat(QImage::Format_ARGB32);
     EXPECT_NEAR(qRed(same.pixel(0, 0)), 255, 2);
 }
+
+#include "../../../relive_lib/ObjectInit/PulleyInit.hpp"
+#include "../../../relive_lib/FixedPoint.hpp"
+TEST(PulleyInit, ALiftFindsThePulleyOverItsPlatformInItsRowOrAboveAndDrawsItsRopesFromIt)
+{
+    const s32 liftX = FP_FromInteger(500).fpValue;
+    // a pulley in the row above (row 0, the lift is in row 1), over the platform (480 to 520)
+    std::vector<PulleyInit::Candidate> candidates = {{300, 20, 0}, {500, 40, 0}};
+    PulleyInit::Found f = PulleyInit::Find(Placement::Game::eAe, liftX, false, 480, 520, 1, candidates);
+    ASSERT_TRUE(f.mFound);
+    EXPECT_EQ(f.mIndex, 1);
+    EXPECT_EQ(f.mWheelX, 501) << "between the two ropes: x + (13 - 10) / 2";
+    EXPECT_EQ(f.mWheelY, 40);
+    // AE: a pulley must be a half grid cell inside the platform's ends (492.5 to 507.5 here)
+    EXPECT_FALSE(PulleyInit::Find(Placement::Game::eAe, liftX, false, 480, 520, 1, {{485, 40, 0}}).mFound);
+    EXPECT_TRUE(PulleyInit::Find(Placement::Game::eAe, liftX, false, 480, 520, 1, {{493, 40, 0}}).mFound);
+    // the row of the lift is looked at before the rows above it
+    EXPECT_EQ(PulleyInit::Find(Placement::Game::eAe, liftX, false, 480, 520, 1, {{500, 40, 0}, {505, 300, 1}}).mIndex, 1);
+    // AO: its own row only, no inset
+    EXPECT_FALSE(PulleyInit::Find(Placement::Game::eAo, liftX, false, 480, 520, 1, {{500, 40, 0}}).mFound);
+    EXPECT_TRUE(PulleyInit::Find(Placement::Game::eAo, liftX, false, 480, 520, 1, {{485, 300, 1}}).mFound);
+    // the ropes: x + 13 and x - 10, from the pulley's top less 19 to the line plus 25; none: from the top of the screen
+    const PulleyInit::Ropes r = PulleyInit::RopesAtRest(liftX, false, 400, true, 40);
+    EXPECT_EQ(r.mX1, 513);
+    EXPECT_EQ(r.mX2, 490);
+    EXPECT_EQ(r.mTop, 21);
+    EXPECT_EQ(r.mBottom, 425);
+    EXPECT_EQ(PulleyInit::RopesAtRest(liftX, false, 400, false, 0).mTop, 0);
+}

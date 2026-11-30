@@ -39,6 +39,8 @@ public:
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();
     void PaintLcd(QPainter* aPainter) const;
+    void PaintRopes(QPainter* aPainter) const;
+    bool PairSelected() const;
     void DrawSprite(QPainter* aPainter) const;
     // The sprite as the game draws it where it stands: with the colour the shadow zones around it give it (the picture itself when no zone touches it)
     const QImage& ColouredSprite() const;
@@ -240,6 +242,7 @@ private:
     mutable QString mTintEffect;
     mutable qint64 mOpaqueKey = 0;
     mutable SpriteSpec mAnimSpec; // what the last full resolve worked out, so a frame step only loads the next frame
+    mutable quint64 mPulleyKeySeen = ~0ull;
     mutable int mFrameCount = 1; // of the animation the picture shows
     mutable int mShownTick = -1; // the animation tick the picture was resolved for
     mutable QRectF mOpaqueFraction = QRectF(0, 0, 1, 1); // the opaque part of the frame as fractions of it, before any flip

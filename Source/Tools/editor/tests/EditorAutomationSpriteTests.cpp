@@ -1054,3 +1054,50 @@ TEST(EditorAutomationSprites, AnimateObjectsIsAnOptionOffInTheAutomationAndChang
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+TEST(EditorAutomationSprites, APulleyShowsTheLiftsWheelAndHasNoBoxAndOneNoLiftUsesIsWarnedAbout)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/pulley_path.json").toStdString()}}).at("result").value("opened", false));
+    const auto items = GetSceneItems(client);
+    int paired = 0, orphan = 0, lifts = 0;
+    for (const auto& item : items)
+    {
+        if (item.value("kind", std::string()) != "map_object")
+        {
+            continue;
+        }
+        const std::string type = item.value("tlvName", std::string());
+        if (type == "pulley" && item.value("xpos", 0.0) < 300)
+        {
+            ++paired;
+            EXPECT_EQ(item.value("sprite", std::string()), "shown") << "the wheel of the lift that uses it";
+            EXPECT_TRUE(item.value("outlinedByPicture", false)) << "only the pulley's left and top are read: no box once the wheel shows";
+            EXPECT_EQ(item.value("spriteAnimation", std::string()), "lifts/Mines/Lift_TopWheel");
+            EXPECT_TRUE(item.value("placementProblem", std::string()).empty()) << item.value("placementProblem", std::string());
+        }
+        else if (type == "pulley")
+        {
+            ++orphan;
+            EXPECT_NE(item.value("sprite", std::string()), "shown") << "no lift uses it: nothing draws a wheel";
+            EXPECT_NE(item.value("placementProblem", std::string()).find("No lift point uses this pulley"), std::string::npos);
+        }
+        else if (type == "lift_point")
+        {
+            ++lifts;
+            EXPECT_TRUE(item.value("placementProblem", std::string()).empty()) << "its pulley was found";
+        }
+    }
+    EXPECT_EQ(paired, 1);
+    EXPECT_EQ(orphan, 1);
+    EXPECT_EQ(lifts, 2);
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

@@ -594,6 +594,8 @@ SET(data_conversion_src
     ObjectInit/WellInit.hpp
     ObjectInit/LiftInit.hpp
     ObjectInit/LiftInit.cpp
+    ObjectInit/PulleyInit.hpp
+    ObjectInit/PulleyInit.cpp
     ObjectInit/WellInit.cpp
     ObjectInit/WorkWheelInit.hpp
     ObjectInit/WorkWheelInit.cpp

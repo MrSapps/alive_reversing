@@ -381,3 +381,32 @@ TEST(LinkTargets, TheBirdPortalExitRuleIsTheSameInAO)
         EXPECT_EQ(!LinkTargets::Of(*portal).empty(), std::string(type) == "abe") << type;
     }
 }
+
+TEST(PulleyPairs, EveryLiftOfAPathFindsThePulleyOverItAndAPulleyNoLiftFindsHasNone)
+{
+    Model model;
+    model.LoadJsonFromString(ReadFixture("sprites/pulley_path.json"), "barracks");
+    const PulleyPairs& pairs = model.Pulleys();
+    int lifts = 0, found = 0, orphanPulleys = 0;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& o : camera->mMapObjects)
+        {
+            if (o->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+            {
+                ++lifts;
+                const auto* end = pairs.ForLift(o.get());
+                found += end && end->mHasPulley ? 1 : 0;
+                ASSERT_NE(end, nullptr);
+                EXPECT_EQ(end->mRopes.mTop, 118 - 19) << "the ropes start 19 above the pulley's top";
+            }
+            else if (o->mBaseTlv->mTlvType == ReliveTypes::ePulley)
+            {
+                orphanPulleys += pairs.LiftsOf(o.get()).empty() ? 1 : 0;
+            }
+        }
+    }
+    EXPECT_EQ(lifts, 2);
+    EXPECT_EQ(found, 2);
+    EXPECT_EQ(orphanPulleys, 1) << "the pulley at x 330 is not over any platform";
+}

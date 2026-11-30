@@ -126,7 +126,7 @@ verified in `PLACEMENT_TYPE_RULES.md` and by the display rules but not by this t
 | multi_switch_controller | no size read in its own file but not decided (a shared Init or a spawner): left an area |
 | music_trigger | its size is read in its own code (2 lines, MusicTrigger.cpp) |
 | path_transition | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): BaseAliveGameObject.cpp, BaseMap.cpp, Map.cpp |
-| pulley | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| pulley | both | point | AliveLibAE/LiftPoint.cpp:645-700 (PulleyInit::Find): only the TLV's left (matched against the lift's platform) and top (where the wheel is) are read; AO LiftPoint.cpp:609-640 the same | the editor draws the lift's Lift_TopWheel at the game's place, so no box |
 | reset_path | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
 | ring_mudokon | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
 | rolling_ball_stopper | no size read in its own file but not decided (a shared Init or a spawner): left an area |

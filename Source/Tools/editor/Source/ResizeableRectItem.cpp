@@ -249,6 +249,71 @@ const QImage& ResizeableRectItem::ColouredSprite() const
     return mTintedImage;
 }
 
+bool ResizeableRectItem::PairSelected() const
+{
+    // the pulley of a selected lift, or a lift of a selected pulley: the pair is lit together
+    const auto* editorScene = dynamic_cast<const EditorGraphicsScene*>(scene());
+    if (!editorScene || !mMapObject)
+    {
+        return false;
+    }
+    std::vector<const MapObjectBase*> others;
+    if (mMapObject->mBaseTlv->mTlvType == ReliveTypes::ePulley)
+    {
+        others = mModel.Pulleys().LiftsOf(mMapObject);
+    }
+    else if (mMapObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+    {
+        if (const PulleyPairs::LiftEnd* end = mModel.Pulleys().ForLift(mMapObject))
+        {
+            if (end->mPulley)
+            {
+                others.push_back(end->mPulley);
+            }
+        }
+    }
+    for (const MapObjectBase* other : others)
+    {
+        if (const ResizeableRectItem* item = editorScene->ItemForObject(other))
+        {
+            if (item->isSelected())
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void ResizeableRectItem::PaintRopes(QPainter* aPainter) const
+{
+    // A lift's two ropes at rest, from its pulley (or the top of the screen: the top of its camera) down to the platform (PulleyInit::RopesAtRest, the game's numbers): two thin lines
+    if (!mMapObject || mMapObject->mBaseTlv->mTlvType != ReliveTypes::eLiftPoint)
+    {
+        return;
+    }
+    const PulleyPairs::LiftEnd* end = mModel.Pulleys().ForLift(mMapObject);
+    if (!end)
+    {
+        return;
+    }
+    const qreal top = end->mHasPulley ? end->mRopes.mTop : std::max(0, static_cast<int>(y()) / static_cast<int>(mModel.CameraGridHeight()) * static_cast<int>(mModel.CameraGridHeight()));
+    QPen pen(QColor(120, 90, 50), 2.0);
+    pen.setCosmetic(true);
+    aPainter->save();
+    aPainter->setPen(pen);
+    const bool highlight = isSelected() || PairSelected();
+    if (highlight)
+    {
+        aPainter->setPen(QPen(QColor(255, 200, 0), 3.0));
+    }
+    for (const int x : {end->mRopes.mX1, end->mRopes.mX2})
+    {
+        aPainter->drawLine(QPointF(x - this->x(), top - this->y()), QPointF(x - this->x(), end->mRopes.mBottom - this->y()));
+    }
+    aPainter->restore();
+}
+
 void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
 {
     if (!mLcd.Empty())
@@ -349,6 +414,10 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
     {
         aPainter->setPen( ScreenPen( Qt::red, 2, Qt::DashLine ) );
     }
+    else if (PairSelected())
+    {
+        aPainter->setPen( ScreenPen( QColor(255, 200, 0), 2, Qt::DashLine ) );
+    }
     else if (!PlacementProblem().isEmpty())
     {
         // Not where its type's rule puts it (no floor under it, or the floor moved): a magenta outline, and the tooltip says why
@@ -400,6 +469,7 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 
     if (spriteShown)
     {
+        PaintRopes(aPainter);
         // On top of the rectangle; the outline is drawn again over it so the rectangle stays what is seen as the item.
         DrawSprite(aPainter);
 
@@ -551,11 +621,21 @@ QRectF ResizeableRectItem::boundingRect() const
 {
     // Covers the sprite too, or Qt would clip it and leave pieces of it behind when it moves.
     ResolveSprite();
+    QRectF bounds = RectBounds();
+    if (mMapObject && mMapObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+    {
+        if (const PulleyPairs::LiftEnd* end = mModel.Pulleys().ForLift(mMapObject))
+        {
+            // the ropes go up to the pulley (or the top of the camera)
+            const qreal top = end->mHasPulley ? end->mRopes.mTop : std::floor(y() / mModel.CameraGridHeight()) * mModel.CameraGridHeight();
+            bounds = bounds.united(QRectF(QPointF(std::min(end->mRopes.mX1, end->mRopes.mX2) - x() - 2, top - y() - 2), QPointF(std::max(end->mRopes.mX1, end->mRopes.mX2) - x() + 2, end->mRopes.mBottom - y() + 2)));
+        }
+    }
     if (mSpriteState == SpriteState::eShown)
     {
-        return RectBounds().united(mSpriteRect.adjusted(-1, -1, 1, 1));
+        return bounds.united(mSpriteRect.adjusted(-1, -1, 1, 1));
     }
-    return RectBounds();
+    return bounds;
 }
 
 QPainterPath ResizeableRectItem::shape() const
@@ -606,6 +686,18 @@ const QString& ResizeableRectItem::PlacementProblem() const
         mProblemCounter = mModel.ChangeCounter();
         mProblem = QString::fromStdString(mModel.PlacementProblem(*mMapObject));
         mNote.clear();
+        if (mProblem.isEmpty() && mMapObject->mBaseTlv->mTlvType == ReliveTypes::ePulley && mModel.Pulleys().LiftsOf(mMapObject).empty())
+        {
+            mProblem = QObject::tr("No lift point uses this pulley: the game's lookup (a lift looks up its column of cameras for a pulley whose x is over the lift's platform) finds no lift under it, so nothing draws a wheel here");
+        }
+        if (mProblem.isEmpty() && mMapObject->mBaseTlv->mTlvType == ReliveTypes::eLiftPoint)
+        {
+            const PulleyPairs::LiftEnd* end = mModel.Pulleys().ForLift(mMapObject);
+            if (end && end->mPulleysInColumn && !end->mHasPulley)
+            {
+                mProblem = QObject::tr("There are pulleys in this lift's column of cameras but none is over the lift's platform (x between its left and right, a half grid cell in): the lift has no pulley and its ropes go to the top of the screen");
+            }
+        }
         if (mProblem.isEmpty())
         {
             // A type the game places from the level data at run time: no track line or floor under it is a problem like a missing floor is; a run time position is only said
@@ -679,11 +771,13 @@ void ResizeableRectItem::ResolveSprite() const
     static const std::set<ReliveTypes> kAnimated = {ReliveTypes::eStatusLight, ReliveTypes::eDoorFlame, ReliveTypes::eSecurityOrb, ReliveTypes::eElectricWall, ReliveTypes::eBirdPortal,
         ReliveTypes::eMotionDetector, ReliveTypes::eLCDStatusBoard, ReliveTypes::eLCDScreen, ReliveTypes::eMeatSaw, ReliveTypes::eDrill};
     const bool animated = mSprites && mSprites->Animating() && mFrameCount > 1 && mSpriteState == SpriteState::eShown && mMapObject && kAnimated.count(mMapObject->mBaseTlv->mTlvType) > 0;
-    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()) && !(animated && mShownTick != mSprites->AnimationTick()))
+    const bool pulleyStale = mMapObject && mMapObject->mBaseTlv->mTlvType == ReliveTypes::ePulley && mPulleyKeySeen != mModel.PulleyKey();
+    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()) && !(animated && mShownTick != mSprites->AnimationTick()) && !pulleyStale)
     {
         return;
     }
     mSpriteGeneration = mSprites ? mSprites->Generation() : 0;
+    mPulleyKeySeen = mModel.PulleyKey();
     mSpriteImage = QImage();
     mSpriteRect = QRectF();
     mSpriteRects.clear();

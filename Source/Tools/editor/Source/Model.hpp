@@ -10,6 +10,7 @@
 
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 #include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
+#include "PulleyPairs.hpp"
 #include "../../relive_lib/Themes.hpp"
 
 #include "EditorCamera.hpp"
@@ -372,6 +373,10 @@ public:
     // "Snap to floor": runs the rule on each of these objects (the ones with a floor under them move onto it). Returns how many moved.
     int SnapToFloor(const std::vector<MapObjectBase*>& objects);
     // Goes up whenever the model tells its observers of a change. A cache of something worked out from the model (PlacementProblem) is good while this has not moved.
+    // Which pulley each lift point uses (PulleyInit's rule, the game's), worked out again when the model changes
+    const PulleyPairs& Pulleys() const;
+    // Changes whenever the pairs may (the model changed or objects were added): a pulley's picture is resolved again then
+    u64 PulleyKey() const;
     u64 ChangeCounter() const
     {
         return mChangeCounter;
@@ -529,6 +534,8 @@ private:
 
     GameType mGame = GameType::eAo;
     s32 mPathId = 0;
+    mutable std::unique_ptr<PulleyPairs> mPulleyPairs;
+    mutable u64 mPulleyPairsCounter = ~0ull;
     s32 mPathVersion = 0;
     // From the file's path (.../levels/<level>/<path id>/path.json)
     std::string mLevelName;
