@@ -3479,9 +3479,10 @@ void Domain::Builder::Start()
     Domain& d = mD;
     s32& regionCount = mRegionCount;
     std::vector<std::pair<s32, s32>>& follows = mFollows;
-    // (a drop into the short beat of a Slig awake there is a way of its own: Crossings has it need that Slig dead)
+    // (a drop into the short beat of a Slig awake there is a way of its own: Crossings has it need that Slig dead; so is
+    // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
-                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0; });
+                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]); });
 
     // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
     for (const Entity& e : world.mEntities)
@@ -3994,6 +3995,25 @@ void Domain::Builder::Crossings()
                 }
             }
         }
+        // Down in front of a Slig awake that faces where he lands (LandsBySlig, which GoToTask keeps off): with it dead,
+        // or unseen. (AO's Monsaic Lines' path 1: the way down at 8432,1278 in front of the Slig at 8658, which is
+        // taken over and burst from the ledge, "possess the Slig, go left and kill the other Slig".)
+        // (a way of its own with it dead, and dearer as it is: GoToTask waits for the Slig to face away, which may never
+        // come right where its beat is short, and it is a way all the same where it does)
+        std::vector<Goap::Fact> facingGuards;
+        {
+            std::vector<u32> facing;
+            if (LandsBySlig(nav, world, e, &facing))
+            {
+                for (u32 id : facing)
+                {
+                    if (id != 0 && std::find(facingGuards.begin(), facingGuards.end(), Goap::Fact{Key::Mud(id), 2}) == facingGuards.end())
+                    {
+                        facingGuards.push_back({Key::Mud(id), 2});
+                    }
+                }
+            }
+        }
         // From or onto a floor Sligs watch with no shadow to go by (SligWatched): unseen, or with those Sligs dead
         bool sligFloor = false;
         {
@@ -4026,6 +4046,14 @@ void Domain::Builder::Crossings()
             }
         }
         // (seen there, with the Sligs it lands by dead; or unseen, past them)
+        if (!facingGuards.empty() && !sligFloor)
+        {
+            std::vector<Goap::Fact> dead = pre;
+            dead.insert(dead.end(), facingGuards.begin(), facingGuards.end());
+            add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+                dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
+        }
+        const s32 facingCost = facingGuards.empty() || sligFloor ? 0 : kFacingLandCost;
         if (!landGuards.empty() && !sligFloor)
         {
             std::vector<Goap::Fact> unseenPre = pre;
@@ -4069,7 +4097,7 @@ void Domain::Builder::Crossings()
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
         add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
-            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate, step);
+            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost, step);
         // Or seen, onto the Scrab's floor and straight off it: to a cell of that floor a few along which the
         // Scrab can't get to (behind a wall, or under a block too low for it), timed against the Scrab
         // (`ScrabWaryTask`). The Mudanchee trial: "once you land, run and roll to the left".
@@ -7724,7 +7752,7 @@ void Domain::Builder::GuardedLevers()
 // the chant gives away one hidden on its own floor), with every orb of that screen gone, and no other Slig of its
 // size there for the chant to take instead. (Zulag 9's sixth level: "Possess the Slig and explode him", once the
 // Chant Protector is gone.)
-bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e)
+bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
@@ -7759,9 +7787,11 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
             at.mAsleep = ent.mState == 1;
             at.mFacingLeft = ent.mOp == 1;
             at.mSeen = false;
+            at.mId = ent.mId;
             all.push_back(at);
         }
     }
+    bool any = false;
     for (const SligAt& slig : all)
     {
         if (slig.mPossessed || slig.mAsleep || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) * scale > 30)
@@ -7775,12 +7805,19 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
         {
             continue;
         }
-        if (std::abs(slig.mX - to.mX) * scale < 250 && (to.mX < slig.mX) == slig.mFacingLeft)
+        // (one turning round faces the way it turns to: Motion_5_TurnAroundStanding in both games. AO's Monsaic Lines'
+        // path 1: off the ledge at 9731 behind the Slig at 9681 as it turned, and it shot him as he landed.)
+        const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
+        if (std::abs(slig.mX - to.mX) * scale < 250 && (to.mX < slig.mX) == facesLeft)
         {
-            return true;
+            any = true;
+            if (sligs)
+            {
+                sligs->push_back(slig.mId);
+            }
         }
     }
-    return false;
+    return any;
 }
 
 s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)

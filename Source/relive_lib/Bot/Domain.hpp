@@ -351,8 +351,8 @@ struct Domain final
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
-    // them
-    static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e);
+    // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
+    static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr);
     // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;
@@ -606,6 +606,9 @@ struct Domain final
     // What a crossing onto such a floor from off it (or from another's) costs more than its move: a way that
     // keeps off it is taken where there is one about as short
     static const s32 kSligBeatCost = 400;
+    // What a way down in front of a Slig that faces it (LandsBySlig) costs more with the Slig alive: more than a Slig taken
+    // over and burst, so that that is done where it can be, and the way is still there where it can't
+    static const s32 kFacingLandCost = 700;
     // Whether the cell at (x, y) is on a floor a Slig that is awake watches, with no shadow on that floor on its
     // screen to go by: there he is shot wherever he stands, so it is a place to be only unseen. (A Slig sees who
     // is on its floor and its screen.) Only in a path where the power to go unseen is to be had: elsewhere such a
