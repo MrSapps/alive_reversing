@@ -65,5 +65,8 @@ public:
     static bool ObjectApplies(ReliveTypes type, bool isAe);
 
     // 0 to 255
+    // What a zone's colour numbers are: signed amounts added to the object's own colour (127 on each channel when the level does not tint it), scaled by how far inside the zone the object is, then clamped
+    // to 0..255 (Add, Clamp). The renderer then multiplies the sprite by colour / 127.5 (so 127 leaves it alone). LitWhite is the colour a white sprite in the middle of the zone is drawn with.
+    static s16 LitWhite(s16 zoneValue);
     static void Clamp(s16& r, s16& g, s16& b);
 };

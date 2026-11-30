@@ -63,3 +63,13 @@ TEST(ShadowZoneColour, TheClassesThatTurnTheColourOffAreTheOnesTheGameNames)
     EXPECT_TRUE(ShadowZoneColour::ObjectApplies(ReliveTypes::eElectricWall, false));
     EXPECT_TRUE(ShadowZoneColour::ObjectApplies(ReliveTypes::eSlig, true));
 }
+
+TEST(ShadowZoneColour, TheZoneNumbersAreSignedAmountsAddedToTheObjectsColourNotAColour)
+{
+    // 0 leaves a white sprite as it is (127 over 127.5 is one), negative darkens, positive brightens up to the clamp
+    EXPECT_EQ(ShadowZoneColour::LitWhite(0), 254);
+    EXPECT_EQ(ShadowZoneColour::LitWhite(-127), 0);
+    EXPECT_EQ(ShadowZoneColour::LitWhite(-200), 0) << "clamped at 0";
+    EXPECT_EQ(ShadowZoneColour::LitWhite(-63), 128);
+    EXPECT_EQ(ShadowZoneColour::LitWhite(100), 255) << "clamped at 255";
+}

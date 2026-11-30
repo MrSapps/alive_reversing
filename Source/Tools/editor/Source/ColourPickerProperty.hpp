@@ -22,4 +22,6 @@ private:
     const char* mPropertyName = nullptr;
     PropertyTreeWidget* mTree = nullptr;
     QLabel* mLabel = nullptr;
+    QWidget* mContainer = nullptr;
+    class QSpinBox* mSpins[3] = {nullptr, nullptr, nullptr};
 };

@@ -84,6 +84,16 @@ void ShadowZoneColour::Add(const Prepared& zone, s32 x, s32 y, bool backgroundSc
     g = FP_GetExponent(FP_FromInteger(g) + (zone.mGreen * amount));
 }
 
+s16 ShadowZoneColour::LitWhite(s16 zoneValue)
+{
+    s16 r = static_cast<s16>(127 + zoneValue);
+    s16 g = r;
+    s16 b = r;
+    Clamp(r, g, b);
+    const s32 lit = static_cast<s32>(r) * 2; // 255 * colour / 127.5
+    return static_cast<s16>(lit > 255 ? 255 : lit);
+}
+
 void ShadowZoneColour::Clamp(s16& r, s16& g, s16& b)
 {
     if (r > 255)

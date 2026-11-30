@@ -295,7 +295,7 @@ TEST(EditorUndoRoundTrip, PropertyColour)
 {
     RunPropertyTest("Shadow Zone", [](AutomationClient& c)
         {
-            return ClickPropertyRow(c, "RGB") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_RGB"}, {"value", "#102030"}}).value("ok", false);
+            return ClickPropertyRow(c, "RGB") && c.Call({{"cmd", "set_value"}, {"target", "propertyEditor_RGB_r"}, {"value", 16}}).value("ok", false);
         });
 }
 
