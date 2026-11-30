@@ -356,6 +356,14 @@ std::vector<SelectionHandle> EditorGraphicsScene::SelectedHandles() const
     return mTab->GetSelection().Handles();
 }
 
+void EditorGraphicsScene::ViewScaleChanged()
+{
+    for (auto& entry : mLineItems)
+    {
+        entry.second->ViewScaleChanged();
+    }
+}
+
 void EditorGraphicsScene::DisplayDependenciesChanged()
 {
     for (auto& entry : mRectItems)
@@ -968,6 +976,7 @@ void EditorGraphicsScene::HandlePlaceCollisionLineClick(QPointF scenePos)
         QPen ghostPen(QColor(255, 255, 0, 180));
         ghostPen.setStyle(Qt::DashLine);
         ghostPen.setWidth(2);
+        ghostPen.setCosmetic(true);
         ghostPen.setCosmetic(true);
 
         mCollisionLineGhost = new QGraphicsLineItem(QLineF(scenePos, scenePos));

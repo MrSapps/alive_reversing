@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Dialogs.hpp"
 #include "EditorTab.hpp"
 #include "ColoursEditor.hpp"
@@ -77,9 +78,10 @@ private:
 };
 
 // Zoom by 10% each time.
-const float KZoomFactor = 0.10f;
-const float KMaxZoomOutLevels = 6.0f;
-const float KMaxZoomInLevels = 14.0f;
+// One zoom step multiplies the scale (so a step looks the same at every zoom); the limits are the scale of the view in screen pixels per scene unit (one camera pixel)
+const float KZoomStep = 1.25f;
+const float KMinZoom = 0.4f;
+const float KMaxZoom = 32.0f;
 
 //INITIALIZE_EASYLOGGINGPP
 
@@ -612,21 +614,23 @@ void EditorTab::wheelEvent(QWheelEvent* pEvent)
 // figure out why and if there's a better way.
 void EditorTab::ZoomIn()
 {
-    if (iZoomLevel < 1.0f + (KZoomFactor*KMaxZoomInLevels))
+    if (iZoomLevel < KMaxZoom)
     {
-        iZoomLevel += KZoomFactor;
+        iZoomLevel = std::min(KMaxZoom, iZoomLevel * KZoomStep);
         ui->graphicsView->resetTransform();
         ui->graphicsView->setTransform(QTransform::fromScale(iZoomLevel, iZoomLevel), true);
+        mScene->ViewScaleChanged();
     }
 }
 
 void EditorTab::ZoomOut()
 {
-    if (iZoomLevel > 1.0f - (KZoomFactor*KMaxZoomOutLevels))
+    if (iZoomLevel > KMinZoom)
     {
-        iZoomLevel -= KZoomFactor;
+        iZoomLevel = std::max(KMinZoom, iZoomLevel / KZoomStep);
         ui->graphicsView->resetTransform();
         ui->graphicsView->setTransform(QTransform::fromScale(iZoomLevel, iZoomLevel), true);
+        mScene->ViewScaleChanged();
     }
 }
 
@@ -635,6 +639,7 @@ void EditorTab::ResetZoom()
     iZoomLevel = 1.0f;
     ui->graphicsView->resetTransform();
     ui->graphicsView->setTransform(QTransform::fromScale(iZoomLevel, iZoomLevel), true);
+    mScene->ViewScaleChanged();
 }
 
 EditorTab::~EditorTab()

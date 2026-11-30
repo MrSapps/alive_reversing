@@ -555,6 +555,8 @@ SET(data_conversion_src
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
     ObjectInit/Placement.hpp
+    ObjectInit/RectUse.hpp
+    ObjectInit/RectUse.cpp
     ObjectInit/Placement.cpp
     data_conversion/PathPlacement.hpp
     ObjectInit/SligInit.hpp

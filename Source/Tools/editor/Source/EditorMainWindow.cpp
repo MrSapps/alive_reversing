@@ -850,6 +850,20 @@ EditorMainWindow::~EditorMainWindow()
     mLevelHistory->setStack(nullptr);
     mGamePanel->SetDocument(nullptr);
     mGameHistory->setStack(nullptr);
+    // The documents are destroyed with the window's members, after the ui: clearing their undo stacks then signals (cleanChanged, Changed), and the slots of this window read the
+    // ui. Nothing of them may reach the window from here on, so they are cut off and destroyed while the ui is still there.
+    if (mGameDoc)
+    {
+        mGameDoc->disconnect();
+        mGameDoc->Undo().disconnect();
+    }
+    for (auto& entry : mLevelDocs)
+    {
+        entry.second->disconnect();
+        entry.second->Undo().disconnect();
+    }
+    mGameDoc.reset();
+    mLevelDocs.clear();
     m_Settings.sync();
     delete m_ui;
 }

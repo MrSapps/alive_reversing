@@ -389,13 +389,15 @@ public:
 
     std::string GetIconPath() const override
     {
-        if (mTlv.mGrabDirection == Path_Hoist::GrabDirection::eFacingRight)
+        // The picture follows the side the object is grabbed from (left, right) and has no side of its own for either
+        switch (mTlv.mGrabDirection)
         {
-            return "Hoist/Right";
-        }
-        else
-        {
-            return "Hoist/Right";
+            case Path_Hoist::GrabDirection::eFacingLeft:
+                return "Hoist/Left";
+            case Path_Hoist::GrabDirection::eFacingRight:
+                return "Hoist/Right";
+            default:
+                return "Hoist";
         }
     }
 
@@ -656,13 +658,15 @@ public:
 
     std::string GetIconPath() const override
     {
-        if (mTlv.mGrabDirection == Path_Edge::GrabDirection::eFacingRight)
+        // The picture follows the side the object is grabbed from (left, right) and has no side of its own for either
+        switch (mTlv.mGrabDirection)
         {
-            return "Edge/Right";
-        }
-        else
-        {
-            return "Edge/Right";
+            case Path_Edge::GrabDirection::eFacingLeft:
+                return "Edge/Left";
+            case Path_Edge::GrabDirection::eFacingRight:
+                return "Edge/Right";
+            default:
+                return "Edge";
         }
     }
 

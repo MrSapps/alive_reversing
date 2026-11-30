@@ -12,6 +12,14 @@
 #include <algorithm>
 #include <cmath>
 
+// Lines are as many screen pixels wide at any zoom (a scene-wide pen is a blob at 32x)
+static QPen ScreenPen(const QColor& colour, int width, Qt::PenStyle style)
+{
+    QPen pen(colour, width, style);
+    pen.setCosmetic(true);
+    return pen;
+}
+
 ResizeableArrowItem::ResizeableArrowItem(QGraphicsView* pView, CollisionObject* pLine, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper)
     : mView(pView)
     , mLine(pLine)
@@ -183,11 +191,11 @@ void ResizeableArrowItem::paint( QPainter* aPainter, const QStyleOptionGraphicsI
     // Change the pen depending on selection
     if ( isSelected() )
     {
-        aPainter->setPen( QPen ( Qt::red, 2, Qt::DashLine )  );
+        aPainter->setPen( ScreenPen(Qt::red, 2, Qt::DashLine)  );
     }
     else
     {
-        QPen p( Qt::black, 2, Qt::SolidLine );
+        QPen p = ScreenPen(Qt::black, 2, Qt::SolidLine);
         p.setJoinStyle( Qt::RoundJoin );
         aPainter->setPen( p );
     }
@@ -201,7 +209,9 @@ QPainterPath ResizeableArrowItem::shape() const
     // Calc arrow head lines based on the angle of the current line
     QLineF cLine = line();
 
-    const auto kArrowHeadLength = 8;
+    // Sizes are screen pixels when zoomed in past 1:1 (a stroke of 4 scene units would be 128 pixels at 32x)
+    const qreal unit = ScreenUnit();
+    const auto kArrowHeadLength = 8 * unit;
     const auto kArrowHeadAngle = 32;
 
     const qreal cLineAngle = cLine.angle();
@@ -227,7 +237,7 @@ QPainterPath ResizeableArrowItem::shape() const
     headLine2.lineTo( head2.p2() );
 
     QPainterPathStroker stroker;
-    stroker.setWidth( 4 );
+    stroker.setWidth( 4 * unit );
 
     // Join them together
     QPainterPath stroke = stroker.createStroke( mainLine );
@@ -243,7 +253,8 @@ QRectF ResizeableArrowItem::boundingRect() const
 
     QRectF bRect = pPath.controlPointRect();
 
-    QRectF adjusted( bRect.x()-1, bRect.y()-1, bRect.width()+2, bRect.height()+2 );
+    const qreal pad = ScreenUnit();
+    QRectF adjusted( bRect.x()-pad, bRect.y()-pad, bRect.width()+2*pad, bRect.height()+2*pad );
 
     return adjusted;
 }
@@ -252,7 +263,7 @@ void ResizeableArrowItem::Init()
 {
     setToolTip("Click and drag an edge of the line to resize it, or hold shift and click and drag to move the line");
 
-    QPen p( Qt::black, 2, Qt::SolidLine );
+    QPen p = ScreenPen(Qt::black, 2, Qt::SolidLine);
     p.setJoinStyle( Qt::RoundJoin );
     setPen( p );
 
@@ -292,7 +303,7 @@ void ResizeableArrowItem::CalcWhichEndOfLineClicked( QPointF aPos, Qt::KeyboardM
     // Ensure the distance is near the end, if not then only allow moving rather than resizing.
     if ( line().length() > 10 )
     {
-        const qreal tolerance = 10;
+        const qreal tolerance = 10 * ScreenUnit();
         const qreal shortestDistance = p1Distance.length() > p2Distance.length() ? p2Distance.length() : p1Distance.length();
         if ( shortestDistance > tolerance )
         {
@@ -303,6 +314,17 @@ void ResizeableArrowItem::CalcWhichEndOfLineClicked( QPointF aPos, Qt::KeyboardM
 
     m_endOfLineClicked = p1Distance.length() > p2Distance.length()  ? eLinePoints_P2 : eLinePoints_P1;
     m_AnchorPoint = m_endOfLineClicked == eLinePoints_P2 ? line().p1() : line().p2();
+}
+
+qreal ResizeableArrowItem::ScreenUnit() const
+{
+    return mView ? 1.0 / std::max<qreal>(1.0, mView->transform().m11()) : 1.0;
+}
+
+void ResizeableArrowItem::ViewScaleChanged()
+{
+    prepareGeometryChange();
+    update();
 }
 
 void ResizeableArrowItem::SetViewCursor(Qt::CursorShape cursor)

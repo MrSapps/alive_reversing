@@ -1,4 +1,5 @@
 #include "ResizeableRectItem.hpp"
+#include "../../relive_lib/ObjectInit/RectUse.hpp"
 #include "../../relive_lib/LevelColours.hpp"
 #include "CameraLayersItem.hpp"
 #include <algorithm>
@@ -21,11 +22,20 @@
 #include "../../relive_lib/Types.hpp"
 #include "../../relive_lib/data_conversion/EditorMapObjects.hpp"
 
+// Lines are as many screen pixels wide at any zoom (a scene-wide pen is a blob at 32x)
+static QPen ScreenPen(const QColor& colour, int width, Qt::PenStyle style)
+{
+    QPen pen(colour, width, style);
+    pen.setCosmetic(true);
+    return pen;
+}
+
 const quint32 ResizeableRectItem::kMinRectSize = 10;
 
 ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper, std::shared_ptr<SpriteContext> sprites)
       : mView(pView), mMapObject(pMapObject), mModel(model), mSnapSettings(snapSettings), mPointSnapper(snapper), mSprites(std::move(sprites))
 {
+    mPointObject = RectUse::Of(mMapObject->mBaseTlv->mTlvType) == RectUse::Kind::ePoint;
     ReadGeometry();
 
     Init();
@@ -38,7 +48,8 @@ ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMap
 qreal ResizeableRectItem::CalcZPos() const
 {
     // Why isn't area == 1 ?
-    float area = ((float)mWidth * (float)mHeight) / 4294836225.0f;
+    const QRectF outline = OutlineRect();
+    float area = ((float)outline.width() * (float)outline.height()) / 4294836225.0f;
     float percentArea = area * 100.0f;
 
     qreal zpos = 999999.0f - (percentArea*1000.0f);
@@ -229,36 +240,35 @@ void ResizeableRectItem::PaintOutline(QPainter* aPainter) const
     {
         return;
     }
-    QPen pen(Qt::black, 2, Qt::SolidLine);
+    QPen pen = ScreenPen(Qt::black, 2, Qt::SolidLine);
     if (isSelected())
     {
-        pen = QPen(Qt::red, 2, Qt::DashLine);
+        pen = ScreenPen(Qt::red, 2, Qt::DashLine);
     }
     else if (!PlacementProblem().isEmpty())
     {
-        pen = QPen(QColor(220, 0, 200), 3, Qt::SolidLine);
+        pen = ScreenPen(QColor(220, 0, 200), 3, Qt::SolidLine);
     }
     else if (mSpriteState == SpriteState::eError)
     {
-        pen = QPen(QColor(255, 140, 0), 2, Qt::SolidLine);
+        pen = ScreenPen(QColor(255, 140, 0), 2, Qt::SolidLine);
     }
     else
     {
         // A thin light line inside the black one: the black alone is lost on a dark foreground
-        aPainter->setPen(QPen(QColor(255, 255, 255, 170), 4, Qt::SolidLine));
+        aPainter->setPen(ScreenPen(QColor(255, 255, 255, 170), 4, Qt::SolidLine));
         aPainter->setBrush(Qt::NoBrush);
-        aPainter->drawRect(QRectF(0, 0, mWidth, mHeight));
+        aPainter->drawRect(OutlineRect());
     }
     aPainter->setPen(pen);
     aPainter->setBrush(Qt::NoBrush);
-    aPainter->drawRect(QRectF(0, 0, mWidth, mHeight));
+    aPainter->drawRect(OutlineRect());
 }
 
 void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsItem* /*aOption*/, QWidget* /*aWidget*/)
 {
-    QRectF cRect(0, 0, mWidth, mHeight);
-
     ResolveSprite();
+    QRectF cRect = OutlineRect();
     bool spriteShown = mSpriteState == SpriteState::eShown;
     if (spriteShown && mSprites && !mSprites->OnlyObject().isEmpty() && QString::fromStdString(mMapObject->mBaseTlv->mId.ToString()) != mSprites->OnlyObject())
     {
@@ -286,25 +296,30 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 
     if ( isSelected() )
     {
-        aPainter->setPen( QPen ( Qt::red, 2, Qt::DashLine ) );
+        aPainter->setPen( ScreenPen( Qt::red, 2, Qt::DashLine ) );
     }
     else if (!PlacementProblem().isEmpty())
     {
         // Not where its type's rule puts it (no floor under it, or the floor moved): a magenta outline, and the tooltip says why
-        aPainter->setPen( QPen( QColor(220, 0, 200), 3, Qt::SolidLine ) );
+        aPainter->setPen( ScreenPen( QColor(220, 0, 200), 3, Qt::SolidLine ) );
     }
     else if (mSpriteState == SpriteState::eError)
     {
         // The sprite could not be loaded: an outline in another colour (the tooltip says why).
-        aPainter->setPen( QPen( QColor(255, 140, 0), 2, Qt::SolidLine ) );
+        aPainter->setPen( ScreenPen( QColor(255, 140, 0), 2, Qt::SolidLine ) );
     }
     else
     {
         // Draw normal rect
-        aPainter->setPen( QPen( Qt::black, 2, Qt::SolidLine ) );
+        aPainter->setPen( ScreenPen( Qt::black, 2, Qt::SolidLine ) );
     }
     
-    if (spriteShown)
+    if (spriteShown && mPointObject)
+    {
+        // Only a point of the rectangle matters to the game: what is outlined is the picture
+        aPainter->setBrush( Qt::NoBrush );
+    }
+    else if (spriteShown)
     {
         // The sprite says what the object is: the icon is not drawn under it. The rectangle stays what is selected, dragged and resized: an outline with a light
         // translucent fill.
@@ -365,7 +380,23 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 QRectF ResizeableRectItem::RectBounds() const
 {
     qreal penWidth = 2;
-    return QRectF(0 - penWidth / 2, 0 - penWidth / 2, mWidth + penWidth, mHeight + penWidth);
+    const QRectF rect = OutlineRect();
+    return QRectF(rect.x() - penWidth / 2, rect.y() - penWidth / 2, rect.width() + penWidth, rect.height() + penWidth);
+}
+
+bool ResizeableRectItem::PointShown() const
+{
+    if (!mPointObject)
+    {
+        return false;
+    }
+    ResolveSprite();
+    return mSpriteState == SpriteState::eShown && !mSpriteRect.isEmpty();
+}
+
+QRectF ResizeableRectItem::OutlineRect() const
+{
+    return PointShown() ? mSpriteRect : QRectF(0, 0, mWidth, mHeight);
 }
 
 QRectF ResizeableRectItem::boundingRect() const
@@ -649,6 +680,11 @@ void ResizeableRectItem::Init()
 
 ResizeableRectItem::eResize ResizeableRectItem::getResizeLocation( QPointF aPos, QRectF aRect )
 {
+    if (PointShown())
+    {
+        // Only a point of the rectangle matters: no size to change
+        return eResize_None;
+    }
     const auto x = aPos.x();
     const auto y = aPos.y();
     const auto& bRect = aRect;
@@ -711,7 +747,8 @@ ResizeableRectItem::eResize ResizeableRectItem::getResizeLocation( QPointF aPos,
 
 bool ResizeableRectItem::IsNear( qreal xP1, qreal xP2 )
 {
-    qreal tolerance = 8; // aka epsilon
+    // Eight screen pixels, whatever the zoom
+    qreal tolerance = mView ? 8 / std::max<qreal>(1.0, mView->transform().m11()) : 8; // aka epsilon
     if ( mWidth <= static_cast<int>(kMinRectSize) || mHeight <= static_cast<int>(kMinRectSize) )
     {
         tolerance = 1;

@@ -53,6 +53,8 @@ public:
         return mShadowZones;
     }
     void ShadowZonesChanged();
+    // The view's zoom changed: what is drawn in screen pixels (the collision lines' strokes) is worked out again
+    void ViewScaleChanged();
 
     explicit EditorGraphicsScene(EditorTab* pTab);
     ~EditorGraphicsScene();

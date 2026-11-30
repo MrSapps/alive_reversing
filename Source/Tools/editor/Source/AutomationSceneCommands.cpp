@@ -100,6 +100,13 @@ namespace Automation
                 j["spriteY"] = spriteRect.y();
                 j["spriteWidth"] = spriteRect.width();
                 j["spriteHeight"] = spriteRect.height();
+                const QRectF pick = rect->PickSceneRect();
+                j["pickX"] = pick.x();
+                j["pickY"] = pick.y();
+                j["pickWidth"] = pick.width();
+                j["pickHeight"] = pick.height();
+                j["iconPath"] = rect->IconPath().toStdString();
+                j["outlinedByPicture"] = rect->OutlinedByPicture();
                 j["tooltip"] = rect->toolTip().toStdString();
                 j["hasIcon"] = rect->HasIcon();
                 j["iconShown"] = rect->IconShown();
@@ -216,6 +223,7 @@ namespace Automation
                 const qreal wanted = request.at("scale").get<qreal>();
                 scaled->resetTransform();
                 scaled->scale(wanted, wanted);
+                tab->GetScene().ViewScaleChanged();
             }
             tab->CenterViewOn(QPointF(request.at("x").get<qreal>(), request.at("y").get<qreal>()));
             // The view's scale (scene units to pixels) and size, so the caller can zoom until what it wants fits

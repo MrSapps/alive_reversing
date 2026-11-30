@@ -946,3 +946,21 @@ TEST(DataDriven, TheKnownTintClassesAreUniqueCoverEveryClassTheConverterWritesAn
     EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eLiftPoint), "lift_point");
     EXPECT_STREQ(LevelColours::ClassOf(ReliveTypes::eDoor), "") << "a door takes no level colour";
 }
+
+
+// ---- what a TLV's rectangle means to the game (ObjectInit/RectUse.hpp) ----
+
+#include "../ObjectInit/RectUse.hpp"
+
+TEST(RectUse, TheSecurityOrbIsAPointTypeAndTheTypesThatReadTheSizeAreAreas)
+{
+    EXPECT_EQ(RectUse::Of(ReliveTypes::eSecurityOrb), RectUse::Kind::ePoint);
+    EXPECT_NE(std::string(RectUse::Reason(ReliveTypes::eSecurityOrb)).find("SecurityOrb.cpp"), std::string::npos);
+    // A trigger, a range, a floor to stand on and a door are areas: the size is read
+    for (const ReliveTypes area : {ReliveTypes::eDeathDrop, ReliveTypes::eSoftLanding, ReliveTypes::eMotionDetector, ReliveTypes::eTrapDoor, ReliveTypes::eDoor, ReliveTypes::eHoist, ReliveTypes::eEdge,
+                                   ReliveTypes::eLiftPoint, ReliveTypes::eMusicTrigger, ReliveTypes::eShadowZone, ReliveTypes::eMudokon})
+    {
+        EXPECT_EQ(RectUse::Of(area), RectUse::Kind::eArea) << static_cast<int>(area);
+        EXPECT_STREQ(RectUse::Reason(area), "");
+    }
+}

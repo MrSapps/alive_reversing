@@ -15,6 +15,9 @@
 #include "../../relive_lib/ObjectInit/DisplayPlacement.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <vector>
 #include "../../../relive_lib/data_conversion/file_system.hpp"
 #include <QDir>
 
@@ -788,4 +791,71 @@ TEST(SpriteContext, TheFixtureHasThreeDoorThemesAndTheListIsScannedOnEveryCall)
     sprites.SetLocation(QString(), Fixtures() + QStringLiteral("/theme_data"));
     const auto names = sprites.ThemeNames(GameType::eAe, ThemedType::eDoor);
     EXPECT_EQ(names, (std::vector<std::string>{"BarracksMetal", "Feeco", "Mines"}));
+}
+
+// ---- which pictures follow a direction property (fb1 item 7) ----
+//
+// For each type that has a direction, side or facing property, the property is set to its two values and the picture's flip is asked for. FOLLOWS: the flip differs. A type that has no
+// picture without a level (SpecFor false) or whose picture has no side is named in the output and is not an error. The list is the survey the answer to the user is made from.
+
+namespace
+{
+    struct DirectionCase
+    {
+        const char* mName;
+        ReliveTypes mType;
+        GameType mGame;
+        std::function<void(MapObjectBase&, bool)> mSet;
+        // The picture is expected to flip with the property (the others are listed, not checked: some need the model, a drill's picture flips with its direction in SpritePlacement.cpp:448)
+        bool mExpectFlip;
+    };
+
+    template <class T>
+    static T& Tlv(MapObjectBase& object)
+    {
+        return static_cast<T&>(*object.mBaseTlv);
+    }
+}
+
+TEST(SpritePlacement, EveryPictureWhoseTypeHasADirectionFollowsItOrIsListed)
+{
+    using relive::reliveXDirection;
+    const std::vector<DirectionCase> cases = {
+        {"slig facing", ReliveTypes::eSlig, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Slig>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"slog facing", ReliveTypes::eSlog, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Slog>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"mudokon facing", ReliveTypes::eMudokon, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Mudokon>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"fleech facing", ReliveTypes::eFleech, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Fleech>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"glukkon facing", ReliveTypes::eGlukkon, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Glukkon>(o).mFacing = l ? relive::Path_Glukkon::Facing::eLeft : relive::Path_Glukkon::Facing::eRight; }, true},
+        {"greeter facing", ReliveTypes::eGreeter, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Greeter>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"flying slig facing", ReliveTypes::eFlyingSlig, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_FlyingSlig>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"drill direction", ReliveTypes::eDrill, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Drill>(o).mDrillDirection = l ? relive::Path_Drill::DrillDirection::eLeft : relive::Path_Drill::DrillDirection::eRight; }, false},
+        {"train door direction", ReliveTypes::eTrainDoor, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_TrainDoor>(o).mDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"rolling ball stopper direction", ReliveTypes::eRollingBallStopper, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_RollingBallStopper>(o).mStopDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"bell hammer direction (AO)", ReliveTypes::eBellHammer, GameType::eAo, [](MapObjectBase& o, bool l) { Tlv<relive::Path_BellHammer>(o).mDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, true},
+        {"slurg facing", ReliveTypes::eSlurg, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Slurg>(o).mFacing = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+        {"crawling slig direction", ReliveTypes::eCrawlingSlig, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_CrawlingSlig>(o).mCrawlDirection = l ? relive::Path_CrawlingSlig::CrawlDirection::eLeft : relive::Path_CrawlingSlig::CrawlDirection::eRight; }, false},
+        {"motion detector initial direction", ReliveTypes::eMotionDetector, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_MotionDetector>(o).mInitialMoveDirection = l ? relive::Path_MotionDetector::InitialMoveDirection::eLeft : relive::Path_MotionDetector::InitialMoveDirection::eRight; }, false},
+        {"boom machine pipe side", ReliveTypes::eBoomMachine, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_BoomMachine>(o).mPipeSide = l ? relive::Path_BoomMachine::PipeSide::eLeft : relive::Path_BoomMachine::PipeSide::eRight; }, false},
+        {"explosion set start direction", ReliveTypes::eExplosionSet, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_ExplosionSet>(o).mStartDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+        {"meat sack fall direction", ReliveTypes::eMeatSack, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_MeatSack>(o).mMeatFallDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+        {"rolling ball direction", ReliveTypes::eRollingBall, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_RollingBall>(o).mRollDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+        {"door exit direction", ReliveTypes::eDoor, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_Door>(o).mExitDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+        {"trap door direction", ReliveTypes::eTrapDoor, GameType::eAe, [](MapObjectBase& o, bool l) { Tlv<relive::Path_TrapDoor>(o).mDirection = l ? reliveXDirection::eLeft : reliveXDirection::eRight; }, false},
+    };
+    for (const DirectionCase& c : cases)
+    {
+        auto object = NewObject(c.mType, 100, 200, 40, 60);
+        SpriteSpec left;
+        SpriteSpec right;
+        c.mSet(*object, true);
+        const bool hasLeft = SpritePlacement::SpecFor(*object, c.mGame, left);
+        c.mSet(*object, false);
+        const bool hasRight = SpritePlacement::SpecFor(*object, c.mGame, right);
+        const bool follows = hasLeft && hasRight && (left.mFlipX != right.mFlipX || left.mObjX != right.mObjX || std::string(left.mAnim) != right.mAnim);
+        std::printf("DIRECTION %-34s %s\n", c.mName, !hasLeft ? "no picture without a model or level" : (follows ? "FOLLOWS" : "picture does not change"));
+        if (c.mExpectFlip)
+        {
+            EXPECT_TRUE(follows) << c.mName << " has a picture that should follow its direction";
+        }
+    }
 }

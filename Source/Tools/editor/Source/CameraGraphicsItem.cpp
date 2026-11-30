@@ -14,6 +14,7 @@ CameraGraphicsItem::CameraGraphicsItem(EditorCamera* pCamera, int xpos, int ypos
 {
     QPen pen;
     pen.setWidth(2);
+    pen.setCosmetic(true);
     pen.setColor(QColor::fromRgb(120, 120, 120));
     setPen(pen);
     setZValue(1.0);

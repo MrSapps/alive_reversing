@@ -1,0 +1,52 @@
+{
+    "attributes": {
+        "flip_x": false,
+        "flip_y": false,
+        "frame_rate": 4,
+        "loop": true,
+        "loop_start_frame": 0,
+        "max_height": 8,
+        "max_width": 16,
+        "palette_depth": 64
+    },
+    "frames": [
+        {
+            "bound_max": {
+                "x": 0,
+                "y": 0
+            },
+            "bound_min": {
+                "x": 0,
+                "y": 0
+            },
+            "height": 8,
+            "points_count": 0,
+            "sprite_height": 8,
+            "sprite_sheet_x": 0,
+            "sprite_sheet_y": 0,
+            "sprite_width": 16,
+            "width": 16,
+            "x_offset": -8,
+            "y_offset": -8
+        },
+        {
+            "bound_max": {
+                "x": 0,
+                "y": 0
+            },
+            "bound_min": {
+                "x": 0,
+                "y": 0
+            },
+            "height": 8,
+            "points_count": 0,
+            "sprite_height": 8,
+            "sprite_sheet_x": 16,
+            "sprite_sheet_y": 0,
+            "sprite_width": 16,
+            "width": 16,
+            "x_offset": -8,
+            "y_offset": -8
+        }
+    ]
+}

@@ -71,6 +71,21 @@ public:
     }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
+    // Where the item is picked and resized, in the scene (the rectangle, or the picture of a type whose game uses only a point of its rectangle)
+    QRectF PickSceneRect() const
+    {
+        return shape().boundingRect().translated(x(), y());
+    }
+    // The icon drawn when there is no sprite (a resource path, empty for none)
+    QString IconPath() const
+    {
+        return mIconPath;
+    }
+    // True when the picture is what is outlined and picked (RectUse.hpp) and the rectangle is not drawn
+    bool OutlinedByPicture() const
+    {
+        return PointShown();
+    }
     // The animation the sprite is drawn from ("group/name") and whether it is flipped; empty when no sprite is shown
     QString SpriteAnimation() const;
     bool SpriteFlipped() const;
@@ -133,6 +148,9 @@ private:
     void UpdateToolTip() const;
     // The rectangle with its pen: where the item is picked and resized.
     QRectF RectBounds() const;
+    // What is outlined and picked: the rectangle, or the picture for a type whose game uses only a point of its rectangle (RectUse.hpp)
+    QRectF OutlineRect() const;
+    bool PointShown() const;
 
     enum class SpriteState
     {
@@ -151,6 +169,7 @@ private:
     QPixmap m_Pixmap;
     QGraphicsView* mView = nullptr;
     MapObjectBase* mMapObject = nullptr;
+    bool mPointObject = false;
     Model& mModel;
     // Where the object was when the button went down.
     int mPressX = 0;

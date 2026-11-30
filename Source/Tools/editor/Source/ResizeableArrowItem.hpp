@@ -23,6 +23,8 @@ public:
     // Takes the geometry from the model. The only way an item's
     // line changes; the scene calls it when the model says the line changed.
     void SyncFromModel();
+    // The view was zoomed: the shape is a stroke of screen pixels, so it changes with the scale
+    void ViewScaleChanged();
 
 
 protected:
@@ -52,6 +54,8 @@ private:
     QPointF m_AnchorPoint;
     QLineF m_MouseDownLine;
     bool m_MouseIsDown = false;
+    // One screen pixel in scene units when zoomed in (1 at 1:1 and below)
+    qreal ScreenUnit() const;
     QGraphicsView* mView = nullptr;
     CollisionObject* mLine = nullptr;
     Model& mModel;

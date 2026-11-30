@@ -43,3 +43,16 @@ Written by the editor agent for the user's final review, the counterpart of `ASS
 - **The mod tree lists the mod's own levels only**, not the base game's (a base level is chosen in a drop-down, never browsed or opened from the tree).
 - **No "Pick in view" button for the Start position**: x and y are typed (the doc calls it optional).
 - **Docs**: `EDITOR_GUIDE.md` 3c to 3f describe the game, level and colour panels; the Start form is described there too.
+
+## 5. After the first hands-on session (2026-11-30)
+
+Items from the user's first real use. Facts first, then what is not proved.
+
+### Zoom, point objects, side pictures, quit (items 1, 6, 7, 8)
+
+- **Zoom cap 2.4x became 32x** (`EditorTab.cpp` `KZoomStep` 1.25, `KMinZoom` 0.4, `KMaxZoom` 32). A step multiplies; the old step added 0.1. Anything that counted steps (`center_view zoom_in`) now gets different scales (the sprite screenshot tests use `scale` directly where it matters). 32 is my choice for "much further"; not asked.
+- **Screen-sized lines at high zoom**: the outlines of objects (`ResizeableRectItem::ScreenPen`), the arrow items (collision lines: stroke, head, hit tolerance in `ResizeableArrowItem::ScreenUnit`, recomputed by `EditorGraphicsScene::ViewScaleChanged` on every zoom), the camera frame and the move ghost are cosmetic. The resize handle tolerance (8) is eight screen pixels (`IsNear`). Seen in screenshots at 3x and 16x (`build-ui/shots/fb1_*`); not looked at for every item type. Pictures are drawn with smooth scaling, so at 16x and 32x they are blurry (not changed). The camera name labels scale with the scene (they are not annotations of the link overlay): huge at 32x.
+- **Picture memory and zoom**: the picture store is not touched by zoom (a test compares `decodedBytes` before and after 200 zoom steps).
+- **Point objects** (`RectUse.hpp`, `RECT_USE.md`): 14 types, decided by reading constructors and the lookups (method in the file). The unclear types are listed there and left as areas. The decision is a static reading of the code plus the existing placement proof for the orb (214 AE and 24 AO rows of the spawn dump match exactly); the other 13 point types have no dump rows checked here. A mod author's game_config rule that read a TLV's rectangle would not be noticed (none exists in the shipped configs).
+- **Side pictures** (item 7): `Editor_Hoist::GetIconPath` and `Editor_Edge::GetIconPath` had a copy-paste bug (both branches returned the right picture) and no picture for "any direction". The survey of the others is `SpritePlacement.EveryPictureWhoseTypeHasADirectionFollowsItOrIsListed` and `EDITOR_GUIDE.md` section 10.
+- **Quit crash** (item 8): the main window destroyed `m_ui` before the game and level documents, whose undo stacks then signalled into it. They are now cut off and destroyed first (`~EditorMainWindow`). Test `EditorLevel.QuittingWithAnUnsavedGameConfigAndAnUnsavedLevelExitsCleanlyWhetherSavedOrDiscarded` fails (ASan, exit code) without the change. Quitting with an unsaved game config asks (Save, Discard, Cancel) with the text "Some paths or levels have unsaved changes": the game config is counted with the levels, and the text does not name it (a wording gap; changing it needs the translations updated).

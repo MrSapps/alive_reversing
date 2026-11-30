@@ -335,3 +335,42 @@ TEST(EditorLevel, ClosingWithUnsavedLevelValuesAsksAndDiscardingLeavesTheFileAlo
     ASSERT_TRUE(WaitForEditorExit(editor, 10000));
     EXPECT_EQ(ReadAll(setup.mLevelInfo), onDisk);
 }
+
+// Quitting with a game config and a level that both have unsaved changes: the window destroys its documents while its ui is still there (a document's undo stack signalling into a
+// half destroyed window was a use after free at quit under ASan, which makes the editor's exit code non zero)
+TEST(EditorLevel, QuittingWithAnUnsavedGameConfigAndAnUnsavedLevelExitsCleanlyWhetherSavedOrDiscarded)
+{
+    for (const bool save : {false, true})
+    {
+        EditorProcess editor;
+        AutomationClient client;
+        QString socketName;
+        ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+        LevelSetup setup;
+        ASSERT_TRUE(SetUpLevel(client, setup));
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}}).value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "game_add_switch"}, {"name", "quit_test"}}).at("result").value("ok", false));
+        ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}}).value("ok", false));
+        ASSERT_TRUE(SetLevelRow(client, "Reverb", 2));
+        ASSERT_TRUE(client.Call({{"cmd", "game_state"}}).at("result").value("dirty", false)) << "the game config has unsaved changes";
+        ASSERT_TRUE(LevelState(client).value("dirty", false)) << "the level has unsaved changes";
+        const std::string levelOnDisk = ReadAll(setup.mLevelInfo);
+
+        // One prompt for all of it (paths, levels and the game config)
+        const int closeId = client.SendCommand({{"cmd", "close"}});
+        ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", save ? "@active_modal_button:Save" : "@active_modal_button:Discard"}}).value("ok", false)) << "no prompt about the unsaved changes";
+        client.WaitForResponseUnlessDisconnected(closeId, 5000);
+        ASSERT_TRUE(WaitForEditorExit(editor, 10000));
+        EXPECT_EQ(editor.exitStatus(), QProcess::NormalExit);
+        EXPECT_EQ(editor.exitCode(), 0) << "the editor did not exit cleanly (ASan reports make the exit code non zero)";
+        if (save)
+        {
+            EXPECT_NE(ReadAll(setup.mLevelInfo), levelOnDisk) << "Save wrote the level's values";
+            EXPECT_NE(ReadAll(setup.mMod + "/game_config.json").find("quit_test"), std::string::npos) << "Save wrote the game config";
+        }
+        else
+        {
+            EXPECT_EQ(ReadAll(setup.mLevelInfo), levelOnDisk);
+        }
+    }
+}

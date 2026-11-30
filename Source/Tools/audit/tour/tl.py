@@ -4,7 +4,7 @@ import base64, json, os, socket, struct, subprocess, sys, time
 # Screenshots go to <build>/shots/tour_*.png; scratch files (sockets, logs, recovery copies) to <build>/tour. Everything runs offscreen.
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..'))
 BUILD = os.environ.get('TOUR_BUILD', os.path.join(ROOT, 'build-ui'))
-ED = os.path.join(BUILD, 'Source/Tools/editor/relive-editor')
+ED = os.environ.get('TOUR_ED', os.path.join(BUILD, 'Source/Tools/editor/relive-editor'))
 DATA = {'ae': os.environ['TOUR_AE_DATA'], 'ao': os.environ['TOUR_AO_DATA']}
 SHOTS = os.path.join(BUILD, 'shots')
 SCRATCH = os.path.join(BUILD, 'tour')

@@ -329,6 +329,19 @@ since asks where to save, so recovering can never overwrite someone else's file.
 * **Orange:** its picture could not be loaded (for example a theme that is not found). The tooltip says why. The object
   and its values are kept.
 * No outline beyond the rectangle: nothing wrong.
+* **Objects with only a point** (the security orb, a meat sack, a rolling ball, background animations and a few others: `RECT_USE.md`): the game puts these at the top left of
+  the TLV's rectangle and never reads its size, so no rectangle is drawn. What is outlined, picked, hovered and rubber-banded is the **picture**, there are no resize handles, and dragging
+  the picture moves the object. The saved rectangle is left as it is. An object of such a type whose picture is not shown (sprites off, no picture) keeps its rectangle.
+
+**Zoom (fb1):** the view goes from 0.4x to 32x (one screen pixel per camera pixel is 1x; **Ctrl + wheel** or View > Zoom in/out step by a factor of 1.25, **Zoom reset** returns to 1x).
+Outlines, collision lines and their arrows, resize handles and the camera frame stay a few screen pixels wide at every zoom past 1x; the pictures scale. Zooming does not change what
+the picture store keeps decoded.
+
+**Pictures that follow a side:** a hoist's and an edge's picture shows the side it is grabbed from (left, right, or the plain one for any direction) and changes at once with the
+property, and with undo. Of the types with a direction, side or facing, the pictures of the slig, slog, mudokon, fleech, glukkon, greeter, flying slig, drill, train door, rolling ball
+stopper and (AO) bell hammer follow it. The crawling slig crawls a random way when made, so its picture is not tied to its direction; a slurg is made facing right whatever its facing; the
+door's exit direction, a meat sack's fall direction, the boom machine's pipe side and the trap door, motion detector, explosion set and rolling ball directions have no picture of their own to turn
+(the unit test `SpritePlacement.EveryPictureWhoseTypeHasADirectionFollowsItOrIsListed` prints the list).
 
 ## 11. Making the pictures again
 
