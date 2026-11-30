@@ -37,6 +37,7 @@
 #include "../../AliveLibAE/DDCheat.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include "../../AliveLibAO/DDCheat.hpp"
+#include "../../AliveLibAO/MotionDetector.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -2631,20 +2632,24 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mBeams.clear();
-    for (s32 i = 0; isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        ::MotionDetector* pDetector = pObj && !pObj->GetDead() ? dynamic_cast<::MotionDetector*>(pObj) : nullptr;
+        ::MotionDetector* pDetector = isAe && pObj && !pObj->GetDead() ? dynamic_cast<::MotionDetector*>(pObj) : nullptr;
+        AO::MotionDetector* pAoDetector = !isAe && pObj && !pObj->GetDead() ? dynamic_cast<AO::MotionDetector*>(pObj) : nullptr;
         PSX_RECT laser = {};
         BeamAt beam;
-        if (pDetector && pDetector->BeamNow(laser, beam.mMinX, beam.mMaxX, beam.mVel256, beam.mPause, beam.mDrift256))
+        // (AO's has no greeter to go along with)
+        const bool on = pDetector ? pDetector->BeamNow(laser, beam.mMinX, beam.mMaxX, beam.mVel256, beam.mPause, beam.mDrift256) : pAoDetector && pAoDetector->BeamNow(laser, beam.mMinX, beam.mMaxX, beam.mVel256, beam.mPause);
+        if (on)
         {
+            const BaseAnimatedWithPhysicsGameObject* pBody = pDetector ? static_cast<const BaseAnimatedWithPhysicsGameObject*>(pDetector) : pAoDetector;
             beam.mX1 = laser.x;
             beam.mY1 = laser.y;
             beam.mX2 = laser.w;
             beam.mY2 = laser.h;
-            beam.mHalf = pDetector->GetSpriteScale() != FP_FromInteger(1);
-            beam.mEndPause = ::MotionDetector::kEndPause + 1;
+            beam.mHalf = pBody->GetSpriteScale() != FP_FromInteger(1);
+            beam.mEndPause = (pDetector ? ::MotionDetector::kEndPause : AO::MotionDetector::kEndPause) + 1;
             world.mBeams.push_back(beam);
         }
     }

@@ -280,6 +280,23 @@ void MotionDetector::VUpdate()
     }
 }
 
+bool MotionDetector::BeamNow(PSX_RECT& laser, s32& minX, s32& maxX, s32& velX256, s32& pause) const
+{
+    MotionDetectorLaser* pLaser = static_cast<MotionDetectorLaser*>(sObjectIds.Find_Impl(mLaserId));
+    if (!pLaser || SwitchStates_Get(mDisableSwitchId) != 0)
+    {
+        return false;
+    }
+    laser = pLaser->VGetBoundingRect();
+    minX = FP_GetExponent(mTopLeftX);
+    maxX = FP_GetExponent(mBottomRightX);
+    const s32 speed = std::abs(mSpeed.fpValue) / 256;
+    velX256 = mState == States::eMoveRight_0 || mState == States::eWaitThenMoveRight_3 ? speed : -speed;
+    const bool waiting = mState == States::eWaitThenMoveLeft_1 || mState == States::eWaitThenMoveRight_3;
+    pause = waiting ? std::max(0, mPauseTimer - static_cast<s32>(sGnFrame) + 1) : 0;
+    return true;
+}
+
 std::vector<::BaseGameObject::NotStateMemory> MotionDetector::VNotStateMemory()
 {
     // What it was last drawn with

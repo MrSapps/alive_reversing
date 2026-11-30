@@ -60,6 +60,12 @@ public:
 
     void SetDontComeBack(bool bDontComeBack);
 
+    // For the bot: where the beam is, the ends it goes between and what it moves a frame (x256, the way it goes
+    // or is about to) and for how many frames more it waits at an end (kEndPause each time). False for one that
+    // is switched off. (AE's MotionDetector::BeamNow, without the greeters.)
+    static constexpr s32 kEndPause = 15;
+    bool BeamNow(PSX_RECT& laser, s32& minX, s32& maxX, s32& velX256, s32& pause) const;
+
     Guid mTlvId;
     enum class States : s16
     {
