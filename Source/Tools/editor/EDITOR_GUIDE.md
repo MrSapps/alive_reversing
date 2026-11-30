@@ -234,6 +234,21 @@ Switch ids and exits are drawn **on the path view** (the level is the graph's la
 
 **Show all** checks the exits of other paths too, in the background, and a broken one shows its red "!" without selecting it. Following into the game's own data opens a copy that is named "(game data copy)", closes without a question while you have not changed it, and is only ever saved with Save As.
 
+**Link lines go around objects (fb1).** A switch link or a same-path exit is a straight line when nothing is in the way; otherwise it is a bent line (horizontal and vertical parts) around the shown bounds of the other objects and
+around the tags, the same every time for the same layout. Parallel links between the same two objects are told apart. Labels are placed on their own line where no object, tag, other label or other line touches them (a label with no free place is
+left out). The picture is the shown bounds of a type that draws no rectangle.
+
+**Dragging a link (fb1).** Press on a switch link's line (not over an object) and drag: the line takes a bend point there (a bend point that already exists is moved); press on the label and drag it along the line. Each drag is one
+undo step; right-click the line or label > **Reset route** (one undo step) puts the link back. The routes are saved in the path file next to "map", in an `editor` block the game never reads (`link_routes`, `LinkRouteStore.hpp`):
+each entry names the two objects by their TLV ids and the labels of their switch fields and holds where the two were; it applies only while both are still there, so moving, deleting or making again either end puts the link back to the
+automatic route, and a stale entry is dropped the next time the routes are written.
+
+**Pictures far from their rectangle (fb1).** Where the game puts an object away from its rectangle (a flying slig on the end of a track line a camera away, a lift's platform, a trap door), a thin dashed line joins the rectangle (or a small diamond
+for a type that draws no rectangle) to the picture. Drag the diamond, the line or the picture: the rectangle moves by the mouse's delta and the picture follows the game's rule. A spawner shows the creature it makes, dimmed. The tooltip says why.
+
+**The security door's picture (fb1).** The picture is at the TLV's own X and Y, the rectangle is the area where Abe must stand. Drag the picture to change X and Y, drag the rectangle to move both, resize it to leave the picture;
+right-click > **Reset picture position** puts X and Y where the originals have them. (RECT_USE.md has the measurement.)
+
 **Zoom:** all annotations (link labels, arrows' heads, exit badges, "!" marks, the link handles and the camera name labels) keep the same size on the screen at every zoom; the objects' own pictures, LCD text and names are part of the level and scale with it. Zoomed far out, labels of "show all" are left out (the arrows stay) and a badge becomes a dot; labels never cover each other.
 
 

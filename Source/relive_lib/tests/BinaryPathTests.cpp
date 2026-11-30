@@ -2,6 +2,7 @@
 // that removed themselves (an opened slam door) without reloading the path.
 
 #include "BinaryPath.hpp"
+#include "nlohmann/json.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include <gtest/gtest.h>
 

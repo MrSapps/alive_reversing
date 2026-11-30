@@ -163,6 +163,105 @@ Do you want to overwrite it?</source>
     </message>
 </context>
 <context>
+    <name>ColoursEditor</name>
+    <message>
+        <source>This path has colours of its own (replacing the level&apos;s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tints: the colour objects of a class are made with (a class with no row has no tint)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add tint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove tint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Palettes: the palette objects of a class load (a .pal file of the mod&apos;s or the game&apos;s data)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Palette file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The editor&apos;s previews show the tints but not the palette swaps (the sprites are the converted pictures, not paletted ones).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add palette</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove palette</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click for a colour picker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add tint %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change tint %1 to %2, %3, %4</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove tint %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change the class of tint %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add palette for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change palette of %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove palette of %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change the class of palette %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tint of %1 (each of red, green, blue is what 127 means: no change)</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>DeleteCameraCommand</name>
     <message>
         <source>Delete camera at %1,%2</source>
@@ -338,6 +437,22 @@ Do you want to overwrite it?</source>
     </message>
     <message>
         <source>Disconnect %1 (switch %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset picture position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Puts the picture where the original levels have it against the rectangle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Puts this link&apos;s line and label back where the editor places them</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1006,6 +1121,153 @@ Its last lines:
         <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Game undo history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The colours of this level&apos;s objects (level_info.json: tints, palettes). Every path of the level has them; an ender path that has colours of its own uses those instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (open): %n place(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n place(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>game config: %n place(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No mod is open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No level %1 to copy the values of</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level of the game has that name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Made level %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The mod has no such level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A path of the level is open: close it first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level&apos;s values have unsaved changes: save or undo them first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level is named by: %1. Remove those first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level %1 moved to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level name is letters, digits and _, and not the one it has</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level of the mod or of the game has that name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An open path has unsaved changes: save or close it first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config has unsaved changes: save or undo them first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The folder could not be renamed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The files could not be written: nothing was changed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An open path could not be saved: nothing was changed (the open paths show the new name; undo it)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some files could not be put in place</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Renamed level %1 to %2 (%n file(s) and the game config changed)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Game*</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This mod has no game_config.json of its own yet: these are the game&apos;s values. Saving writes the mod&apos;s own file, which then replaces the game&apos;s lists for this mod.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config of this mod (game_config.json): saved with Save while this panel is current.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 (open): %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Saved the game config together with %n path(s): the switches that were renamed have the same names in both</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The game config of the mod has unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Do you want to save it (to its game_config.json)?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config is read only: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some paths, levels or the game config have unsaved changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorTab</name>
@@ -1084,6 +1346,212 @@ Overwrite them with the ones of this path?</source>
         <source>Snap to floor</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>This path&apos;s OWN colours: they replace the level&apos;s colours for this path (an ender path has its own).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This path uses the level&apos;s colours (shown here, read only). Give the path colours of its own to change them for this path alone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Give the path colours of its own</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use the level&apos;s colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset picture position</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GameConfigDocument</name>
+    <message>
+        <source>Add global switch %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename global switch %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete global switch %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename level %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GameConfigPanel</name>
+    <message>
+        <source>Global switches: named, never cleared by a level change, saved with the game. Fields that take a switch accept one of these names.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add global switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name (letters, digits and _)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename global switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New name (every use in the rules and the paths is renamed)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Used by:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add row</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete row</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Story rules</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Menu (the original screens)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level (a new game there)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>not set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Half (in the background)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The camera&apos;s default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The camera&apos;s continue point</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The camera&apos;s start controller</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game starts at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  camera</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  Abe stands at x</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  and y</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  scale</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  or at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Menu level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Credits level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Abe greets on entering</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start and flow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Level select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Demos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Movie select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The endings, in the order they are tried: the first whose condition holds is played.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Screens after each key press, for the selected ending:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Endings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No level of the game or of the open mod has this name: the engine would make a level with no files. The name is kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add a row to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete row %1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change %1 row %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>LeadsHerePanel</name>
@@ -1105,6 +1573,21 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Double-click to go there</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LevelNameProperty</name>
+    <message>
+        <source> (not a level)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level of the game or of the open mod (the file holds its name)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No level of the game or of the open mod has this name: the engine would make a new level with no files. The value is kept; pick one from the list, or make the level in the mod tree.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1160,6 +1643,57 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>The level&apos;s values (level_info.json) have unsaved changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config (game_config.json) has unsaved changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config: global switches, story rules, start, menus (game_config.json)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New Level Based On...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename Level...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete Level...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name of the new level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the values (level_info.json) of</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename Level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New name (the doors, wells and portals that name it and the game config follow)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete Level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The level is named by:
+%1
+
+Remove those first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Take level %1 out of the mod? Its folder goes to deleted_levels/ in the mod: nothing is deleted.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1258,6 +1792,10 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Move %1 item(s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move picture of map object</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2422,6 +2960,18 @@ A start-filled meter never shows the countdown.</source>
         <source>There is no object there that reads a switch</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Reset link route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move link label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move link route</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RecoveryDialog</name>
@@ -3257,6 +3807,25 @@ A start-filled meter never shows the countdown.</source>
     </message>
     <message>
         <source>Clear selection</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SwitchIdProperty</name>
+    <message>
+        <source> (not declared)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level switch number (2 to 255), or the name of a global switch of the game node. 0 and 1 are no switch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game does not declare %1: the engine reads it as no switch. Add it to the game node&apos;s switches, or pick one from the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A level switch number, or the name of a global switch</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
