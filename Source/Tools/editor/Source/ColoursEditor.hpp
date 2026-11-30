@@ -28,6 +28,11 @@ public:
     // Hides everything (no level, no path to edit)
     void Clear();
     // The .pal files a palette can be (names), as the owner finds them (the data roots)
+    // The colour change matrix of an effect file (to draw its before and after swatch)
+    void SetEffectMatrix(std::function<bool(const QString&, float (&)[3][4])> provider)
+    {
+        mEffectMatrix = std::move(provider);
+    }
     void SetPaletteChoices(std::function<QStringList()> choices)
     {
         mPaletteChoices = std::move(choices);
@@ -77,6 +82,7 @@ private:
     bool mRebuilding = false;
     Apply mApply;
     std::function<QStringList()> mPaletteChoices;
+    std::function<bool(const QString&, float (&)[3][4])> mEffectMatrix;
     std::function<void(bool)> mOverrideToggle;
     QLabel* mNote = nullptr;
     QCheckBox* mOverride = nullptr;

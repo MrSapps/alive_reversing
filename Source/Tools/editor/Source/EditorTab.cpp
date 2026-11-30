@@ -172,6 +172,10 @@ EditorTab::EditorTab(QTabWidget* aParent, std::unique_ptr<Model> model, QString 
     mColours = new ColoursEditor(ui->dockWidgetContents_2);
     mColours->setObjectName("pathColoursEditor");
     ui->verticalLayout_5->addWidget(mColours);
+    mColours->SetEffectMatrix([this](const QString& file, float (&matrix)[3][4])
+        {
+            return mSprites && mSprites->LoaderFor(mModel->Game()).ColourEffect(file, matrix);
+        });
     mColours->SetPaletteChoices([this]()
         {
             // the .pal files of the data roots (the mod's and the game's)

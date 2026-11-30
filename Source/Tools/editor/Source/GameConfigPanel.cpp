@@ -394,7 +394,17 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             QWidget* rowWidget = new QWidget(details);
             auto* rowLayout = new QHBoxLayout(rowWidget);
             rowLayout->setContentsMargins(0, 0, 0, 0);
-            if (column == GameConfigRows::kKind || column == GameConfigRows::kLevel || column == GameConfigRows::kFrom)
+            if (column == GameConfigRows::kEffect)
+            {
+                // The effects the game knows: a door's start state, an ability (healing in AE, shrykull in AO) and a send to a camera. The suggestions change with the trigger (SyncRuleForm)
+                auto* combo = new QComboBox(rowWidget);
+                combo->setEditable(true);
+                combo->setInsertPolicy(QComboBox::NoInsert);
+                editor = combo;
+                connect(combo, QOverload<int>::of(&QComboBox::activated), this, [this, column, combo](int) { RuleFormEdited(column, combo->currentText()); });
+                connect(combo->lineEdit(), &QLineEdit::editingFinished, this, [this, column, combo]() { RuleFormEdited(column, combo->currentText()); });
+            }
+            else if (column == GameConfigRows::kKind || column == GameConfigRows::kLevel || column == GameConfigRows::kFrom)
             {
                 auto* combo = new QComboBox(rowWidget);
                 combo->setEditable(column != GameConfigRows::kKind);
@@ -945,6 +955,7 @@ void GameConfigPanel::RebuildTable(const std::string& name)
         {
             auto* sentence = new QTableWidgetItem(GameConfigRows::RuleSentence(row));
             sentence->setFlags(sentence->flags() & ~Qt::ItemIsEditable);
+            sentence->setToolTip(sentence->text()); // (a long sentence is cut by the column: the whole is here)
             table->setItem(r, GameConfigRows::kRuleColumnCount, sentence);
         }
         if (name == "rules" && table->item(r, GameConfigRows::kKind))
@@ -1079,6 +1090,28 @@ void GameConfigPanel::SyncRuleForm()
                     add->addItem(QString::fromStdString(n));
                 }
             }
+        }
+        if (column == GameConfigRows::kEffect)
+        {
+            auto* combo = qobject_cast<QComboBox*>(f.mEditor);
+            const QSignalBlocker b3(combo);
+            const QString keep = combo->currentText();
+            combo->clear();
+            combo->addItem(QString());
+            if (kind == "on_door")
+            {
+                combo->addItems({QStringLiteral("door open"), QStringLiteral("door closed")});
+            }
+            else if (kind == "while_in" || kind == "while_going_to")
+            {
+                combo->addItems({QStringLiteral("give healing 200000"), QStringLiteral("give shrykull 32000")});
+            }
+            else if (kind == "on_camera")
+            {
+                combo->addItem(QStringLiteral("go <level> <path> <camera> <movie or -> <x> <y>"));
+            }
+            combo->setEditable(kind != "on_door");
+            combo->setCurrentText(keep);
         }
         const bool used = !valid || GameConfigRows::RuleColumnUsed(kind, column);
         f.mLabel->setVisible(used);

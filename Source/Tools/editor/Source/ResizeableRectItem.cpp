@@ -1,4 +1,5 @@
 #include "ResizeableRectItem.hpp"
+#include <set>
 #include "../../relive_lib/SpriteFx.hpp"
 #include "../../relive_lib/ObjectInit/RectUse.hpp"
 #include "../../relive_lib/LevelColours.hpp"
@@ -674,7 +675,11 @@ void ResizeableRectItem::SpritesChanged()
 
 void ResizeableRectItem::ResolveSprite() const
 {
-    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()))
+    // Only what glows or moves in the game and is worth it is stepped (every object with an idle loop would cost a full re-resolve a tick): the lights, flames, orbs, walls and portals
+    static const std::set<ReliveTypes> kAnimated = {ReliveTypes::eStatusLight, ReliveTypes::eDoorFlame, ReliveTypes::eSecurityOrb, ReliveTypes::eElectricWall, ReliveTypes::eBirdPortal,
+        ReliveTypes::eMotionDetector, ReliveTypes::eLCDStatusBoard, ReliveTypes::eLCDScreen, ReliveTypes::eMeatSaw, ReliveTypes::eDrill};
+    const bool animated = mSprites && mSprites->Animating() && mFrameCount > 1 && mSpriteState == SpriteState::eShown && mMapObject && kAnimated.count(mMapObject->mBaseTlv->mTlvType) > 0;
+    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()) && !(animated && mShownTick != mSprites->AnimationTick()))
     {
         return;
     }
@@ -728,7 +733,7 @@ void ResizeableRectItem::ResolveSprite() const
 
     // Loaded here, the first time the item is shown or measured; the loader keeps what it read, so a path
     // with hundreds of objects reads each animation once.
-    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim), mSprites->ForcedFrame());
+    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim), mSprites->Animating() ? mSprites->AnimationTick() % std::max(1, mFrameCount) : mSprites->ForcedFrame());
     if (!frame.mOk)
     {
         mSpriteState = SpriteState::eError;
@@ -756,6 +761,13 @@ void ResizeableRectItem::ResolveSprite() const
     }
     mSpriteImage = frame.mImage;
     mSpriteMask = frame.mMask;
+    mFrameCount = frame.mFrameCount;
+    mShownTick = mSprites->AnimationTick();
+    mAnimSpec = spec;
+    if (!mAnimSpec.mGroupStorage.empty())
+    {
+        mAnimSpec.mGroup = mAnimSpec.mGroupStorage.c_str(); // (a themed group points into the spec's own string)
+    }
     mSpriteFlipX = spec.mFlipX;
     mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
     mSpriteScale = spec.mScale;

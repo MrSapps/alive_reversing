@@ -1023,3 +1023,34 @@ TEST(EditorAutomationProperties, ThrowableAndAMudokonAreaEditThroughTheModelAndT
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+TEST(EditorAutomationSprites, AnimateObjectsIsAnOptionOffInTheAutomationAndChangesNothingInThePath)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/slig_and_door_path.json").toStdString()}}).value("ok", false));
+    const auto acts = client.Call({{"cmd", "list_actions"}}).at("result");
+    bool found = false;
+    for (const auto& a : acts)
+    {
+        if (a.value("objectName", std::string()) == "actionAnimateObjects")
+        {
+            found = true;
+            EXPECT_TRUE(a.value("checkable", false));
+            EXPECT_FALSE(a.value("checked", true)) << "off when driven by the automation: the shots are the same every time";
+        }
+    }
+    EXPECT_TRUE(found);
+    const std::string before = client.Call({{"cmd", "get_model_json"}}).at("result").dump();
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionAnimateObjects"}}).value("ok", false));
+    client.Call({{"cmd", "ping"}});
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionAnimateObjects"}}).value("ok", false));
+    EXPECT_EQ(client.Call({{"cmd", "get_model_json"}}).at("result").dump(), before) << "the animation does not touch the model";
+    const auto cost = client.Call({{"cmd", "animate_cost"}, {"ticks", 5}});
+    ASSERT_TRUE(cost.value("ok", false));
+    EXPECT_GE(cost.at("result").at("microsPerTick").get<int>(), 0);
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

@@ -1,8 +1,12 @@
 #include "ColoursEditor.hpp"
+#include "../../relive_lib/SpriteFx.hpp"
 #include "Dialogs.hpp"
 #include "../../relive_lib/LevelColours.hpp"
 #include <QCheckBox>
 #include <QColorDialog>
+#include <QIcon>
+#include <QPixmap>
+#include <QPainter>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -264,6 +268,25 @@ void ColoursEditor::Rebuild()
             // a name no data root has: the game would stop at it (ResourceManager::LoadPal)
             fileItem->setForeground(QColor(200, 0, 0));
             fileItem->setToolTip(tr("No such effect file in the game's data or the mod: the game cannot load it"));
+        }
+        float matrix[3][4] = {};
+        if (mEffectMatrix && mEffectMatrix(QString::fromStdString(file), matrix))
+        {
+            // before and after: a strip of reference colours as they are, and the same with the colour change (SpriteFx::ApplyMatrix, what the renderers do)
+            static const QRgb refs[] = {qRgb(255, 255, 255), qRgb(200, 60, 40), qRgb(60, 160, 60), qRgb(60, 90, 200), qRgb(210, 180, 90), qRgb(120, 120, 120)};
+            QPixmap swatch(12 * 12 + 8, 14);
+            swatch.fill(Qt::transparent);
+            QPainter painter(&swatch);
+            for (int i = 0; i < 6; ++i)
+            {
+                float c[3] = {qRed(refs[i]) / 255.0f, qGreen(refs[i]) / 255.0f, qBlue(refs[i]) / 255.0f};
+                painter.fillRect(i * 12, 0, 12, 14, QColor(refs[i]));
+                SpriteFx::ApplyMatrix(matrix, c);
+                painter.fillRect(80 + i * 12, 0, 12, 14, QColor(static_cast<int>(c[0] * 255), static_cast<int>(c[1] * 255), static_cast<int>(c[2] * 255)));
+            }
+            painter.end();
+            fileItem->setIcon(QIcon(swatch));
+            fileItem->setToolTip(tr("Left: reference colours as they are; right: after this colour change"));
         }
         mPalettes->setItem(row, 1, fileItem);
         ++row;

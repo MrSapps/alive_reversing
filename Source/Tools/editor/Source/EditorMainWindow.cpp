@@ -62,6 +62,7 @@
 #include <cmath>
 #include <QDateTime>
 #include <QCoreApplication>
+#include <QGraphicsView>
 #include <QDir>
 #include <cstdarg>
 #include <cstdio>
@@ -127,6 +128,14 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mLevelProperties->InitForLevel();
         layout->addWidget(mLevelProperties, 3);
         mLevelColours = new ColoursEditor(contents);
+        mLevelColours->SetPaletteChoices([this]()
+            {
+                return mSprites && mCurrentMod ? mSprites->LoaderFor(mCurrentMod->mTargetGame).ColourEffectFiles() : QStringList();
+            });
+        mLevelColours->SetEffectMatrix([this](const QString& file, float (&matrix)[3][4])
+            {
+                return mSprites && mCurrentMod && mSprites->LoaderFor(mCurrentMod->mTargetGame).ColourEffect(file, matrix);
+            });
         layout->addWidget(mLevelColours, 3);
         auto* historyLabel = new QLabel(tr("Level undo history"), contents);
         layout->addWidget(historyLabel);
@@ -402,6 +411,54 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
     }
 
     // Options > Show shadow zone colours: the sprites inside a shadow zone are drawn with the colour the game gives them there (saved, on)
+    // Animate objects: the pictures with more than one frame step through them (one shared timer, only what is in view is redrawn, no effect on the model). On by default; off when driven by the automation,
+    // so the tests and the screenshots are the same every time (the automation can switch it on)
+    {
+        bool automated = false;
+        for (const QString& arg : QCoreApplication::arguments())
+        {
+            automated = automated || arg.startsWith(QLatin1String("--automation-socket"));
+        }
+        mAnimateAction = m_ui->menuOptions->addAction(tr("Animate objects"));
+        mAnimateAction->setObjectName("actionAnimateObjects");
+        mAnimateAction->setCheckable(true);
+        mAnimateAction->setToolTip(tr("Pictures that move or glow in the game (lights, boards, flames) step through their frames here. Nothing in the path changes."));
+        mAnimateTimer = new QTimer(this);
+        mAnimateTimer->setInterval(250);
+        connect(mAnimateTimer, &QTimer::timeout, this, [this]()
+            {
+                EditorTab* tab = getActiveTab(m_ui->tabWidget);
+                if (!tab || tab->GetScene().views().isEmpty())
+                {
+                    return;
+                }
+                mSprites->AdvanceAnimation();
+                QGraphicsView* view = tab->GetScene().views().first();
+                // only what is in view is drawn again
+                tab->GetScene().update(view->mapToScene(view->viewport()->rect()).boundingRect());
+            });
+        connect(mAnimateAction, &QAction::toggled, this, [this](bool checked)
+            {
+                mSprites->SetAnimating(checked);
+                m_Settings.setValue("sprites/animate", checked);
+                if (checked)
+                {
+                    mAnimateTimer->start();
+                }
+                else
+                {
+                    mAnimateTimer->stop();
+                }
+                for (int i = 0; i < m_ui->tabWidget->count(); i++)
+                {
+                    if (EditorTab* pTab = PathTabAt(i))
+                    {
+                        pTab->SpritesChanged();
+                    }
+                }
+            });
+        mAnimateAction->setChecked(!automated && m_Settings.value("sprites/animate", true).toBool());
+    }
     mShowShadowZonesAction = m_ui->menuOptions->addAction(tr("Show shadow zone colours"));
     mShowShadowZonesAction->setObjectName("actionShowShadowZones");
     mShowShadowZonesAction->setCheckable(true);

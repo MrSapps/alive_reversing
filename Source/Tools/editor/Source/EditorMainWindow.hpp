@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 #include <QPointer>
+#include <QTimer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <memory>
@@ -382,6 +383,8 @@ private:
     QAction* mShowOverlaysAction = nullptr;
     QAction* mShowLayersAction = nullptr;
     QAction* mShowShadowZonesAction = nullptr;
+    QAction* mAnimateAction = nullptr;
+    QTimer* mAnimateTimer = nullptr;
     QAction* mSnapToFloorAction = nullptr;
     QAction* mPlayFromHereAction = nullptr;
     QString mEngineSetting;

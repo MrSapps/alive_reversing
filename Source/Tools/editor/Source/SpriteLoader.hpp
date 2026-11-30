@@ -34,6 +34,8 @@ struct SpriteFrame final
     // The picture size in pixels of the json (the frame's width and height).
     int mWidth = 0;
     int mHeight = 0;
+    // How many frames the animation has (the first is what is loaded; the animation toggle shows the others in turn)
+    int mFrameCount = 1;
     // What went wrong (if mOk is false), for the item's tooltip and the log.
     QString mError;
 };
@@ -78,6 +80,8 @@ private:
     SpriteFrame Load(const QString& group, const QString& animName, int frameIndex) const;
 
     QStringList mRoots;
+    std::map<QString, QImage> mAnimSheetCache; // the sheet of an animation, read once however many of its frames are asked for
+    std::map<QString, QImage> mAnimMaskCache;
     std::map<QString, std::vector<float>> mEffects; // a failure is an empty vector
     std::map<QString, SpriteFrame> mCache;
     std::map<QString, QImage> mSheets;
@@ -154,6 +158,26 @@ public:
         ++mGeneration;
     }
 
+    // "Animate objects": the pictures that have more than one frame go through them, one step a tick of one shared timer. No effect on the model, undo or dirty state. Off in the automation unless asked.
+    bool Animating() const
+    {
+        return mAnimating;
+    }
+    void SetAnimating(bool on)
+    {
+        mAnimating = on;
+        mTick = 0;
+        ++mGeneration;
+    }
+    int AnimationTick() const
+    {
+        return mTick;
+    }
+    void AdvanceAnimation()
+    {
+        ++mTick;
+    }
+
     // The frame every sprite is drawn from (0: the first). Set by the drawing audit, to draw the frame the game shows when it takes its picture.
     int ForcedFrame() const
     {
@@ -216,6 +240,8 @@ private:
     bool mLayers = true;
     bool mShadowZones = true;
     int mForcedFrame = 0;
+    bool mAnimating = false;
+    int mTick = 0;
     QString mOnlyObject;
     unsigned mGeneration = 0;
     QString mModDir;

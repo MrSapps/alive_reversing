@@ -330,6 +330,14 @@ public:
         r.Role("Hub 7 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:380", "See Hub 1.");
         r.Visit("Hub 8 ID", mTlv.mHub8);
         r.Role("Hub 8 ID", SwitchRole::Reads, "AE Door.cpp:202; AO Door.cpp:381", "See Hub 1.");
+        if (mTlv.mDoorType == Path_Door::DoorTypes::eBasicDoor)
+        {
+            // GameObjects/Door.cpp:75-86: the hub ids are only copied for a tasks door, a tasks door with secret music and a hub door
+            for (const char* name : {"Hub 1 ID", "Hub 2 ID", "Hub 3 ID", "Hub 4 ID", "Hub 5 ID", "Hub 6 ID", "Hub 7 ID", "Hub 8 ID"})
+            {
+                r.NotUsed(name, "The game does not use this field for a basic door (Door.cpp:75-86): only a tasks door and a hub door read the hub ids. The value is kept.");
+            }
+        }
         r.Visit("Wipe Effect", mTlv.mWipeEffect);
         r.Visit("Movie 1", mTlv.mMovie1);
         r.Visit("Movie 2", mTlv.mMovie2);

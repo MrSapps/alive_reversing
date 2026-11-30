@@ -141,13 +141,18 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, in
         return frame;
     }
 
+    frame.mFrameCount = std::max(1, static_cast<int>(frames.size()));
     const QJsonObject first = frames.at(std::min(std::max(frameIndex, 0), static_cast<int>(frames.size()) - 1)).toObject();
     const int sheetX = first.value(QStringLiteral("sprite_sheet_x")).toInt();
     const int sheetY = first.value(QStringLiteral("sprite_sheet_y")).toInt();
     const int spriteW = first.value(QStringLiteral("sprite_width")).toInt();
     const int spriteH = first.value(QStringLiteral("sprite_height")).toInt();
 
-    QImage sheet(base + QStringLiteral(".png"));
+    QImage& sheet = const_cast<SpriteLoader*>(this)->mAnimSheetCache[base];
+    if (sheet.isNull())
+    {
+        sheet = QImage(base + QStringLiteral(".png"));
+    }
     if (sheet.isNull())
     {
         frame.mError = QObject::tr("Cannot show animation \"%1\": cannot read %2.").arg(relative, base + QStringLiteral(".png"));
@@ -161,7 +166,11 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, in
 
     frame.mImage = sheet.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     {
-        const QImage mask(base + QStringLiteral("_mask.png"));
+        QImage& mask = const_cast<SpriteLoader*>(this)->mAnimMaskCache[base];
+        if (mask.isNull())
+        {
+            mask = QImage(base + QStringLiteral("_mask.png"));
+        }
         if (!mask.isNull() && mask.size() == sheet.size())
         {
             frame.mMask = mask.copy(sheetX, sheetY, spriteW, spriteH).convertToFormat(QImage::Format_RGBA8888);

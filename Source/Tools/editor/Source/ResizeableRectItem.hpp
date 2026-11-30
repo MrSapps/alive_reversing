@@ -239,6 +239,9 @@ private:
     mutable QImage mSpriteMask;
     mutable QString mTintEffect;
     mutable qint64 mOpaqueKey = 0;
+    mutable SpriteSpec mAnimSpec; // what the last full resolve worked out, so a frame step only loads the next frame
+    mutable int mFrameCount = 1; // of the animation the picture shows
+    mutable int mShownTick = -1; // the animation tick the picture was resolved for
     mutable QRectF mOpaqueFraction = QRectF(0, 0, 1, 1); // the opaque part of the frame as fractions of it, before any flip
     mutable bool mSpriteFlipX = false;
     mutable QString mSpriteAnimation;

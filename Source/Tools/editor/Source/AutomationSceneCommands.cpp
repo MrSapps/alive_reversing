@@ -1071,6 +1071,39 @@ namespace Automation
             r["selected"] = tab->SelectObjectAt(request.at("tlv").get<std::string>(), request.at("x").get<int>(), request.at("y").get<int>());
             return r;
         }
+        if (cmd == "animate_cost")
+        {
+            // Steps the animation "ticks" times, drawing the view each time, and says how long a tick takes (the pictures re-resolved and the view's repaint); the animation is off again after
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            SpriteContext* sprites = tab->GetSpriteContext();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            const int ticks = request.value("ticks", 20);
+            // the same redraw without a tick, for the baseline (what a repaint of the view costs by itself)
+            QElapsedTimer base;
+            base.start();
+            for (int i = 0; i < ticks; ++i)
+            {
+                tab->GetScene().update(view->mapToScene(view->viewport()->rect()).boundingRect());
+                view->viewport()->repaint();
+            }
+            const qint64 baseline = base.nsecsElapsed() / 1000 / std::max(1, ticks);
+            sprites->SetAnimating(true);
+            view->viewport()->repaint();
+            QElapsedTimer timer;
+            timer.start();
+            for (int i = 0; i < ticks; ++i)
+            {
+                sprites->AdvanceAnimation();
+                tab->GetScene().update(view->mapToScene(view->viewport()->rect()).boundingRect());
+                view->viewport()->repaint();
+            }
+            nlohmann::json r = nlohmann::json::object();
+            r["microsPerTick"] = timer.nsecsElapsed() / 1000 / std::max(1, ticks);
+            r["baselineMicros"] = baseline;
+            sprites->SetAnimating(false);
+            view->viewport()->repaint();
+            return r;
+        }
         if (cmd == "select_and_time_links")
         {
             // Selects an object, then builds the layout of the view's zoom as a repaint would (not a full build): the time a click takes to have its final routes, and whether any link is still straight
