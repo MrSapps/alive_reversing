@@ -4829,6 +4829,17 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     {
         gait = Gait::eWalk;
     }
+    // A run is left for a walk a few cells short of its end (Kinematics::mRunLeave2), counted in the world's x: over
+    // a screen's edge those cells aren't there to go, so a stop fewer than that past one is made from a full run
+    // (Rupture Farms' path 16: run from 3562 onto the short floor that ends at 4424, stopped for at 4361, he slid
+    // off its end). Walked.
+    for (std::size_t i = 0; i <= last && gait == Gait::eRun; i++)
+    {
+        if (jump(i) && static_cast<s32>(last - i) < Kinematics{}.mRunLeave2 / 2)
+        {
+            gait = Gait::eWalk;
+        }
+    }
     // A sleeping Fleech within earshot of where he is or is going (150, and a step's length more): quietly
     for (const RockAt& fleech : bot.GetWorld().mFleechesAsleep)
     {
