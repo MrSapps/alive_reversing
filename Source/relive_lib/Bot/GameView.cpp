@@ -1014,9 +1014,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[1] = GetGameType() == GameType::eAe ? 2 : 0;
                     break;
                 case ReliveTypes::eRockSack:
+                    // (AO's lets its rocks out at any touch of Abe, while no rock or grenade is about
+                    // (RockSack.cpp): the jump up into it is one, and they are picked up as AE's are)
                     e.mKind = EntityKind::eRockSack;
-                    // (AO's give rocks another way, not done yet)
-                    keep = GetGameType() == GameType::eAe;
                     e.mHalf = static_cast<const relive::Path_RockSack&>(tlv).mScale == relive::reliveScale::eHalf;
                     // How many rocks it gives
                     e.mInputs[0] = static_cast<const relive::Path_RockSack&>(tlv).mRockAmount;
@@ -2616,7 +2616,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             bone.mShown = map.Is_Point_In_Current_Camera(pObj->mCurrentLevel, pObj->mCurrentPath, pObj->mXPos, pObj->mYPos, 0) != 0;
             world.mBones.push_back(bone);
         }
-        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || (isAe && (pObj->Type() == ReliveTypes::eRock || pObj->Type() == ReliveTypes::eMeat || pObj->Type() == ReliveTypes::eBone))))
+        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock || (isAe && (pObj->Type() == ReliveTypes::eMeat || pObj->Type() == ReliveTypes::eBone))))
         {
             RockAt rock;
             rock.mX = FP_GetExponent(pObj->mXPos);
