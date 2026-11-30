@@ -17,6 +17,7 @@
 #include <QScrollBar>
 #include <QTableWidget>
 #include <QSplitter>
+#include <tuple>
 #include <QGroupBox>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -333,16 +334,127 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             }(), false, table));
         table->setItemDelegateForColumn(GameConfigRows::kLevel, new ChoiceDelegate(LevelChoicesFn(), false, table));
         table->setItemDelegateForColumn(GameConfigRows::kFrom, new ChoiceDelegate(LevelChoicesFn(), true, table));
-        mRuleSentence = new QLabel(page);
+        // One column: the rule as a sentence. The other columns are still the cells of the document (SetCell, the automation), hidden; the details form beside the list edits them
+        table->setColumnCount(GameConfigRows::kRuleColumnCount + 1);
+        table->setHorizontalHeaderItem(GameConfigRows::kRuleColumnCount, new QTableWidgetItem(tr("Rule")));
+        for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+        {
+            table->setColumnHidden(c, true);
+        }
+        table->horizontalHeader()->setStretchLastSection(true);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        // list buttons: duplicate, up, down next to add and delete
+        if (auto* buttons = qobject_cast<QHBoxLayout*>(page->layout()->itemAt(1)->layout()))
+        {
+            for (const auto& [text, objectName, delta] : {std::make_tuple(tr("Duplicate"), "gameRulesTableDuplicate", 0), std::make_tuple(tr("Move up"), "gameRulesTableUp", -1), std::make_tuple(tr("Move down"), "gameRulesTableDown", 1)})
+            {
+                auto* button = new QPushButton(text, page);
+                button->setObjectName(objectName);
+                buttons->addWidget(button);
+                connect(button, &QPushButton::clicked, this, [this, table, d = delta]()
+                    {
+                        std::string error;
+                        const int row = table->currentRow();
+                        const bool ok = d == 0 ? DuplicateRule(row, &error) : MoveRule(row, d, &error);
+                        if (!ok && !error.empty())
+                        {
+                            emit Message(QString::fromStdString(error));
+                        }
+                    });
+            }
+        }
+        // The details of the selected rule: only the fields the game reads for its trigger
+        auto* splitter = new QSplitter(Qt::Horizontal, mTabs);
+        splitter->setObjectName("gameRulesSplitter");
+        splitter->addWidget(page);
+        auto* details = new QGroupBox(tr("The selected rule"), splitter);
+        details->setObjectName("gameRuleDetails");
+        auto* detailsLayout = new QVBoxLayout(details);
+        mRuleSentence = new QLabel(details);
         mRuleSentence->setObjectName("gameRuleSentence");
         mRuleSentence->setWordWrap(true);
         mRuleSentence->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        page->layout()->addWidget(mRuleSentence);
+        detailsLayout->addWidget(mRuleSentence);
+        auto* form = new QFormLayout();
+        detailsLayout->addLayout(form);
+        mRuleKept = new QLabel(details);
+        mRuleKept->setObjectName("gameRuleKept");
+        mRuleKept->setWordWrap(true);
+        detailsLayout->addWidget(mRuleKept);
+        detailsLayout->addStretch(1);
+        splitter->addWidget(details);
+        splitter->setStretchFactor(0, 3);
+        splitter->setStretchFactor(1, 2);
+        static const char* const kLabels[] = {"Trigger", "Level", "Coming from level", "Path", "Camera", "Door id", "Only when these switches are set", "Only when these are not set", "Then set", "Then clear", "Then give / send / door state"};
+        mRuleForm.assign(GameConfigRows::kRuleColumnCount, RuleField());
+        for (int column = 0; column < GameConfigRows::kRuleColumnCount; ++column)
+        {
+            QWidget* editor = nullptr;
+            QWidget* rowWidget = new QWidget(details);
+            auto* rowLayout = new QHBoxLayout(rowWidget);
+            rowLayout->setContentsMargins(0, 0, 0, 0);
+            if (column == GameConfigRows::kKind || column == GameConfigRows::kLevel || column == GameConfigRows::kFrom)
+            {
+                auto* combo = new QComboBox(rowWidget);
+                combo->setEditable(column != GameConfigRows::kKind);
+                if (column == GameConfigRows::kKind)
+                {
+                    for (const std::string& k : GameConfigRows::TriggerKinds())
+                    {
+                        combo->addItem(QString::fromStdString(k));
+                    }
+                }
+                else
+                {
+                    if (column == GameConfigRows::kFrom)
+                    {
+                        combo->addItem(QString());
+                    }
+                    combo->addItems(LevelChoices());
+                }
+                editor = combo;
+                connect(combo, &QComboBox::currentTextChanged, this, [this, column](const QString& text) { RuleFormEdited(column, text); });
+            }
+            else
+            {
+                auto* edit = new QLineEdit(rowWidget);
+                editor = edit;
+                connect(edit, &QLineEdit::editingFinished, this, [this, column, edit]() { RuleFormEdited(column, edit->text()); });
+            }
+            editor->setObjectName(QString("gameRuleField_%1").arg(column));
+            editor->setToolTip(GameConfigRows::RuleColumnHelp(column));
+            rowLayout->addWidget(editor, 1);
+            if (column >= GameConfigRows::kWhen && column <= GameConfigRows::kClears)
+            {
+                // several switches: the names separated by commas; the drop-down adds one
+                auto* add = new QComboBox(rowWidget);
+                add->setObjectName(QString("gameRuleAdd_%1").arg(column));
+                add->setToolTip(tr("Add a global switch to the list"));
+                rowLayout->addWidget(add);
+                connect(add, QOverload<int>::of(&QComboBox::activated), this, [this, column, add, editor](int index)
+                    {
+                        if (index <= 0)
+                        {
+                            return;
+                        }
+                        auto* edit = qobject_cast<QLineEdit*>(editor);
+                        const QString name = add->itemText(index);
+                        edit->setText(edit->text().trimmed().isEmpty() ? name : edit->text().trimmed() + QStringLiteral(", ") + name);
+                        add->setCurrentIndex(0);
+                        RuleFormEdited(column, edit->text());
+                    });
+            }
+            auto* label = new QLabel(tr(kLabels[column]), details);
+            form->addRow(label, rowWidget);
+            mRuleForm[static_cast<size_t>(column)] = {label, editor, rowWidget};
+        }
         connect(table, &QTableWidget::currentCellChanged, this, [this, table](int row)
             {
                 UpdateRuleSentence(table, row);
+                SyncRuleForm();
             });
-        mTabs->addTab(page, tr("Story rules"));
+        mTabs->addTab(splitter, tr("Story rules"));
     }
     // Flow
     {
@@ -727,9 +839,14 @@ void GameConfigPanel::Rebuild()
     }
     mRebuilding = true;
     RebuildSwitches();
+    const int keptRule = mRules ? mRules->currentRow() : -1;
     for (const char* t : {"rules", "level_select", "demos", "movie_select", "endings", "ending_steps"})
     {
         RebuildTable(t);
+    }
+    if (mRules && keptRule >= 0 && keptRule < mRules->rowCount())
+    {
+        mRules->setCurrentCell(keptRule, GameConfigRows::kRuleColumnCount); // (the selected rule stays selected after an edit)
     }
     RebuildFlow();
     mRebuilding = false;
@@ -737,6 +854,7 @@ void GameConfigPanel::Rebuild()
     if (mRuleSentence)
     {
         UpdateRuleSentence(TableOf("rules"), TableOf("rules")->currentRow());
+        SyncRuleForm();
     }
     setEnabled(mDoc != nullptr);
 }
@@ -823,6 +941,12 @@ void GameConfigPanel::RebuildTable(const std::string& name)
                 }
             }
         }
+        if (name == "rules")
+        {
+            auto* sentence = new QTableWidgetItem(GameConfigRows::RuleSentence(row));
+            sentence->setFlags(sentence->flags() & ~Qt::ItemIsEditable);
+            table->setItem(r, GameConfigRows::kRuleColumnCount, sentence);
+        }
         if (name == "rules" && table->item(r, GameConfigRows::kKind))
         {
             // The rule as one sentence: in the tooltip of its first cell, and in the line under the table for the selected rule
@@ -904,7 +1028,161 @@ void GameConfigPanel::UpdateRuleSentence(QTableWidget* table, int row)
             text = tr("This rule: ") + GameConfigRows::RuleSentence(rules[static_cast<size_t>(row)]);
         }
     }
-    mRuleSentence->setText(text.isEmpty() ? tr("Select a rule to read it as a sentence. Greyed cells are not read by the game for that kind of rule.") : text);
+    mRuleSentence->setText(text.isEmpty() ? tr("Select a rule to edit it. Only the fields the game reads for its trigger are shown.") : text);
+}
+
+void GameConfigPanel::SelectRule(int row)
+{
+    if (mRules && row >= 0 && row < mRules->rowCount())
+    {
+        mRules->setCurrentCell(row, GameConfigRows::kRuleColumnCount);
+    }
+}
+
+void GameConfigPanel::SyncRuleForm()
+{
+    if (mRuleForm.empty() || !mRules)
+    {
+        return;
+    }
+    const int row = mRules->currentRow();
+    const bool valid = row >= 0 && row < mRules->rowCount() && mDoc;
+    std::string kind;
+    if (valid && mRules->item(row, GameConfigRows::kKind))
+    {
+        kind = mRules->item(row, GameConfigRows::kKind)->text().toStdString();
+    }
+    QStringList kept;
+    for (int column = 0; column < GameConfigRows::kRuleColumnCount; ++column)
+    {
+        RuleField& f = mRuleForm[static_cast<size_t>(column)];
+        const QString text = valid && mRules->item(row, column) ? mRules->item(row, column)->text() : QString();
+        const QSignalBlocker block(f.mEditor);
+        f.mEditor->setEnabled(valid && mDoc->ReadOnlyReason().empty());
+        if (auto* combo = qobject_cast<QComboBox*>(f.mEditor))
+        {
+            combo->setCurrentText(text);
+        }
+        else if (auto* edit = qobject_cast<QLineEdit*>(f.mEditor))
+        {
+            edit->setText(text);
+        }
+        if (auto* add = f.mRow->findChild<QComboBox*>(QString("gameRuleAdd_%1").arg(column)))
+        {
+            const QSignalBlocker b2(add);
+            add->clear();
+            add->addItem(tr("+ switch"));
+            if (mDoc)
+            {
+                for (const std::string& n : mDoc->SwitchNames())
+                {
+                    add->addItem(QString::fromStdString(n));
+                }
+            }
+        }
+        const bool used = !valid || GameConfigRows::RuleColumnUsed(kind, column);
+        f.mLabel->setVisible(used);
+        f.mRow->setVisible(used);
+        if (valid && !used && !text.isEmpty())
+        {
+            kept << QString::fromLatin1(GameConfigRows::RuleColumnTitle(column).toLatin1());
+        }
+    }
+    mRuleKept->setVisible(!kept.isEmpty());
+    mRuleKept->setText(tr("Not used by the game for this trigger, kept in the file: %1.").arg(kept.join(", ")));
+}
+
+void GameConfigPanel::RuleFormEdited(int column, const QString& text)
+{
+    const int row = mRules ? mRules->currentRow() : -1;
+    if (mRebuilding || row < 0 || row >= mRules->rowCount() || !mRules->item(row, column) || mRules->item(row, column)->text() == text)
+    {
+        return;
+    }
+    if (column == GameConfigRows::kKind)
+    {
+        // A new trigger needs what it reads: the cells of the row with the trigger changed and the fields it needs given a value if they are empty, as one edit
+        std::vector<QString> cells;
+        for (int c = 0; c < GameConfigRows::kRuleColumnCount; ++c)
+        {
+            cells.push_back(mRules->item(row, c) ? mRules->item(row, c)->text() : QString());
+        }
+        cells[GameConfigRows::kKind] = text;
+        const std::string kind = text.toStdString();
+        if (kind == "on_camera")
+        {
+            for (int c : {static_cast<int>(GameConfigRows::kPath), static_cast<int>(GameConfigRows::kCamera)})
+            {
+                if (cells[static_cast<size_t>(c)].isEmpty())
+                {
+                    cells[static_cast<size_t>(c)] = QStringLiteral("1");
+                }
+            }
+        }
+        if (kind == "on_door" && cells[GameConfigRows::kDoor].isEmpty())
+        {
+            cells[GameConfigRows::kDoor] = QStringLiteral("1");
+        }
+        nlohmann::json copy = mDoc->Json();
+        const nlohmann::json* rules = ArrayOf(copy, "rules", false);
+        nlohmann::json newRule;
+        std::string error;
+        if (rules && row < static_cast<int>(rules->size()) && GameConfigRows::RuleFromRow(cells, (*rules)[static_cast<size_t>(row)], mDoc->SwitchNames(), newRule, error))
+        {
+            mDoc->Edit(tr("Change the trigger of rule %1 to %2").arg(row + 1).arg(text), [&](nlohmann::json& j)
+                {
+                    if (nlohmann::json* r = ArrayOf(j, "rules", false))
+                    {
+                        (*r)[static_cast<size_t>(row)] = newRule;
+                    }
+                });
+        }
+        else if (!error.empty())
+        {
+            emit Message(QString::fromStdString(error));
+        }
+        SyncRuleForm();
+        return;
+    }
+    // the cell's own edit path validates and commits it (one undo step); a refused edit shows its message and the form goes back to the cell
+    mRules->item(row, column)->setText(text);
+    SyncRuleForm();
+}
+
+bool GameConfigPanel::DuplicateRule(int row, std::string* error)
+{
+    nlohmann::json copy = mDoc ? mDoc->Json() : nlohmann::json::object();
+    const nlohmann::json* rows = mDoc ? ArrayOf(copy, "rules", false) : nullptr;
+    if (!rows || row < 0 || row >= static_cast<int>(rows->size()))
+    {
+        Fail(error, "Select a rule first");
+        return false;
+    }
+    return mDoc->Edit(tr("Duplicate rule %1").arg(row + 1), [&](nlohmann::json& j)
+        {
+            if (nlohmann::json* r = ArrayOf(j, "rules", false))
+            {
+                r->insert(r->begin() + row + 1, (*r)[static_cast<size_t>(row)]);
+            }
+        });
+}
+
+bool GameConfigPanel::MoveRule(int row, int delta, std::string* error)
+{
+    nlohmann::json copy = mDoc ? mDoc->Json() : nlohmann::json::object();
+    const nlohmann::json* rows = mDoc ? ArrayOf(copy, "rules", false) : nullptr;
+    if (!rows || row < 0 || row >= static_cast<int>(rows->size()) || row + delta < 0 || row + delta >= static_cast<int>(rows->size()))
+    {
+        Fail(error, "");
+        return false;
+    }
+    return mDoc->Edit(tr("Move rule %1 %2").arg(row + 1).arg(delta < 0 ? tr("up") : tr("down")), [&](nlohmann::json& j)
+        {
+            if (nlohmann::json* r = ArrayOf(j, "rules", false))
+            {
+                std::swap((*r)[static_cast<size_t>(row)], (*r)[static_cast<size_t>(row + delta)]);
+            }
+        });
 }
 
 void GameConfigPanel::SyncEndingForm()
@@ -1120,7 +1398,8 @@ std::vector<std::vector<QString>> GameConfigPanel::ShownText(const std::string& 
     for (int r = 0; table && r < table->rowCount(); ++r)
     {
         std::vector<QString> cells;
-        for (int c = 0; c < table->columnCount(); ++c)
+        const int columns = name == "rules" ? GameConfigRows::kRuleColumnCount : table->columnCount(); // (the rules table has one more, the sentence, which the document has no cell for)
+        for (int c = 0; c < columns; ++c)
         {
             cells.push_back(table->item(r, c) ? table->item(r, c)->text() : QString());
         }

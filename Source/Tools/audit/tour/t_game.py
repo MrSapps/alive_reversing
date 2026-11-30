@@ -21,7 +21,7 @@ def run(game, tag):
         e.call(cmd='set_value', target='gameTabs', value=i)
         if i == 0: e.call(cmd='set_value', target='gameSwitchList', value=cfg['global_switches'][0])
         if i == 1:
-            try: e.call(cmd='game_select_rule', row=0)
+            try: e.call(cmd='game_select_rule', row=2); win(e, 'fb3_story_rules_while_in'); e.call(cmd='game_select_rule', row=3)
             except Exception: pass
         if i == 6: e.call(cmd='game_select_ending', row=0)
         win(e, 'game_%s_%s' % (game, name))

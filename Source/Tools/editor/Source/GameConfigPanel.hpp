@@ -98,9 +98,15 @@ public:
     QString FlowText(const std::string& key) const;
     // The ending whose screens (`then`) the second endings table shows (-1: none)
     void SelectEnding(int row);
+    void SelectRule(int row);
     void EndingFormEdited(int column, const QString& text);
     void SyncEndingForm();
     void UpdateRuleSentence(QTableWidget* table, int row);
+    void SyncRuleForm();
+    void RuleFormEdited(int column, const QString& text);
+    // The rule list's buttons: a copy of the selected rule right after it, and the selected rule one place up or down (each one undo step)
+    bool DuplicateRule(int row, std::string* error = nullptr);
+    bool MoveRule(int row, int delta, std::string* error = nullptr);
     int SelectedEnding() const
     {
         return mSelectedEnding;
@@ -127,6 +133,14 @@ private:
     QLabel* mMissing = nullptr;
     QPushButton* mCopyGame = nullptr;
     QLabel* mRuleSentence = nullptr;
+    struct RuleField final
+    {
+        QWidget* mLabel = nullptr;
+        QWidget* mEditor = nullptr; // the widget whose value is the cell (a combo or a line edit)
+        QWidget* mRow = nullptr;    // what is shown or hidden for the trigger
+    };
+    std::vector<RuleField> mRuleForm; // by column of the rules table
+    QLabel* mRuleKept = nullptr;
     QLabel* mStatus = nullptr;
     QTabWidget* mTabs = nullptr;
 public:

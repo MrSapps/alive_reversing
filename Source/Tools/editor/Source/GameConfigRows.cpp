@@ -257,7 +257,7 @@ QString GameConfigRows::RuleSentence(const nlohmann::json& r)
     }
     if ((kind == "while_going_to" || kind == "while_in") && r.contains("abilities") && r["abilities"].is_array() && !r["abilities"].empty())
     {
-        then << QStringLiteral("give %1").arg(EffectText(r));
+        then << EffectText(r);
     }
     if (kind == "on_camera" && r.contains("go") && r["go"].is_object())
     {

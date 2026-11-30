@@ -1266,3 +1266,57 @@ TEST(EditorGame, TheStartFormChoosesMenuOrALevelWithPositionScaleAndAtAndWarnsAn
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+TEST(EditorGame, TheRulesAreOneColumnOfSentencesAndTheFormShowsOnlyWhatTheGameReadsForTheTrigger)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
+    ASSERT_TRUE(CreateNewMod(client, tempDir.filePath("RuleMod"), "Rule Mod", "Tester"));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Game"}, {"double_click", true}}).value("ok", false));
+    std::string error;
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_switch"}, {"name", "sw_a"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_add_row"}, {"table", "rules"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 0}, {"text", "on_arrive"}}));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_set_cell"}, {"table", "rules"}, {"row", 0}, {"column", 1}, {"text", "mines"}}));
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameTabs"}, {"value", 1}}).value("ok", false));
+    ASSERT_TRUE(Accepted(client, {{"cmd", "game_select_rule"}, {"row", 0}}));
+    for (int i = 0; i < 3; ++i)
+    {
+        client.Call({{"cmd", "ping"}});
+    }
+    auto visible = [&](const char* name)
+    {
+        const auto r = client.Call({{"cmd", "get_state"}, {"target", name}});
+        return r.value("ok", false) && r.at("result").value("visible", false);
+    };
+    // on_arrive: from is read, path / camera / door id are not
+    EXPECT_TRUE(visible("gameRuleField_2"));
+    EXPECT_FALSE(visible("gameRuleField_3"));
+    EXPECT_FALSE(visible("gameRuleField_5"));
+    EXPECT_TRUE(visible("gameRuleField_8")) << "sets";
+    EXPECT_FALSE(visible("gameRuleField_10")) << "an on_arrive rule has no effect field";
+    // the form edits the document: a switch to set, and the sentence follows
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameRuleField_8"}, {"value", "sw_a"}}).value("ok", false));
+    client.Call({{"cmd", "send_key"}, {"target", "gameRuleField_8"}, {"key", "Return"}});
+    EXPECT_EQ(GameState(client).at("json").at("rules")[0].at("sets")[0], "sw_a");
+    const auto sentence = client.Call({{"cmd", "get_state"}, {"target", "gameRuleSentence"}});
+    ASSERT_TRUE(sentence.value("ok", false));
+    EXPECT_NE(sentence.dump().find("set sw_a"), std::string::npos) << sentence.dump();
+    // changing the trigger swaps the fields
+    ASSERT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameRuleField_0"}, {"value", "on_camera"}}).value("ok", false));
+    EXPECT_FALSE(visible("gameRuleField_2"));
+    EXPECT_TRUE(visible("gameRuleField_3"));
+    EXPECT_TRUE(visible("gameRuleField_4"));
+    EXPECT_FALSE(visible("gameRuleField_8")) << "an on_camera rule never applies its sets";
+    EXPECT_TRUE(visible("gameRuleField_10"));
+    // one undo step per edit
+    client.Call({{"cmd", "click"}, {"target", "action_undo"}});
+    EXPECT_TRUE(GameState(client).at("json").at("rules")[0].contains("on_arrive")) << "undo put the trigger back";
+    EXPECT_TRUE(visible("gameRuleField_2"));
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
