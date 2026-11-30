@@ -2208,9 +2208,12 @@ void NavGraph::Build(const NavInput& input)
             {
                 const s32 next = NodeOnLine(n.mLine, n.mX + dir * step);
                 s32 fy = 0;
+                // (with no floor under it, or one only below where the exit begins: AO's Stock Yards' path 4, down off
+                // the left end of the floor at 490,315 into the way out to Monsaic Lines, 360..492, over a floor further
+                // down)
                 if ((next < 0 || std::abs(mNodes[next].mX - (n.mX + dir * step)) > step / 2) && !WallBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf) &&
-                    FloorBelow(n.mX + dir * step, n.mY + 20, n.mHalf, &fy) < 0 &&
-                    (FeatureAt(FeatureKind::ePathExit, n.mX + dir * step, n.mY + 80, n.mHalf, &featureIdx) || FeatureAt(FeatureKind::ePathExit, n.mX + dir * step, n.mY + 140, n.mHalf, &featureIdx)))
+                    (FeatureAt(FeatureKind::ePathExit, n.mX + dir * step, n.mY + 80, n.mHalf, &featureIdx) || FeatureAt(FeatureKind::ePathExit, n.mX + dir * step, n.mY + 140, n.mHalf, &featureIdx)) &&
+                    (FloorBelow(n.mX + dir * step, n.mY + 20, n.mHalf, &fy) < 0 || fy > mInput.mFeatures[featureIdx].mY1))
                 {
                     mExits.push_back({from, featureIdx});
                     break;
