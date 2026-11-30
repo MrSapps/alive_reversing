@@ -2281,11 +2281,14 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 Entity& e = world.mEntities[k];
-                if (e.mKind == EntityKind::eSlig && !e.mLive && pObj->mBaseGameObjectTlvInfo == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+                // (AO's Slig keeps the TLV it came from in a field of its own)
+                const Guid& tlvId = isAe ? pObj->mBaseGameObjectTlvInfo : static_cast<const AO::Slig*>(pObj)->field_134_tlvInfo;
+                if (e.mKind == EntityKind::eSlig && !e.mLive && tlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
                 {
                     e.mLive = true;
                     e.mLiveX = slig.mX;
                     e.mLiveY = slig.mY;
+                    world.mSligs.back().mId = e.mId;
                     break;
                 }
             }

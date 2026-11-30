@@ -170,6 +170,8 @@ struct SligAt final
     s32 mMotion = 0;
     // False for one known only from the path's data: its camera isn't loaded, so it is where it starts
     bool mSeen = true;
+    // The Slig of the path's data it is (0: none known, as for one a spawner made)
+    u32 mId = 0;
     // The ends of its beat, from the bounds set for it (both 0 when not known)
     s32 mBeatMin = 0;
     s32 mBeatMax = 0;
