@@ -436,7 +436,7 @@ TEST(EditorAutomation, DoubleClickCameraRowMakesItsTabCurrent)
     };
 
     // Switch back to Path 0 so Path 1 is now the backgrounded tab this test is actually about.
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     ASSERT_FALSE(findCameraAtOrigin().value("hasMainImage", true)) << "test setup: switched back to the wrong path (Path 0's camera should still be imageless)";
 
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "0 @ 0,0"}, {"double_click", true}}).value("ok", false));
@@ -495,7 +495,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
     ASSERT_FALSE(objectRowText.empty()) << "test setup: no map object row found under Path 1";
 
     // Switch back to Path 0 so Path 1 is the backgrounded tab this test is actually about.
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     ASSERT_EQ(CountKind(GetSceneItems(client), "map_object"), 0) << "test setup: switched back to the wrong path (Path 0 should have no map objects)";
 
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", objectRowText}}).value("ok", false));

@@ -276,6 +276,12 @@ public:
         return mPathId;
     }
 
+    // A path id the editor makes or accepts: the game numbers a level's paths from 1 (0 is never a path of the original data). The upper bound is the editor's own (99): the engine keeps the id in an s16 and no smaller limit was found
+    static bool IsValidPathId(s32 id)
+    {
+        return id >= 1 && id <= 99;
+    }
+
     // ---- Mutation API ------------------------------------------------------------------
     //
     // Everything below must be called with a transaction open (Begin() .. Commit()/Rollback());

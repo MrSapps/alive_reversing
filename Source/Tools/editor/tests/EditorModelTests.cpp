@@ -4162,3 +4162,16 @@ TEST(GameConfigRows, SettingEveryStartKeyToItsOwnTextChangesNothingInTheShippedC
         EXPECT_TRUE(GameConfigRows::StartWarnings(config, GameConfigDocument::LevelNames().empty() ? QStringList() : QStringList{"menu", "credits"}, GameConfigRows::StartFacts()).isEmpty()) << "a shipped start has no warning";
     }
 }
+
+TEST(PathIds, AreFromOneAndNewPathsRefuseZeroNegativeAndTooBig)
+{
+    EXPECT_FALSE(Model::IsValidPathId(0));
+    EXPECT_FALSE(Model::IsValidPathId(-1));
+    EXPECT_FALSE(Model::IsValidPathId(100));
+    EXPECT_TRUE(Model::IsValidPathId(1));
+    EXPECT_TRUE(Model::IsValidPathId(99));
+    Model model;
+    EXPECT_THROW(model.CreateAsNewPath(0, GameType::eAe, 1, 1), Model::ModelException);
+    EXPECT_THROW(model.CreateAsNewPath(-3, GameType::eAe, 1, 1), Model::ModelException);
+    EXPECT_NO_THROW(model.CreateAsNewPath(1, GameType::eAe, 1, 1));
+}

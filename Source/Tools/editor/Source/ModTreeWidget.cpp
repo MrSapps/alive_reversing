@@ -905,16 +905,21 @@ void ModTreeWidget::PromptDeleteLevel(LevelTreeItem* pLevelItem)
 void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
 {
     const QVector<int> existingIds = mMod->DiscoverPathIds(pLevelItem->LevelDir());
-    int suggestedId = 0;
+    int suggestedId = 1;
     while (existingIds.contains(suggestedId))
     {
         suggestedId++;
     }
 
     bool ok = false;
-    const int pathId = Dialogs::GetInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
+    const int pathId = Dialogs::GetInt(this, tr("New Path"), tr("Path Id"), suggestedId, 1, 99, 1, &ok);
     if (!ok)
     {
+        return;
+    }
+    if (!Model::IsValidPathId(pathId))
+    {
+        Dialogs::Warning(this, tr("New Path"), tr("A path id is from 1 to 99."));
         return;
     }
     if (existingIds.contains(pathId))

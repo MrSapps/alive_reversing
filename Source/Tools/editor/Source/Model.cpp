@@ -272,6 +272,10 @@ void Model::LoadJsonFromFile(const std::string& jsonFile)
 
 void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
 {
+    if (!IsValidPathId(newPathId))
+    {
+        throw ModelException("A path id is from 1 to 99");
+    }
     // Reset everything to a blank xSize*ySize map of empty cameras (defaults to 4x4 - see the
     // header default - rather than the 1x1 this used to hardcode, so a brand new path starts
     // with room to actually lay a level out instead of immediately needing an "Edit map size").

@@ -260,11 +260,11 @@ TEST(EditorAutomation, NewModBasedOnExistingModCopiesItsLevels)
     ASSERT_TRUE(CreateModWithLevelAndOpenPath(client, sourceModDir));
     ASSERT_TRUE(AddMapObject(client));
     {
-        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", (sourceModDir + "/levels/MI/0/path.json").toStdString()}});
+        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", (sourceModDir + "/levels/MI/1/path.json").toStdString()}});
         ASSERT_TRUE(resp.value("ok", false));
         ASSERT_TRUE(resp.at("result").value("saved", false)) << "failed to save the source mod's path";
     }
-    ASSERT_TRUE(QFile::exists(sourceModDir + "/levels/MI/0/path.json")) << "test setup: source mod's path was not written";
+    ASSERT_TRUE(QFile::exists(sourceModDir + "/levels/MI/1/path.json")) << "test setup: source mod's path was not written";
 
     // Create a new mod based on it.
     const int clickId = client.SendCommand({{"cmd", "click"}, {"target", "actionNewMod"}});
@@ -281,10 +281,10 @@ TEST(EditorAutomation, NewModBasedOnExistingModCopiesItsLevels)
 
     // The new mod's levels/ tree should match the source mod's, byte for byte.
     ASSERT_TRUE(QFile::exists(newModDir + "/levels/MI/level_info.json")) << "level_info.json was not copied";
-    ASSERT_TRUE(QFile::exists(newModDir + "/levels/MI/0/path.json")) << "path.json was not copied";
+    ASSERT_TRUE(QFile::exists(newModDir + "/levels/MI/1/path.json")) << "path.json was not copied";
     {
-        QFile sourceFile(sourceModDir + "/levels/MI/0/path.json");
-        QFile destFile(newModDir + "/levels/MI/0/path.json");
+        QFile sourceFile(sourceModDir + "/levels/MI/1/path.json");
+        QFile destFile(newModDir + "/levels/MI/1/path.json");
         ASSERT_TRUE(sourceFile.open(QIODevice::ReadOnly));
         ASSERT_TRUE(destFile.open(QIODevice::ReadOnly));
         EXPECT_EQ(sourceFile.readAll(), destFile.readAll()) << "copied path.json does not match the source mod's";
@@ -348,21 +348,21 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
     const int rightClickLevelId = client.SendCommand({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "MI"}, {"right_click", true}});
     {
         const int clickId = client.SendCommand({{"cmd", "click"}, {"target", "actionNewPath"}});
-        // Path id defaults to the lowest unused one (0 for a brand new level) - accept as-is.
+        // Path id defaults to the lowest unused one (1 for a brand new level: ids start at 1) - accept as-is.
         ASSERT_TRUE(client.Call({{"cmd", "send_key"}, {"target", "@active_modal"}, {"key", "Return"}}).value("ok", false));
         ASSERT_TRUE(client.WaitForResponse(clickId, 5000).value("ok", false));
     }
     ASSERT_TRUE(DismissMenuIfStillOpen(client, "modTreeContextMenu"));
     ASSERT_TRUE(client.WaitForResponse(rightClickLevelId, 5000).value("ok", false));
 
-    ASSERT_TRUE(QFile::exists(modDir + "/levels/MI/0/path.json")) << "New Path did not write path.json";
+    ASSERT_TRUE(QFile::exists(modDir + "/levels/MI/1/path.json")) << "New Path did not write path.json";
     ASSERT_TRUE(QFile::exists(modDir + "/levels/MI/level_info.json")) << "New Path did not update level_info.json";
     {
         QFile f(modDir + "/levels/MI/level_info.json");
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
         const nlohmann::json levelInfo = nlohmann::json::parse(f.readAll().toStdString());
         ASSERT_EQ(levelInfo.at("paths").size(), 1u);
-        EXPECT_EQ(levelInfo.at("paths")[0].value("path_id", std::string()), "0");
+        EXPECT_EQ(levelInfo.at("paths")[0].value("path_id", std::string()), "1");
     }
 
     // The new path should already be open as a tab (showing the default 4x4 camera grid - see
@@ -374,7 +374,7 @@ TEST(EditorAutomation, NewLevelAndNewPathViaTreeContextMenuCreatesFilesAndOpensP
     const auto& level = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0];
     ASSERT_EQ(level.at("children").size(), 1u);
     const auto& pathItem = level.at("children")[0];
-    EXPECT_EQ(pathItem.value("text", std::string()), "Path 0");
+    EXPECT_EQ(pathItem.value("text", std::string()), "Path 1");
     ASSERT_EQ(pathItem.at("children").size(), 2u) << "expected Cameras and Collisions group headers";
     EXPECT_EQ(pathItem.at("children")[0].value("text", std::string()), "Cameras");
     EXPECT_EQ(pathItem.at("children")[1].value("text", std::string()), "Collisions");
@@ -449,7 +449,7 @@ TEST(EditorAutomation, ModTreeDoubleClickOpensTheLevelsSettingsTabAndAPathWithou
         ASSERT_EQ(CountClassName(tabsResp.at("result"), "EditorTab"), 0) << "test setup: path should be closed";
     }
 
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     ASSERT_EQ(CountKind(GetSceneItems(client), "camera"), 16) << "double-clicking the path did not reopen it";
 
     const auto tabsResp = client.Call({{"cmd", "get_state"}, {"target", "tabWidget"}});
@@ -457,7 +457,7 @@ TEST(EditorAutomation, ModTreeDoubleClickOpensTheLevelsSettingsTabAndAPathWithou
     ASSERT_EQ(CountClassName(tabsResp.at("result"), "EditorTab"), 1) << "test setup: exactly one tab should be open";
 
     // Double-clicking the same path again must not open a second tab for the same file.
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     const auto tabsRespAfter = client.Call({{"cmd", "get_state"}, {"target", "tabWidget"}});
     ASSERT_TRUE(tabsRespAfter.value("ok", false));
     EXPECT_EQ(CountClassName(tabsRespAfter.at("result"), "EditorTab"), 1) << "double-clicking an already-open path duplicated its tab";
@@ -662,7 +662,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
     // Simulate the image going missing from disk (moved/deleted outside the editor) by removing
     // it before reopening the path - CameraGraphicsItem::Load then leaves mCameraImage null
     // while mName ("0", loaded straight from the JSON) stays set.
-    const QString pngPath = modDir + "/levels/MI/0/0.png";
+    const QString pngPath = modDir + "/levels/MI/1/0.png";
     ASSERT_TRUE(QFile::exists(pngPath)) << "test setup: camera image was not saved to disk";
     ASSERT_TRUE(QFile::remove(pngPath));
 
@@ -670,7 +670,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
     // bytes to disk directly - the model's own path.json, which records the camera's name/id,
     // still needs this) - otherwise closing the tab below blocks on an unsaved-changes prompt.
     {
-        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", (modDir + "/levels/MI/0/path.json").toStdString()}});
+        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", (modDir + "/levels/MI/1/path.json").toStdString()}});
         ASSERT_TRUE(resp.value("ok", false));
         ASSERT_TRUE(resp.at("result").value("saved", false)) << "save_path_as reported failure";
     }
@@ -680,7 +680,7 @@ TEST(EditorAutomation, SetCameraImageUpdatesTreeRowLabel)
     // path from disk instead of leaving the in-memory camera (still holding the image) untouched.
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_close_path"}}).value("ok", false));
     {
-        const auto resp = client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/MI/0/path.json").toStdString()}});
+        const auto resp = client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/MI/1/path.json").toStdString()}});
         ASSERT_TRUE(resp.value("ok", false));
         ASSERT_TRUE(resp.at("result").value("opened", false)) << "open_path reported failure";
     }
