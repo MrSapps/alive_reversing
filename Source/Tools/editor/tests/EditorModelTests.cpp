@@ -4233,3 +4233,28 @@ TEST(ModelEdits, TheSackPreviewFollowsThePathsThrowableAndComesBackOnUndo)
     static_cast<relive::Path_RockSack&>(*sack->mBaseTlv).mTheme = "Meat";
     EXPECT_EQ(group(), "sacks/Meat");
 }
+
+TEST(GameConfigDocument, TheEngineUsesAModsFileWholeSoTheSectionsItLacksAreListedAndCopiedFromTheGame)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString file = dir.filePath("game_config.json");
+    {
+        QFile f(file);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"version": 5, "global_switches": ["a"], "rules": []})");
+    }
+    GameConfigDocument doc(file, std::string(), std::string(), nullptr); // the mod has its own file
+    doc.SetBase(BaseConfigText());
+    const auto missing = doc.SectionsMissingFromMod();
+    EXPECT_NE(std::find(missing.begin(), missing.end(), "start"), missing.end());
+    EXPECT_NE(std::find(missing.begin(), missing.end(), "movie_select"), missing.end());
+    EXPECT_NE(std::find(missing.begin(), missing.end(), "rules"), missing.end()) << "the mod's rules are empty, the game's are not";
+    ASSERT_TRUE(doc.CopySectionsFromGame(missing));
+    EXPECT_EQ(doc.Json().at("start").at("level"), "mines");
+    EXPECT_EQ(doc.Json().at("rules").size(), 2u);
+    EXPECT_TRUE(doc.SectionsMissingFromMod().empty());
+    EXPECT_FALSE(doc.IsClean()) << "one undo step: the file changes only when saved";
+    doc.Undo().undo();
+    EXPECT_FALSE(doc.SectionsMissingFromMod().empty());
+}

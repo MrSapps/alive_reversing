@@ -12,6 +12,7 @@ class GameConfigDocument;
 class QComboBox;
 class QLineEdit;
 class QLabel;
+class QPushButton;
 class QListWidget;
 class QPlainTextEdit;
 class QSpinBox;
@@ -120,6 +121,8 @@ private:
     PathHooks mHooks;
     bool mRebuilding = false;
 
+    QLabel* mMissing = nullptr;
+    QPushButton* mCopyGame = nullptr;
     QLabel* mStatus = nullptr;
     QTabWidget* mTabs = nullptr;
 public:

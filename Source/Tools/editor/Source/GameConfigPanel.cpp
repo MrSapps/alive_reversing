@@ -190,6 +190,21 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
     mStatus->setObjectName("gameStatus");
     mStatus->setWordWrap(true);
     layout->addWidget(mStatus);
+    // What the game has that this mod's file lacks: the engine uses a mod's file whole, it does not merge it with the game's
+    mMissing = new QLabel(this);
+    mMissing->setObjectName("gameMissingSections");
+    mMissing->setWordWrap(true);
+    layout->addWidget(mMissing);
+    mCopyGame = new QPushButton(tr("Copy the game's rows into this mod"), this);
+    mCopyGame->setObjectName("gameCopyGameRows");
+    layout->addWidget(mCopyGame);
+    connect(mCopyGame, &QPushButton::clicked, this, [this]()
+        {
+            if (mDoc)
+            {
+                mDoc->CopySectionsFromGame(mDoc->SectionsMissingFromMod());
+            }
+        });
     mTabs = new QTabWidget(this);
     mTabs->setObjectName("gameTabs");
     layout->addWidget(mTabs, 1);
@@ -633,6 +648,17 @@ void GameConfigPanel::SetDocument(GameConfigDocument* doc)
 
 void GameConfigPanel::Rebuild()
 {
+    {
+        const std::vector<std::string> missing = mDoc ? mDoc->SectionsMissingFromMod() : std::vector<std::string>();
+        QStringList names;
+        for (const std::string& key : missing)
+        {
+            names << QString::fromStdString(key);
+        }
+        mMissing->setVisible(!missing.empty());
+        mCopyGame->setVisible(!missing.empty());
+        mMissing->setText(tr("This mod's game_config.json has no rows for: %1. The game uses a mod's file whole (it does not add the game's own rows), so in the game these are empty. Copy the game's rows in to start from what the game does today.").arg(names.join(", ")));
+    }
     mRebuilding = true;
     RebuildSwitches();
     for (const char* t : {"rules", "level_select", "demos", "movie_select", "endings", "ending_steps"})

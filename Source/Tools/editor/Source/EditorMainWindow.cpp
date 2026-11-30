@@ -1696,6 +1696,7 @@ void EditorMainWindow::EnsureGameDocument()
         }
     }
     mGameDoc = std::make_unique<GameConfigDocument>(mCurrentMod->mDirectory + "/game_config.json", base, std::string(), mRecovery);
+    mGameDoc->SetBase(base);
     mGameDoc->SetPathRenamer([this](const std::vector<std::pair<std::string, std::string>>& renames, std::vector<std::pair<QString, std::string>>& writes)
         {
             return CollectClosedPathRenames(renames, writes);

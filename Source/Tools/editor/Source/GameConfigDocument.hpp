@@ -53,6 +53,13 @@ public:
         return mInherited;
     }
 
+    // The game's own game_config.json (the base data's), to show what the game has that this mod's file lacks. The engine does NOT merge the two: a mod's file is used whole (ResourceManager::GameConfigText),
+    // so a section the mod's file does not have is empty in the game. The editor says that and offers to copy the game's section in as an undo step.
+    void SetBase(const std::string& baseText);
+    // The sections the game's file has rows in and this document has none: the names of the json keys
+    std::vector<std::string> SectionsMissingFromMod() const;
+    bool CopySectionsFromGame(const std::vector<std::string>& keys);
+
     // One undo step: `mutate` changes a copy of the JSON; nothing is recorded if it ends up as it was. Edits with the same non-zero mergeKey within a second merge. False if read only.
     bool Edit(const QString& text, const std::function<void(nlohmann::json&)>& mutate, std::uintptr_t mergeKey = 0);
 
@@ -149,6 +156,7 @@ private:
     static nlohmann::json Parse(const std::string& text);
 
     QString mFileName;
+    nlohmann::json mBase;
     std::string mReadOnlyReason;
     State mState;
     bool mInherited = false;

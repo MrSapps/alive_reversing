@@ -94,6 +94,53 @@ GameConfigDocument::GameConfigDocument(QString fileName, const std::string& base
         });
 }
 
+static const char* const kSections[] = {"start", "entry_greeting", "backstory_movie", "level_select", "demos", "movie_select", "endings", "rules"};
+
+static bool HasRows(const nlohmann::json& j, const char* key)
+{
+    return j.is_object() && j.contains(key) && ((j[key].is_array() || j[key].is_object()) ? !j[key].empty() : !j[key].is_null());
+}
+
+void GameConfigDocument::SetBase(const std::string& baseText)
+{
+    mBase = baseText.empty() ? nlohmann::json() : Parse(baseText);
+}
+
+std::vector<std::string> GameConfigDocument::SectionsMissingFromMod() const
+{
+    std::vector<std::string> out;
+    if (mInherited)
+    {
+        return out;
+    }
+    for (const char* key : kSections)
+    {
+        if (HasRows(mBase, key) && !HasRows(mState.mJson, key))
+        {
+            out.push_back(key);
+        }
+    }
+    return out;
+}
+
+bool GameConfigDocument::CopySectionsFromGame(const std::vector<std::string>& keys)
+{
+    if (keys.empty() || mBase.is_null())
+    {
+        return false;
+    }
+    return Edit(QObject::tr("Copy the game's %1 into the mod").arg(QString::fromStdString(keys.front() + (keys.size() > 1 ? " and more" : ""))), [&](nlohmann::json& j)
+        {
+            for (const std::string& key : keys)
+            {
+                if (mBase.contains(key))
+                {
+                    j[key] = mBase[key];
+                }
+            }
+        });
+}
+
 GameConfigDocument::~GameConfigDocument()
 {
     mAutosaveTimer.stop();
