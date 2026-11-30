@@ -584,6 +584,15 @@ struct World final
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;
     std::vector<BeamAt> mBeams;
+    // How near Abe's middle a beam may come before it has him, from his box as it is: half of it less the 8 the beam
+    // has to be inside it, and a few more to spare. Never less than what AE's 10 (5 at half scale) was measured
+    // with: AO's Abe is 44 wide to AE's 27, so 18 (AO's Stock Yards path 6, turned round with a beam 18 to his
+    // right and going away, and it had him).
+    s32 mBeamPad = 10;
+    s32 BeamPad(bool half) const
+    {
+        return std::max(half ? 5 : 10, mBeamPad);
+    }
     // Whether Abe can make a move without a motion detector's beam coming over him before it is done: he is at
     // x, y, the move takes him up to travel on in dir (-1, 0, 1) and lasts so many frames
     bool BeamClear(s32 x, s32 y, bool half, s32 dir, s32 travel, s32 frames) const
@@ -604,7 +613,7 @@ struct World final
             }
             // Frame by frame: where he is by then against where the beam is, turning round at its ends
             // (the beam has to be 8 inside his box to count)
-            const s32 pad = half ? 5 : 10;
+            const s32 pad = BeamPad(half);
             s32 at256 = b.mX1 * 256;
             s32 vel = b.mVel256;
             const s32 width = b.mX2 - b.mX1;
