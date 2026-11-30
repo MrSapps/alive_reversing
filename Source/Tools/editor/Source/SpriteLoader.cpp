@@ -1,5 +1,7 @@
 #include "SpriteLoader.hpp"
 #include <algorithm>
+#include <cmath>
+#include "../../relive_lib/SpriteFx.hpp"
 #include "../../relive_lib/data_conversion/file_system.hpp"
 #include <QDebug>
 #include <QDir>
@@ -251,4 +253,87 @@ qint64 SpriteLoader::MemoryBytes() const
         bytes += image.sizeInBytes();
     }
     return bytes;
+}
+
+bool SpriteOpaque::Sparse(const QImage& image)
+{
+    if (image.isNull() || image.width() * image.height() < 100)
+    {
+        return false;
+    }
+    qint64 opaque = 0;
+    for (int row = 0; row < image.height(); ++row)
+    {
+        for (int col = 0; col < image.width(); ++col)
+        {
+            opaque += qAlpha(image.pixel(col, row)) > 24 ? 1 : 0;
+        }
+    }
+    return opaque * 3 < static_cast<qint64>(image.width()) * image.height();
+}
+
+QPointF SpriteOpaque::NearestPoint(const QImage& image, const QRectF& rect, bool flipX, const QPointF& from)
+{
+    QPointF best = rect.center();
+    if (image.isNull())
+    {
+        return best;
+    }
+    qreal bestDistance = 1e30;
+    const qreal sx = rect.width() / image.width();
+    const qreal sy = rect.height() / image.height();
+    for (int row = 0; row < image.height(); ++row)
+    {
+        for (int col = 0; col < image.width(); ++col)
+        {
+            if (qAlpha(image.pixel(col, row)) <= 24)
+            {
+                continue;
+            }
+            const int drawnCol = flipX ? image.width() - 1 - col : col;
+            const QPointF at(rect.left() + (drawnCol + 0.5) * sx, rect.top() + (row + 0.5) * sy);
+            const qreal d = std::hypot(at.x() - from.x(), at.y() - from.y());
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = at;
+            }
+        }
+    }
+    return best;
+}
+
+QImage SpriteShading::Apply(const QImage& image, const QImage& mask, const float (*matrix)[4], int tintR, int tintG, int tintB)
+{
+    QImage out = image.convertToFormat(QImage::Format_ARGB32);
+    const bool masked = !mask.isNull() && mask.size() == out.size() && mask.format() == QImage::Format_RGBA8888;
+    const float factors[3] = {tintR / 127.5f, tintG / 127.5f, tintB / 127.5f};
+    float m[3][4] = {};
+    if (matrix)
+    {
+        memcpy(m, matrix, sizeof(m));
+    }
+    for (int y = 0; y < out.height(); y++)
+    {
+        QRgb* line = reinterpret_cast<QRgb*>(out.scanLine(y));
+        const uchar* maskLine = masked ? mask.constScanLine(y) : nullptr;
+        for (int x = 0; x < out.width(); x++)
+        {
+            const int a = qAlpha(line[x]);
+            float c[3] = {qRed(line[x]) / 255.0f, qGreen(line[x]) / 255.0f, qBlue(line[x]) / 255.0f};
+            if (matrix)
+            {
+                SpriteFx::ApplyMatrix(m, c);
+            }
+            const float glow = maskLine ? maskLine[x * 4 + 1] / 255.0f : 0.0f;
+            for (int ch = 0; ch < 3; ++ch)
+            {
+                const float plain = c[ch] * 255.0f;
+                const float shaded = std::min(255.0f, plain * factors[ch]);
+                c[ch] = (plain + (shaded - plain) * (1.0f - glow)) / 255.0f;
+            }
+            line[x] = qRgba(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), a);
+        }
+    }
+    return out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }

@@ -223,3 +223,19 @@ private:
     std::unique_ptr<SpriteLoader> mAe;
     std::unique_ptr<SpriteLoader> mAo;
 };
+
+// Where a picture has pixels (alpha above 24), for the ends of link lines: a mostly empty frame (an open trap door) is aimed at by its nearest opaque pixel
+namespace SpriteOpaque
+{
+    // Less than a third of the pixels are opaque (and the picture is not tiny)
+    bool Sparse(const QImage& image);
+    // The centre of the opaque pixel nearest to a point, in the scene, for a picture drawn in rect (mirrored if flipX); the rect's centre if there is none
+    QPointF NearestPoint(const QImage& image, const QRectF& rect, bool flipX, const QPointF& from);
+}
+
+namespace SpriteShading
+{
+    // What the renderers do to a sprite's pixels (Sdl3Texture::ConvertTexel): the colour change matrix first (SpriteFx::ApplyMatrix, if one is given), then the shading by tint / 127.5, less where the
+    // sheet's mask (RGBA8888, green is the glow) says the pixel glows. The result is premultiplied. mask may be null.
+    QImage Apply(const QImage& image, const QImage& mask, const float (*matrix)[4], int tintR, int tintG, int tintB);
+}

@@ -875,3 +875,63 @@ TEST(DisplayPlacementStatusLight, AStatusLightHasARuleAndIsPlacedByStatusLightIn
     EXPECT_EQ(spot.X(), 112.0) << "ignoring the grid: the middle of the rectangle";
     EXPECT_EQ(spot.Y(), 210.0);
 }
+
+#include "SpriteLoader.hpp"
+TEST(SpriteOpaque, AMostlyEmptyFrameIsSparseAndAnEndIsAimedAtTheNearestOpaquePixel)
+{
+    // an open trap door: a 40 by 40 frame with a 4 by 4 opaque corner pixel block on the left and on the right edge
+    QImage image(40, 40, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+    for (int y = 18; y < 22; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            image.setPixel(x, y, qRgba(200, 100, 50, 255));
+            image.setPixel(39 - x, y, qRgba(200, 100, 50, 255));
+        }
+    }
+    EXPECT_TRUE(SpriteOpaque::Sparse(image));
+    QImage solid(40, 40, QImage::Format_ARGB32);
+    solid.fill(qRgba(1, 2, 3, 255));
+    EXPECT_FALSE(SpriteOpaque::Sparse(solid));
+    const QRectF rect(100, 100, 40, 40); // drawn 1 to 1
+    // from the far left: the left block, not the middle of the frame
+    const QPointF left = SpriteOpaque::NearestPoint(image, rect, false, QPointF(0, 120));
+    EXPECT_LT(left.x(), 105.0);
+    const QPointF right = SpriteOpaque::NearestPoint(image, rect, false, QPointF(300, 120));
+    EXPECT_GT(right.x(), 135.0);
+    // mirrored: the blocks swap sides of a lopsided frame
+    QImage lop = image;
+    for (int y = 18; y < 22; ++y)
+    {
+        for (int x = 36; x < 40; ++x)
+        {
+            lop.setPixel(x, y, qRgba(0, 0, 0, 0));
+        }
+    }
+    EXPECT_LT(SpriteOpaque::NearestPoint(lop, rect, false, QPointF(300, 120)).x(), 105.0) << "only the left block is left: even a far right start ends there";
+    EXPECT_GT(SpriteOpaque::NearestPoint(lop, rect, true, QPointF(0, 120)).x(), 135.0) << "mirrored it is on the right";
+}
+
+TEST(SpriteShading, TheColourChangeIsAppliedBeforeTheTintAndTheGlowMaskLeavesAPixelUntinted)
+{
+    QImage image(2, 1, QImage::Format_ARGB32);
+    image.setPixel(0, 0, qRgba(255, 0, 0, 255));
+    image.setPixel(1, 0, qRgba(255, 0, 0, 255));
+    // a matrix that turns red into green (green = red)
+    const float swap[3][4] = {{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 0, 0, 0}};
+    // tint 64 on each channel is about half (64 / 127.5)
+    const QImage plain = SpriteShading::Apply(image, QImage(), swap, 64, 64, 64).convertToFormat(QImage::Format_ARGB32);
+    EXPECT_EQ(qRed(plain.pixel(0, 0)), 0);
+    EXPECT_NEAR(qGreen(plain.pixel(0, 0)), 128, 2) << "the matrix first (red became green), then half of it by the tint";
+    // the second pixel glows: the mask's green byte is 255, so the tint leaves it at the matrix's colour
+    QImage mask(2, 1, QImage::Format_RGBA8888);
+    mask.fill(QColor(0, 0, 0, 255));
+    mask.setPixelColor(1, 0, QColor(0, 255, 0, 255));
+    const QImage glow = SpriteShading::Apply(image, mask, swap, 64, 64, 64).convertToFormat(QImage::Format_ARGB32);
+    EXPECT_NEAR(qGreen(glow.pixel(0, 0)), 128, 2);
+    EXPECT_EQ(qGreen(glow.pixel(1, 0)), 255);
+    // no matrix and white tint: unchanged
+    const QImage same = SpriteShading::Apply(image, QImage(), nullptr, 127, 127, 127).convertToFormat(QImage::Format_ARGB32);
+    EXPECT_NEAR(qRed(same.pixel(0, 0)), 255, 2);
+}

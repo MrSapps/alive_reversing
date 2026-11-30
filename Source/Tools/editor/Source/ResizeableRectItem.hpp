@@ -75,6 +75,9 @@ public:
     // The part of the picture that has pixels (alpha-trimmed, cached per frame): where a link should end and what a point object outlines. The whole picture for a ring or LCD text
     QRectF VisibleSpriteRect() const;
     QRectF VisibleSpriteSceneRect() const;
+    // A picture that is mostly empty (an open trap door: a frame and nothing in it): less than a third of its pixels are opaque. A link to it ends at the opaque pixel nearest to where it comes from
+    bool SparsePicture() const;
+    QPointF NearestOpaqueScenePoint(const QPointF& from) const;
     // The object's shown bounds in the scene (see ResizeableRectItem::ShownSceneRect in the .cpp)
     QRectF ShownSceneRect() const;
     // Where the item is picked and resized, in the scene (the rectangle, or the picture of a type whose game uses only a point of its rectangle)

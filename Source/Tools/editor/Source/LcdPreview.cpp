@@ -139,7 +139,8 @@ bool LcdPreview::For(const MapObjectBase& object, GameType game, LcdPreview& out
                 }
                 out.mPolys.push_back(poly);
             }
-            QString tip = QObject::tr("Colourful meter (%1 meters in the group): %2\nThe gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on.").arg(tlv.mNumberOfMeterBars).arg(tlv.mStartFilled ? QObject::tr("start filled: full, and it drains when its switch comes on") : QObject::tr("starts empty and fills as the switches come on"));
+            out.mFaded = !tlv.mStartFilled;
+            QString tip = QObject::tr("Colourful meter (%1 meters in the group): %2\nThe gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on. A meter that starts empty shows nothing in the game at the start (checked against a run of mines path 6 camera 2): its gauge is drawn faded here, as what it will be.").arg(tlv.mNumberOfMeterBars).arg(tlv.mStartFilled ? QObject::tr("start filled: full, and it drains when its switch comes on") : QObject::tr("starts empty and fills as the switches come on"));
             if (MeterLayout::CanShowCountdown(tlv.mStartFilled))
             {
                 const LcdLayout::Row row = LcdLayout::MeterCountdown(left, top, static_cast<u32>(tlv.mMinesAlarmCountdown) * 30);

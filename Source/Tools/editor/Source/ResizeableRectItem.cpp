@@ -240,33 +240,7 @@ const QImage& ResizeableRectItem::ColouredSprite() const
     {
         // The renderer's order (Sdl3Texture::ConvertTexel): the colour change matrix (SpriteFx::ApplyMatrix, the renderers' own sum), then the shading by colour / 127.5, less where the sheet's mask says
         // the texel glows
-        mTintedImage = mSpriteImage.convertToFormat(QImage::Format_ARGB32);
-        const bool masked = !mSpriteMask.isNull() && mSpriteMask.size() == mTintedImage.size();
-        const float factors[3] = {r / 127.5f, g / 127.5f, b / 127.5f};
-        for (int y = 0; y < mTintedImage.height(); y++)
-        {
-            QRgb* line = reinterpret_cast<QRgb*>(mTintedImage.scanLine(y));
-            const uchar* maskLine = masked ? mSpriteMask.constScanLine(y) : nullptr;
-            for (int x = 0; x < mTintedImage.width(); x++)
-            {
-                const int a = qAlpha(line[x]);
-                float c[3] = {qRed(line[x]) / 255.0f, qGreen(line[x]) / 255.0f, qBlue(line[x]) / 255.0f};
-                if (hasEffect)
-                {
-                    SpriteFx::ApplyMatrix(matrix, c);
-                }
-                // the mask is RGBA8888: the green byte is the glow
-                const float glow = maskLine ? maskLine[x * 4 + 1] / 255.0f : 0.0f;
-                for (int ch = 0; ch < 3; ++ch)
-                {
-                    const float plain = c[ch] * 255.0f;
-                    const float shaded = std::min(255.0f, plain * factors[ch]);
-                    c[ch] = (plain + (shaded - plain) * (1.0f - glow)) / 255.0f;
-                }
-                line[x] = qRgba(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), a);
-            }
-        }
-        mTintedImage = mTintedImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        mTintedImage = SpriteShading::Apply(mSpriteImage, mSpriteMask, hasEffect ? matrix : nullptr, r, g, b);
         mTintRgb = rgb;
         mTintedFor = mSpriteImage.cacheKey();
         mTintEffect = effectFile;
@@ -279,6 +253,10 @@ void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
     if (!mLcd.Empty())
     {
         aPainter->save();
+        if (mLcd.mFaded)
+        {
+            aPainter->setOpacity(aPainter->opacity() * 0.4);
+        }
         for (const auto& poly : mLcd.mPolys)
         {
             // The game's Poly_G4 is two triangles, (0, 1, 2) and (1, 3, 2): the corners are in Z order, not around the quad (drawn round, the bar was a bow tie). Each triangle gets the average of its corners' colours
@@ -880,6 +858,19 @@ QRectF ResizeableRectItem::VisibleSpriteRect() const
         f = QRectF(1.0 - f.right(), f.top(), f.width(), f.height());
     }
     return QRectF(mSpriteRect.left() + f.left() * mSpriteRect.width(), mSpriteRect.top() + f.top() * mSpriteRect.height(), f.width() * mSpriteRect.width(), f.height() * mSpriteRect.height());
+}
+
+bool ResizeableRectItem::SparsePicture() const
+{
+    ResolveSprite();
+    return mSpriteState == SpriteState::eShown && mSpriteRects.size() <= 1 && SpriteOpaque::Sparse(mSpriteImage);
+}
+
+QPointF ResizeableRectItem::NearestOpaqueScenePoint(const QPointF& from) const
+{
+    ResolveSprite();
+    const QRectF rect = mSpriteRect.translated(x(), y());
+    return mSpriteState == SpriteState::eShown ? SpriteOpaque::NearestPoint(mSpriteImage, rect, mSpriteFlipX, from) : rect.center();
 }
 
 QRectF ResizeableRectItem::VisibleSpriteSceneRect() const

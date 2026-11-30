@@ -33,6 +33,8 @@ struct LcdPreview final
     // Where the text is clipped to (the screen's window); not valid for a counter
     QRectF mClip;
     bool mHasClip = false;
+    // What the game draws only later (a meter that starts empty shows nothing at the start): drawn faded, as what it will be
+    bool mFaded = false;
     // For the tooltip: which message and what it says, or that the game fills the numbers in at run time
     QString mTooltip;
 

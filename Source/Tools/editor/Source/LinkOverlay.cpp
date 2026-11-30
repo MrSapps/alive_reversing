@@ -492,6 +492,22 @@ void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut, bool full)
             w.mLink.mLabel = label;
             w.mFrom = boxOf(w.mLink.mFrom);
             w.mTo = boxOf(w.mLink.mTo);
+            {
+                // A mostly empty picture (an open trap door): the link ends at its opaque pixel nearest to the other end, not in the void of the frame
+                const QRectF fromBox = w.mFrom;
+                const QRectF toBox = w.mTo;
+                const auto aim = [&](const MapObjectBase* object, QRectF& mine, const QRectF& other)
+                {
+                    const ResizeableRectItem* item = mTab.GetScene().ItemForObject(object);
+                    if (item && item->SparsePicture())
+                    {
+                        const QPointF p = item->NearestOpaqueScenePoint(other.center());
+                        mine = QRectF(p.x() - 4, p.y() - 4, 8, 8);
+                    }
+                };
+                aim(w.mLink.mFrom, w.mFrom, toBox);
+                aim(w.mLink.mTo, w.mTo, fromBox);
+            }
             w.mToIsObject = true;
             wanted.push_back(std::move(w));
         }
