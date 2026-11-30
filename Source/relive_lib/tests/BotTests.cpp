@@ -1397,15 +1397,27 @@ TEST(BotTasks, ASligWatchesItsOwnFloorWhenAwake)
     slig.mY = 399;
     world.mSligs.push_back(slig);
 
+    NavInput in;
+    in.mLines.push_back(Line(0, 400, 1500, 400, 0));
+    NavGraph nav;
+    nav.Build(in);
+
     // On its floor, a screen away or less
-    EXPECT_NE(ClearSligTask::Watcher(world, 300, 400, false), nullptr);
+    EXPECT_NE(ClearSligTask::Watcher(nav, world, 300, 400, false), nullptr);
     // The floor below, the far end of the floor, the other scale
-    EXPECT_EQ(ClearSligTask::Watcher(world, 300, 500, false), nullptr);
-    EXPECT_EQ(ClearSligTask::Watcher(world, 1200, 400, false), nullptr);
-    EXPECT_EQ(ClearSligTask::Watcher(world, 300, 400, true), nullptr);
+    EXPECT_EQ(ClearSligTask::Watcher(nav, world, 300, 500, false), nullptr);
+    EXPECT_EQ(ClearSligTask::Watcher(nav, world, 1200, 400, false), nullptr);
+    EXPECT_EQ(ClearSligTask::Watcher(nav, world, 300, 400, true), nullptr);
+
+    // Nor with a wall between it and the thing: it sees nothing through that
+    NavInput walled = in;
+    walled.mLines.push_back(Line(400, 340, 400, 400, 1));
+    NavGraph walledNav;
+    walledNav.Build(walled);
+    EXPECT_EQ(ClearSligTask::Watcher(walledNav, world, 300, 400, false), nullptr);
 
     world.mSligs[0].mAsleep = true;
-    EXPECT_EQ(ClearSligTask::Watcher(world, 300, 400, false), nullptr);
+    EXPECT_EQ(ClearSligTask::Watcher(nav, world, 300, 400, false), nullptr);
 }
 
 TEST(BotTasks, AsASligWalksUpTurnsAndShoots)

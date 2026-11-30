@@ -1745,7 +1745,7 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // The Slig that would see Abe working at (x, y), or null. Asleep ones and ones not about don't count.
-    static const SligAt* Watcher(const World& world, s32 x, s32 y, bool half);
+    static const SligAt* Watcher(const NavGraph& nav, const World& world, s32 x, s32 y, bool half);
     // A shot of the Slig he is in gets to x on its floor: it stops at the edge of the screen shown (Bullet.cpp)
     static bool ShotReaches(const NavGraph& nav, const SligAt& me, s32 targetX);
     // What to hold as the Slig "me" to shoot what is at x on its floor, or 0 when x is null: nothing left to

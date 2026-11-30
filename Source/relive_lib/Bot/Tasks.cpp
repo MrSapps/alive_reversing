@@ -11818,14 +11818,17 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
 }
 
-const SligAt* ClearSligTask::Watcher(const World& world, s32 x, s32 y, bool half)
+const SligAt* ClearSligTask::Watcher(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
 {
     for (const SligAt& slig : world.mSligs)
     {
         // On the same floor and within a screen: its beat takes it past
         // (one that waits before it shoots gives time for a pull: it is run from, not got rid of)
         // (on the background a floor is half as far from the next: 41 under a Slig's is not that Slig's)
-        if (!slig.mAsleep && slig.mHalf == half && std::abs(slig.mY - y) <= (half ? 25 : 45) && std::abs(slig.mX - x) < 450 && slig.mSightDelay < World::kOutrunDelay)
+        // (nor one with a wall between it and the thing: it sees nothing through that, Slig::IsWallBetween. Monsaic
+        // Lines' path 6, the lever of 198 under the ledge of mines at 3427..3453, its Sligs the other side of it)
+        if (!slig.mAsleep && slig.mHalf == half && std::abs(slig.mY - y) <= (half ? 25 : 45) && std::abs(slig.mX - x) < 450 && slig.mSightDelay < World::kOutrunDelay &&
+            !Domain::WallBetween(nav, slig.mX, x, y, half))
         {
             return &slig;
         }
@@ -12374,7 +12377,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return Sortie(bot, lastFailed, x, y, entity->mHalf);
     }
-    const SligAt* slig = mAmbush ? nullptr : Watcher(world, x, y, entity->mHalf);
+    const SligAt* slig = mAmbush ? nullptr : Watcher(nav, world, x, y, entity->mHalf);
     if (mPhase == 0 && slig)
     {
         // Behind its back: its beat is known, and it can't be where it sees the thing before Abe has got there
@@ -12527,7 +12530,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 perchX2 += 25;
             }
-            const SligAt* watcher = slig ? slig : Watcher(world, x, y, entity->mHalf);
+            const SligAt* watcher = slig ? slig : Watcher(nav, world, x, y, entity->mHalf);
             // (it sees him there when it is on that screen and faces him. It walks 2.7 pixels a frame and is some
             // 10 frames turning: measured.)
             s32 left = 0;
