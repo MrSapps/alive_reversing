@@ -1326,6 +1326,10 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // mState 1: starts asleep. mOp 1: starts facing left.
                     e.mState = t.mStartState == relive::Path_Slig::StartState::Sleeping ? 1 : 0;
                     e.mOp = t.mFacing == relive::reliveXDirection::eLeft ? 1 : 0;
+                    // (mInputs[2]: how many cells off a noise wakes it asleep, mInputs[3]: its wait to shoot at
+                    // what it sees)
+                    e.mInputs[2] = t.mNoiseWakeUpDistance;
+                    e.mInputs[3] = t.mShootOnSightDelay;
                     if (GetGameType() == GameType::eAe)
                     {
                         SligBeat(path, t.mSligBoundId, e.mBeatMin, e.mBeatMax);
@@ -1929,6 +1933,26 @@ static void MarkSpawnTraps(NavInput& in, const World& world)
 
 // The floors of the Sligs a grenade is to be thrown at (Domain::GrenadeTargets): nothing is crossed onto one
 // until its Slig is dead
+// The floors by Sligs asleep that a mine beside them keeps from being got past quietly (Domain::SleeperMines): nothing
+// is crossed onto one until its Slig is dead
+static void MarkSleeperMines(NavInput& in, const World& world)
+{
+    for (const Domain::SleeperMine& sleeper : Domain::SleeperMines(world))
+    {
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = sleeper.mX1;
+        f.mX2 = sleeper.mX2;
+        f.mY1 = sleeper.mFloorY - Domain::kGrenadeFloorY;
+        f.mY2 = sleeper.mFloorY + Domain::kGrenadeFloorY;
+        f.mHalf = sleeper.mHalf;
+        f.mA = 1;
+        f.mId = sleeper.mSlig;
+        f.mSwitch = World::HazardSwitch(sleeper.mSlig);
+        in.mFeatures.push_back(f);
+    }
+}
+
 static void MarkGrenadeTargets(NavInput& in, const World& world)
 {
     for (const Domain::GrenadeTarget& target : Domain::GrenadeTargets(in, world))
@@ -1992,6 +2016,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkFlierTargets(input, world);
     MarkRingSligs(input, world);
     MarkGrenadeTargets(input, world);
+    MarkSleeperMines(input, world);
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
@@ -3010,6 +3035,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkFlierTargets(in, things);
     MarkRingSligs(in, things);
     MarkGrenadeTargets(in, things);
+    MarkSleeperMines(in, things);
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);

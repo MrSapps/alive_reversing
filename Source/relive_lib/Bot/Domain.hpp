@@ -308,6 +308,23 @@ struct Domain final
         std::vector<GrenadeShot> mShots;
     };
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world);
+    // A Slig the map has asleep with a mine on its floor within its wake distance, that shoots as soon as it sees him
+    // (no wait to outrun): the way past it goes over the mine, a hop it hears, so its floor within that distance is
+    // gone onto only once it is dead, and the mine's blast is what kills it where the mine is that near. (AO's Stock
+    // Yards' path 3: the Slig asleep at 2413 by the mine at 2491, six cells' wake, woken by the hop over the mine and
+    // up within 11 frames.)
+    struct SleeperMine final
+    {
+        u32 mSlig = 0;
+        u32 mMine = 0;
+        // Whether the mine's blast reaches it
+        bool mBlastKills = false;
+        s32 mFloorY = 0;
+        s32 mX1 = 0;
+        s32 mX2 = 0;
+        bool mHalf = false;
+    };
+    static std::vector<SleeperMine> SleeperMines(const World& world);
     // A security orb that a grenade is to go off by. An orb hangs over the floor, higher than the blast of a
     // grenade that lies on it reaches (AirExplosion.cpp: 60 up from 5 over the grenade), so the grenade has to
     // go off in the air: its fuse (Grenade.cpp: 90 frames) runs from when he takes it in his hand, and he holds
