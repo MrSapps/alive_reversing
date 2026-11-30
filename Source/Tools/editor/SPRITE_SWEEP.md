@@ -21,7 +21,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | bee_swarm_hole | icon | made later (by a switch, a state or the player): there is no fixed picture to draw |
 | bell_hammer | sprite | |
 | bellsong_stone | icon | a visible stone: the picture depends on its level and its state; not done |
-| bird_portal | sprite (dimmed ring of six doves, new) | The game makes the doves on the portal's first update (when its create switch is set): a static frame at the places `BirdPortalInit` gives, dimmed; the box stays (an area). Checked against a game run (see RECT_USE.md): AE barracks 14, all six doves within 0.28 units of the formula. AO shares the code, not run. |
+| bird_portal | sprite (ring of six doves at full strength, outlined as a ring; the area rectangle stays thin and grey) | The game makes the doves on the portal's first update (when its create switch is set): a static frame at the places `BirdPortalInit` gives, dimmed; the box stays (an area). Checked against a game run (see RECT_USE.md): AE barracks 14, all six doves within 0.28 units of the formula. AO shares the code, not run. |
 | bird_portal_exit | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | bone_bag | sprite | |
 | boom_machine | sprite | |
@@ -124,7 +124,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | slurg_spawner | icon | made later (by a switch, a state or the player): there is no fixed picture to draw |
 | soft_landing | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | start_controller | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
-| status_light | icon | AE: a visible light: its colour is the state of its switch at run time, so there is no fixed picture; not done |
+| status_light | sprite (Status_Light_Red, shown red; the game shows it only while its switches say so) | AE: at the place StatusLightInit works out (DisplayPlacement rule status_light) |
 | teleporter | icon | an effect the game draws (a light, gas, particles), no sprite |
 | timed_mine | sprite | |
 | timer_trigger | icon | logic only |
@@ -140,3 +140,19 @@ choose which are worth it, since each needs its animation's name and position pr
 | z_ball | sprite | |
 | z_slig_cover | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | zzz_spawner | icon | made later (by a switch, a state or the player): there is no fixed picture to draw |
+
+
+## Point and position-only types still drawn as an icon with a box (batch 2, 2026-11-30)
+
+Rerun against `RectUse.cpp` (49 rows) and `SpritePlacement.cpp` / `LcdPreview.cpp`: of the types the game reads only a point of, these have no game picture in the editor. Gas countdown (LCD text, no box) and status light (sprite, no box) are done in batch 1.
+
+| Type | Game | Why it has no picture |
+|---|---|---|
+| bee_nest | AO | The swarm is made later by a switch or a state (BeeNest.cpp:26): nothing is drawn at the point at the start |
+| rolling_ball | both | The ball starts `eInactive` (RollingBall.cpp, state set in the constructor) and is made visible by its trigger; the first frame would be a ball that is not there. A candidate if a frame is wanted (Stone_Ball, then the 24 ray) |
+| zzz_spawner | both | An emitter of "Zzz" particles (ZzzSpawner.cpp:16): an effect, no sprite |
+| gas_emitter | both | An emitter of gas particles (GasEmitter.cpp:40): an effect, no sprite |
+| paramite_web_line | AE | A web the game draws as lines between the track line points, not a sprite |
+| falling_item | both | `FallingItem_Themed_Waiting` of the level's theme at the top of the screen; the picture needs the theme lookup the trap door has and the run time move to the top is not in the saved data. A candidate, not done |
+
+Each keeps its box (the icon marks it) because there is no game picture that could take its place. None of this was changed in batch 2.

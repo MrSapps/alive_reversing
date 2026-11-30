@@ -101,6 +101,11 @@ namespace Automation
                 j["spriteY"] = spriteRect.y();
                 j["spriteWidth"] = spriteRect.width();
                 j["spriteHeight"] = spriteRect.height();
+                const QRectF visible = rect->VisibleSpriteSceneRect();
+                j["visibleX"] = visible.x();
+                j["visibleY"] = visible.y();
+                j["visibleWidth"] = visible.width();
+                j["visibleHeight"] = visible.height();
                 const QRectF pick = rect->PickSceneRect();
                 j["pickX"] = pick.x();
                 j["pickY"] = pick.y();

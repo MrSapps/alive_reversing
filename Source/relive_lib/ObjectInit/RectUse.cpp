@@ -28,6 +28,7 @@ static const RectUseRow kRows[] = {
     {ReliveTypes::eBoomMachine, 0, RectUse::Kind::ePoint, "GameObjects/BoomMachine.cpp:45: top left plus half a grid cell"},
     {ReliveTypes::eChimeLock, 2, RectUse::Kind::ePoint, "AliveLibAO/ChimeLock.cpp:56-120: top left plus constants"},
     {ReliveTypes::eGasCountDown, 0, RectUse::Kind::ePoint, "GameObjects/GasCountDown.cpp:33-34: the digits are drawn at the top left (LcdLayout::GasCountDown); the right and bottom are never read"},
+    {ReliveTypes::eColourfulMeter, 1, RectUse::Kind::ePoint, "AliveLibAE/ColourfulMeter.cpp:21-22,34-35: the gauge and the countdown text are placed from the top left; the right and bottom are never read"},
     {ReliveTypes::eLCDStatusBoard, 0, RectUse::Kind::ePoint, "AliveLibAE/LCDStatusBoard.cpp:39-40, AO the same: the board's screen position = top left"},
     {ReliveTypes::eMine, 0, RectUse::Kind::ePositionOnly, "GameObjects/Mine.cpp:51: MineInit (the floor under the rectangle); no other read"},
     {ReliveTypes::eTimedMine, 2, RectUse::Kind::ePositionOnly, "AliveLibAO/TimedMine.cpp:67,73: top left plus 12, or the middle"},

@@ -67,7 +67,7 @@ agree where looked at: mines, UXBs, status lights, work wheels, orbs and LCD sta
 | sling_mudokon | AO | position only | AliveLibAO/SlingMudokon.cpp:69: SlingMudokonInit: the rectangle is the ray that finds its track line | AO 4/4, max abs dy 0.000 |
 | slog | both | position only | AliveLibAE/Slog.cpp:92-145: top left, SlogInit (floor) | AE 72/72, max abs dy 0.062; AO 24/24, max abs dy 0.062 |
 | slurg | AE | position only | AliveLibAE/Slurg.cpp:55: SlurgInit (floor) | AE 122/122, max abs dy 0.062 |
-| status_light | AE | position only | AliveLibAE/StatusLight.cpp:59: StatusLightInit (floor or trap door) | no spawn-dump rows |
+| status_light | AE | position only | AliveLibAE/StatusLight.cpp:59: StatusLightInit (floor or trap door) | no spawn-dump rows; the editor draws Status_Light_Red at that place (batch 1), so no box |
 | timed_mine | AO | position only | AliveLibAO/TimedMine.cpp:67,73: top left plus 12, or the middle | AO 10/10, max abs dy 0.000 |
 | uxb | both | position only | AliveLibAE/UXB.cpp:155, AliveLibAO/UXB.cpp:140: UxbInit (floor) | AE 63/63, max abs dy 0.031; AO 22/22, max abs dy 0.062 |
 
@@ -101,7 +101,7 @@ verified in `PLACEMENT_TYPE_RULES.md` and by the display rules but not by this t
 | elum_wall | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
 | enemy_stopper | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): CrawlingSlig.cpp, Fleech.cpp, Glukkon.cpp |
 | explosion_set | its size is read in its own code (2 lines, ExplosionSet.cpp) |
-| gas_count_down | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| gas_countdown | both | point | GameObjects/GasCountDown.cpp:33-34: the digits are drawn at the top left (LcdLayout::GasCountDown); the right and bottom are never read. Its time is in frames (30 a second): 900 is 00:30 |
 | glukkon_switch | its size is read in its own code (2 lines, GlukkonSwitch.cpp) |
 | hand_stone | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
 | hoist | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp, Fleech.cpp |

@@ -363,3 +363,21 @@ TEST(LinkTargets, OnlyABirdPortalAbeWalksThroughHasAnExit)
         EXPECT_EQ(!LinkTargets::Of(*portal).empty(), uses) << type;
     }
 }
+
+TEST(LinkTargets, TheBirdPortalExitRuleIsTheSameInAO)
+{
+    // AO's portal is the same TLV struct (AliveLibAO/BirdPortal.cpp:35-39 reads the same exit, :445-446 the same worker/shrykull cut): the fixture as an AO path
+    std::string ao = ReadFixture("sprites/bird_portal_path.json");
+    ao.replace(ao.find("\"game\": \"AE\""), 12, "\"game\": \"AO\"");
+    for (const char* type : {"worker", "abe"})
+    {
+        std::string text = ao;
+        text.replace(text.find("\"portal_type\": \"worker\""), 23, std::string("\"portal_type\": \"") + type + "\"");
+        Model model;
+        model.LoadJsonFromString(text, "monsaic_lines");
+        ASSERT_EQ(model.Game(), GameType::eAo);
+        MapObjectBase* portal = FindObject(model, "bird_portal", 300);
+        ASSERT_NE(portal, nullptr) << type;
+        EXPECT_EQ(!LinkTargets::Of(*portal).empty(), std::string(type) == "abe") << type;
+    }
+}

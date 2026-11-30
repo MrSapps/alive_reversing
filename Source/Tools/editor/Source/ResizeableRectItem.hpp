@@ -72,6 +72,9 @@ public:
     }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
+    // The part of the picture that has pixels (alpha-trimmed, cached per frame): where a link should end and what a point object outlines. The whole picture for a ring or LCD text
+    QRectF VisibleSpriteRect() const;
+    QRectF VisibleSpriteSceneRect() const;
     // The object's shown bounds in the scene (see ResizeableRectItem::ShownSceneRect in the .cpp)
     QRectF ShownSceneRect() const;
     // Where the item is picked and resized, in the scene (the rectangle, or the picture of a type whose game uses only a point of its rectangle)
@@ -230,6 +233,8 @@ private:
     // In the item's coordinates (shown only).
     mutable QRectF mSpriteRect;
     mutable QImage mSpriteImage;
+    mutable qint64 mOpaqueKey = 0;
+    mutable QRectF mOpaqueFraction = QRectF(0, 0, 1, 1); // the opaque part of the frame as fractions of it, before any flip
     mutable bool mSpriteFlipX = false;
     mutable QString mSpriteAnimation;
     mutable double mSpriteScale = 1.0;

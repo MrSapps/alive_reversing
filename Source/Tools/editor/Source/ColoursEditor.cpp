@@ -459,13 +459,19 @@ void ColoursEditor::PickColour(int row)
     }
     auto it = mTables.mTints.begin();
     std::advance(it, row);
-    QColorDialog dialog(QColor(it->second[0], it->second[1], it->second[2]), this);
-    dialog.setWindowTitle(tr("Tint of %1 (each of red, green, blue is what 127 means: no change)").arg(QString::fromStdString(it->first)));
+    // The game multiplies the object by colour / 127.5 (127 is no change = white here): the dialog works in the colour the object ends up with (twice the number, clamped to 255);
+    // what the dialog cannot show (more than 127 brightens past white) is edited in the table's numbers. An unchanged colour keeps the stored numbers exactly
+    const QColor start(std::min(255, it->second[0] * 2), std::min(255, it->second[1] * 2), std::min(255, it->second[2] * 2));
+    QColorDialog dialog(start, this);
+    dialog.setWindowTitle(tr("Tint of %1 (white is 127: no change; the numbers in the table can go past it)").arg(QString::fromStdString(it->first)));
     if (Dialogs::Exec(dialog) == QDialog::Accepted)
     {
         const QColor c = dialog.selectedColor();
-        std::string error;
-        SetTint(it->first, c.red(), c.green(), c.blue(), &error);
+        if (c != start)
+        {
+            std::string error;
+            SetTint(it->first, (c.red() + 1) / 2, (c.green() + 1) / 2, (c.blue() + 1) / 2, &error);
+        }
     }
 }
 

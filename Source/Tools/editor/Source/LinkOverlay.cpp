@@ -400,7 +400,7 @@ QRectF LinkOverlay::DrawnBoxOf(const MapObjectBase* object) const
     {
         if (!item->OutlinedByPicture())
         {
-            box = box.united(item->SpriteSceneRect());
+            box = box.united(item->VisibleSpriteSceneRect());
         }
     }
     return box;

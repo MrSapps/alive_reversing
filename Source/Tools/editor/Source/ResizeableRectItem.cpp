@@ -256,14 +256,18 @@ void ResizeableRectItem::PaintLcd(QPainter* aPainter) const
         aPainter->save();
         for (const auto& poly : mLcd.mPolys)
         {
-            // A Gouraud quad: the average of its corners' colours
+            // The game's Poly_G4 is two triangles, (0, 1, 2) and (1, 3, 2): the corners are in Z order, not around the quad (drawn round, the bar was a bow tie). Each triangle gets the average of its corners' colours
             const QPointF origin(x(), y());
-            const QPolygonF shape(QVector<QPointF>{poly.mPoints[0] - origin, poly.mPoints[1] - origin, poly.mPoints[2] - origin, poly.mPoints[3] - origin});
-            const int r = (poly.mColours[0].red() + poly.mColours[1].red() + poly.mColours[2].red() + poly.mColours[3].red()) / 4;
-            const int g = (poly.mColours[0].green() + poly.mColours[1].green() + poly.mColours[2].green() + poly.mColours[3].green()) / 4;
+            const int tris[2][3] = {{0, 1, 2}, {1, 3, 2}};
             aPainter->setPen(Qt::NoPen);
-            aPainter->setBrush(QColor(r, g, 0));
-            aPainter->drawPolygon(shape);
+            for (const auto& tri : tris)
+            {
+                const QPolygonF shape(QVector<QPointF>{poly.mPoints[tri[0]] - origin, poly.mPoints[tri[1]] - origin, poly.mPoints[tri[2]] - origin});
+                const int r = (poly.mColours[tri[0]].red() + poly.mColours[tri[1]].red() + poly.mColours[tri[2]].red()) / 3;
+                const int g = (poly.mColours[tri[0]].green() + poly.mColours[tri[1]].green() + poly.mColours[tri[2]].green()) / 3;
+                aPainter->setBrush(QColor(r, g, 0));
+                aPainter->drawPolygon(shape);
+            }
         }
         if (mLcd.mHasClip)
         {
@@ -516,8 +520,8 @@ QRectF ResizeableRectItem::OutlineRect() const
     {
         return QRectF(0, 0, mWidth, mHeight);
     }
-    // The picture, but never smaller than 14 screen pixels across (a tiny picture is still something to click)
-    QRectF rect = mSpriteRect;
+    // The part of the picture that has pixels, but never smaller than 14 screen pixels across (a tiny picture is still something to click)
+    QRectF rect = VisibleSpriteRect();
     const qreal minimum = 14.0 / std::max<qreal>(0.01, mView ? mView->transform().m11() : 1.0);
     if (rect.width() < minimum)
     {
@@ -816,6 +820,46 @@ const char* ResizeableRectItem::SpriteStateName() const
             break;
     }
     return "none";
+}
+
+QRectF ResizeableRectItem::VisibleSpriteRect() const
+{
+    if (mSpriteRects.size() > 1 || !mLcd.Empty() || mSpriteImage.isNull())
+    {
+        return mSpriteRect;
+    }
+    if (mOpaqueKey != mSpriteImage.cacheKey())
+    {
+        // the bounds of the pixels that are not (nearly) transparent; a frame with nothing keeps its whole rectangle
+        mOpaqueKey = mSpriteImage.cacheKey();
+        int minX = mSpriteImage.width(), minY = mSpriteImage.height(), maxX = -1, maxY = -1;
+        for (int row = 0; row < mSpriteImage.height(); ++row)
+        {
+            for (int col = 0; col < mSpriteImage.width(); ++col)
+            {
+                if (qAlpha(mSpriteImage.pixel(col, row)) > 24)
+                {
+                    minX = std::min(minX, col);
+                    maxX = std::max(maxX, col);
+                    minY = std::min(minY, row);
+                    maxY = std::max(maxY, row);
+                }
+            }
+        }
+        mOpaqueFraction = maxX < 0 ? QRectF(0, 0, 1, 1) : QRectF(static_cast<qreal>(minX) / mSpriteImage.width(), static_cast<qreal>(minY) / mSpriteImage.height(), static_cast<qreal>(maxX + 1 - minX) / mSpriteImage.width(), static_cast<qreal>(maxY + 1 - minY) / mSpriteImage.height());
+    }
+    QRectF f = mOpaqueFraction;
+    if (mSpriteFlipX)
+    {
+        f = QRectF(1.0 - f.right(), f.top(), f.width(), f.height());
+    }
+    return QRectF(mSpriteRect.left() + f.left() * mSpriteRect.width(), mSpriteRect.top() + f.top() * mSpriteRect.height(), f.width() * mSpriteRect.width(), f.height() * mSpriteRect.height());
+}
+
+QRectF ResizeableRectItem::VisibleSpriteSceneRect() const
+{
+    ResolveSprite();
+    return mSpriteState == SpriteState::eShown ? VisibleSpriteRect().translated(x(), y()) : QRectF();
 }
 
 QRectF ResizeableRectItem::SpriteSceneRect() const
