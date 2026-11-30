@@ -5993,6 +5993,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             // (how long each has stood: at an end of its beat it stands for a time its TLV gives)
             // (Scrab.hpp: 0 stands. A shriek or a howl on the way is no stop.)
+            // (and its pace: the steps of a walk are uneven, 1 to 4 pixels a frame in AO's, so over the frames it went)
+            std::pair<s32, s32>& pace = mScrabPace[scrab.mId];
+            const s32 went = std::abs(scrab.mX - pace.first);
+            if (went > 0 && went < 20)
+            {
+                pace.second = pace.second == 0 ? went * 10 : (pace.second * 7 + went * 10) / 8;
+            }
+            pace.first = scrab.mX;
             std::pair<s32, u32>& still = mScrabStill[scrab.mId];
             if (still.first != scrab.mX || still.second > mAbe.mFrame || scrab.mMotion != 0)
             {

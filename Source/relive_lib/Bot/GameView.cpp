@@ -2051,6 +2051,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
     world.mGameEnds = isAe && map.mCurrentLevel == EReliveLevelIds::eBrewery_Ender;
+    world.mScrabTurnsAgain = isAe ? 0 : 2;
     world.mShutDoors.clear();
     if (world.mPath)
     {

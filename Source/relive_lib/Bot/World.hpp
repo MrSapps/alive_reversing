@@ -790,6 +790,9 @@ struct World final
     // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
     std::set<u32> mScrabsKilled;
     std::map<u32, s32> mScrabParked;
+    // Turns a Scrab makes after the one it is in when it sees him with its back to him: AO's turn plays the turn its
+    // chase asks for as it ends (Scrab::Motion_4_Turn's ToNextMotion), then turns back to him again; AE's stands.
+    s32 mScrabTurnsAgain = 0;
     // Fleeches (their entities) that a Scrab has been made to kill in this path
     // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
     std::set<u32> mNoBomb;

@@ -24146,6 +24146,19 @@ s32 ScrabWaryTask::Spare(const Bot& bot, const Stint& stint, const std::vector<c
             places.push_back(floorLo);
             places.push_back(floorHi);
         }
+        // Seen as it turns at the end of its beat, its back to him, an AO Scrab goes round twice more before it sets
+        // off (World::mScrabTurnsAgain): it sees him whichever way it faces (Scrab::CanSeeAbe), and a turn is 12
+        // frames in both games. AO's Stock Yards path 6: "wait for the Scrab to be on the right, jump to the bottom of
+        // the pit, and running-jump out the far side". Landed at 2463 as the pit's Scrab turned at 2588
+        // (f=5767..5778), it set off at 5812; landed just after its turn (4849), at 4858. (Not AE's: counted in the
+        // Mudanchee vault's path 5, it was at him at the slap lock.)
+        const s32 kTurnFrames = 12;
+        // (the frames until it sees him are known to some 6: a hop's 17 is AE's, and AO's down 106 pixels in the
+        // Stock Yards was 22 from setting out)
+        const s32 kLeadSlack = 6;
+        // (the frames that gives him over one that faces him, and which end of its beat is the far one from him)
+        s32 awayNow = 0;
+        const s32 farEnd = std::abs(hi - stint.mAt.front().first) > std::abs(lo - stint.mAt.front().first) ? hi : lo;
         if (!world.ScrabOf(scrab.mId))
         {
             places = {scrab.mX};
@@ -24175,6 +24188,19 @@ s32 ScrabWaryTask::Spare(const Bot& bot, const Stint& stint, const std::vector<c
                 }
                 // (no further than the end of its beat: it does not walk out of it before it has seen him)
                 places[0] = std::max(std::min(lo, scrab.mX), std::min(std::max(hi, scrab.mX), places[0] + towards * 76 * std::max(0, stint.mLead - free) / (10 * scale)));
+                // (on its way to the far end, by its own pace: turning there as it sees him)
+                const s32 pace = bot.ScrabPace10(scrab.mId);
+                const bool goingAway = live->mFacesLeft != (towards < 0) && live->mMotion != 0 && pace > 0;
+                const s32 arrive = goingAway ? std::abs(farEnd - scrab.mX) * 10 / pace : 0;
+                if (world.mScrabTurnsAgain > 0 && goingAway && stint.mLead >= arrive && stint.mLead + kLeadSlack < arrive + kTurnFrames)
+                {
+                    places[0] = farEnd;
+                    awayNow = arrive + kTurnFrames - (stint.mLead + kLeadSlack) + world.mScrabTurnsAgain * kTurnFrames;
+                    if (note)
+                    {
+                        *note += " (turning at " + std::to_string(farEnd) + " as it sees him: " + std::to_string(awayNow) + " frames more)";
+                    }
+                }
                 if (note)
                 {
                     *note += " (the Scrab at " + std::to_string(scrab.mX) + (live->mFacesLeft ? " facing left" : " facing right") + ", taken to be at " + std::to_string(places[0]) + " when it sees him)";
@@ -24247,6 +24273,8 @@ s32 ScrabWaryTask::Spare(const Bot& bot, const Stint& stint, const std::vector<c
         s32 bestHere = -1000;
         for (s32 place : places)
         {
+            // (at best: at the far end, turning there as it sees him)
+            const s32 away = best && world.ScrabOf(scrab.mId) && place == farEnd && lo != hi && world.mScrabTurnsAgain > 0 ? (1 + world.mScrabTurnsAgain) * kTurnFrames - kLeadSlack : awayNow;
             // It runs 7.6 pixels a frame once its delay is over, and kills what its box is on
             // (and one he comes within a cell and a half of strikes at once, delay or none)
             // (nor may it come by where he is on its way there: a Scrab at a run kills what its box is on, a
@@ -24274,7 +24302,7 @@ s32 ScrabWaryTask::Spare(const Bot& bot, const Stint& stint, const std::vector<c
             {
                 // (a hundred pixels off is clear of it: the drop next to one that has just got to the end of its beat)
                 const bool near = best ? std::abs(place - at.first) < 100 / scale : (at.first > swept1 && at.first < swept2);
-                least = std::min(least, near ? -1000 : scrab.mDelay + 3 + std::max(0, std::abs(place - at.first) * scale - 45) * 100 / 735 - at.second);
+                least = std::min(least, near ? -1000 : scrab.mDelay + 3 + away + std::max(0, std::abs(place - at.first) * scale - 45) * 100 / 735 - at.second);
             }
             bestHere = std::max(bestHere, least);
         }

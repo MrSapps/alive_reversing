@@ -168,6 +168,8 @@ struct BotMemory
     std::map<std::pair<s32, s32>, s32> mLiftsStill;
     std::set<u32> mScrabMoved;
     std::map<u32, std::pair<s32, s32>> mScrabBeat;
+    // By Scrab: where it was last frame, and its pace while it goes, in tenths of a pixel a frame
+    std::map<u32, std::pair<s32, s32>> mScrabPace;
 };
 
 // Plays the game: see BOT_DESIGN.md. Updated once per main loop iteration, like Automation, and only ever acts
@@ -524,6 +526,12 @@ public:
         mLiftsStill[{mAbe.mLevel * 1000 + mAbe.mPath, stop}] = switches;
     }
     // The frame from which a Scrab has stood where it is (0: not known, or it moves)
+    // How fast a Scrab goes about its beat, in tenths of a pixel a frame (0: not seen to go yet)
+    s32 ScrabPace10(u32 id) const
+    {
+        const auto it = mScrabPace.find(id);
+        return it == mScrabPace.end() ? 0 : it->second.second;
+    }
     u32 ScrabStillSince(u32 id) const
     {
         const auto it = mScrabStill.find(id);
