@@ -2714,7 +2714,15 @@ std::string NavGraph::Text() const
         }
         const NavNode& a = mNodes[mLineFirst[i]];
         const NavNode& b = mNodes[mLineFirst[i] + mLineCount[i] - 1];
-        out += "floor" + std::to_string(i) + (a.mHalf ? " bg" : " fg") + " x " + std::to_string(a.mX) + ".." + std::to_string(b.mX) + " y " + std::to_string(a.mY) + (a.mY != b.mY ? ".." + std::to_string(b.mY) : "") + " cells " + std::to_string(mLineCount[i]) + "\n";
+        out += "floor" + std::to_string(i) + (a.mHalf ? " bg" : " fg") + " x " + std::to_string(a.mX) + ".." + std::to_string(b.mX) + " y " + std::to_string(a.mY) + (a.mY != b.mY ? ".." + std::to_string(b.mY) : "") + " cells " + std::to_string(mLineCount[i]);
+        // (and the cells of it in shadow)
+        std::string hidden;
+        for (s32 k = 0; k < mLineCount[i]; k++)
+        {
+            const NavNode& n = mNodes[mLineFirst[i] + k];
+            hidden += n.mHidden ? " " + std::to_string(n.mX) : "";
+        }
+        out += (hidden.empty() ? "" : " hidden" + hidden) + "\n";
     }
     // (all of the path's lines, as the game has them: what is thrown or flown meets the ones that are no floor)
     for (const NavLine& line : mInput.mLines)
