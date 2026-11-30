@@ -746,6 +746,37 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
     return under >= 0 ? NodeOnLine(under, x) : -1;
 }
 
+void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32& y) const
+{
+    const s32 scale = well.mHalf ? 1 : 2;
+    // (in 256ths, frame by frame: from the well's middle at its floor, up and over until he comes down onto a floor)
+    s32 px = (well.mX1 + well.mX2) / 2 * 256;
+    s32 py = well.mY2 * 256;
+    const s32 vx = vx100 * 256 / 100 * scale / 2;
+    s32 vy = vy100 * 256 / 100 * scale / 2;
+    const s32 g = 18 * 256 / 10 * scale / 2;
+    for (s32 t = 0; t < 200; t++)
+    {
+        const s32 nx = px + vx;
+        const s32 ny = py + vy;
+        vy = std::min(vy + g, 20 * 256);
+        if (ny > py)
+        {
+            s32 fy = 0;
+            if (FloorBelow(nx / 256, py / 256, well.mHalf, &fy) >= 0 && fy <= ny / 256)
+            {
+                x = nx / 256;
+                y = fy - 1;
+                return;
+            }
+        }
+        px = nx;
+        py = ny;
+    }
+    x = px / 256;
+    y = py / 256;
+}
+
 s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 knownValue) const
 {
     const NavFeature& f = mInput.mFeatures[featureIdx];
@@ -778,8 +809,12 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
     };
     if (f.mKind == FeatureKind::eWellLocal)
     {
-        const s32 x = when == 1 ? f.mOnC : f.mC;
-        const s32 y = when == 1 ? f.mOnD : f.mD;
+        s32 x = when == 1 ? f.mOnC : f.mC;
+        s32 y = when == 1 ? f.mOnD : f.mD;
+        if (f.mThrowSpeed && (x != 0 || y != 0))
+        {
+            ShotOut(f, x, y, x, y);
+        }
         if (x == 0 && y == 0)
         {
             const s32 hung = caught(f, centre);
@@ -833,6 +868,20 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
             continue;
         }
         const s32 from = (other.mX1 + other.mX2) / 2;
+        // (shot out at speeds: of an express well its own, of a local one those for coming into it from an express well)
+        if (other.mThrowSpeed)
+        {
+            const s32 vx = other.mKind == FeatureKind::eWellLocal ? other.mExitC : other.mC;
+            const s32 vy = other.mKind == FeatureKind::eWellLocal ? other.mExitD : other.mD;
+            if (vx == 0 && vy == 0)
+            {
+                return -1;
+            }
+            s32 x = 0;
+            s32 y = 0;
+            ShotOut(other, vx, vy, x, y);
+            return Thrown(x, y, from, other.mHalf, depth, knownSwitch, knownValue);
+        }
         if (other.mKind == FeatureKind::eWellLocal)
         {
             if (static_cast<s32>(i) == featureIdx || depth >= 8)

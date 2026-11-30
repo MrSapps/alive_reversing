@@ -92,6 +92,12 @@ struct NavFeature final
     s32 mOnDestLevel = -1;
     s32 mOnDestPath = -1;
     s32 mOnDestCamera = -1;
+    // A well's places to throw to (mC, mD, mOnC, mOnD) are speeds instead, a hundred times over, that he is shot out at
+    // (AO's wells, Abe::Motion_79_WellShotOut: 1.8 a frame less going up, as any fall coming down)
+    bool mThrowSpeed = false;
+    // ...and a local well's speeds he is shot out at come into it from an express well (Abe's mSnapAbe)
+    s32 mExitC = 0;
+    s32 mExitD = 0;
     // The camera it is in (its number), and a name that stays the same from run to run
     s32 mCamera = 0;
     // and where that camera is, as NavGraph::CameraOf numbers them (-1: not said)
@@ -342,6 +348,9 @@ private:
     // (knownSwitch, knownValue: the switch the first well of a chain was taken with, and its value, for the wells
     // after it that go by the same one)
     s32 Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch = -1, s32 knownValue = 0) const;
+    // Where he comes down shot out of the well (as mThrowSpeed has it) at speeds vx100, vy100: the point just over the
+    // floor he lands on
+    void ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32& y) const;
     // Where a well lets him out, with its switch off (0) or on (1), followed through the wells it leads to and
     // throws him into: a node, or -1 (nowhere known, or out of the path)
     s32 WellOut(s32 featureIdx, s32 when, s32 depth = 0, s32 knownSwitch = -1, s32 knownValue = 0) const;

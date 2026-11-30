@@ -460,6 +460,10 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mOnC = t.mOnDestX;
                     f.mOnD = t.mOnDestY;
                     f.mSwitch = t.mSwitchId;
+                    // (AO's: speeds, a hundred times over, and the exit's for one come into from an express well)
+                    f.mThrowSpeed = !isAe;
+                    f.mExitC = t.mExitX;
+                    f.mExitD = t.mExitY;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -489,6 +493,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (shot out of it, he is thrown at its own exit point)
                     f.mC = t.mExitX;
                     f.mD = t.mExitY;
+                    f.mThrowSpeed = !isAe;
                     setDest(f, t.mOffDestLevel, t.mOffDestPath, t.mOffDestCamera);
                     f.mOnA = t.mOnOtherWellId;
                     f.mOnDestCamera = t.mOnDestCamera;
