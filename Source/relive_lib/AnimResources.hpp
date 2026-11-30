@@ -771,9 +771,6 @@ enum class AnimId
     Rope_Themed,
     FallingItem_Themed_Falling,
     FallingItem_Themed_Waiting,
-    Sack_Themed_Idle,
-    Sack_Themed_SoftHit,
-    Sack_Themed_HardHit,
 
     Door_Barracks_Closed,
     Door_Barracks_Open,
@@ -1102,6 +1099,11 @@ enum class AnimId
 
     BG_PinkFlame1,
     BG_PinkFlame2,
+
+    // At the end so that no earlier id changes its number (the dumps and the hash of a world have them)
+    Sack_Themed_Idle,
+    Sack_Themed_SoftHit,
+    Sack_Themed_HardHit,
 };
 
 enum class PalId

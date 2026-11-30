@@ -20,6 +20,9 @@ namespace SackLook
     // Pends them (what the factory does when the camera loads)
     void Pend(ResourceManager& resMan, const BaseMap& map, const std::string& tlvTheme, PathThrowable ownKind, const Guid& id);
 
+    // The animation id a save from before the looks were themes holds (RockSack_Idle, MeatSack_Hit, BoneBag_HardHit, ...) is the themed one now; any other id is left alone
+    AnimId FromSaved(AnimId id);
+
     // The animation of a hit: the harder one where the sack's own rule says so and its theme has it
     inline AnimId HitAnim(bool hard, bool themeHasHardHit)
     {

@@ -16,6 +16,7 @@
 #include <QImage>
 #include "ImageStore.hpp"
 #include "SwitchGraph.hpp"
+#include "SpritePlacement.hpp"
 #include "ReflectedFields.hpp"
 #include "EditCommand.hpp"
 #include "Selection.hpp"
@@ -4170,4 +4171,52 @@ TEST(GameConfigRows, SettingEveryStartKeyToItsOwnTextChangesNothingInTheShippedC
         EXPECT_EQ(config.dump(), before.dump()) << "the start form changed a shipped config by being set to what it shows";
         EXPECT_TRUE(GameConfigRows::StartWarnings(config, GameConfigDocument::LevelNames().empty() ? QStringList() : QStringList{"menu", "credits"}, GameConfigRows::StartFacts()).isEmpty()) << "a shipped start has no warning";
     }
+}
+
+// ---- The look of a sack follows the path's throwable (DATA_DRIVEN.md 15.8) ----
+
+TEST(ModelEdits, TheSackPreviewFollowsThePathsThrowableAndComesBackOnUndo)
+{
+    Harness h(2, 2, GameType::eAe);
+    // The data has Rock and Meat looks but no Bone (like AO's)
+    h.M().SetThemeFacts([](ThemedType type, const std::string& theme)
+        {
+            ThemeFacts facts;
+            if (type == ThemedType::eSack && (theme == "Rock" || theme == "Meat"))
+            {
+                facts.mImages = theme;
+            }
+            return facts;
+        });
+    MapObjectBase* sack = AddObj(h, ReliveTypes::eRockSack, 100, 100, 24, 24);
+    ASSERT_NE(sack, nullptr);
+    auto group = [&]
+    {
+        SpriteSpec spec;
+        EXPECT_TRUE(SpritePlacement::SpecFor(*sack, GameType::eAe, spec, 0, &h.M()));
+        EXPECT_STREQ(spec.mAnim, "Sack_Idle");
+        return std::string(spec.mGroup);
+    };
+    // No throwable: its own kind's look
+    EXPECT_EQ(group(), "sacks/Rock");
+    auto edit = h.Do("Change property Throwable from none to meat", [&](Model& m)
+        {
+            m.EditProperties([&](PathProperties& p)
+                {
+                    p.mThrowable = "meat";
+                });
+        });
+    ASSERT_NE(edit, nullptr);
+    // Do leaves the model after the edit: the picture is the meat sack's
+    EXPECT_EQ(group(), "sacks/Meat");
+    h.M().Apply(*edit, EditSide::Backward);
+    EXPECT_EQ(group(), "sacks/Rock");
+    h.M().Apply(*edit, EditSide::Forward);
+    EXPECT_EQ(group(), "sacks/Meat");
+    // A throwable the game has no art for (bone here) is the object's own kind's look
+    h.M().MutableProperties().mThrowable = "bone";
+    EXPECT_EQ(group(), "sacks/Rock");
+    // The sack's own theme wins over the path
+    static_cast<relive::Path_RockSack&>(*sack->mBaseTlv).mTheme = "Meat";
+    EXPECT_EQ(group(), "sacks/Meat");
 }

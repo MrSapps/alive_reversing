@@ -26,3 +26,23 @@ void SackLook::Pend(ResourceManager& resMan, const BaseMap& map, const std::stri
         resMan.PendAnimation(AnimId::Sack_Themed_HardHit, theme.mImages);
     }
 }
+
+AnimId SackLook::FromSaved(AnimId id)
+{
+    switch (id)
+    {
+        case AnimId::RockSack_Idle:
+        case AnimId::MeatSack_Idle:
+        case AnimId::BoneBag_Idle:
+            return AnimId::Sack_Themed_Idle;
+        case AnimId::RockSack_SoftHit:
+        case AnimId::MeatSack_Hit:
+        case AnimId::BoneBag_SoftHit:
+            return AnimId::Sack_Themed_SoftHit;
+        case AnimId::RockSack_HardHit:
+        case AnimId::BoneBag_HardHit:
+            return AnimId::Sack_Themed_HardHit;
+        default:
+            return id;
+    }
+}
