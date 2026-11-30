@@ -71,6 +71,8 @@ public:
     }
     // The sprite's rectangle in the scene (empty unless shown).
     QRectF SpriteSceneRect() const;
+    // The object's shown bounds in the scene (see ResizeableRectItem::ShownSceneRect in the .cpp)
+    QRectF ShownSceneRect() const;
     // Where the item is picked and resized, in the scene (the rectangle, or the picture of a type whose game uses only a point of its rectangle)
     QRectF PickSceneRect() const
     {
@@ -80,6 +82,26 @@ public:
     QString IconPath() const
     {
         return mIconPath;
+    }
+    bool SpriteDimmed() const
+    {
+        SpriteFarForAutomation();
+        return mSpriteDimmed;
+    }
+    bool SpriteFarForAutomation() const
+    {
+        return SpriteFar();
+    }
+    // True when the anchor and its line to a far picture are shown (a type with no rectangle drawn)
+    bool AnchorShown() const
+    {
+        return PointShown() && SpriteFar();
+    }
+    // The anchor's box in the scene (empty unless shown)
+    QRectF AnchorSceneRect() const
+    {
+        const qreal half = 7.0 / std::max<qreal>(0.01, mView ? mView->transform().m11() : 1.0);
+        return AnchorShown() ? QRectF(x() + mWidth / 2.0 - half, y() + mHeight / 2.0 - half, half * 2, half * 2) : QRectF();
     }
     // True when the picture is what is outlined and picked (RectUse.hpp) and the rectangle is not drawn
     bool OutlinedByPicture() const
@@ -155,6 +177,16 @@ public:
     void ViewScaleChanged();
 private:
     bool PointShown() const;
+    // The shown picture is far from the TLV's rectangle (the game puts the object where its placement rule says, for instance on the end of a track line a camera away): the picture and the
+    // rectangle (or the anchor, for a type that draws no rectangle) are joined by a thin line
+    bool SpriteFar() const;
+    // The anchor: the middle of the TLV's rectangle, in item coordinates
+    QPointF AnchorPoint() const
+    {
+        return QPointF(mWidth / 2.0, mHeight / 2.0);
+    }
+    // The point of the picture's box nearest to the anchor (where the line ends)
+    QPointF LeaderEnd() const;
 
     enum class SpriteState
     {
@@ -176,6 +208,11 @@ private:
     bool mPointObject = false;
     Model& mModel;
     // Where the object was when the button went down.
+    // A drag that started on the picture of an object with a position of its own (a security door's X and Y) moves that position, not the rectangle
+    bool mSpriteDrag = false;
+    int mPressOwnX = 0;
+    int mPressOwnY = 0;
+    bool HasOwnPosition() const;
     int mPressX = 0;
     int mPressY = 0;
     int mWidth = 0;
@@ -197,6 +234,8 @@ private:
     mutable double mSpriteScale = 1.0;
     // The PSX semi transparency mode the sprite is drawn with (0 to 3), or -1 for none
     mutable int mSpriteBlend = -1;
+    mutable bool mSpriteDimmed = false;
+    mutable QString mFarNote;
     // Where the object is and the middle of its frame's bounding box, for the shadow zones (what the game's VRender looks up), and the sprite with a zone's colour applied (kept while the colour is the same)
     mutable double mSpriteObjX = 0.0;
     mutable double mSpriteObjY = 0.0;

@@ -867,6 +867,10 @@ QString EditorGraphicsScene::GeometryEditText() const
         {
             return QCoreApplication::translate("MoveItemsCommand", "Move map object");
         }
+        if (mOwnPositionMoved && !wOrhChanged)
+        {
+            return QCoreApplication::translate("MoveItemsCommand", "Move picture of map object");
+        }
         return QCoreApplication::translate("MoveItemsCommand", "Resize map object");
     }
     return QCoreApplication::translate("MoveItemsCommand", "Move %1 item(s)").arg(static_cast<int>(mDragStart.size()));
@@ -881,6 +885,7 @@ void EditorGraphicsScene::CommitGeometryEdit()
     const std::unique_ptr<PendingEdit> pending = std::move(mGeometryEdit);
     mTab->CommitEdit(*pending, SelectedHandles(), GeometryEditText().toStdString());
     mDragStart.clear();
+    mOwnPositionMoved = false;
 }
 
 void EditorGraphicsScene::CancelGeometryEdit()
@@ -892,6 +897,7 @@ void EditorGraphicsScene::CancelGeometryEdit()
     const std::unique_ptr<PendingEdit> pending = std::move(mGeometryEdit);
     pending->mTx.Rollback();
     mDragStart.clear();
+    mOwnPositionMoved = false;
     mGeometryEditCancelled = true;
     update();
 }

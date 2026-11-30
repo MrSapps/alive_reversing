@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "EditorMapObjects.hpp"
 #include "../Themes.hpp"
 #include "relive_tlvs_serialization.hpp"
@@ -1925,6 +1926,35 @@ public:
         return "MotionDetector/" + std::to_string(std::max(std::min((mTlv.Width() / 26), 10), 0));
     }
 
+    bool OwnPosition(int& x, int& y) const override
+    {
+        x = mTlv.mDeviceX;
+        y = mTlv.mDeviceY;
+        return true;
+    }
+    void SetOwnPosition(int x, int y) override
+    {
+        mTlv.mDeviceX = static_cast<decltype(mTlv.mDeviceX)>(std::max(0, std::min(x, 65535)));
+        mTlv.mDeviceY = static_cast<decltype(mTlv.mDeviceY)>(std::max(0, std::min(y, 65535)));
+    }
+    void TranslateOwnPosition(int dx, int dy) override
+    {
+        if (mTlv.mDeviceX > 0)
+        {
+            mTlv.mDeviceX = static_cast<decltype(mTlv.mDeviceX)>(std::max(1, mTlv.mDeviceX + dx));
+        }
+        if (mTlv.mDeviceY > 0)
+        {
+            mTlv.mDeviceY = static_cast<decltype(mTlv.mDeviceY)>(std::max(1, mTlv.mDeviceY + dy));
+        }
+    }
+    void DefaultOwnPosition(int& x, int& y) const override
+    {
+        // (the editor keeps the size in the bottom right fields)
+        x = mTlv.mTopLeftX + mTlv.mBottomRightX / 2;
+        y = mTlv.mTopLeftY + mTlv.mBottomRightY - 36;
+    }
+
     Path_MotionDetector mTlv;
 };
 
@@ -2408,6 +2438,35 @@ public:
         return "SecurityDoor";
     }
 
+    bool OwnPosition(int& x, int& y) const override
+    {
+        x = mTlv.mXPos;
+        y = mTlv.mYPos;
+        return true;
+    }
+    void SetOwnPosition(int x, int y) override
+    {
+        mTlv.mXPos = static_cast<decltype(mTlv.mXPos)>(std::max(0, std::min(x, 65535)));
+        mTlv.mYPos = static_cast<decltype(mTlv.mYPos)>(std::max(0, std::min(y, 65535)));
+    }
+    void TranslateOwnPosition(int dx, int dy) override
+    {
+        if (mTlv.mXPos > 0)
+        {
+            mTlv.mXPos = static_cast<decltype(mTlv.mXPos)>(std::max(1, mTlv.mXPos + dx));
+        }
+        if (mTlv.mYPos > 0)
+        {
+            mTlv.mYPos = static_cast<decltype(mTlv.mYPos)>(std::max(1, mTlv.mYPos + dy));
+        }
+    }
+    void DefaultOwnPosition(int& x, int& y) const override
+    {
+        // (the editor keeps the size in the bottom right fields)
+        x = mTlv.mTopLeftX + mTlv.mBottomRightX / 2;
+        y = mTlv.mTopLeftY + mTlv.mBottomRightY - 36;
+    }
+
     Path_SecurityDoor mTlv;
 };
 
@@ -2622,6 +2681,35 @@ public:
     std::string GetIconPath() const override
     {
         return "GlukkonSwitch";
+    }
+
+    bool OwnPosition(int& x, int& y) const override
+    {
+        x = mTlv.mXPos;
+        y = mTlv.mYPos;
+        return true;
+    }
+    void SetOwnPosition(int x, int y) override
+    {
+        mTlv.mXPos = static_cast<decltype(mTlv.mXPos)>(std::max(0, std::min(x, 65535)));
+        mTlv.mYPos = static_cast<decltype(mTlv.mYPos)>(std::max(0, std::min(y, 65535)));
+    }
+    void TranslateOwnPosition(int dx, int dy) override
+    {
+        if (mTlv.mXPos > 0)
+        {
+            mTlv.mXPos = static_cast<decltype(mTlv.mXPos)>(std::max(1, mTlv.mXPos + dx));
+        }
+        if (mTlv.mYPos > 0)
+        {
+            mTlv.mYPos = static_cast<decltype(mTlv.mYPos)>(std::max(1, mTlv.mYPos + dy));
+        }
+    }
+    void DefaultOwnPosition(int& x, int& y) const override
+    {
+        // (the editor keeps the size in the bottom right fields)
+        x = mTlv.mTopLeftX + mTlv.mBottomRightX / 2;
+        y = mTlv.mTopLeftY + mTlv.mBottomRightY - 36;
     }
 
     Path_GlukkonSwitch mTlv;

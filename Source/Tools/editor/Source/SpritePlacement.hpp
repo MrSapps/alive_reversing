@@ -27,6 +27,8 @@ struct SpriteSpec final
     double mObjY = 0.0;
     double mScale = 1.0;
     bool mFlipX = false;
+    // Shown dimmed: what the object will make, not what it is (a spawner's creature)
+    bool mDimmed = false;
     // The picture is stretched to this size (scene units; 0: the animation's own size) and its top left is at (mObjX, mObjY): a game object that draws with an explicit width and height (the AO lights)
     double mStretchW = 0.0;
     double mStretchH = 0.0;

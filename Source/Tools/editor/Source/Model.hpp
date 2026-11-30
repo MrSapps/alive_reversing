@@ -326,6 +326,8 @@ public:
     // dragged past the map edge stops there instead of the whole object being pushed back in) and
     // cannot get closer to the opposite edge than kMinObjectSize.
     void ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges);
+    // Sets the position an object keeps of its own besides its rectangle (OwnPosition: a security door's X and Y), kept inside the map. The rectangle does not move.
+    void SetOwnPosition(MapObjectBase* pObject, int x, int y);
 
     // Placement (ObjectInit/Placement.hpp): a floor-standing type has the bottom of its rectangle on the floor its game ray finds. Adding an object and
     // moving or resizing it puts it there, inside the same transaction (so undo restores it); editing a floor or a property does not move it.

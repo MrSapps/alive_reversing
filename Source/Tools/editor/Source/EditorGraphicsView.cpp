@@ -165,6 +165,27 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         menu.addAction(pPlayAction);
     }
 
+    // An object with a picture position of its own (a security door): back to where the originals have it
+    for (QGraphicsItem* pItem : itemsAtMousePos)
+    {
+        if (auto* pRect = qgraphicsitem_cast<ResizeableRectItem*>(pItem))
+        {
+            int ox = 0;
+            int oy = 0;
+            if (pRect->GetMapObject()->OwnPosition(ox, oy))
+            {
+                MapObjectBase* object = pRect->GetMapObject();
+                auto* pResetPicture = new QAction(tr("Reset picture position"), &menu);
+                pResetPicture->setObjectName("actionResetPicturePosition");
+                pResetPicture->setToolTip(tr("Puts the picture where the original levels have it against the rectangle"));
+                connect(pResetPicture, &QAction::triggered, this, [this, object]()
+                        { mEditorTab->ResetPicturePosition(object); });
+                menu.addAction(pResetPicture);
+                break;
+            }
+        }
+    }
+
     // A link line or label that has a manual route of its own: back to the automatic one
     if (mEditorTab->Links())
     {

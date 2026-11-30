@@ -1220,6 +1220,21 @@ static bool ApplyPlan(EditorTab& tab, const SwitchPlan& plan)
     return true;
 }
 
+void EditorTab::ResetPicturePosition(MapObjectBase* object)
+{
+    int x = 0;
+    int y = 0;
+    if (!object || !mModel->HasObject(object) || !object->OwnPosition(x, y))
+    {
+        return;
+    }
+    object->DefaultOwnPosition(x, y);
+    const std::string text = tr("Reset picture position").toStdString();
+    PendingEdit pending = BeginEdit(text);
+    mModel->SetOwnPosition(object, x, y);
+    CommitEdit(pending, GetSelection().Handles(), text);
+}
+
 bool EditorTab::ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel)
 {
     const SwitchPlan plan = SwitchConnect::Connect(mLinks->Graph(), writer, writerLabel, reader, readerLabel);

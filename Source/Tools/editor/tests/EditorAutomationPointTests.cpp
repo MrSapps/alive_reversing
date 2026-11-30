@@ -173,3 +173,79 @@ TEST(EditorAutomationZoom, ZoomsToThirtyTwoAndBackStaysInItsLimitsAndKeepsTheHan
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }
+
+// An object the game places away from its rectangle (a flying slig starts on the first end of the track line its rectangle's diagonal crosses, here 400 units off): the picture is drawn where
+// the game puts it, joined to the rectangle's anchor by a thin line, and either end drags the TLV; a spawner shows what it will make, dimmed; with no track line it stays at its rectangle with a warning.
+TEST(EditorAutomationPoint, AFlyingSligFarFromItsRectangleShowsAnAnchorAndALeaderAndASpawnerItsDimmedSlig)
+{
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kPointFixtures)}));
+    {
+        bool on = false;
+        const nlohmann::json actions = client.Call({{"cmd", "list_actions"}}).at("result");
+        for (const auto& a : actions)
+        {
+            on = on || (a.value("objectName", std::string()) == "actionShowSprites" && a.value("checked", false));
+        }
+        if (!on)
+        {
+            client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+        }
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kPointFixtures + "/far_sprite_path.json").toStdString()}}).at("result").value("opened", false));
+
+    auto find = [&](const char* tlv, int x)
+    {
+        const nlohmann::json items = GetSceneItems(client);
+        for (const auto& item : items)
+        {
+            if (item.value("kind", std::string()) == "map_object" && item.value("tlvName", std::string()) == tlv && std::abs(item.at("xpos").get<double>() - x) < 1)
+            {
+                return item;
+            }
+        }
+        return nlohmann::json();
+    };
+    nlohmann::json slig = find("flying_slig", 500);
+    ASSERT_FALSE(slig.is_null());
+    ASSERT_EQ(slig.value("sprite", std::string()), "shown") << slig.dump();
+    // The game's rule: x = the first end of the line (100), nowhere near the rectangle at 500
+    EXPECT_LT(slig.at("spriteX").get<double>() + slig.at("spriteWidth").get<double>(), 300) << "the picture is not on the first end of the track line";
+    EXPECT_TRUE(slig.value("spriteFar", false));
+    EXPECT_TRUE(slig.value("anchorShown", false));
+    EXPECT_FALSE(slig.value("spriteDimmed", true));
+    EXPECT_NE(slig.value("tooltip", std::string()).find("first end of the track line"), std::string::npos) << slig.value("tooltip", std::string());
+    // Picked by the anchor, by the picture and by the line between them
+    EXPECT_NEAR(slig.at("anchorX").get<double>(), 500 + 12, 1.0);
+
+    // A spawner shows the slig it will make, dimmed, at the same place
+    nlohmann::json spawner = find("flying_slig_spawner", 600);
+    ASSERT_FALSE(spawner.is_null());
+    ASSERT_EQ(spawner.value("sprite", std::string()), "shown") << spawner.dump();
+    EXPECT_TRUE(spawner.value("spriteDimmed", false));
+    EXPECT_NEAR(spawner.at("spriteX").get<double>(), slig.at("spriteX").get<double>(), 1.0);
+
+    // Dragging the anchor moves the TLV by the mouse's delta and the picture follows the rule (the line's first end does not change: it stays)
+    ASSERT_TRUE(client.Call({{"cmd", "select_object_at"}, {"tlv", "flying_slig"}, {"x", 500}, {"y", 330}}).at("result").value("selected", false));
+    DragView(client, SceneToView(client, slig.at("anchorX").get<double>(), slig.at("anchorY").get<double>()), SceneToView(client, slig.at("anchorX").get<double>() + 30, slig.at("anchorY").get<double>()));
+    nlohmann::json moved = find("flying_slig", 530);
+    ASSERT_FALSE(moved.is_null()) << "dragging the anchor did not move the TLV by the mouse's delta";
+    EXPECT_NEAR(moved.at("spriteX").get<double>(), slig.at("spriteX").get<double>(), 1.0);
+    // Dragging the thin line between them moves the TLV the same way (the spawner's dimmed picture lies on the slig's, so the line is what is grabbed here)
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "select_object_at"}, {"tlv", "flying_slig"}, {"x", 500}, {"y", 330}}).at("result").value("selected", false));
+    const double ly = slig.at("anchorY").get<double>() + (slig.at("spriteY").get<double>() - slig.at("anchorY").get<double>()) * (slig.at("anchorX").get<double>() - 300) / (slig.at("anchorX").get<double>() - slig.at("spriteX").get<double>());
+    DragView(client, SceneToView(client, 300, ly), SceneToView(client, 320, ly));
+    EXPECT_FALSE(find("flying_slig", 520).is_null()) << "dragging the line did not move the TLV by the mouse's delta";
+
+    // No track line across its rectangle: it stays at the rectangle, with the warning
+    nlohmann::json lost = find("flying_slig", 800);
+    ASSERT_FALSE(lost.is_null());
+    EXPECT_NE(lost.value("placementProblem", std::string()).find("track line"), std::string::npos) << lost.value("placementProblem", std::string());
+    EXPECT_FALSE(lost.value("anchorShown", true)) << "at its rectangle there is nothing to join";
+
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}

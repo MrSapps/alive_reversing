@@ -424,6 +424,11 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                     spec.mFlipX = false;
                     return true;
                 }
+                case ReliveTypes::eSecurityDoor:
+                    // Security_Door_Idle at the TLV's own X and Y (the middle of the rectangle where one is 0 or less in AE): SecurityDoorInit, AliveLibAE/SecurityDoor.cpp:53-60,
+                    // AliveLibAO/SecurityDoor.cpp. The game draws it only while Abe is near; the editor always shows it.
+                    spec = {"security_door", "Security_Door_Idle", sx, sy, ScaleOf(static_cast<const relive::Path_SecurityDoor&>(base).mScale), false};
+                    return true;
                 case ReliveTypes::eMotionDetector:
                     // MotionDetector_Flare at the device position: AliveLibAE/MotionDetector.cpp:42,74-83, AliveLibAO/MotionDetector.cpp:31-32,58-59
                     spec = {"motion_detector", "MotionDetector_Flare", sx, sy, ScaleOf(static_cast<const relive::Path_MotionDetector&>(base).mScale), false};
@@ -449,10 +454,13 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                     return true;
                 }
                 case ReliveTypes::eFlyingSlig:
+                case ReliveTypes::eFlyingSligSpawner:
                 {
-                    // FlyingSlig_Idle (AliveLibAE/FlyingSlig.cpp:125, flip :185) at the first end of its track line (:204-222)
+                    // FlyingSlig_Idle (AliveLibAE/FlyingSlig.cpp:125, flip :185) at the first end of its track line (:204-222). A spawner makes the same slig from its TLV
+                    // (AliveLibAE/FlyingSligSpawner.cpp), so what it will make is shown, dimmed, where it would start.
                     const auto& tlv = static_cast<const relive::Path_FlyingSlig&>(base);
                     spec = {"flying_slig", "FlyingSlig_Idle", sx, sy, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+                    spec.mDimmed = base.mTlvType == ReliveTypes::eFlyingSligSpawner;
                     return true;
                 }
                 case ReliveTypes::eFleech:
@@ -843,11 +851,13 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             return true;
         }
         case ReliveTypes::eFlyingSlig:
+        case ReliveTypes::eFlyingSligSpawner:
         {
             // FlyingSlig_Idle: AliveLibAE/FlyingSlig.cpp:125. Position = (mid X, y), FlyingSlig.cpp:204-205 (a raycast along the
-            // diagonal can move it, :209-222). Flip: FlyingSlig.cpp:185.
+            // diagonal can move it, :209-222). Flip: FlyingSlig.cpp:185. A spawner makes it (dimmed here).
             const auto& tlv = static_cast<const relive::Path_FlyingSlig&>(base);
             spec = {"flying_slig", "FlyingSlig_Idle", midX, y, ScaleOf(tlv.mScale), tlv.mFacing == relive::reliveXDirection::eLeft};
+            spec.mDimmed = base.mTlvType == ReliveTypes::eFlyingSligSpawner;
             return true;
         }
         default:

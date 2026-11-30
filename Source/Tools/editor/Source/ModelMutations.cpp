@@ -1533,12 +1533,25 @@ void Model::MoveItems(const std::vector<MapObjectBase*>& objects, const std::vec
     {
         pObject->SetXPos(pObject->XPos() + moveX);
         pObject->SetYPos(pObject->YPos() + moveY);
+        // A picture position of the object's own (a security door's X and Y) goes with the rectangle, so the picture keeps its place against it
+        pObject->TranslateOwnPosition(moveX, moveY);
         NormalizeObject(pObject);
         Notify([&](IModelObserver& o)
             {
                 o.OnObjectChanged(pObject);
             });
     }
+}
+
+void Model::SetOwnPosition(MapObjectBase* pObject, int x, int y)
+{
+    assert(HasObject(pObject));
+    TouchObject(pObject);
+    pObject->SetOwnPosition(std::clamp(x, 0, static_cast<int>(MapWidthPixels())), std::clamp(y, 0, static_cast<int>(MapHeightPixels())));
+    Notify([&](IModelObserver& o)
+        {
+            o.OnObjectChanged(pObject);
+        });
 }
 
 void Model::ResizeObject(MapObjectBase* pObject, const ObjectEdges& edges)

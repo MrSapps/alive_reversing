@@ -173,7 +173,7 @@ QRectF LinkOverlay::RectOf(const MapObjectBase* object) const
     {
         if (item->OutlinedByPicture())
         {
-            return item->PickSceneRect();
+            return item->ShownSceneRect();
         }
     }
     return QRectF(object->XPos(), object->YPos(), std::max<int>(object->mBaseTlv->mBottomRightX, 8), std::max<int>(object->mBaseTlv->mBottomRightY, 8));

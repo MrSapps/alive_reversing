@@ -179,3 +179,80 @@ row of `kRows` in `RectUse.cpp` (change its games from AO only to both): the Sli
 * The "track line" types (flying slig, moving bomb, bat, sling mudokon, paramite web line): the rectangle is the ray that finds the line, so with no box the size cannot be changed in the editor (move the object: the editor shows where
   the game puts it, or why not). The user should check these.
 * Camera loading reads where a TLV is, not its size (read in `Path.cpp`/`Map.cpp`; not run for every type).
+
+## Pictures far from their rectangle (item 10)
+
+The game puts some objects where a rule finds them, not at their rectangle: a flying slig starts on the first end of the track line that the diagonal of its rectangle crosses (`FlyingSligInit`,
+`AliveLibAE/FlyingSlig.cpp:204-222`). Brewery path 2 camera 12: the TLV is at (2150, 300), 24 by 24; the game's spawn dump has the made slig at (2350, 320) on a line, 200 units to the right,
+in camera 13. The editor's picture was right (the placed-objects test matches all 37 AE flying sligs, this one included) and nothing said why.
+
+The rule is generic, by distance, not by type: when the shown picture is more than 40 units from the rectangle (`ResizeableRectItem::SpriteFar`), a thin dashed line joins the rectangle to the picture, and
+for a type that draws no rectangle a small diamond marks the anchor (the middle of the TLV's rectangle). Either end, or the line, is the object: a drag moves the TLV by the mouse's delta and the picture follows
+the game's rule at once. The tooltip says why (`DisplayPlacement::Spot::mWhy`: "it starts on the first end of the track line that the diagonal of its rectangle crosses") and how far it is. The links of
+the object attach to the picture, never to the anchor or the line (`ShownSceneRect`). A spawner (`flying_slig_spawner`, AE) shows the slig it will make, dimmed (`SpriteSpec::mDimmed`), where that slig would
+start (the spawner makes it from its own TLV, `AliveLibAE/FlyingSligSpawner.cpp`; the dump has no row for it, so the position is the same rule's, not proved against a row). With no track line across the rectangle the game
+leaves it at the rectangle: it is shown there with the "no track line" warning as before and there is nothing to join.
+
+What the spawn dump says about how far objects are from their rectangles (objects more than 40 units away, all rows of the dump; the rest of each type is near):
+
+| Game | Type | Objects in the spawn dump | More than 40 units from their rectangle | Farthest (units) |
+|---|---|---|---|---|
+| AO | main_menu_controller | 3 | 3 | 5181 |
+| AO | slig_bound_right | 33 | 25 | 1247 |
+| AO | slig_bound_left | 58 | 45 | 1200 |
+| AO | lift_point | 114 | 41 | 972 |
+| AE | slig_bound_right | 77 | 57 | 838 |
+| AE | lift_point | 282 | 202 | 602 |
+| AE | slig_bound_left | 90 | 67 | 563 |
+| AE | flying_slig | 37 | 8 | 271 |
+| AE | motion_detector | 40 | 14 | 164 |
+| AE | paramite_web_line | 25 | 13 | 156 |
+| AO | motion_detector | 24 | 11 | 137 |
+| AO | meat_saw | 19 | 19 | 130 |
+| AE | pull_ring_rope | 90 | 29 | 114 |
+| AO | bell_hammer | 2 | 2 | 91 |
+| AO | pull_ring_rope | 16 | 6 | 85 |
+| AE | trap_door | 150 | 141 | 63 |
+| AO | trap_door | 29 | 17 | 58 |
+| AE | glukkon_switch | 32 | 1 | 42 |
+
+(The Slig bounds and the main menu controller make no object of their own: their dump row is the Slig they make. Lift points include their ropes. The types with a picture among them get the line: flying slig,
+meat saw, pull ring rope, bell hammer, trap door, lift point, motion detector, glukkon switch.)
+
+## The security door: two things in the data (item 11)
+
+The rectangle is a real area (`SecurityDoor::IsPlayerNear`: where Abe must stand); the picture is at the TLV's own X and Y (`SecurityDoorInit`, AE: a value of 0 or less means the middle of the rectangle).
+Measured over every security door of the converted originals (offset of X and Y from the rectangle's top left, and from the middle of its bottom edge):
+
+| Game | Doors | X - left | Y - top | X - bottom middle | Y - bottom |
+|---|---|---|---|---|---|
+| AE | 12 | 12 to 65 (62 or 65 for 7 of them) | 16 to 48 | -25 to +3 (-2 to +3 for 10 of 12) | -39 to -27 (median -36) |
+| AO | 3 | 42 to 77 | -25 to -15 | -8 to +13 | -49 to -39 |
+
+Not constant: the offset from the middle of the bottom edge is nearly constant in x for AE (ten of twelve within 3) and varies by 12 in y; from the top left it varies by 50. The positions are placed by hand, so **X and Y stay
+as they are in the file** (nothing is dropped, no path version change); whether they should become an offset is for the user to decide.
+
+In the editor: the picture is shown (`Security_Door_Idle`, both games, at the position the game uses; the game draws it only while Abe is near, the editor always) and the rectangle stays drawn (it is the area). The picture is dragged
+by itself and that writes X and Y (one undo step, "Move picture of map object"); moving the rectangle moves X and Y with it (`MapObjectBase::TranslateOwnPosition`, from `Model::MoveItems`); resizing it leaves them. The context action
+"Reset picture position" puts X and Y at the middle of the rectangle, 36 above its bottom (the median of the AE doors). The same API (`OwnPosition`, `SetOwnPosition`, `TranslateOwnPosition`, `DefaultOwnPosition`) is on the glukkon switch (X and Y) and the
+motion detector (device X and Y), which have the same kind of field.
+
+Other types that carry a position of their own besides the rectangle (found in `relive_tlvs.hpp`), and how the editor shows them:
+
+| Type | Fields | Shown now |
+|---|---|---|
+| security door | X, Y | picture; picture draggable (new) |
+| glukkon switch | X, Y | property rows; its picture is not drawn (no fixed picture yet); the same draggable API is ready |
+| motion detector | device X, Y | the device's flare is drawn there; picture draggable (new); the laser's range is the rectangle |
+| door | door offset X, Y | property rows only (the offset of the door's drawn part) |
+| wells | exit X, Y, off dest X, Y, on dest X, Y, leaf X, Y | property rows only; the leaf is an object of the game with no picture in the editor yet (candidate) |
+| teleporter | electric X, Y | property rows only (the electric effect's place) |
+| rolling ball | crushed bees X, Y | property rows only (AO) |
+| rock sack, meat sack, bone bag | velocity X, Y | property rows (a speed, not a place) |
+
+## Links and the shown bounds (item 12)
+
+For a type that does not draw its rectangle, nothing else may use it: `LinkOverlay::RectOf` is the one function ("the object's shown bounds", `ResizeableRectItem::ShownSceneRect`: the rectangle, or the picture's outline),
+and every user of it (link line ends, the green highlight, tags, the connect handle, hit tests for connecting, markers, the layout's obstacle boxes) gets the same shape. Tested with a tortured mudokon linked to a lever (the line
+ends within a pixel of the picture's outline and no layout box is the hidden rectangle). Selection outline, hover, rubber band and the move all read the item's `shape()` / `OutlineRect()` already.
+Not changed: alignment and snapping guides (there are none that read an object's rectangle).

@@ -272,6 +272,8 @@ public:
         emit FindLeadsRequested(object);
     }
     // Connects a writer's switch field to a reader's (see SwitchConnect): one undo step "Connect Lever to Door via switch 12". Empty labels pick the only field. False (with a message in the status bar) if it cannot.
+    // Puts the position an object keeps of its own (a security door's X and Y) back where the originals have it against its rectangle: one undo step
+    void ResetPicturePosition(MapObjectBase* object);
     bool ConnectSwitch(MapObjectBase* writer, const std::string& writerLabel, MapObjectBase* reader, const std::string& readerLabel);
     // Sets a reader's field to "none": one undo step "Disconnect Door from switch 12"
     bool DisconnectSwitch(MapObjectBase* object, const std::string& label);

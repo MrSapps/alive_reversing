@@ -99,7 +99,7 @@ namespace DisplayPlacement
         }
         if (ae)
         {
-            return type == "flying_slig" || type == "paramite_web_line" || type == "fleech" || type == "drill" || type == "glukkon_switch" || type == "door_flame";
+            return type == "flying_slig" || type == "flying_slig_spawner" || type == "paramite_web_line" || type == "fleech" || type == "drill" || type == "glukkon_switch" || type == "door_flame";
         }
         return type == "bat" || type == "sling_mudokon" || type == "meat_saw" || type == "door_flame";
     }
@@ -127,7 +127,8 @@ namespace DisplayPlacement
             reason = "A Slig bound makes no object itself: the game makes the Slig of the Slig TLV with its id, at run time";
             return true;
         }
-        if (type == "slig_spawner" || type == "slog_spawner" || type == "scrab_spawner" || type == "flying_slig_spawner")
+        // (a flying slig spawner is not here: what it makes is placed as a flying slig is, and shown dimmed)
+        if (type == "slig_spawner" || type == "slog_spawner" || type == "scrab_spawner")
         {
             reason = "A spawner makes its creature when its switch is used: the game decides where and when at run time";
             return true;
@@ -167,7 +168,9 @@ namespace DisplayPlacement
         const TrackPoint point = FlyingSligInit::Run(o.mRect, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
         if (point.mFound)
         {
-            return AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
+            Spot spot = AtFp(FP_FromRaw(point.mXRaw), FP_FromRaw(point.mYRaw));
+            spot.mWhy = "It starts on the first end of the track line that the diagonal of its rectangle crosses (the game's rule), which can be far from the rectangle.";
+            return spot;
         }
         Spot spot = At(o.mRect.MidX(), o.mRect.mY);
         spot.mOutcome = Outcome::eNoHit;
@@ -402,7 +405,7 @@ namespace DisplayPlacement
         }
         if (ae)
         {
-            if (t == "flying_slig")
+            if (t == "flying_slig" || t == "flying_slig_spawner")
             {
                 return FlyingSlig(o, scene);
             }

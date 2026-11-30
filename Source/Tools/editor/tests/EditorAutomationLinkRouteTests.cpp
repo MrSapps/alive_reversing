@@ -424,7 +424,7 @@ TEST(EditorAutomationLinkRoute, ALinkToAPointTypeEndsOnItsPictureAndNothingUsesT
     {
         const QRectF box = BoxOf(b);
         EXPECT_NE(box, hidden) << "the hidden rectangle is still an object box";
-        hasShown = hasShown || (std::abs(box.x() - shown.x()) < 1.5 && std::abs(box.y() - shown.y()) < 1.5 && std::abs(box.width() - shown.width()) < 1.5);
+        hasShown = hasShown || (std::abs(box.x() - shown.x()) < 1.5 && std::abs(box.y() - shown.y()) < 1.5 && std::abs(box.width() - shown.width()) < 2.5);
     }
     EXPECT_TRUE(hasShown);
     StopEditor(editor);

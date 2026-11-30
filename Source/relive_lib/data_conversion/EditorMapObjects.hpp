@@ -145,6 +145,24 @@ public:
         return "";
     }
 
+    // A position the object keeps of its own besides its rectangle (where its picture is drawn: a security door's X and Y, a motion detector's device), false if it has none. The values are
+    // as the TLV holds them; one of 0 (AE) means "use the middle of the rectangle" and is not a place.
+    virtual bool OwnPosition(int& /*x*/, int& /*y*/) const
+    {
+        return false;
+    }
+    virtual void SetOwnPosition(int /*x*/, int /*y*/)
+    {
+    }
+    // The rectangle moved by (dx, dy): the own position goes with it, so the picture keeps its place against the rectangle (a value that is no place stays)
+    virtual void TranslateOwnPosition(int /*dx*/, int /*dy*/)
+    {
+    }
+    // Where the own position is by default against the rectangle: what the originals have (the middle of the rectangle, 36 above its bottom: the median of the security doors of AE)
+    virtual void DefaultOwnPosition(int& /*x*/, int& /*y*/) const
+    {
+    }
+
     virtual std::unique_ptr<MapObjectBase> Clone() const = 0;
 
     // Copies the values of rhs (which must be the same concrete type) into this object, keeping

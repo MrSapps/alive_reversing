@@ -82,6 +82,11 @@ public:
     // release commits it as one undo step and Escape or losing focus rolls it back. Once rolled
     // back it returns false until the next press, so the rest of that drag does nothing.
     bool EnsureGeometryEdit();
+    // A drag moved the position an object keeps of its own (a picture's), not its rectangle: the undo step says so
+    void MarkOwnPositionMoved()
+    {
+        mOwnPositionMoved = true;
+    }
     // Moves everything selected by (dx, dy) as one group (the model clamps the group to the map).
     void MoveSelectionBy(int dx, int dy);
     void CancelGeometryEdit();
@@ -162,6 +167,7 @@ private:
     // Every map object and line item the scene owns: in the scene, or taken out of it and kept
     // for when the entity comes back (item->scene() is null then).
     std::map<const MapObjectBase*, ResizeableRectItem*> mRectItems;
+    bool mOwnPositionMoved = false;
     std::map<const CollisionObject*, ResizeableArrowItem*> mLineItems;
     // The camera item of each cell of the grid.
     std::map<std::pair<int, int>, CameraGraphicsItem*> mCameraItems;

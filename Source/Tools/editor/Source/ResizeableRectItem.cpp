@@ -63,6 +63,22 @@ qreal ResizeableRectItem::CalcZPos() const
 
 void ResizeableRectItem::mousePressEvent( QGraphicsSceneMouseEvent* aEvent )
 {
+    mSpriteDrag = false;
+    if (aEvent->button() == Qt::LeftButton && HasOwnPosition())
+    {
+        ResolveSprite();
+        if (mSpriteState == SpriteState::eShown && mSpriteRect.contains(aEvent->pos()))
+        {
+            // The picture: its own position is what is dragged (the rectangle is not moved or resized)
+            mSpriteDrag = true;
+            m_ResizeMode = eResize_None;
+            mPressOwnX = static_cast<int>(std::lround(mSpriteObjX));
+            mPressOwnY = static_cast<int>(std::lround(mSpriteObjY));
+            SetViewCursor(Qt::ClosedHandCursor);
+            QGraphicsItem::mousePressEvent(aEvent);
+            return;
+        }
+    }
     if (aEvent->button() == Qt::LeftButton && QGraphicsItem::isSelected())
     {
         m_ResizeMode = getResizeLocation(aEvent->pos(), RectBounds());
@@ -94,6 +110,16 @@ void ResizeableRectItem::mouseMoveEvent( QGraphicsSceneMouseEvent* aEvent )
         return;
     }
 
+    if (mSpriteDrag)
+    {
+        const QPointF total = aEvent->scenePos() - aEvent->buttonDownScenePos(Qt::LeftButton);
+        const int wantedX = mPointSnapper.SnapX(mSnapSettings.MapObjectSnapping().mSnapX, static_cast<int>(mPressOwnX + total.x()));
+        const int wantedY = mPointSnapper.SnapY(mSnapSettings.MapObjectSnapping().mSnapY, static_cast<int>(mPressOwnY + total.y()));
+        mModel.SetOwnPosition(mMapObject, wantedX, wantedY);
+        pScene->MarkOwnPositionMoved();
+        return;
+    }
+
     if ( m_ResizeMode != eResize_None )
     {
         onResize(mView->mapToParent(aEvent->scenePos().toPoint()));
@@ -114,6 +140,7 @@ void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
     if ( aEvent->button() == Qt::LeftButton )
     {
         m_ResizeMode = eResize_None;
+        mSpriteDrag = false;
     }
     QGraphicsItem::mouseReleaseEvent( aEvent );
 }
@@ -122,6 +149,11 @@ void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
 void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
 {
     aPainter->save();
+    // What a spawner will make is dimmed
+    if (mSpriteDimmed)
+    {
+        aPainter->setOpacity(aPainter->opacity() * 0.45);
+    }
     // The sprites too are scaled by the nearest pixel past 4x
     aPainter->setRenderHint(QPainter::SmoothPixmapTransform, aPainter->worldTransform().m11() < 4.0);
     if (mSpriteFlipX)
@@ -350,6 +382,30 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
         PaintLcd(aPainter);
     }
 
+    // The picture is far from the rectangle: a thin line from the rectangle (or the anchor) to it, and for a type that draws no rectangle the anchor itself, which is where it is dragged
+    if (spriteShown && SpriteFar())
+    {
+        const qreal unit = 1.0 / std::max<qreal>(0.01, aPainter->worldTransform().m11());
+        const QColor colour = isSelected() ? QColor(Qt::red) : QColor(40, 40, 40);
+        QPen leader(colour, 1.5, Qt::DashLine);
+        leader.setCosmetic(true);
+        aPainter->setPen(leader);
+        aPainter->setBrush(Qt::NoBrush);
+        aPainter->drawLine(AnchorPoint(), LeaderEnd());
+        if (PointShown())
+        {
+            QPen pen(colour, 2);
+            pen.setCosmetic(true);
+            aPainter->setPen(pen);
+            aPainter->setBrush(QColor(255, 255, 255, 200));
+            const QPointF a = AnchorPoint();
+            const qreal r = 6 * unit;
+            QPolygonF diamond;
+            diamond << QPointF(a.x(), a.y() - r) << QPointF(a.x() + r, a.y()) << QPointF(a.x(), a.y() + r) << QPointF(a.x() - r, a.y());
+            aPainter->drawPolygon(diamond);
+        }
+    }
+
     // Draw the object name on the rect if no image is provided
     if (m_Pixmap.isNull() && !spriteShown)
     {
@@ -381,8 +437,33 @@ void ResizeableRectItem::paint( QPainter* aPainter, const QStyleOptionGraphicsIt
 QRectF ResizeableRectItem::RectBounds() const
 {
     qreal penWidth = 2;
-    const QRectF rect = OutlineRect();
+    QRectF rect = OutlineRect();
+    if (AnchorShown())
+    {
+        // the anchor and the line to the picture are part of the item too
+        const qreal half = 7.0 / std::max<qreal>(0.01, mView ? mView->transform().m11() : 1.0);
+        rect = rect.united(QRectF(AnchorPoint().x() - half, AnchorPoint().y() - half, half * 2, half * 2));
+    }
     return QRectF(rect.x() - penWidth / 2, rect.y() - penWidth / 2, rect.width() + penWidth, rect.height() + penWidth);
+}
+
+bool ResizeableRectItem::HasOwnPosition() const
+{
+    int x = 0;
+    int y = 0;
+    return mMapObject->OwnPosition(x, y);
+}
+
+bool ResizeableRectItem::SpriteFar() const
+{
+    ResolveSprite();
+    return mSpriteState == SpriteState::eShown && !mFarNote.isEmpty();
+}
+
+QPointF ResizeableRectItem::LeaderEnd() const
+{
+    const QPointF a = AnchorPoint();
+    return QPointF(std::clamp(a.x(), mSpriteRect.left(), mSpriteRect.right()), std::clamp(a.y(), mSpriteRect.top(), mSpriteRect.bottom()));
 }
 
 bool ResizeableRectItem::PointShown() const
@@ -393,6 +474,12 @@ bool ResizeableRectItem::PointShown() const
     }
     ResolveSprite();
     return mSpriteState == SpriteState::eShown && !mSpriteRect.isEmpty();
+}
+
+QRectF ResizeableRectItem::ShownSceneRect() const
+{
+    // What the user sees as the object: the rectangle, or the outline of the picture when the rectangle is not drawn (not the anchor and the line to a far picture)
+    return OutlineRect().translated(x(), y());
 }
 
 QRectF ResizeableRectItem::OutlineRect() const
@@ -417,7 +504,7 @@ QRectF ResizeableRectItem::OutlineRect() const
 
 void ResizeableRectItem::ViewScaleChanged()
 {
-    if (mPointObject)
+    if (mPointObject || !mFarNote.isEmpty())
     {
         prepareGeometryChange();
         update();
@@ -438,7 +525,31 @@ QRectF ResizeableRectItem::boundingRect() const
 QPainterPath ResizeableRectItem::shape() const
 {
     QPainterPath path;
+    if (AnchorShown())
+    {
+        // the picture, the anchor and the thin line between them are all the object (a click or a drag on any of them)
+        const qreal unit = 1.0 / std::max<qreal>(0.01, mView ? mView->transform().m11() : 1.0);
+        QPainterPath picture;
+        picture.addRect(OutlineRect().adjusted(-1, -1, 1, 1));
+        QPainterPath anchor;
+        anchor.addRect(QRectF(AnchorPoint().x() - 7 * unit, AnchorPoint().y() - 7 * unit, 14 * unit, 14 * unit));
+        QPainterPath line(AnchorPoint());
+        line.lineTo(LeaderEnd());
+        QPainterPathStroker stroker;
+        stroker.setWidth(6 * unit);
+        // united, not added: the stroke's winding would cancel the anchor box where they overlap and leave a hole at the anchor itself
+        return picture.united(anchor).united(stroker.createStroke(line));
+    }
     path.addRect(RectBounds());
+    if (HasOwnPosition())
+    {
+        // the picture is part of the object too: it is dragged by itself
+        ResolveSprite();
+        if (mSpriteState == SpriteState::eShown)
+        {
+            path.addRect(mSpriteRect);
+        }
+    }
     return path;
 }
 
@@ -482,6 +593,10 @@ void ResizeableRectItem::UpdateToolTip() const
     {
         text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mSpriteError;
     }
+    if (!mFarNote.isEmpty())
+    {
+        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + mFarNote;
+    }
     const_cast<ResizeableRectItem*>(this)->setToolTip(text);
 }
 
@@ -522,6 +637,8 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteImage = QImage();
     mSpriteRect = QRectF();
     mSpriteError.clear();
+    mSpriteDimmed = false;
+    mFarNote.clear();
     UpdateToolTip();
 
     if (!mSprites || !mSprites->Enabled())
@@ -585,11 +702,33 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteBoundMaxY = frame.mBoundMaxY;
     mTintRgb = -1;
     mSpriteBlend = spec.mBlend;
+    mSpriteDimmed = spec.mDimmed;
     if (!mLcd.Empty())
     {
         mSpriteRect = mSpriteRect.united(mLcd.Bounds().translated(-x(), -y()));
     }
     mSpriteState = SpriteState::eShown;
+    // Far from the rectangle: the tooltip says why the game puts it there
+    {
+        const QRectF rect(0, 0, mWidth, mHeight);
+        const qreal gapX = std::max({0.0, rect.left() - mSpriteRect.right(), mSpriteRect.left() - rect.right()});
+        const qreal gapY = std::max({0.0, rect.top() - mSpriteRect.bottom(), mSpriteRect.top() - rect.bottom()});
+        const qreal distance = std::hypot(gapX, gapY);
+        if (distance > 40.0)
+        {
+            const DisplayPlacement::Spot spot = mModel.DisplaySpot(*mMapObject);
+            QString why = QString::fromStdString(spot.mWhy);
+            if (why.isEmpty())
+            {
+                why = QStringLiteral("The game puts it where its placement rule says, not at the rectangle.");
+            }
+            mFarNote = QStringLiteral("%1 (%2 units from its rectangle). Drag either end: the rectangle moves and the picture follows the rule.").arg(why).arg(static_cast<int>(distance));
+            if (mSpriteDimmed)
+            {
+                mFarNote += QStringLiteral(" Shown dimmed: it is made by this spawner.");
+            }
+        }
+    }
     UpdateToolTip();
 }
 

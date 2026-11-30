@@ -107,6 +107,12 @@ namespace Automation
                 j["pickHeight"] = pick.height();
                 j["iconPath"] = rect->IconPath().toStdString();
                 j["outlinedByPicture"] = rect->OutlinedByPicture();
+                j["anchorShown"] = rect->AnchorShown();
+                const QRectF anchor = rect->AnchorSceneRect();
+                j["anchorX"] = anchor.center().x();
+                j["anchorY"] = anchor.center().y();
+                j["spriteFar"] = rect->SpriteFarForAutomation();
+                j["spriteDimmed"] = rect->SpriteDimmed();
                 j["tooltip"] = rect->toolTip().toStdString();
                 j["hasIcon"] = rect->HasIcon();
                 j["iconShown"] = rect->IconShown();
@@ -989,6 +995,26 @@ namespace Automation
                 rows.push_back({{"id", r.mId}, {"writers", r.mWriters}, {"readers", r.mReaders}, {"writerCount", r.mWriterCount}, {"readerCount", r.mReaderCount}, {"note", r.mNote}});
             }
             return nlohmann::json{{"rows", rows}, {"freeId", tab->Switches()->LowestFreeId()}};
+        }
+        if (cmd == "reset_picture_position")
+        {
+            // The context action "Reset picture position" of the object with this TLV name and top left
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            nlohmann::json result = nlohmann::json::object();
+            result["reset"] = false;
+            for (const auto& camera : tab->GetModel().GetCameras())
+            {
+                for (const auto& object : camera->mMapObjects)
+                {
+                    if (object->XPos() == request.at("x").get<int>() && object->YPos() == request.at("y").get<int>() && ReflectedFields::Of(*object).mTlv == request.at("tlv").get<std::string>())
+                    {
+                        tab->ResetPicturePosition(object.get());
+                        result["reset"] = true;
+                        return result;
+                    }
+                }
+            }
+            return result;
         }
         if (cmd == "select_object_at")
         {

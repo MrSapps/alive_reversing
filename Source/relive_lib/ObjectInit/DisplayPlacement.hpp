@@ -33,6 +33,8 @@ namespace DisplayPlacement
         s32 mXRaw = 0;
         s32 mYRaw = 0;
         std::string mReason;
+        // For a spot that can be far from the rectangle: why the game puts it there ("it starts on the first end of the track line ..."), shown in the tooltip; empty if there is nothing to say
+        std::string mWhy;
 
         double X() const
         {
