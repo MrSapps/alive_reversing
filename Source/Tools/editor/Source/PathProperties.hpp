@@ -12,8 +12,6 @@ struct EditorCamera;
 // reading and writing in Model::LoadJsonFromString / ToJson, and one line in VisitPathProperties below.
 struct PathProperties final
 {
-    // The path's "overlay_id" (the level record's id the game uses for a few level adjustments, e.g. the Barracks doors), -1 if the file has none
-    s32 mOverlayId = -1;
     // "throwable": what Abe finds on the path (the names are PathThrowableNames()); a file without the key is "none", as the game takes it
     std::string mThrowable = "none";
     // "grid_width", "grid_height": a camera's size in game units on this path (a fact; 0: the file has none)
@@ -38,7 +36,7 @@ struct PathProperties final
 
     bool operator==(const PathProperties& rhs) const
     {
-        return mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
+        return mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
             && mHasOwnReverb == rhs.mHasOwnReverb && mOwnReverb == rhs.mOwnReverb && mHasOwnMusic == rhs.mHasOwnMusic && mOwnBackgroundMusic == rhs.mOwnBackgroundMusic
             && mHasOwnMuds == rhs.mHasOwnMuds && mOwnMudsTotal == rhs.mOwnMudsTotal && mOwnMudsGoodEnding == rhs.mOwnMudsGoodEnding && mOwnMudsBadEnding == rhs.mOwnMudsBadEnding && mOwnMudsInLevel == rhs.mOwnMudsInLevel;
     }

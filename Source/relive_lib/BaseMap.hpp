@@ -162,8 +162,6 @@ public:
 
     // --- Engine specific virtual interface ---
 
-    // What the next path's data (path.json) says of it: the overlay id and the throwable. Not known (-1, none) while the paths of another level than the current one are
-    // not loaded yet
     // What the level of the current path says of itself (music, Mudokon counts: level_info.json)
     const LevelInfo& GetLevelInfo() const { return mCurrentLevelInfo; }
     // The throwable the next path says (path.json "throwable"), known at the start of a screen change as the compiled table was

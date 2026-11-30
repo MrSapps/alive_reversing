@@ -21,4 +21,5 @@
 // 33: the TLV fields of the single-level hacks (see DataVersions::kPathVersion 33).
 // 34: more TLV fields of the single-level hacks, and the AO path map's "kills_elum" (see DataVersions::kPathVersion 34).
 // 35: the level's "tints" and "palettes" (see DataVersions::kPathVersion 35).
-constexpr s32 kPathJsonVersion = 35;
+// 36: the path's map has no "overlay_id" any more (the original's level record id was only an input of the conversion: its throwable is "throwable", its door theme the door's "theme"); an older file keeps it until the editor saves it, nothing reads it.
+constexpr s32 kPathJsonVersion = 36;

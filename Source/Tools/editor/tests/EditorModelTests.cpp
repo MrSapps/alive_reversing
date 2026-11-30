@@ -2378,27 +2378,37 @@ int main(int argc, char** argv)
 TEST(ModelEdits, APathPropertyAndACameraPropertyAreOneUndoableEditEach)
 {
     Harness h;
-    ASSERT_EQ(h.M().Properties().mOverlayId, -1);
+    ASSERT_EQ(h.M().Properties().mThrowable, "none");
 
-    auto edit = h.Do("Change property Overlay id from -1 to 108", [&](Model& m)
+    auto edit = h.Do("Change property Throwable from none to rock", [&](Model& m)
         {
             m.EditProperties([&](PathProperties& p)
                 {
-                    p.mOverlayId = 108;
+                    p.mThrowable = "rock";
                 });
         });
     ASSERT_NE(edit, nullptr);
-    EXPECT_EQ(h.M().Properties().mOverlayId, 108);
+    EXPECT_EQ(h.M().Properties().mThrowable, "rock");
     // It is in the saved file, and comes back
     Model loaded;
     loaded.LoadJsonFromString(h.M().ToJson());
-    EXPECT_EQ(loaded.OverlayId(), 108);
+    EXPECT_EQ(loaded.Properties().mThrowable, "rock");
+    // The path's "overlay_id" of a file from before is dropped: the game does not read it, and a save does not write it back
+    {
+        nlohmann::json file = nlohmann::json::parse(h.M().ToJson());
+        file["map"]["overlay_id"] = 108;
+        const std::string text = file.dump();
+        Model old;
+        old.LoadJsonFromString(text);
+        EXPECT_EQ(old.ToJson().find("overlay_id"), std::string::npos);
+        EXPECT_EQ(old.Properties().mThrowable, "rock");
+    }
     // Setting the same value again is no edit
     auto same = h.Do("same", [&](Model& m)
         {
             m.EditProperties([&](PathProperties& p)
                 {
-                    p.mOverlayId = 108;
+                    p.mThrowable = "rock";
                 });
         });
     EXPECT_EQ(same, nullptr);
@@ -2814,7 +2824,6 @@ static void RunRandomOnPath(const std::string& label, const std::string& pathJso
                             const std::vector<std::string> names = PathThrowableNames();
                             p.mThrowable = names[static_cast<size_t>(rnd(0, static_cast<int>(names.size()) - 1))];
                         }
-                        p.mOverlayId = rnd(-1, 120);
                         if (p.mHasOwnReverb)
                         {
                             p.mOwnReverb = rnd(0, 40);

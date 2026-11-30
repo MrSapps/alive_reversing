@@ -10,7 +10,7 @@ enum class EReliveLevelIds : s16;
 // path.json by the converter, and added to an older file in memory when it is loaded (see ResourceManager's path loading). CONVERSION ONLY: the engine
 // itself never includes this; it reads the keys.
 //
-// path.json "map": "x_size", "y_size" (cameras across and down), "grid_width", "grid_height" (a camera's size in game units), "overlay_id", "throwable"
+// path.json "map": "x_size", "y_size" (cameras across and down), "grid_width", "grid_height" (a camera's size in game units), "throwable"
 // level_info.json: "reverb", "background_music" (-1: none), "mudokons": {"total", "good_ending", "bad_ending", "in_level"}
 namespace PathMeta
 {

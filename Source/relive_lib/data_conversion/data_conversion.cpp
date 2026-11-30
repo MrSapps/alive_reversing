@@ -469,8 +469,6 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         {"game", isAo ? "AO" : "AE"},
         {"map", {
             {"path_id", pathBndChunk.Id()}, // TODO: Try to remove this in the future, ids make adding new paths a bit more tricky
-            // The overlay id of the path's record in the level data (the game reads it from there as Map::mOverlayId): a door's level adjustments depend on it
-            {"overlay_id", overlayId},
             {"cameras", camerasArray},
             {"collisions", collisionsArray},
             {"sound_info", soundInfo},
