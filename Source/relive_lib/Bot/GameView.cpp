@@ -1936,6 +1936,17 @@ static void MarkSpawnTraps(NavInput& in, const World& world)
 // The floors by Sligs asleep that a mine beside them keeps from being got past quietly (Domain::SleeperMines): nothing
 // is crossed onto one until its Slig is dead
 static void MarkSleeperMines(NavInput& in, const World& world)
+// When a falling item falls next: 0 now, -1 not until its switch is on, and how often after that
+template <typename Item>
+static void FallerTiming(const Item& item, bool switchZeroCounts, RockAt& faller)
+{
+    const s32 state = static_cast<s32>(item.mState);
+    const bool on = (switchZeroCounts || item.mSwitchId != 0) && SwitchStates_Get(item.mSwitchId);
+    faller.mChasing = state == 3;
+    faller.mEvery = item.mFallInterval;
+    faller.mFallIn = state == 3 ? 0 : state == 2 ? std::max(0, item.mFallIntervalTimer - static_cast<s32>(sGnFrame)) : state == 4 || on ? item.mFallInterval : -1;
+}
+
 {
     for (const Domain::SleeperMine& sleeper : Domain::SleeperMines(world))
     {
@@ -2615,16 +2626,15 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             faller.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
             faller.mBoxX1 = pObj->VGetBoundingRect().x;
             faller.mBoxX2 = pObj->VGetBoundingRect().w;
-            // (AO's: on its way down, or set off and waiting out its delay, state 2)
-            faller.mChasing = pObj->mVelY > FP_FromInteger(0) || (!isAe && static_cast<s32>(static_cast<AO::FallingItem*>(pObj)->mState) == 2);
+            // (both games' FallingItem.cpp: it waits for its switch, then its interval, then falls, and starts over; AE's
+            // switch 0 is none, AO's is read as any other)
             if (isAe)
             {
-                // (FallingItem.cpp: it waits for its switch, then its interval, then falls, and starts over)
-                const ::FallingItem* item = static_cast<const ::FallingItem*>(pObj);
-                const s32 state = static_cast<s32>(item->mState);
-                faller.mChasing = state == 3;
-                faller.mEvery = item->mFallInterval;
-                faller.mFallIn = state == 3 ? 0 : state == 2 ? std::max(0, item->mFallIntervalTimer - static_cast<s32>(sGnFrame)) : state == 4 || (item->mSwitchId != 0 && SwitchStates_Get(item->mSwitchId)) ? item->mFallInterval : -1;
+                FallerTiming(*static_cast<const ::FallingItem*>(pObj), false, faller);
+            }
+            else
+            {
+                FallerTiming(*static_cast<const AO::FallingItem*>(pObj), true, faller);
             }
             world.mFallers.push_back(faller);
         }

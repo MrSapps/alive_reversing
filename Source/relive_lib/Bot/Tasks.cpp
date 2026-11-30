@@ -3228,23 +3228,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mRunOn = false;
         return TaskStep::Do(Prim::MoveTo(nav.Nodes()[nav.Edges()[path[sweepRoll - 1]].mTo].mX, run ? Gait::eRun : Gait::eRoll));
     }
-    // AO: nothing is begun that takes him under a thing that is on its way down from the ceiling, or set off and
-    // about to be (Rupture Farms' meat, path 16: the switch box he is in sets it off again each time he comes
-    // down into it, as after the hop before). It comes down some 70 wide. Where he is under it already he goes on.
-    if (!bot.IsAe())
-    {
-        const NavNode& here = nav.Nodes()[cur];
-        const s32 way = first.mLeft ? -1 : 1;
-        const s32 far = nav.Nodes()[first.mTo].mX + (first.mKind == EdgeKind::eWalk ? way * 4 * NavGraph::GridStep(here.mHalf) : 0);
-        for (const RockAt& r : bot.GetWorld().mFallers)
-        {
-            if (r.mChasing && r.mHalf == here.mHalf && r.mY < here.mY && here.mY - r.mY < 450 && std::abs(r.mX - here.mX) > 70 && r.mX >= std::min(here.mX, far) - 70 && r.mX <= std::max(here.mX, far) + 70)
-            {
-                return TaskStep::Do(Prim::Wait(1));
-            }
-        }
-    }
-    // AE: a thing that comes down from the ceiling over and over, on the stretch he is about to go along (FallingItem:
+    // A thing that comes down from the ceiling over and over, on the stretch he is about to go along (FallingItem:
     // its interval, then down at up to 20 pixels a frame, and it kills what it meets on the way). Gone under when
     // he is past it before it is down to his head: just after it has smashed there is the most of that. Where he
     // is under it already he goes on. (Bonewerkz, path 1: "Hop across the first gap, then the second between
@@ -3252,7 +3236,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // (a hop or a drop that comes down under one: begun when it has just smashed, so that he is down and off
     // again before the next. Bonewerkz' fourth boiler in the run from the Mines: the hop from 1587,859 comes down
     // at 1687,960 under the crate of 1675, and he was crushed there as he landed nineteen times.)
-    if (bot.IsAe() && (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall) && abe.Settled())
+    if ((first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall) && abe.Settled())
     {
         const NavNode& from = nav.Nodes()[cur];
         const NavNode& to = nav.Nodes()[first.mTo];
@@ -3297,7 +3281,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mHopFallerWaits = 0;
     }
-    if (bot.IsAe())
+    // (AO's falling things as well, since their timing is seen: Monsaic Lines, "Jump the gaps, timing it to avoid falling
+    // rocks". Before, only those already on their way down were waited for, and a hop under one was crushed.)
     {
         const FallerCall call = Faller(nav, bot.GetWorld(), path, cur, abe.mBoxX1, abe.mBoxX2, abe.Settled(), mFallerLeft, mFallerWaits);
         mFallerUnder = call.mUnder;
