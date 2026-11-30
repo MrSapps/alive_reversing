@@ -952,15 +952,24 @@ TEST(DataDriven, TheKnownTintClassesAreUniqueCoverEveryClassTheConverterWritesAn
 
 #include "../ObjectInit/RectUse.hpp"
 
-TEST(RectUse, TheSecurityOrbIsAPointTypeAndTheTypesThatReadTheSizeAreAreas)
+TEST(RectUse, PointAndPositionOnlyTypesAreNotAreasPerGameAndTheTypesThatReadTheSizeAreAreas)
 {
-    EXPECT_EQ(RectUse::Of(ReliveTypes::eSecurityOrb), RectUse::Kind::ePoint);
-    EXPECT_NE(std::string(RectUse::Reason(ReliveTypes::eSecurityOrb)).find("SecurityOrb.cpp"), std::string::npos);
-    // A trigger, a range, a floor to stand on and a door are areas: the size is read
-    for (const ReliveTypes area : {ReliveTypes::eDeathDrop, ReliveTypes::eSoftLanding, ReliveTypes::eMotionDetector, ReliveTypes::eTrapDoor, ReliveTypes::eDoor, ReliveTypes::eHoist, ReliveTypes::eEdge,
-                                   ReliveTypes::eLiftPoint, ReliveTypes::eMusicTrigger, ReliveTypes::eShadowZone, ReliveTypes::eMudokon})
+    EXPECT_EQ(RectUse::Of(ReliveTypes::eSecurityOrb, GameType::eAe), RectUse::Kind::ePoint);
+    EXPECT_EQ(RectUse::Of(ReliveTypes::eSecurityOrb, GameType::eAo), RectUse::Kind::ePoint);
+    EXPECT_NE(std::string(RectUse::Reason(ReliveTypes::eSecurityOrb, GameType::eAe)).find("SecurityOrb.cpp"), std::string::npos);
+    // The size is only used to work out one position
+    for (const ReliveTypes t : {ReliveTypes::eMine, ReliveTypes::eUXB, ReliveTypes::eFlyingSlig, ReliveTypes::eMudokon, ReliveTypes::eSlog, ReliveTypes::eFootSwitch})
     {
-        EXPECT_EQ(RectUse::Of(area), RectUse::Kind::eArea) << static_cast<int>(area);
-        EXPECT_STREQ(RectUse::Reason(area), "");
+        EXPECT_EQ(RectUse::Of(t, GameType::eAe), RectUse::Kind::ePositionOnly) << static_cast<int>(t);
+    }
+    // A lever is an area in AE (the Slig finds it by its rectangle) and position only in AO
+    EXPECT_EQ(RectUse::Of(ReliveTypes::eLever, GameType::eAe), RectUse::Kind::eArea);
+    EXPECT_EQ(RectUse::Of(ReliveTypes::eLever, GameType::eAo), RectUse::Kind::ePositionOnly);
+    // A trigger, a range, a floor to stand on, a door Abe finds by area
+    for (const ReliveTypes area : {ReliveTypes::eDeathDrop, ReliveTypes::eSoftLanding, ReliveTypes::eMotionDetector, ReliveTypes::eTrapDoor, ReliveTypes::eDoor, ReliveTypes::eHoist, ReliveTypes::eEdge,
+                                   ReliveTypes::eLiftPoint, ReliveTypes::eMusicTrigger, ReliveTypes::eShadowZone, ReliveTypes::eSlig})
+    {
+        EXPECT_EQ(RectUse::Of(area, GameType::eAe), RectUse::Kind::eArea) << static_cast<int>(area);
+        EXPECT_STREQ(RectUse::Reason(area, GameType::eAe), "");
     }
 }

@@ -5,6 +5,11 @@
 #include "EditorGraphicsScene.hpp"
 #include "EditorCamera.hpp"
 #include "Selection.hpp"
+#include "ResizeableRectItem.hpp"
+#include "PendingEdit.hpp"
+#include "PathProperties.hpp"
+#include <QElapsedTimer>
+#include <QFontMetricsF>
 #include "SwitchConnect.hpp"
 #include <QMenu>
 #include <QDebug>
@@ -37,6 +42,7 @@ public:
     void OnObjectDestroyed(MapObjectBase*) override { mOverlay.MarkDirty(); }
     void OnMapSizeChanged() override { mOverlay.MarkDirty(); }
     void OnCameraChanged(int, int) override { mOverlay.MarkDirty(); }
+    void OnPathPropertiesChanged() override { mOverlay.MarkDirty(); }
 
 private:
     LinkOverlay& mOverlay;
@@ -100,6 +106,7 @@ LinkOverlay::~LinkOverlay()
 void LinkOverlay::SetMode(Mode mode)
 {
     mMode = mode;
+    mLayoutValid = false;
     update();
 }
 
@@ -108,12 +115,14 @@ void LinkOverlay::MarkDirty()
     // The graph holds pointers to objects: drop it now (an object that was removed may be gone), rebuild at the next question
     mGraph = SwitchGraph();
     mGraphValid = false;
+    mLayoutValid = false;
     update();
     emit GraphChanged();
 }
 
 void LinkOverlay::Invalidate()
 {
+    mLayoutValid = false;
     update();
 }
 
@@ -158,7 +167,15 @@ std::vector<MapObjectBase*> LinkOverlay::Focus()
 
 QRectF LinkOverlay::RectOf(const MapObjectBase* object) const
 {
-    // the editor's objects keep their size in the bottom right fields (the panel's "width" and "height"), not a corner
+    // The object's shown bounds: what the user sees as the object. The rectangle for a type that shows it; the outline of the picture for one that does not (a point or position-only type: its TLV
+    // rectangle is not drawn and nothing here may use it). The editor's objects keep their size in the bottom right fields (the panel's "width" and "height"), not a corner.
+    if (const ResizeableRectItem* item = mTab.GetScene().ItemForObject(object))
+    {
+        if (item->OutlinedByPicture())
+        {
+            return item->PickSceneRect();
+        }
+    }
     return QRectF(object->XPos(), object->YPos(), std::max<int>(object->mBaseTlv->mBottomRightX, 8), std::max<int>(object->mBaseTlv->mBottomRightY, 8));
 }
 
@@ -294,52 +311,32 @@ QRectF LinkOverlay::boundingRect() const
     return QRectF(-2000, -2000, static_cast<qreal>(m.CameraGridWidth()) * m.XSize() + 4000, static_cast<qreal>(m.CameraGridHeight()) * m.YSize() + 4000);
 }
 
-static QPointF Edge(const QRectF& r, const QPointF& towards)
-{
-    const QPointF c = r.center();
-    const QPointF d = towards - c;
-    if (std::abs(d.x()) < 0.001 && std::abs(d.y()) < 0.001)
-    {
-        return c;
-    }
-    const qreal sx = std::abs(d.x()) < 0.001 ? 1e9 : (r.width() / 2) / std::abs(d.x());
-    const qreal sy = std::abs(d.y()) < 0.001 ? 1e9 : (r.height() / 2) / std::abs(d.y());
-    const qreal s = std::min(sx, sy);
-    return c + d * s;
-}
-
-// Text in screen pixels whatever the zoom (an annotation of the editor, not part of the level), kept off other labels already drawn in this paint
-static bool DrawText(QPainter* p, const QPointF& centre, const QString& text, const QColor& colour, qreal u, std::vector<QRectF>* placed)
+// Text in screen pixels whatever the zoom (an annotation of the editor, not part of the level): the size of its box in screen pixels
+static QSizeF TextSize(const QString& text)
 {
     QFont f;
     f.setPixelSize(13);
     f.setBold(true);
     const QFontMetricsF fm(f);
-    const qreal w = fm.horizontalAdvance(text) + 8;
-    const qreal h = 18;
-    const QRectF box(centre.x() - w * u / 2, centre.y() - h * u / 2, w * u, h * u);
-    if (placed)
-    {
-        for (const QRectF& r : *placed)
-        {
-            if (r.intersects(box))
-            {
-                return false;
-            }
-        }
-        placed->push_back(box);
-    }
+    return QSizeF(fm.horizontalAdvance(text) + 8, 18);
+}
+
+static void DrawTextBox(QPainter* p, const QRectF& box, const QString& text, const QColor& colour, qreal u)
+{
+    QFont f;
+    f.setPixelSize(13);
+    f.setBold(true);
     p->save();
     p->translate(box.topLeft());
     p->scale(u, u);
     p->setFont(f);
     p->setBrush(QColor(0, 0, 0, 190));
     p->setPen(Qt::NoPen);
-    p->drawRoundedRect(QRectF(0, 0, w, h), 3, 3);
+    const QRectF local(0, 0, box.width() / u, box.height() / u);
+    p->drawRoundedRect(local, 3, 3);
     p->setPen(colour.lighter(130));
-    p->drawText(QRectF(0, 0, w, h), Qt::AlignCenter, text);
+    p->drawText(local, Qt::AlignCenter, text);
     p->restore();
-    return true;
 }
 
 static void DrawHead(QPainter* p, const QPointF& to, const QPointF& tangentFrom, const QColor& colour, qreal u, qreal armLength)
@@ -357,50 +354,351 @@ static void DrawHead(QPainter* p, const QPointF& to, const QPointF& tangentFrom,
     p->drawPolygon(head);
 }
 
-static void DrawArrow(QPainter* p, const QPointF& fromIn, const QPointF& toIn, const QColor& colour, bool dashed, const QString& label, const QRectF& fromRect, const QRectF& toRect, qreal u, std::vector<QRectF>* placed, bool showLabel)
+static void DrawLine(QPainter* p, const LinkRoute::Polyline& line, const QColor& colour, bool dashed, qreal u)
 {
-    QPointF from = fromIn;
-    QPointF to = toIn;
-    QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
-    pen.setCosmetic(true);
-    // Two objects side by side: the straight arrow would be a few pixels. It is drawn from the top of one over to the top of the other in an arc, so there is always an arrow to follow
-    const qreal gap = std::hypot((to - from).x(), (to - from).y());
-    if (gap < 60.0 * u && u <= 2.0 && !fromRect.isNull() && !toRect.isNull())
+    if (line.size() < 2)
     {
-        from = QPointF(fromRect.center().x(), fromRect.top());
-        to = QPointF(toRect.center().x(), toRect.top());
-        if (std::hypot((to - from).x(), (to - from).y()) < 14.0 * u)
-        {
-            to.setX(to.x() + 14.0 * u);
-        }
-        p->setPen(pen);
-        p->setBrush(Qt::NoBrush);
-        const QPointF ctrl((from.x() + to.x()) / 2, std::min(from.y(), to.y()) - 52.0 * u);
-        QPainterPath path(from);
-        path.quadTo(ctrl, to);
-        p->drawPath(path);
-        DrawHead(p, to, ctrl, colour, u, std::hypot((to - ctrl).x(), (to - ctrl).y()));
-        if (showLabel && !label.isEmpty())
-        {
-            DrawText(p, QPointF((from.x() + to.x()) / 2, ctrl.y() + 26.0 * u), label, colour, u, placed);
-        }
         return;
     }
+    QPen pen(colour, 2.5, dashed ? Qt::DashLine : Qt::SolidLine);
+    pen.setCosmetic(true);
+    pen.setJoinStyle(Qt::RoundJoin);
     p->setPen(pen);
     p->setBrush(Qt::NoBrush);
-    const QPointF mid = (from + to) / 2;
-    const QPointF d = to - from;
-    const qreal len = std::max<qreal>(1.0e-6, std::hypot(d.x(), d.y()));
-    // A gentle bend (18 pixels), so two links between the same objects do not lie on each other
-    const QPointF ctrl = mid + QPointF(-d.y(), d.x()) * (18.0 * u / len);
-    QPainterPath path(from);
-    path.quadTo(ctrl, to);
-    p->drawPath(path);
-    DrawHead(p, to, ctrl, colour, u, len);
-    if (showLabel && !label.isEmpty())
+    QPainterPath path(line.front());
+    for (size_t i = 1; i < line.size(); ++i)
     {
-        DrawText(p, (from + 2 * ctrl + to) / 4, label, colour, u, placed);
+        path.lineTo(line[i]);
     }
+    p->drawPath(path);
+    // the head follows the last part of the line that is long enough to give a direction
+    QPointF from = line[line.size() - 2];
+    for (size_t i = line.size() - 1; i-- > 0;)
+    {
+        from = line[i];
+        if (std::hypot(line.back().x() - from.x(), line.back().y() - from.y()) > 2.0 * u)
+        {
+            break;
+        }
+    }
+    DrawHead(p, line.back(), from, colour, u, LinkRoute::Length(line));
+}
+
+QRectF LinkOverlay::DrawnBoxOf(const MapObjectBase* object) const
+{
+    // The shown bounds and the picture the object draws
+    QRectF box = RectOf(object);
+    if (const ResizeableRectItem* item = mTab.GetScene().ItemForObject(object))
+    {
+        if (!item->OutlinedByPicture())
+        {
+            box = box.united(item->SpriteSceneRect());
+        }
+    }
+    return box;
+}
+
+void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut)
+{
+    QElapsedTimer timer;
+    timer.start();
+    mLayout = Layout();
+    const Model& model = mTab.GetModel();
+    if (model.Properties().mEditorData != mRoutesText)
+    {
+        mRoutesText = model.Properties().mEditorData;
+        mRoutes = LinkRouteStore::Read(mRoutesText);
+    }
+
+    // The boxes of all objects (the lines go around them)
+    std::vector<std::pair<const MapObjectBase*, QRectF>> boxes;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            boxes.push_back({object.get(), DrawnBoxOf(object.get())});
+            mLayout.mObjectBoxes.push_back(boxes.back().second);
+        }
+    }
+    auto boxOf = [&](const MapObjectBase* o)
+    {
+        for (const auto& b : boxes)
+        {
+            if (b.first == o)
+            {
+                return b.second;
+            }
+        }
+        return RectOf(o);
+    };
+
+    // The tags of global switches (under their object, one line a field)
+    std::vector<QRectF> tagBoxes;
+    if (!farOut)
+    {
+        std::map<const MapObjectBase*, int> lines;
+        for (const GlobalTag& tag : GlobalTags())
+        {
+            const QRectF r = boxOf(tag.mObject);
+            const int line = lines[tag.mObject]++;
+            const QString text = QString::fromStdString(tag.mText);
+            const QSizeF size = TextSize(text);
+            const QRectF box = LinkRoute::LabelBox(QPointF(r.center().x(), r.bottom() + (14 + 20 * line) * u), size.width() * u, size.height() * u);
+            mLayout.mTags.push_back({box, text});
+            tagBoxes.push_back(box);
+        }
+    }
+
+    // The links to draw
+    struct Wanted
+    {
+        DrawnLink mLink;
+        QRectF mFrom;
+        QRectF mTo;
+        bool mToIsObject = false;
+    };
+    std::vector<Wanted> wanted;
+    if (!farOut)
+    {
+        for (const SwitchGraph::Link& l : VisibleSwitchLinks())
+        {
+            Wanted w;
+            w.mLink.mIsSwitch = true;
+            w.mLink.mFrom = l.mWriter->mObject;
+            w.mLink.mTo = l.mReader->mObject;
+            w.mLink.mColour = kSwitchColour;
+            w.mLink.mKey.mFromId = l.mWriter->mObject->mBaseTlv->mId.ToString();
+            w.mLink.mKey.mFromField = l.mWriter->mField;
+            w.mLink.mKey.mToId = l.mReader->mObject->mBaseTlv->mId.ToString();
+            w.mLink.mKey.mToField = l.mReader->mField;
+            QString label = QString::fromStdString(l.mWriter->mId.ToString());
+            if (!l.mWriter->mOperation.empty())
+            {
+                label += QStringLiteral(" ") + QString::fromStdString(l.mWriter->mOperation).replace('_', ' ');
+            }
+            w.mLink.mLabel = label;
+            w.mFrom = boxOf(w.mLink.mFrom);
+            w.mTo = boxOf(w.mLink.mTo);
+            w.mToIsObject = true;
+            wanted.push_back(std::move(w));
+        }
+    }
+    const std::string thisLevel = model.LevelName();
+    for (VisibleExit& e : VisibleExits())
+    {
+        const QRectF from = boxOf(e.mObject);
+        const bool broken = e.mResolved.mResult == ResolvedTarget::Result::NoPath || e.mResolved.mResult == ResolvedTarget::Result::NoCamera || e.mResolved.mResult == ResolvedTarget::Result::NoObject;
+        Wanted w;
+        w.mLink.mFrom = e.mObject;
+        w.mLink.mColour = broken ? kBrokenColour : kExitColour;
+        w.mLink.mLabel = e.mTarget.mLabel.empty() ? QString() : QString::fromStdString(e.mTarget.mLabel);
+        w.mFrom = from;
+        if (e.mTarget.mHasPoint)
+        {
+            w.mTo = QRectF(e.mTarget.mX, e.mTarget.mY, 1, 1);
+            w.mLink.mDashed = e.mTarget.mLabel == "disabled";
+        }
+        else if (e.mResolved.mSamePath && e.mResolved.mResult == ResolvedTarget::Result::Found)
+        {
+            QRectF to;
+            const MapObjectBase* toObject = nullptr;
+            if (e.mResolved.mHasObject)
+            {
+                to = QRectF(e.mResolved.mObjectX, e.mResolved.mObjectY, 24, 24);
+                for (const auto& camera : model.GetCameras())
+                {
+                    for (const auto& o : camera->mMapObjects)
+                    {
+                        if (o->XPos() == e.mResolved.mObjectX && o->YPos() == e.mResolved.mObjectY)
+                        {
+                            toObject = o.get();
+                            to = boxOf(o.get());
+                        }
+                    }
+                }
+            }
+            else
+            {
+                to = CameraRect(e.mResolved.mCameraX, e.mResolved.mCameraY);
+            }
+            w.mTo = to;
+            w.mLink.mTo = const_cast<MapObjectBase*>(toObject);
+            w.mToIsObject = toObject != nullptr;
+            w.mLink.mDashed = !e.mResolved.mHasObject;
+        }
+        else
+        {
+            continue;
+        }
+        wanted.push_back(std::move(w));
+    }
+
+    // Parallel links between the same two things are told apart
+    std::map<std::pair<const void*, const void*>, int> groupSize;
+    auto groupKey = [](const Wanted& w)
+    {
+        const void* a = w.mLink.mFrom;
+        const void* b = w.mLink.mTo ? static_cast<const void*>(w.mLink.mTo) : static_cast<const void*>(&w);
+        return a < b ? std::make_pair(a, b) : std::make_pair(b, a);
+    };
+    for (const Wanted& w : wanted)
+    {
+        if (w.mLink.mTo)
+        {
+            ++groupSize[groupKey(w)];
+        }
+    }
+    std::map<std::pair<const void*, const void*>, int> groupIndex;
+
+    // The routes: the manual one if the two objects are where they were when it was made, else around the objects
+    for (Wanted& w : wanted)
+    {
+        DrawnLink& link = w.mLink;
+        const LinkRouteStore::Entry* manual = nullptr;
+        LinkRouteStore::Entry dragged;
+        if (link.mIsSwitch)
+        {
+            const QPointF fromAt(link.mFrom->XPos(), link.mFrom->YPos());
+            const QPointF toAt(link.mTo->XPos(), link.mTo->YPos());
+            if (mDrag.mActive && mDrag.mEntry.SameLink(link.mKey))
+            {
+                dragged = mDrag.mEntry;
+                manual = &dragged;
+            }
+            else
+            {
+                for (const LinkRouteStore::Entry& e : mRoutes)
+                {
+                    if (e.SameLink(link.mKey) && e.mFromAt == fromAt && e.mToAt == toAt)
+                    {
+                        manual = &e;
+                        break;
+                    }
+                }
+            }
+        }
+        std::vector<QRectF> obstacles;
+        obstacles.reserve(boxes.size() + tagBoxes.size());
+        for (const auto& b : boxes)
+        {
+            if (b.first != link.mFrom && b.first != link.mTo)
+            {
+                obstacles.push_back(b.second);
+            }
+        }
+        obstacles.insert(obstacles.end(), tagBoxes.begin(), tagBoxes.end());
+        if (manual && !manual->mPoints.empty())
+        {
+            link.mLine = LinkRoute::Through(w.mFrom, w.mTo, manual->mPoints);
+            link.mManualRoute = true;
+        }
+        else
+        {
+            int index = 0;
+            int count = 1;
+            if (link.mTo)
+            {
+                const auto key = groupKey(w);
+                count = groupSize[key];
+                index = groupIndex[key]++;
+            }
+            link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, obstacles, index, count);
+            // Two objects side by side: the straight arrow would be a few pixels; it goes over the top in an arc so there is always an arrow to follow
+            if (link.mLine.size() == 2 && w.mToIsObject && u <= 2.0 && LinkRoute::Length(link.mLine) < 60.0 * u)
+            {
+                const QPointF from(w.mFrom.center().x(), w.mFrom.top());
+                QPointF to(w.mTo.center().x(), w.mTo.top());
+                if (std::hypot(to.x() - from.x(), to.y() - from.y()) < 14.0 * u)
+                {
+                    to.setX(to.x() + 14.0 * u);
+                }
+                const QPointF ctrl((from.x() + to.x()) / 2, std::min(from.y(), to.y()) - 52.0 * u);
+                link.mLine.clear();
+                for (int i = 0; i <= 12; ++i)
+                {
+                    const qreal t = i / 12.0;
+                    link.mLine.push_back(from * (1 - t) * (1 - t) + ctrl * (2 * (1 - t) * t) + to * (t * t));
+                }
+            }
+        }
+        if (manual && manual->mLabel)
+        {
+            link.mLabelT = *manual->mLabel;
+            link.mManualLabel = true;
+        }
+        mLayout.mLinks.push_back(std::move(link));
+    }
+
+    // The labels, one after the other: on their own line, off every object, tag and other label, and no other line through them
+    if (labels)
+    {
+        std::vector<const LinkRoute::Polyline*> lines;
+        for (const DrawnLink& l : mLayout.mLinks)
+        {
+            lines.push_back(&l.mLine);
+        }
+        std::vector<QRectF> placed = tagBoxes;
+        std::vector<size_t> order;
+        for (size_t i = 0; i < mLayout.mLinks.size(); ++i)
+        {
+            if (mLayout.mLinks[i].mManualLabel)
+            {
+                order.push_back(i);
+            }
+        }
+        for (size_t i = 0; i < mLayout.mLinks.size(); ++i)
+        {
+            if (!mLayout.mLinks[i].mManualLabel)
+            {
+                order.push_back(i);
+            }
+        }
+        for (const size_t i : order)
+        {
+            DrawnLink& l = mLayout.mLinks[i];
+            if (l.mLabel.isEmpty())
+            {
+                continue;
+            }
+            const QSizeF size = TextSize(l.mLabel);
+            std::vector<QRectF> blockers = placed;
+            blockers.insert(blockers.end(), mLayout.mObjectBoxes.begin(), mLayout.mObjectBoxes.end());
+            std::optional<qreal> preferred;
+            if (l.mManualLabel)
+            {
+                preferred = l.mLabelT;
+            }
+            std::optional<qreal> t = LinkRoute::PlaceLabel(l.mLine, size.width() * u, size.height() * u, preferred, blockers, lines);
+            if (!t)
+            {
+                // over an object rather than nowhere: still off every line, tag and label
+                t = LinkRoute::PlaceLabel(l.mLine, size.width() * u, size.height() * u, preferred, placed, lines);
+            }
+            if (t)
+            {
+                l.mLabelT = *t;
+                l.mLabelBox = LinkRoute::LabelBox(LinkRoute::PointAt(l.mLine, *t), size.width() * u, size.height() * u);
+                placed.push_back(l.mLabelBox);
+            }
+        }
+    }
+    mLastLayoutMicros = timer.nsecsElapsed() / 1000;
+}
+
+const LinkOverlay::Layout& LinkOverlay::LayoutFor(qreal u, bool labels, bool farOut)
+{
+    const quint64 counter = mTab.GetModel().ChangeCounter();
+    if (!mLayoutValid || std::abs(mLayoutUnit - u) > 1e-9 || mLayoutLabels != labels || mLayoutFarOut != farOut || mLayoutCounter != counter || mLayoutDragSerial != mDrag.mSerial)
+    {
+        BuildLayout(u, labels, farOut);
+        mLayoutValid = true;
+        mLayoutUnit = u;
+        mLayoutLabels = labels;
+        mLayoutFarOut = farOut;
+        mLayoutCounter = counter;
+        mLayoutDragSerial = mDrag.mSerial;
+    }
+    return mLayout;
 }
 
 void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget*)
@@ -417,30 +715,31 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
     painter->setRenderHint(QPainter::Antialiasing, true);
     // Zoomed far out the labels would pile up: in "show all" they go below a quarter of the real size (the arrows stay), and a label never covers another
     const bool labels = !(mMode == Mode::All && scale < 0.25);
-    std::vector<QRectF> placed;
-
-    // Switch links, one per writer and reader of an id, labelled with the id and the operation; both objects of a link get an outline in the link's colour
-    std::set<const MapObjectBase*> ends;
     // Far out in "show all" the switch links are a cluster nobody can read: only the exits (which connect the cameras) and the warnings are drawn; the switch links are back from a quarter of the size
     const bool farOut = mMode == Mode::All && scale < 0.25;
-    for (const SwitchGraph::Link& l : farOut ? std::vector<SwitchGraph::Link>() : VisibleSwitchLinks())
+    const Layout& layout = LayoutFor(u, labels, farOut);
+
+    // Lines first, the labels and the tags over them
+    std::set<const MapObjectBase*> ends;
+    for (const DrawnLink& l : layout.mLinks)
     {
-        const QRectF a = RectOf(l.mWriter->mObject);
-        const QRectF b = RectOf(l.mReader->mObject);
-        if (!exposed.intersects(a.united(b)))
+        const QRectF bounds = QRectF(l.mLine.front(), l.mLine.back()).normalized().adjusted(-80 * u, -80 * u, 80 * u, 80 * u);
+        QRectF lineBounds = bounds;
+        for (const QPointF& pt : l.mLine)
+        {
+            lineBounds = lineBounds.united(QRectF(pt, QSizeF(1, 1)));
+        }
+        if (!exposed.intersects(lineBounds))
         {
             continue;
         }
-        QString label = QString::fromStdString(l.mWriter->mId.ToString());
-        if (!l.mWriter->mOperation.empty())
+        DrawLine(painter, l.mLine, l.mColour, l.mDashed, u);
+        if (l.mIsSwitch)
         {
-            label += QStringLiteral(" ") + QString::fromStdString(l.mWriter->mOperation).replace('_', ' ');
+            ends.insert(l.mFrom);
+            ends.insert(l.mTo);
         }
-        DrawArrow(painter, Edge(a, b.center()), Edge(b, a.center()), kSwitchColour, false, label, a, b, u, &placed, labels);
-        ends.insert(l.mWriter->mObject);
-        ends.insert(l.mReader->mObject);
     }
-
     {
         QPen pen(kSwitchColour, 3.0);
         pen.setCosmetic(true);
@@ -451,67 +750,44 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             painter->drawRect(RectOf(o).adjusted(-3 * u, -3 * u, 3 * u, 3 * u));
         }
     }
-
-    // Global switches: a tag with the name under the object (one line per field)
-    if (!farOut)
+    // The bend points of a manual route of a selected or dragged link are handles
+    for (const DrawnLink& l : layout.mLinks)
     {
-        std::map<const MapObjectBase*, int> lines;
-        for (const GlobalTag& tag : GlobalTags())
+        if (!l.mManualRoute || !exposed.intersects(QRectF(l.mLine.front(), l.mLine.back()).normalized().adjusted(-200 * u, -200 * u, 200 * u, 200 * u)))
         {
-            const QRectF r = RectOf(tag.mObject);
-            if (!exposed.intersects(r.adjusted(0, 0, 0, 80 * u)))
-            {
-                continue;
-            }
-            const int line = lines[tag.mObject]++;
-            DrawText(painter, QPointF(r.center().x(), r.bottom() + (14 + 20 * line) * u), QString::fromStdString(tag.mText), kGlobalColour, u, &placed);
+            continue;
+        }
+        QPen pen(l.mColour.darker(150), 1.5);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->setBrush(l.mColour);
+        for (size_t i = 1; i + 1 < l.mLine.size(); ++i)
+        {
+            painter->drawEllipse(l.mLine[i], 4 * u, 4 * u);
+        }
+    }
+    for (const DrawnLink& l : layout.mLinks)
+    {
+        if (!l.mLabelBox.isEmpty() && exposed.intersects(l.mLabelBox))
+        {
+            DrawTextBox(painter, l.mLabelBox, l.mLabel, l.mColour, u);
+        }
+    }
+    for (const TagBox& tag : layout.mTags)
+    {
+        if (exposed.intersects(tag.mBox))
+        {
+            DrawTextBox(painter, tag.mBox, tag.mText, kGlobalColour, u);
         }
     }
 
-    // Exits: an arrow to the arrival object (or the camera) of this path, a badge for another path
+    // Exits: a badge for another path
     mDrawnExits = VisibleExits();
     const std::string thisLevel = mTab.GetModel().LevelName();
     for (VisibleExit& e : mDrawnExits)
     {
-        const QRectF from = RectOf(e.mObject);
         const bool broken = e.mResolved.mResult == ResolvedTarget::Result::NoPath || e.mResolved.mResult == ResolvedTarget::Result::NoCamera || e.mResolved.mResult == ResolvedTarget::Result::NoObject;
         const QColor colour = broken ? kBrokenColour : kExitColour;
-        const QString label = e.mTarget.mLabel.empty() ? QString() : QString::fromStdString(e.mTarget.mLabel);
-        if (e.mTarget.mHasPoint)
-        {
-            const QPointF to(e.mTarget.mX, e.mTarget.mY);
-            if (exposed.intersects(from.united(QRectF(to, QSizeF(1, 1)))))
-            {
-                DrawArrow(painter, Edge(from, to), to, colour, e.mTarget.mLabel == "disabled", label, QRectF(), QRectF(), u, &placed, labels);
-            }
-        }
-        else if (e.mResolved.mSamePath)
-        {
-            QRectF to;
-            if (e.mResolved.mResult == ResolvedTarget::Result::Found && e.mResolved.mHasObject)
-            {
-                to = QRectF(e.mResolved.mObjectX, e.mResolved.mObjectY, 24, 24);
-                // the object's own rectangle if we can find it
-                for (const auto& camera : mTab.GetModel().GetCameras())
-                {
-                    for (const auto& o : camera->mMapObjects)
-                    {
-                        if (o->XPos() == e.mResolved.mObjectX && o->YPos() == e.mResolved.mObjectY)
-                        {
-                            to = RectOf(o.get());
-                        }
-                    }
-                }
-            }
-            else
-            {
-                to = CameraRect(e.mResolved.mCameraX, e.mResolved.mCameraY);
-            }
-            if (e.mResolved.mResult == ResolvedTarget::Result::Found && exposed.intersects(from.united(to)))
-            {
-                DrawArrow(painter, Edge(from, to.center()), Edge(to, from.center()), colour, !e.mResolved.mHasObject, label, from, to, u, &placed, labels);
-            }
-        }
         if (!e.mBadge.isEmpty() && exposed.intersects(e.mBadge))
         {
             QPen pen(colour, 1.5);
@@ -692,6 +968,130 @@ void LinkOverlay::CancelConnect()
     update();
 }
 
+bool LinkOverlay::LinkAt(const QPointF& scenePos, LinkRouteStore::Entry& key, bool* onLabel)
+{
+    if (mMode == Mode::Off || mLayoutUnit <= 0)
+    {
+        return false;
+    }
+    const Layout& layout = mLayout;
+    // A label first (it is over its line)
+    for (const DrawnLink& l : layout.mLinks)
+    {
+        if (l.mIsSwitch && !l.mLabelBox.isEmpty() && l.mLabelBox.contains(scenePos))
+        {
+            key = l.mKey;
+            key.mFromAt = QPointF(l.mFrom->XPos(), l.mFrom->YPos());
+            key.mToAt = QPointF(l.mTo->XPos(), l.mTo->YPos());
+            if (onLabel)
+            {
+                *onLabel = true;
+            }
+            return true;
+        }
+    }
+    // A line, not over an object (a click on an object is the object's)
+    for (const QRectF& box : layout.mObjectBoxes)
+    {
+        if (box.contains(scenePos))
+        {
+            return false;
+        }
+    }
+    const DrawnLink* best = nullptr;
+    qreal bestDistance = 6.0 * mLayoutUnit;
+    for (const DrawnLink& l : layout.mLinks)
+    {
+        if (!l.mIsSwitch)
+        {
+            continue;
+        }
+        qreal distance = 0;
+        LinkRoute::NearestT(l.mLine, scenePos, &distance);
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            best = &l;
+        }
+    }
+    if (!best)
+    {
+        return false;
+    }
+    key = best->mKey;
+    key.mFromAt = QPointF(best->mFrom->XPos(), best->mFrom->YPos());
+    key.mToAt = QPointF(best->mTo->XPos(), best->mTo->YPos());
+    if (onLabel)
+    {
+        *onLabel = false;
+    }
+    return true;
+}
+
+void LinkOverlay::CommitRoute(const LinkRouteStore::Entry& entry, const QString& text)
+{
+    // One undo step: the editor block of the path changes inside a model edit
+    const std::string label = text.toStdString();
+    PendingEdit pending = mTab.BeginEdit(label);
+    mTab.GetModel().EditProperties([&](PathProperties& p)
+        {
+            std::vector<LinkRouteStore::Entry> entries = LinkRouteStore::Read(p.mEditorData);
+            std::vector<LinkRouteStore::Entry> kept;
+            for (const LinkRouteStore::Entry& e : entries)
+            {
+                // Stale entries go (an end was moved, deleted or made again), and the old entry of this link
+                bool live = false;
+                std::pair<bool, bool> found{false, false};
+                for (const auto& camera : mTab.GetModel().GetCameras())
+                {
+                    for (const auto& o : camera->mMapObjects)
+                    {
+                        const std::string id = o->mBaseTlv->mId.ToString();
+                        if (id == e.mFromId && QPointF(o->XPos(), o->YPos()) == e.mFromAt)
+                        {
+                            found.first = true;
+                        }
+                        if (id == e.mToId && QPointF(o->XPos(), o->YPos()) == e.mToAt)
+                        {
+                            found.second = true;
+                        }
+                    }
+                }
+                live = found.first && found.second;
+                if (live && !e.SameLink(entry))
+                {
+                    kept.push_back(e);
+                }
+            }
+            if (!entry.mPoints.empty() || entry.mLabel)
+            {
+                kept.push_back(entry);
+            }
+            p.mEditorData = LinkRouteStore::Write(p.mEditorData, kept);
+        });
+    mTab.CommitEdit(pending, mTab.GetSelection().Handles(), label);
+}
+
+bool LinkOverlay::HasManualRoute(const LinkRouteStore::Entry& key) const
+{
+    for (const LinkRouteStore::Entry& e : mRoutes)
+    {
+        if (e.SameLink(key) && e.mFromAt == key.mFromAt && e.mToAt == key.mToAt)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void LinkOverlay::ResetRoute(const LinkRouteStore::Entry& key)
+{
+    LinkRouteStore::Entry gone = key;
+    gone.mPoints.clear();
+    gone.mLabel.reset();
+    CommitRoute(gone, QObject::tr("Reset link route"));
+}
+
 bool LinkOverlay::OnPress(const QPointF& scenePos)
 {
     if (mConnectFrom && mConnectArmed)
@@ -703,17 +1103,141 @@ bool LinkOverlay::OnPress(const QPointF& scenePos)
     {
         return BeginConnect(obj, std::string(), false);
     }
+    // A link line or label of a switch link: dragged to a route of its own (the label along its line)
+    LinkRouteStore::Entry key;
+    bool onLabel = false;
+    if (!mConnectFrom && LinkAt(scenePos, key, &onLabel))
+    {
+        const DrawnLink* link = nullptr;
+        for (const DrawnLink& l : mLayout.mLinks)
+        {
+            if (l.mIsSwitch && l.mKey.SameLink(key))
+            {
+                link = &l;
+                break;
+            }
+        }
+        if (!link)
+        {
+            return false;
+        }
+        // The saved entry of the link if it applies, else a new one that keeps the line as it is drawn now (its bends become the manual ones)
+        LinkRouteStore::Entry entry = key;
+        bool saved = false;
+        for (const LinkRouteStore::Entry& e : mRoutes)
+        {
+            if (e.SameLink(key) && e.mFromAt == key.mFromAt && e.mToAt == key.mToAt)
+            {
+                entry = e;
+                saved = true;
+            }
+        }
+        (void)saved;
+        mDrag = Drag();
+        mDrag.mActive = true;
+        mDrag.mLabel = onLabel;
+        mDrag.mStart = scenePos;
+        if (!onLabel)
+        {
+            if (entry.mPoints.empty())
+            {
+                for (size_t i = 1; i + 1 < link->mLine.size(); ++i)
+                {
+                    entry.mPoints.push_back(link->mLine[i]);
+                }
+            }
+            // The bend point under the mouse, or a new one in the segment it is on
+            int point = -1;
+            const qreal grab = 8.0 * mLayoutUnit;
+            for (size_t i = 0; i < entry.mPoints.size(); ++i)
+            {
+                if (std::hypot(entry.mPoints[i].x() - scenePos.x(), entry.mPoints[i].y() - scenePos.y()) <= grab)
+                {
+                    point = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (point < 0)
+            {
+                const LinkRoute::Polyline line = LinkRoute::Through(RectOf(link->mFrom), RectOf(link->mTo), entry.mPoints);
+                size_t segment = 0;
+                qreal bestDistance = 1e18;
+                for (size_t i = 1; i < line.size(); ++i)
+                {
+                    qreal distance = 0;
+                    LinkRoute::NearestT(LinkRoute::Polyline{line[i - 1], line[i]}, scenePos, &distance);
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        segment = i - 1;
+                    }
+                }
+                entry.mPoints.insert(entry.mPoints.begin() + static_cast<std::ptrdiff_t>(segment), scenePos);
+                point = static_cast<int>(segment);
+            }
+            mDrag.mPoint = point;
+        }
+        mDrag.mEntry = entry;
+        ++mDrag.mSerial;
+        update();
+        return true;
+    }
     return false;
 }
 
 void LinkOverlay::OnMove(const QPointF& scenePos)
 {
+    if (mDrag.mActive)
+    {
+        const QPointF at(std::round(scenePos.x()), std::round(scenePos.y()));
+        if (!mDrag.mMoved && std::hypot(scenePos.x() - mDrag.mStart.x(), scenePos.y() - mDrag.mStart.y()) < 3.0 * mLayoutUnit)
+        {
+            return;
+        }
+        mDrag.mMoved = true;
+        if (mDrag.mLabel)
+        {
+            // along the line as it is drawn
+            for (const DrawnLink& l : mLayout.mLinks)
+            {
+                if (l.mIsSwitch && l.mKey.SameLink(mDrag.mEntry))
+                {
+                    qreal distance = 0;
+                    mDrag.mEntry.mLabel = LinkRoute::NearestT(l.mLine, scenePos, &distance);
+                    break;
+                }
+            }
+        }
+        else if (mDrag.mPoint >= 0 && mDrag.mPoint < static_cast<int>(mDrag.mEntry.mPoints.size()))
+        {
+            mDrag.mEntry.mPoints[static_cast<size_t>(mDrag.mPoint)] = at;
+        }
+        ++mDrag.mSerial;
+        update();
+        return;
+    }
     mConnectPos = scenePos;
     update();
 }
 
 bool LinkOverlay::OnRelease(const QPointF& scenePos)
 {
+    if (mDrag.mActive)
+    {
+        OnMove(scenePos);
+        const bool moved = mDrag.mMoved;
+        const LinkRouteStore::Entry entry = mDrag.mEntry;
+        const bool label = mDrag.mLabel;
+        mDrag = Drag();
+        ++mDrag.mSerial;
+        mLayoutValid = false;
+        if (moved)
+        {
+            CommitRoute(entry, label ? QObject::tr("Move link label") : QObject::tr("Move link route"));
+        }
+        update();
+        return true;
+    }
     if (mConnectFrom && mConnectDragging)
     {
         FinishConnect(scenePos);

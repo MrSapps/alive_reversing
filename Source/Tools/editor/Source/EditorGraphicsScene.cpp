@@ -362,6 +362,10 @@ void EditorGraphicsScene::ViewScaleChanged()
     {
         entry.second->ViewScaleChanged();
     }
+    for (auto& entry : mRectItems)
+    {
+        entry.second->ViewScaleChanged();
+    }
 }
 
 void EditorGraphicsScene::DisplayDependenciesChanged()
@@ -671,7 +675,7 @@ void EditorGraphicsScene::mousePressEvent(QGraphicsSceneMouseEvent* pEvent)
 
 void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
 {
-    if (mTab->Links() && mTab->Links()->IsConnecting())
+    if (mTab->Links() && (mTab->Links()->IsConnecting() || mTab->Links()->IsRouting()))
     {
         mTab->Links()->OnMove(pEvent->scenePos());
         pEvent->accept();

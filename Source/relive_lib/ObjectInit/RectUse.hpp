@@ -1,25 +1,30 @@
 #pragma once
 
 #include "../ObjectTypes.hpp"
+#include "../GameType.hpp"
 
-// What a TLV type's rectangle means to the game: an area (a trigger, a range, a floor to stand on, bounds) or only a point of it (the object is put at the top left, plus
-// constants, and nothing else reads the size). The editor draws no rectangle for a point type, fits its selection to the picture, and has no resize handles.
+// What a TLV type's rectangle means to the game, per game. The editor draws no rectangle for a type whose rectangle is not an area, fits its selection, hit test and hover to the picture,
+// gives it no resize handles, and drags it as a whole (the saved rectangle moves with its size kept, so the game works out the same position).
 //
-// A type is a point type only where all of this was read in the code (RECT_USE.md has the table with files and lines): the object's constructor and update read no size
-// of the rectangle (no Width, Height, bottom or right), no other object looks the TLV up by an area (TLV_Get_At, VTLV_Get_At_Of_Type), and no character reacts to
-// standing in it (VOnTlvCollision). Anything not sure stays an area.
+//  * eArea: the size matters (or it is not known that it does not): a trigger, a range, bounds, a platform's width, a region a character stands in or another object looks up by area, or a
+//    type nobody has read yet. The default.
+//  * ePoint: only the top left is read (plus constants).
+//  * ePositionOnly: the size is read, but only to work out the object's one position (a middle, a bottom, a floor under it, a track line the rectangle is the ray for): by a rule the game and the
+//    editor share (ObjectInit/*Init, Placement), so a hand edited odd size still places as the game places it.
+//
+// RECT_USE.md has the table and how each type was decided (the rules, with file and line).
 namespace RectUse
 {
     enum class Kind
     {
-        // The size matters (or it is not known that it does not)
         eArea,
-        // Only the top left matters
         ePoint,
+        ePositionOnly,
     };
 
-    Kind Of(ReliveTypes type);
-
-    // Why a type is a point type (the constructor's lines), "" for an area
-    const char* Reason(ReliveTypes type);
+    Kind Of(ReliveTypes type, GameType game);
+    // The rectangle is not drawn and the picture is what is picked (ePoint and ePositionOnly)
+    bool IsNotAnArea(ReliveTypes type, GameType game);
+    // Why a type is not an area (the constructor's lines), "" for an area
+    const char* Reason(ReliveTypes type, GameType game);
 }

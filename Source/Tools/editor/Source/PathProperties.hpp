@@ -36,9 +36,13 @@ struct PathProperties final
     bool mHasOwnPalettes = false;
     ColourTables mOwnColours;
 
+    // The editor's own data of this path ("editor" at the top of the path json, next to "map"; the game never reads it): text of a json object, "" if the file has none. Unknown keys of it
+    // are kept as they were. The manual routes of the link lines are "link_routes" in it (LinkRouteStore.hpp).
+    std::string mEditorData;
+
     bool operator==(const PathProperties& rhs) const
     {
-        return mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
+        return mEditorData == rhs.mEditorData && mHasOwnTints == rhs.mHasOwnTints && mHasOwnPalettes == rhs.mHasOwnPalettes && mOwnColours == rhs.mOwnColours && mOverlayId == rhs.mOverlayId && mThrowable == rhs.mThrowable && mGridWidth == rhs.mGridWidth && mGridHeight == rhs.mGridHeight
             && mHasOwnReverb == rhs.mHasOwnReverb && mOwnReverb == rhs.mOwnReverb && mHasOwnMusic == rhs.mHasOwnMusic && mOwnBackgroundMusic == rhs.mOwnBackgroundMusic
             && mHasOwnMuds == rhs.mHasOwnMuds && mOwnMudsTotal == rhs.mOwnMudsTotal && mOwnMudsGoodEnding == rhs.mOwnMudsGoodEnding && mOwnMudsBadEnding == rhs.mOwnMudsBadEnding && mOwnMudsInLevel == rhs.mOwnMudsInLevel;
     }

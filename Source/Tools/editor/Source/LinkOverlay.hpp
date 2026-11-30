@@ -3,6 +3,8 @@
 #include "Model.hpp"
 #include "SwitchGraph.hpp"
 #include "LinkTargets.hpp"
+#include "LinkRoute.hpp"
+#include "LinkRouteStore.hpp"
 #include <QGraphicsItem>
 #include <QFileSystemWatcher>
 #include <QObject>
@@ -88,6 +90,53 @@ public:
     // The object whose link handle is at a scene point (a selected object that sets a switch), or nullptr
     MapObjectBase* HandleObjectAt(const QPointF& scenePos);
 
+    // Dragging a link line to a manual route, and a link's label along its line (the mouse is the overlay's from a press on a link line or label of a switch link until the release; one
+    // undo step per drag). Reset puts the link back to the automatic route.
+    bool IsRouting() const
+    {
+        return mDrag.mActive;
+    }
+    // The key of the switch link whose line or label is at a scene point (empty ids if none)
+    bool LinkAt(const QPointF& scenePos, LinkRouteStore::Entry& key, bool* onLabel = nullptr);
+    void ResetRoute(const LinkRouteStore::Entry& key);
+    // Whether the link has a manual route or label that applies (its two objects are where they were when it was made)
+    bool HasManualRoute(const LinkRouteStore::Entry& key) const;
+
+    // What is drawn, worked out for the current zoom: the lines (routed around the objects' boxes), their labels (placed so no line crosses a label) and the tags. Tests and the screenshots read it.
+    struct DrawnLink final
+    {
+        bool mIsSwitch = false;
+        LinkRouteStore::Entry mKey;
+        MapObjectBase* mFrom = nullptr;
+        MapObjectBase* mTo = nullptr;
+        LinkRoute::Polyline mLine;
+        QColor mColour;
+        bool mDashed = false;
+        QString mLabel;
+        QRectF mLabelBox; // empty: the label was left out (no free place)
+        double mLabelT = 0.5;
+        bool mManualRoute = false;
+        bool mManualLabel = false;
+    };
+    struct TagBox final
+    {
+        QRectF mBox;
+        QString mText;
+    };
+    struct Layout final
+    {
+        std::vector<DrawnLink> mLinks;
+        std::vector<TagBox> mTags;
+        std::vector<QRectF> mObjectBoxes;
+    };
+    // The layout at a zoom (scene units per screen pixel `u`); `labels` false leaves the labels out (far out in show all)
+    const Layout& LayoutFor(qreal u, bool labels, bool farOut);
+    // Microseconds the last layout took (for measuring)
+    qint64 LastLayoutMicros() const
+    {
+        return mLastLayoutMicros;
+    }
+
     // A double click at a scene point: on a badge, or the end of an exit arrow, it follows the exit (EditorTab::GoToTarget). True if it did.
     bool FollowAt(const QPointF& scenePos);
 
@@ -117,7 +166,32 @@ private:
 
     QRectF HandleRect(const MapObjectBase* object) const;
     void FinishConnect(const QPointF& scenePos);
+    QRectF DrawnBoxOf(const MapObjectBase* object) const;
+    void BuildLayout(qreal u, bool labels, bool farOut);
+    void CommitRoute(const LinkRouteStore::Entry& entry, const QString& text);
     EditorTab& mTab;
+    // The link route being dragged
+    struct Drag final
+    {
+        bool mActive = false;
+        bool mLabel = false; // the label is dragged, not the line
+        LinkRouteStore::Entry mEntry;
+        int mPoint = -1; // the bend point being moved
+        QPointF mStart;
+        bool mMoved = false;
+        int mSerial = 0;
+    };
+    Drag mDrag;
+    Layout mLayout;
+    bool mLayoutValid = false;
+    qreal mLayoutUnit = 0;
+    bool mLayoutLabels = true;
+    bool mLayoutFarOut = false;
+    quint64 mLayoutCounter = 0;
+    int mLayoutDragSerial = -1;
+    qint64 mLastLayoutMicros = 0;
+    std::string mRoutesText;
+    std::vector<LinkRouteStore::Entry> mRoutes;
     MapObjectBase* mConnectFrom = nullptr;
     std::string mConnectField;
     bool mConnectArmed = false; // "Connect to...": waits for a click

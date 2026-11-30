@@ -44,6 +44,8 @@ static QPixmap MaskedCameraPicture(const QPixmap& camera, const QPixmap& mask)
 
 void CameraLayersItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget*)
 {
+    // Past 4x the pictures are scaled by the nearest pixel
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, painter->worldTransform().m11() < 4.0);
     std::set<const void*> used;
     for (const auto& entry : mScene->CameraItems())
     {

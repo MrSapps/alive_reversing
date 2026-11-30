@@ -2965,7 +2965,31 @@ void EditorMainWindow::closeEvent(QCloseEvent* pEvent)
         }
 
         QMessageBox msgBox;
-        QString strToShow = AnyLevelDirty() ? tr("Some paths or levels have unsaved changes.") : tr("Some paths have unsaved changes.");
+        // Says what has the unsaved changes: the paths, the levels' values, the game config
+        const bool gameDirty = mGameDoc && !mGameDoc->IsClean();
+        bool levelsDirty = false;
+        for (const auto& entry : mLevelDocs)
+        {
+            levelsDirty = levelsDirty || !entry.second->IsClean();
+        }
+        bool pathsDirty = false;
+        for (int i = 0; i < m_ui->tabWidget->count(); i++)
+        {
+            pathsDirty = pathsDirty || !static_cast<EditorTab*>(m_ui->tabWidget->widget(i))->IsClean();
+        }
+        QString strToShow;
+        if (gameDirty && !levelsDirty && !pathsDirty)
+        {
+            strToShow = tr("The game config of the mod has unsaved changes.");
+        }
+        else if (gameDirty)
+        {
+            strToShow = tr("Some paths, levels or the game config have unsaved changes.");
+        }
+        else
+        {
+            strToShow = levelsDirty ? tr("Some paths or levels have unsaved changes.") : tr("Some paths have unsaved changes.");
+        }
         msgBox.setText(strToShow);
         msgBox.setInformativeText(tr("Do you want to save your changes?"));
         msgBox.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);

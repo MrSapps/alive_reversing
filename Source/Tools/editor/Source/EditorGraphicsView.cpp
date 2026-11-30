@@ -165,6 +165,21 @@ void EditorGraphicsView::contextMenuEvent(QContextMenuEvent* pEvent)
         menu.addAction(pPlayAction);
     }
 
+    // A link line or label that has a manual route of its own: back to the automatic one
+    if (mEditorTab->Links())
+    {
+        LinkRouteStore::Entry key;
+        if (mEditorTab->Links()->LinkAt(mapToScene(pEvent->pos()), key) && mEditorTab->Links()->HasManualRoute(key))
+        {
+            auto* pReset = new QAction(tr("Reset route"), &menu);
+            pReset->setObjectName("actionResetLinkRoute");
+            pReset->setToolTip(tr("Puts this link's line and label back where the editor places them"));
+            connect(pReset, &QAction::triggered, this, [this, key]()
+                    { mEditorTab->Links()->ResetRoute(key); });
+            menu.addAction(pReset);
+        }
+    }
+
     // Find what leads here: an object an exit can arrive at
     {
         for (QGraphicsItem* pItem : itemsAtMousePos)

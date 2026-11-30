@@ -1,55 +1,181 @@
 # What a TLV's rectangle means to the game (RectUse)
 
-Written 2026-11-30 for the first hands-on fixes (fb1, item 6). The code is `relive_lib/ObjectInit/RectUse.{hpp,cpp}`; the editor asks `RectUse::Of(type)`
-and, for a point type whose picture is shown, outlines, picks and drags by the picture, draws no rectangle, and offers no resize handles
-(`ResizeableRectItem::OutlineRect`, `PointShown`). The saved rectangle is never changed by this: the position the game takes is the top left, which does not move.
+Written 2026-11-30 for the first hands-on fixes (fb1, items 6 and 9). The data is `relive_lib/ObjectInit/RectUse.{hpp,cpp}`, per type and per game; the editor asks
+`RectUse::IsNotAnArea(type, game)` and, for such a type whose picture is shown, outlines, picks, hovers and rubber-bands by the **picture**, draws no rectangle, offers no resize handles, and
+drags it as a whole (the saved rectangle moves with its size kept, so the game works out the same position from it). No view code switches on type names.
+
+## The three classes
+
+* **area**: the size matters: a trigger, a range, bounds, a platform's width, a region a character stands in, something another object looks up by area, or a type nobody has read in detail. The default: a type not in the table is an area.
+* **point**: only the top left of the rectangle is read (plus constants).
+* **position only**: the size is read, but only to work out the object's one position: a middle, a bottom, a floor under it (a collision ray), a track line the rectangle is the ray for. The rule that does it
+  is shared by the game and the editor (`ObjectInit/*Init`, `Placement`), so a hand edited odd size still places as the game places it, and the editor's picture is drawn where the game puts the object.
 
 ## How a type was decided
 
-A type is a **point type** only when all of these were read in the code (AE and AO both, where the type is in both):
+By a script over the sources (`build-ui/audit6/survey.json`: per type, the lines of its own files that read a size, the files that look it up by an area with `TLV_Get_At` / `VTLV_Get_At_Of_Type`, the
+`VOnTlvCollision` bodies that name it) and then by reading the constructor lines of the candidates (the "Decided by" column). A type is **not an area** only when: no object looks it up by area; no character reacts to
+standing in it; none of its own code keeps the rectangle as a region (`mTlvBottomRight`, `Width()` for a platform, a patrol range); and every read of the size derives the one position. The sizes in the real levels
+agree where looked at: mines, UXBs, status lights, work wheels, orbs and LCD status boards are 24 by 24 (the editor's default) in nearly all their placed objects; levers, which are an area in AE, are 75 by 24.
 
-1. its constructor (and every other function of its file) reads no size of the TLV: no `Width()`, `Height()`, `mBottomRight*`, `MidPoint*`;
-2. no other object finds it by an area (`TLV_Get_At`, `VTLV_Get_At_Of_Type` with its type);
-3. no character reacts to standing in it (`VOnTlvCollision` bodies);
-4. it uses no shared `*Init` component (those compute a floor or track line from the rectangle, so the size matters).
+## Types that do not draw a box
 
-Done by a script over the sources (`build-ui/audit6/survey.json` has the table of the run: per type, the own files, the lines that read a size, the files that query it by an area, the
-`VOnTlvCollision` files) and then by reading the constructor lines of every candidate. A type with no picture in the editor is classified the same: for it the rectangle stays drawn, because
-nothing else shows where it is.
+| Type | Game | Class | Decided by | Placed-objects proof (matches/rows against the game spawn dump) |
+|---|---|---|---|---|
+| background_animation | both | point (top left) | GameObjects/BackgroundAnimation.cpp:30: position = top left | AE 68/68, max abs dy 0.000; AO 57/57, max abs dy 0.000 |
+| background_glukkon | AO | point (top left) | AliveLibAO/BackgroundGlukkon.cpp:52: position = top left | AO 6/6, max abs dy 0.000 |
+| bee_nest | AO | point (top left) | AliveLibAO/BeeNest.cpp:26: swarm position = top left | no spawn-dump rows |
+| boom_machine | both | point (top left) | GameObjects/BoomMachine.cpp:45: top left plus half a grid cell | AE 3/3, max abs dy 0.000; AO 16/16, max abs dy 0.000 |
+| chime_lock | AO | point (top left) | AliveLibAO/ChimeLock.cpp:56-120: top left plus constants | AO 13/13, max abs dy 0.000 |
+| flint_lock_fire | AO | point (top left) | AliveLibAO/FlintLockFire.cpp:91: position = top left | AO 15/15, max abs dy 0.000 |
+| gas_emitter | both | point (top left) | GameObjects/GasEmitter.cpp:40: emitter position = top left | no spawn-dump rows |
+| hint_fly | AO | point (top left) | AliveLibAO/HintFly.cpp:78: position = top left | AO 28/28, max abs dy 0.000 |
+| honey_sack | AO | point (top left) | AliveLibAO/HoneySack.cpp:42: position = top left | AO 2/2, max abs dy 0.000 |
+| lcd_status_board | both | point (top left) | AliveLibAE/LCDStatusBoard.cpp:39-40, AO the same: the board's screen position = top left | no spawn-dump rows |
+| light_effect | AO | point (top left) | AliveLibAO/LightEffect.cpp:41: position = top left | no spawn-dump rows |
+| meat_sack | both | point (top left) | AliveLibAE/MeatSack.cpp:38, AliveLibAO/MeatSack.cpp:38: position = top left | AE 3/3, max abs dy 0.000; AO 8/8, max abs dy 0.000 |
+| rolling_ball | both | point (top left) | AliveLibAE/RollingBall.cpp:76, AliveLibAO/RollingBall.cpp:76: position = top left | no spawn-dump rows |
+| security_orb | both | point (top left) | AliveLibAE/SecurityOrb.cpp:35, AliveLibAO/SecurityOrb.cpp:33: position = top left | AE 214/214, max abs dy 0.000; AO 24/24, max abs dy 0.000 |
+| tortured_mudokon | AE | point (top left) | AliveLibAE/TorturedMudokon.cpp:35: position = top left | AE 10/10, max abs dy 0.000 |
+| z_ball | AO | point (top left) | AliveLibAO/ZBall.cpp:87: position = top left | AO 6/6, max abs dy 0.000 |
+| zzz_spawner | both | point (top left) | GameObjects/ZzzSpawner.cpp:16: position = top left | no spawn-dump rows |
+| bat | AO | position only | AliveLibAO/Bat.cpp:40: BatInit: the rectangle is the ray that finds its track line | AO 51/51, max abs dy 0.000 |
+| bone_bag | AE | position only | AliveLibAE/BoneBag.cpp:45-46: the middle and the bottom | AE 16/16, max abs dy 0.000 |
+| brew_machine | AE | position only | AliveLibAE/BrewMachine.cpp:43-45: the middle; the text at top left plus 5 | AE 13/13, max abs dy 0.000 |
+| crawling_slig | AE | position only | AliveLibAE/CrawlingSlig.cpp:100: the middle, CrawlingSligInit (floor) | AE 23/23, max abs dy 0.055 |
+| crawling_slig_button | AE | position only | AliveLibAE/CrawlingSligButton.cpp:62-63: the middle and the bottom | AE 1/1, max abs dy 0.000 |
+| door_blocker | AE | position only | AliveLibAE/DoorBlocker.cpp:23: the middle | AE 27/27, max abs dy 0.000 |
+| door_flame | both | position only | AliveLibAE/DoorFlame.cpp:332: DoorFlameInit (top left plus constants) | AE 60/60, max abs dy 0.000; AO 28/28, max abs dy 0.000 |
+| falling_item | both | position only | AliveLibAE/FallingItem.cpp:48-49,74-75: the middle and the bottom (where it is placed); no area read | no spawn-dump rows |
+| fleech | AE | position only | AliveLibAE/Fleech.cpp:143-147: the middle for the hoist, FleechInit (floor or hanging) | AE 189/189, max abs dy 0.062 |
+| flying_slig | AE | position only | AliveLibAE/FlyingSlig.cpp:205-211: the middle, then FlyingSligInit: the rectangle is the ray that finds its track line | AE 37/37, max abs dy 0.000 |
+| flying_slig_spawner | AE | position only | AliveLibAE/FlyingSligSpawner.cpp:92: finds itself again by a 25 by 25 box at its top left (any size passes); the slig it makes is placed as a flying slig | no spawn-dump rows |
+| foot_switch | both | position only | AliveLibAE/FootSwitch.cpp:52-53: the middle and the bottom; AO FootSwitch.cpp:45: top left plus 12 | AE 102/102, max abs dy 0.000; AO 4/4, max abs dy 0.000 |
+| glukkon | AE | position only | AliveLibAE/Glukkon.cpp:1932: GlukkonInit (floor) | AE 14/14, max abs dy 0.250 |
+| greeter | AE | position only | AliveLibAE/Greeter.cpp:48: GreeterInit | AE 21/21, max abs dy 0.062 |
+| lever | AO | position only | AliveLibAO/Lever.cpp:38: LeverInit (floor). AE is an AREA: Slig::FindLever (AliveLibAE/Slig.cpp:6177-6192) looks the lever up by the Slig's position inside its rectangle | AE 332/332, max abs dy 0.062; AO 101/101, max abs dy 0.000 |
+| meat_saw | AO | position only | AliveLibAO/MeatSaw.cpp:69: MeatSawInit (left plus 8, top less the travel) | AO 19/19, max abs dy 0.000 |
+| mine | both | position only | GameObjects/Mine.cpp:51: MineInit (the floor under the rectangle); no other read | AE 233/233, max abs dy 0.062; AO 152/152, max abs dy 0.000 |
+| moving_bomb | both | position only | AliveLibAE/MovingBomb.cpp:56,75: MovingBombInit: the rectangle is the ray that finds its track line | AE 27/27, max abs dy 0.000; AO 35/35, max abs dy 0.000 |
+| mudokon | both | position only | AliveLibAE/Mudokon.cpp:314,561: the middle, MudokonInit (floor); AO the same | AE 379/379, max abs dy 0.125; AO 110/110, max abs dy 0.062 |
+| paramite | both | position only | AliveLibAE/Paramite.cpp:103: top left plus 12, ParamiteInit (floor) | AE 84/84, max abs dy 0.062; AO 43/43, max abs dy 0.062 |
+| paramite_web_line | AE | position only | AliveLibAE/ParamiteWebLine.cpp:55-59: ParamiteWebLineInit (the rectangle is the ray that finds its line) | AE 25/25, max abs dy exact (display rule) |
+| pull_ring_rope | both | position only | AliveLibAE/PullRingRope.cpp:42: PullRingRopeInit (the middle, top plus 24 plus the rope) | AE 45/45, max abs dy 0.000; AO 8/8, max abs dy 0.000 |
+| rock_sack | both | position only | AliveLibAE/RockSack.cpp:40-41: the middle and the bottom | AE 5/5, max abs dy 0.000; AO 11/11, max abs dy 0.000 |
+| scrab | both | position only | AliveLibAE/Scrab.cpp:66,111: top left plus 12, ScrabInit (floor) | AE 35/35, max abs dy 0.086; AO 32/32, max abs dy 0.086 |
+| slap_lock | AE | position only | AliveLibAE/SlapLock.cpp:55-58: the middle and the bottom | AE 59/59, max abs dy 0.000 |
+| sling_mudokon | AO | position only | AliveLibAO/SlingMudokon.cpp:69: SlingMudokonInit: the rectangle is the ray that finds its track line | AO 4/4, max abs dy 0.000 |
+| slog | both | position only | AliveLibAE/Slog.cpp:92-145: top left, SlogInit (floor) | AE 72/72, max abs dy 0.062; AO 24/24, max abs dy 0.062 |
+| slurg | AE | position only | AliveLibAE/Slurg.cpp:55: SlurgInit (floor) | AE 122/122, max abs dy 0.062 |
+| status_light | AE | position only | AliveLibAE/StatusLight.cpp:59: StatusLightInit (floor or trap door) | no spawn-dump rows |
+| timed_mine | AO | position only | AliveLibAO/TimedMine.cpp:67,73: top left plus 12, or the middle | AO 10/10, max abs dy 0.000 |
+| uxb | both | position only | AliveLibAE/UXB.cpp:155, AliveLibAO/UXB.cpp:140: UxbInit (floor) | AE 63/63, max abs dy 0.031; AO 22/22, max abs dy 0.062 |
 
-## Point types (the constructor's lines)
+Types with no rows in the spawn dump (bee nest, gas emitter, light effect, rolling ball, zzz spawner, falling item, flying slig spawner; the LCD status board and the status light are
+verified in `PLACEMENT_TYPE_RULES.md` and by the display rules but not by this table) are decided by the code alone.
 
-| Type | Game | Where the game puts it |
-|---|---|---|
-| security orb | AE, AO | top left (`AliveLibAE/SecurityOrb.cpp:35`, `AliveLibAO/SecurityOrb.cpp:33`) |
-| background animation | both | top left (`GameObjects/BackgroundAnimation.cpp:30`) |
-| background glukkon | AO | top left (`BackgroundGlukkon.cpp:52`) |
-| bee nest | AO | top left (`BeeNest.cpp:26`) |
-| flint lock fire | AO | top left (`FlintLockFire.cpp:91`) |
-| hint fly | AO | top left (`HintFly.cpp:78`) |
-| light effect | AO | top left (`LightEffect.cpp:41`) |
-| meat sack | both | top left (`MeatSack.cpp:38` in each) |
-| rolling ball | both | top left (`RollingBall.cpp:76` in each) |
-| z ball | AO | top left (`ZBall.cpp:87`) |
-| zzz spawner | both | top left (`GameObjects/ZzzSpawner.cpp:16`) |
-| tortured mudokon | AE | top left (`TorturedMudokon.cpp:35`) |
-| honey sack | AO | top left (`HoneySack.cpp:42`) |
-| gas emitter | both | emitter at top left (`GameObjects/GasEmitter.cpp:40`) |
+## Types that KEEP their box, and why (every other type of both games)
 
-The security orb was proved against the game: the sprite anchor test (`EditorDisplayPlacementDump`, `DisplayDumpTests.cpp`) matches every row of the game's spawn dump, 214 AE and 24 AO
-orbs, on the exact x and y (max |dy| 0.000). The anchor is the TLV's top left in both games, which is what the editor draws the picture at.
+| Type (json name) | Why the box stays |
+|---|---|
+| abe_start | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| alarm | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| bee_swarm_hole | its size is read in its own code (2 lines, BeeSwarmHole.cpp) |
+| bell_hammer | its size is read in its own code (1 lines, BellHammer.cpp) |
+| bellsong_stone | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| bird_portal | its size is read in its own code (10 lines, BirdPortal.cpp) |
+| bird_portal_exit | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| colourful_meter | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| continue_point | characters react to standing in it (VOnTlvCollision): Abe.cpp, Elum.cpp |
+| credits_controller | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| death_drop | characters react to standing in it (VOnTlvCollision): Abe.cpp, CrawlingSlig.cpp, Elum.cpp |
+| demo_spawn_point | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| door | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| dove | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| drill | its size is read in its own code (3 lines, Drill.cpp) |
+| edge | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| electric_wall | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Scrab.cpp |
+| elum | its size is read in its own code (2 lines, Elum.cpp) |
+| elum_path_trans | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Elum.cpp |
+| elum_start | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| elum_wall | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| enemy_stopper | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): CrawlingSlig.cpp, Fleech.cpp, Glukkon.cpp |
+| explosion_set | its size is read in its own code (2 lines, ExplosionSet.cpp) |
+| gas_count_down | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| glukkon_switch | its size is read in its own code (2 lines, GlukkonSwitch.cpp) |
+| hand_stone | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| hoist | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp, Fleech.cpp |
+| honey | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| honey_drip_target | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| invisible_switch | its size is read in its own code (2 lines, InvisibleSwitch.cpp) |
+| invisible_zone | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): BaseAliveGameObject.cpp |
+| kill_unsaved_muds | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| laughing_gas | its size is read in its own code (2 lines, LaughingGas.cpp) |
+| lcd_screen | its size is read in its own code (4 lines, LCDScreen.cpp) |
+| level_loader | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| lever (AE only) | Slig::FindLever (AliveLibAE/Slig.cpp:6177-6192) looks the lever up by the Slig position inside its rectangle; typical size 75 by 24 |
+| lift_mover | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| lift_mudokon | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| lift_point | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): LiftPoint.cpp |
+| main_menu_controller | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| mine_car | characters react to standing in it (VOnTlvCollision): Abe.cpp |
+| motion_detector | its size is read in its own code (32 lines, MotionDetector.cpp) |
+| movie_stone | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| moving_bomb_stopper | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): MovingBomb.cpp |
+| mudokon_path_trans | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| multi_switch_controller | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| music_trigger | its size is read in its own code (2 lines, MusicTrigger.cpp) |
+| path_transition | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): BaseAliveGameObject.cpp, BaseMap.cpp, Map.cpp |
+| pulley | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| reset_path | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| ring_mudokon | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| rolling_ball_stopper | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| scrab_bound_left | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Scrab.cpp |
+| scrab_bound_right | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Scrab.cpp |
+| scrab_no_fall | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Scrab.cpp |
+| scrab_spawner | its size is read in its own code (2 lines, ScrabSpawner.cpp) |
+| security_claw | its size is read in its own code (2 lines, SecurityClaw.cpp) |
+| security_door | its size is read in its own code (4 lines, SecurityDoor.cpp) |
+| shadow_zone | its size is read in its own code (2 lines, ShadowZone.cpp) |
+| slam_door | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): CrawlingSlig.cpp, Fleech.cpp, Glukkon.cpp |
+| slig | its size is read in its own code (2 lines, Slig.cpp) |
+| slig_bound_left | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): FlyingSlig.cpp |
+| slig_bound_right | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): FlyingSlig.cpp |
+| slig_get_pants | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| slig_get_wings | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| slig_persist | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| slig_spawner | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): SligSpawner.cpp |
+| slog_spawner | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| slurg_spawner | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| soft_landing | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp, Mudokon.cpp, Slig.cpp |
+| start_controller | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): BaseAliveGameObject.cpp |
+| teleporter | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Teleporter.cpp |
+| timer_trigger | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| train_door | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
+| trap_door | its size is read in its own code (3 lines, TrapDoor.cpp) |
+| water | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Mudokon.cpp |
+| well_express | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| well_local | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Abe.cpp |
+| wheel_syncer | no size read in its own file but not decided (a shared Init or a spawner): left an area |
+| work_wheel | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Mudokon.cpp |
+| z_slig_cover | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
 
-## Left as an area, and why (unclear ones go to the user)
+## The lever (the user asked for no box)
 
-* **Only the top left is read, but not sure enough, or with extra use: left as an area, listed for the user.**
-  boom machine (top left plus half a grid cell, AE; its pipe is another object made from it), chime lock (AO, top left plus offsets), slog spawner (no picture), gas count down and colourful meter
-  (a screen position from the top left: the text is drawn at the TLV, not a world object), credits controller, level loader, multi switch controller, wheel syncer, timer trigger, alarm
-  (no picture, rectangle is all there is), moving bomb, mine, uxb, status light, greeter, glukkon, slurg, slog, bat, sling mudokon (use a floor or track `*Init`: the size and the lines decide).
-* **The size is read:** area triggers and ranges (death drop, soft landing, enemy stoppers, invisible zone/switch, music trigger, bird portal, motion detector, security door and claw, LCD screens and
-  boards, drill, falling item, trap door, lift point, hoist, edge, doors and wells, water, shadow zone, teleporter, slap lock, foot switch, lever, work wheel (queried by the Mudokon), electric wall
-  (queried by the Scrab), pull ring rope, meat saw, dove (random inside it), fleech, paramite, scrab, slig, mudokon, UXB, dove ...). Where `Width`/`Height`/`mBottomRight` appear in the type's
-  own files or another object looks the type up by an area, the type is an area.
-* **Not looked at (no object, a controller or data only):** start controller, continue point, abe start, demo spawn point, main menu controller, ring cancel, resets and path transitions.
+A lever is position only in **AO** (`AliveLibAO/Lever.cpp:38`: LeverInit, the floor under the rectangle) and the box is gone there. In **AE** the Slig's `FindLever` looks a lever up by the Slig's position inside
+the lever's rectangle (`AliveLibAE/Slig.cpp:6177-6192`), and levers are made 75 wide on purpose: it is the zone in which a Slig pulls it, so the box stays in AE. If you do not want that, the one line is the lever
+row of `kRows` in `RectUse.cpp` (change its games from AO only to both): the Slig's zone would then be edited only by hand in the property panel. Needs the user's decision.
 
-Not proved for the point types beyond reading: that no mod's own TLV uses the size (a game_config rule that reads a TLV's rectangle, none found), and that the engine's camera loading does not use
-the rectangle of a point type (it loads a TLV by the camera its top left or position is in; read, not run for every type).
+## Edge cases
+
+* A not-an-area type whose picture is not shown (sprites off, no picture for the type or the theme, the picture failed to load) keeps its rectangle: it must stay selectable.
+* A picture smaller than 14 screen pixels across is picked as a 14 pixel box around its centre (the box follows the zoom).
+* Overlapping pictures: the smaller pick box is on top (the item's depth follows its area), so the small one is hit first. There is no Alt-click or cycling in the editor; a click on the larger one needs a place where it is not covered.
+* Dragging a placed type (one with a floor rule) still snaps it to the floor as before; the rectangle's size is kept.
+
+## Not proved
+
+* A mod's `game_config.json` rule that reads a TLV rectangle: none exists in the shipped configs; a mod that did would not be noticed.
+* The "track line" types (flying slig, moving bomb, bat, sling mudokon, paramite web line): the rectangle is the ray that finds the line, so with no box the size cannot be changed in the editor (move the object: the editor shows where
+  the game puts it, or why not). The user should check these.
+* Camera loading reads where a TLV is, not its size (read in `Path.cpp`/`Map.cpp`; not run for every type).

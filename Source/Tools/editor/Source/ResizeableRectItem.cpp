@@ -35,7 +35,7 @@ const quint32 ResizeableRectItem::kMinRectSize = 10;
 ResizeableRectItem::ResizeableRectItem(QGraphicsView* pView, MapObjectBase* pMapObject, Model& model, int transparency, GridSnapSettings& snapSettings, IGridPointSnapper& snapper, std::shared_ptr<SpriteContext> sprites)
       : mView(pView), mMapObject(pMapObject), mModel(model), mSnapSettings(snapSettings), mPointSnapper(snapper), mSprites(std::move(sprites))
 {
-    mPointObject = RectUse::Of(mMapObject->mBaseTlv->mTlvType) == RectUse::Kind::ePoint;
+    mPointObject = RectUse::IsNotAnArea(mMapObject->mBaseTlv->mTlvType, mModel.Game());
     ReadGeometry();
 
     Init();
@@ -122,7 +122,8 @@ void ResizeableRectItem::mouseReleaseEvent( QGraphicsSceneMouseEvent* aEvent )
 void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
 {
     aPainter->save();
-    aPainter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+    // The sprites too are scaled by the nearest pixel past 4x
+    aPainter->setRenderHint(QPainter::SmoothPixmapTransform, aPainter->worldTransform().m11() < 4.0);
     if (mSpriteFlipX)
     {
         aPainter->translate(mSpriteRect.left() + mSpriteRect.right(), 0);
@@ -396,7 +397,31 @@ bool ResizeableRectItem::PointShown() const
 
 QRectF ResizeableRectItem::OutlineRect() const
 {
-    return PointShown() ? mSpriteRect : QRectF(0, 0, mWidth, mHeight);
+    if (!PointShown())
+    {
+        return QRectF(0, 0, mWidth, mHeight);
+    }
+    // The picture, but never smaller than 14 screen pixels across (a tiny picture is still something to click)
+    QRectF rect = mSpriteRect;
+    const qreal minimum = 14.0 / std::max<qreal>(0.01, mView ? mView->transform().m11() : 1.0);
+    if (rect.width() < minimum)
+    {
+        rect.adjust(-(minimum - rect.width()) / 2, 0, (minimum - rect.width()) / 2, 0);
+    }
+    if (rect.height() < minimum)
+    {
+        rect.adjust(0, -(minimum - rect.height()) / 2, 0, (minimum - rect.height()) / 2);
+    }
+    return rect;
+}
+
+void ResizeableRectItem::ViewScaleChanged()
+{
+    if (mPointObject)
+    {
+        prepareGeometryChange();
+        update();
+    }
 }
 
 QRectF ResizeableRectItem::boundingRect() const

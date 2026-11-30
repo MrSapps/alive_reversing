@@ -3,6 +3,7 @@
 #include "EditorAutomationTestHelpers.hpp"
 #include <QTemporaryDir>
 #include <QFile>
+#include <algorithm>
 
 using namespace AutomationTest;
 
@@ -47,15 +48,16 @@ TEST(EditorAutomationPoint, ASecurityOrbIsOutlinedPickedAndDraggedByItsPictureAn
     ASSERT_FALSE(orb.is_null());
     ASSERT_EQ(orb.value("sprite", std::string()), "shown") << orb.dump();
     EXPECT_TRUE(orb.value("outlinedByPicture", false));
-    // Picked where the picture is (the pen's one pixel around it), not on the TLV's rectangle
-    EXPECT_NEAR(orb.at("pickX").get<double>(), orb.at("spriteX").get<double>(), 1.5);
-    EXPECT_NEAR(orb.at("pickY").get<double>(), orb.at("spriteY").get<double>(), 1.5);
-    EXPECT_NEAR(orb.at("pickWidth").get<double>(), orb.at("spriteWidth").get<double>(), 3.0);
-    EXPECT_NEAR(orb.at("pickHeight").get<double>(), orb.at("spriteHeight").get<double>(), 3.0);
+    // Picked where the picture is, not on the TLV's rectangle: the picture's box (its centre) but never smaller than 14 screen pixels (1x here) and the pen's pixel around it
+    const double wantW = std::max(orb.at("spriteWidth").get<double>(), 14.0) + 2;
+    const double wantH = std::max(orb.at("spriteHeight").get<double>(), 14.0) + 2;
+    EXPECT_NEAR(orb.at("pickWidth").get<double>(), wantW, 1.5);
+    EXPECT_NEAR(orb.at("pickHeight").get<double>(), wantH, 1.5);
+    EXPECT_NEAR(orb.at("pickX").get<double>() + orb.at("pickWidth").get<double>() / 2, orb.at("spriteX").get<double>() + orb.at("spriteWidth").get<double>() / 2, 1.5);
+    EXPECT_NEAR(orb.at("pickY").get<double>() + orb.at("pickHeight").get<double>() / 2, orb.at("spriteY").get<double>() + orb.at("spriteHeight").get<double>() / 2, 1.5);
     // The TLV's rectangle is kept as it was (14 by 18): only the picture is what is drawn
     EXPECT_NEAR(orb.at("width").get<double>(), 14.0, 0.001);
     EXPECT_NEAR(orb.at("height").get<double>(), 18.0, 0.001);
-    EXPECT_NE(orb.at("pickWidth").get<double>(), orb.at("width").get<double>() + 2) << "the pick area is still the rectangle";
 
     // Select it by a click on its picture, then drag it: it moves, and its size stays
     const double cx = orb.at("spriteX").get<double>() + orb.at("spriteWidth").get<double>() / 2;

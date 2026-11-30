@@ -459,9 +459,79 @@ namespace Automation
                 tags.push_back({{"tlv", ReflectedFields::Of(*t.mObject).mTlv}, {"x", t.mObject->XPos()}, {"y", t.mObject->YPos()}, {"text", t.mText}, {"name", t.mName}});
             }
             result["globalTags"] = tags;
+            // The drawn lines at the view's zoom (or "scale"): where each goes, its label, and how long the layout took (a first build, so the time is the whole work)
+            {
+                QGraphicsView* view = tab->GetScene().views().at(0);
+                const qreal scale = request.value("scale", view->transform().m11());
+                const LinkOverlay::Layout& layout = links->LayoutFor(1.0 / scale, true, false);
+                nlohmann::json drawn = nlohmann::json::array();
+                for (const LinkOverlay::DrawnLink& l : layout.mLinks)
+                {
+                    nlohmann::json line = nlohmann::json::array();
+                    for (const QPointF& p : l.mLine)
+                    {
+                        line.push_back({p.x(), p.y()});
+                    }
+                    nlohmann::json j = {{"switch", l.mIsSwitch}, {"line", line}, {"label", l.mLabel.toStdString()}, {"manualRoute", l.mManualRoute}, {"manualLabel", l.mManualLabel}, {"labelT", l.mLabelT}};
+                    j["labelBox"] = l.mLabelBox.isEmpty() ? nlohmann::json() : nlohmann::json::array({l.mLabelBox.x(), l.mLabelBox.y(), l.mLabelBox.width(), l.mLabelBox.height()});
+                    if (l.mIsSwitch)
+                    {
+                        j["writer"] = {{"x", l.mFrom->XPos()}, {"y", l.mFrom->YPos()}, {"tlv", ReflectedFields::Of(*l.mFrom).mTlv}};
+                        j["reader"] = {{"x", l.mTo->XPos()}, {"y", l.mTo->YPos()}, {"tlv", ReflectedFields::Of(*l.mTo).mTlv}};
+                    }
+                    drawn.push_back(j);
+                }
+                result["drawn"] = drawn;
+                nlohmann::json tagBoxes = nlohmann::json::array();
+                for (const LinkOverlay::TagBox& t : layout.mTags)
+                {
+                    tagBoxes.push_back({t.mBox.x(), t.mBox.y(), t.mBox.width(), t.mBox.height()});
+                }
+                result["tagBoxes"] = tagBoxes;
+                nlohmann::json objectBoxes = nlohmann::json::array();
+                for (const QRectF& b : layout.mObjectBoxes)
+                {
+                    objectBoxes.push_back({b.x(), b.y(), b.width(), b.height()});
+                }
+                result["objectBoxes"] = objectBoxes;
+                result["layoutMicros"] = links->LastLayoutMicros();
+            }
             result["pending"] = links->PendingExits();
             result["buildMicros"] = links->LastBuildMicros();
             result["endpoints"] = static_cast<int>(links->Graph().Endpoints().size());
+            return result;
+        }
+        if (cmd == "link_route_drag" || cmd == "link_label_drag" || cmd == "link_route_reset")
+        {
+            // The link (writer and reader are {x,y} of the objects, fields by label, empty: the only one) is dragged as the mouse would: a press on its line at "from" (scene), moves to "to", a release;
+            // a reset is the context action. The layout of the view's zoom is what is picked from.
+            EditorTab* tab = RequireCurrentTab(mainWindow);
+            LinkOverlay* links = tab->Links();
+            QGraphicsView* view = tab->GetScene().views().at(0);
+            links->LayoutFor(1.0 / view->transform().m11(), true, false);
+            nlohmann::json result = nlohmann::json::object();
+            if (cmd == "link_route_reset")
+            {
+                LinkRouteStore::Entry key;
+                if (!links->LinkAt(QPointF(request.at("x").get<double>(), request.at("y").get<double>()), key))
+                {
+                    result["ok"] = false;
+                    return result;
+                }
+                links->ResetRoute(key);
+                result["ok"] = true;
+                return result;
+            }
+            const QPointF from(request.at("from_x").get<double>(), request.at("from_y").get<double>());
+            const QPointF to(request.at("to_x").get<double>(), request.at("to_y").get<double>());
+            const bool pressed = links->OnPress(from);
+            result["pressed"] = pressed;
+            if (pressed)
+            {
+                links->OnMove(to);
+                links->OnRelease(to);
+            }
+            result["ok"] = pressed;
             return result;
         }
         if (cmd == "connect_switch" || cmd == "disconnect_switch")

@@ -204,6 +204,8 @@ set(PROJECT_SOURCES
     Source/SwitchConnect.cpp
     Source/SwitchConnect.hpp
     Source/LinkTargets.cpp
+    Source/LinkRoute.cpp
+    Source/LinkRouteStore.cpp
     Source/LinkOverlay.cpp
     Source/EditorInfoLayer.cpp
     Source/EditorInfoLayer.hpp
@@ -311,6 +313,7 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationRecoveryTests.cpp
     tests/EditorAutomationSpriteTests.cpp
     tests/EditorAutomationPointTests.cpp
+    tests/EditorAutomationLinkRouteTests.cpp
     tests/EditorAutomationPlacementTests.cpp
     tests/EditorAutomationLevelTests.cpp
     tests/EditorAutomationLinksTests.cpp
@@ -366,6 +369,9 @@ add_executable(EditorModelTests
     Source/SwitchGraph.cpp
     Source/SwitchConnect.cpp
     Source/LinkTargets.cpp
+    Source/LinkRoute.cpp
+    Source/LinkRouteStore.cpp
+    tests/LinkRouteTests.cpp
     Source/DrillPreview.cpp
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp

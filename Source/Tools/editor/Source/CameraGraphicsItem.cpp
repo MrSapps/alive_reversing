@@ -39,6 +39,8 @@ void CameraGraphicsItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
 
 void CameraGraphicsItem::paint(QPainter* aPainter, const QStyleOptionGraphicsItem* aOption, QWidget* aWidget)
 {
+    // Zoomed in past 4x the pictures are scaled by the nearest pixel (crisp pixels, not a blur)
+    aPainter->setRenderHint(QPainter::SmoothPixmapTransform, aPainter->worldTransform().m11() < 4.0);
     // Draw the camera image if we have one
     if (!mCamera->mCameraImageandLayers.mCameraImage.IsNull())
     {

@@ -150,6 +150,10 @@ private:
     QRectF RectBounds() const;
     // What is outlined and picked: the rectangle, or the picture for a type whose game uses only a point of its rectangle (RectUse.hpp)
     QRectF OutlineRect() const;
+public:
+    // The view was zoomed: a picture-sized pick area has a minimum size in screen pixels
+    void ViewScaleChanged();
+private:
     bool PointShown() const;
 
     enum class SpriteState

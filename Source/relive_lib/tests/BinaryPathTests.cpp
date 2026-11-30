@@ -73,3 +73,33 @@ TEST(BinaryPath, TlvsOfAnUntouchedCameraAreLeftAlone)
 
     EXPECT_EQ(pTlv->mTlvSpecificMeaning, 7);
 }
+
+// The editor keeps its own data (the manual routes of link lines) in an "editor" block at the top of the path json, next to "map". The game's loader reads "map" only: a path with the block loads
+// to exactly what the path without it does.
+TEST(BinaryPath, TheEditorBlockOfAPathJsonIsNotReadByTheLoader)
+{
+    nlohmann::json path = {
+        {"game", "AE"},
+        {"path_version", 21},
+        {"map", {{"path_id", 3}, {"sound_info", {{"sound_theme", "mines"}}}, {"collisions", nlohmann::json::array()}, {"x_size", 2}, {"y_size", 1}, {"grid_width", 375}, {"grid_height", 260}, {"cameras", nlohmann::json::array({{{"x", 0}, {"y", 0}, {"id", 5}, {"name", "P03C01"}, {"map_objects", nlohmann::json::array()}}, {{"x", 1}, {"y", 0}, {"id", 6}, {"name", "P03C02"}, {"map_objects", nlohmann::json::array()}}})}}}};
+    nlohmann::json withBlock = path;
+    withBlock["editor"] = {{"link_routes", nlohmann::json::array({{{"from", {{"id", "{0A000008-00000000-00000000-00000000}"}, {"field", "Switch ID"}}}, {"to", {{"id", "{0A000028-00000000-00000000-00000000}"}, {"field", "Switch ID"}}}, {"from_at", {100.0, 200.0}}, {"to_at", {300.0, 200.0}}, {"points", {{160.0, 122.0}}}, {"label", 0.4}}})}, {"unknown_key", 1}};
+
+    BinaryPath plain("path.json", 3);
+    BinaryPath edited("path.json", 3);
+    nlohmann::json a = path;
+    nlohmann::json b = withBlock;
+    plain.CreateFromJson(a);
+    edited.CreateFromJson(b);
+    ASSERT_EQ(plain.GetCameras().size(), edited.GetCameras().size());
+    for (size_t i = 0; i < plain.GetCameras().size(); ++i)
+    {
+        EXPECT_EQ(plain.GetCameras()[i]->mX, edited.GetCameras()[i]->mX);
+        EXPECT_EQ(plain.GetCameras()[i]->mId, edited.GetCameras()[i]->mId);
+        EXPECT_EQ(plain.GetCameras()[i]->mName, edited.GetCameras()[i]->mName);
+    }
+    EXPECT_EQ(plain.CamsX(), edited.CamsX());
+    EXPECT_EQ(plain.CamsY(), edited.CamsY());
+    // and the loader did not touch the block
+    EXPECT_EQ(b["editor"], withBlock["editor"]);
+}
