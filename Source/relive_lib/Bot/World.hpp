@@ -644,6 +644,24 @@ struct World final
         }
         return true;
     }
+    // Whether Abe at x, y may be in a moving beam's way somewhere along its sweep (the ends its middle goes between,
+    // half its width and his box either side): only a step at a time in there, timed by BeamClear
+    bool BeamSwept(s32 x, s32 y, bool half) const
+    {
+        for (const BeamAt& b : mBeams)
+        {
+            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
+            {
+                continue;
+            }
+            const s32 reach = (b.mX2 - b.mX1) / 2 + BeamPad(half);
+            if (x >= b.mMinX - reach && x <= b.mMaxX + reach)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // Whether a drill runs as the switches are now: known from its TLV, so for one that isn't about too
     bool SweepRuns(const Entity& drill) const
     {

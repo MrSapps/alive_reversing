@@ -4774,6 +4774,27 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             break;
         }
     }
+    // No further than the cell before a motion detector's sweep, and walked in it: a step at a time there, each
+    // one timed between its passes (Bot::BeamHolds, which only stops him standing or walking). AO's Stock
+    // Yards path 6: run into from a screen off, the three over the floor of 233 had him at 4461 every time.
+    bool beamWalk = false;
+    for (std::size_t i = 0; i <= last && !bot.GetWorld().mBeams.empty(); i++)
+    {
+        const NavNode& cellAt = nav.Nodes()[nav.Edges()[path[i]].mTo];
+        if (!bot.GetWorld().BeamSwept(cellAt.mX, cellAt.mY, cellAt.mHalf))
+        {
+            continue;
+        }
+        if (i > 0 && !bot.GetWorld().BeamSwept(here.mX, here.mY, here.mHalf))
+        {
+            last = i - 1;
+        }
+        else
+        {
+            beamWalk = true;
+        }
+        break;
+    }
     // AO: the first cell of the next screen is no place to stop: he comes onto it in the middle of a step
     // and is past it before he can, and turning back for it puts him on the last screen again (path
     // 18's fourth screen: to and fro between the two until the Slig came). One cell on.
@@ -4791,6 +4812,10 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     if (gait == Gait::eRun && mTopGait != Gait::eRun)
     {
         gait = mTopGait;
+    }
+    if (beamWalk && gait == Gait::eRun)
+    {
+        gait = Gait::eWalk;
     }
     // A sleeping Fleech within earshot of where he is or is going (150, and a step's length more): quietly
     for (const RockAt& fleech : bot.GetWorld().mFleechesAsleep)
