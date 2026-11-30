@@ -189,7 +189,8 @@ public:
         // ender levels, which share a LVL with the level before them and are skipped, so they were missing).
         // 14: lifts, trap doors, slam doors, foot switches, levers, pull ring ropes and ropes are in themes, animations/<type>/<Theme>/<fixed name>, with a theme.json for what is not an image (see Themes.hpp).
         // 15: falling items are in themes (falling_items/<Theme>/FallingItem_Falling, FallingItem_Waiting).
-        static constexpr u32 kAnimationVersion = 15;
+        // 16: sacks and bone bags are in themes (sacks/<Rock|Meat|Bone>/Sack_Idle, Sack_SoftHit, Sack_HardHit, see SackLook.hpp).
+        static constexpr u32 kAnimationVersion = 16;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
         // 4: a quicksave also holds the global switch states (ids 256..511) (older ones load, with the story's nine built from their fields)

@@ -704,14 +704,14 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::Pullring_Farms_UseEnd, EAnimGroup::PullRingRope, {"Farms", AnimId::PullRingRope_Themed_UseEnd }, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
 
     { AnimId::Bone, EAnimGroup::Throwables, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::BoneBag_Idle, EAnimGroup::BoneBag, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::BoneBag_HardHit, EAnimGroup::BoneBag, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
-    { AnimId::BoneBag_SoftHit, EAnimGroup::BoneBag, kNoTheme, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::BoneBag_Idle, EAnimGroup::Sack, {"Bone", AnimId::Sack_Themed_Idle }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::BoneBag_HardHit, EAnimGroup::Sack, {"Bone", AnimId::Sack_Themed_HardHit }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
+    { AnimId::BoneBag_SoftHit, EAnimGroup::Sack, {"Bone", AnimId::Sack_Themed_SoftHit }, EReliveLevelIds::eBonewerkz, EReliveLevelIds::eNone, false },
 
     { AnimId::Rock, EAnimGroup::Throwables, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
-    { AnimId::RockSack_Idle, EAnimGroup::RockSack, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
-    { AnimId::RockSack_SoftHit, EAnimGroup::RockSack, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
-    { AnimId::RockSack_HardHit, EAnimGroup::RockSack, kNoTheme, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
+    { AnimId::RockSack_Idle, EAnimGroup::Sack, {"Rock", AnimId::Sack_Themed_Idle }, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
+    { AnimId::RockSack_SoftHit, EAnimGroup::Sack, {"Rock", AnimId::Sack_Themed_SoftHit }, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
+    { AnimId::RockSack_HardHit, EAnimGroup::Sack, {"Rock", AnimId::Sack_Themed_HardHit }, EReliveLevelIds::eMines, EReliveLevelIds::eStockYards, false },
 
     { AnimId::Security_Claw_Lower_Open, EAnimGroup::SecurityClaw, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::Security_Claw_Lower_Close, EAnimGroup::SecurityClaw, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
@@ -950,8 +950,8 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::HoneySack_OnGround, EAnimGroup::HoneySack, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eForest, false },
 
     { AnimId::Meat, EAnimGroup::Throwables, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eForestTemple, false },
-    { AnimId::MeatSack_Idle, EAnimGroup::MeatSack, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eForestTemple, false },
-    { AnimId::MeatSack_Hit, EAnimGroup::MeatSack, kNoTheme, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eForestTemple, false },
+    { AnimId::MeatSack_Idle, EAnimGroup::Sack, {"Meat", AnimId::Sack_Themed_Idle }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eForestTemple, false },
+    { AnimId::MeatSack_Hit, EAnimGroup::Sack, {"Meat", AnimId::Sack_Themed_SoftHit }, EReliveLevelIds::eMudomoVault, EReliveLevelIds::eForestTemple, false },
 
     { AnimId::MeatSaw_Idle, EAnimGroup::MeatSaw, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
     { AnimId::MeatSaw_Moving, EAnimGroup::MeatSaw, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarms, false },
@@ -1140,7 +1140,7 @@ AnimRecConversionInfo kAnimRecConversionInfo[1024] = {
     { AnimId::BG_PinkFlame2, EAnimGroup::BackgroundAnimation, kNoTheme, EReliveLevelIds::eNone, EReliveLevelIds::eRuptureFarmsReturn, false },
 };
 
-AnimRecNames kAnimRecNames[1050] = {
+AnimRecNames kAnimRecNames[1060] = {
     {AnimId::None, "None"},
     {AnimId::Abe_Head_Gib, "Abe_Head_Gib"},
     {AnimId::Abe_Arm_Gib, "Abe_Arm_Gib"},
@@ -1889,6 +1889,9 @@ AnimRecNames kAnimRecNames[1050] = {
     {AnimId::Rope_Themed, "Rope"},
     {AnimId::FallingItem_Themed_Falling, "FallingItem_Falling"},
     {AnimId::FallingItem_Themed_Waiting, "FallingItem_Waiting"},
+    {AnimId::Sack_Themed_Idle, "Sack_Idle"},
+    {AnimId::Sack_Themed_SoftHit, "Sack_SoftHit"},
+    {AnimId::Sack_Themed_HardHit, "Sack_HardHit"},
     {AnimId::Door_Mines_Closed, "Door_Mines_Closed"},
     {AnimId::Door_Mines_Open, "Door_Mines_Open"},
     {AnimId::Door_Temple_Closed, "Door_Temple_Closed"},
@@ -2243,6 +2246,10 @@ const char_type* AnimRecGroupName(AnimId anim)
         case AnimId::FallingItem_Themed_Falling:
         case AnimId::FallingItem_Themed_Waiting:
             return ToString(EAnimGroup::FallingItems);
+        case AnimId::Sack_Themed_Idle:
+        case AnimId::Sack_Themed_SoftHit:
+        case AnimId::Sack_Themed_HardHit:
+            return ToString(EAnimGroup::Sack);
     }
 
     for (const auto& rec : kAnimRecConversionInfo)
@@ -2331,6 +2338,8 @@ const char* ToString(EAnimGroup animGroup)
         return "pull_ring_rope";
     case EAnimGroup::BoneBag:
         return "bone_bag";
+    case EAnimGroup::Sack:
+        return "sacks";
     case EAnimGroup::Drill:
         return "drill";
     case EAnimGroup::Chime:

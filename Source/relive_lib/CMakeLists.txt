@@ -483,6 +483,8 @@ SET(game_objects_src
     GameObjects/PlatformBase.cpp
     GameObjects/PlatformBase.hpp
     GameObjects/BaseThrowable.cpp
+    GameObjects/SackLook.cpp
+    GameObjects/SackLook.hpp
     GameObjects/ThrowableCarry.cpp
     GameObjects/ThrowableCarry.hpp
     GameObjects/BaseThrowable.hpp

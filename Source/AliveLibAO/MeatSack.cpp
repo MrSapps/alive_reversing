@@ -10,16 +10,16 @@
 #include "Sfx.hpp"
 #include "../relive_lib/GameObjects/ThrowableArray.hpp"
 #include "Abe.hpp"
+#include "../relive_lib/GameObjects/SackLook.hpp"
 #include "Meat.hpp"
 #include "Map.hpp"
 
 namespace AO
 {
 
-void MeatSack::LoadAnimations()
+void MeatSack::LoadAnimations(const relive::Path_MeatSack* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::MeatSack_Hit));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::MeatSack_Idle));
+    mThemeHasHardHit = SackLook::Load(mResMan, mMap, pTlv->mTheme, PathThrowable::eMeat, tlvId, mLoadedAnims);
 }
 
 MeatSack::MeatSack(relive::Path_MeatSack* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -27,9 +27,9 @@ MeatSack::MeatSack(relive::Path_MeatSack* pTlv, const Guid& tlvId, ResourceManag
 {
     SetType(ReliveTypes::eMeatSack);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    Animation_Init(GetAnimRes(AnimId::MeatSack_Idle));
+    Animation_Init(GetAnimRes(AnimId::Sack_Themed_Idle));
 
     SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eMeatSack, GetGameType() == GameType::eAe));
     mTlvId = tlvId;
@@ -99,7 +99,7 @@ void MeatSack::VUpdate()
     {
         if (GetAnimation().GetIsLastFrame())
         {
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MeatSack_Idle));
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Sack_Themed_Idle));
             mHasBeenHit = false;
         }
         return;
@@ -121,7 +121,7 @@ void MeatSack::VUpdate()
             {
                 if (gThrowableArray->mCount > 0)
                 {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MeatSack_Hit));
+                    GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
                     mHasBeenHit = true;
                     return;
                 }
@@ -145,7 +145,7 @@ void MeatSack::VUpdate()
             SfxPlayMono(relive::SoundEffects::SackHit, 0);
             Environment_SFX(EnvironmentSfx::eDeathNoise_7, 0, 0x7FFF, nullptr, mMap);
 
-            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MeatSack_Hit));
+            GetAnimation().Set_Animation_Data(GetAnimRes(SackLook::HitAnim(false, mThemeHasHardHit)));
             mHasBeenHit = true;
             return;
         }

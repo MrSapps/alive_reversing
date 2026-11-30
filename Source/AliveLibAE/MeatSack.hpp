@@ -27,7 +27,7 @@ public:
     MeatSack(relive::Path_MeatSack* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~MeatSack();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_MeatSack* pTlv, const Guid& tlvId);
 
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
@@ -35,6 +35,8 @@ public:
 private:
     Guid mTlvId;
     bool mHasBeenHit = false;
+    // The look has a harder hit (Sack_HardHit)
+    bool mThemeHasHardHit = true;
     s16 mMeatAmount = 0;
     bool mPlayWobbleSound = false;
     FP mTlvVelX = {};

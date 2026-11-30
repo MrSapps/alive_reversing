@@ -771,6 +771,9 @@ enum class AnimId
     Rope_Themed,
     FallingItem_Themed_Falling,
     FallingItem_Themed_Waiting,
+    Sack_Themed_Idle,
+    Sack_Themed_SoftHit,
+    Sack_Themed_HardHit,
 
     Door_Barracks_Closed,
     Door_Barracks_Open,

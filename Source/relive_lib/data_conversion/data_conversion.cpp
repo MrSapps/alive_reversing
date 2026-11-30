@@ -651,6 +651,8 @@ static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bo
         {ThemedType::ePullRingRope, "Industrial", {0, 0, "Default", ""}},
         // Breaks into sticks and an explosion when it lands
         {ThemedType::eFallingItem, "Crate", {0, 0, "", "", {0, 0}, true}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
     };
 
     static const ThemeDataRec kAo[] = {
@@ -664,6 +666,8 @@ static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bo
         {ThemedType::ePullRingRope, "Desert", {0, 2, "R1", ""}},
         {ThemedType::ePullRingRope, "Desert2", {0, 0, "R1", "Desert"}},
         {ThemedType::ePullRingRope, "Default", {0, 0, "Lines", "Desert"}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
     };
 
     const auto write = [&](const ThemeDataRec& rec)
