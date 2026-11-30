@@ -2082,15 +2082,6 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         world.mSwitches[253] = gVisitedFeecoEnder ? 1 : world.mSwitches[253];
     }
     world.mRescued = isAe ? gRescuedMudokons : AO::gRescuedMudokons;
-    {
-        // (a beam counts once it is 8 inside his box, in both games: World::mBeamPad)
-        BaseAliveGameObject* pAbe = isAe ? static_cast<BaseAliveGameObject*>(gAbe) : static_cast<BaseAliveGameObject*>(AO::gAbe);
-        if (pAbe)
-        {
-            const PSX_RECT box = pAbe->VGetBoundingRect();
-            world.mBeamPad = std::max(2, (box.w - box.x) / 2 - 4);
-        }
-    }
     world.mGasClock = isAe && gDeathGasTimer != 0;
     world.mKilled = isAe ? gKilledMudokons : AO::gKilledMudokons;
     for (std::size_t i = 0; i < world.mSlogAsleepTlvs.size(); i++)
