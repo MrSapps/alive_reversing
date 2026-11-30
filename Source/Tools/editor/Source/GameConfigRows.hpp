@@ -31,6 +31,11 @@ public:
     static QString RuleColumnTitle(int column);
     static std::vector<QString> RuleRowText(const nlohmann::json& rule);
     static bool RuleFromRow(const std::vector<QString>& cells, const nlohmann::json& base, const std::vector<std::string>& declared, nlohmann::json& out, std::string& error);
+    // The rule as one sentence ("when ... then ..."), and whether the game reads a column for a rule of this trigger (StoryConfig::Parse and its evaluators, StoryRules.cpp): on_arrive uses level, from,
+    // when, unless, sets, clears; while_going_to and while_in: level, when, unless, sets, clears, abilities; on_camera: level, path, camera, when, unless and its go (sets, clears, abilities, door are not
+    // applied: Abe.cpp:6999 takes only the go); on_door: level, door id, when, unless, sets, clears, door state (OnDoor)
+    static QString RuleSentence(const nlohmann::json& rule);
+    static bool RuleColumnUsed(const std::string& kind, int column);
     // What the Effect column accepts, for its tooltip
     static QString EffectHelp();
     static QString RuleColumnHelp(int column);

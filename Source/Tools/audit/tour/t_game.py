@@ -20,6 +20,9 @@ def run(game, tag):
     for i, name in enumerate(['switches', 'rules', 'flow', 'level_select', 'demos', 'movies', 'endings']):
         e.call(cmd='set_value', target='gameTabs', value=i)
         if i == 0: e.call(cmd='set_value', target='gameSwitchList', value=cfg['global_switches'][0])
+        if i == 1:
+            try: e.call(cmd='game_select_rule', row=0)
+            except Exception: pass
         if i == 6: e.call(cmd='game_select_ending', row=0)
         win(e, 'game_%s_%s' % (game, name))
     # the switch field on a path: the dock goes away when the tree selects the path and the path has the focus
@@ -37,5 +40,5 @@ def run(game, tag):
     e.shot('game_%s_switch_field_view' % game, '@visible:graphicsView', g['xpos'] + 60, g['ypos'], 3.0, 1000, 600)
     e.close()
 
-for game, tag in (('ae', 'tgame_ae'), ('ao', 'tgame_ao')):
+for game, tag in ((('ae', 'tgame_ae'),) if os.environ.get('TOUR_ONLY_AE') else (('ae', 'tgame_ae'), ('ao', 'tgame_ao'))):
     run(game, tag)

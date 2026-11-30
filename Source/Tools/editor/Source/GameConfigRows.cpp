@@ -176,6 +176,101 @@ std::vector<QString> GameConfigRows::RuleRowText(const nlohmann::json& r)
     return {QString::fromStdString(kind), Str(t, "level"), Str(t, "from"), Num(t, "path"), Num(t, "camera"), Num(t, "door_id"), SwitchesText(r, "when"), SwitchesText(r, "unless"), SwitchesText(r, "sets"), SwitchesText(r, "clears"), EffectText(r)};
 }
 
+bool GameConfigRows::RuleColumnUsed(const std::string& kind, int column)
+{
+    switch (column)
+    {
+        case kKind:
+        case kLevel:
+        case kWhen:
+        case kUnless:
+            return true;
+        case kFrom:
+            return kind == "on_arrive";
+        case kPath:
+        case kCamera:
+            return kind == "on_camera";
+        case kDoor:
+            return kind == "on_door";
+        case kSets:
+        case kClears:
+            return kind != "on_camera";
+        case kEffect:
+            return kind != "on_arrive"; // while_*: abilities; on_camera: go; on_door: the door's state
+        default:
+            return true;
+    }
+}
+
+QString GameConfigRows::RuleSentence(const nlohmann::json& r)
+{
+    const std::string kind = KindOf(r);
+    if (kind.empty())
+    {
+        return QStringLiteral("(no trigger)");
+    }
+    const nlohmann::json t = r[kind];
+    const QString level = Str(t, "level");
+    QString when;
+    if (kind == "on_arrive")
+    {
+        when = QStringLiteral("Abe arrives in %1").arg(level) + (Str(t, "from").isEmpty() ? QString() : QStringLiteral(" from %1").arg(Str(t, "from")));
+    }
+    else if (kind == "while_going_to")
+    {
+        when = QStringLiteral("going to %1").arg(level);
+    }
+    else if (kind == "while_in")
+    {
+        when = QStringLiteral("in %1").arg(level);
+    }
+    else if (kind == "on_camera")
+    {
+        when = QStringLiteral("Abe uses a door in %1 path %2 camera %3").arg(level, Num(t, "path"), Num(t, "camera"));
+    }
+    else
+    {
+        when = QStringLiteral("door %1 of %2 is made").arg(Num(t, "door_id"), level);
+    }
+    const QString on = SwitchesText(r, "when");
+    const QString off = SwitchesText(r, "unless");
+    QString text = QStringLiteral("when ") + when;
+    if (!on.isEmpty())
+    {
+        text += QStringLiteral(" and %1 set").arg(on);
+    }
+    if (!off.isEmpty())
+    {
+        text += QStringLiteral(" and %1 not set").arg(off);
+    }
+    QStringList then;
+    if (kind != "on_camera")
+    {
+        if (!SwitchesText(r, "sets").isEmpty())
+        {
+            then << QStringLiteral("set %1").arg(SwitchesText(r, "sets"));
+        }
+        if (!SwitchesText(r, "clears").isEmpty())
+        {
+            then << QStringLiteral("clear %1").arg(SwitchesText(r, "clears"));
+        }
+    }
+    if ((kind == "while_going_to" || kind == "while_in") && r.contains("abilities") && r["abilities"].is_array() && !r["abilities"].empty())
+    {
+        then << QStringLiteral("give %1").arg(EffectText(r));
+    }
+    if (kind == "on_camera" && r.contains("go") && r["go"].is_object())
+    {
+        const auto& g = r["go"];
+        then << QStringLiteral("send Abe to %1 path %2 camera %3").arg(Str(g, "level"), Num(g, "path"), Num(g, "camera"));
+    }
+    if (kind == "on_door" && r.contains("door") && r["door"].is_string())
+    {
+        then << QStringLiteral("the door starts %1").arg(Str(r, "door"));
+    }
+    return text + QStringLiteral(", then ") + (then.isEmpty() ? QStringLiteral("nothing") : then.join(QStringLiteral(", ")));
+}
+
 // A row's texts back into the rule `base`; false and an error text if a cell is wrong
 bool GameConfigRows::RuleFromRow(const std::vector<QString>& c, const nlohmann::json& base, const std::vector<std::string>& declared, nlohmann::json& out, std::string& error)
 {

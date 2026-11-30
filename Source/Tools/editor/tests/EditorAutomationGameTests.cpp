@@ -160,6 +160,10 @@ TEST(EditorGame, TheGameNodeEditsGameConfigAsADocumentOfItsOwn)
     EXPECT_EQ(ending.at("abe_invincible"), false);
     EXPECT_EQ(ending.at("clears"), nlohmann::json::array({"beat_b"}));
     EXPECT_EQ(ending.at("then")[0].at("go").at("level"), "mines");
+    // The endings page is the list (name and condition) with a details form for the selected row: an edit of the form is an edit of the same document
+    EXPECT_TRUE(client.Call({{"cmd", "set_value"}, {"target", "gameEndingField_9"}, {"value", "yes"}}).value("ok", false)) << "the infinite throwables field is in the form";
+    EXPECT_EQ(GameState(client).at("json").at("endings")[0].at("infinite_throwables"), true);
+    EXPECT_TRUE(client.Call({{"cmd", "get_state"}, {"target", "gameEndingsSplitter"}}).value("ok", false)) << "the endings and the screens are side by side";
 
     // Rename updates every usage; delete is refused while used, allowed when not
     ASSERT_TRUE(Accepted(client, {{"cmd", "game_rename_switch"}, {"from", "beat_a"}, {"to", "beat_z"}}));

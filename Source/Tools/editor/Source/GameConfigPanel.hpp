@@ -98,6 +98,9 @@ public:
     QString FlowText(const std::string& key) const;
     // The ending whose screens (`then`) the second endings table shows (-1: none)
     void SelectEnding(int row);
+    void EndingFormEdited(int column, const QString& text);
+    void SyncEndingForm();
+    void UpdateRuleSentence(QTableWidget* table, int row);
     int SelectedEnding() const
     {
         return mSelectedEnding;
@@ -123,6 +126,7 @@ private:
 
     QLabel* mMissing = nullptr;
     QPushButton* mCopyGame = nullptr;
+    QLabel* mRuleSentence = nullptr;
     QLabel* mStatus = nullptr;
     QTabWidget* mTabs = nullptr;
 public:
@@ -150,6 +154,7 @@ private:
     QComboBox* mCreditsLevel = nullptr;
     QComboBox* mEntryGreeting = nullptr;
     QTableWidget* mEndings = nullptr;
+    std::vector<QWidget*> mEndingForm; // the details form of the selected ending, by column of the endings table
     QTableWidget* mEndingSteps = nullptr;
     int mSelectedEnding = -1;
     QMetaObject::Connection mDocConnection;

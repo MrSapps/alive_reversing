@@ -16,6 +16,8 @@
 #include <QTabWidget>
 #include <QScrollBar>
 #include <QTableWidget>
+#include <QSplitter>
+#include <QGroupBox>
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <algorithm>
@@ -331,6 +333,15 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             }(), false, table));
         table->setItemDelegateForColumn(GameConfigRows::kLevel, new ChoiceDelegate(LevelChoicesFn(), false, table));
         table->setItemDelegateForColumn(GameConfigRows::kFrom, new ChoiceDelegate(LevelChoicesFn(), true, table));
+        mRuleSentence = new QLabel(page);
+        mRuleSentence->setObjectName("gameRuleSentence");
+        mRuleSentence->setWordWrap(true);
+        mRuleSentence->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        page->layout()->addWidget(mRuleSentence);
+        connect(table, &QTableWidget::currentCellChanged, this, [this, table](int row)
+            {
+                UpdateRuleSentence(table, row);
+            });
         mTabs->addTab(page, tr("Story rules"));
     }
     // Flow
@@ -510,8 +521,59 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
             mEndings->setItemDelegateForColumn(i, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndings));
         }
         mEndings->setItemDelegateForColumn(7, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndings));
-        l->addWidget(endingsPage, 3);
-        l->addWidget(new QLabel(tr("Screens after each key press, for the selected ending:"), page));
+        // Side by side: the endings (a name and what makes it play, the rest in a form for the selected one) and, beside them, the screens that follow each key press of that ending
+        auto* splitter = new QSplitter(Qt::Horizontal, page);
+        splitter->setObjectName("gameEndingsSplitter");
+        auto* left = new QWidget(splitter);
+        auto* leftLayout = new QVBoxLayout(left);
+        leftLayout->setContentsMargins(0, 0, 0, 0);
+        endingsPage->setMinimumHeight(170);
+        leftLayout->addWidget(endingsPage, 3);
+        // Only the name and the condition are columns; every other column of the row is a field of the form below (the same cells: an edit of the form is an edit of the cell)
+        for (int i = 3; i < GameConfigRows::EndingColumnCount(); ++i)
+        {
+            mEndings->setColumnHidden(i, true);
+        }
+        auto* details = new QGroupBox(tr("Details of the selected ending"), left);
+        details->setObjectName("gameEndingDetails");
+        auto* form = new QFormLayout(details);
+        static const char* const kLabels[] = {"First screen: level", "First screen: path", "First screen: camera", "Movies of the first screen (comma separated)", "Free all animations first",
+            "Make Abe invincible", "Give infinite throwables", "Kill Abe", "Clear the restart tally", "Restore the tally", "Remove the pause menu", "Stop the gas", "Give Abe a throwable", "Switches turned off (comma separated)"};
+        mEndingForm.assign(GameConfigRows::EndingColumnCount(), nullptr);
+        for (int column = 3; column < GameConfigRows::EndingColumnCount(); ++column)
+        {
+            QWidget* editor = nullptr;
+            const bool flag = column == 7 || (column >= 8 && column < 16);
+            if (column == 3)
+            {
+                auto* combo = new QComboBox(details);
+                combo->setEditable(true);
+                editor = combo;
+                connect(combo, &QComboBox::currentTextChanged, this, [this, column](const QString& text) { EndingFormEdited(column, text); });
+            }
+            else if (flag)
+            {
+                auto* combo = new QComboBox(details);
+                combo->addItems({QString(), QStringLiteral("yes"), QStringLiteral("no")});
+                editor = combo;
+                connect(combo, &QComboBox::currentTextChanged, this, [this, column](const QString& text) { EndingFormEdited(column, text); });
+            }
+            else
+            {
+                auto* edit = new QLineEdit(details);
+                editor = edit;
+                connect(edit, &QLineEdit::editingFinished, this, [this, column, edit]() { EndingFormEdited(column, edit->text()); });
+            }
+            editor->setObjectName(QString("gameEndingField_%1").arg(column));
+            editor->setToolTip(GameConfigRows::EndingColumnHelp(column));
+            mEndingForm[static_cast<size_t>(column)] = editor;
+            form->addRow(tr(kLabels[column - 3]), editor);
+        }
+        leftLayout->addWidget(details, 0);
+        auto* right = new QWidget(splitter);
+        auto* rightLayout = new QVBoxLayout(right);
+        rightLayout->setContentsMargins(0, 0, 0, 0);
+        rightLayout->addWidget(new QLabel(tr("Screens after each key press, for the selected ending:"), right));
         auto [stepsPage, steps] = makeTable("gameEndingStepsTable", {});
         mEndingSteps = steps;
         mEndingSteps->setColumnCount(GameConfigRows::StepColumnCount());
@@ -523,7 +585,11 @@ GameConfigPanel::GameConfigPanel(QWidget* parent)
         mEndingSteps->setHorizontalHeaderLabels(stepHeaders);
         mEndingSteps->setItemDelegateForColumn(0, new ChoiceDelegate(LevelChoicesFn(), true, mEndingSteps));
         mEndingSteps->setItemDelegateForColumn(4, new ChoiceDelegate(QStringList{"yes", "no"}, true, mEndingSteps));
-        l->addWidget(stepsPage, 2);
+
+        rightLayout->addWidget(stepsPage, 1);
+        splitter->setStretchFactor(0, 3);
+        splitter->setStretchFactor(1, 2);
+        l->addWidget(splitter, 1);
         connect(mEndings, &QTableWidget::currentCellChanged, this, [this](int row)
             {
                 if (!mRebuilding && row != mSelectedEnding)
@@ -667,6 +733,11 @@ void GameConfigPanel::Rebuild()
     }
     RebuildFlow();
     mRebuilding = false;
+    SyncEndingForm();
+    if (mRuleSentence)
+    {
+        UpdateRuleSentence(TableOf("rules"), TableOf("rules")->currentRow());
+    }
     setEnabled(mDoc != nullptr);
 }
 
@@ -740,6 +811,22 @@ void GameConfigPanel::RebuildTable(const std::string& name)
         {
             auto* item = new QTableWidgetItem(cells[c]);
             table->setItem(r, static_cast<int>(c), item);
+            if (name == "rules")
+            {
+                // A column the game does not read for this kind of rule is greyed and not edited (the value in the file is kept)
+                const std::string kind = cells[GameConfigRows::kKind].toStdString();
+                if (!GameConfigRows::RuleColumnUsed(kind, static_cast<int>(c)))
+                {
+                    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                    item->setForeground(QBrush(Qt::gray));
+                    item->setToolTip(tr("The game does not read this for a %1 rule").arg(QString::fromStdString(kind)));
+                }
+            }
+        }
+        if (name == "rules" && table->item(r, GameConfigRows::kKind))
+        {
+            // The rule as one sentence: in the tooltip of its first cell, and in the line under the table for the selected rule
+            table->item(r, GameConfigRows::kKind)->setToolTip(GameConfigRows::RuleSentence(row));
         }
         ++r;
     }
@@ -803,6 +890,60 @@ void GameConfigPanel::SelectEnding(int row)
     mRebuilding = true;
     RebuildTable("ending_steps");
     mRebuilding = was;
+    SyncEndingForm();
+}
+
+void GameConfigPanel::UpdateRuleSentence(QTableWidget* table, int row)
+{
+    QString text;
+    if (mDoc && row >= 0 && row < table->rowCount())
+    {
+        const nlohmann::json& rules = mDoc->Json().contains("rules") ? mDoc->Json()["rules"] : nlohmann::json::array();
+        if (rules.is_array() && row < static_cast<int>(rules.size()))
+        {
+            text = tr("This rule: ") + GameConfigRows::RuleSentence(rules[static_cast<size_t>(row)]);
+        }
+    }
+    mRuleSentence->setText(text.isEmpty() ? tr("Select a rule to read it as a sentence. Greyed cells are not read by the game for that kind of rule.") : text);
+}
+
+void GameConfigPanel::SyncEndingForm()
+{
+    if (!mEndings)
+    {
+        return;
+    }
+    const int row = mSelectedEnding >= 0 && mSelectedEnding < mEndings->rowCount() ? mSelectedEnding : mEndings->currentRow();
+    for (int column = 3; column < static_cast<int>(mEndingForm.size()); ++column)
+    {
+        QWidget* w = mEndingForm[static_cast<size_t>(column)];
+        if (!w)
+        {
+            continue;
+        }
+        const QSignalBlocker block(w);
+        w->setEnabled(row >= 0 && row < mEndings->rowCount() && mDoc && mDoc->ReadOnlyReason().empty());
+        const QString text = row >= 0 && row < mEndings->rowCount() && mEndings->item(row, column) ? mEndings->item(row, column)->text() : QString();
+        if (auto* combo = qobject_cast<QComboBox*>(w))
+        {
+            combo->setCurrentText(text);
+        }
+        else if (auto* edit = qobject_cast<QLineEdit*>(w))
+        {
+            edit->setText(text);
+        }
+    }
+}
+
+void GameConfigPanel::EndingFormEdited(int column, const QString& text)
+{
+    const int row = mSelectedEnding >= 0 ? mSelectedEnding : mEndings->currentRow();
+    if (mRebuilding || row < 0 || row >= mEndings->rowCount() || !mEndings->item(row, column) || mEndings->item(row, column)->text() == text)
+    {
+        return;
+    }
+    // the cell's own edit path commits it to the document (and may refuse it with a message)
+    mEndings->item(row, column)->setText(text);
 }
 
 void GameConfigPanel::RebuildFlow()

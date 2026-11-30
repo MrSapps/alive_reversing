@@ -4258,3 +4258,18 @@ TEST(GameConfigDocument, TheEngineUsesAModsFileWholeSoTheSectionsItLacksAreListe
     doc.Undo().undo();
     EXPECT_FALSE(doc.SectionsMissingFromMod().empty());
 }
+
+TEST(GameConfigRows, ARuleReadsAsASentenceAndTheColumnsTheGameDoesNotReadForItsTriggerAreKnown)
+{
+    const nlohmann::json arrive = nlohmann::json::parse(R"({"on_arrive": {"level": "necrum", "from": "mudanchee_vault_ender"}, "when": ["a", "b"], "unless": ["c"], "sets": ["d"], "clears": ["e"]})");
+    EXPECT_EQ(GameConfigRows::RuleSentence(arrive).toStdString(), "when Abe arrives in necrum from mudanchee_vault_ender and a, b set and c not set, then set d, clear e");
+    const nlohmann::json camera = nlohmann::json::parse(R"({"on_camera": {"level": "mudomo_vault_ender", "path": 13, "camera": 14}, "go": {"level": "necrum", "path": 2, "camera": 3}, "sets": ["ignored"]})");
+    EXPECT_EQ(GameConfigRows::RuleSentence(camera).toStdString(), "when Abe uses a door in mudomo_vault_ender path 13 camera 14, then send Abe to necrum path 2 camera 3") << "sets of an on_camera rule are not applied by the game";
+    EXPECT_TRUE(GameConfigRows::RuleColumnUsed("on_arrive", GameConfigRows::kFrom));
+    EXPECT_FALSE(GameConfigRows::RuleColumnUsed("while_in", GameConfigRows::kFrom));
+    EXPECT_FALSE(GameConfigRows::RuleColumnUsed("on_arrive", GameConfigRows::kEffect));
+    EXPECT_FALSE(GameConfigRows::RuleColumnUsed("on_camera", GameConfigRows::kSets));
+    EXPECT_TRUE(GameConfigRows::RuleColumnUsed("on_camera", GameConfigRows::kPath));
+    EXPECT_TRUE(GameConfigRows::RuleColumnUsed("on_door", GameConfigRows::kDoor));
+    EXPECT_FALSE(GameConfigRows::RuleColumnUsed("on_door", GameConfigRows::kPath));
+}
