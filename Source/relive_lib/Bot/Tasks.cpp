@@ -4847,6 +4847,17 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     {
         last++;
     }
+    // (and where the way goes on down off the end of the floor at that edge, onto the other screen: walked on off it, as
+    // the fall it is. Monsaic Lines' path 1: stopped for at 6384,657, he slid over onto 5754,677 and walked back for it.)
+    if (!bot.IsAe() && last + 1 < path.size())
+    {
+        const NavEdge& off = nav.Edges()[path[last + 1]];
+        if (off.mKind == EdgeKind::eFall && off.mLeft == first.mLeft && std::abs(nav.Nodes()[off.mTo].mX - nav.Nodes()[off.mFrom].mX) > 3 * NavGraph::GridStep(nav.Nodes()[cur].mHalf))
+        {
+            mLastEdge = path[last + 1];
+            return TaskStep::Do(Prim::WalkOff(first.mLeft));
+        }
+    }
     if (!bot.IsAe() && last + 1 < path.size())
     {
         const NavEdge& over = nav.Edges()[path[last]];
