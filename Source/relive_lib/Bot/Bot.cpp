@@ -2233,8 +2233,6 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // (unseen it is no matter)
         // (hung from the end of its floor he is not seen: GoToTask::Sentry)
         // (hidden stood still where he lands is enough: he stands. Zulag 9, out of the well at 412,460.)
-        // (what a landing that wakes a sleeping Slig costs, below)
-        s32 wakes = 0;
         if (!pastFacing && !unseenNow && !to.mHidden && !to.mHiddenStill && !e.mHung && std::abs(to.mY - from.mY) * (to.mHalf ? 2 : 1) > 30 && (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWell))
         {
             const s32 scale = to.mHalf ? 2 : 1;
@@ -2282,17 +2280,6 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                 {
                     *refused = __LINE__;
                     return -1;
-                }
-                // (and down in front of one asleep that the landing wakes, a noise within its wake distance on its
-                // screen (Brain_Sleeping in both games), is a way only where there is no other: it gets up facing him,
-                // and what then is a matter of how soon he is out of its sight. AO's Stock Yards' path 3: hopped down
-                // onto the one at 2413, it got up and shot him as he went on past its front. Rupture Farms' path 16:
-                // down by the one at 6684 and straight on out of the path, it woke to nothing.)
-                const s32 facing = slig.mFacingLeft ? -1 : 1;
-                if (slig.mAsleep && slig.mWake > 0 && std::abs(slig.mX - to.mX) <= slig.mWake + NavGraph::GridStep(to.mHalf) && (to.mX - slig.mX) * facing >= 0 &&
-                    know->mNav.CameraOf(slig.mX, slig.mY - 5) == know->mNav.CameraOf(to.mX, to.mY - 5))
-                {
-                    wakes = 3000;
                 }
             }
         }
@@ -2495,7 +2482,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                 }
             }
         }
-        return e.mCost + wakes;
+        return e.mCost;
     };
     // Sligs that shoot from the background: a cell they see him on costs more than one in cover, and one on
     // their beat (seen whichever way they face) more again, so that of two ways the one with less of the open in
