@@ -681,6 +681,10 @@ void EditorGraphicsScene::mouseMoveEvent(QGraphicsSceneMouseEvent* pEvent)
         pEvent->accept();
         return;
     }
+    if (mTab->Links() && !mPlacingCollisionLine)
+    {
+        mTab->Links()->HoverAt(pEvent->scenePos());
+    }
     if (mPlacingCollisionLine)
     {
         if (mHaveCollisionLineFirstPoint && mCollisionLineGhost)

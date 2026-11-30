@@ -86,6 +86,13 @@ public:
     bool BeginConnect(MapObjectBase* writer, const std::string& writerLabel, bool armed);
     void CancelConnect();
     bool OnPress(const QPointF& scenePos);
+    // What a press at a scene point would do, for the cursor and the highlight: nothing, move a bend point, add a bend on a line, or move a label. Sets the view's cursor
+    enum class HoverKind { eNone, eHandle, eLine, eLabel };
+    HoverKind HoverAt(const QPointF& scenePos);
+    // How near (screen pixels) a press must be to a link line to count as on it, to a bend handle, and the wider band in which a miss does not drop the selection
+    static constexpr qreal kLineTolerancePx = 10.0;
+    static constexpr qreal kHandleTolerancePx = 12.0;
+    static constexpr qreal kMissShieldPx = 18.0;
     void OnMove(const QPointF& scenePos);
     bool OnRelease(const QPointF& scenePos);
     // The object whose link handle is at a scene point (a selected object that sets a switch), or nullptr
@@ -187,6 +194,12 @@ private:
     QRectF HandleRect(const MapObjectBase* object) const;
     void FinishConnect(const QPointF& scenePos);
     QRectF DrawnBoxOf(const MapObjectBase* object) const;
+    bool mComputeMissing = false;
+    LinkRouteStore::Entry mHoverKey;
+    HoverKind mHoverKind = HoverKind::eNone;
+    int mHoverPoint = -1;
+    bool mCursorSet = false;
+    bool NearHandle(const QPointF& scenePos, const DrawnLink& link, int* point) const;
     void BuildLayout(qreal u, bool labels, bool farOut, bool full);
     void CommitRoute(const LinkRouteStore::Entry& entry, const QString& text);
     EditorTab& mTab;

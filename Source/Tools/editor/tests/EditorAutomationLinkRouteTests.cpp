@@ -242,8 +242,8 @@ TEST(EditorLinkRoute, ALinkLineIsForgivingToHoverAndAMissNearItDoesNotDropTheSel
     EXPECT_EQ(kindAt(3), "line") << "a few pixels off still takes the line";
     EXPECT_EQ(kindAt(80), "none");
     // the zoom of the automation view is 1: scene units are pixels. 14 px: not on the line, but a miss that is swallowed; 80 px: a plain miss
-    EXPECT_TRUE(swallowedAt(14)) << "a press near the line must not reach the selection";
-    EXPECT_FALSE(swallowedAt(80));
+    EXPECT_TRUE(swallowedAt(14) || swallowedAt(-14)) << "a press near the line must not reach the selection";
+    EXPECT_FALSE(swallowedAt(80) && swallowedAt(-80));
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }

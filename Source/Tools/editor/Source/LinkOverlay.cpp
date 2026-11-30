@@ -623,6 +623,12 @@ void LinkOverlay::BuildLayout(qreal u, bool labels, bool farOut, bool full)
             {
                 link.mLine = cached->second;
             }
+            else if (!full && mComputeMissing)
+            {
+                // A selection or zoom step (the model did not change): the real route of a link that has none yet is made now (a few links, a few ms), so there is no straight-line flash
+                link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, obstacles, index, count);
+                mRouteCache[signature] = link.mLine;
+            }
             else if (!full)
             {
                 link.mLine = LinkRoute::Auto(w.mFrom, w.mTo, {}, index, count);
@@ -742,7 +748,10 @@ const LinkOverlay::Layout& LinkOverlay::LayoutFor(qreal u, bool labels, bool far
             // The model changed: the routes are not valid any more
             mRouteCache.clear();
         }
+        // Only a change of the model or a drag leaves the missing routes straight for a moment; a selection or zoom change makes them at once
+        mComputeMissing = mLayoutValid && mLayoutCounter == counter && !mDrag.mActive && mLayoutDragSerial == mDrag.mSerial;
         BuildLayout(u, labels, farOut, full);
+        mComputeMissing = false;
         mLayoutValid = true;
         mLayoutUnit = u;
         mLayoutLabels = labels;
@@ -796,6 +805,15 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
             continue;
         }
         DrawLine(painter, l.mLine, l.mColour, l.mDashed, u);
+        if (l.mIsSwitch && mHoverKind != HoverKind::eNone && l.mKey.SameLink(mHoverKey))
+        {
+            // the link a press would take hold of: drawn again wider and lighter
+            QPen hover(l.mColour.lighter(150), 5.0);
+            hover.setCosmetic(true);
+            painter->setPen(hover);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPolyline(QPolygonF(QVector<QPointF>(l.mLine.begin(), l.mLine.end())));
+        }
         if (l.mIsSwitch)
         {
             ends.insert(l.mFrom);
@@ -825,7 +843,8 @@ void LinkOverlay::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
         painter->setBrush(l.mColour);
         for (size_t i = 1; i + 1 < l.mLine.size(); ++i)
         {
-            painter->drawEllipse(l.mLine[i], 4 * u, 4 * u);
+            const bool hot = mHoverKind == HoverKind::eHandle && l.mKey.SameLink(mHoverKey) && static_cast<int>(i) == mHoverPoint;
+            painter->drawEllipse(l.mLine[i], (hot ? 7 : 5) * u, (hot ? 7 : 5) * u);
         }
     }
     for (const DrawnLink& l : layout.mLinks)
@@ -1061,7 +1080,7 @@ bool LinkOverlay::LinkAt(const QPointF& scenePos, LinkRouteStore::Entry& key, bo
         }
     }
     const DrawnLink* best = nullptr;
-    qreal bestDistance = 6.0 * mLayoutUnit;
+    qreal bestDistance = kLineTolerancePx * mLayoutUnit;
     for (const DrawnLink& l : layout.mLinks)
     {
         if (!l.mIsSwitch)
@@ -1210,7 +1229,7 @@ bool LinkOverlay::OnPress(const QPointF& scenePos)
             }
             // The bend point under the mouse, or a new one in the segment it is on
             int point = -1;
-            const qreal grab = 8.0 * mLayoutUnit;
+            const qreal grab = kHandleTolerancePx * mLayoutUnit;
             for (size_t i = 0; i < entry.mPoints.size(); ++i)
             {
                 if (std::hypot(entry.mPoints[i].x() - scenePos.x(), entry.mPoints[i].y() - scenePos.y()) <= grab)
@@ -1244,7 +1263,95 @@ bool LinkOverlay::OnPress(const QPointF& scenePos)
         update();
         return true;
     }
+    // A miss close to a shown link line (not over an object) is swallowed: it neither drags nor drops the selection, so a slightly missed line does not make the links disappear
+    if (!mConnectFrom && mMode != Mode::Off && mLayoutUnit > 0)
+    {
+        bool overObject = false;
+        for (const QRectF& box : mLayout.mObjectBoxes)
+        {
+            overObject = overObject || box.contains(scenePos);
+        }
+        if (!overObject)
+        {
+            for (const DrawnLink& l : mLayout.mLinks)
+            {
+                qreal distance = 1e18;
+                if (l.mIsSwitch && l.mLine.size() >= 2)
+                {
+                    LinkRoute::NearestT(l.mLine, scenePos, &distance);
+                }
+                if (distance < kMissShieldPx * mLayoutUnit)
+                {
+                    return true;
+                }
+            }
+        }
+    }
     return false;
+}
+
+bool LinkOverlay::NearHandle(const QPointF& scenePos, const DrawnLink& link, int* point) const
+{
+    if (!link.mManualRoute)
+    {
+        return false;
+    }
+    for (size_t i = 1; i + 1 < link.mLine.size(); ++i)
+    {
+        if (std::hypot(link.mLine[i].x() - scenePos.x(), link.mLine[i].y() - scenePos.y()) <= kHandleTolerancePx * mLayoutUnit)
+        {
+            *point = static_cast<int>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+LinkOverlay::HoverKind LinkOverlay::HoverAt(const QPointF& scenePos)
+{
+    HoverKind kind = HoverKind::eNone;
+    LinkRouteStore::Entry key;
+    int point = -1;
+    if (!mDrag.mActive && !mConnectFrom && mMode != Mode::Off && mLayoutUnit > 0)
+    {
+        bool onLabel = false;
+        if (LinkAt(scenePos, key, &onLabel))
+        {
+            kind = onLabel ? HoverKind::eLabel : HoverKind::eLine;
+            if (!onLabel)
+            {
+                for (const DrawnLink& l : mLayout.mLinks)
+                {
+                    if (l.mIsSwitch && l.mKey.SameLink(key) && NearHandle(scenePos, l, &point))
+                    {
+                        kind = HoverKind::eHandle;
+                    }
+                }
+            }
+        }
+    }
+    if (kind != mHoverKind || point != mHoverPoint || !(key.SameLink(mHoverKey)))
+    {
+        mHoverKind = kind;
+        mHoverPoint = point;
+        mHoverKey = key;
+        update();
+    }
+    const auto views = scene() ? scene()->views() : QList<QGraphicsView*>();
+    if (!views.isEmpty())
+    {
+        if (kind != HoverKind::eNone)
+        {
+            views.first()->viewport()->setCursor(kind == HoverKind::eHandle ? Qt::SizeAllCursor : kind == HoverKind::eLabel ? Qt::OpenHandCursor : Qt::PointingHandCursor);
+            mCursorSet = true;
+        }
+        else if (mCursorSet)
+        {
+            views.first()->viewport()->unsetCursor();
+            mCursorSet = false;
+        }
+    }
+    return kind;
 }
 
 void LinkOverlay::OnMove(const QPointF& scenePos)
