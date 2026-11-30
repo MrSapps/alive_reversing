@@ -782,6 +782,8 @@ SET(relive_lib_src
     PathInfoTypes.hpp
     StoryRules.hpp
     StoryRules.cpp
+    GameConfigMerge.cpp
+    GameConfigMerge.hpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp
@@ -1024,6 +1026,7 @@ add_executable(relive_lib_tests
     tests/DrillMotionTests.cpp
     tests/ShadowZoneColourTests.cpp
     tests/ThemesTests.cpp
+    tests/GameConfigMergeTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp

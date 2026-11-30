@@ -182,6 +182,9 @@ public:
     // The ending of that name, null if none (an old save names its ending by the original game's tiers)
     const StoryEnding* FindEnding(const std::string& name) const;
 
+    // How many rules the config has (a test reads it)
+    std::size_t RuleCount() const { return mRules.size(); }
+
     // The movie of the main menu's backstory button (AE)
     const std::string& BackstoryMovie() const { return mBackstoryMovie; }
 

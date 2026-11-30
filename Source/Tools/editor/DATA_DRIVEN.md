@@ -686,3 +686,40 @@ The picture follows what is given. `ThemedType::eSack` (`animations/sacks/<Theme
 Editor files touched: `Source/SpritePlacement.cpp` (preview uses `SackGroup`, so it follows the path's Throwable drop-down; the preview is redrawn from the model, so the Throwable change is the one undo step it already was: not tested in the editor itself); the TLV field `Theme` comes from `EditorMapObjects.cpp` (shared code). No other editor file.
 
 Proof: from-scratch conversions `ae_b60/ao_b60` against `ae_n80/ao_n80`; spawn dump equal on every row once the anim name is normalised (positions, scale, facing, frames identical; all sack, bone bag rows); 45 sack cameras (both games) screenshots: 31 byte-equal, 14 differ by at most 1/255 on soft edge texels, a renderer property (the page of the bone bag lost its glowing texels, which switches SDL3's tint path; OpenGL draws old and new alike), see risks file section 8. The new animation ids are at the end of `AnimId` (a save holds the number); `SackLook::FromSaved` maps a save's old ids.
+
+Old saves (the base binary `d0cb39a23` on base data made them, the new binary on new data loaded them; `build-data/proof/olds`): an AE quicksave with a rock sack (`RockSack_Idle`), with a bone bag in `BoneBag_SoftHit` (a hit already under way) and with two meat sacks loads, draws the same pixels (rock and meat: 0 differ; bone 186, the 1/255 of the risks file section 8) and goes on to the same 200 frame world hash as the old binary loading the same file, once the numeric `anim_id` of the sacks and their own save blobs are taken out. They are fixtures (`tests/automation/old_saves/`, ctest `automation_old_save_{rock,bone,meat}_sack`: the load must not fail and the sack must be there). Not reached by a script: a rock or meat sack in a hit (the hit animations `RockSack_SoftHit/HardHit`, `MeatSack_Hit`), only `FromSaved`'s table and the unit test cover those ids. AO has no such file: its quicksave lives in memory (`AO::QuikSave`), the save file of the game is the checkpoint (`AO::SaveGame`) that makes the objects again from the TLVs. The enum: all 1049 ids of before have the same number in the new `AnimId` (compared by name from the two headers), and the three new ones are 1049 to 1051 (unit test `Themes.NoAnimIdMovedWhenTheSackLooksCame`).
+
+## 16. A mod's game_config.json is laid over the game's, section by section (2026-11-30)
+
+Before: `ResourceManager::GameConfigText` returned the first `game_config.json` of the search paths (the mod's before the game's), whole, so a mod whose file only declared a switch had no rules, endings, demos, level select, movie select, start, menu or credits level in the game. Now (`relive_lib/GameConfigMerge.{hpp,cpp}`, engine free, nlohmann only, compiled into `editor_glue_dynamic_crt` too):
+
+* The effective file is the game's with the mod's laid over it. The game's is the first `game_config.json` of the data directories that is not the mod's (the game's own; a file of version below 5 is the converter's original text as before); the mod's is `ModPath()/game_config.json`.
+* **A top-level section the mod's file has, even as an empty array or object, is the mod's, whole.** That is how a mod says "none": `"rules": []`, `"endings": []`, `"level_select": []`. **A section the mod's file does not have comes from the game's.** The sections are `start`, `menu_level`, `credits_level`, `entry_greeting`, `backstory_movie`, `movie_select`, `level_select`, `demos`, `global_switches`, `rules`, `endings` (any other key a mod writes is the same: present replaces).
+* Exceptions: `global_switches` is the **union**: the mod's names in its order (so their slots stay as before), then the game's names the mod did not list. The game's rules, doors and levels name its switches; a mod can add switches but cannot undeclare one, so `"global_switches": []` declares nothing new. `version` is the game's (the mod's is ignored). `start` is one section (the whole object is the mod's).
+* No entry level merge, on purpose: `endings` are ordered (the first whose condition holds plays), `rules` are ordered and the first `on_camera` / `on_door` wins, and the menus' rows are numbered by the player; a merged list's order would have to be explained. "A mod that has a section writes all of it" is one sentence. If you want the game's rows plus yours, copy the game's rows into the mod's section (the editor's Game panel does that).
+* A mod's file that is not a json object is reported (`LOG_ERROR`) and the game's is used.
+* Layers: the search paths have at most one mod (`ModPath()`), then the game's. `MergeLayers` applies any number in order, the first is the highest, for the day there are more.
+
+API for a tool (the editor's Game panel):
+
+```cpp
+#include "GameConfigMerge.hpp"
+GameConfigMerge::Result r = GameConfigMerge::Merge(gameText, modText);   // modText empty: no mod file
+r.mText;      // the effective file (the game's text unchanged when there is no mod file)
+r.mOrigins;   // top-level section -> Origin::eGame (the mod's file does not have it) | eMod (it replaces the game's) | eBoth (global_switches: the union)
+r.mError;     // non empty if the mod's text was not a json object
+GameConfigMerge::MergeLayers({modText, gameText});                      // the same, any number of layers, highest first
+GameConfigMerge::KnownSections();                                        // the sections of the game's own file
+```
+
+"Sections missing from the mod" are those with `Origin::eGame`; "copy the game's sections into the mod" is copying them from the game's text. The engine reads `ResourceManager::GameConfigText()` (the merged text) and `GlobalSwitchNames()` (from it). `dump_game_config <file.json>` (automation) writes that text, the declared switches and the counts the engine made of it (`story`: rules, endings, level_select, demos, movie_select).
+
+Scenarios (ctest `automation_config_merge_{none,complete,partial,union,empty_rules,start}_{ae,ao}`): no mod and a mod with the complete file give the game's counts; a mod with one switch still has the game's rules, endings and level select, with its switch first; the union (the mod's two names first, the game's others after: n + 1 names); `"rules": []` has no rules and the game's endings; the mod's `start` is the effective start. Unit tests `GameConfigMerge.*`.
+
+Other mod-over-game json files, what a partial mod file does (not changed):
+* `fmvs.json`: merged per movie (the last search path first, so the first overwrites): no trap.
+* `level_info.json`: per level, the first search path with a `level_info.json` owns the level (its paths are next to it); a mod's file replaces the game's whole, so a mod's level_info without `tints`, `palettes` or `world_rules` has none, not the game's. It is by design (a level is one folder: paths, cameras, info), and the editor makes a mod's level by copying the game's. Same shape, not the same trap: a mod rarely overrides one key of a game level.
+* `theme.json` (themes): per theme, the first directory that has the theme owns it with its images, so a mod's theme without a key has the default (0, empty), not the game's value of that theme. A theme is a unit (images and data together). Same note.
+* `sound_info.json` and the sound files: per sound theme directory, first found, whole.
+* animation jsons, paths, camera images: per file, first found.
+

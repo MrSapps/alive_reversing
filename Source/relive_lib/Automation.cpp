@@ -16,6 +16,7 @@
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
 #include "ResourceManager.hpp"
+#include "StoryRules.hpp"
 #include "logger.hpp"
 #include "Renderer/IRenderer.hpp"
 #include "GameObjects/BaseAliveGameObject.hpp"
@@ -552,6 +553,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "dump_objects")
     {
         return expectArgs(1, "dump_objects <file.json>");
+    }
+
+    if (name == "dump_game_config")
+    {
+        return expectArgs(1, "dump_game_config <file.json>");
     }
 
     if (name == "hash_log")
@@ -1529,6 +1535,26 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     if (name == "dump_objects")
     {
         return SaveText(args[0], ObjectsJson());
+    }
+
+    if (name == "dump_game_config")
+    {
+        // The game_config.json the game runs with (the mod's over the game's, GameConfigMerge.hpp), and what the engine made of it
+        nlohmann::json j;
+        j["text"] = mResMan.GameConfigText();
+        j["declared_switches"] = mResMan.GlobalSwitchNames();
+        if (map.mStory)
+        {
+            j["story"] = {
+                {"rules", map.mStory->RuleCount()},
+                {"endings", map.mStory->Endings().size()},
+                {"level_select", map.mStory->LevelSelect().size()},
+                {"demos", map.mStory->Demos().size()},
+                {"movie_select", map.mStory->MovieSelect().size()},
+                {"backstory_movie", map.mStory->BackstoryMovie()},
+            };
+        }
+        return SaveText(args[0], j.dump(2));
     }
 
     if (name == "dump_raw")

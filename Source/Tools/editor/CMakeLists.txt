@@ -102,6 +102,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/FixedPointMath.cpp
     ../../relive_lib/MathTrig.cpp
     ../../relive_lib/Themes.cpp
+    ../../relive_lib/GameConfigMerge.cpp
     ../../relive_lib/LcdMessages.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE

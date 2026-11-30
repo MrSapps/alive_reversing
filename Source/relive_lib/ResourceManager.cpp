@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ResourceManager.hpp"
+#include "GameConfigMerge.hpp"
 #include "LevelColours.hpp"
 #include "LevelRegistry.hpp"
 #include "Sound/Ps1SoundData.hpp"
@@ -694,6 +695,10 @@ ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
 
 std::string ResourceManager::GameConfigText()
 {
+    // The mod's file (if it has one) over the game's, section by section (GameConfigMerge.hpp, DATA_DRIVEN.md section 16). The game's is the first file of the
+    // data directories that is not the mod's.
+    std::vector<std::string> layers;
+    std::string gameText;
     for (const auto& basePath : mSearchPaths)
     {
         FileSystem::Path file(basePath);
@@ -703,16 +708,36 @@ std::string ResourceManager::GameConfigText()
         {
             continue;
         }
+        if (basePath == mModPath)
+        {
+            layers.push_back(std::move(text));
+            continue;
+        }
         // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
         const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-        if (basePath != mModPath && !j.is_discarded() && j.value("version", 0) < 5)
+        if (!j.is_discarded() && j.value("version", 0) < 5)
         {
             break;
         }
-        return text;
+        gameText = std::move(text);
+        break;
     }
-    // Converted data from before the file, which is the original game's (a mod's directory has its own or none)
-    return GameConfig::OriginalText(GetGameType() == GameType::eAo);
+    // Converted data from before the file, which is the original game's
+    if (gameText.empty())
+    {
+        gameText = GameConfig::OriginalText(GetGameType() == GameType::eAo);
+    }
+    layers.push_back(std::move(gameText));
+    if (layers.size() == 1)
+    {
+        return layers[0];
+    }
+    const GameConfigMerge::Result merged = GameConfigMerge::MergeLayers(layers);
+    if (!merged.mError.empty())
+    {
+        LOG_ERROR("%s", merged.mError.c_str());
+    }
+    return merged.mText;
 }
 
 std::vector<std::string> ResourceManager::GlobalSwitchNames()
