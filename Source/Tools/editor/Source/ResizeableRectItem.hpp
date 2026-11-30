@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 #include <QGraphicsRectItem>
 #include <QGraphicsView>
@@ -235,6 +236,8 @@ private:
     // The PSX semi transparency mode the sprite is drawn with (0 to 3), or -1 for none
     mutable int mSpriteBlend = -1;
     mutable bool mSpriteDimmed = false;
+    // The rectangle of each copy of the picture when there are several (the doves of a bird portal); mSpriteRect is their union
+    mutable std::vector<QRectF> mSpriteRects;
     mutable QString mFarNote;
     // Where the object is and the middle of its frame's bounding box, for the shadow zones (what the game's VRender looks up), and the sprite with a zone's colour applied (kept while the colour is the same)
     mutable double mSpriteObjX = 0.0;

@@ -3,6 +3,8 @@
 #include "../../relive_lib/SpriteDrawOffset.hpp"
 #include "SpriteLoader.hpp"
 #include "../../relive_lib/ObjectInit/SligInit.hpp"
+#include "../../relive_lib/ObjectInit/BirdPortalInit.hpp"
+#include "../../relive_lib/FixedPoint.hpp"
 #include "../../relive_lib/ObjectInit/SlogInit.hpp"
 #include "../../relive_lib/ObjectInit/GreeterInit.hpp"
 #include "../../relive_lib/ObjectInit/MudokonInit.hpp"
@@ -290,6 +292,15 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
             spec = {"abe", mudAnim, midX, y + h, ScaleOf(init.mScale), init.mFacingLeft};
             return true;
         }
+        case ReliveTypes::eRingMudokon:
+        case ReliveTypes::eLiftMudokon:
+        {
+            // AO's ring giver and lift Mudokon are a Mudokon (AliveLibAO/Mudokon.cpp:176-232) that starts in Mudokon_Idle, facing as its TLV says, at the bottom centre of its rectangle
+            const bool lift = base.mTlvType == ReliveTypes::eLiftMudokon;
+            const MudokonInit::Result init = lift ? MudokonInit::RunAo(static_cast<const relive::Path_LiftMudokon&>(base), MudokonInit::RunTime(), CollisionLineView()) : MudokonInit::RunAo(static_cast<const relive::Path_RingMudokon&>(base), MudokonInit::RunTime(), CollisionLineView());
+            spec = {"abe", "Mudokon_Idle", midX, y + h, ScaleOf(init.mScale), init.mFacingLeft};
+            return true;
+        }
         case ReliveTypes::eScrab:
         {
             // Scrab_Idle: AE AliveLibAE/Scrab.cpp:106, AO AliveLibAO/Scrab.cpp:48. Position = the bottom centre of the placed rectangle.
@@ -424,6 +435,38 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                     spec.mFlipX = false;
                     return true;
                 }
+                case ReliveTypes::eBirdPortal:
+                {
+                    // The ring of six doves the portal makes on its first update (IBirdPortal.cpp CreateDovesAndShrykullNumber, Dove.cpp): a static frame, dimmed, since the game makes them
+                    // later (when the portal's switch says so). Their places are BirdPortalInit's, from the portal's place. An Abe portal's ring is as wide as sAbePortalWidth (0 to 30, moving): the middle is shown.
+                    const auto& tlv = static_cast<const relive::Path_BirdPortal&>(base);
+                    const bool half = tlv.mScale == relive::reliveScale::eHalf;
+                    const FP scale = half ? FP_FromDouble(0.5) : FP_FromInteger(1);
+                    BirdPortalInit::Result portal;
+                    portal.mXRaw = FP_FromDouble(sx).fpValue;
+                    portal.mYRaw = FP_FromDouble(sy).fpValue;
+                    const s32 width = tlv.mPortalType == relive::Path_BirdPortal::PortalType::eAbe ? 15 : BirdPortalInit::kRingWidth;
+                    for (int i = 0; i < BirdPortalInit::kDoves; ++i)
+                    {
+                        const FixedSpotRaw dove = BirdPortalInit::DoveAfterFirstUpdate(portal, half, width, i);
+                        const double dx = FP_FromRaw(dove.mXRaw).fpValue / 65536.0;
+                        const double dy = FP_FromRaw(dove.mYRaw).fpValue / 65536.0;
+                        if (i == 0)
+                        {
+                            spec = {"dove", "Dove_Flying", dx, dy, static_cast<double>(scale.fpValue) / 65536.0, false};
+                            spec.mDimmed = true;
+                        }
+                        else
+                        {
+                            spec.mExtra.push_back({dx, dy});
+                        }
+                    }
+                    return true;
+                }
+                case ReliveTypes::eGlukkonSwitch:
+                    // The glukkon switch draws Security_Door_Idle at its X and Y (GlukkonSwitchInit, AliveLibAE/GlukkonSwitch.cpp:31,57-58)
+                    spec = {"security_door", "Security_Door_Idle", sx, sy, ScaleOf(static_cast<const relive::Path_GlukkonSwitch&>(base).mScale), false};
+                    return true;
                 case ReliveTypes::eSecurityDoor:
                     // Security_Door_Idle at the TLV's own X and Y (the middle of the rectangle where one is 0 or less in AE): SecurityDoorInit, AliveLibAE/SecurityDoor.cpp:53-60,
                     // AliveLibAO/SecurityDoor.cpp. The game draws it only while Abe is near; the editor always shows it.

@@ -555,6 +555,8 @@ SET(data_conversion_src
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
     ObjectInit/Placement.hpp
+    ObjectInit/BirdPortalInit.hpp
+    ObjectInit/BirdPortalInit.cpp
     ObjectInit/RectUse.hpp
     ObjectInit/RectUse.cpp
     ObjectInit/Placement.cpp
@@ -885,6 +887,7 @@ SET(relive_lib_src
     ShadowZoneColour.hpp
     ShadowZoneColour.cpp
     FixedPointMath.cpp
+    MathTrig.cpp
     LcdMessages.hpp
     LcdMessages.cpp
     ButtonGlyphs.hpp

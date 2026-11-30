@@ -40,7 +40,7 @@ if os.environ.get('TOUR_ONLY9') != '1':
   fb(e, 'hoist_left_6x', h0['xpos']+h0['width']/2, h0['ypos']+h0['height']/2, 6.0, 2400, 900)
   e.close()
 
-if os.environ.get("TOUR_ONLY9") != "10":
+if os.environ.get("TOUR_ONLY9") not in ("10","13"):
   # item 9: a lever and door heavy path, then the same with the lever's box etc.
   e = Ed('ae','tfb9'); opts(e)
   e.open('mines',4)
@@ -64,29 +64,39 @@ if os.environ.get("TOUR_ONLY9") != "10":
   e.close()
   
   
-# items 10, 11, 12
-e = Ed('ae','tfb10'); opts(e)
-e.open('brewery',2)
-fl = [o for o in objs(e,'flying_slig') if abs(o['xpos']-2150)<2]
-print('brewery 2 camera 12 flying slig', fl and (fl[0]['xpos'],fl[0]['ypos'], fl[0].get('spriteX'), fl[0].get('spriteY'), fl[0].get('spriteFar')))
-if fl:
-    f=fl[0]
-    sx = f.get('spriteX', f['xpos']); sy = f.get('spriteY', f['ypos'])
-    e.call(cmd='select_object_at', tlv='flying_slig', x=f['xpos'], y=f['ypos'])
-    fb(e, 'brewery2_flying_slig', (f['xpos']+sx)/2, (f['ypos']+sy)/2, 1.6, 2400, 900)
-sp = objs(e,'flying_slig_spawner')
-if sp:
-    s0=sp[0]; fb(e, 'brewery2_spawner', s0['xpos'], s0['ypos'], 1.0, 2400, 900)
-e.close()
-e = Ed('ae','tfb11'); opts(e)
-e.open('barracks',15)
-sd = objs(e,'security_door')[0]
-e.call(cmd='select_object_at', tlv='security_door', x=sd['xpos'], y=sd['ypos'])
-fb(e, 'security_door_3x', sd['xpos']+sd['width']/2, sd['ypos']+sd['height']/2, 2.5, 2000, 900)
-e.close()
-e = Ed('ae','tfb12'); opts(e)
-e.open('brewery',11)
-tm = objs(e,'tortured_mudokon')[0]
-e.call(cmd='links', mode='all')
-fb(e, 'tortured_mudokon_links', tm['xpos'], tm['ypos'], 3.0, 2000, 900)
+if os.environ.get("TOUR_ONLY9") != "13":
+  # items 10, 11, 12
+  e = Ed('ae','tfb10'); opts(e)
+  e.open('brewery',2)
+  fl = [o for o in objs(e,'flying_slig') if abs(o['xpos']-2150)<2]
+  print('brewery 2 camera 12 flying slig', fl and (fl[0]['xpos'],fl[0]['ypos'], fl[0].get('spriteX'), fl[0].get('spriteY'), fl[0].get('spriteFar')))
+  if fl:
+      f=fl[0]
+      sx = f.get('spriteX', f['xpos']); sy = f.get('spriteY', f['ypos'])
+      e.call(cmd='select_object_at', tlv='flying_slig', x=f['xpos'], y=f['ypos'])
+      fb(e, 'brewery2_flying_slig', (f['xpos']+sx)/2, (f['ypos']+sy)/2, 1.6, 2400, 900)
+  sp = objs(e,'flying_slig_spawner')
+  if sp:
+      s0=sp[0]; fb(e, 'brewery2_spawner', s0['xpos'], s0['ypos'], 1.0, 2400, 900)
+  e.close()
+  e = Ed('ae','tfb11'); opts(e)
+  e.open('barracks',15)
+  sd = objs(e,'security_door')[0]
+  e.call(cmd='select_object_at', tlv='security_door', x=sd['xpos'], y=sd['ypos'])
+  fb(e, 'security_door_3x', sd['xpos']+sd['width']/2, sd['ypos']+sd['height']/2, 2.5, 2000, 900)
+  e.close()
+  e = Ed('ae','tfb12'); opts(e)
+  e.open('brewery',11)
+  tm = objs(e,'tortured_mudokon')[0]
+  e.call(cmd='links', mode='all')
+  fb(e, 'tortured_mudokon_links', tm['xpos'], tm['ypos'], 3.0, 2000, 900)
+  e.close()
+  
+  
+# item 13 follow-up: the bird portal's ring of doves (AE barracks 14, AO monsaic_lines 2)
+e = Ed('ae','tfb13'); opts(e)
+e.open('barracks',14)
+bp = objs(e,'bird_portal')[0]
+e.call(cmd='select_object_at', tlv='bird_portal', x=bp['xpos'], y=bp['ypos'])
+fb(e, 'bird_portal_ae', bp['xpos']+12, bp['ypos'], 3.0, 2000, 900)
 e.close()

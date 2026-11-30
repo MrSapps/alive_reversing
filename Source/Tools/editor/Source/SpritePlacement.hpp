@@ -1,4 +1,7 @@
 #pragma once
+
+#include <utility>
+#include <vector>
 #include <string>
 
 #include <QRectF>
@@ -27,6 +30,8 @@ struct SpriteSpec final
     double mObjY = 0.0;
     double mScale = 1.0;
     bool mFlipX = false;
+    // More copies of the same picture (the doves of a bird portal's ring): their positions as (mObjX, mObjY)
+    std::vector<std::pair<double, double>> mExtra;
     // Shown dimmed: what the object will make, not what it is (a spawner's creature)
     bool mDimmed = false;
     // The picture is stretched to this size (scene units; 0: the animation's own size) and its top left is at (mObjX, mObjY): a game object that draws with an explicit width and height (the AO lights)

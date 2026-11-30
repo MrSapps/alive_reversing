@@ -87,6 +87,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/ObjectInit/GreeterInit.cpp
     ../../relive_lib/ObjectInit/DisplayPlacement.cpp
     ../../relive_lib/ObjectInit/RectUse.cpp
+    ../../relive_lib/ObjectInit/BirdPortalInit.cpp
     ../../relive_lib/data_conversion/PathAreaBoards.cpp
     ../../relive_lib/LcdFontAtlas.cpp
     ../../relive_lib/LcdLayout.cpp
@@ -98,6 +99,7 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/LevelColours.cpp
     ../../relive_lib/ShadowZoneColour.cpp
     ../../relive_lib/FixedPointMath.cpp
+    ../../relive_lib/MathTrig.cpp
     ../../relive_lib/Themes.cpp
     ../../relive_lib/LcdMessages.cpp
 )

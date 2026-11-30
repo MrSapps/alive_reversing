@@ -36,6 +36,14 @@ static bool DescribeObject(const Model& model, const MapObjectBase& object, std:
             facts["door_offset_y"] = std::to_string(door.mDoorOffsetY);
             return true;
         }
+        case ReliveTypes::eBirdPortal:
+        {
+            const relive::Path_BirdPortal& portal = *static_cast<const relive::Path_BirdPortal*>(tlv);
+            type = "bird_portal";
+            half = HalfScale(portal.mScale);
+            facts["portal_type"] = portal.mPortalType == relive::Path_BirdPortal::PortalType::eAbe ? "abe" : (portal.mPortalType == relive::Path_BirdPortal::PortalType::eShrykull ? "shrykull" : "worker");
+            return true;
+        }
         case ReliveTypes::eMovingBomb:
             type = "moving_bomb";
             half = HalfScale(static_cast<const relive::Path_MovingBomb*>(tlv)->mScale);

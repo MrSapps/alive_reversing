@@ -179,7 +179,17 @@ void ResizeableRectItem::DrawSprite(QPainter* aPainter) const
         default:
             break;
     }
-    aPainter->drawImage(mSpriteRect, ColouredSprite());
+    if (mSpriteRects.size() > 1)
+    {
+        for (const QRectF& rect : mSpriteRects)
+        {
+            aPainter->drawImage(rect, ColouredSprite());
+        }
+    }
+    else
+    {
+        aPainter->drawImage(mSpriteRect, ColouredSprite());
+    }
     aPainter->restore();
 }
 
@@ -543,11 +553,13 @@ QPainterPath ResizeableRectItem::shape() const
     path.addRect(RectBounds());
     if (HasOwnPosition())
     {
-        // the picture is part of the object too: it is dragged by itself
+        // the picture is part of the object too: it is dragged by itself (united: two added rectangles that overlap would leave a hole where they do)
         ResolveSprite();
         if (mSpriteState == SpriteState::eShown)
         {
-            path.addRect(mSpriteRect);
+            QPainterPath picture;
+            picture.addRect(mSpriteRect);
+            return path.united(picture);
         }
     }
     return path;
@@ -636,6 +648,7 @@ void ResizeableRectItem::ResolveSprite() const
     mSpriteGeneration = mSprites ? mSprites->Generation() : 0;
     mSpriteImage = QImage();
     mSpriteRect = QRectF();
+    mSpriteRects.clear();
     mSpriteError.clear();
     mSpriteDimmed = false;
     mFarNote.clear();
@@ -692,6 +705,22 @@ void ResizeableRectItem::ResolveSprite() const
     }
 
     mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
+    mSpriteRects.clear();
+    mSpriteRects.push_back(mSpriteRect);
+    for (const auto& extra : spec.mExtra)
+    {
+        SpriteSpec copy;
+        copy.mGroup = spec.mGroup;
+        copy.mAnim = spec.mAnim;
+        copy.mObjX = extra.first;
+        copy.mObjY = extra.second;
+        copy.mScale = spec.mScale;
+        copy.mFlipX = spec.mFlipX;
+        copy.mBlend = spec.mBlend;
+        const QRectF more = SpritePlacement::SceneRect(copy, frame, mModel.Game()).translated(-x(), -y());
+        mSpriteRects.push_back(more);
+        mSpriteRect = mSpriteRect.united(more);
+    }
     mSpriteImage = frame.mImage;
     mSpriteFlipX = spec.mFlipX;
     mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));

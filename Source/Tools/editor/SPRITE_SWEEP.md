@@ -5,7 +5,7 @@ rectangle). A type in both games is listed once. "Why not" says why a visible ob
 
 Counts: 58 with a game sprite, 4 with LCD text, 61 with an icon only, 5 with nothing but the rectangle and its name.
 
-Done in this round: security orb, security door (new), flying slig spawner (the slig it makes, dimmed, new), hoist and edge (icons follow their side), and the position-only and point types (their picture is the object).
+Done in this round (and the follow-up: bird portal ring, glukkon switch, ring and lift Mudokon): security orb, security door (new), flying slig spawner (the slig it makes, dimmed, new), hoist and edge (icons follow their side), and the position-only and point types (their picture is the object).
 The bird portal has no fixed picture (the game makes six orbiting doves when it updates, and the portal opens by a switch), so it keeps its rectangle (it is an area: Abe and Mudokons look it up by area) and a
 dove ring is not drawn. Types marked "candidate" have a visible object and a picture that could be drawn (the Mudokon of a lift or ring, the pulley, the rolling ball, a well's leaf, the glukkon switch): left for the user to
 choose which are worth it, since each needs its animation's name and position proved against the spawn dump.
@@ -21,7 +21,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | bee_swarm_hole | icon | made later (by a switch, a state or the player): there is no fixed picture to draw |
 | bell_hammer | sprite | |
 | bellsong_stone | icon | a visible stone: the picture depends on its level and its state; not done |
-| bird_portal | icon | the game creates doves that orbit the portal (six, moving) when it first updates and the portal itself only opens by a switch or the mud count: no fixed picture; the position (middle of the rectangle, floor under it less 55) is not shown by a picture; not done |
+| bird_portal | sprite (dimmed ring of six doves, new) | The game makes the doves on the portal's first update (when its create switch is set): a static frame at the places `BirdPortalInit` gives, dimmed; the box stays (an area). Checked against a game run (see RECT_USE.md): AE barracks 14, all six doves within 0.28 units of the formula. AO shares the code, not run. |
 | bird_portal_exit | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | bone_bag | sprite | |
 | boom_machine | sprite | |
@@ -56,7 +56,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | gas_count_down | LCD text | |
 | gas_emitter | icon | an effect the game draws (a light, gas, particles), no sprite |
 | glukkon | sprite | |
-| glukkon_switch | icon | a visible switch: no picture yet; the position (X and Y) is the same rule as the security door; candidate |
+| glukkon_switch | sprite (new) | Security_Door_Idle at its X and Y (GlukkonSwitchInit; the dump matches 32 of 32 AE rows); draggable like the security door. |
 | greeter | sprite | |
 | hand_stone | icon | a visible stone: the picture depends on its level and its state; not done |
 | hint_fly | sprite | |
@@ -73,7 +73,7 @@ choose which are worth it, since each needs its animation's name and position pr
 | level_loader | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | lever | sprite | |
 | lift_mover | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
-| lift_mudokon | icon | visible mudokon on a lift: no picture yet; candidate (the Mudokon picture, the lift places it) |
+| lift_mudokon | sprite (new, AO) | The same, for the lift Mudokon (it rides a lift later; at spawn it stands at its rectangle); not proved by a dump row. |
 | lift_point | sprite | |
 | light_effect | sprite | |
 | main_menu_controller | nothing (a rectangle with its name) | no object in the game (a marker, controller or invisible trigger the game reads) |
@@ -93,11 +93,11 @@ choose which are worth it, since each needs its animation's name and position pr
 | paramite_web_line | icon | a web line the game draws as lines, not a sprite |
 | path_transition | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
 | pull_ring_rope | sprite | |
-| pulley | icon | AO: a visible pulley; no picture yet; candidate |
+| pulley | nothing | No game object reads the Pulley TLV (no Pulley class in either game): nothing is visible. |
 | reset_path | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
-| ring_mudokon | icon | AO: a visible mudokon holding a ring: no picture yet; candidate |
+| ring_mudokon | sprite (new, AO) | A Mudokon in Mudokon_Idle at the bottom centre of its rectangle, facing as its TLV says (MudokonInit::RunAo); not in the dump's anchor table, so its position is not proved by a row. |
 | rock_sack | sprite | |
-| rolling_ball | icon | a visible rolling ball: no picture yet; position is the top left (a point type); candidate |
+| rolling_ball | icon | Stone_Ball at the top left, then a ray 24 down moves it onto a floor (AE RollingBall.cpp:76-96, AO the same): no shared component for that ray and no dump rows, so the position would be unproved; not done. |
 | rolling_ball_stopper | sprite | |
 | scrab | sprite | |
 | scrab_bound_left | icon | no object in the game (a marker, controller or invisible trigger the game reads) |
@@ -133,8 +133,8 @@ choose which are worth it, since each needs its animation's name and position pr
 | trap_door | sprite | |
 | uxb | sprite | |
 | water | sprite | |
-| well_express | icon | the well is part of the camera picture; its leaf is an object with no picture yet; candidate |
-| well_local | icon | the well is part of the camera picture; its leaf is an object with no picture yet; candidate |
+| well_express | icon | The same as the local well: the leaf is made when the well is used. |
+| well_local | icon | The well is part of the camera picture; its leaf (at the leaf X and Y) is a Leaf particle made only when Abe uses the well (Well.cpp:109): nothing is visible at spawn, so there is no picture to draw. |
 | wheel_syncer | icon | logic only |
 | work_wheel | sprite | |
 | z_ball | sprite | |

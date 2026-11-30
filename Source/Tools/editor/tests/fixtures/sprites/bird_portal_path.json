@@ -1,0 +1,63 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 1006,
+    "map_objects": [
+     {
+      "create_portal_switch_id": 1,
+      "delete_portal_switch_id": 0,
+      "enter_side": "left",
+      "exit_camera": 10,
+      "exit_level": "barracks",
+      "exit_path": 14,
+      "movie_1": "",
+      "movie_2": "",
+      "movie_3": "",
+      "movie_all_done_1": "",
+      "movie_all_done_2": "",
+      "movie_all_done_3": "",
+      "movie_switches": [],
+      "mud_count_for_shrykull": 1,
+      "portal_type": "worker",
+      "scale": "full",
+      "tlv_type": "bird_portal",
+      "base": {
+       "bottom_right_x": 324,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A080001-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 300,
+       "top_left_y": 200
+      }
+     }
+    ],
+    "name": "6",
+    "x": 1,
+    "y": 1
+   }
+  ],
+  "collisions": [
+   {
+    "h": 240,
+    "line_length": 500,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 700,
+    "x": 100,
+    "y": 240
+   }
+  ],
+  "path_id": 10,
+  "sound_info": {
+   "sound_theme": "barracks"
+  }
+ },
+ "path_version": 21
+}

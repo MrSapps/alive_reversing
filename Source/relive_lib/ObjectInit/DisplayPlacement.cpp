@@ -1,4 +1,5 @@
 #include "DisplayPlacement.hpp"
+#include "BirdPortalInit.hpp"
 #include "LiftInit.hpp"
 #include "FleechInit.hpp"
 #include "DoorInit.hpp"
@@ -93,7 +94,7 @@ namespace DisplayPlacement
     bool HasRule(Game game, const std::string& type)
     {
         const bool ae = game == Game::eAe;
-        if (type == "door" || type == "moving_bomb" || type == "trap_door" || type == "lift_point" || type == "pull_ring_rope" || type == "security_door" || type == "motion_detector")
+        if (type == "door" || type == "moving_bomb" || type == "trap_door" || type == "lift_point" || type == "pull_ring_rope" || type == "security_door" || type == "motion_detector" || type == "bird_portal")
         {
             return true;
         }
@@ -175,6 +176,21 @@ namespace DisplayPlacement
         Spot spot = At(o.mRect.MidX(), o.mRect.mY);
         spot.mOutcome = Outcome::eNoHit;
         spot.mReason = "No track line across its rectangle";
+        return spot;
+    }
+
+    // A bird portal (AE AliveLibAE/BirdPortal.cpp:52-76, AO AliveLibAO/BirdPortal.cpp:54-82): x = the middle of the rectangle (AO: its left), y = where the ray from its top left to its bottom right hits the
+    // floor less 55 times the scale. BirdPortalInit's. The picture is its ring of doves (SpritePlacement).
+    static Spot BirdPortal(const Object& o, const Scene& scene)
+    {
+        const BirdPortalInit::Result portal = BirdPortalInit::Run(o.mGame, o.mRect, o.mHalfScale, CollisionLineView{scene.mLines.data(), static_cast<s32>(scene.mLines.size())});
+        Spot spot = AtFp(FP_FromRaw(portal.mXRaw), FP_FromRaw(portal.mYRaw));
+        if (!portal.mFound)
+        {
+            spot = At(o.mRect.mX, o.mRect.mY);
+            spot.mOutcome = Outcome::eNoHit;
+            spot.mReason = "No floor across its rectangle (the game would put the portal 55 above y 0)";
+        }
         return spot;
     }
 
@@ -398,6 +414,10 @@ namespace DisplayPlacement
         if (t == "motion_detector")
         {
             return MotionDetector(o, scene);
+        }
+        if (t == "bird_portal")
+        {
+            return BirdPortal(o, scene);
         }
         if (t == "door_flame")
         {

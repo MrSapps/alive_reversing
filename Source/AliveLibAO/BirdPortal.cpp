@@ -23,6 +23,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "Map.hpp"
 #include "../relive_lib/GameObjects/BirdPortalTerminator.hpp"
+#include "../relive_lib/ObjectInit/BirdPortalInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 
@@ -63,23 +64,11 @@ BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, Resourc
     mCurrentPath = mMap.mCurrentPath;
     mCurrentLevel = mMap.mCurrentLevel;
 
-    PathLine* pLine = nullptr;
-    FP hitX = {};
-
-    // IMPORTANT: In AO we need to include all masks otherwise the BirdPortal in E2P02C02 won't detect a collision.
-    // This is because the BirdPortal object does not touch the floor but still collides with the right wall.
-    gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &pLine,
-        &hitX,
-        &mHitY,
-        mSpriteScale > FP_FromDouble(0.5) ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls);
-
-    mXPos = FP_FromInteger(pTlv->mTopLeftX);
-    mYPos = mHitY - (FP_FromInteger(55) * mSpriteScale);
+    // Where the portal is (and the floor it keeps) is BirdPortalInit's. In AO the ray takes floors, ceilings and walls (the portal in E2P02C02 collides with the right wall only).
+    const BirdPortalInit::Result init = BirdPortalInit::Run(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, mSpriteScale <= FP_FromDouble(0.5), gCollisions->Lines());
+    mHitY = FP_FromRaw(init.mHitYRaw);
+    mXPos = FP_FromRaw(init.mXRaw);
+    mYPos = FP_FromRaw(init.mYRaw);
 }
 
 BirdPortal::~BirdPortal()

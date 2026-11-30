@@ -26,6 +26,7 @@
 #include "../relive_lib/FatalError.hpp"
 #include "QuikSave.hpp"
 #include "../relive_lib/GameObjects/BirdPortalTerminator.hpp"
+#include "../relive_lib/ObjectInit/BirdPortalInit.hpp"
 
 BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : IBirdPortal(resMan, map)
@@ -59,20 +60,11 @@ BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, Resourc
     mCurrentPath = mMap.mCurrentPath;
     mCurrentLevel = mMap.mCurrentLevel;
 
-    PathLine* pLine = nullptr;
-    FP hitX = {};
-    gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &pLine,
-        &hitX,
-        &mHitY,
-        mSpriteScale > FP_FromDouble(0.5) ? kFgFloor : kBgFloor);
-
-    mXPos = FP_FromInteger((pTlv->mBottomRightX + pTlv->mTopLeftX) / 2);
-    mYPos = mHitY - (FP_FromInteger(55) * mSpriteScale);
+    // Where the portal is (and the floor it keeps) is BirdPortalInit's
+    const BirdPortalInit::Result init = BirdPortalInit::Run(Placement::Game::eAe, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, mSpriteScale <= FP_FromDouble(0.5), gCollisions->Lines());
+    mHitY = FP_FromRaw(init.mHitYRaw);
+    mXPos = FP_FromRaw(init.mXRaw);
+    mYPos = FP_FromRaw(init.mYRaw);
 }
 
 BirdPortal::~BirdPortal()

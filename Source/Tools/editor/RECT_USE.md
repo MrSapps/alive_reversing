@@ -256,3 +256,14 @@ For a type that does not draw its rectangle, nothing else may use it: `LinkOverl
 and every user of it (link line ends, the green highlight, tags, the connect handle, hit tests for connecting, markers, the layout's obstacle boxes) gets the same shape. Tested with a tortured mudokon linked to a lever (the line
 ends within a pixel of the picture's outline and no layout box is the hidden rectangle). Selection outline, hover, rubber band and the move all read the item's `shape()` / `OutlineRect()` already.
 Not changed: alignment and snapping guides (there are none that read an object's rectangle).
+
+## The bird portal's ring of doves (item 13 follow-up)
+
+`BirdPortalInit` (`relive_lib/ObjectInit/BirdPortalInit.cpp`) now holds the portal's constructor maths (AE `AliveLibAE/BirdPortal.cpp:52-76`, AO `AliveLibAO/BirdPortal.cpp:54-82`: x = the middle of the rectangle, AO its left; y = where the ray from the top left to the bottom right hits the floor
+of its scale less 55 times the scale) and the dove ring's maths (`Dove.cpp`: x = sine times width times scale plus the centre, y = cosine times 35 times scale plus the centre; six doves at angle 42 times their number, four on
+after their first update; the centre 30 times the scale below the portal). The game's `BirdPortal` constructors and `Dove::VUpdate` call it (the sine table moved to `relive_lib/MathTrig.cpp` so the editor shares it); the editor's `SpritePlacement` draws six `Dove_Flying` pictures at its results, dimmed
+(the game makes them later, when the portal's create switch is set), with the box kept: the portal is an area (Abe and the Mudokons look it up by area).
+
+Checked against a game run: AE barracks path 14, camera 8, the portal at TLV (675, 459) to (699, 483), switch 1 set while Abe walks in. The floor line under it is y 480, so the portal is at (687, 425) and the ring's centre at (687, 455). The six doves of the run, after 61 updates with an Abe ring 12 wide
+(its width oscillates 0 to 30), are within 0.28 units (x and y, the fixed point's rounding) of the formula at those angles: `(690.8, 421.8) (679.3, 428.2) (698.8, 448.1) (675.1, 460.2) (695.2, 480.7) (683.8, 488.7)` against `(691.0, 422.1) (679.4, 427.9) (698.8, 448.2) (675.1, 460.1) (695.1, 480.9) (683.5, 488.5)`. The
+engine change is exact: the doves of the same script before and after are bit for bit the same. The editor shows the middle of the Abe ring's width (15), a static frame. AO was not run (it shares the code).
