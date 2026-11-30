@@ -5837,9 +5837,10 @@ void Abe::Motion_82_InsideWellExpress_45CC80()
     {
         field_124_timer = 1;
 
-        if (!pExpressWell->mMovie1.empty())
+        const FmvIds movies = mDstWellLevel == pExpressWell->mOnDestLevel ? FmvIds{pExpressWell->mOnMovie1, pExpressWell->mOnMovie2, pExpressWell->mOnMovie3} : FmvIds{pExpressWell->mMovie1, pExpressWell->mMovie2, pExpressWell->mMovie3};
+        if (!movies.mFmv1.empty())
         {
-            mMap.SetActiveCam(mDstWellLevel, mDstWellPath, mDstWellCamera, CameraSwapEffects::ePlay1FMV_5, FmvIds{pExpressWell->mMovie1, pExpressWell->mMovie2, pExpressWell->mMovie3}, 0);
+            mMap.SetActiveCam(mDstWellLevel, mDstWellPath, mDstWellCamera, CameraSwapEffects::ePlay1FMV_5, movies, 0);
         }
         else
         {

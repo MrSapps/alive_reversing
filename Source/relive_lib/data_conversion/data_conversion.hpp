@@ -153,7 +153,8 @@ public:
         // 21: AO's levels are named after their data folders in the json (paramonia, paramonia_temple,
         // scrabania, scrabania_temple, monsaic_lines, ...) instead of the engine's old names (forest, desert, lines, ...),
         // so a level reference, e.g. where a path transition goes, reads the same everywhere.
-        static constexpr u32 kPathVersion = 21;
+        // 22: express wells resolve their movie against both destinations (mOnMovie1/2/3 beside mMovie1/2/3).
+        static constexpr u32 kPathVersion = 22;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

@@ -1823,9 +1823,15 @@ struct Path_WellExpress final : public relive::Path_WellBase
     s16 mLeafY = 0;
     // Empty mMovie1 means no movie. mMovie2/3 are only ever populated when the original
     // packed id was a double/triple FMV chain - see DecodeFmvChain_AE/AO.
+    // The game resolves its one movie id against the level it goes to, which its switch picks: so the
+    // names differ by destination. mMovie* are for the off destination, mOnMovie* for the on one.
+    // (Monsaic Lines' wells to Paramonia and Scrabania: the off one stays in Monsaic Lines.)
     std::string mMovie1;
     std::string mMovie2;
     std::string mMovie3;
+    std::string mOnMovie1;
+    std::string mOnMovie2;
+    std::string mOnMovie3;
     static constexpr char kClassName[] = "well_express";
     static constexpr ReliveTypes kReliveType = ReliveTypes::eWellExpress;
 };

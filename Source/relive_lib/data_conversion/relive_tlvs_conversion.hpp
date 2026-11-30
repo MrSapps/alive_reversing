@@ -3493,11 +3493,10 @@ public:
         r.mEmitLeaves = relive::From(tlv.mEmitLeaves);
         r.mLeafX = tlv.mLeafX;
         r.mLeafY = tlv.mLeafY;
-        // Abe.cpp resolves this against whichever of mOnDestLevel/mOffDestLevel a runtime
-        // switch state picks, which conversion can't know - resolve against mOffDestLevel
-        // (the default/"off" path), which in practice is always the same level as mOnDestLevel
-        // for a given express well.
+        // Abe.cpp resolves this against whichever of mOnDestLevel/mOffDestLevel the switch picks
+        // when he goes down it: resolved against both here.
         DecodeFmvChain_AO(r.mOffDestLevel, tlv.mMovieId, r.mMovie1, r.mMovie2, r.mMovie3);
+        DecodeFmvChain_AO(r.mOnDestLevel, tlv.mMovieId, r.mOnMovie1, r.mOnMovie2, r.mOnMovie3);
         return r;
     }
 
@@ -3549,8 +3548,9 @@ public:
             r.mLeafX += pathData.mAbeStartXPos;
         }
 
-        // See the AO overload above for why mOffDestLevel is used here.
+        // See the AO overload above.
         DecodeFmvChain_AE(r.mOffDestLevel, tlv.mMovieId, r.mMovie1, r.mMovie2, r.mMovie3);
+        DecodeFmvChain_AE(r.mOnDestLevel, tlv.mMovieId, r.mOnMovie1, r.mOnMovie2, r.mOnMovie3);
         return r;
     }
 };

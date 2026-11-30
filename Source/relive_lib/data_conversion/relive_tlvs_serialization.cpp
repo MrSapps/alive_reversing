@@ -2024,6 +2024,9 @@ void to_json(nlohmann::json& j, const Path_WellExpress& p)
         {"movie_1", p.mMovie1},
         {"movie_2", p.mMovie2},
         {"movie_3", p.mMovie3},
+        {"on_movie_1", p.mOnMovie1},
+        {"on_movie_2", p.mOnMovie2},
+        {"on_movie_3", p.mOnMovie3},
     };
 }
 
@@ -2055,6 +2058,9 @@ void from_json(const nlohmann::json& j, Path_WellExpress& p)
     j.at("movie_1").get_to(p.mMovie1);
     j.at("movie_2").get_to(p.mMovie2);
     j.at("movie_3").get_to(p.mMovie3);
+    j.at("on_movie_1").get_to(p.mOnMovie1);
+    j.at("on_movie_2").get_to(p.mOnMovie2);
+    j.at("on_movie_3").get_to(p.mOnMovie3);
 }
 
 // Path_Slog

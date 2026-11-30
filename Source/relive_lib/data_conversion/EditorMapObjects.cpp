@@ -810,6 +810,9 @@ public:
         r.Visit("Movie 1", mTlv.mMovie1);
         r.Visit("Movie 2", mTlv.mMovie2);
         r.Visit("Movie 3", mTlv.mMovie3);
+        r.Visit("Enabled Well Movie 1", mTlv.mOnMovie1);
+        r.Visit("Enabled Well Movie 2", mTlv.mOnMovie2);
+        r.Visit("Enabled Well Movie 3", mTlv.mOnMovie3);
     }
 
     std::string GetIconPath() const override
