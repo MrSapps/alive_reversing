@@ -431,6 +431,11 @@ public:
     PSX_RECT field_13C_zone_rect = {};
     // For the bot: the ends of its beat (its bounds; both 0 with none) and the frames at least that it stands at
     // an end before it turns
+    // For the bot: how many grid cells off a noise wakes it asleep (Brain_Sleeping)
+    s32 WakeCells() const
+    {
+        return field_174_tlv ? field_174_tlv->mNoiseWakeUpDistance : 0;
+    }
     // For the bot: the least it stands at the left end of its beat and at the right (PauseALittle)
     void BeatPauses(s32& left, s32& right) const
     {

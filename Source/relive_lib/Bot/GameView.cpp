@@ -2189,6 +2189,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             {
                 static_cast<AO::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, slig.mBeatPause, slig.mSightDelay);
                 static_cast<AO::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
+                slig.mWake = static_cast<AO::Slig*>(pObj)->WakeCells() * (slig.mHalf ? 13 : 25);
             }
             world.mSligs.push_back(slig);
             // (the one of the map it is, and where it is now: one a trap door has let down is off its floor)
