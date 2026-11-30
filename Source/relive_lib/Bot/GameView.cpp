@@ -882,6 +882,7 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mWingLockers.clear();
     world.mGlukkonHelp.clear();
     world.mGlukkonSpawn.clear();
+    world.mBeamAreas.clear();
     for (auto& cam : path.GetCameras())
     {
         if (!cam)
@@ -893,6 +894,18 @@ static void BuildEntities(BinaryPath& path, World& world)
         for (auto& upTlv : cam->mTlvs.mTlvs)
         {
             const relive::Path_TLV& tlv = *upTlv;
+            if (tlv.mTlvType == ReliveTypes::eMotionDetector && static_cast<const relive::Path_MotionDetector&>(tlv).mSpeedx256 != 0)
+            {
+                const auto& detector = static_cast<const relive::Path_MotionDetector&>(tlv);
+                BeamArea area;
+                area.mX1 = tlv.mTopLeftX;
+                area.mY1 = tlv.mTopLeftY;
+                area.mX2 = tlv.mBottomRightX;
+                area.mY2 = tlv.mBottomRightY;
+                area.mDisable = detector.mDisableSwitchId;
+                area.mHalf = detector.mScale == relive::reliveScale::eHalf;
+                world.mBeamAreas.push_back(area);
+            }
             if (tlv.mTlvType == ReliveTypes::eGlukkon && static_cast<const relive::Path_Glukkon&>(tlv).mHelpSwitchId > 1)
             {
                 world.mGlukkonHelp.push_back(static_cast<const relive::Path_Glukkon&>(tlv).mHelpSwitchId);

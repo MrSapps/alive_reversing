@@ -4778,7 +4778,7 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // one timed between its passes (Bot::BeamHolds, which only stops him standing or walking). AO's Stock
     // Yards path 6: run into from a screen off, the three over the floor of 233 had him at 4461 every time.
     bool beamWalk = false;
-    for (std::size_t i = 0; i <= last && !bot.GetWorld().mBeams.empty(); i++)
+    for (std::size_t i = 0; i <= last && (!bot.GetWorld().mBeams.empty() || !bot.GetWorld().mBeamAreas.empty()); i++)
     {
         const NavNode& cellAt = nav.Nodes()[nav.Edges()[path[i]].mTo];
         if (!bot.GetWorld().BeamSwept(cellAt.mX, cellAt.mY, cellAt.mHalf))

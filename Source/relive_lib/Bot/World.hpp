@@ -311,6 +311,19 @@ struct BeamAt final
     bool mHalf = false;
 };
 
+// Where the map has a motion detector's beam go (its TLV: the beam stands on the bottom edge and goes between the
+// left and right ones), so that it is known before its screen is loaded and the beam seen
+struct BeamArea final
+{
+    s32 mX1 = 0;
+    s32 mY1 = 0;
+    s32 mX2 = 0;
+    s32 mY2 = 0;
+    // The switch that turns it off
+    s32 mDisable = 0;
+    bool mHalf = false;
+};
+
 // Something that goes to and fro and kills what it meets on the way (a drill), as it is now. It is parked at one
 // end for a while, goes out to the other and comes straight back.
 struct SweepAt final
@@ -584,6 +597,10 @@ struct World final
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;
     std::vector<BeamAt> mBeams;
+    // The path's motion detectors that move, from the map
+    std::vector<BeamArea> mBeamAreas;
+    // Half a beam's width (as seen, 14 to 20 wide)
+    static constexpr s32 kBeamHalfWidth = 10;
     // Whether Abe can make a move without a motion detector's beam coming over him before it is done: he is at
     // x, y, the move takes him up to travel on in dir (-1, 0, 1) and lasts so many frames
     bool BeamClear(s32 x, s32 y, bool half, s32 dir, s32 travel, s32 frames) const
@@ -647,6 +664,20 @@ struct World final
             }
             const s32 reach = (b.mX2 - b.mX1) / 2 + (half ? 5 : 10);
             if (x >= b.mMinX - reach && x <= b.mMaxX + reach)
+            {
+                return true;
+            }
+        }
+        // (and where the map has one whose screen isn't loaded yet: a run planned from the screen before went on
+        // into its sweep and could only stop in it. AO's Stock Yards' path 6, come into from Rupture Farms.)
+        for (const BeamArea& a : mBeamAreas)
+        {
+            if (a.mHalf != half || a.mY1 > y || a.mY2 < y - (half ? 30 : 60) || Switch(a.mDisable, true) != 0)
+            {
+                continue;
+            }
+            const s32 reach = (kBeamHalfWidth + 10) / (half ? 2 : 1);
+            if (x >= a.mX1 - reach && x <= a.mX2 + reach)
             {
                 return true;
             }
