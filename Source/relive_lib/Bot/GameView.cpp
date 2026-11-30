@@ -38,6 +38,7 @@
 #include "../../AliveLibAO/Mudokon.hpp"
 #include "../../AliveLibAO/DDCheat.hpp"
 #include "../../AliveLibAO/MotionDetector.hpp"
+#include "../../AliveLibAO/Scrab.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -2417,6 +2418,40 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 world.mFleechesAsleep.push_back(at);
             }
         }
+    }
+    // AO's Scrabs: where they are and which of the path's, as AE's above. mMotion is in AE's numbers for what is
+    // asked of it (0 stands, 26 howls; AO's are 1 and 20), anything else 100 on from AO's own.
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj || pObj->Type() != ReliveTypes::eScrab)
+        {
+            continue;
+        }
+        ScrabAt scrab;
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+        {
+            if (world.mEntities[k].mKind == EntityKind::eScrab && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
+            {
+                scrab.mId = world.mEntities[k].mId;
+            }
+        }
+        if (scrab.mId != 0 && pObj->mHealth <= FP_FromInteger(0))
+        {
+            world.mScrabsKilled.insert(scrab.mId);
+        }
+        if (pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0))
+        {
+            continue;
+        }
+        scrab.mX = FP_GetExponent(pObj->mXPos);
+        scrab.mY = FP_GetExponent(pObj->mYPos);
+        scrab.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+        scrab.mPossessed = pObj->GetPossessed();
+        const s32 motion = pObj->VGetMotion(eMotionType::eCurrentMotion);
+        scrab.mMotion = motion == static_cast<s32>(AO::eScrabMotions::Motion_1_Stand) ? 0 : motion == static_cast<s32>(AO::eScrabMotions::Motion_20_HowlBegin) ? 26 : 100 + motion;
+        scrab.mFacesLeft = pObj->GetAnimation().GetFlipX();
+        world.mScrabs.push_back(scrab);
     }
 
     // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
