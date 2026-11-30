@@ -1880,6 +1880,21 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
+        // A cell off the grid, on its floor: onto the cell first. AO puts him a cell past the last one of a camera
+        // as he comes into a path (Stock Yards' path 1 from path 6: at 5760, the cells end at 5735).
+        s32 near = -1;
+        for (const s32 side : {-1, 1})
+        {
+            if (near < 0 && abe.mOnGround && abe.mMove == Move::eIdle)
+            {
+                near = bot.Nav().NodeAt(abe.mX + side * NavGraph::GridStep(abe.mHalfScale), abe.mY, abe.mHalfScale, 8);
+            }
+        }
+        if (near >= 0 && mOffGraph < 5)
+        {
+            mOffGraph++;
+            return TaskStep::Do(Prim::MoveTo(bot.Nav().Nodes()[near].mX, Gait::eWalk));
+        }
         if (++mOffGraph > 5)
         {
             return TaskStep::Failed("off the nav graph at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
