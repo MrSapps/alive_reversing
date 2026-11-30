@@ -7971,7 +7971,15 @@ void Domain::Builder::SligBursts()
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
             const NavNode& node = nav.Nodes()[n];
-            if (node.mHalf != slig.mHalf || node.mHazard || node.mLow || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+            // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
+            // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
+            bool atEdge = false;
+            for (s32 k = node.mFirstEdge; k < node.mFirstEdge + node.mEdgeCount; k++)
+            {
+                const NavEdge& w = nav.Edges()[k];
+                atEdge = atEdge || (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - node.mX) > 3 * NavGraph::GridStep(node.mHalf));
+            }
+            if (node.mHalf != slig.mHalf || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
             {
                 continue;
             }
