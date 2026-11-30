@@ -389,7 +389,26 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                   ClearSligTask::Ambush());
         }
         case StepKind::eExit:
+        {
+            // To the exit over a Scrab's floor: timed against the Scrab as a crossing is, then out from there. (AO's
+            // Stock Yards path 6: the way to the exit at 240 is down into the pit of 2367..2563 a Scrab walks and a
+            // running jump out of it, which the way to the exit alone keeps off.)
+            const s32 exitAt = step.mEdge >= 0 && step.mEdge < static_cast<s32>(mKnow->mNav.Exits().size()) ? mKnow->mNav.Exits()[step.mEdge].mNode : -1;
+            if (exitAt >= 0 && AbeNode() != exitAt)
+            {
+                std::string note;
+                const bool wary = ScrabWaryTask::Wanted(*this, exitAt, 0, &note);
+                if (!note.empty())
+                {
+                    Log(note + (wary ? "" : ": not enough, so by the old way"));
+                }
+                if (wary)
+                {
+                    return std::make_unique<ScrabWaryTask>(action.mName, exitAt, 0, 0);
+                }
+            }
             return std::make_unique<ExitTask>(step.mEdge);
+        }
         case StepKind::eTogether:
             return std::make_unique<WorkTogetherTask>(step.mEntity);
         case StepKind::eKill:
