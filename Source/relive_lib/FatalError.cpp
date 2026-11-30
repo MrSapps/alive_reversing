@@ -48,6 +48,8 @@ static void PrintCallStack()
     va_end(argsCopy);
 
     LOG_ERROR("%s", pMessage);
+    // (the log goes to stdout, the call stack to stderr: out before the stack, or an abort loses it)
+    fflush(stdout);
     PrintCallStack();
 
     Sys::ShowMessageBox(nullptr, pMessage, "R.E.L.I.V.E fatal error.");
