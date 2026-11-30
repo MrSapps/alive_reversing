@@ -41,6 +41,7 @@
 #include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/SlingMudokon.hpp"
 #include "../../AliveLibAO/ChimeLock.hpp"
+#include "../../AliveLibAO/BeeSwarm.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -162,6 +163,9 @@ static Move ClassifyAO(s16 motion)
         case M::Motion_159_Idle_RubEyes:
         case M::Motion_160_Idle_Stretch_Arms:
         case M::Motion_161_Idle_Yawn:
+        // (stung by bees, flailing: it is the idle motion all the same, walked and run out of. Monsaic Lines' path 2:
+        // taken for busy, nothing was pressed until he died.)
+        case M::Motion_140_BeesStruggling:
             return Move::eIdle;
         case M::Motion_2_StandingTurn:
             return Move::eTurn;
@@ -2940,6 +2944,24 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             sentry.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
         }
         world.mSentries.push_back(sentry);
+    }
+
+    world.mBeesAfter.clear();
+    for (s32 i = 0; !isAe && AO::gAbe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eBeeSwarm)
+        {
+            continue;
+        }
+        const AO::BeeSwarm* pSwarm = static_cast<const AO::BeeSwarm*>(pObj);
+        if (pSwarm->mSwarmState == AO::BeeSwarm::BeeSwarmStates::eAttackChase_1 && pSwarm->mChaseTarget == AO::gAbe->mBaseGameObjectId)
+        {
+            RockAt bees;
+            bees.mX = FP_GetExponent(pSwarm->mXPos);
+            bees.mY = FP_GetExponent(pSwarm->mYPos);
+            world.mBeesAfter.push_back(bees);
+        }
     }
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,

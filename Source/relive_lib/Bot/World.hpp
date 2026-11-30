@@ -801,6 +801,9 @@ struct World final
         std::vector<u32> mRing;
     };
     std::vector<ChimeAt> mChimes;
+    // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
+    // keeps him ahead of them
+    std::vector<RockAt> mBeesAfter;
     std::vector<FlierAt> mFliers;
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path

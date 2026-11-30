@@ -6194,6 +6194,17 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 }
             }
         }
+        // Bees after him: on at a run, a walk under way too (Monsaic Lines' path 2: walked on to a stop by the nest of
+        // 2394,1123 as its bees came, stung where he stood until he died)
+        if (!mWorld.mBeesAfter.empty())
+        {
+            if (!Hurry() && mAuto && mPilotActive && mPilotForTask && mPilot.Current().mKind == Prim::Kind::eMoveTo && !mPilot.Current().mKeen)
+            {
+                mPilot.Start(Keen(mPilot.Current()), mAbe);
+            }
+            mHurrySeen = true;
+            mHurryFrame = mAbe.mFrame;
+        }
         if (awake > mLastAwakeSligs && mPilotActive && mPilotForTask && mAuto && mAbe.mOnGround && mPilot.Current().mKind != Prim::Kind::eRunJump && !(Hurry() && ((mPilot.Current().mKind == Prim::Kind::eMoveTo && mPilot.Current().mKeen) || mPilot.Current().mKind == Prim::Kind::ePress)))
         {
             mPilot.Start(Prim::Wait(2), mAbe);
