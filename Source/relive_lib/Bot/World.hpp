@@ -596,6 +596,9 @@ struct World final
     std::vector<SweepAt> mSweeps;
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;
+    // The frames a Slig standing still takes to turn round before it faces the other way (VIsFacingMe: from the
+    // sixth frame of its turn)
+    static constexpr s32 kSligTurnFaces = 8;
     std::vector<BeamAt> mBeams;
     // The path's motion detectors that move, from the map
     std::vector<BeamArea> mBeamAreas;
