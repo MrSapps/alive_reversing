@@ -6000,7 +6000,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             mBombCycle.SetTracks(mAbe.mLevel * 1000 + mAbe.mPath, BombCycle::Tracks(mKnow->mNav.Input()));
         }
-        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mBombs);
+        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mBombs, mAbe.mRiding);
         if (mAbe.mOnGround)
         {
             const s32 on = AbeNode();
@@ -6416,8 +6416,8 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
     if (mTracing)
     {
         char line[160];
-        snprintf(line, sizeof(line), "%u %d %d %s m=%d af=%d %c vx=%d g=%d in=%x cam=%d\n", mAbe.mFrame, mAbe.mX, mAbe.mY, MoveName(mAbe.mMove), mAbe.mMotion, mAbe.mAnimFrame,
-                 mAbe.mFacingLeft ? 'L' : 'R', mAbe.mVelXFp / 656, mAbe.mOnGround ? 1 : 0, Input().mAutomationInput, mAbe.mCamera);
+        snprintf(line, sizeof(line), "%u %d %d %s m=%d af=%d %c vx=%d g=%d in=%x cam=%d%s\n", mAbe.mFrame, mAbe.mX, mAbe.mY, MoveName(mAbe.mMove), mAbe.mMotion, mAbe.mAnimFrame,
+                 mAbe.mFacingLeft ? 'L' : 'R', mAbe.mVelXFp / 656, mAbe.mOnGround ? 1 : 0, Input().mAutomationInput, mAbe.mCamera, mAbe.mTransition ? " T" : "");
         mTrace += line;
         // (the move the pilot is making, when it changes)
         const std::string move = mPilot.Current().Text() + (mPilot.Current().mRunUp != 0 ? " run-up " + std::to_string(mPilot.Current().mRunUp) : "");
@@ -6434,7 +6434,8 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             mTrace += " hp=" + std::to_string(mAbe.mHealthFp * 100 / 0x10000) + "\n";
         }
         // (what of him the Sligs in the background have to see none of, while there are such)
-        if ((!mWorld.mSligs.empty() && mWorld.mSligs[0].mZShoot) || !mWorld.mBombs.empty())
+        // (and riding: his box is then the beast's with his)
+        if ((!mWorld.mSligs.empty() && mWorld.mSligs[0].mZShoot) || !mWorld.mBombs.empty() || mAbe.mRiding)
         {
             mTrace.pop_back();
             mTrace += " box=" + std::to_string(mAbe.mBoxX1 - mAbe.mX) + "," + std::to_string(mAbe.mTop - mAbe.mY) + "," + std::to_string(mAbe.mBoxX2 - mAbe.mX) + "," + std::to_string(mAbe.mBoxBottom - mAbe.mY) + "\n";
@@ -6524,7 +6525,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             if (mWorld.mMount.mLive)
             {
                 const World::MountAt& m = mWorld.mMount;
-                mTrace += " elum" + std::to_string(m.mX) + "," + std::to_string(m.mY) + (m.mRidden ? "r" : "") + (m.mReady ? "y" : "") + (m.mStaying ? "s" : "");
+                mTrace += " elum" + std::to_string(m.mX) + "," + std::to_string(m.mY) + (m.mRidden ? "r" : "") + (m.mReady ? "y" : "") + (m.mStaying ? "s" : "") + ":" + std::to_string(m.mMotion);
             }
             for (const SligAt& slig : mWorld.mSligs)
             {

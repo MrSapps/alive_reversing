@@ -118,6 +118,15 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             track.mXs.insert(track.mXs.begin(), before->mX1);
             track.mYs.insert(track.mYs.begin(), before->mY1);
         }
+        // (a stopper by any of its corners' lines)
+        for (const NavFeature& stop : in.mFeatures)
+        {
+            for (std::size_t i = 0; stop.mKind == FeatureKind::eBombStopper && i + 1 < track.mXs.size(); i++)
+            {
+                track.mStops = track.mStops || (std::max(track.mXs[i], track.mXs[i + 1]) >= stop.mX1 - 10 && std::min(track.mXs[i], track.mXs[i + 1]) <= stop.mX2 + 10 &&
+                                                std::max(track.mYs[i], track.mYs[i + 1]) >= stop.mY1 - 10 && std::min(track.mYs[i], track.mYs[i + 1]) <= stop.mY2 + 10);
+            }
+        }
         out.push_back(track);
     }
     return out;
@@ -153,8 +162,9 @@ void BombCycle::SetTracks(s32 key, const std::vector<Track>& tracks)
     }
 }
 
-void BombCycle::Observe(u32 frame, s32 key, const std::vector<Seen>& bombs)
+void BombCycle::Observe(u32 frame, s32 key, const std::vector<Seen>& bombs, bool mapLaps)
 {
+    mMapLaps = mapLaps;
     if (key != mKey)
     {
         mBombs.clear();
@@ -285,6 +295,11 @@ void BombCycle::Watch(Bomb& bomb, const Seen& seen)
         {
             return;
         }
+        // (on a closed track of the map: the lap is that, gone round at this pace, with no need to watch it)
+        if (mMapLaps && LapFromMap(bomb, was, now, late / 4))
+        {
+            return;
+        }
         bomb.mTrack.push_back(was);
         bomb.mTrack.push_back(now);
         return;
@@ -322,6 +337,90 @@ void BombCycle::Watch(Bomb& bomb, const Seen& seen)
         bomb.mTrack.clear();
         bomb.mSteps.clear();
     }
+}
+
+bool BombCycle::LapFromMap(Bomb& bomb, const Pt& was, const Pt& now, s32 pace)
+{
+    if (bomb.mTrackAt < 0 || bomb.mTrackAt >= static_cast<s32>(mTracks.size()) || pace <= 0)
+    {
+        return false;
+    }
+    const Track& track = mTracks[static_cast<std::size_t>(bomb.mTrackAt)];
+    const std::size_t corners = track.mXs.size();
+    if (corners < 3 || track.mStops || track.mXs.front() != track.mXs.back() || track.mYs.front() != track.mYs.back())
+    {
+        return false;
+    }
+    // Its corners x256, how far round each is, and where on it the mine is now (the nearest place)
+    std::vector<Pt> at;
+    std::vector<double> round{0.0};
+    for (std::size_t i = 0; i < corners; i++)
+    {
+        at.push_back(Pt{track.mXs[i] * 256, track.mYs[i] * 256});
+        if (i > 0)
+        {
+            round.push_back(round.back() + std::hypot(static_cast<double>(at[i].mX - at[i - 1].mX), static_cast<double>(at[i].mY - at[i - 1].mY)));
+        }
+    }
+    const double lap = round.back();
+    double best = -1.0;
+    double here = 0.0;
+    double way = 0.0;
+    for (std::size_t i = 0; i + 1 < corners; i++)
+    {
+        const double sx = static_cast<double>(at[i + 1].mX - at[i].mX);
+        const double sy = static_cast<double>(at[i + 1].mY - at[i].mY);
+        const double len2 = sx * sx + sy * sy;
+        if (len2 <= 0.0)
+        {
+            continue;
+        }
+        const double along = std::max(0.0, std::min(1.0, (static_cast<double>(now.mX - at[i].mX) * sx + static_cast<double>(now.mY - at[i].mY) * sy) / len2));
+        const double px = static_cast<double>(at[i].mX) + along * sx - static_cast<double>(now.mX);
+        const double py = static_cast<double>(at[i].mY) + along * sy - static_cast<double>(now.mY);
+        const double d = px * px + py * py;
+        if (best < 0.0 || d < best)
+        {
+            best = d;
+            here = round[i] + along * std::sqrt(len2);
+            way = static_cast<double>(now.mX - was.mX) * sx + static_cast<double>(now.mY - was.mY) * sy;
+        }
+    }
+    // (not on it, as near as a few pixels: not its track after all)
+    if (best < 0.0 || best > 6.0 * 256.0 * 6.0 * 256.0 || lap < pace * 4.0)
+    {
+        return false;
+    }
+    const double dir = way >= 0.0 ? 1.0 : -1.0;
+    const auto place = [&](double s)
+    {
+        s = std::fmod(s, lap);
+        if (s < 0.0)
+        {
+            s += lap;
+        }
+        std::size_t i = 0;
+        while (i + 2 < corners && round[i + 1] < s)
+        {
+            i++;
+        }
+        const double span = round[i + 1] - round[i];
+        const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
+        return Pt{at[i].mX + static_cast<s32>(t * static_cast<double>(at[i + 1].mX - at[i].mX)), at[i].mY + static_cast<s32>(t * static_cast<double>(at[i + 1].mY - at[i].mY))};
+    };
+    const s32 frames = static_cast<s32>(lap / pace);
+    bomb.mTrack.clear();
+    for (s32 k = 0; k <= frames; k++)
+    {
+        bomb.mTrack.push_back(place(here + dir * pace * k));
+    }
+    bomb.mClose = static_cast<s32>((lap - pace * static_cast<double>(frames)) * 256.0 / pace);
+    bomb.mPace = pace;
+    bomb.mLapped = true;
+    bomb.mAtPace = true;
+    bomb.mSteps.clear();
+    Locate(bomb);
+    return true;
 }
 
 // Where on its lap it is: the nearest place of it

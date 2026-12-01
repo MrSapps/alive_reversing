@@ -56,6 +56,8 @@ public:
         std::vector<s32> mXs;
         std::vector<s32> mYs;
         bool mHalf = false;
+        // A stopper of the map is on it: it waits there a while each time round
+        bool mStops = false;
     };
     // The tracks of a path's flying mines, one for each mine
     static std::vector<Track> Tracks(const NavInput& in);
@@ -73,7 +75,9 @@ public:
 
     // Each frame: the mines there are in the path `key`. In another path it starts over. A lap that was watched
     // is kept while its mine is out of sight and over a frame missed (a rewind): the track is the same.
-    void Observe(u32 frame, s32 key, const std::vector<Seen>& bombs);
+    // mapLaps: a mine on a closed track of the map with no stopper is lapped from the map at once, not watched for a
+    // lap (for one who has nowhere to stand and watch: on the beast, which can neither duck nor stop under them)
+    void Observe(u32 frame, s32 key, const std::vector<Seen>& bombs, bool mapLaps = false);
 
     // Whether there is anything to keep clear of in the path
     bool Any() const
@@ -138,6 +142,9 @@ private:
 
     static s32 Dist(const Pt& a, const Pt& b);
     void Watch(Bomb& bomb, const Seen& seen);
+    // The lap of one on a closed track of the map, gone round at `pace` (x256 a frame) from where it is now the way
+    // it went from `was`: false if it is on none
+    bool LapFromMap(Bomb& bomb, const Pt& was, const Pt& now, s32 pace);
     static void Locate(Bomb& bomb);
     static Pt Place(const Bomb& bomb, s32 frames);
     static Box BoxAt(const Bomb& bomb, const Pt& at, s32 frames);
@@ -158,6 +165,7 @@ private:
     s32 mTrackKey = -1;
     u32 mFrame = 0;
     s32 mKey = -1;
+    bool mMapLaps = false;
 };
 
 } // namespace Bot

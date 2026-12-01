@@ -54,10 +54,11 @@ enum class FeatureKind : u8
                   // the Slig is gone, which the world gives as switch mSwitch
                   // (mA 1: to be got rid of first; 2: along the floor only; 3: down onto it from another floor only)
     eZCover,      // AE: wholly inside it Abe isn't seen by the Sligs that shoot from the background
-    eFlyingMine,  // AE: a mine that goes round a track (BombCycle): mX1, mY1 is where it is put
+    eFlyingMine,  // a mine that goes round a track (BombCycle): mX1, mY1 is where it is put
     ePlate,       // a foot switch: stepping on it does mA to switch mSwitch (0 on, 1 off, 2 the other way)
     eBat,         // AO's bats (Bat.cpp): they fly round the track lines by where it is put, and set upon whoever their
                   // way goes through. Hung from a ledge there he is knocked off (the bats in the pits of Scrabania).
+    eBombStopper, // where a flying mine that comes to it stops a while (MovingBombStopper): its lap is no steady one
 };
 
 // Something in the map that changes where Abe can go. From the path's TLVs, see GameView.

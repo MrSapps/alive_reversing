@@ -864,6 +864,8 @@ struct World final
         bool mReady = false;
         bool mStaying = false;
         s32 mSwitch = -1;
+        // Its motion, for the trace
+        s32 mMotion = 0;
     };
     MountAt mMount;
     // The Mudokons of EntityKind::eRingMud about: where, whether one waits for his hello, or listens for its code now,

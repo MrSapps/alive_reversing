@@ -15,6 +15,7 @@
 #include "../../AliveLibAE/Input.hpp"
 #include "../../AliveLibAO/Abe.hpp"
 #include "../../AliveLibAO/FallingItem.hpp"
+#include "../../AliveLibAO/MovingBomb.hpp"
 #include "../../AliveLibAE/FallingItem.hpp"
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAE/Mudokon.hpp"
@@ -317,6 +318,12 @@ AbeState GameView::ReadAbe(BaseMap& map)
         s.mVelXFp = AO::gElum->mVelX.fpValue;
         s.mVelYFp = AO::gElum->mVelY.fpValue;
         s.mOnGround = AO::gElum->BaseAliveGameObjectCollisionLine != nullptr;
+        // (and what is in the way of things is the two of them: Elum's box with his)
+        const PSX_RECT elum = AO::gElum->VGetBoundingRect();
+        s.mTop = std::min<s32>(s.mTop, elum.y);
+        s.mBoxX1 = std::min<s32>(s.mBoxX1, elum.x);
+        s.mBoxX2 = std::max<s32>(s.mBoxX2, elum.w);
+        s.mBoxBottom = std::max<s32>(s.mBoxBottom, elum.h);
     }
     s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr
                  || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
@@ -595,7 +602,11 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 {
                     NavFeature f = MakeFeature(FeatureKind::eFlyingMine, tlv, camera, id);
                     f.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
-                    if (!isAe)
+                    // (AO's that goes round its track from the start is a flying mine as AE's are, timed (BombCycle):
+                    // Scrabania's path 3, "3 mines circling this screen with a gap just big enough for you and your Elum
+                    // to slip into. Get the timing down then run across")
+                    const auto& bombTlv = static_cast<const relive::Path_MovingBomb&>(tlv);
+                    if (!isAe && bombTlv.mStartSpeed == 0 && !SwitchStates_Get(bombTlv.mStartMovingSwitchId))
                     {
                         // (AO's goes to and fro along the floor it is on, and goes off as he comes near: that floor is a
                         // hazard for as long as it is about. Only the ring's pulse, an explosion or the Shrykull get rid of
@@ -631,6 +642,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     in.mFeatures.push_back(f);
                     break;
                 }
+                case ReliveTypes::eMovingBombStopper:
+                    in.mFeatures.push_back(MakeFeature(FeatureKind::eBombStopper, tlv, camera, id));
+                    break;
                 case ReliveTypes::eFlyingSlig:
                 {
                     NavFeature f = MakeFeature(FeatureKind::eDanger, tlv, camera, id);
@@ -2968,21 +2982,23 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mBombs.clear();
-    for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (!pObj || pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0) || pObj->Type() != ReliveTypes::eTimedMine_or_MovingBomb)
+        // (AO's is of the type eTimedMine, and only one that goes is a flying mine: the others wait for a switch)
+        if (!pObj || pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0) || pObj->Type() != (isAe ? ReliveTypes::eTimedMine_or_MovingBomb : ReliveTypes::eTimedMine))
         {
             continue;
         }
         // (a timed mine has the same type)
-        const ::MovingBomb* pBomb = dynamic_cast<::MovingBomb*>(pObj);
-        if (!pBomb)
+        const ::MovingBomb* pBomb = isAe ? dynamic_cast<::MovingBomb*>(pObj) : nullptr;
+        const AO::MovingBomb* pAoBomb = isAe ? nullptr : dynamic_cast<AO::MovingBomb*>(pObj);
+        if (!pBomb && (!pAoBomb || !SwitchStates_Get(pAoBomb->mStartMovingSwitchId)))
         {
             continue;
         }
         BombCycle::Seen bomb;
-        bomb.mId = pBomb->TlvId().GetTlvInfo().tlvOffset;
+        bomb.mId = pBomb ? pBomb->TlvId().GetTlvInfo().tlvOffset : pAoBomb->mTlvId.GetTlvInfo().tlvOffset;
         bomb.mX = pObj->mXPos.fpValue / 256;
         bomb.mY = pObj->mYPos.fpValue / 256;
         const PSX_RECT box = pObj->VGetBoundingRect();
@@ -3128,6 +3144,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         // (Abe::TryMountElum: stood still, not after honey (brain 1), not fighting off bees)
         world.mMount.mReady = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle && pElum->mBrainIdx != 1 && !pElum->mStrugglingWithBees;
         world.mMount.mStaying = pElum->mDontFollowAbe == 1;
+        world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
     }
     for (const Entity& e : world.mEntities)
     {
