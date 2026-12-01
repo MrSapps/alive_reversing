@@ -449,6 +449,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // (with a lever for it to pull first: Domain's take-over with a lever)
             take->PullFirst(step.mOther);
             take->ShootFirst(step.mTarget);
+            take->Taking(step.mEntity);
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                            { return n == at; }),
                                                   std::move(take));
@@ -2589,6 +2590,13 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             return e.mCost + 3000;
         }
+        // (not off the beast by a screen's edge: it doesn't stop there, and it takes him back over; nor is he got off. Scrabania's
+        // path 6, off at 2288,1756 "no reaction", then on foot by it at the edge with it in his way.)
+        if (e.mKind == EdgeKind::eDismount && know->mNav.AtScreenEdge(e.mTo))
+        {
+            *refused = __LINE__;
+            return -1;
+        }
         // (off the beast on the screen of a Slig asleep at its level: dear, Domain::DismountBySleeper)
         if (e.mKind == EdgeKind::eDismount)
         {
@@ -3906,6 +3914,11 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
         // (not through a door shut for good: the final Zulag's at 1386,830, which shut as he came out of it, was
         // planned through over and over, the ban on it lifted each time nothing else was found)
         const NavEdge& e = know->mNav.Edges()[edge];
+        // (nor off the beast by a screen's edge, EdgeCostFn)
+        if (e.mKind == EdgeKind::eDismount && know->mNav.AtScreenEdge(e.mTo))
+        {
+            return false;
+        }
         if (e.mKind == EdgeKind::eDoor && e.mFeature >= 0)
         {
             const NavFeature& door = know->mNav.Input().mFeatures[e.mFeature];

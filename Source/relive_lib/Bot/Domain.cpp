@@ -1431,8 +1431,11 @@ s32 Domain::SligNode(const NavGraph& nav, const Entity& slig)
         // (one a spawner makes comes down from where the spawner is to the floor under it; one the map puts
         // somewhere stands there, and with no floor there it is on none: the Slig in the box over the Mudanchee
         // trial's last room is not on the floor 60 under it)
+        // (it is put at the top of its box and stands on the floor first under that, Slig's constructor: a box that reaches
+        // down past its floor has it on that floor, not the one below. Scrabania's path 8, the guard at 4661 whose box
+        // goes 17 under the floor it stands on.)
         const s32 drop = slig.mSwitch > 0 ? 180 : 20;
-        if (at.mHalf != slig.mHalf || std::abs(at.mX - slig.CentreX()) > NavGraph::GridStep(slig.mHalf) / 2 || at.mY < slig.mY2 - 8 || (at.mY - slig.mY2) * scale > drop)
+        if (at.mHalf != slig.mHalf || std::abs(at.mX - slig.CentreX()) > NavGraph::GridStep(slig.mHalf) / 2 || at.mY < std::min(slig.mY2 - 8, slig.mY1) || (at.mY - slig.mY2) * scale > drop)
         {
             continue;
         }
@@ -4275,8 +4278,27 @@ void Domain::Builder::Crossings()
             add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
+        // (got off the beast he rides: it is left standing there, and got on again there, by the way back onto it. Without that,
+        // a way that is got off for and back on after has no plan: Scrabania's path 8, off for the Slig taken over from the
+        // background and back on to ride by where it slept.)
+        std::vector<Goap::Fact> gives{regionFact(e.mTo)};
+        if (e.mKind == EdgeKind::eDismount && world.mMount.mRidden)
+        {
+            gives.push_back({Key::BeastLeft(e.mTo), 1});
+            for (std::size_t k = 0; k < edges.size(); k++)
+            {
+                if (edges[k].mKind == EdgeKind::eMount && edges[k].mFrom == e.mTo && edges[k].mTo == e.mFrom)
+                {
+                    DomainStep back;
+                    back.mKind = StepKind::eCross;
+                    back.mEdge = static_cast<s32>(k);
+                    add("Cross " + nav.EdgeName(edges[k]) + " " + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + "->" + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY),
+                        {regionFact(e.mTo), {Key::BeastLeft(e.mTo), 1}}, {regionFact(e.mFrom)}, 100 + edges[k].mCost, back);
+                }
+            }
+        }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
-            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e), step);
+            pre, gives, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e), step);
         // Or past a moving bomb that waits where it is put, once its switch has set it going round its track: timed
         // against it as it goes (GoToTask's flying mines). Scrabania's path 7: "flip the lever. Climb up to avoid the mine
         // you just activated and get back on your Elum. Wait until the mine is on the right then jump the gap".
@@ -8431,6 +8453,7 @@ void Domain::Builder::SligBursts()
                 step.mEntity = slig.mId;
                 step.mEdge = static_cast<s32>(n);
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
+                const std::size_t burst = d.mActions.size() - 1;
                 // Or walked first to a lever it can get to, by its floors, lifts and drops, and made to pull it there: what
                 // he can't get to himself. Scrabania's path 7: "climb the left ledges to the screen above and chant to
                 // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop
@@ -8480,6 +8503,10 @@ void Domain::Builder::SligBursts()
                     shoot.mTarget = other.mId + 1;
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and shoot Slig#" + std::to_string(other.mId) + " with it",
                         pre, {{Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 900, shoot);
+                    // (it bursts all the same after: taken over only to burst it, a Slig it could shoot is a waste, so that
+                    // costs more. Scrabania's path 8: looking about, the Slig asleep at 1528 was burst, and with it went the
+                    // only way to the guard of the gap to path 9. Left for if the shot keeps failing.)
+                    d.mActions[burst].mCost = std::max(d.mActions[burst].mCost, d.mActions.back().mCost + 1);
                 }
             }
         }

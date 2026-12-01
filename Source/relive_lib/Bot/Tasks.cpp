@@ -13688,7 +13688,8 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     for (const SligAt& s : world.mSligs)
     {
         // (one asleep is taken over as well as one awake: only looked for where it is wanted)
-        if ((s.mAsleep && mMine == 0) || nav.CameraOf(s.mX, s.mY - 5) != abeCam)
+        // (and one asleep that the plan takes over: Scrabania's path 8, the Slig asleep at 1528 chanted at from the background)
+        if ((s.mAsleep && mMine == 0 && (mTaking == 0 || s.mId != mTaking)) || nav.CameraOf(s.mX, s.mY - 5) != abeCam)
         {
             continue;
         }

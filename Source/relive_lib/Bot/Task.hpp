@@ -1943,10 +1943,16 @@ public:
     {
         mShootSlig = sligPlusOne;
     }
+    // The Slig to take over: chanted at even asleep
+    void Taking(u32 slig)
+    {
+        mTaking = slig;
+    }
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
     u32 mLever = 0;
     u32 mShootSlig = 0;
+    u32 mTaking = 0;
     s32 mLeverFrames = 0;
     bool mLeverStepWait = false;
     s32 mLiftHold = 0;

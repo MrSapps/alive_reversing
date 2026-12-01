@@ -78,6 +78,11 @@ inline u32 Calm(u32 entityId)
 }
 // A lift has been brought to a stop of it (the stop's feature) for a Glukkon to get on: only planned where a switch
 // calls Glukkons in (Zulag 1's lift at 2477, taken up by the first one)
+// The beast he rides is left standing at a cell (got off it there): got on again there
+inline u32 BeastLeft(s32 node)
+{
+    return 4000000 + static_cast<u32>(node);
+}
 inline u32 LiftAt(s32 stop)
 {
     return 7000000 + static_cast<u32>(stop);
