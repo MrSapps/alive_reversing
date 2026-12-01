@@ -1,4 +1,5 @@
 #include "NavGraph.hpp"
+#include "BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -1447,13 +1448,32 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
     s32 vx = vx100;
     s32 vy = vy100;
     bool falling = false;
+    // (over to the next screen: only onto a floor of its row, the skip between rows is not worked out here)
+    bool crossed = false;
     for (s32 tick = 0; tick < 240; tick++)
     {
-        const s32 nx = px + dir * vx;
+        s32 nx = px + dir * vx;
         const s32 ny = py + vy;
         if (WallBetween(px / 100, nx / 100, ny / 100, false, kRideWallHeight))
         {
             return kNoLanding;
+        }
+        // (AO: past a screen's last cell he is on the next screen's first, as a walk takes him: Scrabania's path 3, the
+        // hop off the island of 2502..2578 comes down past 2663, on the floor of the next screen at 3312)
+        if (!mInput.mIsAe)
+        {
+            const s32 span = kAoLastCellX + GridStep(false) - kAoFirstCellX;
+            const s32 inCam = Mod(nx / 100, kAoCamW);
+            if (dir > 0 && inCam >= kAoLastCellX + GridStep(false))
+            {
+                nx += (kAoCamW - span) * 100;
+                crossed = true;
+            }
+            else if (dir < 0 && inCam < kAoFirstCellX)
+            {
+                nx -= (kAoCamW - span) * 100;
+                crossed = true;
+            }
         }
         if (vy >= 0)
         {
@@ -1467,6 +1487,10 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
                 if (ly * 100 >= py - 100 && ly * 100 <= ny + 100)
                 {
                     if (FeatureAt(FeatureKind::eDeathDrop, nx / 100, ly - 5, false))
+                    {
+                        return kNoLanding;
+                    }
+                    if (crossed && FloorDiv(ly, kAoCamH) != FloorDiv(y, kAoCamH))
                     {
                         return kNoLanding;
                     }
@@ -1499,6 +1523,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     // gap at its bottom, in the way of the two moving bombs until they are blown up)
     const std::size_t footCount = mNodes.size();
     const std::size_t footEdges = edges.size();
+    const std::vector<BombCycle::Track> mineTracks = BombCycle::Tracks(mInput);
     for (std::size_t i = 0; i < footCount; i++)
     {
         const NavNode& n = mNodes[i];
@@ -1525,10 +1550,14 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     }
     const s32 step = GridStep(false);
     // The riding cell on a floor nearest x, or -1
+    // (AO: come down between a screen's last cell and its edge, he is on that cell as far as the cells go: Scrabania's
+    // path 3, the hop off the island of 2502..2578 lands at 2687, past the last cell 2663)
     const auto rideAt = [&](s32 line, s32 x) -> s32
     {
         const s32 foot = NodeOnLine(line, x);
-        return foot >= 0 && std::abs(mNodes[foot].mX - x) <= step / 2 ? mNodes[foot].mTwin : -1;
+        const bool margin = !mInput.mIsAe && foot >= 0 && ((Mod(x, kAoCamW) > kAoLastCellX && Mod(x, kAoCamW) < kAoLastCellX + step && Mod(mNodes[foot].mX, kAoCamW) == kAoLastCellX) ||
+                                                           (Mod(x, kAoCamW) < kAoFirstCellX && Mod(x, kAoCamW) >= kAoFirstCellX - step && Mod(mNodes[foot].mX, kAoCamW) == kAoFirstCellX));
+        return foot >= 0 && (std::abs(mNodes[foot].mX - x) <= step / 2 || margin) ? mNodes[foot].mTwin : -1;
     };
     const auto floorLine = [&](s32 x, s32 y) -> s32
     {
@@ -1571,6 +1600,19 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
         for (const NavExit& x : mExits)
         {
             exit = exit || x.mNode == n.mTwin;
+        }
+        // (nor where a flying mine's track comes by: getting on or off is some 80 frames stood still. Scrabania's path 3,
+        // off on the island of 2502..2578 under the three that go round over it)
+        for (const BombCycle::Track& track : mineTracks)
+        {
+            for (std::size_t k = 0; !exit && k < track.mXs.size(); k++)
+            {
+                const s32 tx1 = std::min(track.mXs[k], track.mXs[(k + 1) % track.mXs.size()]) - 15;
+                const s32 tx2 = std::max(track.mXs[k], track.mXs[(k + 1) % track.mXs.size()]) + 15;
+                const s32 ty1 = std::min(track.mYs[k], track.mYs[(k + 1) % track.mYs.size()]) - 25;
+                const s32 ty2 = std::max(track.mYs[k], track.mYs[(k + 1) % track.mYs.size()]) + 5;
+                exit = tx2 >= n.mX - 50 && tx1 <= n.mX + 50 && ty2 >= n.mY - 69 && ty1 <= n.mY;
+            }
         }
         if (!exit)
         {
@@ -1638,6 +1680,68 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 }
             }
         }
+    }
+    // Ridden running jumps where the first comes down short of where the next one's run-up begins, on its floor: taken
+    // together, as on foot (Build's running jumps), he never stops between them. Scrabania's path 3, "jump over the gap
+    // on the third screen and when you land jump again": the island of 2502..2578 is in the way of the mines that go
+    // round over it, and stood on it, one stops behind the beast.
+    {
+        const std::size_t have = edges.size();
+        for (std::size_t i = footEdges; i < have; i++)
+        {
+            const NavEdge a = edges[i];
+            if (a.mKind != EdgeKind::eRunJump || !mNodes[a.mFrom].mRide || a.mX2 != 0)
+            {
+                continue;
+            }
+            const s32 dir = a.mLeft ? -1 : 1;
+            const s32 land = mNodes[a.mTo].mX - dir * kRideJumpRunOut;
+            for (std::size_t k = footEdges; k < have; k++)
+            {
+                const NavEdge& b = edges[k];
+                if (k != i && b.mKind == EdgeKind::eRunJump && mNodes[b.mFrom].mRide && b.mLeft == a.mLeft && b.mX2 == 0 && mNodes[b.mFrom].mLine == mNodes[a.mTo].mLine &&
+                    (mNodes[b.mFrom].mX - land) * dir >= 0 && b.mTo != a.mFrom)
+                {
+                    NavEdge both = a;
+                    both.mTo = b.mTo;
+                    both.mCost = a.mCost + b.mCost - 20;
+                    both.mX2 = b.mX;
+                    edges.push_back(both);
+                }
+            }
+        }
+    }
+    // No ridden hop or jump starts from or comes down on a floor that lies wholly where a flying mine's track comes by: it
+    // is only gone across, in one of the jumps above (stopped there for a run-up, a mine that stops on its track stops by
+    // the beast; and come down on it, the run on after the landing takes it off the far end)
+    {
+        const auto underMines = [&](const NavNode& n)
+        {
+            if (n.mLine < 0 || n.mLine >= static_cast<s32>(mInput.mLines.size()))
+            {
+                return false;
+            }
+            const NavLine& line = mInput.mLines[static_cast<std::size_t>(n.mLine)];
+            for (const BombCycle::Track& track : mineTracks)
+            {
+                if (track.mXs.size() < 2)
+                {
+                    continue;
+                }
+                const s32 tx1 = *std::min_element(track.mXs.begin(), track.mXs.end()) - 15;
+                const s32 tx2 = *std::max_element(track.mXs.begin(), track.mXs.end()) + 15;
+                const s32 ty1 = *std::min_element(track.mYs.begin(), track.mYs.end()) - 25;
+                const s32 ty2 = *std::max_element(track.mYs.begin(), track.mYs.end()) + 5;
+                if (tx1 <= std::min(line.mX1, line.mX2) && tx2 >= std::max(line.mX1, line.mX2) && ty2 >= n.mY - 69 && ty1 <= n.mY)
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        edges.erase(std::remove_if(edges.begin() + static_cast<std::ptrdiff_t>(footEdges), edges.end(), [&](const NavEdge& e)
+                                   { return (e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && mNodes[e.mFrom].mRide && (underMines(mNodes[e.mFrom]) || underMines(mNodes[e.mTo])); }),
+                    edges.end());
     }
     // Into a cell a switch clears, or out of one: not until it is cleared, as on foot (Build's mines). And a hop or a
     // jump through such a hazard on the way (some 60 over the floor it goes from, the beast's height): the same.

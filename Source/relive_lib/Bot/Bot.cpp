@@ -1941,7 +1941,8 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
         // Running jumps with no stop between: only with a flying Slig about, which gets him where he stops
-        if (e.mX2 != 0)
+        // (ridden ones are the only way across the floor between them: NavGraph's ride layer)
+        if (e.mX2 != 0 && !know->mNav.Nodes()[e.mFrom].mRide)
         {
             bool flier = false;
             const NavNode& at = know->mNav.Nodes()[e.mFrom];
@@ -3797,7 +3798,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
         }
         // (running jumps taken together are for the way there, with a flying Slig about: to the plan they are
         // the same crossings as the jumps one by one)
-        if (know->mNav.Edges()[edge].mX2 != 0)
+        if (know->mNav.Edges()[edge].mX2 != 0 && !know->mNav.Nodes()[know->mNav.Edges()[edge].mFrom].mRide)
         {
             return false;
         }
