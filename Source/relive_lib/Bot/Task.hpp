@@ -160,6 +160,35 @@ private:
 
 // Say a sentry's password back to it (Domain::Sentries): at the cell mAt out of its reach, wait for it to listen,
 // say it word by word, and wait for it to be gone
+// AO's ring Mudokon (EntityKind::eRingMud): from the cell at beside it, hello, and its code said back as it sings it (or
+// as it wants it): it gives him the ring, or pulls its lever (Domain: eRingMud)
+class RingMudTask final : public Task
+{
+public:
+    RingMudTask(u32 mud, s32 at)
+        : mMud(mud)
+        , mAt(at)
+    {
+    }
+    ~RingMudTask() override;
+    std::string Name() const override
+    {
+        return "Give the code to RingMud #" + std::to_string(mMud);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mMud;
+    s32 mAt;
+    std::unique_ptr<GoToTask> mGo;
+    std::vector<u32> mSay;
+    bool mSaid = false;
+    s32 mWaits = 0;
+    s32 mHellos = 0;
+    s32 mHelloAt = -1000;
+    s32 mAfter = 0;
+};
+
 class PasswordTask final : public Task
 {
 public:
@@ -2813,19 +2842,26 @@ private:
 class ShrykullTask final : public Task
 {
 public:
-    explicit ShrykullTask(s32 node)
+    // ring: the ring's power (World::mRing) chanted with, not the Shrykull's
+    explicit ShrykullTask(s32 node, bool ring = false)
         : mNode(node)
+        , mRing(ring)
     {
     }
     ~ShrykullTask() override;
     std::string Name() const override
     {
-        return "Chant as the Shrykull from cell " + std::to_string(mNode);
+        return std::string(mRing ? "Chant with the ring" : "Chant as the Shrykull") + " from cell " + std::to_string(mNode);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    bool Has(const World& world) const
+    {
+        return mRing ? world.mRing : world.mShrykull;
+    }
     s32 mNode;
+    bool mRing;
     std::unique_ptr<GoToTask> mGo;
     bool mChanted = false;
     s32 mWaits = 0;

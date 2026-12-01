@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "../relive_lib/GameObjects/BaseAliveGameObject.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
@@ -243,6 +245,29 @@ public:
     void KillLiftPoint_194();
 
     virtual void VUpdate() override;
+
+    // For the bot (a Mudokon that sings its code, or wants the password, then gives the ring or pulls its lever:
+    // Brain_2_SingSequenceIdle, Brain_3_SingSequenceSing, Brain_4_SingSequencePassword): waiting for his hello, and
+    // listening for the code now
+    bool WantsHello() const
+    {
+        return field_1B8_brain_state == 2 && field_1BA_brain_sub_state == 2;
+    }
+    bool ListensForCode() const
+    {
+        // (singing its code, substate 2 is between its own words: what is said then cuts it short and it refuses)
+        return (field_1B8_brain_state == 3 && (field_1BA_brain_sub_state == 3 || field_1BA_brain_sub_state == 4)) || (field_1B8_brain_state == 4 && (field_1BA_brain_sub_state == 2 || field_1BA_brain_sub_state == 3));
+    }
+    // For the bot: its code as Abe's game speak, in the order it is said
+    std::vector<GameSpeakEvents> Code() const
+    {
+        std::vector<GameSpeakEvents> code;
+        for (s16 i = 0; i < field_1A8_code_length; i++)
+        {
+            code.push_back(Code_LookUp(field_1A4_code_converted, i, field_1A8_code_length));
+        }
+        return code;
+    }
     virtual GameSpeakListenerBase* VListener() override
     {
         return &mListener;

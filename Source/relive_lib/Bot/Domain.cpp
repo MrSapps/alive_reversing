@@ -59,6 +59,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eChimeLock: return "ChimeLock";
         case EntityKind::eMountBell: return "MountBell";
         case EntityKind::eDropper: return "Dropper";
+        case EntityKind::eRingMud: return "RingMud";
     }
     return "?";
 }
@@ -3190,6 +3191,7 @@ struct Domain::Builder final
     void GuardedLevers();
     void SligBursts();
     void SligSmashes();
+    void RingMuds();
     void SlogMineLures();
     void Sentries();
     void ChimeLocks();
@@ -3476,6 +3478,7 @@ Domain Domain::Builder::Run()
     MudLevers();
     SligBursts();
     SligSmashes();
+    RingMuds();
     SlogMineLures();
     Sentries();
     ChimeLocks();
@@ -3601,6 +3604,10 @@ void Domain::Builder::Start()
     d.mStart.Set(Key::kInvis, world.mInvisEver ? 1 : 0);
     d.mStart.Set(Key::kInvisNow, world.mInvisCharge || world.mInvisible || world.mInvisComing ? 1 : 0);
     d.mStart.Set(Key::kShrykull, world.mShrykull ? 1 : 0);
+    if (world.mRing)
+    {
+        d.mStart.Set(Key::kRing, 1);
+    }
 }
 
 // From region to region: the crossings of the nav graph, with what each needs
@@ -8271,6 +8278,123 @@ void Domain::Builder::SligSmashes()
                 add("Drop Dropper#" + std::to_string(drop.mId) + " on Slig#" + std::to_string(slig.mId) + " with Lever#" + std::to_string(lever.mId), {regionFact(use), {Key::Mud(slig.mId), 0}},
                     {{Key::Mud(slig.mId), 2}}, 400, step);
             }
+        }
+    }
+}
+
+// AO's ring Mudokons: hello, and its code back, from beside it: the ring's power, or its lever pulled. And with the
+// ring's power, a chant on a screen with bombs blows them up. (Scrabania's path 2: "obtain the Spirit Rings by saying
+// 'Hello' then repeating the following whistles ... head right and chant to eliminate the mine"; "Say 'Hello' then
+// offer up the password ... to make him pull the lever".)
+void Domain::Builder::RingMuds()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& mud : world.mEntities)
+    {
+        if (mud.mKind != EntityKind::eRingMud || mud.mGone)
+        {
+            continue;
+        }
+        const s32 at = nav.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf, 12);
+        if (at < 0)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> gives;
+        if (mud.mInputs[0] == 1)
+        {
+            gives.push_back({Key::kRing, 1});
+        }
+        else
+        {
+            // (its lever: the one a cell in front of it, Mudokon::Brain_6_LeverUse)
+            const s32 dir = mud.mOp == 1 ? -1 : 1;
+            for (const Entity& lever : world.mEntities)
+            {
+                if (lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch > 1 && lever.mHalf == mud.mHalf && std::abs(lever.mY2 - mud.mY2) <= 30 &&
+                    (lever.CentreX() - mud.CentreX()) * dir > 0 && std::abs(lever.CentreX() - mud.CentreX()) <= 2 * NavGraph::GridStep(mud.mHalf))
+                {
+                    gives.push_back({Key::Switch(lever.mSwitch), 1});
+                }
+            }
+        }
+        if (gives.empty())
+        {
+            continue;
+        }
+        // (from its own cell or up to two either side on its floor: it hears him on its screen. Scrabania's path 2: the
+        // one at 1318,800 stands against the wall at 1303, at the end of its floor)
+        std::set<s32> regions;
+        for (s32 off : {0, -1, 1, -2, 2})
+        {
+            const s32 stand = nav.NodeAt(nav.Nodes()[at].mX + off * NavGraph::GridStep(mud.mHalf), nav.Nodes()[at].mY, mud.mHalf, 12);
+            if (stand < 0 || nav.Nodes()[stand].mHazard || nav.Nodes()[stand].mLine != nav.Nodes()[at].mLine || (off != 0 && stand == at) || !regions.insert(mD.mRegions[stand]).second)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eRingMud;
+            step.mEntity = mud.mId;
+            step.mEdge = stand;
+            add(std::string(mud.mInputs[0] == 1 ? "Get the ring from" : "Have pull its lever") + " RingMud#" + std::to_string(mud.mId) + " from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY),
+                {regionFact(stand)}, gives, 200, step);
+        }
+    }
+    // The ring's power: on each screen with bombs, from the cell nearest them in each region that is three cells or
+    // more from every one of them (they go up round him)
+    std::map<s32, std::vector<const Entity*>> byCamera;
+    for (const Entity& e : world.mEntities)
+    {
+        if ((e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine) && !e.mGone)
+        {
+            byCamera[nav.CameraOf(e.CentreX(), e.mY2 - 5)].push_back(&e);
+        }
+    }
+    bool rings = false;
+    for (const Entity& mud : world.mEntities)
+    {
+        rings = rings || (mud.mKind == EntityKind::eRingMud && !mud.mGone && mud.mInputs[0] == 1);
+    }
+    for (const auto& screen : rings || world.mRing ? byCamera : std::map<s32, std::vector<const Entity*>>{})
+    {
+        std::vector<Goap::Fact> gives{{Key::kRing, 0}};
+        for (const Entity* e : screen.second)
+        {
+            gives.push_back({Key::Switch(e->mSwitch), 1});
+        }
+        std::map<s32, std::pair<s32, s32>> best;
+        for (s32 node = 0; node < static_cast<s32>(nav.Nodes().size()); node++)
+        {
+            const NavNode& at = nav.Nodes()[node];
+            if (at.mRide || at.mHazard || at.mLow || at.mLiftStop >= 0 || nav.CameraOf(at.mX, at.mY - 5) != screen.first)
+            {
+                continue;
+            }
+            s32 nearest = 100000;
+            for (const Entity* e : screen.second)
+            {
+                nearest = std::min(nearest, std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY));
+            }
+            if (nearest < 3 * NavGraph::GridStep(at.mHalf))
+            {
+                continue;
+            }
+            const auto found = best.find(mD.mRegions[node]);
+            if (found == best.end() || nearest < found->second.first)
+            {
+                best[mD.mRegions[node]] = {nearest, node};
+            }
+        }
+        for (const auto& from : best)
+        {
+            const s32 cell = from.second.second;
+            DomainStep step;
+            step.mKind = StepKind::eRingBlast;
+            step.mEdge = cell;
+            add("Blow up the bombs of screen " + std::to_string(screen.first) + " with the ring from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY),
+                {regionFact(cell), {Key::kRing, 1}}, gives, 250, step);
         }
     }
 }

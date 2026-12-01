@@ -95,6 +95,9 @@ enum class EntityKind : u8
     // A thing that falls from the ceiling once its switch (mSwitch) is set (FallingItem), and kills what it lands on:
     // its TLV's box, mInputs[0] its fall interval
     eDropper,
+    // AO's Mudokon that sings its code (or wants the password) after his hello, and given it back gives him the ring
+    // (mInputs[0] 1) or pulls the lever by it (mInputs[0] 0): RingMudokon
+    eRingMud,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -824,6 +827,21 @@ struct World final
         s32 mSwitch = -1;
     };
     MountAt mMount;
+    // The Mudokons of EntityKind::eRingMud about: where, whether one waits for his hello, or listens for its code now,
+    // and its code as the buttons that say it
+    struct ListenerAt final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mHalf = false;
+        bool mFacingLeft = false;
+        bool mWantsHello = false;
+        bool mListens = false;
+        std::vector<u32> mSay;
+    };
+    std::vector<ListenerAt> mListeners;
+    // He has the ring's power (AO: a ring Mudokon gave it): a chant blows up the bombs on his screen
+    bool mRing = false;
     // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
     // keeps him ahead of them
     std::vector<RockAt> mBeesAfter;

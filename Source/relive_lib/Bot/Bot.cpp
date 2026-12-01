@@ -639,6 +639,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<LiftCallTask>(step.mEntity, step.mEdge);
         case StepKind::eShrykull:
             return std::make_unique<ShrykullTask>(step.mEdge);
+        case StepKind::eRingBlast:
+            return std::make_unique<ShrykullTask>(step.mEdge, true);
+        case StepKind::eRingMud:
+            return std::make_unique<RingMudTask>(step.mEntity, step.mEdge);
         case StepKind::eBackPull:
             return std::make_unique<BackPullTask>(step.mEntity, action.mEffects[0].mValue, step.mOther, step.mEdge);
         case StepKind::eInvisAgain:
@@ -6498,6 +6502,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             for (const BeamAt& beam : mWorld.mBeams)
             {
                 mTrace += " beam" + std::to_string(beam.mX1) + ".." + std::to_string(beam.mX2) + "v" + std::to_string(beam.mVel256 / 256) + (beam.mDrift256 ? "g" : "");
+            }
+            for (const World::ListenerAt& l : mWorld.mListeners)
+            {
+                mTrace += " ringmud" + std::to_string(l.mX) + "," + std::to_string(l.mY) + (l.mWantsHello ? "h" : "") + (l.mListens ? "l" : "") + (mWorld.mRing ? "R" : "");
             }
             if (mWorld.mMount.mLive)
             {

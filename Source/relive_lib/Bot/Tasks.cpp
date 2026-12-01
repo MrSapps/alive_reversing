@@ -7202,6 +7202,92 @@ TaskStep PasswordTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Do(Prim::Wait(2));
 }
 
+RingMudTask::~RingMudTask() = default;
+
+TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* mud = world.Find(mMud);
+    if (!mud || mud->mGone)
+    {
+        return TaskStep::Failed("the Mudokon isn't there");
+    }
+    // (done once he has the ring, or it has taken the code and gone back to waiting: its lever is pulled)
+    if (mud->mInputs[0] == 1 && world.mRing)
+    {
+        return TaskStep::Done();
+    }
+    if (bot.AbeNode() != mAt)
+    {
+        if (!mGo)
+        {
+            mGo = GoToNode(mAt);
+        }
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            return TaskStep::Failed("not at the cell beside the Mudokon");
+        }
+    }
+    const World::ListenerAt* live = nullptr;
+    for (const World::ListenerAt& at : world.mListeners)
+    {
+        if (at.mHalf == mud->mHalf && std::abs(at.mX - mud->CentreX()) <= 40 && std::abs(at.mY - mud->mY2) <= 40)
+        {
+            live = &at;
+        }
+    }
+    if (!abe.Settled())
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    // (facing it: some want that, Mudokon's field_198_abe_must_face_mud, which is facing the other way from it)
+    const bool faceLeft = live ? !live->mFacingLeft : mud->CentreX() < abe.mX;
+    if (abe.mFacingLeft != faceLeft)
+    {
+        return TaskStep::Do(Prim::Face(faceLeft));
+    }
+    if (!mSay.empty())
+    {
+        const u32 word = mSay.front();
+        mSay.erase(mSay.begin());
+        return TaskStep::Do(Prim::Wait(3, word));
+    }
+    if (++mWaits > 1500)
+    {
+        return TaskStep::Failed("the Mudokon didn't take the code");
+    }
+    if (live && live->mWantsHello && mHellos < 4 && mWaits - mHelloAt > 60)
+    {
+        mHellos++;
+        mHelloAt = mWaits;
+        return TaskStep::Do(Prim::Wait(3, bot.SpeakHello()));
+    }
+    if (live && live->mListens && !mSaid)
+    {
+        bot.Log("the Mudokon listens: its code, " + std::to_string(live->mSay.size()) + " words");
+        mSay = live->mSay;
+        mSaid = true;
+        return Next(bot, lastFailed);
+    }
+    // (the lever kind: its code taken, it goes and pulls)
+    if (mSaid && live && !live->mListens && mud->mInputs[0] == 0 && ++mAfter > 90)
+    {
+        return TaskStep::Done();
+    }
+    mSaid = mSaid && !(live && live->mWantsHello);
+    return TaskStep::Do(Prim::Wait(2));
+}
+
 SlogMineTask::~SlogMineTask() = default;
 
 TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
@@ -23591,19 +23677,19 @@ TaskStep ShrykullTask::Next(Bot& bot, const std::string& lastFailed)
     if (mChanted)
     {
         // (until he is himself again: the power is gone with the chant)
-        if (abe.Settled() && !world.mShrykull)
+        if (abe.Settled() && !Has(world))
         {
             return TaskStep::Done();
         }
         if (++mWaits > 150)
         {
-            return TaskStep::Failed("he didn't turn back from the Shrykull");
+            return TaskStep::Failed(mRing ? "the ring's power wasn't used" : "he didn't turn back from the Shrykull");
         }
         return TaskStep::Do(Prim::Wait(4));
     }
-    if (!world.mShrykull)
+    if (!Has(world))
     {
-        return TaskStep::Failed("he hasn't the Shrykull's power");
+        return TaskStep::Failed(mRing ? "he hasn't the ring's power" : "he hasn't the Shrykull's power");
     }
     TaskStep step;
     if (!RunGo(mGo, bot, lastFailed, step))
@@ -23631,7 +23717,7 @@ TaskStep ShrykullTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Do(Prim::Wait(1));
     }
-    bot.Log("chanting as the Shrykull");
+    bot.Log(mRing ? "chanting with the ring's power" : "chanting as the Shrykull");
     mChanted = true;
     return TaskStep::Do(Prim::Wait(20, Btn::eChant));
 }

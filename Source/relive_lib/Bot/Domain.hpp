@@ -57,6 +57,8 @@ static const u32 kSlogLoose = 10;
 // He has the Shrykull's power (rescues at a Shrykull portal give it): a chant turns him into the Shrykull, which
 // zaps what Shrykull::CanKill takes on his screen
 static const u32 kShrykull = 11;
+// He has the ring's power (World::mRing): a chant blows up the bombs on his screen, and uses it up
+static const u32 kRing = 12;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
@@ -138,6 +140,8 @@ enum class StepKind : u8
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
+    eRingMud,   // from the cell mEdge, hello to Mudokon mEntity (EntityKind::eRingMud), then its code back: the ring, or its lever
+    eRingBlast, // to the cell mEdge and chant with the ring's power: the bombs on that screen go up
     eSmashSlig, // pull lever mEntity as Slig mOther walks under the thing it drops (EntityKind::eDropper), timed to land on it
     eBells,     // at the cell mEdge on the screen of the bells mEntity (ChimeLock), take them over and ring their code
     ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it

@@ -1003,6 +1003,15 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mOp = OpOf(t.mAction);
                     break;
                 }
+                case ReliveTypes::eRingMudokon:
+                {
+                    const auto& t = static_cast<const relive::Path_RingMudokon&>(tlv);
+                    e.mKind = EntityKind::eRingMud;
+                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    e.mOp = t.mFacing == relive::reliveXDirection::eLeft ? 1 : 0;
+                    e.mInputs[0] = t.mAction == relive::reliveSwitchOp::eSetTrue ? 0 : 1;
+                    break;
+                }
                 case ReliveTypes::eUXB:
                 {
                     const auto& t = static_cast<const relive::Path_UXB&>(tlv);
@@ -3054,6 +3063,30 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
 
+    // AO's ring Mudokons, and the ring's power
+    world.mListeners.clear();
+    world.mRing = !isAe && AO::gAbe && AO::gAbe->mRingPulseTimer > static_cast<s32>(sGnFrame) && AO::gAbe->mHaveShrykull == 0;
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eRingOrLiftMud)
+        {
+            continue;
+        }
+        const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
+        World::ListenerAt at;
+        at.mX = FP_GetExponent(pObj->mXPos);
+        at.mY = FP_GetExponent(pObj->mYPos);
+        at.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+        at.mFacingLeft = pObj->GetAnimation().GetFlipX();
+        at.mWantsHello = pMud->WantsHello();
+        at.mListens = pMud->ListensForCode();
+        for (const AO::GameSpeakEvents word : pMud->Code())
+        {
+            at.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
+        }
+        world.mListeners.push_back(at);
+    }
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)
