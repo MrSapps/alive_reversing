@@ -19,6 +19,7 @@
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAE/Mudokon.hpp"
 #include "../../AliveLibAE/UXB.hpp"
+#include "../../AliveLibAO/UXB.hpp"
 #include "../../AliveLibAE/Drill.hpp"
 #include "../GameObjects/GasCountDown.hpp"
 #include "../../AliveLibAE/MovingBomb.hpp"
@@ -608,11 +609,8 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 {
                     NavFeature f = MakeFeature(FeatureKind::eHazard, tlv, camera, id);
                     f.mHalf = static_cast<const relive::Path_UXB&>(tlv).mScale == relive::reliveScale::eHalf;
-                    // (a slap turns it off, in AE where the bot does that: then it is floor)
-                    if (GetGameType() == GameType::eAe)
-                    {
-                        f.mSwitch = World::HazardSwitch(id);
-                    }
+                    // (a slap turns it off: then it is floor)
+                    f.mSwitch = World::HazardSwitch(id);
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -1009,7 +1007,6 @@ static void BuildEntities(BinaryPath& path, World& world)
                 {
                     const auto& t = static_cast<const relive::Path_UXB&>(tlv);
                     e.mKind = EntityKind::eUxb;
-                    keep = GetGameType() == GameType::eAe;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mSwitch = World::HazardSwitch(e.mId);
                     break;
@@ -2779,18 +2776,17 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mUxbs.clear();
-    for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eUXB)
         {
-            const ::UXB* pUxb = static_cast<::UXB*>(pObj);
             UxbAt uxb;
             uxb.mX = FP_GetExponent(pObj->mXPos);
             uxb.mY = FP_GetExponent(pObj->mYPos);
             uxb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            uxb.mGreen = pUxb->IsGreen();
-            uxb.mOff = pUxb->IsOff();
+            uxb.mGreen = isAe ? static_cast<const ::UXB*>(pObj)->IsGreen() : static_cast<const AO::UXB*>(pObj)->IsGreen();
+            uxb.mOff = isAe ? static_cast<const ::UXB*>(pObj)->IsOff() : static_cast<const AO::UXB*>(pObj)->IsOff();
             world.mUxbs.push_back(uxb);
             // (and the one of the map it is: as it is now, not as its TLV last had it)
             for (Entity& e : world.mEntities)
