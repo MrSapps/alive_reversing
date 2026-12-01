@@ -2597,6 +2597,15 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
     }
     if (mount.mLive)
     {
+        // (on a lift's platform with it, at whichever of its stops: the lift carries it as it does him)
+        if (!mount.mRidden && mount.mPath == nav.Input().mPath && at.mLiftStop >= 0)
+        {
+            const NavFeature& stop = nav.Input().mFeatures[at.mLiftStop];
+            if (mount.mX >= stop.mX1 && mount.mX <= stop.mX2)
+            {
+                return 0;
+            }
+        }
         if (mount.mRidden || mount.mPath != nav.Input().mPath || nav.CameraOf(at.mX, at.mY - 5) != nav.CameraOf(mount.mX, mount.mY - 5) || std::abs(at.mY - mount.mY) > 12)
         {
             return -1;

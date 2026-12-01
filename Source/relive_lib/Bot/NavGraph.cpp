@@ -1492,11 +1492,15 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
 void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
 {
     // A twin for each cell on a full size floor it can stand on: not on a mine (it sets them off), a lift or a trap door
+    // (one that a switch clears is, as it is on foot, with the same condition: Scrabania's path 2, the floor past the
+    // gap at its bottom, in the way of the two moving bombs until they are blown up)
     const std::size_t footCount = mNodes.size();
+    const std::size_t footEdges = edges.size();
     for (std::size_t i = 0; i < footCount; i++)
     {
         const NavNode& n = mNodes[i];
-        if (n.mHalf || n.mHazard || n.mLiftStop >= 0 || n.mTrapDoor >= 0)
+        // (a lift's platform too: it carries the beast as it does him, and he works it on foot, NavGraph's ridden lift)
+        if (n.mHalf || (n.mHazard && n.mClear < 0) || n.mTrapDoor >= 0)
         {
             continue;
         }
@@ -1506,6 +1510,10 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
         r.mLine = n.mLine;
         r.mRide = true;
         r.mTwin = static_cast<s32>(i);
+        // (on a lift's platform: walked onto only while the lift is there, as on foot)
+        r.mLiftStop = n.mLiftStop;
+        r.mHazard = n.mHazard;
+        r.mClear = n.mClear;
         r.mHidden = n.mHidden;
         r.mHiddenStill = n.mHiddenStill;
         r.mZCover = n.mZCover;
@@ -1524,21 +1532,48 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
         s32 fy = 0;
         return FloorNear(x, y, false, 4, &fy);
     };
-    // The walks on foot from each cell, left and right
+    // The walks on foot from each cell, left and right, and the lifts
     std::vector<s32> footWalk(footCount * 2, -1);
+    std::vector<NavEdge> footLifts;
     for (const NavEdge& w : edges)
     {
         if (w.mKind == EdgeKind::eWalk && static_cast<std::size_t>(w.mFrom) < footCount)
         {
             footWalk[static_cast<std::size_t>(w.mFrom) * 2 + (w.mLeft ? 0 : 1)] = w.mTo;
         }
+        if (w.mKind == EdgeKind::eLift && static_cast<std::size_t>(w.mFrom) < footCount)
+        {
+            footLifts.push_back(w);
+        }
+    }
+    // A lift ridden with the beast on it: he gets off on the platform, works the lift on foot, and gets on again where it
+    // stops (the beast stands on the platform the while, Elum's BaseAliveGameObject_PlatformId). Scrabania's path 2:
+    // "Go down the elevator and obtain the Spirit Rings ... Have the Elum wait".
+    for (const NavEdge& lift : footLifts)
+    {
+        const s32 a = mNodes[lift.mFrom].mTwin;
+        const s32 b = mNodes[lift.mTo].mTwin;
+        if (a >= 0 && b >= 0)
+        {
+            AddEdge(edges, a, b, EdgeKind::eLift, lift.mCost + kMountCost + kDismountCost, lift.mFeature, lift.mLeft);
+        }
     }
     for (std::size_t i = footCount; i < mNodes.size(); i++)
     {
         const s32 from = static_cast<s32>(i);
         const NavNode n = mNodes[i];
-        AddEdge(edges, n.mTwin, from, EdgeKind::eMount, kMountCost, -1, false);
-        AddEdge(edges, from, n.mTwin, EdgeKind::eDismount, kDismountCost, -1, false);
+        // (not on a way out of the path: stopped there he goes out, and the beast is left behind it. Scrabania's path 2,
+        // off at 240,317 as he came in, and back there for it he was in path 1)
+        bool exit = false;
+        for (const NavExit& x : mExits)
+        {
+            exit = exit || x.mNode == n.mTwin;
+        }
+        if (!exit)
+        {
+            AddEdge(edges, n.mTwin, from, EdgeKind::eMount, kMountCost, -1, false);
+            AddEdge(edges, from, n.mTwin, EdgeKind::eDismount, kDismountCost, -1, false);
+        }
         for (s32 dir = -1; dir <= 1; dir += 2)
         {
             const bool left = dir < 0;
@@ -1598,6 +1633,32 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                     AddEdge(edges, back, to, EdgeKind::eRunJump, kRideJumpCost, -1, left);
                     edges.back().mX = n.mX;
                 }
+            }
+        }
+    }
+    // Into a cell a switch clears, or out of one: not until it is cleared, as on foot (Build's mines). And a hop or a
+    // jump through such a hazard on the way (some 60 over the floor it goes from, the beast's height): the same.
+    // Scrabania's path 2, the jump over the gap at its bottom went through the still moving bomb at 2525,1594.
+    for (std::size_t i = footEdges; i < edges.size(); i++)
+    {
+        NavEdge& e = edges[i];
+        e.mClear = mNodes[e.mTo].mClear >= 0 ? mNodes[e.mTo].mClear : mNodes[e.mFrom].mClear;
+        if (e.mClear >= 0 || (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump))
+        {
+            continue;
+        }
+        const NavNode& a = mNodes[e.mFrom];
+        const NavNode& b = mNodes[e.mTo];
+        const s32 x1 = std::min(a.mX, b.mX);
+        const s32 x2 = std::max(a.mX, b.mX);
+        const s32 y1 = std::min(a.mY, b.mY) - 60;
+        const s32 y2 = std::max(a.mY, b.mY);
+        for (const NavFeature& f : mInput.mFeatures)
+        {
+            if (f.mKind == FeatureKind::eHazard && f.mSwitch > 0 && f.mX2 >= x1 && f.mX1 <= x2 && f.mY2 >= y1 && f.mY1 <= y2)
+            {
+                e.mClear = static_cast<s32>(&f - mInput.mFeatures.data());
+                break;
             }
         }
     }

@@ -3897,6 +3897,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         case EdgeKind::eRunJump:
             return RunJumpStep(bot, lastFailed, way);
         case EdgeKind::eLift:
+            // (ridden: off the beast on the platform, the lift worked on foot, and on it again where it stops)
+            if (nav.Nodes()[first.mFrom].mRide)
+            {
+                return RideLiftStep(bot, way);
+            }
             mLastEdge = path[0];
             return TaskStep::Do(Prim::Lift(nav.Nodes()[first.mTo].mY));
 
@@ -3918,6 +3923,41 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TeleportStep(bot, lastFailed, way);
     }
     return TaskStep::Failed("unknown edge");
+}
+
+TaskStep GoToTask::RideLiftStep(Bot& bot, const Way& way)
+{
+    const AbeState& abe = way.mAbe;
+    const NavGraph& nav = way.mNav;
+    const NavEdge& lift = way.mFirst;
+    const NavNode& to = nav.Nodes()[lift.mTo];
+    mLastEdge = -1;
+    // Got off on the platform: the lift taken down (or up) on foot; there, back on (MountStep's way)
+    if (abe.mRiding)
+    {
+        if (std::abs(abe.mY - to.mY) <= 12)
+        {
+            // (there already, riding: done with it)
+            mLastEdge = way.mPath[0];
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (abe.mMove != Move::eIdle)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mSayStay = true;
+        return TaskStep::Do(Prim::Press(Btn::eDown, 4));
+    }
+    if (std::abs(abe.mY - to.mY) > 12)
+    {
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        return TaskStep::Do(Prim::Lift(to.mY));
+    }
+    // (at the stop: on again)
+    return MountStep(bot, way);
 }
 
 TaskStep GoToTask::MountStep(Bot& bot, const Way& way)

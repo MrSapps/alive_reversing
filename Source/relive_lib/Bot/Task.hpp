@@ -1057,6 +1057,7 @@ private:
     TaskStep PortalStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep TeleportStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep MountStep(Bot& bot, const Way& way);
+    TaskStep RideLiftStep(Bot& bot, const Way& way);
     TaskStep DismountStep(Bot& bot, const Way& way);
     std::string mName;
     std::function<bool(s32)> mIsGoal;
