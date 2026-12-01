@@ -49,7 +49,11 @@ Decisions of 2026-11-30 and 2026-12-01 (taken without you; detail in DATA 7 to 9
 21. **A mod's `game_config.json` is laid over the game's, section by section** (`GameConfigMerge`, DATA 9): a section the mod lacks comes from the game, an empty section means none, `global_switches` is a union (the mod's names first). A complete mod file that left a section out on purpose now gets the game's. Reverse: `ResourceManager::GameConfigText`.
 22. **Path version 36 drops `map.overlay_id`**; every converted data directory must be converted again to lose it (a file with it still loads).
 23. **The Abe save blob grew by 4 bytes in both games** (`mThrowableType`), with no save version bump: old saves load, new saves open in the previous engine. A bump is one line if you want old builds to refuse them. Every hash comparison of Abe across this change must leave the blob out (the classifier in `build-editor/stage11/classify3.py` does it field by field).
-24. **Editor, taken for you**: the mod is the unit of work; the settings are tabs; path ids are 1 to 99; dragged link routes are stored in an `editor` block of the path json (the engine ignores it); types that only have a position have no box (`RectUse`, 14 types decided by reading constructors); the animation of objects is on by default; the AE lever keeps its box; a refused pickup is silent; the start form copies the engine's meaning of `start`.
+24. **Editor, taken for you**: the mod is the unit of work; the settings are tabs; path ids are 1 to 99; dragged link routes are stored in an `editor` block of the path json (the engine ignores it); types that only have a position have no box (`RectUse`, 14 types decided by reading constructors); the animation of objects is on by default; a refused pickup does nothing but Abe's angry word (item 25); the start form copies the engine's meaning of `start`.
+
+25. **Refused pickup: Abe says his angry line, sound only** (DATA, `ThrowableCarry.hpp`, `Abe.cpp` of both games): once per attempt, no event, so Mudokons and Slogs do not hear it; the once-per-attempt flag is not saved (a quickload during an attempt may say it once more); nobody listened to it, only the two ctest scenarios count the sound calls (`EXPECT_PATTERN`/`EXPECT_COUNT` in `run_automation.cmake`).
+26. **The AE lever keeps its rectangle** (your decision: "keep the box so we can merge"). Why it is needed and not like Abe's rule: only `Slig::FindLever` of a Slig following a Glukkon reads the rectangle, as an AREA the Slig stands in; none of the 332 original levers matches a position rule of Abe's kind (0 of 332) and 116 of 332 are a fixed zone (`RECT_USE.md`, lever section). Not run: a Glukkon-led Slig using a lever in the game (no script makes one), so that reader is read from the code, not seen. AO's lever has no box.
+27. **A mod's `level_info.json` and `theme.json` stay whole-file overrides, and the editor writes a full copy** of the game's file as the start of a mod level's file (levels with no own file show the game's values; Remove override deletes it). The copy goes stale if the game's file changes later (the mod keeps the old values); the game has never been run with a copied file by me; the UI agent's tests check what the editor writes. Example mods for modders were declined.
 
 Earlier questions still open: the dangling path TLV pointer fix, drill save-state fields, the AO well bake default, the AE `visited_*` new-game quirk, guide screenshots.
 
@@ -68,6 +72,7 @@ Earlier questions still open: the dangling path TLV pointer fix, drill save-stat
 - **Tint and recolour previews are not proven by pixels.** No tinted preview was compared with a game screenshot (EDITOR 5 batch 2); the tests only check that the preview changes with the table and comes back on undo.
 - **The AO pulley rule was never run.** `PulleyInit::Find` (AE `LiftPoint::CreatePulleyIfExists`) has an AE unchanged-proof on three cameras and a unit test; AO lifts use the editor's copy of the rule and no AO game run covers it.
 - **`level_info.json` and `theme.json` are overridden as whole files** by a mod, unlike `game_config.json`: a mod level folder with its own `level_info.json` that lacks `tints`, `palettes` or `mudokons` has none of them (DATA 9, last list). A mod that copies a game file and edits one line is fine; one that writes a minimal file loses the rest.
+- **Tests that depend on machine load.** `LinkRoute.TheBusiestPathsLinksAreRoutedFast` is a timing test (it failed once when the machine was busy), and one `EditorAutomationTests` test failed once under load without a cause found (it passed on rerun). A red run of these on a busy machine is not evidence of a regression, and a green one does not clear them.
 - **The moved game code was proven narrowly.** `BirdPortalInit` and the sine table (BirdPortal constructors, `Dove::VUpdate`), `LcdLayout::GasSecondsFromTimer`, `PulleyInit::Find`, `ShadowZoneColour`, the `StatusLightInit` display rule and `SpriteFx::ApplyMatrix` were each proven by the UI agent on a few cameras; the merge proof (section 4) is the first run over many cameras and found no difference outside the explained ones, but a path the lists do not reach is covered only by those narrow proofs.
 - **Game and editor placement agree because they call the same code.** Paired doors still differ by 1 pixel in the placed-objects output; not looked into.
 
@@ -84,6 +89,8 @@ Earlier questions still open: the dangling path TLV pointer fix, drill save-stat
 - **The "every camera as a mod start" sweep** shows no crash in 30 frames, not that play works.
 - **GUI tests run offscreen:** no real mouse, window manager, HiDPI or native dialogs. A dialog left unanswered is auto-rejected after 1 s, so a wrong prompt reads as "cancelled".
 - **The merge of 2026-12-01 (72a007dec) against d0cb39a23** (`REFACTOR_PLAN.md`, last proof section): ctest 46 of 47 (only the 4 known bot failures); every AE and AO hash difference on 73 and 134 cameras classified field by field as Abe's new save field or the sacks' numeric animation id, nothing else; pixels identical except the AE bone bags (1/255, 3 cameras) and one AO camera that differs from itself; 22 gib scenarios identical in pixels; 23 AE and 30 AO converted original saves loaded in both engines (21 AE and all 30 AO load; AE `ATTR0015` and `0019`, saves made in ender levels, abort in both under the harness and are not proven); render test captures identical.
+- **The merge of editor-work-data c9d5b302c and editor-work-ui 6e67e1bba** (`REFACTOR_PLAN.md`): ctest 50 of 51 (only the 4 known bot failures); world hashes of the engine before and after on the same data, over 74 AE and 134 AO cameras, byte-identical; `data_version.json` untouched. Not shown: the angry word itself (counted by two ctest scenarios, never listened to), and anything beyond 200 frames of idle play.
+- **`TMPDIR` must stay short for the editor tests.** The automation socket lives in `TMPDIR` and a Unix socket path holds 107 bytes: with a long `TMPDIR` every `EditorAutomationTests` test waits 30 s and fails (an hour for the whole run). Not guarded in the test code.
 - **Not proven in that merge: speed.** The render test ran while the machine had a load average of 5 to 6; the merged tree is not shown to be as fast as the old one (best of three: 31 of 60 scenes 10 to 40 % slower, in OpenGL scenes too, so more likely the machine than `SpriteFx::ApplyMatrix`). Measure again on an idle machine.
 - **Proof scripts live in `build-*/`, outside git.**
 
@@ -127,8 +134,11 @@ All exist in the tree this work started from.
 - Editor: palette swaps, gib and particle tints are not previewed; the mod tree lists only the mod's own levels; no "Pick in view" for the start position.
 - The bot was not checked against mod levels or named switches.
 
-## 8. Cleanup still to do
+## 8. Cleanup done (2026-12-01) and still to do
 
-- Throwaway worktrees: `/home/snake/dev/alive_reversing-ref`, `/home/snake/dev/alive_reversing-editor3-base`.
-- Data copies: `/home/snake/dev/editor_game_data*` (many, several GB each); keep `editor_game_data_raw`.
+Done on your approval: the reference worktrees (`alive_reversing-ref`, `alive_reversing-editor3-base`) and every lettered data copy `editor_game_data_*` except `editor_game_data_raw` and `editor_game_data_w` (my reference data) were removed; your AE converted data was replaced by a fresh conversion, and the old one is kept at `/home/snake/dev/editor_game_data2/ae_converted_old`. The proofs after this point therefore compare the merged engine with a copy of the engine of 23a4ea717 (`build-editor/stage11/relive_ref_23a4`) on the same data, not with the original tree.
+
+Still to do:
+
+- Nothing of mine is left but `editor_game_data_raw`, `editor_game_data_w` and the proof files in `build-editor/stage11` (several GB: delete when the review is done).
 - Branches `editor-work-ui` and `editor-work-data` are fully merged into `editor-work`.

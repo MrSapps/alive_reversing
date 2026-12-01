@@ -701,6 +701,15 @@ Fast-forward from d0cb39a23 (32 commits): the throwable Abe carries (`ThrowableC
 * **`check_pended_animations.py --convert`**: 604 requests, 0 missing. **Placed-objects test**: output identical to the last run (AE and AO).
 * **Render test** (`relive_render_test -auto`, offscreen software GL; the reference's captures as the baseline): both renderers' captures identical (0 failed, no `baseline_diff` files; the 2 warnings are the existing "frame that draws nothing" ones). Draw calls and uploads per frame are equal in every scene. Time: not proven faster or equal. The machine was busy (load average 5 to 6); three runs of each binary give means of 2.43, 2.95 and 2.45 ms (reference) against 2.87, 2.72 and 3.01 ms (merged), and the best of three of 31 of 60 scenes is 10 to 40 % slower on the merged tree, in OpenGL scenes that never call `SpriteFx::ApplyMatrix` as much as in SDL3 ones. A slowdown from the merge is possible and should be measured again on an idle machine.
 
+### Merge of editor-work-data (c9d5b302c) and editor-work-ui (6e67e1bba) into editor-work: proof (2026-12-01)
+
+Merge commits 5e2cae32b and 379ee9549, no conflicts of any kind. Engine change: Abe says his angry word at a refused throwable pickup (`ThrowableCarry.hpp`, `Abe.cpp` of both games, sound only) and the test script runner gained `EXPECT_PATTERN`/`EXPECT_COUNT`; the rest is editor and docs. Reference: a copy of the engine of 23a4ea717 (`build-editor/stage11/relive_ref_23a4`); the same data copy `editor_game_data_w` for both (no reconversion: `data_version.json` of both games has the same md5 and modification time before and after all runs).
+
+* **ctest** (`-DRELIVE_TEST_DATA_IS_DISPOSABLE=ON`, own data): 50 of 51 pass; the one failure is `relive_lib_tests` with only the 4 known bot tests (672 of 676 pass).
+* **200-frame world hash**, reference binary against merged binary: AE 74 cameras and AO 134 (the whole lists of the last proof), byte-identical over every frame and object (the hash logs with the pointer-bearing `raw` lines left out, as before). Nothing to classify.
+* Not shown by the hash: the new sound at a refused pickup (only the two ctest scenarios `throwable_refusal_speaks_once_*` count its calls) and anything that is not idle play.
+* A first ctest run on the merged tree hung in `EditorAutomationTests` for an hour: every test waited 30 s for the editor's automation socket. Cause: I had set `TMPDIR` to a path under `build-editor/stage11`, and Qt puts the socket named `relive-editor-automation-test-<pid>-<id>` in `TMPDIR`; a Unix socket path is limited to 107 bytes, so `listen` failed with error 22. With a short `TMPDIR` (a link `/home/snake/dev/.rt` to a directory under `build-editor`) the test passes in 98 s. Anyone who redirects `TMPDIR` for the editor tests must keep it short.
+
 ### Known warnings (not changed)
 
 A from-scratch start of `rupture_farms_return 7 5` twice logs two "wasn't pended" warnings, for animation ids 24 (`Meat_Gib` by the enum order) and 690 (`Explosion_Stick`): they are the same on the data branch before the merges and on this tree, and the AE `Explosion_Stick` ones are older. Not changed on purpose.
