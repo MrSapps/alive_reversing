@@ -11023,6 +11023,7 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
                 const s32 stand = mStand;
                 mGo = std::make_unique<GoToTask>("to the UXB", [stand](s32 n)
                                                  { return n == stand; });
+                mGo->SetQuiet(mArm);
             }
             if (!RunGo(mGo, bot, lastFailed, go) || go.mKind == TaskStep::Kind::eFailed)
             {
@@ -11033,6 +11034,23 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (under a flying mine's track he stays down throughout: up is into the mine)
     const bool mines = GoToTask::MinesOverhead(bot, bot.AbeNode());
+    // Armed: rolled off the floor on the side it was armed from, at once, before the Slig is back over it (it is
+    // crouched for the slap, and a roll is quick and quiet). Scrabania's path 1: "then roll to the right off the
+    // ledge".
+    if (mArm && !uxb->mOff && mStand >= 0 && std::abs(abe.mY - mY) <= (mHalf ? 15 : 30) && mRollOffs < 120)
+    {
+        mRollOffs++;
+        const bool right = nav.Nodes()[mStand].mX > mX;
+        if (abe.mMove == Move::eCrouch || abe.mMove == Move::eRoll)
+        {
+            return TaskStep::Do(Prim::Wait(1, right ? Btn::eRight : Btn::eLeft));
+        }
+        if (abe.mMove == Move::eIdle)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eDown));
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
     if (uxb->mOff != mArm)
     {
         // (up again where that is clear of drills; under one, the way on stands him up when it is: GoToTask)
@@ -11043,11 +11061,12 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Done();
     }
 
-    // Armed for a Slig that walks over it: gone up onto its floor only once the Slig has its back to where he arms it
-    // from and has walked on past the bomb, away (on to the end of its beat, its stand there and its turn: the time
-    // to get up, arm it and go). Scrabania's path 1: "When the Slig is walking away pull up and sneak to the left and
-    // arm the bomb".
-    if (mArm && mStand >= 0 && std::abs(abe.mY - mY) > (mHalf ? 15 : 30))
+    // Armed for a Slig that walks over it: up to its floor only as the Slig turns its back and walks away, from under
+    // its ledge (or hung from it): its walk to the far end of its beat and its stand there are the time to get to the
+    // bomb, arm it and roll off. Scrabania's path 1: "Jump over the bomb on the ground and hang on the ledge. When the
+    // Slig is walking away pull up and sneak to the left and arm the bomb".
+    const bool under = abe.mY > mY + (mHalf ? 15 : 30) && std::abs(abe.mX - (mStand >= 0 ? nav.Nodes()[mStand].mX : mX)) <= 3 * NavGraph::GridStep(mHalf) && abe.Settled();
+    if (mArm && mStand >= 0 && (abe.mMove == Move::eHang || under))
     {
         const s32 side = nav.Nodes()[mStand].mX > mX ? 1 : -1;
         for (const SligAt& slig : bot.GetWorld().mSligs)
@@ -11056,14 +11075,14 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 continue;
             }
-            // (one turning round faces the way it turns to)
+            // (one turning round faces the way it turns to; one stood still at the end of its beat is about to turn)
             const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
-            const bool away = (facesLeft ? -1 : 1) == -side && (slig.mX - mX) * side < 0;
+            const bool away = (facesLeft ? -1 : 1) == -side && slig.mMotion != 0 && slig.mMotion != 5;
             if (!away && mArmWaits < 3000)
             {
                 if (mArmWaits++ == 0)
                 {
-                    bot.Log("arming the UXB at " + std::to_string(mX) + ": waiting for the Slig at " + std::to_string(slig.mX) + " to walk away past it");
+                    bot.Log("arming the UXB at " + std::to_string(mX) + ": hung from the ledge till the Slig at " + std::to_string(slig.mX) + " walks away");
                 }
                 return TaskStep::Do(Prim::Wait(1));
             }
@@ -11108,6 +11127,9 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         // at 1762,980 under a drill that comes down to the floor: walked to as the drill was up, slapped, and stood up
         // into it.)
         mGo->SetDwell(72);
+        // (arming it for a Slig on that floor, sneaked: a walk is heard, and it turns to it. Abe::Motion_1_WalkLoop puts
+        // out a suspicious noise, Motion_42_SneakLoop none)
+        mGo->SetQuiet(mArm);
         // (rolled there, not up and down again: the final Zulag's UXB at 1762, rolled to under the drill as it rose
         // and stood up into it)
         mGo->SetStayDown();
@@ -11162,6 +11184,41 @@ s32 UseTask::ClockOwed(const World& world, s32 sw, s32 want)
         }
     }
     return owed;
+}
+
+bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId)
+{
+    const World& world = bot.GetWorld();
+    const Entity* lev = world.Find(lever);
+    const Entity* drop = nullptr;
+    for (const Entity& e : world.mEntities)
+    {
+        drop = drop ? drop : (lev && e.mKind == EntityKind::eDropper && e.mSwitch == lev->mSwitch ? &e : nullptr);
+    }
+    const SligAt* slig = nullptr;
+    for (const SligAt& s : world.mSligs)
+    {
+        slig = slig ? slig : (s.mId == sligId ? &s : nullptr);
+    }
+    if (!drop || !slig)
+    {
+        return false;
+    }
+    // Frames till it is down on the Slig's floor: the pull (the switch goes over some 8 frames into it), and the fall
+    // (FallingItem.cpp: 1.8 more a frame, at most 20)
+    const s32 scale = drop->mHalf ? 2 : 1;
+    s32 frames = 8;
+    s32 fell = 0;
+    for (s32 v = 0; fell < (slig->mY - drop->mY1) * 100 && frames < 200; frames++)
+    {
+        v = std::min(v + 180 / scale, 2000 / scale);
+        fell += v;
+    }
+    // Where the Slig is by then, walking (Slig's walk: some 3 a frame, 1.5 at half size), and whether that is under it
+    // (its box and the Slig's, half a cell either way)
+    const bool walking = slig->mMotion == 2;
+    const s32 ahead = walking ? (slig->mFacingLeft ? -1 : 1) * frames * 3 / scale : 0;
+    return walking && std::abs(slig->mX + ahead - drop->CentreX()) <= 12 / scale;
 }
 
 TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
@@ -11496,6 +11553,11 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             if (abe.mFacingLeft != faceLeft)
             {
                 return TaskStep::Do(Prim::Face(faceLeft));
+            }
+            if (mWhen && !mWhen(bot) && mWhenWaits++ < 6000)
+            {
+                mTries--;
+                return TaskStep::Do(Prim::Wait(1));
             }
             return TaskStep::Do(Prim::Press(Btn::eAction));
         case EntityKind::ePullRing:

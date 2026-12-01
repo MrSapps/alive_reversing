@@ -138,6 +138,7 @@ enum class StepKind : u8
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
+    eSmashSlig, // pull lever mEntity as Slig mOther walks under the thing it drops (EntityKind::eDropper), timed to land on it
     eBells,     // at the cell mEdge on the screen of the bells mEntity (ChimeLock), take them over and ring their code
     ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it
     eSlogMine,  // from the cell mEdge on the screen of Slog mEntity, a word to set it after him, then a running jump
@@ -358,6 +359,11 @@ struct Domain final
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not
     static s32 MountFrom(const NavGraph& nav, const World& world, s32 node);
+    // A way ridden onto the floor of a Slig awake there from off it (the beast is heard and seen, and he is shot off
+    // it): that Slig, or 0
+    static u32 RideOntoSlig(const NavGraph& nav, const World& world, const NavEdge& e);
+    // A UXB that is off in the beat of this Slig on its floor, to be armed for it (Builder::UxbThing), or null
+    static const Entity* ArmableFor(const NavGraph& nav, const World& world, const Entity& slig);
     // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;

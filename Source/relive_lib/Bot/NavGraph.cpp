@@ -1966,8 +1966,10 @@ void NavGraph::Build(const NavInput& input)
                         // (and any that goes down a screen, short as its height is with the skip left out: Scrabania's
                         // path 1, off 3487,317 to the right past the end of the floor at 697 that ends at 3525, and
                         // on down onto the mine at 3551,796)
+                        // (and short ones too: he drifts on as he falls whatever the height. Scrabania's path 1, off the end of
+                        // the floor at 697 at 3525, 99 down onto the mine at 3551,796.)
                         const s32 rows = FloorDiv(fy, kAoCamH) - FloorDiv(n.mY, kAoCamH);
-                        if (!mInput.mIsAe && (height >= 150 || rows > 0))
+                        if (!mInput.mIsAe)
                         {
                             // (the height is what he falls: what is skipped between screens is not in it)
                             const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;

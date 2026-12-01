@@ -58,6 +58,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eSentry: return "Sentry";
         case EntityKind::eChimeLock: return "ChimeLock";
         case EntityKind::eMountBell: return "MountBell";
+        case EntityKind::eDropper: return "Dropper";
     }
     return "?";
 }
@@ -2543,6 +2544,48 @@ bool Domain::WebUp(const NavGraph& nav, s32 from, s32 to, s32* webX)
     return false;
 }
 
+u32 Domain::RideOntoSlig(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    // (onto it from another floor, or got on on it)
+    if (!to.mRide || (from.mRide && from.mLine == to.mLine))
+    {
+        return 0;
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        const s32 at = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
+        if (at >= 0 && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && !slig.mHalf && nav.Nodes()[at].mLine == to.mLine)
+        {
+            return slig.mId;
+        }
+    }
+    return 0;
+}
+
+const Entity* Domain::ArmableFor(const NavGraph& nav, const World& world, const Entity& slig)
+{
+    const s32 sligAt = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
+    if (sligAt < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
+    {
+        return nullptr;
+    }
+    for (const Entity& uxb : world.mEntities)
+    {
+        if (uxb.mKind != EntityKind::eUxb || !uxb.mGone || uxb.mHalf != slig.mHalf || uxb.CentreX() < slig.mBeatMin || uxb.CentreX() > slig.mBeatMax)
+        {
+            continue;
+        }
+        const s32 at = nav.NodeAt(uxb.CentreX(), uxb.mY2, uxb.mHalf, 12);
+        if (at >= 0 && nav.Nodes()[at].mLine == nav.Nodes()[sligAt].mLine)
+        {
+            return &uxb;
+        }
+    }
+    return nullptr;
+}
+
 s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& at = nav.Nodes()[node];
@@ -3146,6 +3189,7 @@ struct Domain::Builder final
     void MudLevers();
     void GuardedLevers();
     void SligBursts();
+    void SligSmashes();
     void SlogMineLures();
     void Sentries();
     void ChimeLocks();
@@ -3431,6 +3475,7 @@ Domain Domain::Builder::Run()
     DrillsOverMudokons();
     MudLevers();
     SligBursts();
+    SligSmashes();
     SlogMineLures();
     Sentries();
     ChimeLocks();
@@ -3529,7 +3574,8 @@ void Domain::Builder::Start()
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
-                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount; });
+                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
+                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0; });
 
     // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
     for (const Entity& e : world.mEntities)
@@ -3793,6 +3839,12 @@ void Domain::Builder::Crossings()
         {
             pre.push_back({Key::Switch(mountSwitch), 1});
         }
+        // (ridden onto a Slig's floor: with it dead. Scrabania's path 1, the Slig of 1501..2599 the guide smashes with
+        // the rock of the lever at 2577 before he rides by.)
+        if (const u32 guard = RideOntoSlig(nav, world, e))
+        {
+            pre.push_back({Key::Mud(guard), 2});
+        }
         if (barrier)
         {
             // (an electric wall whose lever an angry Mudokon keeps pulling is off by turns: crossed while he is at
@@ -4030,7 +4082,9 @@ void Domain::Builder::Crossings()
                     continue;
                 }
                 // (with no Brews, where its beat is so short that he lands in it wherever it is: NarrowBeatLanding)
-                if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId)
+                // (or a bomb in its beat to be armed for it: Scrabania's path 1, down from the bell onto the floor of
+                // the Slig at 3387 that turns to the landing, "arm the bomb ... The Slig will eventually trip the bomb")
+                if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig))
                 {
                     continue;
                 }
@@ -5840,9 +5894,7 @@ void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, Do
         const s32 at = nav.NodeAt(entity.CentreX(), entity.mY2, entity.mHalf, 12);
         for (const Entity& slig : at >= 0 ? world.mEntities : std::vector<Entity>{})
         {
-            const s32 sligAt = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
-            if (sligAt < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != entity.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}) ||
-                nav.Nodes()[sligAt].mLine != nav.Nodes()[at].mLine || slig.mBeatMax <= slig.mBeatMin || entity.CentreX() < slig.mBeatMin || entity.CentreX() > slig.mBeatMax)
+            if (ArmableFor(nav, world, slig) != &entity || d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 continue;
             }
@@ -5850,6 +5902,44 @@ void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, Do
             {
                 const s32 stand = nav.NodeAt(nav.Nodes()[at].mX + side * NavGraph::GridStep(entity.mHalf), nav.Nodes()[at].mY, entity.mHalf, 12);
                 if (stand < 0 || stand == at || nav.Nodes()[stand].mLow || nav.Nodes()[stand].mHazard || nav.Nodes()[stand].mLine != nav.Nodes()[at].mLine)
+                {
+                    continue;
+                }
+                // (on the side of it the floor goes off to another on, away from the bomb: off he goes that way as the
+                // Slig comes back. Not between it and the end of a floor with no way off: back over the bomb is in the
+                // Slig's face. Scrabania's path 1, the floor at 697 walled at 3351: "arm the bomb then roll to the
+                // right off the ledge".)
+                bool off = false;
+                for (s32 cur = stand, guard = 0; cur >= 0 && !off && guard < 64; guard++)
+                {
+                    s32 next = -1;
+                    const NavNode& c = nav.Nodes()[cur];
+                    for (s32 k = c.mFirstEdge; k < c.mFirstEdge + c.mEdgeCount; k++)
+                    {
+                        const NavEdge& w = nav.Edges()[k];
+                        const NavNode& to = nav.Nodes()[w.mTo];
+                        if (to.mRide || (to.mX - c.mX) * side <= 0)
+                        {
+                            continue;
+                        }
+                        if (to.mLine == c.mLine && w.mKind == EdgeKind::eWalk)
+                        {
+                            next = w.mTo;
+                        }
+                        else if (to.mLine != c.mLine && (w.mKind == EdgeKind::eFall || w.mKind == EdgeKind::eHoistDown || w.mKind == EdgeKind::eWalk))
+                        {
+                            off = true;
+                        }
+                    }
+                    // (a hoist down at the floor's end faces back: down from the cell itself)
+                    for (s32 k = c.mFirstEdge; k < c.mFirstEdge + c.mEdgeCount && next < 0; k++)
+                    {
+                        const NavEdge& w = nav.Edges()[k];
+                        off = off || (w.mKind == EdgeKind::eHoistDown && !nav.Nodes()[w.mTo].mRide);
+                    }
+                    cur = next;
+                }
+                if (!off)
                 {
                     continue;
                 }
@@ -8127,6 +8217,59 @@ void Domain::Builder::SligBursts()
                 step.mEntity = slig.mId;
                 step.mEdge = static_cast<s32>(n);
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
+            }
+        }
+    }
+}
+
+// A thing dropped from the ceiling by a lever onto the beat of a Slig awake under it: pulled as the Slig walks under it.
+// (Scrabania's path 1: "Wait for the Slig to come back and walk across the crack in the ground that looks like an X.
+// Pull the lever to smash the Slig.")
+void Domain::Builder::SligSmashes()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& drop : world.mEntities)
+    {
+        if (drop.mKind != EntityKind::eDropper || drop.mGone || drop.mSwitch <= 1 || world.Switch(drop.mSwitch) != 0)
+        {
+            continue;
+        }
+        // (where it lands: the first floor under it)
+        s32 floorY = 0;
+        s32 landLine = -1;
+        for (const NavNode& n : nav.Nodes())
+        {
+            if (!n.mRide && n.mHalf == drop.mHalf && std::abs(n.mX - drop.CentreX()) <= NavGraph::GridStep(drop.mHalf) && n.mY > drop.mY1 && (landLine < 0 || n.mY < floorY))
+            {
+                landLine = n.mLine;
+                floorY = n.mY;
+            }
+        }
+        for (const Entity& slig : landLine >= 0 ? world.mEntities : std::vector<Entity>{})
+        {
+            const s32 at = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
+            if (at < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != drop.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}) || nav.Nodes()[at].mLine != landLine ||
+                slig.mBeatMax <= slig.mBeatMin || drop.CentreX() < slig.mBeatMin || drop.CentreX() > slig.mBeatMax)
+            {
+                continue;
+            }
+            for (const Entity& lever : world.mEntities)
+            {
+                const s32 use = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == drop.mSwitch ? UseNode(nav, lever, nullptr) : -1;
+                // (not from its floor: it would see him at the lever)
+                if (use < 0 || nav.Nodes()[use].mLine == landLine)
+                {
+                    continue;
+                }
+                DomainStep step;
+                step.mKind = StepKind::eSmashSlig;
+                step.mEntity = lever.mId;
+                step.mOther = slig.mId;
+                step.mEdge = use;
+                add("Drop Dropper#" + std::to_string(drop.mId) + " on Slig#" + std::to_string(slig.mId) + " with Lever#" + std::to_string(lever.mId), {regionFact(use), {Key::Mud(slig.mId), 0}},
+                    {{Key::Mud(slig.mId), 2}}, 400, step);
             }
         }
     }

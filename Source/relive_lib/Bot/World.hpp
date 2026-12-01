@@ -92,6 +92,9 @@ enum class EntityKind : u8
     eChimeLock,
     // AO's bell hammer: rung (mSwitch on), it brings the beast he rides (World::MountAt) when there is none
     eMountBell,
+    // A thing that falls from the ceiling once its switch (mSwitch) is set (FallingItem), and kills what it lands on:
+    // its TLV's box, mInputs[0] its fall interval
+    eDropper,
 };
 
 const char* EntityKindName(EntityKind kind);

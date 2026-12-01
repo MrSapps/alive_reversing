@@ -427,6 +427,20 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<GetRocksTask>(step.mEntity);
         case StepKind::eBlow:
             return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge);
+        case StepKind::eSmashSlig:
+        {
+            const u32 lever = step.mEntity;
+            const u32 slig = step.mOther;
+            // (got to as any lever is, past the Sligs that watch it: ClearSligTask. Scrabania's path 1: "Wait in the
+            // shadows until he leaves the area before climbing the left ledge.")
+            return std::make_unique<ClearSligTask>(lever, [lever, slig]() -> std::unique_ptr<Task>
+                                                   {
+                                                       auto use = std::make_unique<UseTask>(lever, 1);
+                                                       use->SetWhen([lever, slig](const Bot& bot)
+                                                                    { return UseTask::DropLandsOn(bot, lever, slig); });
+                                                       return use;
+                                                   });
+        }
         case StepKind::eDisarm:
         {
             const Entity* uxb = mWorld.Find(step.mEntity);
@@ -5145,6 +5159,8 @@ std::unique_ptr<Task> Bot::MakeFlee()
     // into its sight. The Barracks' path 7: shot as he left the shadow at 562 for this.)
     if (mAmbushes < 8 && !mWorld.mInvisible && mAbe.mMove != Move::eHang && !(LookNow() && mVary == Lookahead::Way::eQuiet) && !dynamic_cast<const GetRocksTask*>(mTask.get()) && !dynamic_cast<const GrenadeSligTask*>(mTask.get()) && !dynamic_cast<const GrenadeOrbTask*>(mTask.get()) &&
         !dynamic_cast<const SligCallTask*>(mTask.get()) && !(dynamic_cast<const SligLockTask*>(mTask.get()) && static_cast<const SligLockTask*>(mTask.get())->Luring()) &&
+        // (arming a bomb for the Slig: up on its floor behind its back, timed to it, DisarmTask)
+        !(dynamic_cast<const DisarmTask*>(mTask.get()) && static_cast<const DisarmTask*>(mTask.get())->Arming()) &&
         !(dynamic_cast<const RideCarTask*>(mTask.get()) && static_cast<const RideCarTask*>(mTask.get())->Luring()))
     {
         const NavGraph& nav = mKnow->mNav;

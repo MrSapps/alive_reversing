@@ -109,6 +109,10 @@ public:
     {
         mArm = true;
     }
+    bool Arming() const
+    {
+        return mArm;
+    }
 
 private:
     s32 mX;
@@ -117,6 +121,7 @@ private:
     s32 mStand;
     bool mArm = false;
     s32 mArmWaits = 0;
+    s32 mRollOffs = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mWasGreen = true;
     s32 mFrames = 0;
@@ -1366,6 +1371,13 @@ public:
     {
         mAfter = bits;
     }
+    // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
+    void SetWhen(std::function<bool(const Bot& bot)> when)
+    {
+        mWhen = std::move(when);
+    }
+    // Whether the thing lever drops lands on Slig sligId if the lever is pulled now (Domain's eSmashSlig)
+    static bool DropLandsOn(const Bot& bot, u32 lever, u32 sligId);
 
 private:
     bool mMissLogged = false;
@@ -1383,6 +1395,8 @@ private:
     s32 mDucks = 0;
     s32 mClockWaits = 0;
     s32 mLiftWaits = 0;
+    std::function<bool(const Bot& bot)> mWhen;
+    s32 mWhenWaits = 0;
 };
 
 // Get a Mudokon to follow: go to it, hello, sorry or a slap if its mood needs it, follow me

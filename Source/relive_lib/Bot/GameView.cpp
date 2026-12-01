@@ -1093,6 +1093,15 @@ static void BuildEntities(BinaryPath& path, World& world)
                         at.mBoxX2 = at.mX + (at.mHalf ? 4 : 9);
                         world.mFallersAt.push_back(at);
                     }
+                    {
+                        // (and one its switch sets off: a lever drops it on what is under it)
+                        const auto& t = static_cast<const relive::Path_FallingItem&>(tlv);
+                        e.mKind = EntityKind::eDropper;
+                        e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                        e.mSwitch = t.mSwitchId;
+                        e.mInputs[0] = t.mFallInterval;
+                        keep = keep && t.mSwitchId > 1;
+                    }
                     break;
                 case ReliveTypes::eBoneBag:
                     // (a sack like the other: what it gives is bones, which are thrown as rocks are, set off
@@ -3028,13 +3037,23 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         world.mMount.mReady = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle && pElum->mBrainIdx != 1 && !pElum->mStrugglingWithBees;
         world.mMount.mStaying = pElum->mDontFollowAbe == 1;
     }
-    for (const Entity& e : world.mMount.mLive ? std::vector<Entity>{} : world.mEntities)
+    for (const Entity& e : world.mEntities)
     {
-        if (e.mKind == EntityKind::eMountBell)
+        if (e.mKind == EntityKind::eMountBell && e.mSwitch > 1 && e.mSwitch < 256)
         {
-            world.mMount.mSwitch = e.mSwitch;
+            // (with the beast here its bell has done what it is for: its switch, which the hammer puts back as it rings,
+            // is taken for on. Scrabania's path 1: the pull ring of 10 was pulled again and again.)
+            if (world.mMount.mLive)
+            {
+                world.mSwitches[e.mSwitch] = 1;
+            }
+            else
+            {
+                world.mMount.mSwitch = e.mSwitch;
+            }
         }
     }
+
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)
