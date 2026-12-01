@@ -1,0 +1,19 @@
+# AE: a refused pickup (Abe carries meat, a rock lies where he stands) makes him say his angry word once for each attempt: crouching to it three times is three
+timeout 300
+start mines 1 1
+wait_frames 60
+give_throwables 1 meat
+spawn item_rock
+wait_frames 90
+hold down 12
+wait_frames 40
+hold up 2
+wait_frames 40
+hold down 12
+wait_frames 40
+hold up 2
+wait_frames 40
+hold down 12
+wait_frames 40
+expect_objects eRock 1
+quit

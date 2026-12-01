@@ -205,6 +205,33 @@ add_test(NAME automation_config_merge_start_ao
          -DSTART_LEVEL=rupture_farms
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
 
+# A refused pickup makes Abe say his angry word, once for each attempt (DATA_DRIVEN.md 15.9): the log has one line for each
+add_test(NAME automation_throwable_refusal_speaks_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refuse_other_type_ae.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+add_test(NAME automation_throwable_refusal_speaks_once_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refusal_speaks_once_ae.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+add_test(NAME automation_throwable_refusal_speaks_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refuse_other_type_ao.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+add_test(NAME automation_throwable_refusal_speaks_once_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refusal_speaks_once_ao.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=2
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # -start=<level>,<path>,<camera>,<x>,<y> begins at that camera with Abe at x
 add_test(NAME automation_start_option
     COMMAND ${CMAKE_COMMAND}

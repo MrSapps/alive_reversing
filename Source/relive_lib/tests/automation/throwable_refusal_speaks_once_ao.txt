@@ -1,0 +1,15 @@
+# AO: a refused pickup (Abe carries rock, a meat lies where he stands) makes him say his angry word once for each attempt: crouching to it twice is two
+timeout 300
+start paramonia_temple 1 2
+wait_frames 100
+give_throwables 1 rock
+spawn item_meat
+wait_frames 90
+hold down 12
+wait_frames 40
+hold up 2
+wait_frames 40
+hold down 12
+wait_frames 40
+expect_objects eMeat 1
+quit
