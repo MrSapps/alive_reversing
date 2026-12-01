@@ -815,7 +815,12 @@ bool Bot::Replan(BaseMap& map)
     {
         rideOut = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}, {Key::kRodeOut, 1}}, actions);
     }
-    const Goap::Plan leave = keptOn ? Goap::Plan{} : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
+    // (and with no way out on it as things stand, not out without it either while there is what to look into first: what
+    // is done here on foot may be what lets it on. Scrabania's path 6, ridden into: down its well back to path 4 over
+    // and over, where the guide goes on foot to the right for a ring and Sligs, and comes back for the beast.)
+    const bool withMount = mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath);
+    const bool lookFirst = withMount && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
+    const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
     const bool wayOut = leave.mFound;
     // No way out as things stand, and there is one with Sligs taken over from a floor of the other scale: that is
     // how this path is gone through. Found here, before anything is explored: Scrabania's path 1, where the Slig of
@@ -4440,6 +4445,12 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
     {
         mNewPathFor = mAbe.mPath;
         Log("no way on from here: any path of this level not yet been in will do");
+        return ThinkAgain();
+    }
+    // Nothing at all, with the beast left out of the ways out: they are let be ways again (Replan's lookFirst)
+    if (mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath) && mLookedForMount.insert(mAbe.mLevel * 1000 + mAbe.mPath).second)
+    {
+        Log("nothing more to look into here: the ways out without the beast too");
         return ThinkAgain();
     }
     // Nothing at all: back out the way he came in
