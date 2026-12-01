@@ -209,6 +209,8 @@ struct DomainStep final
     s32 mEdge = -1;
     u32 mEntity = 0;
     u32 mOther = 0;
+    // eBurstSlig: a Slig (its entity + 1) the one taken over is walked to and made to shoot first
+    u32 mTarget = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
 };
@@ -383,13 +385,16 @@ struct Domain final
     // gap of 3576..3626, 200 to the end of its screen, which the beast's running jumps at 15 a frame cross in time:
     // "Start running and jump the gap ... and jump again over the second gap")
     static bool IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e);
+    // The Slig (its entity) asleep at his level whose waking reach a riding cell is in (0: none)
+    static s32 SleeperWoken(const NavGraph& nav, const World& world, s32 node);
     // What getting off the beast by edge e costs over its own, by a Slig asleep there (0: nothing)
     static s32 DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e);
     // Whether a cell he stands in on foot is in one
     static bool InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node);
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
-    // (world: where the lifts are now, for one it is in; none, by the map, for the plan)
-    static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World* world);
+    // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
+    // is no bar.)
+    static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
     // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not

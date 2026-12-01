@@ -3624,7 +3624,8 @@ void Domain::Builder::Start()
     mZSights = ZSights(nav, world);
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
-                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]); },
+                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
+                                      (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -4253,6 +4254,17 @@ void Domain::Builder::Crossings()
                 {
                     slogFloor = 3000;
                 }
+            }
+        }
+        // (riding into the waking reach of a Slig asleep at his level on its screen: with it dead. The beast's steps are a
+        // noise that wakes it, Slig::Brain_Sleeping, and it shoots. Scrabania's path 8, the one at 1528,301 the beast
+        // can't get past, taken over from the background by the well and burst first: "Possess the Slig and have him head
+        // to the right ... Explode your host then return through the well and reunite with your Elum.")
+        {
+            const s32 sleeper = SleeperWoken(nav, world, e.mTo);
+            if (sleeper != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(sleeper)), 2}) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(static_cast<u32>(sleeper)), 2}) == pre.end())
+            {
+                pre.push_back({Key::Mud(static_cast<u32>(sleeper)), 2});
             }
         }
         const s32 beat = (beatTo >= 0 && beatTo != SligBeat(nav, world, e.mFrom) ? kSligBeatCost : 0) + slogFloor;
@@ -8065,6 +8077,27 @@ std::vector<Domain::ZSight> Domain::ZSights(const NavGraph& nav, const World& wo
     return out;
 }
 
+s32 Domain::SleeperWoken(const NavGraph& nav, const World& world, s32 node)
+{
+    // The Slig asleep at his level on the screen of a riding cell, within the reach of its waking up of it (with a cell
+    // more): the beast's steps there wake it (Slig::Brain_Sleeping). 0: none.
+    const NavNode& at = nav.Nodes()[node];
+    for (const Entity& slig : at.mRide ? world.mEntities : std::vector<Entity>{})
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState != 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf || std::abs(slig.mY2 - at.mY) > 30 ||
+            nav.CameraOf(slig.CentreX(), slig.mY2 - 5) != nav.CameraOf(at.mX, at.mY - 5))
+        {
+            continue;
+        }
+        const s32 wake = std::max(1, slig.mInputs[2]) * NavGraph::GridStep(slig.mHalf);
+        if (std::abs(slig.CentreX() - at.mX) <= wake + NavGraph::GridStep(slig.mHalf))
+        {
+            return static_cast<s32>(slig.mId);
+        }
+    }
+    return 0;
+}
+
 s32 Domain::DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     // Off the beast on the screen of a Slig asleep at its level: dear. Left there it is told to wait (Bot::FollowingEndangers),
@@ -8413,7 +8446,7 @@ void Domain::Builder::SligBursts()
                     std::vector<s32> way;
                     if (use < 0 || !nav.FindPath(from, [use](s32 x)
                                                  { return x == use; },
-                                                 SligWays(nav, nullptr), way))
+                                                 SligWays(nav, world, false), way))
                     {
                         continue;
                     }
@@ -8422,19 +8455,45 @@ void Domain::Builder::SligBursts()
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
                         pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
                 }
+                // Or walked to where another Slig is level with it on its screen, within the 200 of a shot
+                // (ClearSligTask::AsSlig), and made to shoot it, across a gap too:
+                // one he can't get past himself. Scrabania's path 8: "Possess the Slig and have him head to the right
+                // until he can shoot another Slig across the gap."
+                for (const Entity& other : from >= 0 ? world.mEntities : std::vector<Entity>{})
+                {
+                    if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                    {
+                        continue;
+                    }
+                    const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                    const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                    const s32 tcam = nav.CameraOf(tx, ty - 5);
+                    std::vector<s32> way;
+                    if (!nav.FindPath(from, [&nav, tx, ty, tcam](s32 x)
+                                      { const NavNode& c = nav.Nodes()[x];
+                                        return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                      SligWays(nav, world, false), way))
+                    {
+                        continue;
+                    }
+                    DomainStep shoot = step;
+                    shoot.mTarget = other.mId + 1;
+                    add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and shoot Slig#" + std::to_string(other.mId) + " with it",
+                        pre, {{Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 900, shoot);
+                }
             }
         }
     }
 }
 
-NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World* world)
+NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, bool liveLifts)
 {
     // (along floors, on lifts and down off ends: a Slig neither hops nor climbs. Not down onto a lift's stop: the lift is
     // ridden, and where it is the floor goes on onto it. Scrabania's path 7, off 6509,1179 onto the stop of 1259 under
     // the lift that stood at 1179 beside it.)
     // (and onto a lift's stop, or off one on it, only where the lift is: walked onto where it isn't, it goes down the shaft.
     // The same lift's 1259 stop, the lift up at 1179.)
-    return [&nav, world](const NavEdge& e) -> s32
+    return [&nav, &world, liveLifts](const NavEdge& e) -> s32
     {
         // (nor off the side of a lift's platform where the lift goes on down: ridden down, not dropped off. Off 6584,1179 it
         // came down by the lift's stop at 1259 with the lift still up. Off its bottom stop, as ever.)
@@ -8449,15 +8508,18 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World* world)
             }
         }
         const bool ways = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || (e.mKind == EdgeKind::eFall && nav.Nodes()[e.mTo].mLiftStop < 0 && !lower);
-        if (!ways || nav.Nodes()[e.mFrom].mRide || nav.Nodes()[e.mTo].mRide || nav.Nodes()[e.mTo].mHazard || (world && OntoLiftAway(nav, *world, e)))
+        // (a hazard gone for good is no bar: Scrabania's path 8, the mines the ring has blown up)
+        const NavNode& onto = nav.Nodes()[e.mTo];
+        const bool hazard = onto.mHazard && !(onto.mClear >= 0 && world.Switch(nav.Input().mFeatures[static_cast<std::size_t>(onto.mClear)].mSwitch) != 0);
+        if (!ways || nav.Nodes()[e.mFrom].mRide || onto.mRide || hazard || (liveLifts && OntoLiftAway(nav, world, e)))
         {
             return -1;
         }
         const s32 stop = nav.Nodes()[e.mFrom].mLiftStop;
-        if (world && e.mKind == EdgeKind::eLift && stop >= 0)
+        if (liveLifts && e.mKind == EdgeKind::eLift && stop >= 0)
         {
             const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(stop)];
-            if (!world->LiftAtStop(f.mX1, f.mX2, nav.Nodes()[e.mFrom].mY, f.mA != 0))
+            if (!world.LiftAtStop(f.mX1, f.mX2, nav.Nodes()[e.mFrom].mY, f.mA != 0))
             {
                 return -1;
             }
@@ -8754,10 +8816,13 @@ void Domain::Builder::RingMuds()
             {
                 ownBomb = ownBomb || (e->mKind == EntityKind::eMovingBomb && nav.Input().mFeatures[at.mClear].mSwitch == e->mSwitch);
             }
-            // (not by a screen's edge: he can't stop there, NavGraph::AtScreenEdge)
+            // (not by a screen's edge: he can't stop there, NavGraph::AtScreenEdge; but come to from the screen past it,
+            // there he stops, and from where it is the only cell out of the blasts: Scrabania's path 8, the end of the mines'
+            // floor at 2663, come back to from the sentry's screen, "head back and wait for the mine to stop on the left side
+            // of the screen and chant")
             // (a lift's platform too, where lifts are planned on (NavInput::mLiftsStay): Scrabania's path 2, the two bombs the
             // sentry's lever sets going are chanted at from the lift it is told the password from)
-            if (at.mRide || (at.mHazard && !ownBomb) || at.mLow || (at.mLiftStop >= 0 && !nav.Input().mLiftsStay) || nav.CameraOf(at.mX, at.mY - 5) != screen.first || nav.AtScreenEdge(node))
+            if (at.mRide || (at.mHazard && !ownBomb) || at.mLow || (at.mLiftStop >= 0 && !nav.Input().mLiftsStay) || nav.CameraOf(at.mX, at.mY - 5) != screen.first)
             {
                 continue;
             }

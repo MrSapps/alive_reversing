@@ -5972,10 +5972,18 @@ TaskStep GoToTask::HopStep(Bot& bot, const std::string& lastFailed, const Way& w
     // (Bonewerkz' fifth annex: "hold the hop button to triple-jump over all of them". Hopped one at a time, he
     // stood between two mines as the flying Slig's grenade set one off.)
     Prim hop = Prim::Press(Btn::eHop);
+    // (but not on from where flying mines have him duck: the next hop is timed against them from there. Scrabania's path
+    // 8: down between the mines at 2413, on at once to 2488, under the mine that comes along over them.)
+    const BombCycle& mines = bot.GetBombCycle();
     for (std::size_t i = 1; i < path.size() && nav.Edges()[path[i]].mKind == EdgeKind::eHop && nav.Edges()[path[i]].mLeft == first.mLeft &&
                             nav.Nodes()[nav.Edges()[path[i]].mTo].mLine == nav.Nodes()[cur].mLine && nav.Nodes()[first.mTo].mLine == nav.Nodes()[cur].mLine;
          i++)
     {
+        bool duck = false;
+        if (mines.Any() && BombStop(nav, mines, nav.Edges()[path[i]].mFrom, duck) && duck)
+        {
+            break;
+        }
         hop.mRepeat++;
     }
     return TaskStep::Do(hop);
@@ -13135,7 +13143,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return RaidStep(bot, *me);
         }
-        if (mLever != 0)
+        if (mLever != 0 || mShootSlig != 0)
         {
             return LeverStep(bot, *me);
         }
@@ -13793,12 +13801,31 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (the action button, Slig::Motion's lever pull, AO), and then as an ambush: what else is on its floor shot, burst.
     const World& world = bot.GetWorld();
     const NavGraph& nav = bot.Nav();
-    const Entity* lever = world.Find(mLever - 1);
+    const Entity* lever = mLever != 0 ? world.Find(mLever - 1) : nullptr;
+    const Entity* target = mLever == 0 && mShootSlig != 0 ? world.Find(mShootSlig - 1) : nullptr;
     mLeverFrames += 2;
-    if (!lever || world.Switch(lever->mSwitch, true) != 0 || mLeverFrames > 3000)
+    // (the Slig to shoot: where it is now, on the floor of where it was seen last, and whether it is still about)
+    const SligAt* targetAt = nullptr;
+    for (const SligAt& s : target ? world.mSligs : std::vector<SligAt>{})
+    {
+        const s32 tx = target->mLive ? target->mLiveX : target->CentreX();
+        const s32 ty = target->mLive ? target->mLiveY : target->mY2;
+        if (!s.mPossessed && std::abs(s.mX - tx) <= 60 && std::abs(s.mY - ty) <= 30)
+        {
+            targetAt = &s;
+        }
+    }
+    const bool shot = target && (target->mGone || (!targetAt && target->mLive));
+    if (mLever != 0 && (!lever || world.Switch(lever->mSwitch, true) != 0 || mLeverFrames > 3000))
     {
         bot.Log(std::string("the Slig ") + (lever && world.Switch(lever->mSwitch, true) != 0 ? "has pulled the lever" : "can't get to the lever") + ": on as an ambush");
         mLever = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (mLever == 0 && (!target || shot || mLeverFrames > 3000))
+    {
+        bot.Log(std::string("the Slig ") + (shot ? "has shot the other" : "can't get to the other Slig") + ": on as an ambush");
+        mShootSlig = 0;
         return TaskStep::Do(Prim::Wait(2));
     }
     // (shot first: one awake or asleep on its floor, on its screen; not as it rides a lift past it, where letting go of the
@@ -13830,8 +13857,24 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         }
     }
     bool faceLeft = false;
-    s32 use = Domain::UseNode(nav, *lever, &faceLeft);
+    s32 use = lever ? Domain::UseNode(nav, *lever, &faceLeft) : -1;
     const s32 at = nav.NodeAt(me.mX, me.mY, me.mHalf, 30);
+    // (to shoot: to a cell level with it on its screen, which the shot above is fired from once it is there)
+    if (!lever && at >= 0)
+    {
+        const s32 tx = targetAt ? targetAt->mX : target->mLive ? target->mLiveX : target->CentreX();
+        const s32 ty = targetAt ? targetAt->mY : target->mLive ? target->mLiveY : target->mY2;
+        const s32 tcam = nav.CameraOf(tx, ty - 5);
+        std::vector<s32> toIt;
+        if (nav.FindPath(at, [&nav, tx, ty, tcam](s32 x)
+                         { const NavNode& c = nav.Nodes()[x];
+                           return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                         Domain::SligWays(nav, world, true), toIt))
+        {
+            use = toIt.empty() ? at : nav.Edges()[toIt.back()].mTo;
+            faceLeft = tx < nav.Nodes()[use].mX;
+        }
+    }
     // (and before the lever, to the floor of another Slig it can get to near it, to shoot it there: one asleep by the way
     // wakes as it goes by, and shoots. Scrabania's path 7: "go to the right and kill the sleeping Slig. Take the elevator
     // down".)
@@ -13851,7 +13894,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         std::vector<s32> toIt;
         if (nav.FindPath(at, [&nav, line, sx](s32 n)
                          { return nav.Nodes()[n].mLine == line && std::abs(nav.Nodes()[n].mX - sx) <= 150; },
-                         Domain::SligWays(nav, &world), toIt) &&
+                         Domain::SligWays(nav, world, true), toIt) &&
             !toIt.empty())
         {
             use = nav.Edges()[toIt.back()].mTo;
@@ -13868,15 +13911,15 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     const s32 half = NavGraph::GridStep(me.mHalf) / 2;
     if (at == use || (std::abs(me.mX - goal.mX) <= half && std::abs(me.mY - goal.mY) <= 12))
     {
-        // (facing it: the turn first)
+        // (facing it: the turn first; then the lever pulled, or the Slig to shoot waited for to be level with it)
         if (me.mFacingLeft != faceLeft)
         {
             return TaskStep::Do(Prim::Wait(4, faceLeft ? Btn::eLeft : Btn::eRight));
         }
-        return TaskStep::Do(Prim::Wait(4, Btn::eAction));
+        return TaskStep::Do(Prim::Wait(4, lever ? Btn::eAction : 0));
     }
     std::vector<s32> way;
-    if (!nav.FindPath(at, use, Domain::SligWays(nav, &world), way) || way.empty())
+    if (!nav.FindPath(at, use, Domain::SligWays(nav, world, true), way) || way.empty())
     {
         return TaskStep::Do(Prim::Wait(4));
     }

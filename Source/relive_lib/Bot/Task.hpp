@@ -1938,9 +1938,15 @@ public:
     {
         mLever = leverPlusOne;
     }
+    // The Slig (its entity + 1) it is walked to and made to shoot first (Domain's take-over with a Slig to shoot)
+    void ShootFirst(u32 sligPlusOne)
+    {
+        mShootSlig = sligPlusOne;
+    }
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
     u32 mLever = 0;
+    u32 mShootSlig = 0;
     s32 mLeverFrames = 0;
     bool mLeverStepWait = false;
     s32 mLiftHold = 0;

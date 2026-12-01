@@ -448,6 +448,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
             // (with a lever for it to pull first: Domain's take-over with a lever)
             take->PullFirst(step.mOther);
+            take->ShootFirst(step.mTarget);
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                            { return n == at; }),
                                                   std::move(take));
