@@ -1167,7 +1167,9 @@ static u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavE
     const NavNode& to = nav.Nodes()[e.mTo];
     // (not into a shadow: he is not seen there wherever it is. Zulag 9's first level, "hop off the edge of your
     // platform to land in the shadows while the Slig's back is turned", down by the Slig of 500..576.)
-    if (!nav.Input().mIsAe || to.mY <= from.mY + 30 || to.mHidden || to.mHiddenStill)
+    // (AO the same, with its map's beats: Scrabania's path 1, out of the well onto the floor of the bell, by the Slig
+    // of 3412..3462)
+    if (to.mY <= from.mY + 30 || to.mHidden || to.mHiddenStill)
     {
         return 0;
     }
@@ -3973,7 +3975,7 @@ void Domain::Builder::Crossings()
             {
                 beside = beside || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
             }
-            for (const Entity& slig : nav.Input().mIsAe && to.mY > from.mY + 30 ? world.mEntities : std::vector<Entity>{})
+            for (const Entity& slig : to.mY > from.mY + 30 ? world.mEntities : std::vector<Entity>{})
             {
                 if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf)
                 {

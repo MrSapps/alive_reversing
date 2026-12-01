@@ -2179,7 +2179,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // out of the tunnel at 712,340 down to the Mudokons, "when the patrolling Slig below has left"; sent round
     // the other way he rolled back up the tunnel, which the Slig heard each time, and it never walked its beat.
     // (and with the way down timed by whoever runs this walk, the way is the one that goes down there, faced or not)
-    if (!atGoal && !led && !zOther && !mDropTimed && nav.Input().mIsAe && mFacingWaits < 800 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible)
+    // (AO too: Scrabania's path 1, out of the well at 3512,238 onto the Slig's floor at 3462,317, by the bell)
+    if (!atGoal && !led && !zOther && !mDropTimed && mFacingWaits < 800 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible)
     {
         std::vector<s32> now;
         std::vector<s32> later;
