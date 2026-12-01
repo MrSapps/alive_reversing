@@ -683,6 +683,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // 420, and a ride "to 820" went past it for 2,000 frames.)
                     if (static_cast<const relive::Path_LiftPoint&>(tlv).mLiftPointStopType == relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly)
                     {
+                        startOnly.push_back({tlv.mTopLeftX, tlv.mTopLeftY, static_cast<const relive::Path_LiftPoint&>(tlv).mLiftPointId});
                         break;
                     }
                     NavFeature f = MakeFeature(FeatureKind::eLiftStop, tlv, camera, id);
@@ -771,6 +772,20 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 end = &f;
             }
         }
+        // (one that moves the lift of a point it only starts at, between stops: to the next stop that way in its shaft.
+        // Scrabania's path 2, the lift waiting at 916 that the lever of 58 brings up to 798, "pull the lever to raise the
+        // next elevator")
+        for (const std::array<s32, 3>& start : end ? std::vector<std::array<s32, 3>>{} : startOnly)
+        {
+            for (NavFeature& f : in.mFeatures)
+            {
+                if (start[2] == mover[1] && f.mKind == FeatureKind::eLiftStop && std::abs(f.mX1 - start[0]) <= 4 && (mover[2] ? f.mY1 < start[1] : f.mY1 > start[1]) &&
+                    (!end || (mover[2] ? f.mY1 > end->mY1 : f.mY1 < end->mY1)))
+                {
+                    end = &f;
+                }
+            }
+        }
         if (end)
         {
             end->mSwitch = mover[0];
@@ -785,10 +800,12 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         {
             continue;
         }
+        // (a start point in its shaft says where the lift is, whatever its id: Scrabania's path 2, the lift of the shaft at
+        // 2351 starts at the point of 66 at 916, its stops at 798, 1279 and 1658 are of id 0)
         bool started = false;
         for (const std::pair<s32, s32>& start : liftStarts)
         {
-            started = started || (std::abs(start.first - f.mX1) < 5 && start.second == f.mB);
+            started = started || std::abs(start.first - f.mX1) < 5;
         }
         if (!started)
         {

@@ -3065,6 +3065,14 @@ bool NavGraph::FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>
 std::string NavGraph::Text() const
 {
     std::string out;
+    // (the lifts' stops: where, whether the lift may be there to start with, and the switch of the mover that brings it)
+    for (const NavFeature& f : mInput.mFeatures)
+    {
+        if (f.mKind == FeatureKind::eLiftStop)
+        {
+            out += "liftstop " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + " id " + std::to_string(f.mB) + (f.mA ? " start" : "") + (f.mD ? " startonly" : "") + (f.mSwitch > 1 ? " mover " + std::to_string(f.mSwitch) : "") + "\n";
+        }
+    }
     for (std::size_t i = 0; i < mInput.mLines.size(); i++)
     {
         if (mLineCount[i] == 0)

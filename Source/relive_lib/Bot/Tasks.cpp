@@ -2333,7 +2333,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             s32 listed = 0;
             for (const NavEdge& e : nav.Edges())
             {
-                if (got[e.mFrom] && !got[e.mTo] && all(e) < 0 && listed < 6)
+                if (got[e.mFrom] && !got[e.mTo] && all(e) < 0 && listed < 40 && e.mKind != EdgeKind::eMount)
                 {
                     listed++;
                     why += std::string(listed == 1 ? " (refused: " : ", ") + EdgeKindName(e.mKind) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);

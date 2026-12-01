@@ -6503,6 +6503,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             {
                 mTrace += " beam" + std::to_string(beam.mX1) + ".." + std::to_string(beam.mX2) + "v" + std::to_string(beam.mVel256 / 256) + (beam.mDrift256 ? "g" : "");
             }
+            for (const LiftAt& lift : mWorld.mLifts)
+            {
+                mTrace += " lift" + std::to_string(lift.mX1) + ".." + std::to_string(lift.mX2) + "," + std::to_string(lift.mY);
+            }
+            for (const RockAt& b : mWorld.mMovingBombs)
+            {
+                mTrace += " mbomb" + std::to_string(b.mX) + "," + std::to_string(b.mY);
+            }
             for (const World::ListenerAt& l : mWorld.mListeners)
             {
                 mTrace += " ringmud" + std::to_string(l.mX) + "," + std::to_string(l.mY) + (l.mWantsHello ? "h" : "") + (l.mListens ? "l" : "") + (mWorld.mRing ? "R" : "");
