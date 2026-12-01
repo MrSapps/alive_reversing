@@ -916,13 +916,19 @@ public:
     static void Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran = false, s32 dwell = 0);
     // His box as the flying mines are kept clear of
     static BombCycle::Box BombBody(const Body& body);
+    // A body on a riding cell made the beast's and his together
+    static void Ridden(const NavNode& n, Body& body);
     // A cell no flying mine ever reaches him at: standing, or (duck) only crouched
     static bool BombStop(const NavGraph& nav, const BombCycle& bombs, s32 node, bool& duck);
+    // At a run along the first `count` edges of the way, walks (on along the next screen's floor if they end over a
+    // screen's edge, and on into a running jump there): true with the jump to make, else the walks to run in roll
+    bool RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, s32 screen, std::size_t& roll, TaskStep& step);
     // A flying mine's track goes over that cell, clear of him only while he is crouched there
     static bool MinesOverhead(Bot& bot, s32 node);
     // Whether the first `count` edges of a way can be gone now without a flying mine meeting him
     // delay: frames he stands where he is first; later: as it will be that many frames from now
-    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0);
+    // (ran: the walks of it at a run)
+    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
@@ -1346,6 +1352,8 @@ private:
     s32 mLiftWatchFrom = -1;
     // That, from standing: at a run
     bool mRunOn = false;
+    // Flying mines that only leave the time for the way on at a run (BombStep)
+    bool mRunOnly = false;
     // Flying mines: frames spent watching them and waiting for them, and crouched where one goes over his head
     s32 mBombWatch = 0;
     s32 mBombWait = 0;

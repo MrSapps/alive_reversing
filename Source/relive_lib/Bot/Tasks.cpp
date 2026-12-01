@@ -6641,6 +6641,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                 body.mBack = 35;
                 body.mFront = 35;
             }
+            Ridden(a, body);
             out.push_back(body);
         }
     }
@@ -6738,6 +6739,18 @@ bool GoToTask::RollClear(const NavGraph& nav, const World& world, const std::vec
     return true;
 }
 
+void GoToTask::Ridden(const NavNode& n, Body& body)
+{
+    // (on Elum, what things meet is the two of them: 69 up, 31 behind and 50 before, measured in Scrabania's paths 1 to 3
+    // standing and walking)
+    if (n.mRide)
+    {
+        body.mUp = std::max(body.mUp, 69);
+        body.mBack = std::max(body.mBack, 31);
+        body.mFront = std::max(body.mFront, 50);
+    }
+}
+
 BombCycle::Box GoToTask::BombBody(const Body& body)
 {
     const s32 scale = body.mHalf ? 2 : 1;
@@ -6754,12 +6767,13 @@ bool GoToTask::BombStop(const NavGraph& nav, const BombCycle& bombs, s32 node, b
     body.mY = n.mY;
     body.mHalf = n.mHalf;
     body.mUp = n.mLow ? 34 : 53;
+    Ridden(n, body);
     duck = false;
     if (!bombs.Ever(n.mHalf, BombBody(body)))
     {
         return true;
     }
-    if (n.mLow || n.mLiftStop >= 0)
+    if (n.mLow || n.mLiftStop >= 0 || n.mRide)
     {
         return false;
     }
@@ -6768,7 +6782,7 @@ bool GoToTask::BombStop(const NavGraph& nav, const BombCycle& bombs, s32 node, b
     return duck;
 }
 
-bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later)
+bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later, bool ran)
 {
     std::vector<Body> bodies;
     // (what he is asked to do he starts on two frames later: measured)
@@ -6784,7 +6798,7 @@ bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std
         body.mUp = 56;
         bodies.assign(static_cast<std::size_t>(delay), body);
     }
-    Bodies(nav, path, 0, count, rolled, true, bodies);
+    Bodies(nav, path, 0, count, rolled, true, bodies, ran);
     for (std::size_t k = 0; k < bodies.size(); k++)
     {
         const BombCycle::Box box = BombBody(bodies[k]);
@@ -6806,6 +6820,39 @@ bool GoToTask::MinesOverhead(Bot& bot, s32 node)
 {
     bool duck = false;
     return node >= 0 && bot.GetBombCycle().Any() && BombStop(bot.Nav(), bot.GetBombCycle(), node, duck) && duck;
+}
+
+bool GoToTask::RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, s32 screen, std::size_t& roll, TaskStep& step)
+{
+    const NavGraph& nav = bot.Nav();
+    // (a run that ends over a screen's edge goes on along the next screen's floor: it can't stop at the edge, and
+    // run to a place behind it, it slides on past it and comes back into what is there)
+    std::size_t to = count;
+    const NavNode& end = nav.Nodes()[nav.Edges()[path[count - 1]].mTo];
+    if (nav.CameraOf(end.mX, end.mY - 5) != screen)
+    {
+        while (to < path.size() && nav.Edges()[path[to]].mKind == EdgeKind::eWalk && nav.Edges()[path[to]].mLeft == nav.Edges()[path[0]].mLeft)
+        {
+            to++;
+        }
+    }
+    // (and on into a running jump that way at the end of that floor, without a stop: stopped there, he turns back for
+    // the run-up, in the mines' way. Scrabania's path 3, "jump over the gap on the next screen and keep on going")
+    if (to < path.size() && nav.Edges()[path[to]].mKind == EdgeKind::eRunJump && nav.Edges()[path[to]].mLeft == nav.Edges()[path[0]].mLeft)
+    {
+        const NavEdge& jumpEdge = nav.Edges()[path[to]];
+        bot.Log("the flying mines are out of the way for " + std::to_string(count) + " edges at a run: on into the jump at " + std::to_string(jumpEdge.mX));
+        Prim jump = Prim::RunJump(jumpEdge.mX, jumpEdge.mLeft);
+        jump.mX2 = jumpEdge.mX2;
+        jump.mX3 = jumpEdge.mX3;
+        mLastEdge = path[to];
+        mBombWait = 0;
+        step = TaskStep::Do(jump);
+        return true;
+    }
+    bot.Log("the flying mines are out of the way for " + std::to_string(count) + " edges at a run: on, to " + std::to_string(nav.Nodes()[nav.Edges()[path[to - 1]].mTo].mX));
+    roll = to;
+    return false;
 }
 
 bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::size_t& stop, std::size_t& roll, TaskStep& step)
@@ -6855,7 +6902,57 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     }
     if (!found)
     {
-        // (in their way already: on)
+        // (in their way already: on. On the beast, at a run along the floor of his screen, and on into a jump at its
+        // end: it can't duck, and there is nowhere for it to be out of their way. Scrabania's path 3, the screens of
+        // gaps after the first: "jump over the gap on the third screen and when you land jump again")
+        std::size_t walks = 0;
+        const s32 screen = nav.CameraOf(nav.Nodes()[cur].mX, nav.Nodes()[cur].mY - 5);
+        while (walks < path.size() && walks < 40 && nav.Edges()[path[walks]].mKind == EdgeKind::eWalk && nav.Edges()[path[walks]].mLeft == nav.Edges()[path[0]].mLeft &&
+               nav.CameraOf(nav.Nodes()[nav.Edges()[path[walks]].mFrom].mX, nav.Nodes()[nav.Edges()[path[walks]].mFrom].mY - 5) == screen)
+        {
+            walks++;
+        }
+        // (when that and what comes after it on his screen is clear of them: now, or when it will be, so long as they
+        // don't come to where he waits first. Scrabania's path 3, onto the island of 2502..2578 and off it again)
+        const bool jumps = walks < path.size() && (nav.Edges()[path[walks]].mKind == EdgeKind::eHop || nav.Edges()[path[walks]].mKind == EdgeKind::eRunJump);
+        const std::size_t span = std::min(path.size(), walks + (jumps ? 1 : 0));
+        if (nav.Nodes()[cur].mRide && span > 0 && abe.Settled() && !BombsClear(nav, bombs, path, span, false, 0, 0, walks > 0))
+        {
+            Body still;
+            still.mX = nav.Nodes()[cur].mX;
+            still.mY = nav.Nodes()[cur].mY;
+            still.mHalf = nav.Nodes()[cur].mHalf;
+            Ridden(nav.Nodes()[cur], still);
+            for (s32 later = 1; later <= 200; later++)
+            {
+                if (bombs.Hits(still.mHalf, later, BombBody(still)))
+                {
+                    break;
+                }
+                if (BombsClear(nav, bombs, path, span, false, 0, later, walks > 0))
+                {
+                    if (mBombWait++ == 0)
+                    {
+                        bot.Log("flying mines over the way on: waiting " + std::to_string(later) + " frames for it to be clear");
+                    }
+                    mSteps--;
+                    step = TaskStep::Do(Prim::Wait(1));
+                    return true;
+                }
+            }
+        }
+        if (nav.Nodes()[cur].mRide)
+        {
+            mBombWait = 0;
+        }
+        if (nav.Nodes()[cur].mRide && walks > 0 && RunOn(bot, path, walks, screen, roll, step))
+        {
+            return true;
+        }
+        if (nav.Nodes()[cur].mRide && walks > 0)
+        {
+            mRunOn = true;
+        }
         return false;
     }
     if (at > 0)
@@ -6866,7 +6963,11 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // From here to the next such place
     std::size_t count = 1;
     bool endDuck = false;
-    while (count < path.size() && count < 40 && !BombStop(nav, bombs, nav.Edges()[path[count - 1]].mTo, endDuck))
+    // (no further than his screen: the mines of the next are not about until it is, and what there is to do there is
+    // made out there. Scrabania's path 3: across the first screen at a run, onto the second, and on)
+    const s32 screen = nav.CameraOf(here.mX, here.mY - 5);
+    while (count < path.size() && count < 40 && !BombStop(nav, bombs, nav.Edges()[path[count - 1]].mTo, endDuck) &&
+           nav.CameraOf(nav.Nodes()[nav.Edges()[path[count - 1]].mTo].mX, nav.Nodes()[nav.Edges()[path[count - 1]].mTo].mY - 5) == screen)
     {
         count++;
     }
@@ -7007,6 +7108,24 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             mBombUpAt = abe.mFrame + static_cast<u32>(before) + 6;
         }
     }
+    // (or at a run, along a floor, where a walk never has the time (below): Scrabania's path 3, "3 mines circling this
+    // screen with a gap just big enough for you and your Elum to slip into. Get the timing down then run across")
+    bool walks = true;
+    for (std::size_t k = 0; k < count && k < path.size(); k++)
+    {
+        walks = walks && nav.Edges()[path[k]].mKind == EdgeKind::eWalk;
+    }
+    mRunOnly = mRunOnly && mBombWait > 0;
+    if (!go && mRunOnly && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
+    {
+        if (RunOn(bot, path, count, screen, roll, step))
+        {
+            return true;
+        }
+        mRunOn = true;
+        mBombWait = 0;
+        return false;
+    }
     if (go)
     {
         if (mBombWait > 0)
@@ -7024,6 +7143,15 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         for (s32 later = 1; later <= 600 && !ever; later++)
         {
             ever = BombsClear(nav, bombs, path, count, false, before, later) || (duck && BombsClear(nav, bombs, path, count, true, 0, later));
+        }
+        for (s32 later = 1; later <= 600 && !ever && walks && !crouched; later++)
+        {
+            mRunOnly = BombsClear(nav, bombs, path, count, false, before, later, true);
+            ever = mRunOnly;
+        }
+        if (mRunOnly)
+        {
+            bot.Log("the flying mines never leave the time for that at a walk: at a run");
         }
         if (!ever)
         {
