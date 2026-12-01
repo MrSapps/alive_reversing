@@ -110,6 +110,7 @@ enum class StepKind : u8
     eSend,      // call blind Mudokon mEntity so that it walks to wheel mOther, and tell it to work
     eMudLever,  // say hello and work to Mudokon mEntity, which stands a cell from Lever mOther, from two cells of it
     eBurstSlig, // go to cell mEdge, off the floor of Slig mEntity on its screen, take it over by chanting and burst it
+                // (mOther: a lever, its entity + 1, it is walked to and made to pull first)
     eRide,      // get into mine car mEntity, drive it to the cell mEdge and get out
     eScrabRampage, // take over a Scrab of the floor Scrab mEntity is on from the cell mEdge, kill every other Scrab
                 // and Fleech of that floor with it, walk it into the trap its foot switches make and let it go
@@ -382,8 +383,13 @@ struct Domain final
     // gap of 3576..3626, 200 to the end of its screen, which the beast's running jumps at 15 a frame cross in time:
     // "Start running and jump the gap ... and jump again over the second gap")
     static bool IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e);
+    // What getting off the beast by edge e costs over its own, by a Slig asleep there (0: nothing)
+    static s32 DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e);
     // Whether a cell he stands in on foot is in one
     static bool InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node);
+    // The ways a Slig he is in goes: along floors, on lifts and down off ends
+    // (world: where the lifts are now, for one it is in; none, by the map, for the plan)
+    static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World* world);
     // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not

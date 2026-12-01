@@ -868,13 +868,13 @@ private:
     // Whether the run may take an exit to that path now
     bool ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip);
     // The human option's last dawdle, so two don't follow each other
-    // Off the beast he rode where a mine is about on its floor: it is told to stay where he left it (left to itself it
+    // Off the beast he rode where a mine or a Slig asleep is about at its level: it is told to stay where he left it (left to itself it
     // walks after him to where he leaves that floor: Scrabania's path 7, after him to the hoist down to the lever at
     // 1389,2216, where the mine the lever sets going came round onto it). Elsewhere it is let follow him, which the
     // ways back onto it were found with. mWasRiding: he rode the frame before.
     bool mSayStay = false;
     bool mWasRiding = false;
-    bool MineOnMountFloor() const;
+    bool FollowingEndangers() const;
     bool mDawdled = false;
     bool mSkipPulse = false;
     bool mIsAe = true;

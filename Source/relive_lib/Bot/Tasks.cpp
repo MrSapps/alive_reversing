@@ -13125,6 +13125,10 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return RaidStep(bot, *me);
         }
+        if (mLever != 0)
+        {
+            return LeverStep(bot, *me);
+        }
         // (the Slogs on its level near it first, while it is up there with them: Zulag 12's woke on the ledge at
         // 862,880, by the platforms at 859 the two that kept the well out were on, and down by the lock it was
         // under them)
@@ -13770,6 +13774,151 @@ bool ClearSligTask::FindRaid(Bot& bot, std::function<bool(s32)>& spot) const
         }
     }
     return false;
+}
+
+TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
+{
+    // The Slig he is in walked to the lever by its floors, lifts and drops (Domain::SligWays), what is on its floor in
+    // front of it shot on the way (Scrabania's path 7: "kill the sleeping Slig"), the lever pulled where it stands by it
+    // (the action button, Slig::Motion's lever pull, AO), and then as an ambush: what else is on its floor shot, burst.
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const Entity* lever = world.Find(mLever - 1);
+    mLeverFrames += 2;
+    if (!lever || world.Switch(lever->mSwitch, true) != 0 || mLeverFrames > 3000)
+    {
+        bot.Log(std::string("the Slig ") + (lever && world.Switch(lever->mSwitch, true) != 0 ? "has pulled the lever" : "can't get to the lever") + ": on as an ambush");
+        mLever = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    // (shot first: one awake or asleep on its floor, on its screen; not as it rides a lift past it, where letting go of the
+    // way it goes stops the lift)
+    const bool riding = me.mMotion == 47 || me.mMotion == 48;
+    for (const SligAt& s : riding ? std::vector<SligAt>{} : world.mSligs)
+    {
+        if (!s.mPossessed && s.mHalf == me.mHalf && std::abs(s.mY - me.mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
+        {
+            const s32 x = s.mX;
+            if (mLeverShotAt != s.mX)
+            {
+                mLeverShotAt = s.mX;
+                bot.Log("the Slig shoots the one at " + std::to_string(s.mX) + "," + std::to_string(s.mY) + (s.mAsleep ? " (asleep)" : ""));
+            }
+            return TaskStep::Do(Prim::Wait(2, AsSlig(me, &x)));
+        }
+    }
+    // (a lift ride under way: the way held till it is at the stop it is for, Slig::Motion_48_LiftDown)
+    if (mLiftHold != 0)
+    {
+        if (std::abs(me.mY - mLiftTargetY) <= 2 || ++mLiftHoldFrames > 600)
+        {
+            mLiftHold = 0;
+        }
+        else
+        {
+            return TaskStep::Do(Prim::Wait(2, mLiftHold > 0 ? Btn::eDown : Btn::eUp));
+        }
+    }
+    bool faceLeft = false;
+    s32 use = Domain::UseNode(nav, *lever, &faceLeft);
+    const s32 at = nav.NodeAt(me.mX, me.mY, me.mHalf, 30);
+    // (and before the lever, to the floor of another Slig it can get to near it, to shoot it there: one asleep by the way
+    // wakes as it goes by, and shoots. Scrabania's path 7: "go to the right and kill the sleeping Slig. Take the elevator
+    // down".)
+    for (const SligAt& s : at >= 0 && use >= 0 ? world.mSligs : std::vector<SligAt>{})
+    {
+        if (s.mPossessed || s.mHalf != me.mHalf || std::abs(s.mY - me.mY) <= 45 || std::abs(s.mX - me.mX) > 640)
+        {
+            continue;
+        }
+        const s32 near = nav.NodeAt(s.mX, s.mY, s.mHalf, 30);
+        if (near < 0)
+        {
+            continue;
+        }
+        const s32 line = nav.Nodes()[near].mLine;
+        const s32 sx = s.mX;
+        std::vector<s32> toIt;
+        if (nav.FindPath(at, [&nav, line, sx](s32 n)
+                         { return nav.Nodes()[n].mLine == line && std::abs(nav.Nodes()[n].mX - sx) <= 150; },
+                         Domain::SligWays(nav, &world), toIt) &&
+            !toIt.empty())
+        {
+            use = nav.Edges()[toIt.back()].mTo;
+            faceLeft = sx < nav.Nodes()[use].mX;
+            break;
+        }
+    }
+    if (use < 0 || at < 0)
+    {
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    const NavNode& goal = nav.Nodes()[use];
+    // (within half a cell: a Slig walks in steps of about that, Slig::Motion_2_Walking)
+    const s32 half = NavGraph::GridStep(me.mHalf) / 2;
+    if (at == use || (std::abs(me.mX - goal.mX) <= half && std::abs(me.mY - goal.mY) <= 12))
+    {
+        // (facing it: the turn first)
+        if (me.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Wait(4, faceLeft ? Btn::eLeft : Btn::eRight));
+        }
+        return TaskStep::Do(Prim::Wait(4, Btn::eAction));
+    }
+    std::vector<s32> way;
+    if (!nav.FindPath(at, use, Domain::SligWays(nav, &world), way) || way.empty())
+    {
+        return TaskStep::Do(Prim::Wait(4));
+    }
+    // (a walk to a cell it is within half a cell of is done: on with what follows)
+    std::size_t first = 0;
+    while (first + 1 < way.size() && nav.Edges()[way[first]].mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[nav.Edges()[way[first]].mTo].mX - me.mX) <= half &&
+           std::abs(nav.Nodes()[nav.Edges()[way[first]].mTo].mY - me.mY) <= 12)
+    {
+        first++;
+    }
+    const NavEdge& e = nav.Edges()[way[first]];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (mLeverFrames % 200 == 0)
+    {
+        bot.Log("the Slig at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": " + EdgeKindName(e.mKind) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY) + " on the way to the lever");
+    }
+    if (e.mKind == EdgeKind::eLift)
+    {
+        // (on the lift: within half a cell of its middle, where a press works it, Slig::OperateLift; up or down held then
+        // till it is there. Short of that, a step at a time towards the middle.)
+        const s32 stop = nav.Nodes()[e.mFrom].mLiftStop;
+        const s32 middle = stop >= 0 ? (nav.Input().mFeatures[static_cast<std::size_t>(stop)].mX1 + nav.Input().mFeatures[static_cast<std::size_t>(stop)].mX2) / 2 : nav.Nodes()[e.mFrom].mX;
+        if (std::abs(me.mX - middle) * 2 >= NavGraph::GridStep(me.mHalf) - 2 && me.mMotion != 47 && me.mMotion != 48)
+        {
+            mLeverStepWait = !mLeverStepWait;
+            return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, me.mX > middle ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
+        }
+        mLiftHold = to.mY > me.mY ? 1 : -1;
+        mLiftTargetY = to.mY;
+        mLiftHoldFrames = 0;
+        return TaskStep::Do(Prim::Wait(2, to.mY < me.mY ? Btn::eUp : Btn::eDown));
+    }
+    // (along, or off the end: the way it goes, at a walk; at the cell itself, a step)
+    s32 x = to.mX;
+    for (std::size_t k = first + 1; e.mKind == EdgeKind::eWalk && k < way.size() && nav.Edges()[way[k]].mKind == EdgeKind::eWalk && nav.Edges()[way[k]].mLeft == e.mLeft; k++)
+    {
+        x = nav.Nodes()[nav.Edges()[way[k]].mTo].mX;
+    }
+    const bool left = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall ? e.mLeft : x < me.mX;
+    if (e.mKind == EdgeKind::eWalk && std::abs(x - me.mX) <= half)
+    {
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    // (onto a lift's platform a step at a time: walked, it goes on off the far side of it; and the last two cells to where
+    // it is going the same, a walk going past them)
+    const bool last = e.mKind == EdgeKind::eWalk && nav.Nodes()[use].mLine == nav.Nodes()[at].mLine && std::abs(nav.Nodes()[use].mX - me.mX) <= 2 * NavGraph::GridStep(me.mHalf);
+    if (e.mKind == EdgeKind::eWalk && (to.mLiftStop >= 0 || last))
+    {
+        mLeverStepWait = !mLeverStepWait;
+        return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
+    }
+    return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
 }
 
 TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)

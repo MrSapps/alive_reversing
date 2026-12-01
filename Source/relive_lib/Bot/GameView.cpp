@@ -412,6 +412,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mIsAe = isAe;
     in.mLiftsStay = !isAe;
     in.mMapLaps = !isAe;
+    in.mSligsPullLevers = !isAe;
     in.mStandRoom = isAe ? 45 : 60;
     in.mFallForgive = isAe ? 0 : 240;
     in.mCamW = isAe ? 375 : 1024;

@@ -124,16 +124,20 @@ u32 Bot::SpeakAll() const
     return Btn::eSpeak6;
 }
 
-bool Bot::MineOnMountFloor() const
+bool Bot::FollowingEndangers() const
 {
     if (!mKnow || !mWorld.mMount.mLive)
     {
         return false;
     }
-    // (a moving bomb that waits for a switch, at its level: it walks along that, floor to floor, after him)
+    // (a moving bomb that waits for a switch, at its level: it walks along that, floor to floor, after him; or a Slig asleep
+    // there, which its steps wake as it comes near (Slig::Brain_Sleeping, a noise in its wake-up distance). Scrabania's
+    // path 8: "dismount after the last gap so you can sneak onto the next screen", the Slig asleep at 1539,319.)
     for (const Entity& e : mWorld.mEntities)
     {
-        if (e.mKind == EntityKind::eMovingBomb && !e.mGone && e.mInputs[0] > 1 && !e.mHalf && mWorld.mMount.mY >= e.mY1 && mWorld.mMount.mY <= e.mY2 + 60)
+        const bool bomb = e.mKind == EntityKind::eMovingBomb && e.mInputs[0] > 1 && !e.mHalf && mWorld.mMount.mY >= e.mY1 && mWorld.mMount.mY <= e.mY2 + 60;
+        const bool sleeper = e.mKind == EntityKind::eSlig && e.mState == 1 && e.mSwitch <= 1 && !e.mHalf && std::abs(e.mY2 - mWorld.mMount.mY) <= 30;
+        if (!e.mGone && (bomb || sleeper))
         {
             return true;
         }
@@ -441,9 +445,12 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // (to the cell, then the chant there: ClearSligTask's ambush takes over the Slig of the screen,
             // shoots what else is on its floor and bursts it)
             const s32 at = step.mEdge;
+            std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
+            // (with a lever for it to pull first: Domain's take-over with a lever)
+            take->PullFirst(step.mOther);
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                            { return n == at; }),
-                                                  ClearSligTask::Ambush());
+                                                  std::move(take));
         }
         case StepKind::eExit:
         {
@@ -2580,6 +2587,15 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         if (Domain::IntoZSight(know->mNav, sights, e))
         {
             return e.mCost + 3000;
+        }
+        // (off the beast on the screen of a Slig asleep at its level: dear, Domain::DismountBySleeper)
+        if (e.mKind == EdgeKind::eDismount)
+        {
+            const s32 bySleeper = Domain::DismountBySleeper(know->mNav, *world, e);
+            if (bySleeper > 0)
+            {
+                return e.mCost + bySleeper;
+            }
         }
         // Along a floor past an awake Slig that stands on it, or walks his way: dear. Past it he is in front of it,
         // and it hears him come up behind it (an awake Slig turns to a footstep, Slig::Brain_*). One that walks away
@@ -5956,7 +5972,7 @@ void Bot::Think(BaseMap& map)
         {
             mSayStay = false;
             const World::MountAt& mount = mWorld.mMount;
-            if (mount.mLive && !mount.mRidden && !mount.mStaying && MineOnMountFloor())
+            if (mount.mLive && !mount.mRidden && !mount.mStaying && FollowingEndangers())
             {
                 Log("off Elum: telling it to wait");
                 mPilot.Start(Prim::Press(SpeakWait()), mAbe);

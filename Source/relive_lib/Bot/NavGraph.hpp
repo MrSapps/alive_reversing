@@ -137,6 +137,10 @@ struct NavInput final
     // where one a lever has just set going is to be got away from before it is round: Scrabania's path 7. AE's are
     // watched on foot, as its timing was tuned for that.)
     bool mMapLaps = false;
+    // A Slig he takes over is walked to a lever and made to pull it (AO: Slig::Motion's lever pull as it stands by one,
+    // Scrabania's path 7, "possess the Slig ... drop to the ground and pull the lever"). AE's levers are pulled by a Slig
+    // only on a Glukkon's order (SligLeverTask), which its runs were planned with.
+    bool mSligsPullLevers = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
     // The size of a camera in world units, to tell which camera a point is in

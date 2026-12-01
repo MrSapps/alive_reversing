@@ -4264,7 +4264,7 @@ void Domain::Builder::Crossings()
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
-            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0), step);
+            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e), step);
         // Or past a moving bomb that waits where it is put, once its switch has set it going round its track: timed
         // against it as it goes (GoToTask's flying mines). Scrabania's path 7: "flip the lever. Climb up to avoid the mine
         // you just activated and get back on your Elum. Wait until the mine is on the right then jump the gap".
@@ -8065,6 +8065,27 @@ std::vector<Domain::ZSight> Domain::ZSights(const NavGraph& nav, const World& wo
     return out;
 }
 
+s32 Domain::DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    // Off the beast on the screen of a Slig asleep at its level: dear. Left there it is told to wait (Bot::FollowingEndangers),
+    // and his voice wakes it (Slig::Brain_Sleeping); let follow, its steps do. Off it on the screen before and on at a sneak.
+    // Scrabania's path 8: "dismount after the last gap so you can sneak onto the next screen", the Slig asleep at 1539,319.
+    if (e.mKind != EdgeKind::eDismount)
+    {
+        return 0;
+    }
+    const NavNode& at = nav.Nodes()[e.mTo];
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && slig.mHalf == at.mHalf && std::abs(slig.mY2 - at.mY) <= 30 &&
+            nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == nav.CameraOf(at.mX, at.mY - 5))
+        {
+            return 1500;
+        }
+    }
+    return 0;
+}
+
 bool Domain::InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node)
 {
     const NavNode& n = nav.Nodes()[node];
@@ -8377,9 +8398,72 @@ void Domain::Builder::SligBursts()
                 step.mEntity = slig.mId;
                 step.mEdge = static_cast<s32>(n);
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
+                // Or walked first to a lever it can get to, by its floors, lifts and drops, and made to pull it there: what
+                // he can't get to himself. Scrabania's path 7: "climb the left ledges to the screen above and chant to
+                // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop
+                // to the ground and pull the lever."
+                const s32 from = nav.Input().mSligsPullLevers ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                for (const Entity& lever : from >= 0 ? world.mEntities : std::vector<Entity>{})
+                {
+                    if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0 || lever.mHalf != slig.mHalf)
+                    {
+                        continue;
+                    }
+                    const s32 use = UseNode(nav, lever, nullptr);
+                    std::vector<s32> way;
+                    if (use < 0 || !nav.FindPath(from, [use](s32 x)
+                                                 { return x == use; },
+                                                 SligWays(nav, nullptr), way))
+                    {
+                        continue;
+                    }
+                    DomainStep pull = step;
+                    pull.mOther = lever.mId + 1;
+                    add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
+                        pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
+                }
             }
         }
     }
+}
+
+NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World* world)
+{
+    // (along floors, on lifts and down off ends: a Slig neither hops nor climbs. Not down onto a lift's stop: the lift is
+    // ridden, and where it is the floor goes on onto it. Scrabania's path 7, off 6509,1179 onto the stop of 1259 under
+    // the lift that stood at 1179 beside it.)
+    // (and onto a lift's stop, or off one on it, only where the lift is: walked onto where it isn't, it goes down the shaft.
+    // The same lift's 1259 stop, the lift up at 1179.)
+    return [&nav, world](const NavEdge& e) -> s32
+    {
+        // (nor off the side of a lift's platform where the lift goes on down: ridden down, not dropped off. Off 6584,1179 it
+        // came down by the lift's stop at 1259 with the lift still up. Off its bottom stop, as ever.)
+        bool lower = false;
+        const NavNode& at = nav.Nodes()[e.mFrom];
+        if (e.mKind == EdgeKind::eFall && at.mLiftStop >= 0)
+        {
+            const NavFeature& stop = nav.Input().mFeatures[static_cast<std::size_t>(at.mLiftStop)];
+            for (const NavFeature& other : nav.Input().mFeatures)
+            {
+                lower = lower || (other.mKind == FeatureKind::eLiftStop && other.mB == stop.mB && other.mY1 > stop.mY1 + 20);
+            }
+        }
+        const bool ways = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || (e.mKind == EdgeKind::eFall && nav.Nodes()[e.mTo].mLiftStop < 0 && !lower);
+        if (!ways || nav.Nodes()[e.mFrom].mRide || nav.Nodes()[e.mTo].mRide || nav.Nodes()[e.mTo].mHazard || (world && OntoLiftAway(nav, *world, e)))
+        {
+            return -1;
+        }
+        const s32 stop = nav.Nodes()[e.mFrom].mLiftStop;
+        if (world && e.mKind == EdgeKind::eLift && stop >= 0)
+        {
+            const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(stop)];
+            if (!world->LiftAtStop(f.mX1, f.mX2, nav.Nodes()[e.mFrom].mY, f.mA != 0))
+            {
+                return -1;
+            }
+        }
+        return e.mCost;
+    };
 }
 
 // A thing dropped from the ceiling by a lever onto the beat of a Slig awake under it: pulled as the Slig walks under it.

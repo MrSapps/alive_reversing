@@ -1931,6 +1931,22 @@ private:
     bool FindRaid(Bot& bot, std::function<bool(s32)>& spot) const;
     TaskStep RaidStep(Bot& bot, const SligAt& me);
     bool mRaid = false;
+public:
+    // The lever (its entity + 1) the Slig he takes over is walked to and made to pull first (Domain's take-over with a
+    // lever), then as an ambush
+    void PullFirst(u32 leverPlusOne)
+    {
+        mLever = leverPlusOne;
+    }
+private:
+    TaskStep LeverStep(Bot& bot, const SligAt& me);
+    u32 mLever = 0;
+    s32 mLeverFrames = 0;
+    bool mLeverStepWait = false;
+    s32 mLiftHold = 0;
+    s32 mLiftTargetY = 0;
+    s32 mLiftHoldFrames = 0;
+    s32 mLeverShotAt = 0;
     std::vector<s32> mRaidLines;
     s32 mRaidLine = -1;
     s32 mFloorFrames = 0;
