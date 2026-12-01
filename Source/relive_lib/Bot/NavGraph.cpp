@@ -1963,9 +1963,12 @@ void NavGraph::Build(const NavInput& input)
                         // each screen change. Measured
                         // in Rupture Farms' path 20: off 340,314 to the right he was at 409 by the floor at 715,
                         // which ends at 379, and went on down the lift's shaft. No floor there, no way down.
-                        if (!mInput.mIsAe && height >= 150)
+                        // (and any that goes down a screen, short as its height is with the skip left out: Scrabania's
+                        // path 1, off 3487,317 to the right past the end of the floor at 697 that ends at 3525, and
+                        // on down onto the mine at 3551,796)
+                        const s32 rows = FloorDiv(fy, kAoCamH) - FloorDiv(n.mY, kAoCamH);
+                        if (!mInput.mIsAe && (height >= 150 || rows > 0))
                         {
-                            const s32 rows = FloorDiv(fy, kAoCamH) - FloorDiv(n.mY, kAoCamH);
                             // (the height is what he falls: what is skipped between screens is not in it)
                             const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;
                             const s32 outX = nx + dir * (frames * 277 / 100);
