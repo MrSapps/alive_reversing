@@ -702,7 +702,7 @@ PilotStatus Pilot::StepWalkOff(const AbeState& abe, u32& bits)
             mStill = 0;
             mPhase++;
         }
-        if (mPhase >= mPrim.mRunOff)
+        if (mPhase >= mPrim.mRunOff || (mPrim.mToHang && abe.mMove == Move::eHang))
         {
             return PilotStatus::eDone;
         }

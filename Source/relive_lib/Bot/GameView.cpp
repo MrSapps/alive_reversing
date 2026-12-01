@@ -1,5 +1,6 @@
 #include <array>
 #include "GameView.hpp"
+#include "BombCycle.hpp"
 #include "Domain.hpp"
 #include "../GameObjects/IBirdPortal.hpp"
 #include "../BaseMap.hpp"
@@ -344,6 +345,29 @@ static NavFeature MakeFeature(FeatureKind kind, const relive::Path_TLV& tlv, s32
     return f;
 }
 
+// Whether the track a flying mine is put on goes on to another screen than the one it starts on (BombCycle::Tracks)
+static bool TrackLeavesScreen(const NavInput& in, const NavFeature& mine)
+{
+    NavInput one;
+    one.mLines = in.mLines;
+    one.mFeatures.push_back(mine);
+    one.mFeatures.back().mKind = FeatureKind::eFlyingMine;
+    const std::vector<BombCycle::Track> tracks = BombCycle::Tracks(one);
+    if (tracks.empty() || in.mCamW <= 0 || in.mCamH <= 0)
+    {
+        return false;
+    }
+    const BombCycle::Track& track = tracks[0];
+    for (std::size_t i = 1; i < track.mXs.size(); i++)
+    {
+        if (track.mXs[i] / in.mCamW != track.mXs[0] / in.mCamW || track.mYs[i] / in.mCamH != track.mYs[0] / in.mCamH)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static s32 OpOf(relive::reliveSwitchOp op)
 {
     switch (op)
@@ -385,6 +409,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     const bool isAe = GetGameType() == GameType::eAe;
     in.mIsAe = isAe;
     in.mLiftsStay = !isAe;
+    in.mMapLaps = !isAe;
     in.mStandRoom = isAe ? 45 : 60;
     in.mFallForgive = isAe ? 0 : 240;
     in.mCamW = isAe ? 375 : 1024;
@@ -398,6 +423,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         l.mX2 = line.mRect.w;
         l.mY2 = line.mRect.h;
         l.mType = static_cast<s32>(line.mLineType);
+        l.mNext = line.mNext;
         in.mLines.push_back(l);
     }
 
@@ -444,6 +470,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mA = t.mAction == relive::reliveSwitchOp::eSetTrue ? 0 : t.mAction == relive::reliveSwitchOp::eSetFalse ? 1 : 2;
                     f.mHalf = t.mScale == relive::Path_InvisibleSwitch::InvisibleSwitchScale::eHalf;
                     f.mAnyScale = t.mScale == relive::Path_InvisibleSwitch::InvisibleSwitchScale::eAny;
+                    f.mB = t.mActivationDelay;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -604,11 +631,20 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 {
                     NavFeature f = MakeFeature(FeatureKind::eFlyingMine, tlv, camera, id);
                     f.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
+                    {
+                        const s32 sw = static_cast<const relive::Path_MovingBomb&>(tlv).mStartMovingSwitchId;
+                        f.mA = !isAe && sw > 1 && SwitchStates_Get(sw) == 0 ? sw : 0;
+                        f.mB = static_cast<const relive::Path_MovingBomb&>(tlv).mStartSpeed;
+                        f.mC = static_cast<const relive::Path_MovingBomb&>(tlv).mSpeed;
+                    }
                     // (AO's that goes round its track from the start is a flying mine as AE's are, timed (BombCycle):
                     // Scrabania's path 3, "3 mines circling this screen with a gap just big enough for you and your Elum
                     // to slip into. Get the timing down then run across")
                     const auto& bombTlv = static_cast<const relive::Path_MovingBomb&>(tlv);
-                    if (!isAe && bombTlv.mStartSpeed == 0 && !SwitchStates_Get(bombTlv.mStartMovingSwitchId))
+                    // (but one whose track goes on to another screen comes after him along it, as a flying mine does, once its
+                    // switch sets it going: Scrabania's path 7, the one in the gap at 3594,1793 that the zone of 98 sets
+                    // going up out of it and along the floor over him to the gap at 4474..4575)
+                    if (!isAe && bombTlv.mStartSpeed == 0 && !SwitchStates_Get(bombTlv.mStartMovingSwitchId) && !TrackLeavesScreen(in, f))
                     {
                         // (AO's goes to and fro along the floor it is on, and goes off as he comes near: that floor is a
                         // hazard for as long as it is about. Only the ring's pulse, an explosion or the Shrykull get rid of

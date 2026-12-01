@@ -17,13 +17,16 @@ struct NavLine final
     s32 mX2 = 0;
     s32 mY2 = 0;
     s32 mType = 0;
+    // The line after it, as a mine on a track goes on (its index in the path's lines; -1: none, or not said)
+    s32 mNext = -1;
 };
 
 enum class FeatureKind : u8
 {
     eHoist,       // mDir: the way Abe must face (0 left, 1 right, 2 either)
     eEdge,
-    eSwitchZone,  // a box that sets mSwitch as he stands in it (an invisible switch): mA 0 on, 1 off, 2 other
+    eSwitchZone,  // a box that sets mSwitch as he stands in it (an invisible switch): mA 0 on, 1 off, 2 other; mB the
+                  // frames after which it does
     eDoor,        // mA door id, mB target door id, mDestCamera (and level/path if it leaves the path), mSwitch if it starts closed
     eWellLocal,   // mB its own id, mC, mD: where it throws Abe (world x, y)
     eWellExpress, // mA: the id of the well it comes out of, mB its own id, mDest*
@@ -54,7 +57,8 @@ enum class FeatureKind : u8
                   // the Slig is gone, which the world gives as switch mSwitch
                   // (mA 1: to be got rid of first; 2: along the floor only; 3: down onto it from another floor only)
     eZCover,      // AE: wholly inside it Abe isn't seen by the Sligs that shoot from the background
-    eFlyingMine,  // a mine that goes round a track (BombCycle): mX1, mY1 is where it is put
+    eFlyingMine,  // a mine that goes round a track (BombCycle): mX1, mY1 is where it is put; mA the switch that sets it
+                  // going, while it waits for it (0: none); mB, mC its pace then, from and up to (x256 a frame)
     ePlate,       // a foot switch: stepping on it does mA to switch mSwitch (0 on, 1 off, 2 the other way)
     eBat,         // AO's bats (Bat.cpp): they fly round the track lines by where it is put, and set upon whoever their
                   // way goes through. Hung from a ledge there he is knocked off (the bats in the pits of Scrabania).
@@ -128,6 +132,10 @@ struct NavInput final
     // A lift is only where it was last ridden to (AO's: nothing calls one): a stop it isn't at is not got onto until it
     // has been brought there (Domain's OntoLiftAway, "Bring the lift")
     bool mLiftsStay = false;
+    // A flying mine's lap is taken from its track of the map as soon as its pace is, on foot too: not watched (AO's,
+    // where one a lever has just set going is to be got away from before it is round: Scrabania's path 7. AE's are
+    // watched on foot, as its timing was tuned for that.)
+    bool mMapLaps = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
     // The size of a camera in world units, to tell which camera a point is in

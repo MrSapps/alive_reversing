@@ -58,6 +58,17 @@ public:
         bool mHalf = false;
         // A stopper of the map is on it: it waits there a while each time round
         bool mStops = false;
+        // The corner from which it goes round: 0 for one that is closed, one past the lines that lead into its
+        // round (Scrabania's path 7's by the lever at 1389,2216), -1 for one that doesn't come round
+        s32 mLoopFrom = -1;
+        // One that waits where it is put until a switch is on (0: none; AO's, NavFeature::mA): where that is, and
+        // its pace once it goes, x256 a frame (it starts at the first, and is up a half a frame, every frame, to the
+        // second: AO's MovingBomb)
+        s32 mWakeSwitch = 0;
+        s32 mStartX = 0;
+        s32 mStartY = 0;
+        s32 mStartPace = 0;
+        s32 mTopPace = 0;
     };
     // The tracks of a path's flying mines, one for each mine
     static std::vector<Track> Tracks(const NavInput& in);
@@ -78,6 +89,16 @@ public:
     // mapLaps: a mine on a closed track of the map with no stopper is lapped from the map at once, not watched for a
     // lap (for one who has nowhere to stand and watch: on the beast, which can neither duck nor stop under them)
     void Observe(u32 frame, s32 key, const std::vector<Seen>& bombs, bool mapLaps = false);
+
+    // Each frame: whether a switch a mine waits for is on (the world's switches)
+    void SetSwitch(s32 sw, bool on);
+    // The switches mines still wait for (off), each once
+    std::vector<s32> Sleepers() const;
+    // A mine that the switch sets going (off now) meets the box that many frames after it is set going, going from
+    // where it waits along its track of the map at the pace it has then
+    bool WokenHits(s32 sw, bool half, s32 frames, const Box& box) const;
+    // The most frames ahead WokenHits knows of
+    static const s32 kWokenFrames = 600;
 
     // Whether there is anything to keep clear of in the path
     bool Any() const
@@ -119,6 +140,9 @@ private:
         Seen mNow;
         // Where it was each frame since it has been at its pace (while the lap is watched), then the lap
         std::vector<Pt> mTrack;
+        // Where it will be each frame from now on until it is on its lap (from the map: on the lines that lead to
+        // it), the first place of which is mTrack[0]
+        std::vector<Pt> mLead;
         // What it has moved each frame of late, x256
         std::vector<s32> mSteps;
         bool mLapped = false;
@@ -145,7 +169,8 @@ private:
     // The lap of one on a closed track of the map, gone round at `pace` (x256 a frame) from where it is now the way
     // it went from `was`: false if it is on none
     bool LapFromMap(Bomb& bomb, const Pt& was, const Pt& now, s32 pace);
-    static void Locate(Bomb& bomb);
+    // (and how far off the lap it is, in pixels)
+    static s32 Locate(Bomb& bomb);
     static Pt Place(const Bomb& bomb, s32 frames);
     static Box BoxAt(const Bomb& bomb, const Pt& at, s32 frames);
     static void WatchBox(Bomb& bomb, const Seen& seen, bool fresh);
@@ -155,13 +180,20 @@ private:
     {
         return bomb.mSeen && ((bomb.mLapped && bomb.mAtPace) || bomb.mStill >= kStill);
     }
-    bool TrackMeets(std::size_t track, bool half, const Box& box) const;
+    // (loopOnly: only its round, from Track::mLoopFrom on)
+    bool TrackMeets(std::size_t track, bool half, const Box& box, bool loopOnly = false) const;
 
     std::vector<Bomb> mBombs;
     s32 mSeen = 0;
     std::vector<Track> mTracks;
     // Places along each track, a few pixels apart
     std::vector<std::vector<Pt>> mAlong;
+    // Where in mAlong each track's round starts
+    std::vector<std::size_t> mAlongLoop;
+    // For each track whose mine waits for a switch: where it is each frame after the switch is on, in pixels
+    std::vector<std::vector<Box>> mWoken;
+    // The switches mines wait for that are on
+    std::vector<s32> mSwitchesOn;
     s32 mTrackKey = -1;
     u32 mFrame = 0;
     s32 mKey = -1;

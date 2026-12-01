@@ -977,7 +977,16 @@ public:
     // Whether the first `count` edges of a way can be gone now without a flying mine meeting him
     // delay: frames he stands where he is first; later: as it will be that many frames from now
     // (ran: the walks of it at a run)
-    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false);
+    // (hang: run off into the gap of the first jump of it and hung from its far edge that many frames, then up: HangGap)
+    // A mine that a zone of the way sets going (BombCycle::Sleepers) is gone along with from the frame it is.
+    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false, s32 hang = -1);
+    // Of the first `count` edges of a way: a hop or running jump over a gap at his own height with an edge to catch
+    // hold of on its far side, after nothing but walks that way (-1: none). He runs off the end of the floor into it
+    // and is caught there (as AO's Abe catches an edge he falls past: Scrabania's path 7, "a mine will start coming
+    // at you. Start running and jump the gap"; the mine goes over him as he hangs).
+    // (hangX: where he hangs, the middle of that edge, as Abe is put there)
+    // (runUp: false where he is too near its end for the run it wants)
+    static s32 HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX = nullptr, bool* runUp = nullptr);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
@@ -1414,6 +1423,9 @@ private:
     s32 mBombWatch = 0;
     s32 mBombWait = 0;
     bool mBombDuck = false;
+    // Hung from a far edge for the flying mines to go over (HangGap): up when they leave the time
+    bool mMineHang = false;
+    s32 mMineHangWaits = 0;
     // A Slig taken over and walked into a flying mine that is in the way (once a walk)
     std::unique_ptr<Task> mBombSlig;
     bool mBombSligTried = false;

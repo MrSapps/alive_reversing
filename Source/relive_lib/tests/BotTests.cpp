@@ -9135,6 +9135,100 @@ static NavInput BoxTrack()
     return in;
 }
 
+// A track whose lines lead into a round it then goes on going round (Scrabania's path 7, by the lever at 1389,2216),
+// and a mine on its lead that waits for switch 35, going from 4 a frame up to 8 (AO's start and top speeds, x256)
+static NavInput LassoTrack()
+{
+    NavInput in;
+    in.mLines.push_back(Line(1000, 100, 1200, 100, 8));
+    in.mLines.push_back(Line(1200, 100, 1300, 100, 8));
+    in.mLines.push_back(Line(1300, 100, 1300, 200, 8));
+    in.mLines.push_back(Line(1300, 200, 1200, 200, 8));
+    in.mLines.push_back(Line(1200, 200, 1200, 100, 8));
+    NavFeature mine = Feature(FeatureKind::eFlyingMine, 990, 76, 1014, 100);
+    mine.mA = 35;
+    mine.mB = 1024;
+    mine.mC = 2048;
+    in.mFeatures.push_back(mine);
+    return in;
+}
+
+TEST(BotMines, ATrackThatLeadsIntoARoundGoesRoundFromWhereItComesBack)
+{
+    const std::vector<BombCycle::Track> tracks = BombCycle::Tracks(LassoTrack());
+    ASSERT_EQ(tracks.size(), 1u);
+    EXPECT_EQ(tracks[0].mXs, (std::vector<s32>{1000, 1200, 1300, 1300, 1200, 1200}));
+    EXPECT_EQ(tracks[0].mYs, (std::vector<s32>{100, 100, 100, 200, 200, 100}));
+    EXPECT_EQ(tracks[0].mLoopFrom, 1);
+    EXPECT_EQ(tracks[0].mWakeSwitch, 35);
+    EXPECT_EQ(tracks[0].mStartX, 1014);
+    EXPECT_EQ(tracks[0].mStartY, 100);
+    // (one that is closed comes round from its first corner; one that doesn't come round, from none)
+    EXPECT_EQ(BombCycle::Tracks(BoxTrack())[0].mLoopFrom, 0);
+}
+
+TEST(BotMines, AMineASwitchSetsGoingIsWhereItsTrackAndPaceTakeIt)
+{
+    BombCycle cycle;
+    cycle.SetTracks(5, BombCycle::Tracks(LassoTrack()));
+    cycle.Observe(1, 5, {});
+    cycle.SetSwitch(35, false);
+    EXPECT_EQ(cycle.Sleepers(), (std::vector<s32>{35}));
+    // Where it waits, as it is set going
+    EXPECT_TRUE(cycle.WokenHits(35, false, 0, BombCycle::Box{1010, 80, 1018, 95}));
+    EXPECT_FALSE(cycle.WokenHits(35, false, 0, BombCycle::Box{1040, 80, 1050, 95}));
+    EXPECT_FALSE(cycle.WokenHits(35, true, 0, BombCycle::Box{1010, 80, 1018, 95}));
+    // 30 frames on: up to 8 a frame in the first 8 (50 in all), then 8 a frame: 226 on from 1014, round the corner
+    // at 1200 and 40 along the top of the round
+    EXPECT_TRUE(cycle.WokenHits(35, false, 30, BombCycle::Box{1236, 80, 1244, 95}));
+    EXPECT_FALSE(cycle.WokenHits(35, false, 30, BombCycle::Box{1150, 80, 1160, 95}));
+    // Going round for good: 400 round, 50 frames a lap at 8, from frame 30 on
+    EXPECT_TRUE(cycle.WokenHits(35, false, 80, BombCycle::Box{1236, 80, 1244, 95}));
+    // On: none waits
+    cycle.SetSwitch(35, true);
+    EXPECT_TRUE(cycle.Sleepers().empty());
+}
+
+TEST(BotMines, AMineOnTheLeadOfARoundIsKnownFromTheMapAtItsPace)
+{
+    BombCycle cycle;
+    cycle.SetTracks(5, BombCycle::Tracks(LassoTrack()));
+    const auto seen = [](s32 x, s32 y)
+    {
+        BombCycle::Seen s;
+        s.mId = 7;
+        s.mX = x * 256;
+        s.mY = y * 256;
+        s.mLeft = -11;
+        s.mTop = -26;
+        s.mRight = 13;
+        s.mBottom = -2;
+        return s;
+    };
+    // Along its lead at 8 a frame: known once its pace is, without a lap watched
+    u32 frame = 1;
+    for (s32 k = 0; k < 12; k++)
+    {
+        cycle.Observe(frame++, 5, {seen(1020 + 8 * k, 100)}, true);
+    }
+    ASSERT_TRUE(cycle.Known(7));
+    EXPECT_EQ(cycle.Lap256(7), 50 * 256);
+    // At 1108 now: into the round at 1200 in 11 or 12 frames, then along its top
+    BombCycle::Box box;
+    ASSERT_TRUE(cycle.At(7, 5, box));
+    EXPECT_NEAR((box.mX1 + box.mX2) / 2, 1108 + 40 + 1, 3);
+    ASSERT_TRUE(cycle.At(7, 20, box));
+    EXPECT_NEAR((box.mX1 + box.mX2) / 2, 1108 + 160 + 1, 3);
+    EXPECT_NEAR((box.mY1 + box.mY2) / 2, 100 - 14, 3);
+    // and down its right side, never back along the lead
+    ASSERT_TRUE(cycle.At(7, 30, box));
+    EXPECT_NEAR((box.mX1 + box.mX2) / 2, 1300 + 1, 3);
+    for (s32 f = 30; f < 400; f++)
+    {
+        EXPECT_FALSE(cycle.Hits(false, f, BombCycle::Box{1000, 80, 1150, 95})) << f;
+    }
+}
+
 TEST(BotMines, WhereAMineCanEverBeIsItsTrackOnTheMap)
 {
     NavInput in = BoxTrack();

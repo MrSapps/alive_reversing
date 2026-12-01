@@ -6073,7 +6073,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             mBombCycle.SetTracks(mAbe.mLevel * 1000 + mAbe.mPath, BombCycle::Tracks(mKnow->mNav.Input()));
         }
-        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mBombs, mAbe.mRiding);
+        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mBombs, mAbe.mRiding || mKnow->mNav.Input().mMapLaps);
+        for (const NavFeature& f : mKnow->mNav.Input().mFeatures)
+        {
+            if (f.mKind == FeatureKind::eFlyingMine && f.mA > 1)
+            {
+                mBombCycle.SetSwitch(f.mA, mWorld.Switch(f.mA, true) != 0);
+            }
+        }
         if (mAbe.mOnGround)
         {
             const s32 on = AbeNode();

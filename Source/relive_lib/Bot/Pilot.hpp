@@ -55,6 +55,8 @@ struct Prim final
     // comes down on: measured in the Mudomo vaults' path 7, from 1187,1400 down two ledges to 1345,1520 in 34
     // frames, against 100 and more a ledge at a time.
     s32 mRunOff = 0;
+    // (and done as he is caught hung from an edge he goes past: GoToTask::HangGap)
+    bool mToHang = false;
     // A roll that ends in a run: the run button again once he is past the last cell of it, so that the roll
     // comes up into the run at its end, and done as he runs (no stop to crouch and stand up)
     bool mRunOut = false;
