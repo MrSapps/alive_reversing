@@ -513,6 +513,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 case ReliveTypes::eDeathDrop:
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eDeathDrop, tlv, camera, id));
                     break;
+                case ReliveTypes::eBat:
+                    in.mFeatures.push_back(MakeFeature(FeatureKind::eBat, tlv, camera, id));
+                    break;
                 case ReliveTypes::eSoftLanding:
                 {
                     NavFeature f = MakeFeature(FeatureKind::eSoftLanding, tlv, camera, id);
