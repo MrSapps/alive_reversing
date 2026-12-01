@@ -772,6 +772,13 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         }
         px = nx;
         py = ny;
+        // (AO: up past the top of a screen's band he is put low on the screen above, as high off its bottom as he is
+        // tall: BaseAliveGameObject::VSetYSpawn, camera top + 356 + his frame's height, 66 at full size. Measured in
+        // Scrabania's path 1, the well at 3600,785: from 579 to 422, and out onto the floor of the bell at 317.)
+        if (!mInput.mIsAe && vy < 0 && Mod(py / 256, kAoCamH) < kAoTopY && py / 256 >= kAoCamH)
+        {
+            py = ((py / 256) / kAoCamH * kAoCamH - kAoCamH + 356 + 66 * scale / 2) * 256;
+        }
     }
     x = px / 256;
     y = py / 256;
