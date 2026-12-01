@@ -368,6 +368,10 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::vector<std::array<s32, 3>> movers;
     // The lift points a lift starts at (x, id), the ones that only say so too
     std::vector<std::pair<s32, s32>> liftStarts;
+    // (AO's moving bombs that wait for a switch to set them going: their feature, that switch, and their own box)
+    std::vector<std::array<s32, 6>> stillBombs;
+    // (the points a lift only starts at, between its stops: x, y, id)
+    std::vector<std::array<s32, 3>> startOnly;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
     const bool isAe = GetGameType() == GameType::eAe;
@@ -591,6 +595,39 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 {
                     NavFeature f = MakeFeature(FeatureKind::eFlyingMine, tlv, camera, id);
                     f.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
+                    if (!isAe)
+                    {
+                        // (AO's goes to and fro along the floor it is on, and goes off as he comes near: that floor is a
+                        // hazard for as long as it is about. Only the ring's pulse, an explosion or the Shrykull get rid of
+                        // it (MovingBomb::VTakeDamage). Scrabania's path 2, the one by the lever of 58: "head right and
+                        // chant to eliminate the mine".)
+                        // (it goes round the track lines by it: the floor under them, as high as he is tall, is where it
+                        // gets him)
+                        f.mKind = FeatureKind::eHazard;
+                        f.mSwitch = World::HazardSwitch(id);
+                        // (one that waits for its switch to set it going is only where it stands until then: the two
+                        // of the bottom of Scrabania's path 2, which the sentry's lever of 41 sets going)
+                        const auto& t = static_cast<const relive::Path_MovingBomb&>(tlv);
+                        if (t.mStartSpeed == 0 && t.mStartMovingSwitchId > 1 && SwitchStates_Get(t.mStartMovingSwitchId) == 0)
+                        {
+                            stillBombs.push_back({static_cast<s32>(in.mFeatures.size()), t.mStartMovingSwitchId, f.mX1, f.mX2, f.mY1, f.mY2});
+                        }
+                        for (const NavLine& line : in.mLines)
+                        {
+                            if (line.mType == 8 && std::max(line.mX1, line.mX2) >= tlv.mTopLeftX - 40 && std::min(line.mX1, line.mX2) <= tlv.mBottomRightX + 40 &&
+                                std::max(line.mY1, line.mY2) >= tlv.mTopLeftY - 40 && std::min(line.mY1, line.mY2) <= tlv.mBottomRightY + 40)
+                            {
+                                f.mX1 = std::min(f.mX1, std::min(line.mX1, line.mX2));
+                                f.mX2 = std::max(f.mX2, std::max(line.mX1, line.mX2));
+                                f.mY1 = std::min(f.mY1, std::min(line.mY1, line.mY2));
+                                f.mY2 = std::max(f.mY2, std::max(line.mY1, line.mY2));
+                            }
+                        }
+                        // (and a cell either way: its box meets his before its middle is over him)
+                        f.mY2 += f.mHalf ? 30 : 60;
+                        f.mX1 -= f.mHalf ? 13 : 25;
+                        f.mX2 += f.mHalf ? 13 : 25;
+                    }
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -762,6 +799,27 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                                       { return f.mKind == FeatureKind::eTeleporter && f.mSwitch > 1 && std::find(voice.begin(), voice.end(), f.mSwitch) != voice.end(); }),
                        in.mFeatures.end());
     // A lift mover sends its lift all the way up or down once its switch is on: that stop then has the lift
+    // A moving bomb still till its switch is set, by a lever or the like, is a hazard only where it stands; one that his
+    // walking into a place sets going (an invisible switch) is about its track as he gets there (Scrabania's path 2: the
+    // one by the lever of 58, set going by the switch of 31 on its floor)
+    for (const std::array<s32, 6>& bomb : stillBombs)
+    {
+        bool walkedOn = false;
+        for (const NavFeature& z : in.mFeatures)
+        {
+            walkedOn = walkedOn || (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == bomb[1]);
+        }
+        if (!walkedOn)
+        {
+            // (and a cell either way, as on its track: the two by the bottom lift, at 2330..2354, got him on the lift's
+            // platform at 2363 as he took a run at the gap)
+            NavFeature& f = in.mFeatures[bomb[0]];
+            f.mX1 = bomb[2] - (f.mHalf ? 13 : 25);
+            f.mX2 = bomb[3] + (f.mHalf ? 13 : 25);
+            f.mY1 = bomb[4];
+            f.mY2 = bomb[5] + (f.mHalf ? 30 : 60);
+        }
+    }
     for (const std::array<s32, 3>& mover : movers)
     {
         NavFeature* end = nullptr;
@@ -1020,6 +1078,14 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mOp = OpOf(t.mAction);
                     break;
                 }
+                case ReliveTypes::eMovingBomb:
+                    e.mKind = EntityKind::eMovingBomb;
+                    e.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
+                    // (the switch that sets one going that waits for it)
+                    e.mInputs[0] = static_cast<const relive::Path_MovingBomb&>(tlv).mStartSpeed == 0 ? static_cast<const relive::Path_MovingBomb&>(tlv).mStartMovingSwitchId : 0;
+                    e.mSwitch = World::HazardSwitch(e.mId);
+                    keep = GetGameType() == GameType::eAo;
+                    break;
                 case ReliveTypes::eRingMudokon:
                 {
                     const auto& t = static_cast<const relive::Path_RingMudokon&>(tlv);
@@ -3077,6 +3143,22 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             {
                 world.mMount.mSwitch = e.mSwitch;
             }
+        }
+    }
+
+    // AO's moving bombs, where they are now
+    world.mMovingBombs.clear();
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        // (AO's moving bomb is of the type eTimedMine: MovingBomb.cpp)
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eTimedMine)
+        {
+            RockAt bomb;
+            bomb.mX = FP_GetExponent(pObj->mXPos);
+            bomb.mY = FP_GetExponent(pObj->mYPos);
+            bomb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+            world.mMovingBombs.push_back(bomb);
         }
     }
 

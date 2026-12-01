@@ -610,6 +610,8 @@ struct Domain final
     // The switches that have to be on before a lever is pulled, where the order matters (Fleeches: see the .cpp)
     static std::vector<s32> PulledFirst(const NavGraph& nav, const World& world, const Entity& lever);
     static s32 UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s32 firstSide = -1);
+    // The switch of the lever a ring Mudokon (EntityKind::eRingMud) pulls for him, or 0
+    static s32 RingMudLever(const World& world, const Entity& mud);
     // Whether a Mudokon at x, y is where the drill would get it once it is going
     static bool UnderDrill(const Entity& drill, const Entity& mud, s32 x, s32 y)
     {

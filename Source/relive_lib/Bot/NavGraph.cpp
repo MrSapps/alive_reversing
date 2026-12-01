@@ -530,7 +530,7 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) con
     return true;
 }
 
-std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge)>& cut) const
+std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge)>& cut, const std::function<bool(s32 sw)>& forGood) const
 {
     // Union the ends of every edge that has no barrier and has a way back
     std::vector<s32> parent(mNodes.size());
@@ -549,7 +549,10 @@ std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge
     };
     const auto isBarrier = [&](const NavEdge& e)
     {
-        return Condition(e, nullptr, nullptr) || (cut && cut(static_cast<s32>(&e - mEdges.data())));
+        s32 sw = 0;
+        s32 value = 0;
+        const bool shut = Condition(e, &sw, &value) && !(forGood && value == 1 && forGood(sw));
+        return shut || (cut && cut(static_cast<s32>(&e - mEdges.data())));
     };
     for (const NavEdge& e : mEdges)
     {

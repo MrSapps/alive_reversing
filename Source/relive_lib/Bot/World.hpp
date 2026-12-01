@@ -98,6 +98,10 @@ enum class EntityKind : u8
     // AO's Mudokon that sings its code (or wants the password) after his hello, and given it back gives him the ring
     // (mInputs[0] 1) or pulls the lever by it (mInputs[0] 0): RingMudokon
     eRingMud,
+    // AO's moving bomb: goes to and fro along its floor and off as he nears it; gone (mSwitch, its hazard switch) only
+    // by the ring's pulse, an explosion or the Shrykull. mInputs[0]: the switch that sets it going, for one that waits
+    // for one (0 otherwise)
+    eMovingBomb,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -562,6 +566,41 @@ struct World final
     // The switch that stands for the hazard with this id (a mine's TLV) being gone: above the game's own 256
     // How far to either side of a locker for guns its floor is kept off (an armed Slig shoots from that far)
     static const s32 kLockerReach = 380;
+    // How far off the ring's pulse gets a moving bomb, near enough (AO, Scrabania's path 2)
+    static const s32 kRingReach = 200;
+    // How far off a moving bomb has to go up for its blast to miss him (AirExplosion's 60 either way of it, and his width)
+    static const s32 kBombClear = 100;
+    // Whether this switch is the hazard switch of one that has gone and can't come back: an AO moving bomb blown up. (Its
+    // floor is then one with what is beside it: Scrabania's path 2, the cell past the screen's edge at 2288,700 he
+    // can't stop in, and the one he stops in instead, in the bomb's way by the lever of 58.)
+    bool GoneForGood(s32 sw) const
+    {
+        for (const Entity& e : mEntities)
+        {
+            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && e.mGone)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    // Whether the floor this switch keeps him off is a moving bomb's that the ring in his hand gets rid of as it
+    // comes (Domain's ringed crossing)
+    bool RingClears(s32 sw, s32 value) const
+    {
+        if (!mRing || value != 1)
+        {
+            return false;
+        }
+        for (const Entity& e : mEntities)
+        {
+            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && !e.mGone)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     static s32 HazardSwitch(u32 id)
     {
         return 1000 + static_cast<s32>(id);
@@ -842,6 +881,8 @@ struct World final
     std::vector<ListenerAt> mListeners;
     // He has the ring's power (AO: a ring Mudokon gave it): a chant blows up the bombs on his screen
     bool mRing = false;
+    // AO's moving bombs about: where each is now
+    std::vector<RockAt> mMovingBombs;
     // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
     // keeps him ahead of them
     std::vector<RockAt> mBeesAfter;
@@ -1157,7 +1198,7 @@ struct World final
             }
             for (const Entity& e : mEntities)
             {
-                if ((e.mKind == EntityKind::eMine || e.mKind == EntityKind::eUxb) && e.mSwitch == id)
+                if ((e.mKind == EntityKind::eMine || e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMovingBomb) && e.mSwitch == id)
                 {
                     return e.mGone ? 1 : 0;
                 }

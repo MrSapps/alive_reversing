@@ -60,6 +60,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eMountBell: return "MountBell";
         case EntityKind::eDropper: return "Dropper";
         case EntityKind::eRingMud: return "RingMud";
+        case EntityKind::eMovingBomb: return "MovingBomb";
     }
     return "?";
 }
@@ -3587,7 +3588,9 @@ void Domain::Builder::Start()
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
-                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0; });
+                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0; },
+                             [&](s32 sw)
+                             { return world.GoneForGood(sw); });
 
     // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
     for (const Entity& e : world.mEntities)
@@ -8300,6 +8303,14 @@ void Domain::Builder::RingMuds()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
+    // (an AO moving bomb that has gone off is gone for good: its hazard switch is on)
+    for (const Entity& bomb : world.mEntities)
+    {
+        if (bomb.mKind == EntityKind::eMovingBomb && world.Switch(bomb.mSwitch) != 0)
+        {
+            d.mStart.Set(Key::Switch(bomb.mSwitch), 1);
+        }
+    }
     for (const Entity& mud : world.mEntities)
     {
         if (mud.mKind != EntityKind::eRingMud || mud.mGone)
@@ -8318,37 +8329,61 @@ void Domain::Builder::RingMuds()
         }
         else
         {
-            // (its lever: the one a cell in front of it, Mudokon::Brain_6_LeverUse)
-            const s32 dir = mud.mOp == 1 ? -1 : 1;
-            for (const Entity& lever : world.mEntities)
+            const s32 lever = RingMudLever(world, mud);
+            if (lever > 1)
             {
-                if (lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch > 1 && lever.mHalf == mud.mHalf && std::abs(lever.mY2 - mud.mY2) <= 30 &&
-                    (lever.CentreX() - mud.CentreX()) * dir > 0 && std::abs(lever.CentreX() - mud.CentreX()) <= 2 * NavGraph::GridStep(mud.mHalf))
-                {
-                    gives.push_back({Key::Switch(lever.mSwitch), 1});
-                }
+                gives.push_back({Key::Switch(lever), 1});
             }
         }
         if (gives.empty())
         {
             continue;
         }
-        // (from its own cell or up to two either side on its floor: it hears him on its screen. Scrabania's path 2: the
-        // one at 1318,800 stands against the wall at 1303, at the end of its floor)
-        std::set<s32> regions;
-        for (s32 off : {0, -1, 1, -2, 2})
+        // (from anywhere on its screen near it, the nearest cell of each region: it hears him there. Scrabania's path 2: the
+        // one at 1318,800 stands against the wall at 1303, at the end of its floor; the sentry at 2628,1758 is told the
+        // password from the lift across the gap)
+        std::map<s32, s32> nearest;
+        const s32 cam = nav.CameraOf(mud.CentreX(), mud.mY2 - 5);
+        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
         {
-            const s32 stand = nav.NodeAt(nav.Nodes()[at].mX + off * NavGraph::GridStep(mud.mHalf), nav.Nodes()[at].mY, mud.mHalf, 12);
-            if (stand < 0 || nav.Nodes()[stand].mHazard || nav.Nodes()[stand].mLine != nav.Nodes()[at].mLine || (off != 0 && stand == at) || !regions.insert(mD.mRegions[stand]).second)
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mRide || c.mHazard || c.mHalf != mud.mHalf || nav.CameraOf(c.mX, c.mY - 5) != cam || std::abs(c.mX - mud.CentreX()) > 400 || nav.AtScreenEdge(n))
             {
                 continue;
             }
+            const auto found = nearest.find(mD.mRegions[n]);
+            if (found == nearest.end() || std::abs(c.mX - mud.CentreX()) + std::abs(c.mY - mud.mY2) < std::abs(nav.Nodes()[found->second].mX - mud.CentreX()) + std::abs(nav.Nodes()[found->second].mY - mud.mY2))
+            {
+                nearest[mD.mRegions[n]] = n;
+            }
+        }
+        for (const auto& near : nearest)
+        {
+            const s32 stand = near.second;
             DomainStep step;
             step.mKind = StepKind::eRingMud;
             step.mEntity = mud.mId;
             step.mEdge = stand;
-            add(std::string(mud.mInputs[0] == 1 ? "Get the ring from" : "Have pull its lever") + " RingMud#" + std::to_string(mud.mId) + " from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY),
-                {regionFact(stand)}, gives, 200, step);
+            // (a lever that sets going a moving bomb within the ring's reach of where he stands: with the ring in hand, for the
+            // chant that has to come next. Scrabania's path 2: the sentry's lever of 41 sets the two by the lift going round
+            // over its platform he tells it the password from.)
+            std::vector<Goap::Fact> needs{regionFact(stand)};
+            const NavNode& at = nav.Nodes()[stand];
+            bool ring = false;
+            for (const Entity& bomb : world.mEntities)
+            {
+                for (const Goap::Fact& g : bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mInputs[0] > 1 ? gives : std::vector<Goap::Fact>{})
+                {
+                    ring = ring || (g.mKey == Key::Switch(bomb.mInputs[0]) && nav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == nav.CameraOf(at.mX, at.mY - 5) &&
+                                    std::abs(bomb.CentreX() - at.mX) <= World::kRingReach && std::abs(bomb.mY2 - at.mY) <= World::kRingReach);
+                }
+            }
+            if (ring)
+            {
+                needs.push_back({Key::kRing, 1});
+            }
+            add(std::string(mud.mInputs[0] == 1 ? "Get the ring from" : "Have pull its lever") + " RingMud#" + std::to_string(mud.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY),
+                needs, gives, 200, step);
         }
     }
     // The ring's power: on each screen with bombs, from the cell nearest them in each region that is three cells or
@@ -8356,7 +8391,7 @@ void Domain::Builder::RingMuds()
     std::map<s32, std::vector<const Entity*>> byCamera;
     for (const Entity& e : world.mEntities)
     {
-        if ((e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine) && !e.mGone)
+        if ((e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine || e.mKind == EntityKind::eMovingBomb) && !e.mGone && world.Switch(e.mSwitch) == 0)
         {
             byCamera[nav.CameraOf(e.CentreX(), e.mY2 - 5)].push_back(&e);
         }
@@ -8369,31 +8404,84 @@ void Domain::Builder::RingMuds()
     for (const auto& screen : rings || world.mRing ? byCamera : std::map<s32, std::vector<const Entity*>>{})
     {
         std::vector<Goap::Fact> gives{{Key::kRing, 0}};
+        // (moving bombs that wait for a switch to set them going, the real one: as still as mines until then, or set going first, so
+        // that the chant has them where they have gone. Scrabania's path 2, the two by its bottom lift: "When both
+        // mines are together on the right furthest from you chant", once the sentry has pulled the lever of 41)
+        std::vector<Goap::Fact> starts;
         for (const Entity* e : screen.second)
         {
             gives.push_back({Key::Switch(e->mSwitch), 1});
+            if (e->mKind == EntityKind::eMovingBomb && e->mInputs[0] > 1 && world.Switch(e->mInputs[0], true) == 0)
+            {
+                starts.push_back({Key::Switch(e->mInputs[0]), 1});
+            }
+        }
+        for (const bool started : {false, true})
+        {
+        if (started && starts.empty())
+        {
+            continue;
         }
         std::map<s32, std::pair<s32, s32>> best;
+        std::map<s32, s32> entries;
         for (s32 node = 0; node < static_cast<s32>(nav.Nodes().size()); node++)
         {
             const NavNode& at = nav.Nodes()[node];
-            if (at.mRide || at.mHazard || at.mLow || at.mLiftStop >= 0 || nav.CameraOf(at.mX, at.mY - 5) != screen.first)
+            // (in the way of one of the screen's own moving bombs is no matter: that comes to him and goes up with the chant)
+            bool ownBomb = false;
+            for (const Entity* e : at.mHazard && at.mClear >= 0 ? screen.second : std::vector<const Entity*>{})
+            {
+                ownBomb = ownBomb || (e->mKind == EntityKind::eMovingBomb && nav.Input().mFeatures[at.mClear].mSwitch == e->mSwitch);
+            }
+            // (not by a screen's edge: he can't stop there, NavGraph::AtScreenEdge)
+            if (at.mRide || (at.mHazard && !ownBomb) || at.mLow || at.mLiftStop >= 0 || nav.CameraOf(at.mX, at.mY - 5) != screen.first || nav.AtScreenEdge(node))
             {
                 continue;
             }
+            // (three cells or more from the bombs that stay where they are. The ring's pulse only gets a moving bomb some
+            // 200 off, so where one is further than that the cell is only had on its track, where it comes to him: the
+            // chant waits for it, ShrykullTask. Scrabania's path 2, "head right and chant to eliminate the mine": onto its
+            // floor by the lever of 58, where his coming sets it going.)
+            // (and further from the moving bombs that wait to be set going: theirs is an air explosion, World::kBombClear)
             s32 nearest = 100000;
+            bool outOfReach = false;
+            bool byStill = false;
             for (const Entity* e : screen.second)
             {
-                nearest = std::min(nearest, std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY));
+                if (e->mKind == EntityKind::eMovingBomb && !started && e->mInputs[0] > 1 && world.Switch(e->mInputs[0], true) == 0)
+                {
+                    byStill = byStill || std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY) < World::kBombClear;
+                }
+                else if (e->mKind != EntityKind::eMovingBomb)
+                {
+                    nearest = std::min(nearest, std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY));
+                }
+                else if (!ownBomb && (std::abs(e->CentreX() - at.mX) > World::kRingReach || std::abs(e->mY2 - at.mY) > World::kRingReach))
+                {
+                    outOfReach = true;
+                }
             }
-            if (nearest < 3 * NavGraph::GridStep(at.mHalf))
+            if (nearest < 3 * NavGraph::GridStep(at.mHalf) || byStill)
             {
                 continue;
             }
-            const auto found = best.find(mD.mRegions[node]);
-            if (found == best.end() || nearest < found->second.first)
+            // (on a bomb's track, the chant is had from where he steps onto it: the walk there is the chant task's own, so
+            // that it is chanted at as soon as it comes, ShrykullTask)
+            s32 entry = node;
+            for (const NavEdge& in : nav.Edges())
             {
-                best[mD.mRegions[node]] = {nearest, node};
+                entry = ownBomb && in.mTo == node && !nav.Nodes()[in.mFrom].mHazard && in.mKind == EdgeKind::eWalk ? in.mFrom : entry;
+            }
+            if (ownBomb && entry == node)
+            {
+                continue;
+            }
+            const s32 score = (outOfReach ? 100000 : 0) + std::min(nearest, 99999);
+            const auto found = best.find(mD.mRegions[entry]);
+            if (found == best.end() || score < found->second.first)
+            {
+                best[mD.mRegions[entry]] = {score, node};
+                entries[mD.mRegions[entry]] = entry;
             }
         }
         for (const auto& from : best)
@@ -8402,10 +8490,28 @@ void Domain::Builder::RingMuds()
             DomainStep step;
             step.mKind = StepKind::eRingBlast;
             step.mEdge = cell;
-            add("Blow up the bombs of screen " + std::to_string(screen.first) + " with the ring from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY),
-                {regionFact(cell), {Key::kRing, 1}}, gives, 250, step);
+            std::vector<Goap::Fact> needs{regionFact(entries[from.first]), {Key::kRing, 1}};
+            needs.insert(needs.end(), started ? starts.begin() : starts.end(), starts.end());
+            add("Blow up the bombs of screen " + std::to_string(screen.first) + " with the ring from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY) + (started ? " once they go" : ""),
+                needs, gives, 250, step);
+        }
         }
     }
+}
+
+s32 Domain::RingMudLever(const World& world, const Entity& mud)
+{
+    // (the one a cell in front of it, Mudokon::Brain_6_LeverUse)
+    const s32 dir = mud.mOp == 1 ? -1 : 1;
+    for (const Entity& lever : world.mEntities)
+    {
+        if (lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch > 1 && lever.mHalf == mud.mHalf && std::abs(lever.mY2 - mud.mY2) <= 30 &&
+            (lever.CentreX() - mud.CentreX()) * dir > 0 && std::abs(lever.CentreX() - mud.CentreX()) <= 2 * NavGraph::GridStep(mud.mHalf))
+        {
+            return lever.mSwitch;
+        }
+    }
+    return 0;
 }
 
 // A lever a Slig comes down to when a Glukkon calls for help

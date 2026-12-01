@@ -1986,7 +1986,8 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // Shut now
         s32 condSwitch = 0;
         s32 condValue = 0;
-        if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0)
+        if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
+            !world->RingClears(condSwitch, condValue))
         {
             *refused = __LINE__;
             return -1;
@@ -6281,6 +6282,11 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             mPilot.Start(Prim::Wait(2), mAbe);
         }
         mLastAwakeSligs = awake;
+        // What the task won't wait for the end of its Prim for (not a wait: that is what it does about it)
+        if (mAuto && mPilotActive && mPilotForTask && !mReflex && mTask && !mAbe.mTransition && mState == BotState::eRunning && mPilot.Current().mKind != Prim::Kind::eWait && mTask->CutsIn(*this))
+        {
+            mPilot.Start(Prim::Wait(1), mAbe);
+        }
         // Coming down next to a Slog: what he was waiting out in the air gives way to the run that has to start
         // as he lands. And one that wakes or comes while he is on his way somewhere is not left until he is there.
         if (mAuto && mPilotActive && !mReflex && !mAbe.mTransition && mState == BotState::eRunning)

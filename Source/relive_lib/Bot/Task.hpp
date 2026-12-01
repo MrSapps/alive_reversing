@@ -54,6 +54,12 @@ public:
     virtual std::string Name() const = 0;
     // lastFailed: why the Prim it gave last failed, or empty
     virtual TaskStep Next(Bot& bot, const std::string& lastFailed) = 0;
+    // Asked every frame while a Prim of its is under way: true stops that Prim there and then, so that Next is asked
+    // again at once (something that won't wait for the walk to end)
+    virtual bool CutsIn(Bot& /*bot*/)
+    {
+        return false;
+    }
 
     // The frame it was first asked for a step (Bot::kTaskFrames), once it has been
     bool mTimed = false;
@@ -2856,8 +2862,20 @@ public:
         return std::string(mRing ? "Chant with the ring" : "Chant as the Shrykull") + " from cell " + std::to_string(mNode);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    bool CutsIn(Bot& bot) override;
 
 private:
+    // Chanted, once he stands
+    TaskStep Chant(Bot& bot);
+    // With the ring, the moving bombs on his floor near him: none, the chant's time, or one would go up too near him
+    // (looked at once a frame)
+    enum class BombTime
+    {
+        eNone,
+        eNow,
+        eWait
+    };
+    BombTime Bombs(Bot& bot);
     bool Has(const World& world) const
     {
         return mRing ? world.mRing : world.mShrykull;
@@ -2868,6 +2886,12 @@ private:
     bool mChanted = false;
     s32 mWaits = 0;
     s32 mTries = 0;
+    s32 mBombsBefore = 0;
+    s32 mBombWaits = 0;
+    // where the moving bombs were the frame before, to see which are coming
+    std::vector<RockAt> mBombsSeen;
+    u32 mBombsFrame = 0;
+    BombTime mBombTime = BombTime::eNone;
 };
 
 // A Paramite that waits just outside the gates of where he is shut in, on the way he goes on by: taken over from in
