@@ -13,6 +13,22 @@ set(RELIVE_DYNAMIC_CRT "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
 project(relive VERSION 0.1 LANGUAGES C CXX)
 
+# The game tests (relive_*, automation_*, EditorRoundTrip*, EditorDisplayPlacementDump) run the engine with a game data
+# directory as its working directory, and an engine whose data versions differ from the directory's converts it IN PLACE.
+# So RELIVE_AE_DATA_DIR, RELIVE_AO_DATA_DIR and RELIVE_EDITOR_ORIGINAL_DATA (also read from the environment) must name
+# copies made for the tests, never a directory somebody plays or edits with. Say so with -DRELIVE_TEST_DATA_IS_DISPOSABLE=ON;
+# without it the three are cleared, and the tests that need them pass without running anything.
+set(RELIVE_TEST_DATA_IS_DISPOSABLE OFF CACHE BOOL "The data directories given for the game tests are copies that may be converted in place")
+if (NOT RELIVE_TEST_DATA_IS_DISPOSABLE)
+    foreach (var RELIVE_AE_DATA_DIR RELIVE_AO_DATA_DIR RELIVE_EDITOR_ORIGINAL_DATA)
+        if (${var} OR (DEFINED ENV{${var}} AND NOT "$ENV{${var}}" STREQUAL ""))
+            message(WARNING "${var} is set but RELIVE_TEST_DATA_IS_DISPOSABLE is OFF: the game tests would convert that directory in place if its data versions differ. Ignored. Pass -DRELIVE_TEST_DATA_IS_DISPOSABLE=ON if it is a copy made for the tests.")
+            set(${var} "" CACHE PATH "" FORCE)
+            set(ENV{${var}} "")
+        endif ()
+    endforeach ()
+endif ()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

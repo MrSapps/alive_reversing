@@ -104,6 +104,14 @@ build/Source/Tools/editor/GridPlacementTests
 build/Source/Tools/editor/EditorAutomationTests
 ```
 
+The game tests (`automation_*`, `relive_*`, `EditorRoundTrip*`, `EditorDisplayPlacementDump`) run the engine with a
+game data directory as the working directory, and an engine whose data versions differ **converts that directory in
+place**. Never point them at a directory anyone plays or edits with. Make a copy for the tests (from the original game
+files with `-convert`), then configure with
+`-DRELIVE_TEST_DATA_IS_DISPOSABLE=ON -DRELIVE_AE_DATA_DIR=<copy>/ae -DRELIVE_AO_DATA_DIR=<copy>/ao
+-DRELIVE_EDITOR_ORIGINAL_DATA=<copy>/orig` (`orig` holds `ae` and `ao` links to the converted data). Without the first
+option the three variables are cleared with a warning and those tests pass without running anything.
+
 ## Run
 
 Binaries:

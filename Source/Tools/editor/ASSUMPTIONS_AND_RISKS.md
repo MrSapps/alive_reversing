@@ -6,7 +6,7 @@ The review document for the editor / data-driven work on `editor-work` (cut from
 - `ASSUMPTIONS_AND_RISKS_DATA.md`: sound, story rules, switches, level registry, new game at a mod start.
 - `ASSUMPTIONS_AND_RISKS_EDITOR.md`: the editor UI (game node, switch names, tints, mod levels, links).
 
-Where this file and a detailed file disagree, this file is newer (see section 6).
+Where this file and a detailed file disagree, this file is newer (see section 6). Last brought up to date on 2026-12-01 (the merge at 72a007dec: throwable carried by Abe, sack looks as themes, per-section game config merge, the editor's second hands-on round).
 
 ## 1. The single biggest risk
 
@@ -42,6 +42,15 @@ Editor:
 17. **FG1 is drawn dimmed by default**; picture budgets are 32 MiB of undo history and 256 MiB decoded, measured on this machine.
 18. **Commits carry a `Co-Authored-By` line** (no session line or URL).
 
+Decisions of 2026-11-30 and 2026-12-01 (taken without you; detail in DATA 7 to 9 and EDITOR 5):
+
+19. **The throwable Abe carries is typed.** Sacks, bone bags and boom machines give the PATH's throwable, not their own class (62 of 62 dispensers agree in the originals); a count with no type (infinite throwables, every old save) means "the path's, at the moment of the throw"; a refused pickup of another type does nothing, no motion and no sound (DATA 7). A "no" animation would be a design choice. Not run: a sack of a foreign type in play.
+20. **The look of a sack is a theme** (`SackLook`, DATA 8): chosen by the path's throwable or the TLV's `theme`; AO has no bone art (falls back to the object's own look). Three new `AnimId`s at the end; a save's old sack ids are mapped. Accepted by you: AE bone bags differ by 1/255 on SDL3.
+21. **A mod's `game_config.json` is laid over the game's, section by section** (`GameConfigMerge`, DATA 9): a section the mod lacks comes from the game, an empty section means none, `global_switches` is a union (the mod's names first). A complete mod file that left a section out on purpose now gets the game's. Reverse: `ResourceManager::GameConfigText`.
+22. **Path version 36 drops `map.overlay_id`**; every converted data directory must be converted again to lose it (a file with it still loads).
+23. **The Abe save blob grew by 4 bytes in both games** (`mThrowableType`), with no save version bump: old saves load, new saves open in the previous engine. A bump is one line if you want old builds to refuse them. Every hash comparison of Abe across this change must leave the blob out (the classifier in `build-editor/stage11/classify3.py` does it field by field).
+24. **Editor, taken for you**: the mod is the unit of work; the settings are tabs; path ids are 1 to 99; dragged link routes are stored in an `editor` block of the path json (the engine ignores it); types that only have a position have no box (`RectUse`, 14 types decided by reading constructors); the animation of objects is on by default; the AE lever keeps its box; a refused pickup is silent; the start form copies the engine's meaning of `start`.
+
 Earlier questions still open: the dangling path TLV pointer fix, drill save-state fields, the AO well bake default, the AE `visited_*` new-game quirk, guide screenshots.
 
 ## 3. Assumptions most likely to bite
@@ -54,6 +63,12 @@ Earlier questions still open: the dangling path TLV pointer fix, drill save-stat
 - **The AO start checkpoint offset** (`-30 * scale`) is not proven for half scale.
 - **The Start form copies the engine's parsing of `start`.** If the parser changes, the form and its warnings do not follow.
 - **Class names for tints are free strings.** A typo in a mod's key is silently "no tint".
+- **The game tests can convert a directory in place.** On 2026-11-30 an agent's ctest ran the engine with the user's `editor_game_data2/ae` as its working directory, and an engine whose data versions differ reconverts there. Fixed for good the same day: a cache option `RELIVE_TEST_DATA_IS_DISPOSABLE` (top `CMakeLists.txt`, text in `CLAUDE.md`); without it `RELIVE_AE_DATA_DIR`, `RELIVE_AO_DATA_DIR` and `RELIVE_EDITOR_ORIGINAL_DATA` are cleared with a warning and those tests pass without running anything. Not enforced: a script (not ctest) that runs a binary in a directory of its own choosing; the proof scripts take the directory as an argument and I used only copies made from `editor_game_data_raw`.
+- **Animation of objects costs time and one thing about it is not understood.** The shared 250 ms timer redraws the view's visible rectangle (EDITOR 5 A9); the UI agent saw a hang when the stepping was made faster and did not find the cause; the default speed is the one that was not seen to hang. Nobody measured the cost on a large path.
+- **Tint and recolour previews are not proven by pixels.** No tinted preview was compared with a game screenshot (EDITOR 5 batch 2); the tests only check that the preview changes with the table and comes back on undo.
+- **The AO pulley rule was never run.** `PulleyInit::Find` (AE `LiftPoint::CreatePulleyIfExists`) has an AE unchanged-proof on three cameras and a unit test; AO lifts use the editor's copy of the rule and no AO game run covers it.
+- **`level_info.json` and `theme.json` are overridden as whole files** by a mod, unlike `game_config.json`: a mod level folder with its own `level_info.json` that lacks `tints`, `palettes` or `mudokons` has none of them (DATA 9, last list). A mod that copies a game file and edits one line is fine; one that writes a minimal file loses the rest.
+- **The moved game code was proven narrowly.** `BirdPortalInit` and the sine table (BirdPortal constructors, `Dove::VUpdate`), `LcdLayout::GasSecondsFromTimer`, `PulleyInit::Find`, `ShadowZoneColour`, the `StatusLightInit` display rule and `SpriteFx::ApplyMatrix` were each proven by the UI agent on a few cameras; the merge proof (section 4) is the first run over many cameras and found no difference outside the explained ones, but a path the lists do not reach is covered only by those narrow proofs.
 - **Game and editor placement agree because they call the same code.** Paired doors still differ by 1 pixel in the placed-objects output; not looked into.
 
 ## 4. What the proofs do and do not show
@@ -68,6 +83,8 @@ Earlier questions still open: the dangling path TLV pointer fix, drill save-stat
 - **Old saves:** 3 AE and 4 AO converted originals were loaded and hashed. No save from a real play session was carried across the path version bumps. Explosion-set quicksaves from before 12a were not checked.
 - **The "every camera as a mod start" sweep** shows no crash in 30 frames, not that play works.
 - **GUI tests run offscreen:** no real mouse, window manager, HiDPI or native dialogs. A dialog left unanswered is auto-rejected after 1 s, so a wrong prompt reads as "cancelled".
+- **The merge of 2026-12-01 (72a007dec) against d0cb39a23** (`REFACTOR_PLAN.md`, last proof section): ctest 46 of 47 (only the 4 known bot failures); every AE and AO hash difference on 73 and 134 cameras classified field by field as Abe's new save field or the sacks' numeric animation id, nothing else; pixels identical except the AE bone bags (1/255, 3 cameras) and one AO camera that differs from itself; 22 gib scenarios identical in pixels; 23 AE and 30 AO converted original saves loaded in both engines (21 AE and all 30 AO load; AE `ATTR0015` and `0019`, saves made in ender levels, abort in both under the harness and are not proven); render test captures identical.
+- **Not proven in that merge: speed.** The render test ran while the machine had a load average of 5 to 6; the merged tree is not shown to be as fast as the old one (best of three: 31 of 60 scenes 10 to 40 % slower, in OpenGL scenes too, so more likely the machine than `SpriteFx::ApplyMatrix`). Measure again on an idle machine.
 - **Proof scripts live in `build-*/`, outside git.**
 
 ## 5. Bugs found and left alone
@@ -85,6 +102,9 @@ All exist in the tree this work started from.
 - **Pend warnings** for animation ids 24 and 690 at `rupture_farms_return` 7:5; AE has no Meat_Gib animation.
 - **AO `monsaic_lines` 1:1 lift draws differently run to run.**
 - **Four `relive_lib_tests` fail** (BotFart x3, BotVault x1): the bot branch's own state.
+- **AO `paramonia_temple` 2:11 fails `restore_check` on `AO::Meat`** and AO `monsaic_lines` 1:16, `paramonia` 9:2, `paramonia_temple` 6:5, `paramonia_temple_escape` 9:10, `scrabania_temple` 4:2 on `AO::Well`: all the same on the reference.
+- **AO `stock_yards` 4:8 differs from itself at frame 60** (19,774 to 24,562 pixels between two runs of the same binary).
+- **AE saves made in an ender level (`ATTR0015`, `ATTR0019`) abort on load** in the harness, in the old engine and the new (a missing pend / signal 11).
 - **Save version:** base commit d5de33166 added `prev_input_raw` without a save version bump.
 
 ## 6. Entries in the detailed files that are out of date
@@ -93,6 +113,8 @@ All exist in the tree this work started from.
 - DATA 2 says the default `Visit(SwitchId&)` is in use. The editor's `SwitchIdProperty` replaced it.
 - DATA 5 says a mod-start position was tried in AO only. The UI agent's tests also ran an AE start with x/y, half scale and `at`.
 - ENGINE C says the editor does not edit tints or palettes. The Level node now has both tables, and previews show tints (not palette swaps).
+- DATA 7 says only the AO blob grew by 4 bytes. The AE blob grew too (4 bytes; the new enum also shifts the bytes after it by alignment), measured field by field in the 2026-12-01 proof; AE hashes also differ in Abe's blob.
+- DATA 7 lists a failing `ModTreeDoubleClickOnTheFarRightOfALevelRow...` test; it was a harness timing problem and passes (46 of 47 ctest tests pass).
 - ENGINE E lists the mod-tree double-click test as failing. It was a harness timing problem and passes now; the residual risk is in EDITOR 3.
 
 ## 7. Known gaps for modders
