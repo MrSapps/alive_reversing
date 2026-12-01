@@ -160,11 +160,25 @@ verified in `PLACEMENT_TYPE_RULES.md` and by the display rules but not by this t
 | work_wheel | looked up by an area (TLV_Get_At / VTLV_Get_At_Of_Type): Mudokon.cpp |
 | z_slig_cover | no object of its own (a marker or controller the game reads by area or position): left an area, not read in detail |
 
-## The lever (the user asked for no box)
+## The lever (the user asked for no box); the AE lever's rectangle checked against every original lever (2026-12-01)
 
-A lever is position only in **AO** (`AliveLibAO/Lever.cpp:38`: LeverInit, the floor under the rectangle) and the box is gone there. In **AE** the Slig's `FindLever` looks a lever up by the Slig's position inside
-the lever's rectangle (`AliveLibAE/Slig.cpp:6177-6192`), and levers are made 75 wide on purpose: it is the zone in which a Slig pulls it, so the box stays in AE. If you do not want that, the one line is the lever
-row of `kRows` in `RectUse.cpp` (change its games from AO only to both): the Slig's zone would then be edited only by hand in the property panel. Needs the user's decision.
+A lever is position only in **AO** (`AliveLibAO/Lever.cpp:38`: LeverInit, the floor under the rectangle) and the box is gone there. The user asked why the AE lever keeps one: "surely it can work like Abe's?".
+
+**Every reader of the AE lever TLV's rectangle (searched for `TLV_Get_At`, `VTLV_Get_At_Of_Type`, `eLever` in AliveLibAE, relive_lib and the bot):**
+
+1. `Slig::FindLever` (`AliveLibAE/Slig.cpp:6178`), the only one that uses it as an AREA. It is called from one place, `Brain_ListeningToGlukkon` (`Slig.cpp:2864`): a Slig that follows a Glukkon, walking, stops next to a lever (`StoppingNextToLever`) when `FindLever()` holds. It holds when the point (x, y - 5) of the Slig is in NO lever rectangle and the point one grid cell in front of him (25, half scale 13; the way he faces) IS in one. The lookup is `Path::VTLV_Get_At_Of_Type`, which only looks at the TLV list of the camera cell the point is in, and the test is inclusive on the four edges.
+2. The Slig's other lever work (turning to a lever, pulling it: `Slig.cpp:2710-2769, 3076, 5105`), Abe (`Abe.cpp:7805-7820`), Mudokons (`Mudokon.cpp:3440-4888`) and the Flying Slig (`FlyingSlig.cpp:3145`) look the lever OBJECT up (`FindObjectOfType`, the object's bounding rectangle from its animation frame, and the same scale): they do not read the TLV's rectangle. A Glukkon and a possessed Slig do not read it either: a possessed Slig pulls a lever by Abe's rule (point 2).
+3. The bot (`relive_lib/Bot/GameView.cpp:898-905`) copies the rectangle into its world model and takes the middle x (`CentreX`) and the bottom (`mY2`) as the lever's place. That is the position LeverInit works out from the rectangle, not an area.
+4. `LeverInit` (the object's own position: the middle of the rectangle snapped to the grid, then the floor under it) reads the rectangle for the position only.
+
+**Can point 1 be the position rule? Checked on all 332 AE lever TLVs of the original paths** (`ae_m` data, the lever objects' places from the spawn dump), over every integer position a Slig can stand at in a window of 120 left and right and 60 above to 90 below the rectangle, both ways facing (35,685,962 cases, by a script in `build-data/proof`, not by sampling):
+
+* **Abe's rule** (the lever object's bounding rectangle, `Lever_Idle` frame 0: x from -15 to +13, y from -37 to +1 around the object): **0 of 332 levers agree everywhere**; 919,086 of the cases differ (up to 5,965 for one lever, at least 722). The Slig would stop at another distance: the sprite is 29 wide, the stored rectangles 75.
+* **One fixed rectangle around the lever's place** (the commonest offsets, left -37, right +39, top -20, bottom +4): 116 of 332 levers agree everywhere (median 50 differing cases, at most 2,600 for the rest). The 332 rectangles have 80 distinct offsets from their lever's place (widths 74 to 77 for most, 40 and 24 for some, heights 24, 20, 12): they were placed by hand.
+
+So **they do not agree everywhere and nothing in the game was changed**: the rectangle of an AE lever stays what the Slig that follows a Glukkon stops by.
+
+**The smallest option, not done (the user decides):** keep the rectangle as it is and stop SHOWING it in the editor: AE lever as "position only for the editor" (no box, no resize handles; dragging moves the whole rectangle with its size kept), the game unchanged. The costs: a new lever from the editor is 24 by 24 (the editor's default) unless the editor gives a lever the usual 76 by 24 as its default size, and a modder can no longer size a lever's Slig zone in the editor (by hand in the property panel only, if it is still shown there). That is the one line in the lever row of `kRows` in `RectUse.cpp` (games from AO only to both) plus the default size. A converter-written per-lever key would only hold the same four numbers the rectangle holds, so it is no smaller.
 
 ## Edge cases
 
