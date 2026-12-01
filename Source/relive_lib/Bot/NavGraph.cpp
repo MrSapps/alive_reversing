@@ -607,6 +607,13 @@ const NavFeature* NavGraph::FeatureAt(FeatureKind kind, s32 x, s32 y, bool half,
     return nullptr;
 }
 
+bool NavGraph::SameShaft(const NavFeature& a, const NavFeature& b)
+{
+    // (a few pixels apart: the map's lift points of one lift are not always set in line. Scrabania's path 6, the right
+    // lift's stops at 4576 and its bottom one at 4572)
+    return std::abs(a.mX1 - b.mX1) <= 6 && std::abs(a.mX2 - b.mX2) <= 6;
+}
+
 bool NavGraph::AtScreenEdge(s32 node) const
 {
     const NavNode& n = mNodes[node];
@@ -1964,7 +1971,7 @@ void NavGraph::Build(const NavInput& input)
                         {
                             const NavNode& other = mNodes[k];
                             if (other.mLiftStop >= 0 && other.mLiftStop != mNodes[to].mLiftStop && other.mX == mNodes[to].mX && other.mHalf == n.mHalf && other.mY > mNodes[to].mY &&
-                                std::abs(mInput.mFeatures[other.mLiftStop].mX1 - mInput.mFeatures[mNodes[to].mLiftStop].mX1) <= 2 && (under < 0 || other.mY < mNodes[under].mY))
+                                SameShaft(mInput.mFeatures[other.mLiftStop], mInput.mFeatures[mNodes[to].mLiftStop]) && (under < 0 || other.mY < mNodes[under].mY))
                             {
                                 under = static_cast<s32>(k);
                             }
@@ -2556,7 +2563,7 @@ void NavGraph::Build(const NavInput& input)
                 for (std::size_t k = 0; k < mNodes.size(); k++)
                 {
                     const NavNode& other = mNodes[k];
-                    if (other.mLiftStop >= 0 && other.mLiftStop != n.mLiftStop && other.mX == n.mX && other.mHalf == n.mHalf && std::abs(mInput.mFeatures[other.mLiftStop].mX1 - stop.mX1) <= 2)
+                    if (other.mLiftStop >= 0 && other.mLiftStop != n.mLiftStop && other.mX == n.mX && other.mHalf == n.mHalf && SameShaft(mInput.mFeatures[other.mLiftStop], stop))
                     {
                         // Not on past a stop that is the end of the ride that way (the Barracks' path 5: the
                         // lift a lever brings up from 1500 to 980 is ridden down no further than 1158)
@@ -2565,7 +2572,7 @@ void NavGraph::Build(const NavInput& input)
                         for (const NavNode& mid : mNodes)
                         {
                             ends = ends || (mid.mLiftStop >= 0 && mid.mX == n.mX && mid.mHalf == n.mHalf && mid.mY > std::min(n.mY, other.mY) && mid.mY < std::max(n.mY, other.mY) &&
-                                            std::abs(mInput.mFeatures[mid.mLiftStop].mX1 - stop.mX1) <= 2 && mInput.mFeatures[mid.mLiftStop].mC == (down ? 2 : 1));
+                                            SameShaft(mInput.mFeatures[mid.mLiftStop], stop) && mInput.mFeatures[mid.mLiftStop].mC == (down ? 2 : 1));
                         }
                         if (ends)
                         {

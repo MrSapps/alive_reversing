@@ -8464,7 +8464,9 @@ void Domain::Builder::RingMuds()
         for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
         {
             const NavNode& c = nav.Nodes()[n];
-            if (c.mRide || c.mHazard || c.mHalf != mud.mHalf || nav.CameraOf(c.mX, c.mY - 5) != cam || std::abs(c.mX - mud.CentreX()) > 400 || nav.AtScreenEdge(n))
+            // (of either scale: it listens for what he says, wherever on its screen he says it, Brain_2_SingSequenceIdle.
+            // Scrabania's path 6, the one in the background on the ledge at 5608,704, over the bat pit from the floor.)
+            if (c.mRide || c.mHazard || nav.CameraOf(c.mX, c.mY - 5) != cam || std::abs(c.mX - mud.CentreX()) > 400 || nav.AtScreenEdge(n))
             {
                 continue;
             }

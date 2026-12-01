@@ -266,6 +266,8 @@ public:
     // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
     // first cell). Stopped at, the stop slides him over onto the other screen.
     bool AtScreenEdge(s32 node) const;
+    // Two lift stops of one shaft
+    static bool SameShaft(const NavFeature& a, const NavFeature& b);
 
     // The edge's kind by name, "ride " before it for a way the beast he rides goes
     std::string EdgeName(const NavEdge& edge) const;

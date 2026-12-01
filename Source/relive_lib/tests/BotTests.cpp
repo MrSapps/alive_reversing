@@ -5607,9 +5607,10 @@ static NavInput TwoLifts(s32 secondX1)
     return in;
 }
 
-TEST(BotNav, LiftStopsUpToTwoPixelsOffEachOtherAreOneLift)
+// (the map's points of one lift are a few pixels out of line at times: Scrabania's path 6, 4576 and 4572)
+TEST(BotNav, LiftStopsUpToSixPixelsOffEachOtherAreOneLift)
 {
-    for (s32 x1 : {100, 101, 102})
+    for (s32 x1 : {100, 102, 104, 106})
     {
         NavGraph g;
         g.Build(TwoLifts(x1));
@@ -5622,9 +5623,9 @@ TEST(BotNav, LiftStopsUpToTwoPixelsOffEachOtherAreOneLift)
     }
 }
 
-TEST(BotNav, LiftStopsThreePixelsOrMoreOffEachOtherAreNotOneLift)
+TEST(BotNav, LiftStopsSevenPixelsOrMoreOffEachOtherAreNotOneLift)
 {
-    for (s32 x1 : {103, 130})
+    for (s32 x1 : {107, 130})
     {
         NavGraph g;
         g.Build(TwoLifts(x1));

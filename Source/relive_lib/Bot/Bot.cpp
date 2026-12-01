@@ -814,6 +814,34 @@ bool Bot::Replan(BaseMap& map)
     if (!keptOn && mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath))
     {
         rideOut = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}, {Key::kRodeOut, 1}}, actions);
+        // (only on, to a path nearer the level's end or not been in: back the way he came with it is no way out of
+        // its own. Scrabania's path 2: ridden back to path 1 and in again, over and over.)
+        for (const s32 k : rideOut.mFound ? rideOut.mSteps : std::vector<s32>{})
+        {
+            const DomainStep& st = domain.mSteps[actions[k].mTag];
+            if (st.mKind == StepKind::eExit && st.mEdge >= 0)
+            {
+                const NavFeature& f = mKnow->mNav.Input().mFeatures[mKnow->mNav.Exits()[st.mEdge].mFeature];
+                // (nor the menu: Scrabania's paths 1 and 9 have ways out tagged as going there)
+                std::set<s32> beenIn{static_cast<s32>(EReliveLevelIds::eMenu)};
+                for (const auto& visited : mVisitedPaths)
+                {
+                    if (visited.first != mAbe.mLevel)
+                    {
+                        beenIn.insert(visited.first);
+                    }
+                }
+                const s32 here = mLevel.DistanceOn(mAbe.mPath, beenIn);
+                const s32 there = mLevel.DistanceOn(f.mDestPath, beenIn);
+                const bool on = f.mDestLevel >= 0 && f.mDestLevel != mAbe.mLevel ? beenIn.count(f.mDestLevel) == 0
+                                                                                  : (there >= 0 && (here < 0 || there < here)) || (there < 0 && mVisitedPaths.count({mAbe.mLevel, f.mDestPath}) == 0);
+                if (!on)
+                {
+                    rideOut = Goap::Plan{};
+                    break;
+                }
+            }
+        }
     }
     // (and with no way out on it as things stand, not out without it either while there is what to look into first: what
     // is done here on foot may be what lets it on. Scrabania's path 6, ridden into: down its well back to path 4 over

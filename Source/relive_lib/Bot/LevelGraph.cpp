@@ -139,6 +139,45 @@ s32 LevelGraph::Distance(s32 path) const
     return it == mDistance.end() ? -1 : it->second;
 }
 
+s32 LevelGraph::DistanceOn(s32 path, const std::set<s32>& levels) const
+{
+    std::map<s32, s32> distance;
+    for (const PathSummary& p : mPaths)
+    {
+        for (const auto& exit : p.mExits)
+        {
+            if (exit.first != mLevel && levels.count(exit.first) == 0 && mShut.count(p.mPath) == 0)
+            {
+                distance[p.mPath] = 0;
+            }
+        }
+    }
+    bool grew = true;
+    while (grew)
+    {
+        grew = false;
+        for (const PathSummary& p : mPaths)
+        {
+            for (const auto& exit : p.mExits)
+            {
+                const auto to = distance.find(exit.second);
+                if (exit.first != mLevel || to == distance.end())
+                {
+                    continue;
+                }
+                const auto from = distance.find(p.mPath);
+                if (from == distance.end() || from->second > to->second + 1)
+                {
+                    distance[p.mPath] = to->second + 1;
+                    grew = true;
+                }
+            }
+        }
+    }
+    const auto it = distance.find(path);
+    return it == distance.end() ? -1 : it->second;
+}
+
 s32 LevelGraph::Mudokons(s32 path) const
 {
     for (const PathSummary& p : mPaths)
