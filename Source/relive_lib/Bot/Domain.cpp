@@ -1170,7 +1170,9 @@ static u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavE
     // platform to land in the shadows while the Slig's back is turned", down by the Slig of 500..576.)
     // (AO the same, with its map's beats: Scrabania's path 1, out of the well onto the floor of the bell, by the Slig
     // of 3412..3462)
-    if (to.mY <= from.mY + 30 || to.mHidden || to.mHiddenStill)
+    // (and out of a well, whichever way it throws him: Scrabania's path 1, up out of the well at 3600,785 onto the
+    // floor of the bell, into that Slig's beat)
+    if ((to.mY <= from.mY + 30 && e.mKind != EdgeKind::eWell) || to.mHidden || to.mHiddenStill)
     {
         return 0;
     }
@@ -4021,7 +4023,7 @@ void Domain::Builder::Crossings()
             {
                 beside = beside || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
             }
-            for (const Entity& slig : to.mY > from.mY + 30 ? world.mEntities : std::vector<Entity>{})
+            for (const Entity& slig : to.mY > from.mY + 30 || e.mKind == EdgeKind::eWell ? world.mEntities : std::vector<Entity>{})
             {
                 if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf)
                 {
