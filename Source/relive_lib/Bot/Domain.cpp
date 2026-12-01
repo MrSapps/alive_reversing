@@ -8779,10 +8779,11 @@ void Domain::Builder::RingMuds()
                 {
                     nearest = std::min(nearest, std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY));
                     // (out of the reach of what they go up in, GroundExplosion: 113 either way and 50 up and down at its
-                    // biggest, and half his width. Scrabania's path 4: from 3362,801, 89 off the mines of 3451..3525, he
-                    // went up with them.)
+                    // biggest, of where he is (GroundExplosion::DealDamageRect tests the place of what it hits, not its box),
+                    // and a few pixels more. Scrabania's path 4: from 3362,801, 89 off the mines of 3451..3525, he went up
+                    // with them; path 8: the mines of 2353..2552 chanted at from the end of their floor at 2663, 123 off.)
                     const s32 scale = at.mHalf ? 2 : 1;
-                    byStill = byStill || (std::abs(e->CentreX() - at.mX) < 125 / scale && std::abs(e->mY2 - at.mY) < 62 / scale);
+                    byStill = byStill || (std::abs(e->CentreX() - at.mX) <= 116 / scale && std::abs(e->mY2 - at.mY) <= 53 / scale);
                 }
                 else if (!ownBomb && (std::abs(e->CentreX() - at.mX) > World::kRingReach || std::abs(e->mY2 - at.mY) > World::kRingReach))
                 {
