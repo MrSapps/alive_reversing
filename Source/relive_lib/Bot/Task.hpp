@@ -932,8 +932,9 @@ public:
     GoToTask(std::string name, std::function<bool(s32 node)> isGoal);
     // The cell at a world position
     static std::unique_ptr<GoToTask> To(Bot& bot, s32 x, s32 y, bool half);
-    // Got to the cell, or to the one beside it on its screen for a cell by a screen's edge (NavGraph::AtScreenEdge)
-    static std::function<bool(s32 node)> CellGoal(const NavGraph& nav, s32 target);
+    // Got to the cell, or to the one beside it on its screen for a cell by a screen's edge (NavGraph::AtScreenEdge).
+    // regions: the plan's (Domain::mRegions), when the cell is a crossing's end: the one beside it only in the same one
+    static std::function<bool(s32 node)> CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions = nullptr);
 
     std::string Name() const override
     {

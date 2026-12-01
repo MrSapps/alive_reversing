@@ -30,7 +30,7 @@ GoToTask::GoToTask(std::string name, std::function<bool(s32 node)> isGoal)
 {
 }
 
-std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target)
+std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions)
 {
     // (a cell by a screen's edge is one he can't stop in coming from inside the screen: the stop slides him over onto
     // the other screen, and back he walks. The cell beside it, on that screen, is as good. Scrabania's path 1: a fall
@@ -43,7 +43,10 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
         {
             const NavEdge& w = nav.Edges()[k];
             const NavNode& to = nav.Nodes()[w.mTo];
-            if (w.mKind == EdgeKind::eWalk && to.mLine == t.mLine && std::abs(to.mX - t.mX) <= NavGraph::GridStep(t.mHalf))
+            // (and in the same region of the plan: Scrabania's path 2, the cell past 2288,700 is in the invisible switch
+            // of 31, and the plan wanted him out of it, over and over)
+            const bool sameRegion = !regions || (w.mTo < static_cast<s32>(regions->size()) && target < static_cast<s32>(regions->size()) && (*regions)[w.mTo] == (*regions)[target]);
+            if (w.mKind == EdgeKind::eWalk && to.mLine == t.mLine && std::abs(to.mX - t.mX) <= NavGraph::GridStep(t.mHalf) && sameRegion)
             {
                 beside = w.mTo;
             }

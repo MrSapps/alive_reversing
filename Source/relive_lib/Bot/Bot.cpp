@@ -340,7 +340,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 return std::make_unique<ScrabWaryTask>(action.mName, to, 0, 0);
             }
-            return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to));
+            return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions));
         }
         case StepKind::eUse:
         {

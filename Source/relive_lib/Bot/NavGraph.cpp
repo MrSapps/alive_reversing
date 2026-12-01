@@ -1974,7 +1974,12 @@ void NavGraph::Build(const NavInput& input)
                             // (the height is what he falls: what is skipped between screens is not in it)
                             const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;
                             const s32 outX = nx + dir * (frames * 277 / 100);
-                            to = NodeOnLine(belowLine, outX);
+                            // (on whatever floor is there at that height, and none past its end: Scrabania's path 2, off
+                            // 2388,700 to the right, 98 down to the lift at 798 whose platform ends at 2425, he came down
+                            // at 2430 and on down the shaft)
+                            s32 landY = 0;
+                            const s32 landLine = FloorNear(outX, fy, n.mHalf, 4, &landY);
+                            to = landLine >= 0 ? NodeOnLine(landLine, outX) : -1;
                             if (to >= 0 && std::abs(mNodes[to].mX - outX) > step)
                             {
                                 to = -1;
