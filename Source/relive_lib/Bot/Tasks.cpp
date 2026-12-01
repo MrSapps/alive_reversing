@@ -30,11 +30,33 @@ GoToTask::GoToTask(std::string name, std::function<bool(s32 node)> isGoal)
 {
 }
 
+std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target)
+{
+    // (a cell by a screen's edge is one he can't stop in coming from inside the screen: the stop slides him over onto
+    // the other screen, and back he walks. The cell beside it, on that screen, is as good. Scrabania's path 1: a fall
+    // planned onto 3312,796 landed at 3362, and the walk back to 3312 went to and fro over the edge for good.)
+    s32 beside = -1;
+    if (target >= 0 && nav.AtScreenEdge(target))
+    {
+        const NavNode& t = nav.Nodes()[target];
+        for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
+        {
+            const NavEdge& w = nav.Edges()[k];
+            const NavNode& to = nav.Nodes()[w.mTo];
+            if (w.mKind == EdgeKind::eWalk && to.mLine == t.mLine && std::abs(to.mX - t.mX) <= NavGraph::GridStep(t.mHalf))
+            {
+                beside = w.mTo;
+            }
+        }
+    }
+    return [target, beside](s32 node)
+    { return (node == target || node == beside) && target >= 0; };
+}
+
 std::unique_ptr<GoToTask> GoToTask::To(Bot& bot, s32 x, s32 y, bool half)
 {
     const s32 target = bot.Nav().NodeAt(x, y, half, 40);
-    return std::make_unique<GoToTask>("GoTo " + std::to_string(x) + "," + std::to_string(y), [target](s32 node)
-                                      { return node == target && target >= 0; });
+    return std::make_unique<GoToTask>("GoTo " + std::to_string(x) + "," + std::to_string(y), CellGoal(bot.Nav(), target));
 }
 
 // What to hold as Abe lands from the fall or the well that is the path's first edge: nothing, but with a Scrab

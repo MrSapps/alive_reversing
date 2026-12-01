@@ -253,6 +253,10 @@ public:
         return mInput;
     }
 
+    // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
+    // first cell). Stopped at, the stop slides him over onto the other screen.
+    bool AtScreenEdge(s32 node) const;
+
     // The cell at a world position standing on a floor near y, or -1
     s32 NodeAt(s32 x, s32 y, bool half, s32 yTolerance = 20) const;
     // Whether a wall stands between two places of a floor

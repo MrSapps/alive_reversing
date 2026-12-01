@@ -601,6 +601,20 @@ const NavFeature* NavGraph::FeatureAt(FeatureKind kind, s32 x, s32 y, bool half,
     return nullptr;
 }
 
+bool NavGraph::AtScreenEdge(s32 node) const
+{
+    const NavNode& n = mNodes[node];
+    for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
+    {
+        const NavEdge& w = mEdges[k];
+        if (w.mKind == EdgeKind::eWalk && std::abs(mNodes[w.mTo].mX - n.mX) > 3 * GridStep(n.mHalf))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 s32 NavGraph::NodeOnLine(s32 line, s32 x) const
 {
     if (line < 0 || mLineCount[line] == 0)
