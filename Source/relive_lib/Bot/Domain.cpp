@@ -8019,29 +8019,39 @@ void Domain::Builder::SligBursts()
                 orbs.push_back({Key::Switch(World::HazardSwitch(e.mId)), 1});
             }
         }
-        std::set<s32> regions;
-        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        // (from the other scale too, only where there is no cell of its own scale on its screen to do it from, and no
+        // Slig of the other scale there for the chant to go to first: the chant takes one of either
+        // (Abe::FindObjectToPossess; AE's would sooner have one of his scale). Scrabania's path 1: "You are now in the
+        // background and can possess the Slig in the foreground".)
+        bool otherScale = world.mTakeOverAcross;
+        for (const Entity& other : world.mEntities)
         {
-            const NavNode& node = nav.Nodes()[n];
-            // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
-            // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
-            bool atEdge = false;
-            for (s32 k = node.mFirstEdge; k < node.mFirstEdge + node.mEdgeCount; k++)
+            otherScale = otherScale && !(other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf != slig.mHalf &&
+                                         nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam);
+        }
+        std::set<s32> regions;
+        bool any = false;
+        for (s32 pass = 0; pass < (otherScale ? 2 : 1) && !any; pass++)
+        {
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
             {
-                const NavEdge& w = nav.Edges()[k];
-                atEdge = atEdge || (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - node.mX) > 3 * NavGraph::GridStep(node.mHalf));
+                const NavNode& node = nav.Nodes()[n];
+                // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
+                // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
+                const bool atEdge = nav.AtScreenEdge(n);
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                {
+                    continue;
+                }
+                any = true;
+                std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}};
+                pre.insert(pre.end(), orbs.begin(), orbs.end());
+                DomainStep step;
+                step.mKind = StepKind::eBurstSlig;
+                step.mEntity = slig.mId;
+                step.mEdge = static_cast<s32>(n);
+                add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
             }
-            if (node.mHalf != slig.mHalf || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
-            {
-                continue;
-            }
-            std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}};
-            pre.insert(pre.end(), orbs.begin(), orbs.end());
-            DomainStep step;
-            step.mKind = StepKind::eBurstSlig;
-            step.mEntity = slig.mId;
-            step.mEdge = static_cast<s32>(n);
-            add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
         }
     }
 }

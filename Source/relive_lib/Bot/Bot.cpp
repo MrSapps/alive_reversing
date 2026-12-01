@@ -3750,6 +3750,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
         return true;
     };
     mWorld.mExitUses = mKnow->mExitUses;
+    mWorld.mTakeOverAcross = mKnow->mAcrossScales;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
     // that can be got flown at it: got by as it is after all. The Mines' path 2 has a Brew machine and a flying
@@ -4428,6 +4429,15 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
             Log("no plan at all: a while here before that is the end");
         }
         mHold = 60;
+        return ThinkAgain();
+    }
+    // Sligs that can only be taken over from a floor of the other scale: that is a way as well (Scrabania's path 1,
+    // "you are now in the background and can possess the Slig in the foreground"). The last thing tried: the plans of the paths
+    // that have one without it stand as they are.
+    if (mKnow && !mKnow->mAcrossScales)
+    {
+        mKnow->mAcrossScales = true;
+        Log("no plan: Sligs taken over from the other scale too");
         return ThinkAgain();
     }
     // (what there was to plan with, for whoever reads the log)

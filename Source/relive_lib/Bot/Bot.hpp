@@ -32,6 +32,8 @@ struct PathKnowledge final
     std::set<s32> mBannedEdges;
     // How often each way out (an index into the graph's exits) has been gone for
     std::map<s32, s32> mExitUses;
+    // With no plan otherwise, Sligs may be taken over across scales here (World::mTakeOverAcross)
+    bool mAcrossScales = false;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
     // Edges kept off once as they go into cells of a drill whose screen was not about yet (GoToTask)

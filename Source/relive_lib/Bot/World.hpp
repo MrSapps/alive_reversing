@@ -854,6 +854,9 @@ struct World final
     // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
     // planner (see the cost of an exit)
     std::map<s32, s32> mExitUses;
+    // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
+    // no plan without it, Bot::NoPlanAtAll)
+    bool mTakeOverAcross = false;
     // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
     std::set<u32> mScrabsKilled;
     std::map<u32, s32> mScrabParked;
