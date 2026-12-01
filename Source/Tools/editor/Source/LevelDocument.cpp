@@ -1,5 +1,6 @@
 #include "LevelDocument.hpp"
 #include "RecoveryStore.hpp"
+#include "EditorMod.hpp"
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -112,13 +113,65 @@ bool LevelDocument::Edit(const std::function<void()>& write, const std::function
     return true;
 }
 
+void LevelDocument::SetGameFile(const QString& gameFile)
+{
+    mGameFile = gameFile;
+    if (!FileIsOwn() && !mGameFile.isEmpty() && QFileInfo::exists(mGameFile))
+    {
+        // the values are the game's until the mod has a file of its own
+        mProperties = LevelProperties::FromFile(EffectiveFile(mFileName, mGameFile).toStdString());
+    }
+}
+
+QString LevelDocument::EffectiveFile(const QString& modFile, const QString& gameFile)
+{
+    if (QFileInfo::exists(modFile))
+    {
+        return modFile;
+    }
+    return !gameFile.isEmpty() && QFileInfo::exists(gameFile) ? gameFile : QString();
+}
+
+bool LevelDocument::FileIsOwn() const
+{
+    return QFileInfo::exists(mFileName);
+}
+
+bool LevelDocument::RemoveOverride()
+{
+    if (mGameFile.isEmpty() || !QFileInfo::exists(mGameFile) || !IsClean())
+    {
+        return false;
+    }
+    if (QFileInfo::exists(mFileName) && !QFile::remove(mFileName))
+    {
+        return false;
+    }
+    mUndo.clear();
+    mProperties = LevelProperties::FromFile(mGameFile.toStdString());
+    mStartsModified = false;
+    emit Changed();
+    return true;
+}
+
 std::string LevelDocument::TextToSave() const
 {
+    // The file to put the values into: the mod's own, else a copy of the game's (so a file the mod makes is the game's file with the edit, never a partial one)
     std::string existing;
-    QFile f(mFileName);
+    const bool copying = !FileIsOwn() && !mGameFile.isEmpty() && QFileInfo::exists(mGameFile);
+    QFile f(copying ? mGameFile : mFileName);
     if (f.open(QIODevice::ReadOnly))
     {
         existing = f.readAll().toStdString();
+    }
+    if (copying)
+    {
+        // the first write of the mod's file: the game's, its paths what the mod's folder holds (EditorMod::CopyOfGameInfo)
+        const nlohmann::json game = nlohmann::json::parse(existing, nullptr, false);
+        if (game.is_object())
+        {
+            existing = EditorMod::CopyOfGameInfo(game, QFileInfo(mFileName).absolutePath()).dump(4);
+        }
     }
     return mProperties.ToJsonText(existing);
 }
@@ -150,7 +203,8 @@ void LevelDocument::ReloadIfClean()
     {
         return;
     }
-    const LevelProperties fromFile = LevelProperties::FromFile(mFileName.toStdString());
+    // (the game's file while the mod has none of its own)
+    const LevelProperties fromFile = LevelProperties::FromFile((EffectiveFile(mFileName, mGameFile).isEmpty() ? mFileName : EffectiveFile(mFileName, mGameFile)).toStdString());
     if (fromFile != mProperties)
     {
         mProperties = fromFile;

@@ -171,6 +171,10 @@ path that is not an ender path shows no tables: its colours are the level's.
 
 ![An ender path's own tables, next to the level's](../../../build-ui/shots/tour_tint_ender_path.png)
 
+## 3e2. A mod's level_info.json is the game's file with your changes
+
+The engine uses a mod's `level_info.json` for a level **whole**: it does not add the game's file to it (music, sound, tints, recolours, the Mudokon counts come only from the file it uses). So the editor never starts the mod's file from nothing. A level of the mod that has no `level_info.json` of its own, but whose name the game has, shows the game's values in its Level tab, and the first save writes the mod's own **full copy of the game's file** with your change in it (the same for New Path, which adds a path number to that copy, and for Add path / Copy level from the game, which copy the file). The Level tab says which it is; **Remove override (use the game's file)** deletes the mod's copy (when nothing is unsaved) and the level is the game's again. The copy does not follow later changes of the game's file: after an update of the game's data a copy keeps the old values until you remove it and make it again. The editor does not write `theme.json` at all (a themed object only names its theme).
+
 ## 3f. The levels of a mod
 
 A **level** is a folder `levels/<name>/` of the mod with a `level_info.json` and its paths in numbered subfolders. The game has 28 of its own;
