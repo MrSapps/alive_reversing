@@ -3282,6 +3282,8 @@ struct Domain::Builder final
     std::map<s32, u32> mCycledBy;
     // (where on those lines the Slogs are: x, and whether half-scale)
     std::multimap<s32, std::pair<s32, bool>> mLooseAt;
+    // Domain::ZSights
+    std::vector<ZSight> mZSights;
     std::map<s32, std::vector<u32>> mZapLines;
     std::map<u32, FleechLure> mLures;
     std::set<s32> mLetOut;
@@ -3619,9 +3621,10 @@ void Domain::Builder::Start()
     // (a drop into the short beat of a Slig awake there is a way of its own: Crossings has it need that Slig dead; so is
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
+    mZSights = ZSights(nav, world);
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
-                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]); },
+                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -4261,7 +4264,7 @@ void Domain::Builder::Crossings()
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
-            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost, step);
+            pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0), step);
         // Or past a moving bomb that waits where it is put, once its switch has set it going round its track: timed
         // against it as it goes (GoToTask's flying mines). Scrabania's path 7: "flip the lever. Climb up to avoid the mine
         // you just activated and get back on your Elum. Wait until the mine is on the right then jump the gap".
@@ -8000,6 +8003,86 @@ void Domain::Builder::GuardedLevers()
 // the chant gives away one hidden on its own floor), with every orb of that screen gone, and no other Slig of its
 // size there for the chant to take instead. (Zulag 9's sixth level: "Possess the Slig and explode him", once the
 // Chant Protector is gone.)
+std::vector<Domain::ZSight> Domain::ZSights(const NavGraph& nav, const World& world)
+{
+    std::vector<ZSight> out;
+    // (those of the map, as they are where they are about: the way to them is made before they are)
+    struct Shooter final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mFacingLeft = false;
+        s32 mDelay = 0;
+    };
+    std::vector<Shooter> shooters;
+    for (const Entity& e : world.mEntities)
+    {
+        if (e.mKind != EntityKind::eSlig || e.mGone || e.mState == 1 || e.mSwitch > 1 || e.mInputs[5] <= 0 || world.mInvisible)
+        {
+            continue;
+        }
+        // (as it is, where it is about)
+        const SligAt* live = nullptr;
+        for (const SligAt& slig : world.mSligs)
+        {
+            live = std::abs(slig.mX - e.CentreX()) <= 40 && std::abs(slig.mY - e.mY2) <= 40 ? &slig : live;
+        }
+        if (live && (live->mPossessed || live->mAsleep || !live->mZShoot))
+        {
+            continue;
+        }
+        shooters.push_back({live ? live->mX : e.CentreX(), live ? live->mY : e.mY2, live ? live->mFacingLeft : e.mOp == 1, e.mInputs[5] - 1});
+    }
+    for (const Shooter& slig : shooters)
+    {
+        const s32 cam = nav.CameraOf(slig.mX, slig.mY - 5);
+        const auto ahead = [&](s32 x)
+        {
+            return slig.mFacingLeft ? x < slig.mX : x > slig.mX;
+        };
+        // (to the last floor of its screen that way, or the first cover)
+        s32 end = slig.mX;
+        for (const NavNode& n : nav.Nodes())
+        {
+            if (!n.mHalf && !n.mRide && nav.CameraOf(n.mX, n.mY - 5) == cam && ahead(n.mX))
+            {
+                end = slig.mFacingLeft ? std::min(end, n.mX) : std::max(end, n.mX);
+            }
+        }
+        for (const NavNode& n : nav.Nodes())
+        {
+            if (!n.mHalf && (n.mZCover || n.mZLow) && nav.CameraOf(n.mX, n.mY - 5) == cam && ahead(n.mX) && (slig.mFacingLeft ? n.mX > end : n.mX < end))
+            {
+                end = n.mX;
+            }
+        }
+        // (5 a frame, from a standing start behind it: off 3487 there he was shot at 3699, 30 frames on)
+        if (std::abs(end - slig.mX) > 5 * (slig.mDelay + 10))
+        {
+            out.push_back({cam, std::min(end, slig.mX), std::max(end, slig.mX)});
+        }
+    }
+    return out;
+}
+
+bool Domain::InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node)
+{
+    const NavNode& n = nav.Nodes()[node];
+    for (const ZSight& s : sights)
+    {
+        if (!n.mRide && !n.mHalf && !n.mZCover && !n.mZLow && nav.CameraOf(n.mX, n.mY - 5) == s.mCam && n.mX >= s.mX1 && n.mX <= s.mX2)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e)
+{
+    return InZSight(nav, sights, e.mTo) && !InZSight(nav, sights, e.mFrom) && !nav.Nodes()[e.mFrom].mRide;
+}
+
 bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];

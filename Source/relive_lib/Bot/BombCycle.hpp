@@ -94,6 +94,8 @@ public:
     void SetSwitch(s32 sw, bool on);
     // The switches mines still wait for (off), each once
     std::vector<s32> Sleepers() const;
+    // A mine that waited for its switch is on the move now (it has been set going and is not still)
+    bool Chasing() const;
     // A mine that the switch sets going (off now) meets the box that many frames after it is set going, going from
     // where it waits along its track of the map at the pace it has then
     bool WokenHits(s32 sw, bool half, s32 frames, const Box& box) const;

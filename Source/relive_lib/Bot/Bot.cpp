@@ -124,10 +124,28 @@ u32 Bot::SpeakAll() const
     return Btn::eSpeak6;
 }
 
+bool Bot::MineOnMountFloor() const
+{
+    if (!mKnow || !mWorld.mMount.mLive)
+    {
+        return false;
+    }
+    // (a moving bomb that waits for a switch, at its level: it walks along that, floor to floor, after him)
+    for (const Entity& e : mWorld.mEntities)
+    {
+        if (e.mKind == EntityKind::eMovingBomb && !e.mGone && e.mInputs[0] > 1 && !e.mHalf && mWorld.mMount.mY >= e.mY1 && mWorld.mMount.mY <= e.mY2 + 60)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 u32 Bot::SpeakWait() const
 {
-    // (AO's Abe says wait with the fourth word, the third is anger: Abe::GameSpeak)
-    return IsAe() ? Btn::eSpeak3 : Btn::eSpeak4;
+    // (the third word in both: measured in AO, the third button is Abe's wait (Motion_13_Speak) and the fourth his
+    // anger (Motion_10_Speak), as relive's input has them)
+    return Btn::eSpeak3;
 }
 
 bool Bot::SwitchTurns(s32 sw) const
@@ -204,6 +222,39 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // angry Mudokon's lever opens again and again, or by an electric wall it turns on. Zulag 6's top floor:
             // through the wall at 900, over the doors of 925..1026 and down through them, stopped at 912 between
             // wall and doors, he was got as the wall came on.)
+            // (running jumps the same way one after another, with a mine the way sets going after him: in one go, at a run
+            // through all of them with no stop, GoToTask::ChainJumps. Scrabania's path 7 on the beast: "keep running and
+            // jump the gap and jump again over the second gap with the mines".)
+            if (step.mOther == 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::eRunJump && (!mBombCycle.Sleepers().empty() || mBombCycle.Chasing()) && !mKeptPlan.empty() && mKeptPlan[0] == action.mName)
+            {
+                const NavGraph& nav = mKnow->mNav;
+                const NavEdge& jump = nav.Edges()[step.mEdge];
+                s32 last = jump.mTo;
+                for (std::size_t i = 1; i < mKeptPlan.size(); i++)
+                {
+                    const DomainStep* next = nullptr;
+                    for (const Goap::Action& other : domain.mActions)
+                    {
+                        if (other.mName == mKeptPlan[i])
+                        {
+                            next = &domain.mSteps[other.mTag];
+                            break;
+                        }
+                    }
+                    if (!next || next->mKind != StepKind::eCross || next->mOther != 0 || next->mEdge < 0 || nav.Edges()[next->mEdge].mKind != EdgeKind::eRunJump ||
+                        nav.Edges()[next->mEdge].mLeft != jump.mLeft)
+                    {
+                        break;
+                    }
+                    last = nav.Edges()[next->mEdge].mTo;
+                }
+                if (last != jump.mTo)
+                {
+                    Log("running jumps one after another with a mine about to come after him: in one go, to " + std::to_string(nav.Nodes()[last].mX) + "," + std::to_string(nav.Nodes()[last].mY));
+                    return std::make_unique<GoToTask>(action.mName, [last](s32 node)
+                                                      { return node == last; });
+                }
+            }
             // (hops the same way along a floor one after another: in one go, held on through them, HopStep)
             if (step.mOther == 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::eHop && !mKeptPlan.empty() && mKeptPlan[0] == action.mName)
             {
@@ -1808,7 +1859,9 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     // The beast he rides (AO's Elum): got on where it is (Domain::MountFrom), called over to him at a walk's 9 frames a
     // cell (GoToTask::MountStep)
     const s32 mountX = mWorld.mMount.mX;
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, stayers, mountX](const NavEdge& e) -> s32
+    // (on foot into the open in front of a still background Slig, too wide to run across before it shoots: Domain::ZSights)
+    const std::vector<Domain::ZSight> sights = mKnow ? Domain::ZSights(mKnow->mNav, mWorld) : std::vector<Domain::ZSight>{};
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, stayers, mountX, sights](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -2522,6 +2575,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                     return e.mCost + 3000;
                 }
             }
+        }
+        // On foot into the open floor in front of a still background Slig too wide to run across before it shoots: dear
+        if (Domain::IntoZSight(know->mNav, sights, e))
+        {
+            return e.mCost + 3000;
         }
         // Along a floor past an awake Slig that stands on it, or walks his way: dear. Past it he is in front of it,
         // and it hears him come up behind it (an awake Slig turns to a footstep, Slig::Brain_*). One that walks away
@@ -5884,6 +5942,28 @@ void Bot::Think(BaseMap& map)
             mTaskAction.clear();
             mKeptPlan.clear();
             continue;
+        }
+        if (mWasRiding && !mAbe.mRiding)
+        {
+            mSayStay = true;
+        }
+        mWasRiding = mAbe.mRiding;
+        if (mSayStay && mAbe.mRiding)
+        {
+            mSayStay = false;
+        }
+        if (mSayStay && mAbe.mMove == Move::eIdle)
+        {
+            mSayStay = false;
+            const World::MountAt& mount = mWorld.mMount;
+            if (mount.mLive && !mount.mRidden && !mount.mStaying && MineOnMountFloor())
+            {
+                Log("off Elum: telling it to wait");
+                mPilot.Start(Prim::Press(SpeakWait()), mAbe);
+                mPilotActive = true;
+                mPilotForTask = true;
+                break;
+            }
         }
         // A person doesn't press the next button the frame the last move ends
         if (mAuto && mProfile.mHuman && !mDawdled && mLastPrimFailed.empty() && mAbe.mMove == Move::eIdle && mRng.Chance(15))

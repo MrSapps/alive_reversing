@@ -1983,14 +1983,23 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // Bonewerkz' path 2 in a run from its hub: the door at 1562,1400 was ruled out a frame before it let him
         // out at 1012,1240, and with it the only way back.)
         // (getting on or off the beast he rides the same: some 80 frames of it)
-        if (cur == mLastFrom && (e.mKind == EdgeKind::eDoor || e.mKind == EdgeKind::eMount || e.mKind == EdgeKind::eDismount) && !abe.Settled() && mDoorWaits < 120)
+        // (and on it again where it was busy with something of its own as he got there: he only gets on it standing idle,
+        // Abe::TryMountElum. Turned to it first, it was idling about, Scrabania's path 6 at 1614,1760.)
+        const bool notReady = e.mKind == EdgeKind::eMount && !abe.mRiding && !bot.GetWorld().mMount.mReady;
+        if (cur == mLastFrom && (e.mKind == EdgeKind::eDoor || e.mKind == EdgeKind::eMount || e.mKind == EdgeKind::eDismount) && (!abe.Settled() || notReady) && mDoorWaits < 120)
         {
             mDoorWaits++;
             mSteps--;
             return TaskStep::Do(Prim::Wait(1));
         }
         mDoorWaits = 0;
-        if (cur == mLastFrom)
+        // (a press to get on the beast that only turned him to it, Abe::TryMountElum: again, a few times)
+        if (cur == mLastFrom && e.mKind == EdgeKind::eMount && !abe.mRiding && mMountPresses < 3)
+        {
+            mMountPresses++;
+            mLastEdge = -1;
+        }
+        else if (cur == mLastFrom)
         {
             bot.Log("edge " + std::string(EdgeKindName(e.mKind)) + " from " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " went nowhere" + (lastFailed.empty() ? "" : ": " + lastFailed));
             // (not one he was knocked down in the middle of: the Barracks' trophy room, where the orb's bolt at
@@ -3901,21 +3910,25 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mWalkedTo = first.mTo;
         mWalkedAt = static_cast<s32>(abe.mFrame);
     }
-    // (off the beast he rode, it is told to stay where he left it, the place his ways back onto it are planned from:
-    // left to itself it walks after him)
-    if (mSayStay && !abe.mRiding && abe.mMove == Move::eIdle)
-    {
-        mSayStay = false;
-        const World::MountAt& mount = bot.GetWorld().mMount;
-        if (mount.mLive && !mount.mRidden && !mount.mStaying)
-        {
-            bot.Log("off Elum: telling it to wait");
-            mSteps--;
-            return TaskStep::Do(Prim::Press(bot.SpeakWait()));
-        }
-    }
     // (what the step for the edge in hand is worked out from)
     const Way way{abe, nav, cur, path, atGoal, led, zOther, sweepStop, sweepWalk, sweepRoll, wasDucked, first, overGap};
+    // On the beast with a mine on the move after him: a hop at a run, which is the beast's running jump (Elum's
+    // Motion_33_RunJumpBegin, 200 on), where that comes down on a floor. Stood for a hop, the mine is on him. Scrabania's
+    // path 7: the gap of 4474..4575 with the mine of 98 behind.
+    if (first.mKind == EdgeKind::eHop && abe.mRiding && bot.GetBombCycle().Chasing())
+    {
+        const NavNode& from = nav.Nodes()[first.mFrom];
+        const s32 dir = first.mLeft ? -1 : 1;
+        const s32 land = nav.NodeAt(from.mX + dir * 200, from.mY, false, 20);
+        if (land >= 0 && nav.Nodes()[land].mRide && std::abs(nav.Nodes()[land].mY - from.mY) <= 20)
+        {
+            bot.Log("a flying mine after him: the hop at " + std::to_string(from.mX) + " at a run, a running jump to " + std::to_string(nav.Nodes()[land].mX));
+            Prim jump = Prim::RunJump(from.mX, first.mLeft);
+            jump.mRunOut = true;
+            mLastEdge = path[0];
+            return TaskStep::Do(jump);
+        }
+    }
     switch (first.mKind)
     {
         case EdgeKind::eMount:
@@ -3975,7 +3988,6 @@ TaskStep GoToTask::RideLiftStep(Bot& bot, const Way& way)
         {
             return TaskStep::Do(Prim::Wait(1));
         }
-        mSayStay = true;
         return TaskStep::Do(Prim::Press(Btn::eDown, 4));
     }
     if (std::abs(abe.mY - to.mY) > 12)
@@ -4032,7 +4044,6 @@ TaskStep GoToTask::DismountStep(Bot& bot, const Way& way)
         return TaskStep::Do(Prim::Wait(1));
     }
     mLastEdge = way.mPath[0];
-    mSayStay = true;
     return TaskStep::Do(Prim::Press(Btn::eDown, 4));
 }
 
@@ -4377,6 +4388,7 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
         jump.mRunOut = bot.RecentlyChased() && first.mFeature < 0 && on >= 7;
         jump.mX2 = first.mX2;
         jump.mX3 = first.mX3;
+        mLastEdge = path[ChainJumps(bot, path, 0, jump)];
         return TaskStep::Do(jump);
     }
 }
@@ -6830,7 +6842,7 @@ bool GoToTask::BombStop(const NavGraph& nav, const BombCycle& bombs, s32 node, b
     return duck;
 }
 
-s32 GoToTask::HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX, bool* runUp)
+s32 GoToTask::HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX)
 {
     for (std::size_t g = 0; g < count && g < path.size(); g++)
     {
@@ -6853,12 +6865,7 @@ s32 GoToTask::HangGap(const NavGraph& nav, const std::vector<s32>& path, std::si
         // (at a run, from a cell back at least: from standing at the end he goes off too slowly to get across, and falls
         // short. Scrabania's path 7, off 3562 at the gap of 3576..3626; from 3387 at the one of 3425..3476 he got across.)
         const s32 lip = e.mKind == EdgeKind::eRunJump ? e.mX : from.mX;
-        const bool room = std::abs(lip - nav.Nodes()[nav.Edges()[path[0]].mFrom].mX) >= step;
-        if (runUp)
-        {
-            *runUp = room;
-        }
-        else if (!room)
+        if (std::abs(lip - nav.Nodes()[nav.Edges()[path[0]].mFrom].mX) < step)
         {
             return -1;
         }
@@ -6993,6 +7000,65 @@ bool GoToTask::MinesOverhead(Bot& bot, s32 node)
     return node >= 0 && bot.GetBombCycle().Any() && BombStop(bot.Nav(), bot.GetBombCycle(), node, duck) && duck;
 }
 
+std::size_t GoToTask::ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump)
+{
+    // With a mine the way sets going after him (BombCycle::Sleepers): on into the running jumps after this one too, up
+    // to four in all, at a run along the floors between with no stop (Prim::RunJump's mX2..mX4). Stopped, it catches
+    // him. Scrabania's path 7 on the beast: "keep running and jump the gap and jump again over the second gap".
+    const NavGraph& nav = bot.Nav();
+    const NavEdge& jumpEdge = nav.Edges()[path[at]];
+    std::size_t last = at;
+    if (bot.GetBombCycle().Sleepers().empty() && !bot.GetBombCycle().Chasing())
+    {
+        return last;
+    }
+    std::vector<s32> takeoffs{jumpEdge.mX};
+    for (const s32 x : {jumpEdge.mX2, jumpEdge.mX3})
+    {
+        if (x != 0)
+        {
+            takeoffs.push_back(x);
+        }
+    }
+    for (std::size_t k = at + 1; k < path.size() && k < at + 80; k++)
+    {
+        const NavEdge& e = nav.Edges()[path[k]];
+        const std::size_t more = e.mKind != EdgeKind::eRunJump ? 0 : 1 + (e.mX2 != 0 ? 1 : 0) + (e.mX3 != 0 ? 1 : 0);
+        if (e.mLeft != jumpEdge.mLeft || (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRunJump) || takeoffs.size() + more > 4)
+        {
+            break;
+        }
+        // (and only so far as all of it at a run is clear of the mines: not into one that waits in a gap. Scrabania's path
+        // 7: the one of 52 in the gap at 5607,1740, sent off by its lever before the beast is jumped over.)
+        if (e.mKind == EdgeKind::eRunJump && !BombsClear(nav, bot.GetBombCycle(), path, k + 1, false, 0, 0, true))
+        {
+            break;
+        }
+        if (e.mKind == EdgeKind::eRunJump)
+        {
+            takeoffs.push_back(e.mX);
+            for (const s32 x : {e.mX2, e.mX3})
+            {
+                if (x != 0)
+                {
+                    takeoffs.push_back(x);
+                }
+            }
+            last = k;
+        }
+    }
+    jump.mX2 = takeoffs.size() > 1 ? takeoffs[1] : 0;
+    jump.mX3 = takeoffs.size() > 2 ? takeoffs[2] : 0;
+    jump.mX4 = takeoffs.size() > 3 ? takeoffs[3] : 0;
+    // (and still at a run where the last comes down: what comes next is on from the run)
+    jump.mRunOut = true;
+    if (last != at)
+    {
+        bot.Log("a flying mine the way sets going after him: " + std::to_string(takeoffs.size()) + " running jumps in one, to " + std::to_string(nav.Nodes()[nav.Edges()[path[last]].mTo].mX));
+    }
+    return last;
+}
+
 bool GoToTask::RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, s32 screen, std::size_t& roll, TaskStep& step)
 {
     const NavGraph& nav = bot.Nav();
@@ -7016,7 +7082,9 @@ bool GoToTask::RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, 
         Prim jump = Prim::RunJump(jumpEdge.mX, jumpEdge.mLeft);
         jump.mX2 = jumpEdge.mX2;
         jump.mX3 = jumpEdge.mX3;
-        mLastEdge = path[to];
+        // (with a mine the way sets going after him: on into the running jumps after it too)
+        const std::size_t last = ChainJumps(bot, path, to, jump);
+        mLastEdge = path[last];
         mBombWait = 0;
         step = TaskStep::Do(jump);
         return true;
@@ -7296,6 +7364,64 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     {
         walks = walks && nav.Edges()[path[k]].mKind == EdgeKind::eWalk;
     }
+    // (or, with a mine the way sets going after him, all of it at a run from a running jump: on along the floor
+    // ahead of the mine and into the next running jump with no stop between (Prim::RunJump's mX2, mX3), past the
+    // end of his screen too. Scrabania's path 7: over the gap of 3576..3626 from behind the Slig there, ahead of the
+    // mine the landing sets going, and over the gap of 4474..4575, "keep running and jump the gap".)
+    // (riding, from where he is along the floor into the first: the beast runs and jumps as he does. Scrabania's path 7
+    // on the beast, the guide's way: "Start running and jump the gap and go to the next screen. The mine is still after
+    // you, so keep running and jump the gap and jump again over the second gap with the mines".)
+    const bool rideChain = here.mRide && (nav.Edges()[path[0]].mKind == EdgeKind::eWalk || nav.Edges()[path[0]].mKind == EdgeKind::eRunJump);
+    if (!go && !crouched && !bombs.Sleepers().empty() && (nav.Edges()[path[0]].mKind == EdgeKind::eRunJump || rideChain))
+    {
+        std::vector<s32> takeoffs;
+        std::size_t chain = 0;
+        for (; chain < path.size() && chain < 80; chain++)
+        {
+            const NavEdge& e = nav.Edges()[path[chain]];
+            const std::size_t more = e.mKind != EdgeKind::eRunJump ? 0 : 1 + (e.mX2 != 0 ? 1 : 0) + (e.mX3 != 0 ? 1 : 0);
+            if (e.mLeft != nav.Edges()[path[0]].mLeft || (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRunJump) || takeoffs.size() + more > 4)
+            {
+                break;
+            }
+            if (e.mKind == EdgeKind::eRunJump)
+            {
+                takeoffs.push_back(e.mX);
+                for (const s32 x : {e.mX2, e.mX3})
+                {
+                    if (x != 0)
+                    {
+                        takeoffs.push_back(x);
+                    }
+                }
+            }
+        }
+        // (up to the last running jump of it, and the floor after that on to the next stop)
+        std::size_t last = 0;
+        for (std::size_t k = 0; k < chain; k++)
+        {
+            last = nav.Edges()[path[k]].mKind == EdgeKind::eRunJump ? k : last;
+        }
+        std::size_t upTo = last + 1;
+        bool endDuck2 = false;
+        while (upTo < chain && !BombStop(nav, bombs, nav.Edges()[path[upTo - 1]].mTo, endDuck2))
+        {
+            upTo++;
+        }
+        if (takeoffs.size() > 1 && BombsClear(nav, bombs, path, upTo, false, before, 0, true))
+        {
+            const NavEdge& first = nav.Edges()[path[0]];
+            bot.Log("a flying mine the way sets going after him: at a run, " + std::to_string(takeoffs.size()) + " running jumps in one, to " + std::to_string(nav.Nodes()[nav.Edges()[path[last]].mTo].mX));
+            Prim jump = Prim::RunJump(takeoffs[0], first.mLeft);
+            jump.mX2 = takeoffs[1];
+            jump.mX3 = takeoffs.size() > 2 ? takeoffs[2] : 0;
+            jump.mX4 = takeoffs.size() > 3 ? takeoffs[3] : 0;
+            mLastEdge = path[last];
+            mBombWait = 0;
+            step = TaskStep::Do(jump);
+            return true;
+        }
+    }
     mRunOnly = mRunOnly && mBombWait > 0;
     if (!go && mRunOnly && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
     {
@@ -7336,32 +7462,8 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         }
         // (or, with a mine the way sets going after him, at a run off into the gap ahead and hung from its far edge
         // while it goes over: Scrabania's path 7)
-        bool runUp = true;
-        const s32 gap = ever || bombs.Sleepers().empty() ? -1 : HangGap(nav, path, count, nullptr, &runUp);
-        // (too near the end for the run: back from it first, a cell, where nothing is due)
-        if (gap >= 0 && !runUp)
-        {
-            const s32 dir = nav.Edges()[path[0]].mLeft ? -1 : 1;
-            const s32 backX = here.mX - dir * NavGraph::GridStep(here.mHalf);
-            const s32 back = nav.NodeAt(backX, here.mY, here.mHalf, 12);
-            Body stand;
-            stand.mX = backX;
-            stand.mY = here.mY;
-            stand.mHalf = here.mHalf;
-            bool hit = back < 0 || nav.Nodes()[back].mLine != here.mLine || nav.Nodes()[back].mHazard;
-            for (s32 f = 0; f <= 60 && !hit; f++)
-            {
-                hit = bombs.Hits(here.mHalf, f, BombBody(stand));
-            }
-            if (!hit)
-            {
-                bot.Log("a flying mine the way sets going after him: back to " + std::to_string(backX) + " for a run at the gap");
-                mBombWait = 0;
-                step = TaskStep::Do(Prim::MoveTo(backX, Gait::eWalk));
-                return true;
-            }
-        }
-        for (s32 hang = 0; gap >= 0 && runUp && hang <= 200; hang += 2)
+        const s32 gap = ever || bombs.Sleepers().empty() ? -1 : HangGap(nav, path, count);
+        for (s32 hang = 0; gap >= 0 && hang <= 200; hang += 2)
         {
             if (BombsClear(nav, bombs, path, count, false, before, 0, true, hang))
             {

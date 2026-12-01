@@ -368,6 +368,22 @@ struct Domain final
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr);
+    // The open floor in front of a Slig that shoots from the background and keeps to where it is (Slig::Brain_Idle:
+    // what it faces on its screen, out of cover, is shot at its z_shoot_delay and the aim after), where that is too
+    // wide to run across on foot before it shoots: on its screen, from x1 to x2
+    struct ZSight final
+    {
+        s32 mCam = 0;
+        s32 mX1 = 0;
+        s32 mX2 = 0;
+    };
+    static std::vector<ZSight> ZSights(const NavGraph& nav, const World& world);
+    // Whether the edge goes on foot into one of those (Scrabania's path 7: the one at 3512,1678 facing right over the
+    // gap of 3576..3626, 200 to the end of its screen, which the beast's running jumps at 15 a frame cross in time:
+    // "Start running and jump the gap ... and jump again over the second gap")
+    static bool IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e);
+    // Whether a cell he stands in on foot is in one
+    static bool InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node);
     // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not

@@ -510,7 +510,8 @@ PilotStatus Pilot::StepRunJump(const AbeState& abe, u32& bits)
         {
             mPrim.mX = mPrim.mX2;
             mPrim.mX2 = mPrim.mX3;
-            mPrim.mX3 = 0;
+            mPrim.mX3 = mPrim.mX4;
+            mPrim.mX4 = 0;
             mPhase = 0;
             mFrames = 0;
         }

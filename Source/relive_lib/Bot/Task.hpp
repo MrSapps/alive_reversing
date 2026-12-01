@@ -985,8 +985,10 @@ public:
     // and is caught there (as AO's Abe catches an edge he falls past: Scrabania's path 7, "a mine will start coming
     // at you. Start running and jump the gap"; the mine goes over him as he hangs).
     // (hangX: where he hangs, the middle of that edge, as Abe is put there)
-    // (runUp: false where he is too near its end for the run it wants)
-    static s32 HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX = nullptr, bool* runUp = nullptr);
+    static s32 HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX = nullptr);
+    // The running jump of path[at] taken on into those after it, where a mine is about to come after him: the last
+    // edge of them (at, if none)
+    static std::size_t ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
@@ -1145,8 +1147,8 @@ private:
     s32 mWalkedFrom = -1;
     s32 mWalkedTo = -1;
     s32 mWalkedAt = 0;
-    // Got off the beast he rode: it is told to stay there once he stands (GoToTask::DismountStep)
-    bool mSayStay = false;
+    // Presses to get on the beast that left him where he was (GoToTask::Next)
+    s32 mMountPresses = 0;
     // When Elum was last called over to be got on
     s32 mCalledMount = -100000;
     s32 mToAndFro = 0;

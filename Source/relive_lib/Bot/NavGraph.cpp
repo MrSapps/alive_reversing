@@ -1530,7 +1530,24 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     // gap at its bottom, in the way of the two moving bombs until they are blown up)
     const std::size_t footCount = mNodes.size();
     const std::size_t footEdges = edges.size();
-    const std::vector<BombCycle::Track> mineTracks = BombCycle::Tracks(mInput);
+    // (the part of each that its mine keeps coming round: the round of one whose lines lead into one, none of one that
+    // waits for a switch and goes along it once (Scrabania's path 7: the floor from 2430 to 3432 under the way into
+    // the round by the gap at 3412..3462, ridden along as it chases), all of the rest)
+    std::vector<BombCycle::Track> mineTracks = BombCycle::Tracks(mInput);
+    for (BombCycle::Track& track : mineTracks)
+    {
+        if (track.mLoopFrom > 0)
+        {
+            track.mXs.erase(track.mXs.begin(), track.mXs.begin() + track.mLoopFrom);
+            track.mYs.erase(track.mYs.begin(), track.mYs.begin() + track.mLoopFrom);
+            track.mLoopFrom = 0;
+        }
+        else if (track.mLoopFrom < 0 && track.mWakeSwitch > 1)
+        {
+            track.mXs.clear();
+            track.mYs.clear();
+        }
+    }
     for (std::size_t i = 0; i < footCount; i++)
     {
         const NavNode& n = mNodes[i];
@@ -1571,6 +1588,16 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
         s32 fy = 0;
         return FloorNear(x, y, false, 4, &fy);
     };
+    // Ridden running jumps that come down on a floor too short to run out on (taken only on into another, below)
+    struct ShortJump final
+    {
+        s32 mFrom = 0;
+        s32 mTakeoff = 0;
+        s32 mLine = 0;
+        s32 mLandX = 0;
+        bool mLeft = false;
+    };
+    std::vector<ShortJump> shortJumps;
     // The walks on foot from each cell, left and right, and the lifts
     std::vector<s32> footWalk(footCount * 2, -1);
     std::vector<NavEdge> footLifts;
@@ -1685,6 +1712,32 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                     AddEdge(edges, back, to, EdgeKind::eRunJump, kRideJumpCost, -1, left);
                     edges.back().mX = n.mX;
                 }
+                // (one that comes down on a floor too short to run out on: only taken on into the next jump, below)
+                else if (line >= 0 && rideAt(line, lx) >= 0 && rideAt(line, lx) != from)
+                {
+                    shortJumps.push_back({back, n.mX, line, lx, left});
+                }
+            }
+        }
+    }
+    // Ridden running jumps that come down on a floor too short to run out on, each taken on into the next running jump
+    // whose run-up begins on it, at a run all the way (Prim::RunJump's mX2). Scrabania's path 7: over the gap of
+    // 3425..3476 onto the floor of 3476..3576 and on over the gap of 3576..3626, "keep running and jump the gap and jump
+    // again over the second gap with the mines".
+    for (const ShortJump& a : shortJumps)
+    {
+        const s32 dir = a.mLeft ? -1 : 1;
+        const std::size_t have = edges.size();
+        for (std::size_t k = footEdges; k < have; k++)
+        {
+            const NavEdge& b = edges[k];
+            // (or a hop off it: come at a run, the jump there is a running one, Elum's Motion_33_RunJumpBegin)
+            const bool on = (b.mKind == EdgeKind::eRunJump && b.mX2 == 0) || b.mKind == EdgeKind::eHop;
+            if (on && mNodes[b.mFrom].mRide && b.mLeft == a.mLeft && mNodes[b.mFrom].mLine == a.mLine && (mNodes[b.mFrom].mX - a.mLandX) * dir >= 0 && b.mTo != a.mFrom)
+            {
+                AddEdge(edges, a.mFrom, b.mTo, EdgeKind::eRunJump, kRideJumpCost + b.mCost - 20, -1, a.mLeft);
+                edges.back().mX = a.mTakeoff;
+                edges.back().mX2 = b.mKind == EdgeKind::eRunJump ? b.mX : mNodes[b.mFrom].mX;
             }
         }
     }

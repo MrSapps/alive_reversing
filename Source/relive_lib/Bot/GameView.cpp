@@ -402,6 +402,8 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::vector<std::pair<s32, s32>> liftStarts;
     // (AO's moving bombs that wait for a switch to set them going: their feature, that switch, and their own box)
     std::vector<std::array<s32, 6>> stillBombs;
+    // (the hazards of flying mines that wait for a switch: their feature, and that switch)
+    std::vector<std::array<s32, 2>> sleeperHazards;
     // (the points a lift only starts at, between its stops: x, y, id)
     std::vector<std::array<s32, 3>> startOnly;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
@@ -678,6 +680,19 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         f.mX2 += f.mHalf ? 13 : 25;
                     }
                     in.mFeatures.push_back(f);
+                    // (a flying mine that waits for its switch is a hazard where it waits until then, as the ones above:
+                    // Scrabania's path 7, the one of 52 in the gap at 5607,1740 that its lever sends off ("pull the lever.
+                    // After the shockwaves subside you can get back on your Elum and continue"). Not one a zone of the way
+                    // sets going: that is gone along with, BombCycle::Sleepers.)
+                    if (f.mKind == FeatureKind::eFlyingMine && f.mA > 1)
+                    {
+                        NavFeature still = MakeFeature(FeatureKind::eHazard, tlv, camera, id);
+                        still.mHalf = f.mHalf;
+                        still.mSwitch = World::HazardSwitch(id);
+                        sleeperHazards.push_back({static_cast<s32>(in.mFeatures.size()), f.mA});
+                        stillBombs.push_back({static_cast<s32>(in.mFeatures.size()), f.mA, still.mX1, still.mX2, still.mY1, still.mY2});
+                        in.mFeatures.push_back(still);
+                    }
                     break;
                 }
                 case ReliveTypes::eMovingBombStopper:
@@ -872,6 +887,20 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             f.mY2 = bomb[5] + (f.mHalf ? 30 : 60);
         }
     }
+    // (one a zone sets going is gone along with instead: no hazard)
+    for (const std::array<s32, 2>& sleeper : sleeperHazards)
+    {
+        for (const NavFeature& z : in.mFeatures)
+        {
+            if (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == sleeper[1])
+            {
+                in.mFeatures[static_cast<std::size_t>(sleeper[0])].mSwitch = -1;
+            }
+        }
+    }
+    in.mFeatures.erase(std::remove_if(in.mFeatures.begin(), in.mFeatures.end(), [](const NavFeature& f)
+                                      { return f.mKind == FeatureKind::eHazard && f.mSwitch == -1; }),
+                       in.mFeatures.end());
     for (const std::array<s32, 3>& mover : movers)
     {
         NavFeature* end = nullptr;
@@ -1134,7 +1163,12 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eMovingBomb;
                     e.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
                     // (the switch that sets one going that waits for it)
-                    e.mInputs[0] = static_cast<const relive::Path_MovingBomb&>(tlv).mStartSpeed == 0 ? static_cast<const relive::Path_MovingBomb&>(tlv).mStartMovingSwitchId : 0;
+                    // (and a flying one that waits for it too, as it has a hazard of its own then)
+                    {
+                        const auto& bombTlv = static_cast<const relive::Path_MovingBomb&>(tlv);
+                        const bool waits = bombTlv.mStartMovingSwitchId > 1 && SwitchStates_Get(bombTlv.mStartMovingSwitchId) == 0;
+                        e.mInputs[0] = bombTlv.mStartSpeed == 0 || waits ? bombTlv.mStartMovingSwitchId : 0;
+                    }
                     e.mSwitch = World::HazardSwitch(e.mId);
                     keep = GetGameType() == GameType::eAo;
                     break;
@@ -1572,6 +1606,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // what it sees)
                     e.mInputs[2] = t.mNoiseWakeUpDistance;
                     e.mInputs[3] = t.mShootOnSightDelay;
+                    // (mInputs[5]: one that shoots from the background and stands listening where it is, its wait to
+                    // shoot, + 1: Domain::ZSights)
+                    e.mInputs[5] = e.mHalf && t.mCanZShoot && t.mStartState == relive::Path_Slig::StartState::Listening ? t.mZShootDelay + 1 : 0;
                     SligBeat(path, t.mSligBoundId, e.mBeatMin, e.mBeatMax);
                     break;
                 }

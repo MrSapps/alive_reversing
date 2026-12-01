@@ -253,6 +253,23 @@ std::vector<s32> BombCycle::Sleepers() const
     return out;
 }
 
+bool BombCycle::Chasing() const
+{
+    for (const Bomb& b : mBombs)
+    {
+        if (!b.mSeen || b.mTrackAt < 0 || b.mTrackAt >= static_cast<s32>(mTracks.size()) || b.mStill > 0)
+        {
+            continue;
+        }
+        const s32 sw = mTracks[static_cast<std::size_t>(b.mTrackAt)].mWakeSwitch;
+        if (sw > 1 && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), sw) != mSwitchesOn.end())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool BombCycle::WokenHits(s32 sw, bool half, s32 frames, const Box& box) const
 {
     for (std::size_t t = 0; mTrackKey == mKey && t < mTracks.size(); t++)

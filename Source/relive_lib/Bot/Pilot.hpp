@@ -63,6 +63,7 @@ struct Prim final
     // A running jump: where the next ones take off, on at a run from each landing (0: none)
     s32 mX2 = 0;
     s32 mX3 = 0;
+    s32 mX4 = 0;
     // A roll from where down is the way to climb down a hoist: he walks at the low ceiling instead, and both
     // games duck him under it (a wall at his head and none at his knees, where his walk starts)
     bool mWalkIn = false;
