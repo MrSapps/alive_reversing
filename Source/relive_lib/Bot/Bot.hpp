@@ -117,6 +117,8 @@ struct BotMemory
     std::size_t mLooseRocksSeen = 0;
     // Paths (level x 1000 + path) where all there is to look into without leaving the beast behind has been
     std::set<s32> mLookedForMount;
+    // Actions with no way for a lift being away, and where the lifts were then (LiftsKey): not tried again before they move
+    std::map<std::string, std::string> mLiftAwayFails;
     u32 mDashUntil = 0;
     bool mHoldInvis = false;
     // The frame the power to go unseen was last seen in hand (0: never)
@@ -482,6 +484,8 @@ public:
     {
         return mRefusedAt;
     }
+    // RefusedAt for onto the stop of a lift that isn't there
+    static const s32 kRefusedLiftAway = 1;
     // The edges a way has to keep to for now, and no others (empty: any). For a stretch that was timed edge by edge.
     void KeepTo(const std::set<s32>& edges)
     {
@@ -766,6 +770,8 @@ private:
     bool Resting();
     void Stuck(const std::string& why);
     // Nothing to do for now: a look round and a plan again in a moment. True, for Replan to return.
+    // Where the lifts about are, as a key
+    std::string LiftsKey() const;
     bool ThinkAgain();
     // The stages of Replan before the planning itself
     void NoteGrenadeTargets(const PathKnowledge* know, s32 abeNode);

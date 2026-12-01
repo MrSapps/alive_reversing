@@ -45,6 +45,9 @@ struct TaskStep final
     }
 };
 
+// What a way not found says when a lift away from a stop on the frontier is in the way (Bot: held until the lifts move)
+static const char kLiftAway[] = " (a lift is away)";
+
 // One action of a plan, carried out a Prim at a time. Next is asked whenever Abe has finished the last Prim: it
 // looks at the world as it is then, so a task can be started again from anywhere after a rewind.
 class Task

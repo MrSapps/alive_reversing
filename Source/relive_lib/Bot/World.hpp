@@ -589,6 +589,18 @@ struct World final
         }
         return false;
     }
+    // The switch that sets going the moving bomb whose hazard switch this is, one that waits where it is put (0: none)
+    s32 GoingFrom(s32 sw) const
+    {
+        for (const Entity& e : mEntities)
+        {
+            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && !e.mGone && e.mInputs[0] > 1)
+            {
+                return e.mInputs[0];
+            }
+        }
+        return 0;
+    }
     // Whether the floor this switch keeps him off is a moving bomb's that the ring in his hand gets rid of as it
     // comes (Domain's ringed crossing)
     bool RingClears(s32 sw, s32 value) const

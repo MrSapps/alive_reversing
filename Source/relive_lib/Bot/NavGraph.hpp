@@ -125,6 +125,9 @@ struct NavInput final
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;
+    // A lift is only where it was last ridden to (AO's: nothing calls one): a stop it isn't at is not got onto until it
+    // has been brought there (Domain's OntoLiftAway, "Bring the lift")
+    bool mLiftsStay = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
     // The size of a camera in world units, to tell which camera a point is in

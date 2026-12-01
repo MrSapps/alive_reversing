@@ -2334,6 +2334,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                              return false;
                          }, all, none);
             s32 listed = 0;
+            bool liftAway = false;
             for (const NavEdge& e : nav.Edges())
             {
                 if (got[e.mFrom] && !got[e.mTo] && all(e) < 0 && listed < 40 && e.mKind != EdgeKind::eMount)
@@ -2350,9 +2351,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     // (and by which rule of the costs, for one that none of those is: Bot.cpp's line)
                     all(e);
                     why += " @" + std::to_string(bot.RefusedAt());
+                    liftAway = liftAway || bot.RefusedAt() == Bot::kRefusedLiftAway;
                 }
             }
             why += listed ? ")" : "";
+            why += liftAway ? std::string(kLiftAway) : "";
         }
         return TaskStep::Failed("no route from " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + why);
     }
@@ -24078,14 +24081,9 @@ ShrykullTask::BombTime ShrykullTask::Bombs(Bot& bot)
             continue;
         }
         const s32 meet = closing * 10 > -kPulse10 ? d * kPulse10 / (kPulse10 + closing * 10) : kNear;
+        // (one near him is let go by over his head, not chanted at: it goes up by him. Scrabania's path 2, the two going
+        // round over the lift's platform, chanted at 57 off.)
         tooNear = tooNear || meet < kClear;
-        // (one on him already: nothing for it but the chant)
-        if (d < 60)
-        {
-            tooNear = false;
-            mBombTime = BombTime::eNow;
-            break;
-        }
         mBombTime = BombTime::eNow;
     }
     if (mBombTime == BombTime::eNow && tooNear)

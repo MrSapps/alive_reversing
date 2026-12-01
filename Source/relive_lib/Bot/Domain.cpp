@@ -3592,6 +3592,21 @@ Domain Domain::Builder::Run()
     return mD;
 }
 
+// NavInput::mLiftsStay: onto the stop of a lift that isn't there now, and that no mover brings there: not until the lift has
+// been brought there (Key::LiftAt, "Bring the lift"). Joined in a region with the floor, it was planned on and the way
+// refused (EdgeCostFn): Scrabania's path 6, ridden east by the bottom stop at 1757 of the lift that stood at 797.
+static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (!nav.Input().mLiftsStay || e.mKind == EdgeKind::eLift || to.mLiftStop < 0 || (from.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[from.mLiftStop], nav.Input().mFeatures[to.mLiftStop])))
+    {
+        return false;
+    }
+    const NavFeature& stop = nav.Input().mFeatures[to.mLiftStop];
+    return stop.mSwitch <= 1 && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
+}
+
 // The start state: the regions, the switches, where he is, what he has
 void Domain::Builder::Start()
 {
@@ -3606,7 +3621,7 @@ void Domain::Builder::Start()
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
-                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0; },
+                                      RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -3870,6 +3885,11 @@ void Domain::Builder::Crossings()
             continue;
         }
         std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
+        // (onto the stop of a lift away: once it is brought there)
+        if (OntoLiftAway(nav, world, e))
+        {
+            pre.push_back({Key::LiftAt(nav.Nodes()[e.mTo].mLiftStop), 1});
+        }
         // (onto the beast he rides where it comes once its bell is rung)
         const s32 mountSwitch = e.mKind == EdgeKind::eMount ? MountFrom(nav, world, e.mFrom) : 0;
         if (mountSwitch > 0)
@@ -4242,6 +4262,19 @@ void Domain::Builder::Crossings()
         }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
             pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost, step);
+        // Or past a moving bomb that waits where it is put, once its switch has set it going round its track: timed
+        // against it as it goes (GoToTask's flying mines). Scrabania's path 7: "flip the lever. Climb up to avoid the mine
+        // you just activated and get back on your Elum. Wait until the mine is on the right then jump the gap".
+        if (barrier && world.GoingFrom(condSwitch) > 1 && condValue == 1)
+        {
+            std::vector<Goap::Fact> going;
+            for (const Goap::Fact& f : pre)
+            {
+                going.push_back(f == Goap::Fact{Key::Switch(condSwitch), 1} ? Goap::Fact{Key::Switch(world.GoingFrom(condSwitch)), 1} : f);
+            }
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " past the moving bomb",
+                going, {regionFact(e.mTo)}, 400 + e.mCost, step);
+        }
         // Or seen, onto the Scrab's floor and straight off it: to a cell of that floor a few along which the
         // Scrab can't get to (behind a wall, or under a block too low for it), timed against the Scrab
         // (`ScrabWaryTask`). The Mudanchee trial: "once you land, run and roll to the left".
@@ -7197,7 +7230,9 @@ void Domain::Builder::VoiceLocks()
     }
     // A lift that one of them rides, brought to a stop by Abe riding it there (Key::LiftAt). ("With Abe, bring the
     // lift back down, climb back up via the yellow ledges to the left, and summon another Glukkon.")
-    if (!world.mGlukkonSpawn.empty())
+    // (and any, where a lift is only where it is ridden to, NavInput::mLiftsStay: Scrabania's path 6, the lift of 4576
+    // taken down to 1757 on the way back from the ring Mudokon, for the beast to be ridden up on later)
+    if (!world.mGlukkonSpawn.empty() || nav.Input().mLiftsStay)
     {
         for (std::size_t i = 0; i < mEdges.size(); i++)
         {
@@ -8553,7 +8588,9 @@ void Domain::Builder::RingMuds()
                 ownBomb = ownBomb || (e->mKind == EntityKind::eMovingBomb && nav.Input().mFeatures[at.mClear].mSwitch == e->mSwitch);
             }
             // (not by a screen's edge: he can't stop there, NavGraph::AtScreenEdge)
-            if (at.mRide || (at.mHazard && !ownBomb) || at.mLow || at.mLiftStop >= 0 || nav.CameraOf(at.mX, at.mY - 5) != screen.first || nav.AtScreenEdge(node))
+            // (a lift's platform too, where lifts are planned on (NavInput::mLiftsStay): Scrabania's path 2, the two bombs the
+            // sentry's lever sets going are chanted at from the lift it is told the password from)
+            if (at.mRide || (at.mHazard && !ownBomb) || at.mLow || (at.mLiftStop >= 0 && !nav.Input().mLiftsStay) || nav.CameraOf(at.mX, at.mY - 5) != screen.first || nav.AtScreenEdge(node))
             {
                 continue;
             }

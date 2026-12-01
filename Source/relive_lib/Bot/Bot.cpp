@@ -2034,7 +2034,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         s32 condSwitch = 0;
         s32 condValue = 0;
         if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
-            !world->RingClears(condSwitch, condValue))
+            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0))
         {
             *refused = __LINE__;
             return -1;
@@ -2181,7 +2181,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // it twice has it somewhere else by the second time)
         // (or from another lift's platform: the final Zulag's of 2075..2151, beside the stop at 1120 of the lift
         // that waits at 1240)
-        const bool otherColumn = from.mLiftStop < 0 || (to.mLiftStop >= 0 && std::abs(know->mNav.Input().mFeatures[from.mLiftStop].mX1 - know->mNav.Input().mFeatures[to.mLiftStop].mX1) > 2);
+        const bool otherColumn = from.mLiftStop < 0 || (to.mLiftStop >= 0 && !NavGraph::SameShaft(know->mNav.Input().mFeatures[from.mLiftStop], know->mNav.Input().mFeatures[to.mLiftStop]));
         const NavNode* stop = to.mLiftStop >= 0 && otherColumn ? &to : nullptr;
         if (stop)
         {
@@ -2203,7 +2203,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
             if (!comesBack && !below && !world->LiftAtStop(at.mX1, at.mX2, stop->mY, at.mA != 0))
             {
-                *refused = __LINE__;
+                *refused = kRefusedLiftAway;
                 return -1;
             }
         }
@@ -3947,6 +3947,11 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             const auto deaths = mActionDeaths.find(a.mName);
             const auto where = mFailedWhere.find(a.mName);
             const bool moved = where != mFailedWhere.end() && (std::abs(where->second.first - mAbe.mX) > 400 || std::abs(where->second.second - mAbe.mY) > 150);
+            const auto liftHeld = mLiftAwayFails.find(a.mName);
+            if (liftHeld != mLiftAwayFails.end() && liftHeld->second == LiftsKey())
+            {
+                continue;
+            }
             // (and not for ever: what has failed six times over is left alone)
             const auto total = mFailedTotal.find(a.mName);
             if ((deaths != mActionDeaths.end() && deaths->second >= 3) || !moved || (total != mFailedTotal.end() && total->second >= 6))
@@ -4557,6 +4562,16 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
     Log("the actions there were:\n" + domain.Text());
     Stuck("no_plan: Leave the path: " + plan.mMiss + ". " + domain.Frontier() + (misses.empty() ? "" : " Also no plan for: " + misses));
     return false;
+}
+
+std::string Bot::LiftsKey() const
+{
+    std::string key;
+    for (const LiftAt& lift : mWorld.mLifts)
+    {
+        key += std::to_string(lift.mX1) + "," + std::to_string(lift.mY) + ";";
+    }
+    return key;
 }
 
 bool Bot::ThinkAgain()
@@ -5910,6 +5925,11 @@ void Bot::Think(BaseMap& map)
                     }
                     mFailedActions[mTaskAction]++;
                     mFailedTotal[mTaskAction]++;
+                    // (no way for a lift being somewhere else: AO's only go where they are ridden, so it holds until one has)
+                    if (mKnow && !mKnow->mNav.Input().mIsAe && step.mWhy.find(kLiftAway) != std::string::npos)
+                    {
+                        mLiftAwayFails[mTaskAction] = LiftsKey();
+                    }
                     // (what will be no different from anywhere else or at any other time: for good, at once)
                     if (step.mWhy.find("never leaves the screen") != std::string::npos || step.mWhy.find("the exit didn't lead out of the path") != std::string::npos)
                     {
