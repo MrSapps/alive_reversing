@@ -112,10 +112,43 @@ bool LevelDocument::Edit(const std::function<void()>& write, const std::function
     return true;
 }
 
+void LevelDocument::SetGameFile(const QString& gameFile)
+{
+    mGameFile = gameFile;
+    if (!FileIsOwn() && !mGameFile.isEmpty() && QFileInfo::exists(mGameFile))
+    {
+        // the values are the game's until the mod has a file of its own
+        mProperties = LevelProperties::FromFile(mGameFile.toStdString());
+    }
+}
+
+bool LevelDocument::FileIsOwn() const
+{
+    return QFileInfo::exists(mFileName);
+}
+
+bool LevelDocument::RemoveOverride()
+{
+    if (mGameFile.isEmpty() || !QFileInfo::exists(mGameFile) || !IsClean())
+    {
+        return false;
+    }
+    if (QFileInfo::exists(mFileName) && !QFile::remove(mFileName))
+    {
+        return false;
+    }
+    mUndo.clear();
+    mProperties = LevelProperties::FromFile(mGameFile.toStdString());
+    mStartsModified = false;
+    emit Changed();
+    return true;
+}
+
 std::string LevelDocument::TextToSave() const
 {
+    // The file to put the values into: the mod's own, else a copy of the game's (so a file the mod makes is the game's file with the edit, never a partial one)
     std::string existing;
-    QFile f(mFileName);
+    QFile f(FileIsOwn() || mGameFile.isEmpty() ? mFileName : mGameFile);
     if (f.open(QIODevice::ReadOnly))
     {
         existing = f.readAll().toStdString();
@@ -150,7 +183,8 @@ void LevelDocument::ReloadIfClean()
     {
         return;
     }
-    const LevelProperties fromFile = LevelProperties::FromFile(mFileName.toStdString());
+    // (the game's file while the mod has none of its own)
+    const LevelProperties fromFile = LevelProperties::FromFile((FileIsOwn() || mGameFile.isEmpty() ? mFileName : mGameFile).toStdString());
     if (fromFile != mProperties)
     {
         mProperties = fromFile;

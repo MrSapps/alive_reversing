@@ -123,6 +123,21 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mLevelNote->setObjectName(QStringLiteral("levelNote"));
         mLevelNote->setWordWrap(true);
         layout->addWidget(mLevelNote);
+        mLevelRemoveOverride = new QPushButton(tr("Remove override (use the game's file)"), contents);
+        mLevelRemoveOverride->setObjectName(QStringLiteral("levelRemoveOverride"));
+        layout->addWidget(mLevelRemoveOverride);
+        connect(mLevelRemoveOverride, &QPushButton::clicked, this, [this]()
+            {
+                if (mLevelShown && mLevelShown->RemoveOverride())
+                {
+                    LevelDocumentChanged(mLevelShown);
+                    ShowLevelDocument(mLevelShown);
+                }
+                else
+                {
+                    statusBar()->showMessage(tr("Save the level's changes first: the file is only removed when nothing is unsaved"), 6000);
+                }
+            });
         mLevelProperties = new PropertyTreeWidget(contents);
         mLevelProperties->setObjectName(QStringLiteral("levelPropertyEditor"));
         mLevelProperties->InitForLevel();
@@ -1012,6 +1027,15 @@ LevelDocument* EditorMainWindow::EnsureLevelDocument(const QString& levelInfoFil
     {
         auto doc = std::make_unique<LevelDocument>(key, levelName, readOnlyReason, mRecovery);
         LevelDocument* raw = doc.get();
+        if (mCurrentMod && !QFileInfo::exists(key))
+        {
+            // a level of the mod with no level_info.json of its own, whose name the game has: the game's file is what the values are, and what a save copies
+            const QString gameFile = GameLevelInfoFile(levelName);
+            if (!gameFile.isEmpty())
+            {
+                raw->SetGameFile(gameFile);
+            }
+        }
         connect(raw, &LevelDocument::Changed, this, [this, raw]()
             {
                 LevelDocumentChanged(raw);
@@ -1019,6 +1043,30 @@ LevelDocument* EditorMainWindow::EnsureLevelDocument(const QString& levelInfoFil
         it = mLevelDocs.emplace(key, std::move(doc)).first;
     }
     return it->second.get();
+}
+
+void EditorMainWindow::UpdateLevelNote(LevelDocument* pLevel)
+{
+    const bool hasGame = !pLevel->GameFile().isEmpty();
+    QString text;
+    if (!pLevel->ReadOnlyReason().empty())
+    {
+        text = tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason()));
+    }
+    else if (hasGame && pLevel->FileIsOwn())
+    {
+        text = tr("This mod's own level_info.json, a full copy of the game's file with the changes (the game uses a mod's file whole, it does not add its own: music, sound and the other values are in the copy). Remove override to use the game's file again; if the game's file changes later this copy does not follow it.");
+    }
+    else if (hasGame)
+    {
+        text = tr("These are the game's values: the mod has no level_info.json of its own for this level. The first change you save makes the mod's own full copy of the game's file.");
+    }
+    else
+    {
+        text = tr("The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.");
+    }
+    mLevelNote->setText(text);
+    mLevelRemoveOverride->setVisible(hasGame && pLevel->FileIsOwn() && pLevel->ReadOnlyReason().empty());
 }
 
 void EditorMainWindow::RefreshLevelColours()
@@ -1065,6 +1113,7 @@ void EditorMainWindow::LevelDocumentChanged(LevelDocument* pLevel)
     }
     if (pLevel == mLevelShown)
     {
+        UpdateLevelNote(pLevel);
         SetPanelTitle(mLevelDock, pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
         if (mLevelColours->Tables() != pLevel->Properties().mColours)
         {
@@ -1738,6 +1787,23 @@ void EditorMainWindow::RefreshLevelRoots()
     }
 }
 
+QString EditorMainWindow::GameLevelInfoFile(const QString& level) const
+{
+    if (!mCurrentMod)
+    {
+        return QString();
+    }
+    for (const QString& root : SpriteDataLocator::FindRoots(mCurrentMod->mTargetGame == GameType::eAe, QString(), mGameDataDir))
+    {
+        const QString file = root + "/levels/" + level + "/level_info.json";
+        if (QFileInfo::exists(file))
+        {
+            return file;
+        }
+    }
+    return QString();
+}
+
 std::string EditorMainWindow::GameConfigBaseText() const
 {
     // The game's own game_config.json (the first data root that has one): what the mod's file is laid over (GameConfigMerge)
@@ -2069,8 +2135,7 @@ void EditorMainWindow::ShowLevelDocument(LevelDocument* pLevel)
     mLevelHistory->setStack(pLevel ? &pLevel->Undo() : nullptr);
     if (pLevel)
     {
-        mLevelNote->setText(pLevel->ReadOnlyReason().empty() ? tr("The values of this level (level_info.json) for every path of it. Saved with Save while this panel is current; written into the mod only.")
-                                                              : tr("Read only: %1").arg(QString::fromStdString(pLevel->ReadOnlyReason())));
+        UpdateLevelNote(pLevel);
         SetPanelTitle(mLevelDock, pLevel->IsClean() ? tr("Level %1").arg(pLevel->LevelName()) : tr("Level %1*").arg(pLevel->LevelName()));
         SetPanelShown(mLevelDock, true);
     }
@@ -2951,6 +3016,7 @@ void EditorMainWindow::AddFromTheGame(bool wholeLevel)
             return;
         }
         QFile(target).setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+        mCurrentMod->RecordPathId(level, id, GameLevelInfoFile(level));
         lastCopied = target;
     }
     mModTree->SetMod(mCurrentMod.get());

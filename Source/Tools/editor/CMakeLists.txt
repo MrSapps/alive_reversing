@@ -381,6 +381,7 @@ add_executable(EditorModelTests
     Source/SpriteLoader.hpp
     Source/SpritePlacement.cpp
     Source/PulleyPairs.cpp
+    Source/EditorMod.cpp
     Source/SpritePlacement.hpp
     Source/LcdPreview.cpp
     Source/LcdPreview.hpp

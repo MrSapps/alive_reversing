@@ -21,6 +21,19 @@ public:
     LevelDocument(QString fileName, QString levelName, std::string readOnlyReason, std::shared_ptr<RecoveryManager> recovery, const QString& recoveryId = QString());
     ~LevelDocument() override;
 
+    // The game's own level_info.json of the level (empty: the game has no such level). A mod's level_info.json REPLACES the game's whole (the engine does not merge the two), so while the mod has no file
+    // of its own the document shows the game's values and the first save writes the mod's own FULL copy of the game's file with the edit in it: nothing the game's file has (music, sound, the other tints,
+    // the recolours) is lost. Set before anything is read; the constructor argument is the mod's file.
+    void SetGameFile(const QString& gameFile);
+    const QString& GameFile() const
+    {
+        return mGameFile;
+    }
+    // The mod has a level_info.json of its own (else the values are the game's)
+    bool FileIsOwn() const;
+    // Back to the game's file: the mod's own file is deleted (the document must be saved first: nothing is lost that is not in the file). False if there is no game file or the file could not be removed.
+    bool RemoveOverride();
+
     const QString& FileName() const
     {
         return mFileName;
@@ -79,6 +92,7 @@ private:
     void SetValues(const LevelProperties& values);
 
     QString mFileName;
+    QString mGameFile;
     QString mLevelName;
     std::string mReadOnlyReason;
     LevelProperties mProperties;

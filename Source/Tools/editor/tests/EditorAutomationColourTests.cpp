@@ -62,7 +62,7 @@ namespace
         }
         QFile path(modDir + "/levels/mines/1/path.json");
         QFile info(modDir + "/levels/mines/level_info.json");
-        if (!path.open(QIODevice::WriteOnly) || path.write(QByteArray::fromStdString(j.dump(1))) < 0 || !info.open(QIODevice::WriteOnly) || info.write(levelInfo) < 0)
+        if (!path.open(QIODevice::WriteOnly) || path.write(QByteArray::fromStdString(j.dump(1))) < 0 || (!levelInfo.isEmpty() && (!info.open(QIODevice::WriteOnly) || info.write(levelInfo) < 0)))
         {
             return false;
         }
@@ -419,6 +419,45 @@ TEST(EditorRandomGui, RandomColourTableOperationsKeepTheTablesEqualToTheLevelAnd
             ADD_FAILURE() << trace[i];
         }
     }
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// A mod's level_info.json REPLACES the game's whole (the engine does not merge them): a level of the mod that has none shows the game's, and the first save writes a full copy with the edit in it
+TEST(EditorColours, ALevelOfTheModWithNoLevelInfoShowsTheGamesAndTheFirstSaveWritesAFullCopyWithOnlyTheEdit)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString modDir = tempDir.filePath("CopyMod");
+    EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    ASSERT_TRUE(MakeMod(client, modDir, nullptr, QByteArray())); // no level_info.json in the mod
+    ASSERT_FALSE(QFile::exists(modDir + "/levels/mines/level_info.json"));
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/mines/1/path.json").toStdString()}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "show_level"}, {"level", "mines"}}).value("ok", false));
+    // the game's values, and the note says so
+    EXPECT_EQ(Colours(client, "level").at("tints").at("mudokon"), nlohmann::json::array({90, 80, 70}));
+    EXPECT_EQ(Colours(client, "level").at("palettes").at("slig"), "stock_yards_slig.pal");
+    ASSERT_TRUE(Edit(client, "level", {{"cmd", "colours_add_tint"}, {"class", "slig"}}));
+    ASSERT_TRUE(Edit(client, "level", {{"cmd", "colours_set_tint"}, {"class", "slig"}, {"r", 60}, {"g", 90}, {"b", 120}}));
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_save_path"}}).value("ok", false));
+    QFile saved(modDir + "/levels/mines/level_info.json");
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    const nlohmann::json mine = nlohmann::json::parse(saved.readAll().toStdString());
+    QFile game(kFixtures + "/data/relive_data/ae/levels/mines/level_info.json");
+    ASSERT_TRUE(game.open(QIODevice::ReadOnly));
+    nlohmann::json expected = nlohmann::json::parse(game.readAll().toStdString());
+    expected["tints"]["slig"] = {60, 90, 120};
+    EXPECT_EQ(mine, expected) << "the saved file is the game's file except for the one tint: " << mine.dump();
+    // remove override: the mod's file goes, the game's is what the level is again
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "levelRemoveOverride"}}).value("ok", false));
+    EXPECT_FALSE(QFile::exists(modDir + "/levels/mines/level_info.json"));
+    EXPECT_FALSE(Colours(client, "level").at("tints").contains("slig"));
+    EXPECT_EQ(Colours(client, "level").at("tints").at("mudokon"), nlohmann::json::array({90, 80, 70}));
+    // the editor never writes a theme.json: a themed object of the mod is only a name in its path
+    EXPECT_FALSE(QDir(modDir).entryList({"theme.json"}, QDir::Files).size() > 0);
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
 }

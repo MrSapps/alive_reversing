@@ -212,14 +212,21 @@ QVector<int> EditorMod::DiscoverPathIds(const QString& levelDir) const
     return ids;
 }
 
-void EditorMod::RecordPathId(const QString& levelDir, int pathId) const
+void EditorMod::RecordPathId(const QString& levelDir, int pathId, const QString& gameInfoFile) const
 {
     CreateLevel(levelDir);
 
     nlohmann::json json;
-    if (!ReadJsonFile(LevelInfoFile(levelDir), json) || !json.contains("paths") || !json.at("paths").is_array())
+    if (!QFileInfo::exists(LevelInfoFile(levelDir)) && !gameInfoFile.isEmpty() && ReadJsonFile(gameInfoFile, json) && json.is_object())
+    {
+        // the first write of the mod's file for a level the game has: a copy of the game's file
+    }
+    else if (!ReadJsonFile(LevelInfoFile(levelDir), json) || !json.is_object())
     {
         json = nlohmann::json::object();
+    }
+    if (!json.contains("paths") || !json.at("paths").is_array())
+    {
         json["paths"] = nlohmann::json::array();
     }
 

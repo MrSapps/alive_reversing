@@ -49,7 +49,9 @@ public:
 
     // Records pathId in <levelDir>/level_info.json (creating the level's dir and the manifest
     // file as needed). No-op if it's already recorded.
-    void RecordPathId(const QString& levelDir, int pathId) const;
+    // Adds the path to the level's level_info.json "paths". The file is the mod's own and a mod's file replaces the game's whole, so one the mod does not have yet starts as a COPY of `gameInfoFile`
+    // (the game's file of the level, if it has one), and a file that has no "paths" keeps everything it has: never a partial file.
+    void RecordPathId(const QString& levelDir, int pathId, const QString& gameInfoFile = QString()) const;
 
     // Creates <levelDir>/ under this mod's levels/ if it doesn't already exist. Returns whether
     // it exists (already did, or was just created) afterwards.

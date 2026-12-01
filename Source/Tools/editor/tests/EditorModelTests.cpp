@@ -3252,6 +3252,7 @@ TEST(ImageStoreDecodedBudget, MissesInsideOnePaintWindowAreDecodedAtOnceSoNothin
 // ---- The game node: game_config.json as a document ---------------------------------------------
 
 #include "GameConfigDocument.hpp"
+#include "EditorMod.hpp"
 #include "GameConfigRows.hpp"
 #include "LevelDocument.hpp"
 #include "ModLevels.hpp"
@@ -4326,4 +4327,41 @@ TEST(GameConfigRows, ARuleReadsAsASentenceAndTheColumnsTheGameDoesNotReadForItsT
     EXPECT_TRUE(GameConfigRows::RuleColumnUsed("on_camera", GameConfigRows::kPath));
     EXPECT_TRUE(GameConfigRows::RuleColumnUsed("on_door", GameConfigRows::kDoor));
     EXPECT_FALSE(GameConfigRows::RuleColumnUsed("on_door", GameConfigRows::kPath));
+}
+
+TEST(EditorMod, TheFirstWriteOfALevelInfoForALevelTheGameHasIsACopyOfTheGamesFileAndAFileWithoutPathsKeepsWhatItHas)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    auto mod = EditorMod::CreateNew(dir.filePath("M"), "M", "t", GameType::eAe);
+    ASSERT_NE(mod, nullptr);
+    const QString gameFile = dir.filePath("game_level_info.json");
+    {
+        QFile f(gameFile);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"reverb": 5, "background_music": 7, "tints": {"abe": [1, 2, 3]}, "paths": [{"path_id": "1"}]})");
+    }
+    mod->RecordPathId("mines", 2, gameFile);
+    auto read = [&](const QString& file)
+    {
+        QFile f(file);
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+        return nlohmann::json::parse(f.readAll().toStdString());
+    };
+    nlohmann::json expected = read(gameFile);
+    expected["paths"].push_back({{"path_id", "2"}});
+    EXPECT_EQ(read(mod->LevelInfoFile("mines")), expected) << "the game's file with the new path: nothing of it lost";
+    // a mod file with no "paths" key keeps its other keys
+    {
+        QFile f(mod->LevelInfoFile("other"));
+        QDir().mkpath(QFileInfo(f).path());
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"reverb": 9, "tints": {"slig": [5, 5, 5]}})");
+    }
+    mod->RecordPathId("other", 1, gameFile);
+    const nlohmann::json other = read(mod->LevelInfoFile("other"));
+    EXPECT_EQ(other.at("reverb"), 9);
+    EXPECT_EQ(other.at("tints").at("slig"), nlohmann::json::array({5, 5, 5}));
+    EXPECT_EQ(other.at("paths").size(), 1u);
+    EXPECT_FALSE(other.contains("background_music")) << "a file the mod already has is not mixed with the game's";
 }

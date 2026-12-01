@@ -945,5 +945,5 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
         return;
     }
 
-    mMod->RecordPathId(pLevelItem->LevelDir(), pathId);
+    mMod->RecordPathId(pLevelItem->LevelDir(), pathId, mMainWindow->GameLevelInfoFile(pLevelItem->LevelDir()));
 }

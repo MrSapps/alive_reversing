@@ -35,6 +35,7 @@ class PropertyTreeWidget;
 class QDockWidget;
 class QUndoView;
 class QLabel;
+class QPushButton;
 class QMenu;
 class QListWidget;
 
@@ -69,6 +70,8 @@ public:
     }
     // The folder of the mod a path file lies in (<mod>/levels/<level>/<n>/path.json with a modinfo.json), or empty
     static QString EnclosingModDir(const QString& file);
+    // The game's own level_info.json of a level (empty if the game has no such level)
+    QString GameLevelInfoFile(const QString& level) const;
 
     // Creates a new path at an explicit on-disk location and opens+saves it immediately (no
     // Save-As dialog) - used by ModTreeWidget's "New Path" context menu action, which already
@@ -344,6 +347,8 @@ private:
     PropertyTreeWidget* mLevelProperties = nullptr;
     QUndoView* mLevelHistory = nullptr;
     QLabel* mLevelNote = nullptr;
+    QPushButton* mLevelRemoveOverride = nullptr;
+    void UpdateLevelNote(LevelDocument* pLevel);
     std::unique_ptr<LevelList> mLevelListAe;
     std::unique_ptr<LevelList> mLevelListAo;
     void RefreshLevelRoots();
