@@ -1952,7 +1952,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // (a door he is still on his way through: it has gone nowhere yet, and is not judged until he stands.
         // Bonewerkz' path 2 in a run from its hub: the door at 1562,1400 was ruled out a frame before it let him
         // out at 1012,1240, and with it the only way back.)
-        if (cur == mLastFrom && e.mKind == EdgeKind::eDoor && !abe.Settled() && mDoorWaits < 120)
+        // (getting on or off the beast he rides the same: some 80 frames of it)
+        if (cur == mLastFrom && (e.mKind == EdgeKind::eDoor || e.mKind == EdgeKind::eMount || e.mKind == EdgeKind::eDismount) && !abe.Settled() && mDoorWaits < 120)
         {
             mDoorWaits++;
             mSteps--;
@@ -3867,10 +3868,27 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mWalkedTo = first.mTo;
         mWalkedAt = static_cast<s32>(abe.mFrame);
     }
+    // (off the beast he rode, it is told to stay where he left it, the place his ways back onto it are planned from:
+    // left to itself it walks after him)
+    if (mSayStay && !abe.mRiding && abe.mMove == Move::eIdle)
+    {
+        mSayStay = false;
+        const World::MountAt& mount = bot.GetWorld().mMount;
+        if (mount.mLive && !mount.mRidden && !mount.mStaying)
+        {
+            bot.Log("off Elum: telling it to wait");
+            mSteps--;
+            return TaskStep::Do(Prim::Press(bot.SpeakWait()));
+        }
+    }
     // (what the step for the edge in hand is worked out from)
     const Way way{abe, nav, cur, path, atGoal, led, zOther, sweepStop, sweepWalk, sweepRoll, wasDucked, first, overGap};
     switch (first.mKind)
     {
+        case EdgeKind::eMount:
+            return MountStep(bot, way);
+        case EdgeKind::eDismount:
+            return DismountStep(bot, way);
         case EdgeKind::eRoll:
             return RollStep(bot, lastFailed, way);
         case EdgeKind::eRunJump:
@@ -3897,6 +3915,52 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TeleportStep(bot, lastFailed, way);
     }
     return TaskStep::Failed("unknown edge");
+}
+
+TaskStep GoToTask::MountStep(Bot& bot, const Way& way)
+{
+    // Stood in its cell, up gets him on (Abe::TryMountElum: he turns to face its way first if he has to). It has to
+    // stand still for that: while it walks up to him or scratches, he waits.
+    const AbeState& abe = way.mAbe;
+    const World::MountAt& mount = bot.GetWorld().mMount;
+    // (waiting or calling it over is no try at the edge yet)
+    mLastEdge = -1;
+    if (abe.mRiding)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    const bool here = std::abs(mount.mX - abe.mX) <= 2 && std::abs(mount.mY - abe.mY) <= 2;
+    if (abe.mMove != Move::eIdle || !mount.mLive || !mount.mReady)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (here)
+    {
+        mLastEdge = way.mPath[0];
+        return TaskStep::Do(Prim::Press(Btn::eUp, 4));
+    }
+    // Called, it walks up to him and stops in his cell (Elum's Brain_0_WithoutAbe, follow me: to within half a cell)
+    if (static_cast<s32>(abe.mFrame) - mCalledMount >= 60)
+    {
+        mCalledMount = static_cast<s32>(abe.mFrame);
+        bot.Log("calling Elum over from " + std::to_string(mount.mX) + " to " + std::to_string(abe.mX));
+        return TaskStep::Do(Prim::Press(bot.SpeakFollow()));
+    }
+    return TaskStep::Do(Prim::Wait(1));
+}
+
+TaskStep GoToTask::DismountStep(Bot& bot, const Way& way)
+{
+    // Down, with it stood still (Abe::Motion_103_ElumIdle: down the only button pressed)
+    const AbeState& abe = way.mAbe;
+    mLastEdge = -1;
+    if (!abe.mRiding || abe.mMove != Move::eIdle)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    mLastEdge = way.mPath[0];
+    mSayStay = true;
+    return TaskStep::Do(Prim::Press(Btn::eDown, 4));
 }
 
 TaskStep GoToTask::RollStep(Bot& bot, const std::string& lastFailed, const Way& way)

@@ -90,6 +90,8 @@ enum class EntityKind : u8
     // AO's bells to be played (ChimeLock): taken over with the chant, the notes of its code rung, and mSwitch goes on.
     // mInputs[0]: the switch that has to be on as its screen comes in for the notes to count (its song learned)
     eChimeLock,
+    // AO's bell hammer: rung (mSwitch on), it brings the beast he rides (World::MountAt) when there is none
+    eMountBell,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -801,6 +803,24 @@ struct World final
         std::vector<u32> mRing;
     };
     std::vector<ChimeAt> mChimes;
+    // A beast he rides (AO's Elum): where it is and on which path (it stays put on a path he has left), whether he
+    // is on it, whether it can be got on now (stood still: not after honey, nor fighting off bees), and whether it
+    // has been told to stay where it is. Without one mLive is false; mSwitch is then the switch that brings one (AO's
+    // bell hammer: it comes in at the left of the screen), or -1.
+    struct MountAt final
+    {
+        bool mLive = false;
+        s32 mX = 0;
+        s32 mY = 0;
+        s32 mLevel = 0;
+        s32 mPath = 0;
+        bool mFacingLeft = false;
+        bool mRidden = false;
+        bool mReady = false;
+        bool mStaying = false;
+        s32 mSwitch = -1;
+    };
+    MountAt mMount;
     // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
     // keeps him ahead of them
     std::vector<RockAt> mBeesAfter;

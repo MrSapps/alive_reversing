@@ -1014,6 +1014,8 @@ private:
     TaskStep HoistDownStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep PortalStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep TeleportStep(Bot& bot, const std::string& lastFailed, const Way& way);
+    TaskStep MountStep(Bot& bot, const Way& way);
+    TaskStep DismountStep(Bot& bot, const Way& way);
     std::string mName;
     std::function<bool(s32)> mIsGoal;
     Gait mTopGait = Gait::eRun;
@@ -1024,6 +1026,10 @@ private:
     s32 mWalkedFrom = -1;
     s32 mWalkedTo = -1;
     s32 mWalkedAt = 0;
+    // Got off the beast he rode: it is told to stay there once he stands (GoToTask::DismountStep)
+    bool mSayStay = false;
+    // When Elum was last called over to be got on
+    s32 mCalledMount = -100000;
     s32 mToAndFro = 0;
     s32 mToAndFroWaits = 0;
     s32 mReflexes = -1;

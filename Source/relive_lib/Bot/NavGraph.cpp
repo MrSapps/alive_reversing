@@ -54,6 +54,8 @@ const char* EdgeKindName(EdgeKind kind)
         case EdgeKind::eWell: return "well";
         case EdgeKind::eTeleport: return "teleport";
         case EdgeKind::ePortal: return "portal";
+        case EdgeKind::eMount: return "mount";
+        case EdgeKind::eDismount: return "dismount";
     }
     return "?";
 }
@@ -615,6 +617,12 @@ bool NavGraph::AtScreenEdge(s32 node) const
     return false;
 }
 
+std::string NavGraph::EdgeName(const NavEdge& edge) const
+{
+    const bool ride = mNodes[edge.mFrom].mRide && edge.mKind != EdgeKind::eDismount;
+    return std::string(ride ? "ride " : "") + EdgeKindName(edge.mKind);
+}
+
 s32 NavGraph::NodeOnLine(s32 line, s32 x) const
 {
     if (line < 0 || mLineCount[line] == 0)
@@ -639,7 +647,7 @@ s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
     for (std::size_t i = 0; i < mNodes.size(); i++)
     {
         const NavNode& n = mNodes[i];
-        if (n.mHalf != half || std::abs(n.mX - x) > reach || std::abs(n.mY - y) > yTolerance)
+        if (n.mRide || n.mHalf != half || std::abs(n.mX - x) > reach || std::abs(n.mY - y) > yTolerance)
         {
             continue;
         }
@@ -1402,6 +1410,205 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
                 AddEdge(edges, from, NodeOnLine(line, cx), EdgeKind::eTeleport, kWellCost, featureIdx, false);
                 break;
             }
+        }
+    }
+}
+
+// Elum (Elum.cpp), at full size: how it goes, in hundredths of a pixel a frame. A walk is 25/9 a frame and a run
+// 25/4; a hop is put 56 on at once and goes off at 9.85 and 2.7 up, with 0.9 of fall a frame (Motion_30_HopBegin,
+// RunJumpMidAndHopMid); a running jump goes off at 11.43 and 4 up with 0.8 (Motion_33_RunJumpBegin). Once below
+// where it went off it falls with 1.8 and loses 2.15 (a hop) or 1.1 (a jump) of its way along each frame
+// (Motion_24_JumpToFall). Nothing it falls kills it but a death drop, and it grabs no ledge.
+static const s32 kRideWalk = 278;
+static const s32 kRideRun = 625;
+static const s32 kRideHopJump = 56;
+static const s32 kRideWallHeight = 40;
+// Frames a cell: walking, and the rest
+static const s32 kRideWalkCost = 9;
+static const s32 kRideHopCost = 20;
+static const s32 kRideJumpCost = 30;
+static const s32 kRideFallCost = 20;
+// Getting on (Abe's Motion_139 and 136, ~87 frames) and off (137 and 138, ~72)
+static const s32 kMountCost = 90;
+static const s32 kDismountCost = 75;
+// After a running jump comes down it runs on (Motion_35_RunJumpLand, 18.75 on) until the run looks at the pad again
+// and, let go, slides to a stop (Motion_37_RunSlideStop, some 40 on)
+static const s32 kRideJumpRunOut = 60;
+// RideFlight: it comes down nowhere it lives
+static const s32 kNoLanding = -1000000;
+
+s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravity100, s32 fallGravity100, s32 decay100, s32* landY) const
+{
+    s32 px = x * 100;
+    s32 py = y * 100;
+    s32 vx = vx100;
+    s32 vy = vy100;
+    bool falling = false;
+    for (s32 tick = 0; tick < 240; tick++)
+    {
+        const s32 nx = px + dir * vx;
+        const s32 ny = py + vy;
+        if (WallBetween(px / 100, nx / 100, ny / 100, false, kRideWallHeight))
+        {
+            return kNoLanding;
+        }
+        if (vy >= 0)
+        {
+            for (const NavLine& line : mInput.mLines)
+            {
+                if (line.mType != kFloor || !IsFloor(line, false) || !Covers(line, nx / 100))
+                {
+                    continue;
+                }
+                const s32 ly = YOnLine(line, nx / 100);
+                if (ly * 100 >= py - 100 && ly * 100 <= ny + 100)
+                {
+                    if (FeatureAt(FeatureKind::eDeathDrop, nx / 100, ly - 5, false))
+                    {
+                        return kNoLanding;
+                    }
+                    *landY = ly;
+                    return nx / 100;
+                }
+            }
+        }
+        px = nx;
+        py = ny;
+        if (FeatureAt(FeatureKind::eDeathDrop, px / 100, py / 100, false) || py > (y + 1500) * 100)
+        {
+            return kNoLanding;
+        }
+        falling = falling || py > (y + 2) * 100;
+        vy += falling ? fallGravity100 : gravity100;
+        vy = std::min(vy, 2000);
+        if (falling)
+        {
+            vx = std::max(0, vx - decay100);
+        }
+    }
+    return kNoLanding;
+}
+
+void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
+{
+    // A twin for each cell on a full size floor it can stand on: not on a mine (it sets them off), a lift or a trap door
+    const std::size_t footCount = mNodes.size();
+    for (std::size_t i = 0; i < footCount; i++)
+    {
+        const NavNode& n = mNodes[i];
+        if (n.mHalf || n.mHazard || n.mLiftStop >= 0 || n.mTrapDoor >= 0)
+        {
+            continue;
+        }
+        NavNode r;
+        r.mX = n.mX;
+        r.mY = n.mY;
+        r.mLine = n.mLine;
+        r.mRide = true;
+        r.mTwin = static_cast<s32>(i);
+        r.mHidden = n.mHidden;
+        r.mHiddenStill = n.mHiddenStill;
+        r.mZCover = n.mZCover;
+        mNodes[i].mTwin = static_cast<s32>(mNodes.size());
+        mNodes.push_back(r);
+    }
+    const s32 step = GridStep(false);
+    // The riding cell on a floor nearest x, or -1
+    const auto rideAt = [&](s32 line, s32 x) -> s32
+    {
+        const s32 foot = NodeOnLine(line, x);
+        return foot >= 0 && std::abs(mNodes[foot].mX - x) <= step / 2 ? mNodes[foot].mTwin : -1;
+    };
+    const auto floorLine = [&](s32 x, s32 y) -> s32
+    {
+        s32 fy = 0;
+        return FloorNear(x, y, false, 4, &fy);
+    };
+    // The walks on foot from each cell, left and right
+    std::vector<s32> footWalk(footCount * 2, -1);
+    for (const NavEdge& w : edges)
+    {
+        if (w.mKind == EdgeKind::eWalk && static_cast<std::size_t>(w.mFrom) < footCount)
+        {
+            footWalk[static_cast<std::size_t>(w.mFrom) * 2 + (w.mLeft ? 0 : 1)] = w.mTo;
+        }
+    }
+    for (std::size_t i = footCount; i < mNodes.size(); i++)
+    {
+        const s32 from = static_cast<s32>(i);
+        const NavNode n = mNodes[i];
+        AddEdge(edges, n.mTwin, from, EdgeKind::eMount, kMountCost, -1, false);
+        AddEdge(edges, from, n.mTwin, EdgeKind::eDismount, kDismountCost, -1, false);
+        for (s32 dir = -1; dir <= 1; dir += 2)
+        {
+            const bool left = dir < 0;
+            const s32 nx = n.mX + dir * step;
+            // A walk to the next cell along: where he walks on foot (over a screen's edge too, from its last cell to the
+            // next screen's first), and nothing stops it at its height
+            const s32 walkTo = footWalk[static_cast<std::size_t>(n.mTwin) * 2 + (left ? 0 : 1)];
+            if (walkTo >= 0 && mNodes[walkTo].mTwin >= 0 && !WallBetween(n.mX, mNodes[walkTo].mX, n.mY, false, kRideWallHeight))
+            {
+                AddEdge(edges, from, mNodes[walkTo].mTwin, EdgeKind::eWalk, kRideWalkCost, -1, left);
+                continue;
+            }
+            // The floor ends here (or a mine is next): a walk off it, a hop and a running jump over
+            if (WallBetween(n.mX, nx, n.mY, false, kRideWallHeight))
+            {
+                continue;
+            }
+            const bool floorOn = floorLine(nx, n.mY) == n.mLine;
+            s32 landY = 0;
+            if (!floorOn)
+            {
+                const s32 lx = RideFlight(n.mX + dir * (step / 2), n.mY, dir, kRideWalk, 0, 180, 180, 0, &landY);
+                const s32 line = lx == kNoLanding ? -1 : floorLine(lx, landY);
+                const s32 to = line >= 0 ? rideAt(line, lx) : -1;
+                if (to >= 0 && to != from)
+                {
+                    AddEdge(edges, from, to, EdgeKind::eFall, kRideFallCost, -1, left);
+                }
+            }
+            // A hop: put 56 on, then off
+            if (!WallBetween(n.mX, n.mX + dir * kRideHopJump, n.mY, false, kRideWallHeight))
+            {
+                const s32 lx = RideFlight(n.mX + dir * kRideHopJump, n.mY, dir, 985, -270, 90, 180, 215, &landY);
+                const s32 line = lx == kNoLanding ? -1 : floorLine(lx, landY);
+                const s32 to = line >= 0 ? rideAt(line, lx) : -1;
+                if (to >= 0 && to != from)
+                {
+                    AddEdge(edges, from, to, EdgeKind::eHop, kRideHopCost, -1, left);
+                }
+            }
+            // A running jump off this cell, run at from the one before it
+            const s32 back = rideAt(n.mLine, n.mX - dir * step);
+            if (back >= 0 && back != from)
+            {
+                const s32 lx = RideFlight(n.mX, n.mY, dir, 1143, -400, 80, 180, 110, &landY);
+                const s32 line = lx == kNoLanding ? -1 : floorLine(lx, landY);
+                const s32 stop = lx + dir * kRideJumpRunOut;
+                const s32 to = line >= 0 ? rideAt(line, stop) : -1;
+                // (it has to have the floor to run out on, with nothing on it)
+                bool clear = to >= 0 && to != from && !WallBetween(lx, stop, landY, false, kRideWallHeight);
+                for (s32 x = lx; clear && (x - stop) * dir <= 0; x += dir * step)
+                {
+                    clear = rideAt(line, x) >= 0;
+                }
+                if (clear)
+                {
+                    AddEdge(edges, back, to, EdgeKind::eRunJump, kRideJumpCost, -1, left);
+                    edges.back().mX = n.mX;
+                }
+            }
+        }
+    }
+    // The ways out of the path that are walked into are ridden into as well
+    const std::size_t exits = mExits.size();
+    for (std::size_t i = 0; i < exits; i++)
+    {
+        const NavExit x = mExits[i];
+        if (x.mNode >= 0 && mNodes[x.mNode].mTwin >= 0 && mInput.mFeatures[x.mFeature].mKind == FeatureKind::ePathExit)
+        {
+            mExits.push_back({mNodes[x.mNode].mTwin, x.mFeature});
         }
     }
 }
@@ -2698,6 +2905,10 @@ void NavGraph::Build(const NavInput& input)
                                    }),
                     edges.end());
     }
+    if (mInput.mRide)
+    {
+        AddRideLayer(edges);
+    }
     mExits.erase(std::remove_if(mExits.begin(), mExits.end(), [&](const auto& x)
                                 {
                                     const NavFeature& f = mInput.mFeatures[x.mFeature];
@@ -2880,7 +3091,7 @@ std::string NavGraph::Text() const
         {
             continue;
         }
-        out += std::string(EdgeKindName(e.mKind)) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + "\n";
+        out += EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + "\n";
     }
     for (const NavExit& x : mExits)
     {

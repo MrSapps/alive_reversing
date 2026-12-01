@@ -41,6 +41,7 @@
 #include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/SlingMudokon.hpp"
 #include "../../AliveLibAO/ChimeLock.hpp"
+#include "../../AliveLibAO/Elum.hpp"
 #include "../../AliveLibAO/BeeSwarm.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
@@ -166,7 +167,34 @@ static Move ClassifyAO(s16 motion)
         // (stung by bees, flailing: it is the idle motion all the same, walked and run out of. Monsaic Lines' path 2:
         // taken for busy, nothing was pressed until he died.)
         case M::Motion_140_BeesStruggling:
+        // (on Elum: his motions follow its own, Abe::SyncToElum)
+        case M::Motion_103_ElumIdle:
             return Move::eIdle;
+        case M::Motion_113_ElumTurn:
+            return Move::eTurn;
+        case M::Motion_102_ElumWalkLoop:
+        case M::Motion_117_ElumWalkBegin:
+        case M::Motion_124_ElumWalkEnd:
+        case M::Motion_125_ElumMidWalkEnd:
+        case M::Motion_120_ElumRunToWalk:
+        case M::Motion_121_ElumMidRunToWalk:
+        case M::Motion_123_ElumRunTurnToWalk:
+            return Move::eWalk;
+        case M::Motion_114_ElumRunLoop:
+        case M::Motion_118_ElumRunBegin:
+        case M::Motion_104_ElumRunSlideStop:
+        case M::Motion_105_ElumRunTurn:
+        case M::Motion_122_ElumRunTurnToRun:
+        case M::Motion_112_ElumRunJumpLand:
+            return Move::eRun;
+        case M::Motion_107_ElumHopBegin:
+        case M::Motion_108_ElumHopMid:
+        case M::Motion_110_ElumRunJumpBegin:
+        case M::Motion_111_ElumRunJumpMid:
+        case M::Motion_152_ElumFallOffEdge:
+        case M::Motion_153_ElumFall:
+        case M::Motion_155_ElumJumpToFall:
+            return Move::eAir;
         case M::Motion_2_StandingTurn:
             return Move::eTurn;
         case M::Motion_1_WalkLoop:
@@ -281,6 +309,14 @@ AbeState GameView::ReadAbe(BaseMap& map)
         s.mMove = Move::eDead;
     }
     s.mOnGround = pAbe->BaseAliveGameObjectCollisionLine != nullptr;
+    // (on Elum, it is what moves: his place is put to its own as it goes, Elum::VUpdate)
+    if (!isAe && AO::gElum && sControlledCharacter == AO::gElum)
+    {
+        s.mRiding = true;
+        s.mVelXFp = AO::gElum->mVelX.fpValue;
+        s.mVelYFp = AO::gElum->mVelY.fpValue;
+        s.mOnGround = AO::gElum->BaseAliveGameObjectCollisionLine != nullptr;
+    }
     s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr
                  || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
     return s;
@@ -515,6 +551,14 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     break;
                 case ReliveTypes::eBat:
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eBat, tlv, camera, id));
+                    break;
+                // (AO's Elum goes where these are: it is brought by the bell, and follows him from path to path)
+                case ReliveTypes::eBellHammer:
+                case ReliveTypes::eElum:
+                case ReliveTypes::eElumStart:
+                case ReliveTypes::eElumWall:
+                case ReliveTypes::eElumPathTrans:
+                    in.mRide = true;
                     break;
                 case ReliveTypes::eSoftLanding:
                 {
@@ -1068,6 +1112,11 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eHandStone;
                     e.mHalf = static_cast<const relive::Path_BellsongStone&>(tlv).mScale == relive::reliveScale::eHalf;
                     e.mSwitch = static_cast<const relive::Path_BellsongStone&>(tlv).mSwitchId;
+                    break;
+                case ReliveTypes::eBellHammer:
+                    // (AO's: rung by its switch, it brings Elum if there is none: World::MountAt)
+                    e.mKind = EntityKind::eMountBell;
+                    e.mSwitch = static_cast<const relive::Path_BellHammer&>(tlv).mSwitchId;
                     break;
                 case ReliveTypes::eChimeLock:
                     e.mKind = EntityKind::eChimeLock;
@@ -2964,6 +3013,30 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             bees.mX = FP_GetExponent(pSwarm->mXPos);
             bees.mY = FP_GetExponent(pSwarm->mYPos);
             world.mBeesAfter.push_back(bees);
+        }
+    }
+
+    // AO's Elum, or the bell that brings it
+    world.mMount = World::MountAt();
+    if (!isAe && AO::gElum && !AO::gElum->GetDead())
+    {
+        AO::Elum* pElum = AO::gElum;
+        world.mMount.mLive = pElum->mHealth > FP_FromInteger(0);
+        world.mMount.mX = FP_GetExponent(pElum->mXPos);
+        world.mMount.mY = FP_GetExponent(pElum->mYPos);
+        world.mMount.mLevel = static_cast<s32>(pElum->mCurrentLevel);
+        world.mMount.mPath = pElum->mCurrentPath;
+        world.mMount.mFacingLeft = pElum->GetAnimation().GetFlipX();
+        world.mMount.mRidden = sControlledCharacter == pElum;
+        // (Abe::TryMountElum: stood still, not after honey (brain 1), not fighting off bees)
+        world.mMount.mReady = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle && pElum->mBrainIdx != 1 && !pElum->mStrugglingWithBees;
+        world.mMount.mStaying = pElum->mDontFollowAbe == 1;
+    }
+    for (const Entity& e : world.mMount.mLive ? std::vector<Entity>{} : world.mEntities)
+    {
+        if (e.mKind == EntityKind::eMountBell)
+        {
+            world.mMount.mSwitch = e.mSwitch;
         }
     }
 

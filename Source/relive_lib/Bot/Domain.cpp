@@ -57,6 +57,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eFootSwitch: return "FootSwitch";
         case EntityKind::eSentry: return "Sentry";
         case EntityKind::eChimeLock: return "ChimeLock";
+        case EntityKind::eMountBell: return "MountBell";
     }
     return "?";
 }
@@ -2540,6 +2541,44 @@ bool Domain::WebUp(const NavGraph& nav, s32 from, s32 to, s32* webX)
     return false;
 }
 
+s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
+{
+    const NavNode& at = nav.Nodes()[node];
+    const World::MountAt& mount = world.mMount;
+    if (at.mRide || at.mHalf || at.mTwin < 0 || nav.AtScreenEdge(node))
+    {
+        return -1;
+    }
+    if (mount.mLive)
+    {
+        if (mount.mRidden || mount.mPath != nav.Input().mPath || nav.CameraOf(at.mX, at.mY - 5) != nav.CameraOf(mount.mX, mount.mY - 5) || std::abs(at.mY - mount.mY) > 12)
+        {
+            return -1;
+        }
+        // (on its floor: the floor of the cell nearest it)
+        s32 best = -1;
+        for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+        {
+            const NavNode& n = nav.Nodes()[i];
+            if (!n.mRide && !n.mHalf && std::abs(n.mY - mount.mY) <= 12 && (best < 0 || std::abs(n.mX - mount.mX) < std::abs(nav.Nodes()[best].mX - mount.mX)))
+            {
+                best = static_cast<s32>(i);
+            }
+        }
+        return best >= 0 && nav.Nodes()[best].mLine == at.mLine ? 0 : -1;
+    }
+    // (BellHammer.cpp: it comes in at the left of the screen, some 450 below where he is as the bell is rung, and falls
+    // to the floor there)
+    for (const Entity& bell : mount.mSwitch > 1 ? world.mEntities : std::vector<Entity>{})
+    {
+        if (bell.mKind == EntityKind::eMountBell && bell.mSwitch == mount.mSwitch && at.mX / nav.Input().mCamW == bell.CentreX() / nav.Input().mCamW && at.mY >= bell.mY1 + 400)
+        {
+            return mount.mSwitch;
+        }
+    }
+    return -1;
+}
+
 bool Domain::WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half)
 {
     const s32 scale = half ? 2 : 1;
@@ -3486,8 +3525,9 @@ void Domain::Builder::Start()
     std::vector<std::pair<s32, s32>>& follows = mFollows;
     // (a drop into the short beat of a Slig awake there is a way of its own: Crossings has it need that Slig dead; so is
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
+    // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
-                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]); });
+                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount; });
 
     // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
     for (const Entity& e : world.mEntities)
@@ -3745,6 +3785,12 @@ void Domain::Builder::Crossings()
             continue;
         }
         std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
+        // (onto the beast he rides where it comes once its bell is rung)
+        const s32 mountSwitch = e.mKind == EdgeKind::eMount ? MountFrom(nav, world, e.mFrom) : 0;
+        if (mountSwitch > 0)
+        {
+            pre.push_back({Key::Switch(mountSwitch), 1});
+        }
         if (barrier)
         {
             // (an electric wall whose lever an angry Mudokon keeps pulling is off by turns: crossed while he is at
@@ -4045,7 +4091,7 @@ void Domain::Builder::Crossings()
                             dead.push_back({Key::Mud(id), 2});
                         }
                     }
-                    add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(from.mX) + "," + std::to_string(from.mY) + "->" + std::to_string(to.mX) + "," + std::to_string(to.mY), dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
+                    add("Cross " + nav.EdgeName(e) + " " + std::to_string(from.mX) + "," + std::to_string(from.mY) + "->" + std::to_string(to.mX) + "," + std::to_string(to.mY), dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
                 }
                 pre.push_back({Key::kInvisNow, 1});
             }
@@ -4055,7 +4101,7 @@ void Domain::Builder::Crossings()
         {
             std::vector<Goap::Fact> dead = pre;
             dead.insert(dead.end(), facingGuards.begin(), facingGuards.end());
-            add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
         }
         const s32 facingCost = facingGuards.empty() || sligFloor ? 0 : kFacingLandCost;
@@ -4063,7 +4109,7 @@ void Domain::Builder::Crossings()
         {
             std::vector<Goap::Fact> unseenPre = pre;
             unseenPre.push_back({Key::kInvisNow, 1});
-            add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 unseenPre, {regionFact(e.mTo)}, 100 + e.mCost + unseen(unseenPre), step);
             pre.insert(pre.end(), landGuards.begin(), landGuards.end());
             if (both)
@@ -4073,7 +4119,7 @@ void Domain::Builder::Crossings()
         }
         if (both)
         {
-            add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 other, {regionFact(e.mTo)}, 100 + e.mCost + unseen(other), step);
         }
         // (onto the floor a Slig walks, from off it: dearer, so that a way round it is taken where there is one)
@@ -4098,10 +4144,10 @@ void Domain::Builder::Crossings()
         {
             std::vector<Goap::Fact> gone = pre;
             gone.insert(gone.end(), zapped.begin(), zapped.end());
-            add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
-        add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
+        add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
             pre, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost, step);
         // Or seen, onto the Scrab's floor and straight off it: to a cell of that floor a few along which the
         // Scrab can't get to (behind a wall, or under a block too low for it), timed against the Scrab
@@ -4184,7 +4230,7 @@ void Domain::Builder::Crossings()
                 }
                 DomainStep timed = step;
                 timed.mOther = static_cast<u32>(through) + 1;
-                add("Cross " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(landing.mX) + "," + std::to_string(landing.mY) + " and on to " + std::to_string(nav.Nodes()[through].mX) + " past the Scrab",
+                add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(landing.mX) + "," + std::to_string(landing.mY) + " and on to " + std::to_string(nav.Nodes()[through].mX) + " past the Scrab",
                     seenPre, {regionFact(through)}, 700 + e.mCost, timed);
             }
         }
@@ -8039,7 +8085,7 @@ void Domain::Builder::SligBursts()
                 // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
                 // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
                 const bool atEdge = nav.AtScreenEdge(n);
-                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
                 {
                     continue;
                 }

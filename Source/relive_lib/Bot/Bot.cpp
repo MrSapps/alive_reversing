@@ -1554,7 +1554,9 @@ s32 Bot::AbeNode() const
     {
         return -1;
     }
-    return mKnow->mNav.NodeAt(mAbe.mX, mAbe.mY, mAbe.mHalfScale, 8);
+    const s32 foot = mKnow->mNav.NodeAt(mAbe.mX, mAbe.mY, mAbe.mHalfScale, 8);
+    // (riding, he is in the riding twin of the cell)
+    return mAbe.mRiding && foot >= 0 ? mKnow->mNav.Nodes()[foot].mTwin : foot;
 }
 
 void Bot::BanEdge(s32 edge)
@@ -1562,7 +1564,7 @@ void Bot::BanEdge(s32 edge)
     if (mKnow && edge >= 0)
     {
         const NavEdge& e = mKnow->mNav.Edges()[edge];
-        Log("ban " + std::string(EdgeKindName(e.mKind)) + " edge " + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(mKnow->mNav.Nodes()[e.mTo].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mTo].mY));
+        Log("ban " + mKnow->mNav.EdgeName(e) + " edge " + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(mKnow->mNav.Nodes()[e.mTo].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mTo].mY));
         mKnow->mBannedEdges.insert(edge);
     }
 }
@@ -1717,13 +1719,25 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             stayers.push_back({ent.mBeatMin, ent.mBeatMax, ent.mY2, ent.mHalf ? 1 : 0});
         }
     }
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, stayers](const NavEdge& e) -> s32
+    // The beast he rides (AO's Elum): got on where it is (Domain::MountFrom), called over to him at a walk's 9 frames a
+    // cell (GoToTask::MountStep)
+    const s32 mountX = mWorld.mMount.mX;
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, stayers, mountX](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
         {
             *refused = __LINE__;
             return -1;
+        }
+        if (e.mKind == EdgeKind::eMount)
+        {
+            if (Domain::MountFrom(know->mNav, *world, e.mFrom) != 0)
+            {
+                *refused = __LINE__;
+                return -1;
+            }
+            return e.mCost + std::abs(know->mNav.Nodes()[e.mFrom].mX - mountX) * 9 / NavGraph::GridStep(false);
         }
         // (the jump at a hoist a run from a Slog was sent to, MakeSlogFlee: before all that follows, which is for
         // ways taken with time in hand)
@@ -3743,6 +3757,11 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
         // (running jumps taken together are for the way there, with a flying Slig about: to the plan they are
         // the same crossings as the jumps one by one)
         if (know->mNav.Edges()[edge].mX2 != 0)
+        {
+            return false;
+        }
+        // (onto the beast he rides only where it is, or comes: Domain::MountFrom)
+        if (e.mKind == EdgeKind::eMount && Domain::MountFrom(know->mNav, mWorld, e.mFrom) < 0)
         {
             return false;
         }
@@ -6441,6 +6460,11 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             for (const BeamAt& beam : mWorld.mBeams)
             {
                 mTrace += " beam" + std::to_string(beam.mX1) + ".." + std::to_string(beam.mX2) + "v" + std::to_string(beam.mVel256 / 256) + (beam.mDrift256 ? "g" : "");
+            }
+            if (mWorld.mMount.mLive)
+            {
+                const World::MountAt& m = mWorld.mMount;
+                mTrace += " elum" + std::to_string(m.mX) + "," + std::to_string(m.mY) + (m.mRidden ? "r" : "") + (m.mReady ? "y" : "") + (m.mStaying ? "s" : "");
             }
             for (const SligAt& slig : mWorld.mSligs)
             {

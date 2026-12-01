@@ -121,6 +121,9 @@ struct NavInput final
     // A fall longer than this is counted that much shorter before it is held up against what kills (AO's Motion_3_Fall:
     // the line he fell from is put 240 nearer, so a fall of 417 lands as 177 and is lived through; AE: 0, none)
     s32 mFallForgive = 0;
+    // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
+    // goes, and edges on and off it
+    bool mRide = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
     // The size of a camera in world units, to tell which camera a point is in
@@ -146,6 +149,8 @@ enum class EdgeKind : u8
     eWell,
     eTeleport,  // pull the lever of the teleporter he stands in: he is put in the one it leads to
     ePortal,    // chant the bird portal open and hop into it: he comes out of its exit
+    eMount,     // get on the beast that stands in this cell (AO's Elum): from a cell to its riding twin
+    eDismount,  // get off it: from a riding cell to its cell on foot, the beast left standing there
 };
 
 const char* EdgeKindName(EdgeKind kind);
@@ -215,6 +220,10 @@ struct NavNode final
     bool mZCover = false;
     // Crouched here he is: under something too low to stand behind
     bool mZLow = false;
+    // A cell as it is ridden (NavInput::mRide): its ways are the beast's, and mTwin is the same cell on foot (for one on
+    // foot: its riding twin, or -1). Riding cells come after all the others and are never found by NodeAt/NodeOnLine.
+    bool mRide = false;
+    s32 mTwin = -1;
     s32 mFirstEdge = 0;
     s32 mEdgeCount = 0;
 };
@@ -256,6 +265,9 @@ public:
     // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
     // first cell). Stopped at, the stop slides him over onto the other screen.
     bool AtScreenEdge(s32 node) const;
+
+    // The edge's kind by name, "ride " before it for a way the beast he rides goes
+    std::string EdgeName(const NavEdge& edge) const;
 
     // The cell at a world position standing on a floor near y, or -1
     s32 NodeAt(s32 x, s32 y, bool half, s32 yTolerance = 20) const;
@@ -350,6 +362,9 @@ private:
     const NavFeature* FeatureAt(FeatureKind kind, s32 x, s32 y, bool half, s32* index = nullptr) const;
     void AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind kind, s32 cost, s32 feature, bool left) const;
     void AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const;
+    // The riding cells and their edges (NavInput::mRide), and where a flight of the beast comes down
+    void AddRideLayer(std::vector<NavEdge>& edges);
+    s32 RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravity100, s32 fallGravity100, s32 decay100, s32* landY) const;
     s32 NodeOnLine(s32 line, s32 x) const;
     // The cell a local well throws Abe to: under where it aims, or the ledge just beyond that he catches
     s32 WellLanding(const NavFeature& well) const;

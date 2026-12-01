@@ -354,6 +354,10 @@ struct Domain final
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr);
+    // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
+    // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
+    // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not
+    static s32 MountFrom(const NavGraph& nav, const World& world, s32 node);
     // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;

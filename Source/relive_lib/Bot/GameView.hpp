@@ -89,6 +89,8 @@ struct AbeState final
     u32 mFrame = 0;
     // A camera change, a door's fade or a movie is under way: nothing to steer
     bool mTransition = false;
+    // He rides a beast (AO's Elum): the pad steers it, his place and move are its, and he does nothing on foot
+    bool mRiding = false;
 
     // Twice the width of a grid cell in pixels (cells are 12.5 pixels at half scale)
     s32 Grid2() const
