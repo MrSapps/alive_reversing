@@ -2586,7 +2586,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             // Leading through them on foot: run, with the ones following running after him, when that is clear for
             // all (a walk is too slow for them and him both: the final Zulag, "Run under the drills").
-            if (followLag >= 0 && !inside && world.SweepOf(drill->mId))
+            // (and alone as well: a walk is twice as long under each one. Brewery's path 10, walked from 2437 under the
+            // drill of 2350..2373 that strokes down to the floor: down on him at 2375, 28 times.)
+            if (!inside && world.SweepOf(drill->mId))
             {
                 std::size_t foot = 0;
                 while (foot < count && foot < path.size() && nav.Edges()[path[foot]].mKind == EdgeKind::eWalk && nav.Edges()[path[foot]].mLeft == nav.Edges()[path[0]].mLeft)
@@ -2595,7 +2597,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 const s32 runLag = (followLag - 6) * 4 / 9;
                 // (timed from standing: up from a crouch first, which takes 9 frames the timing has no room for)
-                if (foot >= count && count >= 3 && abe.mMove == Move::eCrouch)
+                if (followLag >= 0 && foot >= count && count >= 3 && abe.mMove == Move::eCrouch)
                 {
                     mSteps--;
                     return TaskStep::Do(Prim::Press(Btn::eUp));
@@ -2603,14 +2605,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 // (they keep his pace a few frames behind: measured there, they set off 6 frames after him and run as
                 // long as he does. His run is aimed three cells past the drills: near where it is aimed it slows to a
                 // walk, and so do they, under the drills.)
-                if (foot >= count && count >= 3 && abe.mMove == Move::eIdle && SweepsClear(nav, world, path, count, bot.SweepLate(), false, true) && SweepsClear(nav, world, path, count, bot.SweepLate() + runLag + 6, false, true))
+                if (foot >= count && count >= 3 && abe.mMove == Move::eIdle && SweepsClear(nav, world, path, count, bot.SweepLate(), false, true) &&
+                    (followLag < 0 || SweepsClear(nav, world, path, count, bot.SweepLate() + runLag + 6, false, true)))
                 {
                     std::size_t end = std::min(path.size() - 1, count);
                     for (std::size_t more = 0; more < 3 && end + 1 < path.size() && nav.Edges()[path[end + 1]].mKind == EdgeKind::eWalk && nav.Edges()[path[end + 1]].mLeft == nav.Edges()[path[0]].mLeft; more++)
                     {
                         end++;
                     }
-                    bot.Log("leading under the drills: across at a run to " + std::to_string(nav.Nodes()[nav.Edges()[path[end]].mTo].mX));
+                    bot.Log(std::string(followLag >= 0 ? "leading under the drills" : "under the drills") + ": across at a run to " + std::to_string(nav.Nodes()[nav.Edges()[path[end]].mTo].mX));
                     bot.SweepBegun();
                     mSweepWait = 0;
                     Prim go = Prim::MoveTo(nav.Nodes()[nav.Edges()[path[end]].mTo].mX, Gait::eRun);
