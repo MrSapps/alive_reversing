@@ -11033,7 +11033,7 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (under a flying mine's track he stays down throughout: up is into the mine)
     const bool mines = GoToTask::MinesOverhead(bot, bot.AbeNode());
-    if (uxb->mOff)
+    if (uxb->mOff != mArm)
     {
         // (up again where that is clear of drills; under one, the way on stands him up when it is: GoToTask)
         if (abe.mMove == Move::eCrouch && !mines && GoToTask::StandClear(bot.GetWorld(), abe.mX, abe.mY, abe.mHalfScale, 24))
@@ -11041,6 +11041,33 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
         return TaskStep::Done();
+    }
+
+    // Armed for a Slig that walks over it: gone up onto its floor only once the Slig has its back to where he arms it
+    // from and has walked on past the bomb, away (on to the end of its beat, its stand there and its turn: the time
+    // to get up, arm it and go). Scrabania's path 1: "When the Slig is walking away pull up and sneak to the left and
+    // arm the bomb".
+    if (mArm && mStand >= 0 && std::abs(abe.mY - mY) > (mHalf ? 15 : 30))
+    {
+        const s32 side = nav.Nodes()[mStand].mX > mX ? 1 : -1;
+        for (const SligAt& slig : bot.GetWorld().mSligs)
+        {
+            if (slig.mAsleep || slig.mPossessed || slig.mHalf != mHalf || std::abs(slig.mY - mY) > 30)
+            {
+                continue;
+            }
+            // (one turning round faces the way it turns to)
+            const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
+            const bool away = (facesLeft ? -1 : 1) == -side && (slig.mX - mX) * side < 0;
+            if (!away && mArmWaits < 3000)
+            {
+                if (mArmWaits++ == 0)
+                {
+                    bot.Log("arming the UXB at " + std::to_string(mX) + ": waiting for the Slig at " + std::to_string(slig.mX) + " to walk away past it");
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+        }
     }
 
     TaskStep step;
@@ -11113,7 +11140,8 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Failed("no green light to slap it on");
     }
-    const bool fresh = uxb->mGreen && !mWasGreen;
+    // (arming one that is off wants one slap, at any time)
+    const bool fresh = mArm ? mSlaps == 0 : uxb->mGreen && !mWasGreen;
     mWasGreen = uxb->mGreen;
     if (fresh)
     {

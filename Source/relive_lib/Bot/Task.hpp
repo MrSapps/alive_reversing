@@ -99,17 +99,24 @@ public:
     ~DisarmTask() override;
     std::string Name() const override
     {
-        return "Disarm the UXB at " + std::to_string(mX);
+        return std::string(mArm ? "Arm" : "Disarm") + " the UXB at " + std::to_string(mX);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // The UXB (still on) that a hop from fromX to toX goes over, or null
     static const UxbAt* Under(const World& world, s32 fromX, s32 toX, s32 y, bool half);
+    // Turn on one that is off instead (a trap for a Slig that walks over it)
+    void Arm()
+    {
+        mArm = true;
+    }
 
 private:
     s32 mX;
     s32 mY;
     bool mHalf;
     s32 mStand;
+    bool mArm = false;
+    s32 mArmWaits = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mWasGreen = true;
     s32 mFrames = 0;

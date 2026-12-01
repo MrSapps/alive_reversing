@@ -97,7 +97,7 @@ enum class StepKind : u8
     eKill,      // slap Mudokon mEntity until it is dead
     eRocks,     // jump into rock sack mEntity and pick up what falls out
     eBlow,      // throw rocks at mine mEntity until it goes off
-    eDisarm,    // turn UXB mEntity off with a slap, crouched in the cell mEdge beside it
+    eDisarm,    // turn UXB mEntity off with a slap, crouched in the cell mEdge beside it (mOther 1: on, one that is off)
     eSend,      // call blind Mudokon mEntity so that it walks to wheel mOther, and tell it to work
     eMudLever,  // say hello and work to Mudokon mEntity, which stands a cell from Lever mOther, from two cells of it
     eBurstSlig, // go to cell mEdge, off the floor of Slig mEntity on its screen, take it over by chanting and burst it

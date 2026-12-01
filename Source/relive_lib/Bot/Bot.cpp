@@ -431,7 +431,12 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             const Entity* uxb = mWorld.Find(step.mEntity);
             const NavNode& stand = mKnow->mNav.Nodes()[step.mEdge];
-            return std::make_unique<DisarmTask>(uxb ? uxb->CentreX() : stand.mX, stand.mY, stand.mHalf, step.mEdge);
+            auto task = std::make_unique<DisarmTask>(uxb ? uxb->CentreX() : stand.mX, stand.mY, stand.mHalf, step.mEdge);
+            if (step.mOther == 1)
+            {
+                task->Arm();
+            }
+            return task;
         }
         case StepKind::eFartBomb:
             return std::make_unique<FartBombTask>(step.mEntity, step.mOther, step.mEdge);

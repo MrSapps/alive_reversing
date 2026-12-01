@@ -5826,10 +5826,38 @@ void Domain::Builder::PantsLockerThing(const Entity& entity, const std::string& 
 void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
+    const World& world = mWorld;
     Domain& d = mD;
     if (entity.mGone)
     {
         d.mStart.Set(Key::Switch(entity.mSwitch), 1);
+        // One that is off, lying in the beat of a Slig awake on its floor: slapped on, the Slig walks into it. From a
+        // cell beside it, and off that floor before the Slig comes by. (Scrabania's path 1: "sneak to the left and arm
+        // the bomb then roll to the right off the ledge. The Slig will eventually trip the bomb".)
+        // (gone is off, as its TLV or the live one has it; one blown up is no more there, which the arming finds)
+        const s32 at = nav.NodeAt(entity.CentreX(), entity.mY2, entity.mHalf, 12);
+        for (const Entity& slig : at >= 0 ? world.mEntities : std::vector<Entity>{})
+        {
+            const s32 sligAt = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
+            if (sligAt < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != entity.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}) ||
+                nav.Nodes()[sligAt].mLine != nav.Nodes()[at].mLine || slig.mBeatMax <= slig.mBeatMin || entity.CentreX() < slig.mBeatMin || entity.CentreX() > slig.mBeatMax)
+            {
+                continue;
+            }
+            for (s32 side = -1; side <= 1; side += 2)
+            {
+                const s32 stand = nav.NodeAt(nav.Nodes()[at].mX + side * NavGraph::GridStep(entity.mHalf), nav.Nodes()[at].mY, entity.mHalf, 12);
+                if (stand < 0 || stand == at || nav.Nodes()[stand].mLow || nav.Nodes()[stand].mHazard || nav.Nodes()[stand].mLine != nav.Nodes()[at].mLine)
+                {
+                    continue;
+                }
+                step.mKind = StepKind::eDisarm;
+                step.mEdge = stand;
+                step.mOther = 1;
+                add("Arm " + name + " for Slig#" + std::to_string(slig.mId) + " from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY), {regionFact(stand), {Key::Mud(slig.mId), 0}},
+                    {{Key::Mud(slig.mId), 2}}, 400, step);
+            }
+        }
         return;
     }
     // From the cell on either side of it, on its floor. (One with a UXB of its own is stood in once
