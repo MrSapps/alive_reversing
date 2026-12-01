@@ -5664,9 +5664,10 @@ static s32 FallsTo(bool ae, s32 upY, s32 lowY, s32 lowX2, bool soft = false)
 
 TEST(BotNav, AoWalkedOffALedgeAHundredAndFiftyHighLandsOneCellFurtherOut)
 {
-    // Not to the cell by the ledge's end as AE's does: he keeps the walk's speed down (150 is not high enough)
+    // Not to the cell by the ledge's end as AE's does: he keeps the walk's speed all the way down, short falls too
+    // (measured in Scrabania's path 1: 99 down off the end at 3525, he came down at 3562)
     EXPECT_EQ(FallsTo(true, 100, 251, 2000), 312);
-    EXPECT_EQ(FallsTo(false, 100, 250, 2000), 315);
+    EXPECT_EQ(FallsTo(false, 100, 250, 2000), 340);
     EXPECT_EQ(FallsTo(false, 100, 251, 2000), 340);
     EXPECT_EQ(FallsTo(false, 100, 279, 2000), 340);
 }
