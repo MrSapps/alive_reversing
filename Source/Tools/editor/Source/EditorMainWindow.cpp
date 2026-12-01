@@ -1133,7 +1133,17 @@ void EditorMainWindow::PushLevelValuesTo(EditorTab* pTab)
         pTab->GetModel().SetLevelFacts(pLevel->Properties(), hint);
         return;
     }
-    // No document: the values as the tab read them from the file, and why they are not edited
+    // No document yet. A path of a mod level that has no level_info.json of its own: the values are the game's (the same lookup as the Level tab's)
+    if (mCurrentMod && IsInOpenMod(pTab->GetJsonFileName()))
+    {
+        const QString file = LevelDocument::EffectiveFile(info, GameLevelInfoFile(QFileInfo(info).dir().dirName()));
+        if (!file.isEmpty() && file != info)
+        {
+            pTab->GetModel().SetLevelFacts(LevelProperties::FromFile(file.toStdString()), "These are the game's values: the mod has no level_info.json of its own for this level. Select the level in the mod tree to edit them (the first save makes the mod's full copy).");
+            return;
+        }
+    }
+    // The values as the tab read them from the file, and why they are not edited
     const std::string hint = mCurrentMod ? std::string("This path is not in a level of the open mod, so its level's values (the base game's data or another folder) are read only: the editor never writes them. Put the path in a mod's level to edit them.")
                                          : std::string("No mod is open, so the level's values are read only. Open or create a mod and put the path in one of its levels to edit them.");
     pTab->GetModel().SetLevelFacts(pTab->GetModel().Level(), hint);

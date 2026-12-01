@@ -1,5 +1,6 @@
 {
     "background_music": 7,
+    "files_in": "mines_other",
     "future_key": {"kept": true},
     "mudokons": {"bad_ending": 21, "good_ending": 33, "in_level": 12, "total": 40},
     "palettes": {"slig": "stock_yards_slig.pal"},

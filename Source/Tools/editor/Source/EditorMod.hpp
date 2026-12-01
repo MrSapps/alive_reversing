@@ -1,4 +1,5 @@
 #pragma once
+#include "nlohmann/json.hpp"
 
 #include <QString>
 #include <QVector>
@@ -51,6 +52,10 @@ public:
     // file as needed). No-op if it's already recorded.
     // Adds the path to the level's level_info.json "paths". The file is the mod's own and a mod's file replaces the game's whole, so one the mod does not have yet starts as a COPY of `gameInfoFile`
     // (the game's file of the level, if it has one), and a file that has no "paths" keeps everything it has: never a partial file.
+    // The mod's first level_info.json for a level the game has: the game's file, with `paths` made to be what the mod's level folder holds (the numbered folders that have a path.json) and `files_in` taken
+    // out, as Copy level from the game does, when the folder holds paths of its own. A folder with no paths (a mod that only changes the level's values) keeps the game's `paths` and `files_in`: its paths are
+    // the game's. The one rule for every first write (the Level tab's save, New Path, Add path from the game).
+    static nlohmann::json CopyOfGameInfo(const nlohmann::json& gameInfo, const QString& modLevelFolder);
     void RecordPathId(const QString& levelDir, int pathId, const QString& gameInfoFile = QString()) const;
 
     // Creates <levelDir>/ under this mod's levels/ if it doesn't already exist. Returns whether

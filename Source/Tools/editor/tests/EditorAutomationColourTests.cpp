@@ -437,6 +437,13 @@ TEST(EditorColours, ALevelOfTheModWithNoLevelInfoShowsTheGamesAndTheFirstSaveWri
     ASSERT_FALSE(QFile::exists(modDir + "/levels/mines/level_info.json"));
     ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (modDir + "/levels/mines/1/path.json").toStdString()}}).value("ok", false));
     ASSERT_TRUE(client.Call({{"cmd", "show_level"}, {"level", "mines"}}).value("ok", false));
+    // the path tab's level rows are the game's values too (the same lookup as the Level tab)
+    {
+        const auto values = client.Call({{"cmd", "level_values"}});
+        ASSERT_TRUE(values.value("ok", false));
+        EXPECT_EQ(values.at("result").value("reverb", -1), 5) << values.dump();
+        EXPECT_EQ(values.at("result").value("backgroundMusic", -1), 7);
+    }
     // the game's values, and the note says so
     EXPECT_EQ(Colours(client, "level").at("tints").at("mudokon"), nlohmann::json::array({90, 80, 70}));
     EXPECT_EQ(Colours(client, "level").at("palettes").at("slig"), "stock_yards_slig.pal");
@@ -450,7 +457,10 @@ TEST(EditorColours, ALevelOfTheModWithNoLevelInfoShowsTheGamesAndTheFirstSaveWri
     ASSERT_TRUE(game.open(QIODevice::ReadOnly));
     nlohmann::json expected = nlohmann::json::parse(game.readAll().toStdString());
     expected["tints"]["slig"] = {60, 90, 120};
-    EXPECT_EQ(mine, expected) << "the saved file is the game's file except for the one tint: " << mine.dump();
+    // the mod's folder holds path 1 only: `paths` is what the folder holds (not the game's list of 1 and 2) and `files_in` (the game's level that holds the files) is gone, as Copy level from the game does
+    expected["paths"] = nlohmann::json::array({{{"path_id", "1"}}});
+    expected.erase("files_in");
+    EXPECT_EQ(mine, expected) << "the saved file is the game's file except for the one tint and the path list: " << mine.dump();
     // remove override: the mod's file goes, the game's is what the level is again
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "levelRemoveOverride"}}).value("ok", false));
     EXPECT_FALSE(QFile::exists(modDir + "/levels/mines/level_info.json"));

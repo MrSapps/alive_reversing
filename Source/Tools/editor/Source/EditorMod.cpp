@@ -1,4 +1,5 @@
 #include "EditorMod.hpp"
+#include <algorithm>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -212,6 +213,32 @@ QVector<int> EditorMod::DiscoverPathIds(const QString& levelDir) const
     return ids;
 }
 
+nlohmann::json EditorMod::CopyOfGameInfo(const nlohmann::json& gameInfo, const QString& modLevelFolder)
+{
+    nlohmann::json info = gameInfo.is_object() ? gameInfo : nlohmann::json::object();
+    std::vector<int> ids;
+    for (const QString& entry : QDir(modLevelFolder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+    {
+        bool ok = false;
+        const int id = entry.toInt(&ok);
+        if (ok && QFileInfo::exists(modLevelFolder + "/" + entry + "/path.json"))
+        {
+            ids.push_back(id);
+        }
+    }
+    if (!ids.empty())
+    {
+        std::sort(ids.begin(), ids.end());
+        info["paths"] = nlohmann::json::array();
+        for (int id : ids)
+        {
+            info["paths"].push_back({{"path_id", std::to_string(id)}});
+        }
+        info.erase("files_in");
+    }
+    return info;
+}
+
 void EditorMod::RecordPathId(const QString& levelDir, int pathId, const QString& gameInfoFile) const
 {
     CreateLevel(levelDir);
@@ -219,7 +246,8 @@ void EditorMod::RecordPathId(const QString& levelDir, int pathId, const QString&
     nlohmann::json json;
     if (!QFileInfo::exists(LevelInfoFile(levelDir)) && !gameInfoFile.isEmpty() && ReadJsonFile(gameInfoFile, json) && json.is_object())
     {
-        // the first write of the mod's file for a level the game has: a copy of the game's file
+        // the first write of the mod's file for a level the game has: a copy of the game's file, its paths what the mod's folder holds
+        json = CopyOfGameInfo(json, LevelDir(levelDir));
     }
     else if (!ReadJsonFile(LevelInfoFile(levelDir), json) || !json.is_object())
     {

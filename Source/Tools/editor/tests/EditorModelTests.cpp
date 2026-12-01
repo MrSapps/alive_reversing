@@ -4365,3 +4365,29 @@ TEST(EditorMod, TheFirstWriteOfALevelInfoForALevelTheGameHasIsACopyOfTheGamesFil
     EXPECT_EQ(other.at("paths").size(), 1u);
     EXPECT_FALSE(other.contains("background_music")) << "a file the mod already has is not mixed with the game's";
 }
+
+TEST(EditorMod, TheCopyOfTheGamesLevelInfoListsThePathsTheModsFolderHoldsAndKeepsTheGamesWhenItHoldsNone)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const nlohmann::json game = nlohmann::json::parse(R"({"reverb": 5, "files_in": "other", "paths": [{"path_id": "1"}, {"path_id": "2"}, {"path_id": "3"}]})");
+    // a folder with paths 2 and 7 (and a folder that is not a path)
+    for (const char* sub : {"2", "7", "notes"})
+    {
+        QDir().mkpath(dir.filePath(QString("levels/mines/%1").arg(sub)));
+    }
+    for (const char* sub : {"2", "7"})
+    {
+        QFile f(dir.filePath(QString("levels/mines/%1/path.json").arg(sub)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("{}");
+    }
+    const nlohmann::json held = EditorMod::CopyOfGameInfo(game, dir.filePath("levels/mines"));
+    EXPECT_EQ(held.at("paths"), nlohmann::json::array({{{"path_id", "2"}}, {{"path_id", "7"}}}));
+    EXPECT_FALSE(held.contains("files_in"));
+    EXPECT_EQ(held.at("reverb"), 5);
+    // a folder with no paths: only the values are the mod's, the paths are the game's
+    QDir().mkpath(dir.filePath("levels/empty"));
+    const nlohmann::json none = EditorMod::CopyOfGameInfo(game, dir.filePath("levels/empty"));
+    EXPECT_EQ(none, game);
+}

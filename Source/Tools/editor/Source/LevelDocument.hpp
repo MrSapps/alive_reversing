@@ -31,6 +31,8 @@ public:
     }
     // The mod has a level_info.json of its own (else the values are the game's)
     bool FileIsOwn() const;
+    // The one lookup of where a level's values are read from: the mod's own file if it has one, else the game's (empty if neither exists). The Level tab and the path tabs both use it.
+    static QString EffectiveFile(const QString& modFile, const QString& gameFile);
     // Back to the game's file: the mod's own file is deleted (the document must be saved first: nothing is lost that is not in the file). False if there is no game file or the file could not be removed.
     bool RemoveOverride();
 
