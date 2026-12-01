@@ -7499,6 +7499,16 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                 return true;
             }
         }
+        // (not where a mine waits at a stopper on its track: its laps are not alike, and while it waits the way may well be
+        // clear. Scrabania's path 8: "Wait for the mine to hover then jump the bomb and duck".)
+        if (!ever && bombs.Hovers() && mBombWait < 1500)
+        {
+            ever = true;
+            if (mBombWait == 0)
+            {
+                bot.Log("the flying mines leave no time for that by their laps, but one hovers at a stopper: waiting for it to");
+            }
+        }
         if (!ever)
         {
             // (another way, then)

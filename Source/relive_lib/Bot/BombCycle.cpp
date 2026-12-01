@@ -146,6 +146,50 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             track.mYs.insert(track.mYs.begin(), before->mY1);
             track.mLoopFrom += track.mLoopFrom > 0 ? 1 : 0;
         }
+        // (where it comes to them, on one that goes round: AO's, NavInput::mMapLaps)
+        if (in.mMapLaps && track.mLoopFrom == 0 && track.mXs.size() >= 3)
+        {
+            track.mPace = f.mC;
+            std::vector<double> round{0.0};
+            for (std::size_t i = 1; i < track.mXs.size(); i++)
+            {
+                round.push_back(round.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
+            }
+            for (const NavFeature& stop : in.mFeatures)
+            {
+                if (stop.mKind != FeatureKind::eBombStopper)
+                {
+                    continue;
+                }
+                const double cx = (stop.mX1 + stop.mX2) / 2.0;
+                const double cy = (stop.mY1 + stop.mY2) / 2.0;
+                double best = -1.0;
+                double at = 0.0;
+                for (std::size_t i = 0; i + 1 < track.mXs.size(); i++)
+                {
+                    const double sx = track.mXs[i + 1] - track.mXs[i];
+                    const double sy = track.mYs[i + 1] - track.mYs[i];
+                    const double len2 = sx * sx + sy * sy;
+                    if (len2 <= 0.0)
+                    {
+                        continue;
+                    }
+                    const double t = std::max(0.0, std::min(1.0, ((cx - track.mXs[i]) * sx + (cy - track.mYs[i]) * sy) / len2));
+                    const double dx = track.mXs[i] + t * sx - cx;
+                    const double dy = track.mYs[i] + t * sy - cy;
+                    if (best < 0.0 || dx * dx + dy * dy < best)
+                    {
+                        best = dx * dx + dy * dy;
+                        at = round[i] + t * std::sqrt(len2);
+                    }
+                }
+                if (best >= 0.0 && best <= 40.0 * 40.0)
+                {
+                    track.mStopAt.push_back(at);
+                    track.mMinStop = track.mMinStop == 0 ? stop.mA : std::min(track.mMinStop, static_cast<s32>(stop.mA));
+                }
+            }
+        }
         // (a stopper by any of its corners' lines)
         for (const NavFeature& stop : in.mFeatures)
         {
@@ -251,6 +295,18 @@ std::vector<s32> BombCycle::Sleepers() const
         }
     }
     return out;
+}
+
+bool BombCycle::Hovers() const
+{
+    for (const Bomb& b : mBombs)
+    {
+        if (b.mSeen && b.mTrackAt >= 0 && b.mTrackAt < static_cast<s32>(mTracks.size()) && !mTracks[static_cast<std::size_t>(b.mTrackAt)].mStopAt.empty())
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool BombCycle::Chasing() const
@@ -412,6 +468,11 @@ void BombCycle::Observe(u32 frame, s32 key, const std::vector<Seen>& bombs, bool
                 continue;
             }
         }
+        else if (bomb.mTrackAt >= 0 && bomb.mTrackAt < static_cast<s32>(mTracks.size()) && !mTracks[static_cast<std::size_t>(bomb.mTrackAt)].mStopAt.empty() &&
+                 mTracks[static_cast<std::size_t>(bomb.mTrackAt)].mPace > 0)
+        {
+            Hover(bomb, mTracks[static_cast<std::size_t>(bomb.mTrackAt)]);
+        }
         else if (bomb.mTrackAt < 0 && mTrackKey == mKey)
         {
             // The track of the map it is on
@@ -438,6 +499,22 @@ void BombCycle::Watch(Bomb& bomb, const Seen& seen)
     const Pt now{seen.mX, seen.mY};
     const s32 step = Dist(was, now);
     bomb.mStill = step == 0 ? bomb.mStill + 1 : 0;
+    // (for Hover: the last two steps, and slowing: less than the one before and short of its pace, till it stops)
+    bomb.mPrevStep = bomb.mLastStep;
+    bomb.mLastStep = step;
+    bomb.mPrev = was;
+    if (step == 0)
+    {
+        bomb.mSlowing = false;
+    }
+    else if (step < bomb.mPrevStep)
+    {
+        bomb.mSlowing = true;
+    }
+    else if (step > bomb.mPrevStep)
+    {
+        bomb.mSlowing = false;
+    }
     bomb.mNow = seen;
     if (bomb.mLapped && !bomb.mLead.empty())
     {
@@ -671,8 +748,122 @@ s32 BombCycle::Locate(Bomb& bomb)
     return best < 0.0 ? 0 : static_cast<s32>(std::sqrt(best) / 256.0);
 }
 
+void BombCycle::Hover(Bomb& bomb, const Track& track) const
+{
+    const std::size_t n = track.mXs.size();
+    std::vector<double> round{0.0};
+    for (std::size_t i = 1; i < n; i++)
+    {
+        round.push_back(round.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
+    }
+    const double lap = round.back();
+    if (lap <= 0.0)
+    {
+        bomb.mFuture.clear();
+        return;
+    }
+    const auto along = [&](double x, double y)
+    {
+        double best = -1.0;
+        double at = 0.0;
+        for (std::size_t i = 0; i + 1 < n; i++)
+        {
+            const double sx = track.mXs[i + 1] - track.mXs[i];
+            const double sy = track.mYs[i + 1] - track.mYs[i];
+            const double len2 = sx * sx + sy * sy;
+            if (len2 <= 0.0)
+            {
+                continue;
+            }
+            const double t = std::max(0.0, std::min(1.0, ((x - track.mXs[i]) * sx + (y - track.mYs[i]) * sy) / len2));
+            const double dx = track.mXs[i] + t * sx - x;
+            const double dy = track.mYs[i] + t * sy - y;
+            if (best < 0.0 || dx * dx + dy * dy < best)
+            {
+                best = dx * dx + dy * dy;
+                at = round[i] + t * std::sqrt(len2);
+            }
+        }
+        return at;
+    };
+    const auto place = [&](double s)
+    {
+        s = std::fmod(s, lap);
+        if (s < 0.0)
+        {
+            s += lap;
+        }
+        std::size_t i = 0;
+        while (i + 2 < n && round[i + 1] < s)
+        {
+            i++;
+        }
+        const double span = round[i + 1] - round[i];
+        const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
+        return Pt{static_cast<s32>((track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i])) * 256.0), static_cast<s32>((track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i])) * 256.0)};
+    };
+    double s = along(bomb.mNow.mX / 256.0, bomb.mNow.mY / 256.0);
+    if (bomb.mLastStep > 0)
+    {
+        double ds = s - along(bomb.mPrev.mX / 256.0, bomb.mPrev.mY / 256.0);
+        ds = ds > lap / 2.0 ? ds - lap : ds < -lap / 2.0 ? ds + lap : ds;
+        bomb.mDir = ds >= 0.0 ? 1 : -1;
+    }
+    const double top = track.mPace / 256.0;
+    const double accel = track.mHalf ? 0.25 : 0.5;
+    double v = bomb.mLastStep / 256.0;
+    // (0 going, 1 slowing, 2 stopped)
+    s32 state = bomb.mStill > 0 ? 2 : bomb.mSlowing ? 1 : 0;
+    s32 wait = state == 2 ? std::max(0, track.mMinStop - bomb.mStill) : 0;
+    bomb.mFuture.clear();
+    for (s32 k = 0; k <= 700; k++)
+    {
+        bomb.mFuture.push_back(place(s));
+        if (state == 2)
+        {
+            if (wait-- <= 0)
+            {
+                state = 0;
+                v = 0.0;
+            }
+            continue;
+        }
+        if (state == 1)
+        {
+            v -= accel;
+            if (v <= 0.0)
+            {
+                state = 2;
+                wait = track.mMinStop;
+                continue;
+            }
+            s += bomb.mDir * v;
+            continue;
+        }
+        v = std::min(top, v + accel);
+        const double from = s;
+        s += bomb.mDir * v;
+        for (const double stop : track.mStopAt)
+        {
+            // (past one this frame, round the lap either way)
+            for (s32 wrap = -1; wrap <= 1 && state == 0; wrap++)
+            {
+                const double at = stop + wrap * lap;
+                if ((from - at) * (s - at) <= 0.0 && from != at)
+                {
+                    state = 1;
+                }
+            }
+        }
+    }
+}
+
 BombCycle::Pt BombCycle::Place(const Bomb& bomb, s32 frames)
 {
+    if (!bomb.mFuture.empty())
+    {
+        return bomb.mFuture[static_cast<std::size_t>(std::max(0, std::min(frames, static_cast<s32>(bomb.mFuture.size()) - 1)))];
+    }
     if (!bomb.mLapped || bomb.mStill > 0)
     {
         return Pt{bomb.mNow.mX, bomb.mNow.mY};

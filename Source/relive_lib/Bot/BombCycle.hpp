@@ -58,6 +58,12 @@ public:
         bool mHalf = false;
         // A stopper of the map is on it: it waits there a while each time round
         bool mStops = false;
+        // Where on it, from its first corner, a mine going round comes to its stoppers, the least it waits once stopped,
+        // and its top pace (x256 a frame): where its laps come from the map (NavInput::mMapLaps), so that where it goes
+        // between stops is worked out as AO's MovingBomb goes (BombCycle::Hover)
+        std::vector<double> mStopAt;
+        s32 mMinStop = 0;
+        s32 mPace = 0;
         // The corner from which it goes round: 0 for one that is closed, one past the lines that lead into its
         // round (Scrabania's path 7's by the lever at 1389,2216), -1 for one that doesn't come round
         s32 mLoopFrom = -1;
@@ -96,6 +102,9 @@ public:
     std::vector<s32> Sleepers() const;
     // A mine that waited for its switch is on the move now (it has been set going and is not still)
     bool Chasing() const;
+    // A mine about is on a track with a stopper on it, worked out (Track::mStopAt): it waits there a random time, so
+    // nothing that is no time now is no time for good
+    bool Hovers() const;
     // A mine that the switch sets going (off now) meets the box that many frames after it is set going, going from
     // where it waits along its track of the map at the pace it has then
     bool WokenHits(s32 sw, bool half, s32 frames, const Box& box) const;
@@ -164,6 +173,15 @@ private:
         // which that comes round (0: not known)
         std::vector<Seen> mBoxes;
         s32 mBoxPeriod = 0;
+        // On a track with stoppers worked out (Track::mStopAt): where it is each frame from now on, the way it goes round
+        // (1 or -1), what it moved the last two frames (x256), where it was the frame before, and whether it is slowing to
+        // a stop
+        std::vector<Pt> mFuture;
+        s32 mDir = 1;
+        s32 mLastStep = 0;
+        s32 mPrevStep = 0;
+        Pt mPrev;
+        bool mSlowing = false;
     };
 
     static s32 Dist(const Pt& a, const Pt& b);
@@ -174,13 +192,16 @@ private:
     // (and how far off the lap it is, in pixels)
     static s32 Locate(Bomb& bomb);
     static Pt Place(const Bomb& bomb, s32 frames);
+    // Where it will be, gone round a track with stoppers as AO's MovingBomb goes: up to its pace half a pixel a frame
+    // faster each frame, slowing as much from a stopper on till it stops, there the least it waits, and on again
+    void Hover(Bomb& bomb, const Track& track) const;
     static Box BoxAt(const Bomb& bomb, const Pt& at, s32 frames);
     static void WatchBox(Bomb& bomb, const Seen& seen, bool fresh);
     const Bomb* Find(u32 id) const;
 
     static bool Ready(const Bomb& bomb)
     {
-        return bomb.mSeen && ((bomb.mLapped && bomb.mAtPace) || bomb.mStill >= kStill);
+        return bomb.mSeen && ((bomb.mLapped && bomb.mAtPace) || bomb.mStill >= kStill || !bomb.mFuture.empty());
     }
     // (loopOnly: only its round, from Track::mLoopFrom on)
     bool TrackMeets(std::size_t track, bool half, const Box& box, bool loopOnly = false) const;

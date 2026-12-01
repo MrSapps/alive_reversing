@@ -64,6 +64,7 @@ enum class FeatureKind : u8
     eBat,         // AO's bats (Bat.cpp): they fly round the track lines by where it is put, and set upon whoever their
                   // way goes through. Hung from a ledge there he is knocked off (the bats in the pits of Scrabania).
     eBombStopper, // where a flying mine that comes to it stops a while (MovingBombStopper): its lap is no steady one
+                  // (mA, mB: the frames it waits, at least and at most)
 };
 
 // Something in the map that changes where Abe can go. From the path's TLVs, see GameView.

@@ -698,8 +698,14 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     break;
                 }
                 case ReliveTypes::eMovingBombStopper:
-                    in.mFeatures.push_back(MakeFeature(FeatureKind::eBombStopper, tlv, camera, id));
+                {
+                    // (mA, mB: the frames a mine waits there, at least and at most)
+                    NavFeature f = MakeFeature(FeatureKind::eBombStopper, tlv, camera, id);
+                    f.mA = static_cast<const relive::Path_MovingBombStopper&>(tlv).mMinStopTime;
+                    f.mB = static_cast<const relive::Path_MovingBombStopper&>(tlv).mMaxStopTime;
+                    in.mFeatures.push_back(f);
                     break;
+                }
                 case ReliveTypes::eFlyingSlig:
                 {
                     NavFeature f = MakeFeature(FeatureKind::eDanger, tlv, camera, id);
