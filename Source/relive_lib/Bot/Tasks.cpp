@@ -513,7 +513,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
 {
     const AbeState& abe = bot.Abe();
     const NavNode& here = nav.Nodes()[cur];
-    if (!bot.IsAe() || here.mHalf || path.empty() || bot.GetWorld().mInvisible)
+    if (here.mHalf || path.empty() || bot.GetWorld().mInvisible)
     {
         return false;
     }
@@ -4726,6 +4726,17 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 pastIt = pastIt || ((x < slig.mX) != (here.mX < slig.mX) && !nav.Nodes()[nav.Edges()[path[i]].mTo].mHidden);
             }
         }
+        // (nor past it from behind as it walks on, into its sight on its screen: it turns at its beat's end, or at his
+        // footsteps, with him in front of it. Scrabania's path 6: on after the Slig walking to the lever at 1389, by its
+        // beat's end at 1395, and past it to the lever.)
+        if (!nav.Input().mIsAe && !slig.mAsleep && slig.mFacingLeft == (here.mX > slig.mX))
+        {
+            for (std::size_t i = 0; i <= last; i++)
+            {
+                const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
+                pastIt = pastIt || ((n.mX < slig.mX) != (here.mX < slig.mX) && !n.mHidden && nav.CameraOf(n.mX, n.mY - 5) == sligCam);
+            }
+        }
         // (nor to a stop by it: the wait is cut short by one that he comes at from within three cells, Brain_SpottedEnemy's
         // VIsObj_GettingNear_On_X and VIsObjNearby, in both games. AO's Stock Yards' path 1: run for the hoist at 1389
         // that the Slig stood by, shot 14 frames after it saw him. A run on by it is the run it was measured for.)
@@ -4894,7 +4905,10 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             // cover, has only to come round after he is at the last open cell: there he doesn't come at it, so it
             // waits, Brain_SpottedEnemy)
             const s32 last2 = 2 * cell * 10 / 25 + 12;
-            const s32 needNow = slig.mSightDelay >= last2 ? need - last2 + cell * 10 / 25 + 4 : need;
+            // (and what he stands there for, where the way ends out in the open: Scrabania's path 6, the lever at 1389
+            // by the Slig's beat's end)
+            const s32 stand = lastOpen + 1 >= path.size() ? mStand : 0;
+            const s32 needNow = (slig.mSightDelay >= last2 ? need - last2 + cell * 10 / 25 + 4 : need) + stand;
             behind = away && (std::max(0, left) + cell) * 10 / 27 + pause + World::kSligTurnFaces >= needNow;
         }
         const bool safeHere = !open(here);
@@ -11664,6 +11678,8 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         if (!mGo)
         {
             mGo = GoToNode(node);
+            // (and stood there for the pull: some 33 frames, measured in Scrabania's path 6 at the lever of 16)
+            mGo->SetStand(33);
         }
         TaskStep step;
         if (!RunGo(mGo, bot, lastFailed, step))

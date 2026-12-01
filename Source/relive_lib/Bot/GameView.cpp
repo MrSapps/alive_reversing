@@ -714,7 +714,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 }
                 case ReliveTypes::eZSligCover:
                 {
-                    if (isAe)
+                    // (AO's stops the shots of one in the background as AE's does: Bullet::InZBulletCover)
                     {
                         NavFeature f = MakeFeature(FeatureKind::eZCover, tlv, camera, id);
                         f.mAnyScale = true;
@@ -2463,6 +2463,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 static_cast<AO::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, slig.mBeatPause, slig.mSightDelay);
                 static_cast<AO::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
                 slig.mWake = static_cast<AO::Slig*>(pObj)->WakeCells() * (slig.mHalf ? 13 : 25);
+                // (one in the background that shoots into the foreground: Scrabania's path 6, the one whose beat ends by
+                // the lever of 16, in front of the cover of 1304..1413)
+                slig.mZShoot = slig.mHalf && static_cast<AO::Slig*>(pObj)->CanZShoot();
+                slig.mZLooks = slig.mZShoot && static_cast<AO::Slig*>(pObj)->LooksToZShoot();
+                static_cast<AO::Slig*>(pObj)->ZShootTiming(slig.mZShootDelay, slig.mZShots);
             }
             world.mSligs.push_back(slig);
             // (the one of the map it is, and where it is now: one a trap door has let down is off its floor)

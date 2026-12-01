@@ -442,6 +442,24 @@ public:
         left = field_174_tlv ? field_174_tlv->mPauseLeftMin : 0;
         right = field_174_tlv ? field_174_tlv->mPauseRightMin : 0;
     }
+    // For the bot: it shoots from the background at what is in front of it nearer the player (ToZShoot)
+    bool CanZShoot() const
+    {
+        return field_174_tlv && field_174_tlv->mCanZShoot;
+    }
+    // For the bot: whether what it does now looks for a target to shoot from the background (Brain_Idle, Brain_Walking,
+    // Brain_Paused), or is about to shoot or shoots at one it has seen (Brain_ZSpottedEnemy, Brain_ZShooting), and it is
+    // not behind cover itself (IsInZCover(this))
+    bool LooksToZShoot()
+    {
+        return (BrainIs(&Slig::Brain_Idle) || BrainIs(&Slig::Brain_Walking) || BrainIs(&Slig::Brain_Paused) || BrainIs(&Slig::Brain_ZSpottedEnemy) || BrainIs(&Slig::Brain_ZShooting)) && !IsInZCover(this);
+    }
+    // For the bot: the frames it waits before it shoots from the background at what it has seen, and how many times
+    void ZShootTiming(s32& delay, s32& times) const
+    {
+        delay = field_174_tlv ? field_174_tlv->mZShootDelay : 0;
+        times = field_174_tlv ? field_174_tlv->mNumTimesToShoot : 0;
+    }
     void Beat(s32& minX, s32& maxX, s32& pause, s32& sightDelay) const
     {
         sightDelay = field_174_tlv ? field_174_tlv->mShootOnSightDelay : 0;

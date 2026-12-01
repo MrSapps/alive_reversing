@@ -1014,6 +1014,12 @@ public:
     {
         mDwell = frames;
     }
+    // The frames he stands at the goal once there, doing what he came for (a lever's pull), that an AO Slig walking off
+    // ahead of him has to leave him before it turns (WalkStep's "behind its back")
+    void SetStand(s32 frames)
+    {
+        mStand = frames;
+    }
     // Crouched where the way ends (a roll's end), he stays down: what comes next is done crouched
     void SetStayDown()
     {
@@ -1320,6 +1326,7 @@ private:
     // Walking the stretch a drill sweeps is never clear in the frames ahead, as worked out when the wait began
     bool mWalkHopeless = false;
     s32 mDwell = 0;
+    s32 mStand = 0;
     bool mStayDown = false;
     // Frames waited for a drill in a gap to be clear of a running jump over it
     s32 mJumpDrillWaits = 0;
