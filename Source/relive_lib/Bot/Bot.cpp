@@ -786,6 +786,23 @@ bool Bot::Replan(BaseMap& map)
     }
     const Goap::Plan leave = keptOn ? Goap::Plan{} : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
     const bool wayOut = leave.mFound;
+    // No way out as things stand, and there is one with Sligs taken over from a floor of the other scale: that is
+    // how this path is gone through. Found here, before anything is explored: Scrabania's path 1, where the Slig of
+    // the floor under the bell is to be armed a bomb for before he goes up to the bell, and where an exploration up
+    // there was a trap. (Only then: offered where there is a way without, it changes the plans of the AE run.)
+    if (!keptOn && !wayOut && mKnow && !mKnow->mAcrossScales)
+    {
+        mKnow->mAcrossScales = true;
+        mWorld.mTakeOverAcross = true;
+        const Domain across = BuildDomain(know, abeNode);
+        if (Goap::Planner::Find(across.mStart, {{Key::kExited, 1}}, UsableActions(map, across)).mFound)
+        {
+            Log("a way out with Sligs taken over from the other scale: so through this path");
+            return ThinkAgain();
+        }
+        mKnow->mAcrossScales = false;
+        mWorld.mTakeOverAcross = false;
+    }
     s32 plansFound = 0;
     std::vector<Goap::Fact> bestFacts;
     for (const auto& entry : order)
