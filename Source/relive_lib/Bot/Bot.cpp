@@ -126,7 +126,8 @@ u32 Bot::SpeakAll() const
 
 u32 Bot::SpeakWait() const
 {
-    return Btn::eSpeak3;
+    // (AO's Abe says wait with the fourth word, the third is anger: Abe::GameSpeak)
+    return IsAe() ? Btn::eSpeak3 : Btn::eSpeak4;
 }
 
 bool Bot::SwitchTurns(s32 sw) const
