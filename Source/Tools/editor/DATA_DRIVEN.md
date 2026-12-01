@@ -723,3 +723,13 @@ Other mod-over-game json files, what a partial mod file does (not changed):
 * `sound_info.json` and the sound files: per sound theme directory, first found, whole.
 * animation jsons, paths, camera images: per file, first found.
 
+### 15.9 A refused pickup is said (2026-12-01)
+
+The user: "maybe angry gamespeak?" for the refusal of 15.3 (Abe carries one type and a throwable of another lies where he reaches). Abe now says his angry word:
+
+* **What:** the sound of his angry game speak, `Mudokon_SFX(MudSounds::eAnger_5, ...)` in AE and `MudSounds::eAngry_5` in AO (what `DoGameSpeak` plays for the angry button in each game). **Sound only.** The speaking motion (`Motion_10_Speak` and the crouch ones) is not started: it would replace the pickup's motion (the pickup is made at the last frame of stand to crouch, or while crouched), which is the state machine the pickup lives in.
+* **Nobody is told:** no `GameSpeakEvents::eAbe_Anger` is pushed, so the Mudokons nearby do not hear it as gamespeak and a refused pickup cannot upset them (the real angry button does push it). One line (`gEventSystem->PushEvent(GameSpeakEvents::eAbe_Anger)` next to the sound, `PickUpThrowabe_Or_PressBomb`) would make it an event.
+* **Once per attempt:** `ThrowableCarry::ShouldSayRefusal()` is true the first time after `OnPickupButtonReleased()`; `Abe::VUpdate` calls that each frame the do-action button is not held. So crouching to the item says it once, holding the button on it says it once, and letting go and trying again says it again. The refused item has to be in his reach (the same collection rectangle test as the pickup).
+* **Originals:** the refusal does not happen in the originals' data flow (a sack, a bone bag and a boom machine give the type of their path, which is the one Abe carries or can take), so no original's hash changes: the 44 AE and 54 of the 107 AO cameras of the proof list are byte identical against 23a4ea717 (see the risks file section 11).
+* **Tests:** unit `Themes.ARefusedPickupIsSaidOnceForEachAttemptAndAgainAfterTheButtonWasLetGo`; ctest `automation_throwable_refusal_speaks_{ae,ao}` (one crouch to a refused item: one `[refused pickup]` line in the log) and `..._speaks_once_{ae,ao}` (crouch, stand, crouch again: three lines in AE, two in AO).
+

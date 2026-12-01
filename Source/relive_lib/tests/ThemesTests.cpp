@@ -3,6 +3,7 @@
 
 #include "Themes.hpp"
 #include "GameObjects/SackLook.hpp"
+#include "GameObjects/ThrowableCarry.hpp"
 #include "ResourceManager.hpp"
 #include "GameType.hpp"
 #include "data_conversion/guid.hpp"
@@ -217,4 +218,23 @@ TEST(Themes, NoAnimIdMovedWhenTheSackLooksCame)
     EXPECT_EQ(SackLook::FromSaved(AnimId::RockSack_HardHit), AnimId::Sack_Themed_HardHit);
     EXPECT_EQ(SackLook::FromSaved(AnimId::RockSack_Idle), AnimId::Sack_Themed_Idle);
     EXPECT_EQ(SackLook::FromSaved(AnimId::Abe_Head_Gib), AnimId::Abe_Head_Gib);
+}
+
+TEST(Themes, ARefusedPickupIsSaidOnceForEachAttemptAndAgainAfterTheButtonWasLetGo)
+{
+    ThrowableCarry carry;
+    carry.mType = PathThrowable::eMeat;
+    // He carries meat: a rock is refused, the meat is not
+    EXPECT_FALSE(carry.CanPickUp(2, PathThrowable::eRock, PathThrowable::eRock));
+    EXPECT_TRUE(carry.CanPickUp(2, PathThrowable::eMeat, PathThrowable::eRock));
+    // The button held for many frames says it once
+    EXPECT_TRUE(carry.ShouldSayRefusal());
+    for (int i = 0; i < 30; i++)
+    {
+        EXPECT_FALSE(carry.ShouldSayRefusal());
+    }
+    // Let go, press again: a new attempt
+    carry.OnPickupButtonReleased();
+    EXPECT_TRUE(carry.ShouldSayRefusal());
+    EXPECT_FALSE(carry.ShouldSayRefusal());
 }

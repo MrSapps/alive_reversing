@@ -861,6 +861,11 @@ void Abe::VPostRestoreFromTlv()
 
 void Abe::VUpdate()
 {
+    if (!Input().IsAnyPressed(InputCommands::eDoAction))
+    {
+        mThrowableCarry.OnPickupButtonReleased();
+    }
+
     if (gAbeInvincible)
     {
         SetElectrocuted(false);
@@ -7531,6 +7536,7 @@ void Abe::ToIdle_44E6B0()
 void Abe::PickUpThrowabe_Or_PressBomb_454090(FP fpX, s32 fpY, s32 bStandToCrouch)
 {
     BaseAliveGameObject* pSlappableOrCollectable = nullptr;
+    bool refused = false;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -7546,6 +7552,11 @@ void Abe::PickUpThrowabe_Or_PressBomb_454090(FP fpX, s32 fpY, s32 bStandToCrouch
             const PathThrowable itemType = ThrowableCarry::TypeOf(pAliveObj->Type());
             if (itemType != PathThrowable::eNone && !mThrowableCarry.CanPickUp(mBaseThrowableCount, itemType, mMap.mThrowable))
             {
+                // ...but he is told so if it is where he reaches
+                if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w && FP_FromInteger(fpY) >= pAliveObj->mCollectionRect.y && FP_FromInteger(fpY) <= pAliveObj->mCollectionRect.h)
+                {
+                    refused = true;
+                }
                 continue;
             }
             if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w)
@@ -7558,6 +7569,13 @@ void Abe::PickUpThrowabe_Or_PressBomb_454090(FP fpX, s32 fpY, s32 bStandToCrouch
                 }
             }
         }
+    }
+
+    if (!pSlappableOrCollectable && refused && mThrowableCarry.ShouldSayRefusal())
+    {
+        // His angry word, the sound only (the speaking motion would change the state of the pickup, and the Mudokons are not told)
+        LOG_INFO("[refused pickup] Abe says his angry word");
+        Mudokon_SFX(MudSounds::eAnger_5, 0, 0, this, mMap);
     }
 
     if (pSlappableOrCollectable)
