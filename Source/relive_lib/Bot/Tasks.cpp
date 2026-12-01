@@ -1757,8 +1757,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     if (!mWaited)
     {
         mWaited = true;
-        // (not with a bone out for Slogs: that is eaten meanwhile)
-        const s32 delay = bot.GetWorld().mBones.empty() ? bot.RetryDelay() : 0;
+        // (not with a bone out for Slogs: that is eaten meanwhile; nor with a mine on the move after him, which a stop lets
+        // catch him: Scrabania's path 7, come down off the running jumps past 4436 with the mine of 98 behind)
+        const s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() ? bot.RetryDelay() : 0;
         if (delay > 0)
         {
             return TaskStep::Do(Prim::Wait(delay));
@@ -3920,7 +3921,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         const NavNode& from = nav.Nodes()[first.mFrom];
         const s32 dir = first.mLeft ? -1 : 1;
         const s32 land = nav.NodeAt(from.mX + dir * 200, from.mY, false, 20);
-        if (land >= 0 && nav.Nodes()[land].mRide && std::abs(nav.Nodes()[land].mY - from.mY) <= 20)
+        if (land >= 0 && !nav.Nodes()[land].mHazard && std::abs(nav.Nodes()[land].mY - from.mY) <= 20)
         {
             bot.Log("a flying mine after him: the hop at " + std::to_string(from.mX) + " at a run, a running jump to " + std::to_string(nav.Nodes()[land].mX));
             Prim jump = Prim::RunJump(from.mX, first.mLeft);
@@ -7088,6 +7089,24 @@ bool GoToTask::RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, 
         mBombWait = 0;
         step = TaskStep::Do(jump);
         return true;
+    }
+    // (riding with a mine on the move after him, on into the hop there at the floor's end at a run: the beast's running jump,
+    // as at a hop's own step)
+    if (to < path.size() && nav.Edges()[path[to]].mKind == EdgeKind::eHop && nav.Edges()[path[to]].mLeft == nav.Edges()[path[0]].mLeft && bot.Abe().mRiding && bot.GetBombCycle().Chasing())
+    {
+        const NavEdge& hop = nav.Edges()[path[to]];
+        const NavNode& from = nav.Nodes()[hop.mFrom];
+        const s32 land = nav.NodeAt(from.mX + (hop.mLeft ? -200 : 200), from.mY, false, 20);
+        if (land >= 0 && !nav.Nodes()[land].mHazard && std::abs(nav.Nodes()[land].mY - from.mY) <= 20)
+        {
+            bot.Log("the flying mines are out of the way for " + std::to_string(count) + " edges at a run: on into the hop at " + std::to_string(from.mX) + " as a running jump, a mine after him");
+            Prim jump = Prim::RunJump(from.mX, hop.mLeft);
+            jump.mRunOut = true;
+            mLastEdge = path[to];
+            mBombWait = 0;
+            step = TaskStep::Do(jump);
+            return true;
+        }
     }
     bot.Log("the flying mines are out of the way for " + std::to_string(count) + " edges at a run: on, to " + std::to_string(nav.Nodes()[nav.Edges()[path[to - 1]].mTo].mX));
     roll = to;
