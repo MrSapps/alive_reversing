@@ -689,6 +689,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         NavFeature still = MakeFeature(FeatureKind::eHazard, tlv, camera, id);
                         still.mHalf = f.mHalf;
                         still.mSwitch = World::HazardSwitch(id);
+                        still.mB = 1;
                         sleeperHazards.push_back({static_cast<s32>(in.mFeatures.size()), f.mA});
                         stillBombs.push_back({static_cast<s32>(in.mFeatures.size()), f.mA, still.mX1, still.mX2, still.mY1, still.mY2});
                         in.mFeatures.push_back(still);
@@ -3097,7 +3098,10 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         // (a timed mine has the same type)
         const ::MovingBomb* pBomb = isAe ? dynamic_cast<::MovingBomb*>(pObj) : nullptr;
         const AO::MovingBomb* pAoBomb = isAe ? nullptr : dynamic_cast<AO::MovingBomb*>(pObj);
-        if (!pBomb && (!pAoBomb || !SwitchStates_Get(pAoBomb->mStartMovingSwitchId)))
+        // (nor one that waits with no speed to start at: a hazard where it is, Domain. One with a speed to start at is a
+        // flying mine that is still for now, there in the way of what goes past it: Scrabania's path 7, the one of 52 in
+        // the gap at 5607,1740, which a running jump over the gap went into.)
+        if (!pBomb && (!pAoBomb || (!SwitchStates_Get(pAoBomb->mStartMovingSwitchId) && pAoBomb->mVelX <= FP_FromInteger(0))))
         {
             continue;
         }

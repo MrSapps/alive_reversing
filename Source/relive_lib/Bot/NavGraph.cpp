@@ -3008,6 +3008,31 @@ void NavGraph::Build(const NavInput& input)
         {
             e.mClear = danger;
         }
+        // (and a hop or a jump over a gap through a hazard that hangs in it, with no floor under it to stand by it on:
+        // not until it is gone. Scrabania's path 7, the mine of 52 in the gap at 5607,1740, which its lever sends off.
+        // Not one on a floor, hopped over as ever.)
+        if (e.mClear < 0 && (e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump))
+        {
+            const NavNode& a = mNodes[e.mFrom];
+            const NavNode& b = mNodes[e.mTo];
+            const s32 x1 = std::min(a.mX, b.mX);
+            const s32 x2 = std::max(a.mX, b.mX);
+            const s32 y1 = std::min(a.mY, b.mY) - 60;
+            const s32 y2 = std::max(a.mY, b.mY);
+            for (std::size_t fi = 0; e.mClear < 0 && fi < mInput.mFeatures.size(); fi++)
+            {
+                const NavFeature& f = mInput.mFeatures[fi];
+                if (f.mKind != FeatureKind::eHazard || f.mB != 1 || f.mSwitch <= 0 || f.mHalf != a.mHalf || f.mX2 < x1 || f.mX1 > x2 || f.mY2 < y1 || f.mY1 > y2)
+                {
+                    continue;
+                }
+                s32 fy = 0;
+                if (FloorNear((f.mX1 + f.mX2) / 2, a.mY, a.mHalf, 20, &fy) < 0)
+                {
+                    e.mClear = static_cast<s32>(fi);
+                }
+            }
+        }
     }
     // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells
     for (NavEdge& e : edges)
@@ -3304,6 +3329,11 @@ std::string NavGraph::Text() const
         if (f.mKind == FeatureKind::eLiftStop)
         {
             out += "liftstop " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + " id " + std::to_string(f.mB) + (f.mA ? " start" : "") + (f.mD ? " startonly" : "") + (f.mSwitch > 1 ? " mover " + std::to_string(f.mSwitch) : "") + "\n";
+        }
+        // (and the hazards that go once their switch says so)
+        if (f.mKind == FeatureKind::eHazard && f.mSwitch > 0)
+        {
+            out += "hazard " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + ".." + std::to_string(f.mY2) + " switch " + std::to_string(f.mSwitch) + "\n";
         }
     }
     for (std::size_t i = 0; i < mInput.mLines.size(); i++)

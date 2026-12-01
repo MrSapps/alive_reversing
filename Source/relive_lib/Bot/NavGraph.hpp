@@ -32,7 +32,8 @@ enum class FeatureKind : u8
     eWellExpress, // mA: the id of the well it comes out of, mB its own id, mDest*
     eDeathDrop,
     eSoftLanding,
-    eHazard,      // a mine or the like on the floor: never stood on, hopped over
+    eHazard,      // a mine or the like on the floor: never stood on, hopped over (mB 1: a moving bomb that waits for its
+                  // switch, AO's, which a jump over the gap it hangs in goes through)
     ePathExit,    // walking into it leaves the path, mDest*
     eInvisibleZone, // standing wholly inside it Abe isn't seen
     eLiftStop,    // a floor a lift stops at: its rectangle's top is the floor, as wide as the platform. mA: the

@@ -6153,7 +6153,29 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             mBombCycle.SetTracks(mAbe.mLevel * 1000 + mAbe.mPath, BombCycle::Tracks(mKnow->mNav.Input()));
         }
-        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mBombs, mAbe.mRiding || mKnow->mNav.Input().mMapLaps);
+        // (not one still where it waits for a switch that a zone of the way sets: that is gone along with from the frame
+        // the zone sets it going, BombCycle::Sleepers. Scrabania's path 7, the one of 35 over the floor by the first gap.)
+        std::vector<BombCycle::Seen> bombs;
+        for (const BombCycle::Seen& seen : mWorld.mBombs)
+        {
+            bool zoned = false;
+            for (const NavFeature& f : mKnow->mNav.Input().mFeatures)
+            {
+                if (f.mKind != FeatureKind::eFlyingMine || f.mA <= 1 || mWorld.Switch(f.mA, true) != 0 || std::abs(seen.mX / 256 - f.mX1) > 40 || std::abs(seen.mY / 256 - f.mY1) > 40)
+                {
+                    continue;
+                }
+                for (const NavFeature& z : mKnow->mNav.Input().mFeatures)
+                {
+                    zoned = zoned || (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == f.mA);
+                }
+            }
+            if (!zoned)
+            {
+                bombs.push_back(seen);
+            }
+        }
+        mBombCycle.Observe(mAbe.mFrame, mAbe.mLevel * 1000 + mAbe.mPath, bombs, mAbe.mRiding || mKnow->mNav.Input().mMapLaps);
         for (const NavFeature& f : mKnow->mNav.Input().mFeatures)
         {
             if (f.mKind == FeatureKind::eFlyingMine && f.mA > 1)
