@@ -16,6 +16,7 @@
 #include "../../AliveLibAO/Abe.hpp"
 #include "../../AliveLibAO/FallingItem.hpp"
 #include "../../AliveLibAO/MovingBomb.hpp"
+#include "../../AliveLibAO/Rock.hpp"
 #include "../../AliveLibAE/FallingItem.hpp"
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAE/Mudokon.hpp"
@@ -1098,6 +1099,16 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (the switch that sets one going that waits for it)
                     e.mInputs[0] = static_cast<const relive::Path_MovingBomb&>(tlv).mStartSpeed == 0 ? static_cast<const relive::Path_MovingBomb&>(tlv).mStartMovingSwitchId : 0;
                     e.mSwitch = World::HazardSwitch(e.mId);
+                    keep = GetGameType() == GameType::eAo;
+                    break;
+                case ReliveTypes::eHoney:
+                    e.mKind = EntityKind::eHoney;
+                    e.mSwitch = World::HazardSwitch(e.mId);
+                    keep = GetGameType() == GameType::eAo;
+                    break;
+                case ReliveTypes::eBeeNest:
+                    e.mKind = EntityKind::eBeeNest;
+                    e.mSwitch = static_cast<const relive::Path_BeeNest&>(tlv).mSwitchId;
                     keep = GetGameType() == GameType::eAo;
                     break;
                 case ReliveTypes::eRingMudokon:
@@ -2835,6 +2846,20 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
+    world.mLooseRocks.clear();
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eRock && static_cast<const AO::Rock*>(pObj)->mState == AO::Rock::RockStates::eOnGround_3)
+        {
+            const AO::Rock* pRock = static_cast<const AO::Rock*>(pObj);
+            RockAt rock;
+            rock.mX = FP_GetExponent(pRock->mXPos);
+            rock.mY = FP_GetExponent(pRock->mYPos);
+            rock.mHalf = pRock->GetSpriteScale() != FP_FromInteger(1);
+            world.mLooseRocks.push_back(rock);
+        }
+    }
     world.mRocksDown.clear();
     world.mRocksFlying.clear();
     world.mBones.clear();
@@ -3150,6 +3175,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         world.mMount.mReady = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle && pElum->mBrainIdx != 1 && !pElum->mStrugglingWithBees;
         world.mMount.mStaying = pElum->mDontFollowAbe == 1;
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
+        world.mMount.mEating = pElum->mBrainIdx == 1 && !pElum->mStrugglingWithBees;
     }
     for (const Entity& e : world.mEntities)
     {

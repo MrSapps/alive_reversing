@@ -166,6 +166,52 @@ private:
 
 // Say a sentry's password back to it (Domain::Sentries): at the cell mAt out of its reach, wait for it to listen,
 // say it word by word, and wait for it to be gone
+// To the cell `at`, on a rock lying there, and down: he has it (Domain: ePickUp)
+class PickUpTask final : public Task
+{
+public:
+    explicit PickUpTask(s32 at)
+        : mAt(at)
+    {
+    }
+    ~PickUpTask() override;
+    std::string Name() const override
+    {
+        return "Pick up the rock at cell " + std::to_string(mAt);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mAt;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mRocksBefore = -1;
+    s32 mTries = 0;
+};
+
+// AO: with bees after him, to the cell `at` past the beast eating honey `honey`, at a run: they set upon it, and it gives
+// the honey up (Domain: eLeadBees)
+class LeadBeesTask final : public Task
+{
+public:
+    LeadBeesTask(u32 honey, s32 at)
+        : mHoney(honey)
+        , mAt(at)
+    {
+    }
+    ~LeadBeesTask() override;
+    std::string Name() const override
+    {
+        return "Lead the bees past the beast at Honey#" + std::to_string(mHoney);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mHoney;
+    s32 mAt;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mWaits = 0;
+};
+
 // AO's ring Mudokon (EntityKind::eRingMud): from the cell at beside it, hello, and its code said back as it sings it (or
 // as it wants it): it gives him the ring, or pulls its lever (Domain: eRingMud)
 class RingMudTask final : public Task

@@ -643,6 +643,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<ShrykullTask>(step.mEdge, true);
         case StepKind::eRingMud:
             return std::make_unique<RingMudTask>(step.mEntity, step.mEdge);
+        case StepKind::eLeadBees:
+            return std::make_unique<LeadBeesTask>(step.mEntity, step.mEdge);
+        case StepKind::ePickUp:
+            return std::make_unique<PickUpTask>(step.mEdge);
         case StepKind::eBackPull:
             return std::make_unique<BackPullTask>(step.mEntity, action.mEffects[0].mValue, step.mOther, step.mEdge);
         case StepKind::eInvisAgain:
@@ -802,7 +806,16 @@ bool Bot::Replan(BaseMap& map)
             withBones = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}, {Key::kRocks, bag.mInputs[0] > 0 ? bag.mInputs[0] : 5}}, actions);
         }
     }
-    const Goap::Plan leave = keptOn ? Goap::Plan{} : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
+    // (with the beast he rides about in this path, or on it: out on it if there is a way, it is wanted further on.
+    // Scrabania's path 4: left eating honey, he went on foot to path 6, whose way on is only ridden, and back by its
+    // well, over and over. "Run to the left right past the Elum. The bees will swarm him until he loses his appetite.
+    // Now he will follow you.")
+    Goap::Plan rideOut;
+    if (!keptOn && mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath))
+    {
+        rideOut = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}, {Key::kRodeOut, 1}}, actions);
+    }
+    const Goap::Plan leave = keptOn ? Goap::Plan{} : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
     const bool wayOut = leave.mFound;
     // No way out as things stand, and there is one with Sligs taken over from a floor of the other scale: that is
     // how this path is gone through. Found here, before anything is explored: Scrabania's path 1, where the Slig of
@@ -928,8 +941,8 @@ bool Bot::Replan(BaseMap& map)
         if (plan.mFound && !plan.mSteps.empty() && (!errandOpen || mNewPathWanted == mAbe.mPath))
         {
             best = plan;
-            bestGoal = "Leave the path";
-            bestFacts = {{Key::kExited, 1}};
+            bestGoal = rideOut.mFound ? "Leave the path riding" : "Leave the path";
+            bestFacts = rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
         }
         else
         {
@@ -6267,6 +6280,20 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 }
             }
         }
+        // A rock come to rest to be picked up, that was not when the plan was made: thought again at once (Scrabania's path
+        // 4, the one the well's flight knocks out of its sack comes down after he lands, as he runs off for the way out)
+        if (mWorld.mLooseRocks.size() > mLooseRocksSeen && mAuto && mTask && mAbe.mOnGround && !mAbe.mTransition && mState == BotState::eRunning)
+        {
+            Log("a rock has come to rest at " + std::to_string(mWorld.mLooseRocks.back().mX) + "," + std::to_string(mWorld.mLooseRocks.back().mY) + ": thinking again");
+            mTask.reset();
+            mTaskAction.clear();
+            mKeptPlan.clear();
+            mPilotActive = false;
+        }
+        if (mAbe.mOnGround || mWorld.mLooseRocks.size() < mLooseRocksSeen)
+        {
+            mLooseRocksSeen = mWorld.mLooseRocks.size();
+        }
         // Bees after him: on at a run, a walk under way too (Monsaic Lines' path 2: walked on to a stop by the nest of
         // 2394,1123 as its bees came, stung where he stood until he died)
         if (!mWorld.mBeesAfter.empty())
@@ -6514,6 +6541,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             for (const LiftAt& lift : mWorld.mLifts)
             {
                 mTrace += " lift" + std::to_string(lift.mX1) + ".." + std::to_string(lift.mX2) + "," + std::to_string(lift.mY);
+            }
+            for (const RockAt& r : mWorld.mLooseRocks)
+            {
+                mTrace += " rock" + std::to_string(r.mX) + "," + std::to_string(r.mY);
             }
             for (const RockAt& b : mWorld.mMovingBombs)
             {

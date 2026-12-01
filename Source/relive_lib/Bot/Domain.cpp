@@ -61,6 +61,8 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eDropper: return "Dropper";
         case EntityKind::eRingMud: return "RingMud";
         case EntityKind::eMovingBomb: return "MovingBomb";
+        case EntityKind::eHoney: return "Honey";
+        case EntityKind::eBeeNest: return "BeeNest";
     }
     return "?";
 }
@@ -2621,7 +2623,19 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
                 best = static_cast<s32>(i);
             }
         }
-        return best >= 0 && nav.Nodes()[best].mLine == at.mLine ? 0 : -1;
+        if (best < 0 || nav.Nodes()[best].mLine != at.mLine)
+        {
+            return -1;
+        }
+        // (eating honey: not until it is off it, its honey's switch)
+        for (const Entity& honey : world.mEntities)
+        {
+            if (mount.mEating && honey.mKind == EntityKind::eHoney && world.Switch(honey.mSwitch) == 0)
+            {
+                return honey.mSwitch;
+            }
+        }
+        return 0;
     }
     // (BellHammer.cpp: it comes in at the left of the screen, some 450 below where he is as the bell is rung, and falls
     // to the floor there)
@@ -3202,6 +3216,8 @@ struct Domain::Builder final
     void SligBursts();
     void SligSmashes();
     void RingMuds();
+    void LeadBees();
+    void PickUps();
     void SlogMineLures();
     void Sentries();
     void ChimeLocks();
@@ -3489,6 +3505,8 @@ Domain Domain::Builder::Run()
     SligBursts();
     SligSmashes();
     RingMuds();
+    LeadBees();
+    PickUps();
     SlogMineLures();
     Sentries();
     ChimeLocks();
@@ -6380,7 +6398,12 @@ void Domain::Builder::Exits()
             add("Throw meat for the Paramites on the way to the exit at " + std::to_string(nav.Nodes()[x.mNode].mX) + "," + std::to_string(nav.Nodes()[x.mNode].mY), {regionFact(x.mNode), {Key::kMeat, 1}}, {{Key::kPackFed, 1}}, 300, feed);
             d.mActions.back().mSpend = {Key::kMeat, 1};
         }
-        add(ExitName(nav, x), pre, {{Key::kExited, 1}},
+        std::vector<Goap::Fact> exited{{Key::kExited, 1}};
+        if (nav.Nodes()[x.mNode].mRide)
+        {
+            exited.push_back({Key::kRodeOut, 1});
+        }
+        add(ExitName(nav, x), pre, exited,
             // (one that says it leads to this very path, in another level: dear, the last of the ways out to be tried.
             // Bonewerkz' Executive Office, the door Abe comes out of: it leads back in.)
             // (and dearer each time it has been gone for: of the ways to one path the one not tried yet is next.
@@ -8298,6 +8321,100 @@ void Domain::Builder::SligSmashes()
 // ring's power, a chant on a screen with bombs blows them up. (Scrabania's path 2: "obtain the Spirit Rings by saying
 // 'Hello' then repeating the following whistles ... head right and chant to eliminate the mine"; "Say 'Hello' then
 // offer up the password ... to make him pull the lever".)
+// A rock lying on a floor: from the cell on it, crouched (Abe::Motion_21_StandToCrouch picks up what is under him)
+void Domain::Builder::PickUps()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    for (const RockAt& rock : world.mLooseRocks)
+    {
+        const s32 cell = nav.NodeAt(rock.mX, rock.mY, rock.mHalf, 12);
+        if (cell < 0 || nav.Nodes()[cell].mHazard || nav.Nodes()[cell].mRide || std::abs(nav.Nodes()[cell].mX - rock.mX) > NavGraph::GridStep(rock.mHalf) / 2)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::ePickUp;
+        step.mEdge = cell;
+        const std::size_t index = static_cast<std::size_t>(&rock - world.mLooseRocks.data());
+        add("Pick up the rock at " + std::to_string(rock.mX) + "," + std::to_string(rock.mY), {regionFact(cell), {Key::kRocks, world.mRocks}, {Key::RockTaken(index), 0}},
+            {{Key::kRocks, world.mRocks + 1}, {Key::RockTaken(index), 1}}, 150, step);
+    }
+}
+
+// AO: the beast he rides eating honey is only got off it by bees: a nest's swarm let out after him, and led past it (Elum's
+// VTakeDamage from the BeeSwarm, then Brain_1_HoneyAddiction gives the honey up). From three cells past it on the side
+// away from the nest. Scrabania's path 4: "Pull the lever and jump back down. Run to the left right past the Elum. The
+// bees will swarm him until he loses his appetite."
+void Domain::Builder::LeadBees()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    const World::MountAt& mount = world.mMount;
+    for (const Entity& honey : world.mEntities)
+    {
+        if (honey.mKind != EntityKind::eHoney || world.Switch(honey.mSwitch) != 0)
+        {
+            continue;
+        }
+        for (const Entity& nest : world.mEntities)
+        {
+            if (nest.mKind != EntityKind::eBeeNest || nest.mGone || nest.mSwitch <= 1)
+            {
+                continue;
+            }
+            const s32 dir = nest.CentreX() < mount.mX ? 1 : -1;
+            const s32 want = mount.mX + dir * 3 * NavGraph::GridStep(false);
+            s32 cell = -1;
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mRide || c.mHalf || c.mHazard || std::abs(c.mY - mount.mY) > 12 || (c.mX - mount.mX) * dir < 2 * NavGraph::GridStep(false) ||
+                    nav.CameraOf(c.mX, c.mY - 5) != nav.CameraOf(mount.mX, mount.mY - 5))
+                {
+                    continue;
+                }
+                if (cell < 0 || std::abs(c.mX - want) < std::abs(nav.Nodes()[cell].mX - want))
+                {
+                    cell = n;
+                }
+            }
+            if (cell < 0)
+            {
+                continue;
+            }
+            // (from wherever he is when they come out, at once: they are after him for only so long, BeeSwarm's chase time.
+            // The way there is the task's own, at a run. Pulled at the lever of 3603,316, they were gone by the time he
+            // was down by the beast crossing by crossing.)
+            std::vector<Goap::Fact> pre;
+            if (world.Switch(nest.mSwitch) == 0)
+            {
+                pre.push_back({Key::Switch(nest.mSwitch), 1});
+                // (from where its lever is: there next, before anything else)
+                for (const Entity& lever : world.mEntities)
+                {
+                    const s32 at = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == nest.mSwitch ? UseNode(nav, lever, nullptr) : -1;
+                    if (at >= 0 && pre.size() == 1)
+                    {
+                        pre.push_back(regionFact(at));
+                    }
+                }
+            }
+            else if (world.mBeesAfter.empty())
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eLeadBees;
+            step.mEntity = honey.mId;
+            step.mOther = nest.mId;
+            step.mEdge = cell;
+            add("Lead the bees of BeeNest#" + std::to_string(nest.mId) + " past the beast at Honey#" + std::to_string(honey.mId) + " to " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY),
+                pre, {{Key::Switch(honey.mSwitch), 1}}, 300, step);
+        }
+    }
+}
+
 void Domain::Builder::RingMuds()
 {
     const NavGraph& nav = mNav;
@@ -8455,6 +8572,11 @@ void Domain::Builder::RingMuds()
                 else if (e->mKind != EntityKind::eMovingBomb)
                 {
                     nearest = std::min(nearest, std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY));
+                    // (out of the reach of what they go up in, GroundExplosion: 113 either way and 50 up and down at its
+                    // biggest, and half his width. Scrabania's path 4: from 3362,801, 89 off the mines of 3451..3525, he
+                    // went up with them.)
+                    const s32 scale = at.mHalf ? 2 : 1;
+                    byStill = byStill || (std::abs(e->CentreX() - at.mX) < 125 / scale && std::abs(e->mY2 - at.mY) < 62 / scale);
                 }
                 else if (!ownBomb && (std::abs(e->CentreX() - at.mX) > World::kRingReach || std::abs(e->mY2 - at.mY) > World::kRingReach))
                 {

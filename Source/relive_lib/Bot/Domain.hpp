@@ -38,6 +38,11 @@ inline u32 SlogsOut(u32 entityId)
 {
     return 5000000 + entityId;
 }
+// A rock that lies about (World::mLooseRocks, by its place in that list) has been picked up
+inline u32 RockTaken(std::size_t index)
+{
+    return 9000000 + static_cast<u32>(index);
+}
 // A Mudokon is saved (1) or dead (2)
 inline u32 Mud(u32 entityId)
 {
@@ -59,6 +64,8 @@ static const u32 kSlogLoose = 10;
 static const u32 kShrykull = 11;
 // He has the ring's power (World::mRing): a chant blows up the bombs on his screen, and uses it up
 static const u32 kRing = 12;
+// The path's exit has been taken riding the beast (AO's Elum)
+static const u32 kRodeOut = 13;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
@@ -142,6 +149,8 @@ enum class StepKind : u8
     eDrink,     // drink at Brew machine mEntity
     eRingMud,   // from the cell mEdge, hello to Mudokon mEntity (EntityKind::eRingMud), then its code back: the ring, or its lever
     eRingBlast, // to the cell mEdge and chant with the ring's power: the bombs on that screen go up
+    eLeadBees,  // with the bees of nest mOther after him, past the beast at honey mEntity to the cell mEdge: they set upon it
+    ePickUp,    // to the cell mEdge, on a rock lying there, and crouch: he has it
     eSmashSlig, // pull lever mEntity as Slig mOther walks under the thing it drops (EntityKind::eDropper), timed to land on it
     eBells,     // at the cell mEdge on the screen of the bells mEntity (ChimeLock), take them over and ring their code
     ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it

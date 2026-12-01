@@ -113,6 +113,8 @@ struct BotMemory
     bool mWasInvisible = false;
     SligCycle mSligCycle;
     BombCycle mBombCycle;
+    // The rocks lying about to be picked up when he last stood (World::mLooseRocks)
+    std::size_t mLooseRocksSeen = 0;
     u32 mDashUntil = 0;
     bool mHoldInvis = false;
     // The frame the power to go unseen was last seen in hand (0: never)

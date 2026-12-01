@@ -102,6 +102,11 @@ enum class EntityKind : u8
     // by the ring's pulse, an explosion or the Shrykull. mInputs[0]: the switch that sets it going, for one that waits
     // for one (0 otherwise)
     eMovingBomb,
+    // AO's honey: the beast he rides goes for it and eats; HazardSwitch(mId) is on while it eats none of it (Elum's
+    // Brain_1_HoneyAddiction, given up when bees get it)
+    eHoney,
+    // AO's bee nest: its swarm comes out as its switch mSwitch is on and chases him (BeeNest, BeeSwarm)
+    eBeeNest,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -866,6 +871,8 @@ struct World final
         s32 mSwitch = -1;
         // Its motion, for the trace
         s32 mMotion = 0;
+        // After honey or eating it (Brain_1_HoneyAddiction, not fighting off bees): it can't be got on
+        bool mEating = false;
     };
     MountAt mMount;
     // The Mudokons of EntityKind::eRingMud about: where, whether one waits for his hello, or listens for its code now,
@@ -885,6 +892,9 @@ struct World final
     bool mRing = false;
     // AO's moving bombs about: where each is now
     std::vector<RockAt> mMovingBombs;
+    // AO's rocks lying still on a floor, to be picked up (Rock, eOnGround_3): crouched on, he has it
+    // (Abe::Motion_21_StandToCrouch). Scrabania's path 4, the one the well's flight knocks out of the sack at 2477,1169.
+    std::vector<RockAt> mLooseRocks;
     // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
     // keeps him ahead of them
     std::vector<RockAt> mBeesAfter;
@@ -1291,6 +1301,11 @@ struct World final
                 {
                     // (or the grenades did not get it: its floor is then gone onto as any Slig's is)
                     return e.mGone || mFleechKilled.count(e.mId) != 0 || mNoBomb.count(e.mId) != 0 ? 1 : 0;
+                }
+                if (e.mKind == EntityKind::eHoney && e.mSwitch == id)
+                {
+                    // (the beast at it, eating)
+                    return mMount.mLive && mMount.mEating && std::abs(mMount.mX - e.CentreX()) <= 150 && std::abs(mMount.mY - e.mY2) <= 40 ? 0 : 1;
                 }
                 if (e.mKind == EntityKind::eFlier && e.mSwitch == id)
                 {

@@ -7389,6 +7389,101 @@ TaskStep PasswordTask::Next(Bot& bot, const std::string& lastFailed)
 
 RingMudTask::~RingMudTask() = default;
 
+PickUpTask::~PickUpTask() = default;
+
+TaskStep PickUpTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    if (mRocksBefore < 0)
+    {
+        mRocksBefore = world.mRocks;
+    }
+    if (world.mRocks > mRocksBefore)
+    {
+        // (and up again)
+        return abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Done();
+    }
+    if (bot.AbeNode() != mAt && abe.mMove != Move::eCrouch)
+    {
+        if (!mGo)
+        {
+            mGo = GoToNode(mAt);
+        }
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        mGo.reset();
+        if (bot.AbeNode() != mAt)
+        {
+            return TaskStep::Failed("can't get to the rock");
+        }
+    }
+    if (++mTries > 6)
+    {
+        return TaskStep::Failed("the rock wasn't picked up");
+    }
+    if (abe.mMove == Move::eCrouch)
+    {
+        return TaskStep::Do(Prim::Press(Btn::eUp));
+    }
+    if (!abe.Settled())
+    {
+        mTries--;
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    return TaskStep::Do(Prim::Press(Btn::eDown));
+}
+
+LeadBeesTask::~LeadBeesTask() = default;
+
+TaskStep LeadBeesTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const Entity* honey = world.Find(mHoney);
+    if (!honey || world.Switch(honey->mSwitch) != 0)
+    {
+        return TaskStep::Done();
+    }
+    if (bot.AbeNode() != mAt)
+    {
+        if (!mGo)
+        {
+            mGo = GoToNode(mAt);
+        }
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            mGo.reset();
+            return TaskStep::Failed("can't get past the beast");
+        }
+    }
+    // (there: for the bees to come by it and set upon it)
+    if (world.mBeesAfter.empty() && ++mWaits > 60)
+    {
+        return TaskStep::Failed("the bees aren't after him to lead");
+    }
+    if (++mWaits > 300)
+    {
+        return TaskStep::Failed("the bees didn't take to the beast");
+    }
+    return TaskStep::Do(Prim::Wait(2));
+}
+
 TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
