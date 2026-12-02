@@ -6766,6 +6766,96 @@ bool GoToTask::StandClear(const World& world, s32 x, s32 y, bool half, s32 frame
     return true;
 }
 
+s32 GoToTask::MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within)
+{
+    // (his box with a margin: some 12 to a side as he stands, more as he turns and walks, and a mine that touches it goes
+    // off)
+    Body stand;
+    stand.mX = nav.Nodes()[node].mX;
+    stand.mY = nav.Nodes()[node].mY;
+    stand.mHalf = nav.Nodes()[node].mHalf;
+    stand.mBack = 18;
+    stand.mFront = 18;
+    const BombCycle::Box box = BombBody(stand);
+    if (bombs.Watching(stand.mHalf, box))
+    {
+        return 0;
+    }
+    for (s32 t = from; t <= from + within; t++)
+    {
+        if (bombs.HitsAnyWait(stand.mHalf, t, box))
+        {
+            return t - from;
+        }
+    }
+    return within + 1;
+}
+
+s32 GoToTask::WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run)
+{
+    // (some 2.8 pixels a frame walking at full scale, 6.2 running, and a few frames to turn, set off and stop)
+    const s32 scale = nav.Nodes()[from].mHalf ? 2 : 1;
+    const s32 dist = std::abs(nav.Nodes()[to].mX - nav.Nodes()[from].mX) * scale;
+    return run ? dist * 10 / 62 + 20 : dist * 10 / 28 + 12;
+}
+
+bool GoToTask::WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run)
+{
+    const NavNode& a = nav.Nodes()[from];
+    const NavNode& b = nav.Nodes()[to];
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mLine != a.mLine || c.mHalf != a.mHalf || c.mX < std::min(a.mX, b.mX) || c.mX > std::max(a.mX, b.mX) || static_cast<s32>(n) == to)
+        {
+            continue;
+        }
+        // (by it some frames either side of when he is there)
+        const s32 at = WalkFrames(nav, from, static_cast<s32>(n), run);
+        if (MinesClearFor(nav, bombs, static_cast<s32>(n), std::max(0, at - 6), 12) <= 12)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+s32 GoToTask::MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear)
+{
+    const NavNode& here = nav.Nodes()[from];
+    s32 best = -1;
+    s32 bestClear = frames - 1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& at = nav.Nodes()[n];
+        if (static_cast<s32>(n) == from || at.mLine != here.mLine || at.mHalf != here.mHalf || at.mRide || at.mHazard)
+        {
+            continue;
+        }
+        // (on along the floor with no wall between)
+        std::vector<s32> way;
+        const s32 to = static_cast<s32>(n);
+        if (!nav.FindPath(from, [to](s32 x)
+                          { return x == to; },
+                          [](const NavEdge& e) -> s32
+                          { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; }, way))
+        {
+            continue;
+        }
+        const s32 c = MinesClearFor(nav, bombs, to, WalkFrames(nav, from, to, true), 300);
+        if (c > bestClear && WayClearOfMines(nav, bombs, from, to, true))
+        {
+            best = to;
+            bestClear = c;
+        }
+    }
+    if (clear)
+    {
+        *clear = bestClear;
+    }
+    return best;
+}
+
 bool GoToTask::RollClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count)
 {
     if (path.empty() || count == 0)
@@ -7848,7 +7938,40 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Done();
     }
-    if (bot.AbeNode() != mAt)
+    // A mine going round where he talks to it: it hears him anywhere on its screen (Mudokon::Brain_2_SingSequenceIdle
+    // listens to what he says, not where from; he only has to face its way), so he talks from where he is and keeps out
+    // of the mine's way, running to where it is longest in coming as it comes. (Scrabania's path 9, a room the mine's
+    // track fills: "Keep moving to avoid the unpredictable mine and say "Hello" to the Mudokon until he offers a song
+    // for you to sing.")
+    const NavGraph& nav = bot.Nav();
+    const BombCycle& bombs = bot.GetBombCycle();
+    const s32 here = bot.AbeNode();
+    const bool dodging = bombs.Any() && here >= 0 && nav.Nodes()[here].mHalf == nav.Nodes()[mAt].mHalf && nav.CameraOf(nav.Nodes()[here].mX, nav.Nodes()[here].mY - 5) == nav.CameraOf(mud->CentreX(), mud->mY2 - 5);
+    if (dodging)
+    {
+        if (mRefuge >= 0 && here != mRefuge)
+        {
+            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mRefuge].mX, Gait::eRun));
+        }
+        mRefuge = -1;
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        const s32 clearHere = GoToTask::MinesClearFor(nav, bombs, here, 0, 45);
+        if (clearHere <= 45)
+        {
+            s32 clear = 0;
+            const s32 refuge = GoToTask::MineRefuge(nav, bombs, here, clearHere + 1, &clear);
+            if (refuge >= 0)
+            {
+                bot.Log("a mine comes: off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + ", clear for " + std::to_string(clear) + " frames there");
+                mRefuge = refuge;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[refuge].mX, Gait::eRun));
+            }
+        }
+    }
+    if (bot.AbeNode() != mAt && !dodging)
     {
         if (!mGo)
         {

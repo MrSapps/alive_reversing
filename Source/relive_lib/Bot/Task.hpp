@@ -242,6 +242,8 @@ private:
     s32 mHellos = 0;
     s32 mHelloAt = -1000;
     s32 mAfter = 0;
+    // Where he keeps out of the way of a mine that comes by (-1: none)
+    s32 mRefuge = -1;
 };
 
 class PasswordTask final : public Task
@@ -996,6 +998,16 @@ public:
     // SweepsClear's margins never find a moment under
     // Whether he can stand up where he crouches at x, y and stay stood for that many frames, clear of drills
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
+    // The frames he can stand at the cell from `from` on before a mine meets him, up to `within` (within + 1: none does;
+    // 0: one whose way isn't known yet can)
+    static s32 MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within);
+    // The cell run to along the floor from `from`, by cells each clear as he goes by, where he can stand longest once
+    // there before a mine meets him, if that is at least `frames` (else -1), and how long (clear)
+    static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr);
+    // The frames a walk (or run) from one cell to another along its floor takes, about
+    static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);
+    // Whether the cells along the floor from one to another are each clear of mines as he goes by, walking or running
+    static bool WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run);
     static bool RollClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count);
     // The drill that reaches a cell and runs as things are, or null
     static const Entity* SweepOver(const NavGraph& nav, const World& world, s32 node);

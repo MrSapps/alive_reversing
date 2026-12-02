@@ -112,20 +112,32 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
                 break;
             }
             cur = next;
+            // (round at the corner it comes back to, the start of a line it went on to by the map's next too: Scrabania's
+            // path 9, whose round is back at 1455,1202 from 1456,1201, and its stoppers are timed only on a round from
+            // its first corner)
+            const auto loops = [&track]()
+            {
+                for (std::size_t j = 0; j + 1 < track.mXs.size() && track.mLoopFrom < 0; j++)
+                {
+                    if (track.mXs[j] == track.mXs.back() && track.mYs[j] == track.mYs.back())
+                    {
+                        track.mLoopFrom = static_cast<s32>(j);
+                    }
+                }
+                return track.mLoopFrom >= 0;
+            };
             if (next->mX1 != x || next->mY1 != y)
             {
                 track.mXs.push_back(next->mX1);
                 track.mYs.push_back(next->mY1);
+                if (loops())
+                {
+                    break;
+                }
             }
             track.mXs.push_back(next->mX2);
             track.mYs.push_back(next->mY2);
-            for (std::size_t j = 0; j + 1 < track.mXs.size() && track.mLoopFrom < 0; j++)
-            {
-                if (track.mXs[j] == track.mXs.back() && track.mYs[j] == track.mYs.back())
-                {
-                    track.mLoopFrom = static_cast<s32>(j);
-                }
-            }
+            loops();
         }
         // (and those that lead to it, where it doesn't come round)
         for (s32 n = 0; n < 64 && !(track.mXs.back() == track.mXs[0] && track.mYs.back() == track.mYs[0]); n++)
@@ -187,6 +199,7 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
                 {
                     track.mStopAt.push_back(at);
                     track.mMinStop = track.mMinStop == 0 ? stop.mA : std::min(track.mMinStop, static_cast<s32>(stop.mA));
+                    track.mMaxStop = std::max(track.mMaxStop, static_cast<s32>(stop.mB));
                 }
             }
         }
@@ -762,10 +775,12 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         bomb.mFuture.clear();
         return;
     }
-    const auto along = [&](double x, double y)
+    // (where it is along the round: the nearest place on the track, or with `hint` of where it was, of the places
+    // nearly as near the one nearest that, round the way)
+    const auto along = [&](double x, double y, double hint)
     {
+        std::vector<std::pair<double, double>> near;
         double best = -1.0;
-        double at = 0.0;
         for (std::size_t i = 0; i + 1 < n; i++)
         {
             const double sx = track.mXs[i + 1] - track.mXs[i];
@@ -776,12 +791,25 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
                 continue;
             }
             const double t = std::max(0.0, std::min(1.0, ((x - track.mXs[i]) * sx + (y - track.mYs[i]) * sy) / len2));
-            const double dx = track.mXs[i] + t * sx - x;
-            const double dy = track.mYs[i] + t * sy - y;
-            if (best < 0.0 || dx * dx + dy * dy < best)
+            const double d = std::hypot(track.mXs[i] + t * sx - x, track.mYs[i] + t * sy - y);
+            near.push_back({d, round[i] + t * std::sqrt(len2)});
+            best = best < 0.0 || d < best ? d : best;
+        }
+        double at = 0.0;
+        double bestKey = -1.0;
+        for (const std::pair<double, double>& c : near)
+        {
+            if (c.first > best + (hint >= 0.0 ? 8.0 : 0.0))
             {
-                best = dx * dx + dy * dy;
-                at = round[i] + t * std::sqrt(len2);
+                continue;
+            }
+            double gap = std::fabs(c.second - hint);
+            gap = std::min(gap, lap - gap);
+            const double key = hint >= 0.0 ? gap : c.first;
+            if (bestKey < 0.0 || key < bestKey)
+            {
+                bestKey = key;
+                at = c.second;
             }
         }
         return at;
@@ -802,23 +830,35 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
         return Pt{static_cast<s32>((track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i])) * 256.0), static_cast<s32>((track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i])) * 256.0)};
     };
-    double s = along(bomb.mNow.mX / 256.0, bomb.mNow.mY / 256.0);
+    const double was = bomb.mHoverS;
+    double s = along(bomb.mNow.mX / 256.0, bomb.mNow.mY / 256.0, was);
+    bomb.mHoverS = s;
     if (bomb.mLastStep > 0)
     {
-        double ds = s - along(bomb.mPrev.mX / 256.0, bomb.mPrev.mY / 256.0);
+        double ds = s - (was >= 0.0 ? was : along(bomb.mPrev.mX / 256.0, bomb.mPrev.mY / 256.0, -1.0));
         ds = ds > lap / 2.0 ? ds - lap : ds < -lap / 2.0 ? ds + lap : ds;
-        bomb.mDir = ds >= 0.0 ? 1 : -1;
+        // (not from a step of next to nothing: the last as it stops is back a little, MovingBomb's speed going under
+        // nothing before it waits; that was taken for it turning round, at the stopper by 1526,1264 of Scrabania's path 9)
+        if (std::fabs(ds) >= 0.75)
+        {
+            bomb.mDir = ds >= 0.0 ? 1 : -1;
+        }
     }
     const double top = track.mPace / 256.0;
     const double accel = track.mHalf ? 0.25 : 0.5;
     double v = bomb.mLastStep / 256.0;
     // (0 going, 1 slowing, 2 stopped)
-    s32 state = bomb.mStill > 0 ? 2 : bomb.mSlowing ? 1 : 0;
-    s32 wait = state == 2 ? std::max(0, track.mMinStop - bomb.mStill) : 0;
+    s32 state = bomb.mStill > 0 || bomb.mNow.mWaitLeft >= 0 ? 2 : bomb.mSlowing ? 1 : 0;
+    // (the wait at the stop it is at as it is seen to be, else the least it can be, and that it can be longer)
+    const bool knownWait = state == 2 && bomb.mNow.mWaitLeft >= 0;
+    s32 wait = knownWait ? bomb.mNow.mWaitLeft : state == 2 ? std::max(0, track.mMinStop - bomb.mStill) : 0;
+    s32 stops = state == 2 && !knownWait ? 1 : 0;
     bomb.mFuture.clear();
+    bomb.mFutureStops.clear();
     for (s32 k = 0; k <= 700; k++)
     {
         bomb.mFuture.push_back(place(s));
+        bomb.mFutureStops.push_back(stops);
         if (state == 2)
         {
             if (wait-- <= 0)
@@ -835,6 +875,7 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
             {
                 state = 2;
                 wait = track.mMinStop;
+                stops++;
                 continue;
             }
             s += bomb.mDir * v;
@@ -1035,11 +1076,31 @@ bool BombCycle::At(u32 id, s32 frames, Box& box) const
 
 bool BombCycle::Hits(bool half, s32 frames, const Box& box) const
 {
+    // (a mine with stoppers ahead waits at each a random time: as late as it can be too, HitsAnyWait)
+    return HitsAnyWait(half, frames, box);
+}
+
+bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
+{
     for (const Bomb& b : mBombs)
     {
-        if (b.mSeen && b.mNow.mHalf == half && BoxAt(b, Place(b, frames), frames).Meets(box))
+        if (!b.mSeen || b.mNow.mHalf != half)
         {
-            return true;
+            continue;
+        }
+        const Track* track = b.mTrackAt >= 0 && b.mTrackAt < static_cast<s32>(mTracks.size()) ? &mTracks[static_cast<std::size_t>(b.mTrackAt)] : nullptr;
+        const s32 k = std::min(frames, static_cast<s32>(b.mFutureStops.size()) - 1);
+        // (each stop it comes to before then may be up to that much longer than the least: as late as that; and the
+        // stop it is at may end a little sooner than worked out, it isn't seen to stop the frame it does)
+        const bool stops = track && k >= 0 && !b.mFuture.empty();
+        const s32 spread = stops ? (track->mMaxStop - track->mMinStop) * b.mFutureStops[static_cast<std::size_t>(k)] : 0;
+        const s32 early = stops && b.mFutureStops[static_cast<std::size_t>(k)] > 0 ? 10 : 0;
+        for (s32 d = -early; d <= std::max(0, spread) && frames - d >= 0; d++)
+        {
+            if (BoxAt(b, Place(b, frames - d), frames - d).Meets(box))
+            {
+                return true;
+            }
         }
     }
     return false;

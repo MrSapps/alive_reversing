@@ -3122,6 +3122,12 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         bomb.mRight = box.w - FP_GetExponent(pObj->mXPos);
         bomb.mBottom = box.h - FP_GetExponent(pObj->mYPos);
         bomb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+        // (how long it waits yet at the stopper it is stopped at: Scrabania's path 9, the mine of the room of the ring
+        // Mudokon, which goes from stopper to stopper and waits at each between 30 and 60 frames)
+        if (pAoBomb && pAoBomb->mState == AO::MovingBomb::States::eWaitABit_4)
+        {
+            bomb.mWaitLeft = std::max(0, pAoBomb->mTimer - static_cast<s32>(sGnFrame));
+        }
         world.mBombs.push_back(bomb);
     }
 

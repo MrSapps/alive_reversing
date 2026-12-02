@@ -35,6 +35,9 @@ public:
         s32 mRight = 0;
         s32 mBottom = 0;
         bool mHalf = false;
+        // Stopped at a stopper: the frames until it sets off again (-1: not known, or it isn't stopped). AO's MovingBomb
+        // waits a random time there (between the stopper's least and most), which is only known by looking.
+        s32 mWaitLeft = -1;
     };
 
     struct Box final
@@ -63,6 +66,8 @@ public:
         // between stops is worked out as AO's MovingBomb goes (BombCycle::Hover)
         std::vector<double> mStopAt;
         s32 mMinStop = 0;
+        // (and the most)
+        s32 mMaxStop = 0;
         s32 mPace = 0;
         // The corner from which it goes round: 0 for one that is closed, one past the lines that lead into its
         // round (Scrabania's path 7's by the lever at 1389,2216), -1 for one that doesn't come round
@@ -134,6 +139,8 @@ public:
     bool At(u32 id, s32 frames, Box& box) const;
     // One of them at that scale meets the box that many frames from now
     bool Hits(bool half, s32 frames, const Box& box) const;
+    // The same with each stop of a mine with stoppers ahead of it waited any time it can be, not the least
+    bool HitsAnyWait(bool half, s32 frames, const Box& box) const;
     // A mine at that scale can meet the box at some time: its track goes there (one that is on no track of the
     // map: its lap does, or while that isn't known it is within 150 pixels now)
     bool Ever(bool half, const Box& box) const;
@@ -177,11 +184,16 @@ private:
         // (1 or -1), what it moved the last two frames (x256), where it was the frame before, and whether it is slowing to
         // a stop
         std::vector<Pt> mFuture;
+        // (and how many of its stops it has come to by then: each waits a random time, the least of which mFuture has)
+        std::vector<s32> mFutureStops;
         s32 mDir = 1;
         s32 mLastStep = 0;
         s32 mPrevStep = 0;
         Pt mPrev;
         bool mSlowing = false;
+        // Where it was along its round the last time Hover placed it (-1: not yet): at a corner its track crosses itself, the
+        // way it is on is the one it was on (Scrabania's path 9's stopper by the crossing at 1534,1262)
+        double mHoverS = -1.0;
     };
 
     static s32 Dist(const Pt& a, const Pt& b);
