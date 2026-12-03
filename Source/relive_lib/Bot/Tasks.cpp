@@ -4442,8 +4442,8 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // facing left, and the jump at it from the left went on under the ledge)
         const s32 hoistFeature = k < path.size() ? nav.Edges()[path[k]].mFeature : -1;
         const bool faces = hoistFeature >= 0 && (nav.Input().mFeatures[hoistFeature].mDir == 2 || (nav.Input().mFeatures[hoistFeature].mDir == 0) == first.mLeft);
-        // (one grabbed the other way, further off: at a run to it, not a roll; come into the nest's camera 11 already
-        // running, at 7433, he slides to 7508, a cell past its foot, and the step back turns him the way it is grabbed)
+        // (one grabbed the other way, further off: at a run to it, not a roll past it, and up held as he stands there:
+        // the game turns him and he climbs, no wait. The nest's camera 11, its Scrab in 29 frames behind him.)
         if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp && !faces)
         {
             const s32 dir = first.mLeft ? -1 : 1;
@@ -4455,6 +4455,8 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 bot.Log("in a hurry: at a run to the hoist at " + std::to_string(foot) + ", the stop's slide under it");
                 Prim run = Prim::MoveTo(foot, Gait::eRun);
                 run.mKeen = true;
+                run.mAfter = Btn::eUp;
+                mLastEdge = path[k];
                 return TaskStep::Do(run);
             }
         }

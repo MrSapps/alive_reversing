@@ -562,6 +562,22 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
     {
         return StepRoll(abe, bits);
     }
+    // (there, with the next move's buttons held: on through the turn the game puts first, done once he is into it)
+    if (mPhase == kAfterHeld || mPhase == kAfterGone)
+    {
+        if (mFrames > 3000)
+        {
+            return Fail("move timed out");
+        }
+        if (mPhase == kAfterHeld && (abe.mMove == Move::eIdle || abe.mMove == Move::eTurn))
+        {
+            bits = mPrim.mAfter;
+            return PilotStatus::eRunning;
+        }
+        // (and on until he stands again where it took him: up on the ledge)
+        mPhase = kAfterGone;
+        return abe.Settled() ? PilotStatus::eDone : PilotStatus::eRunning;
+    }
 
     const s32 grid2 = abe.Grid2();
     const s32 dx = mPrim.mX - abe.mX;
@@ -591,6 +607,14 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             // In the cell: half a cell either side of its middle
             if (dist2 * 2 <= grid2)
             {
+                // (the next move's buttons as he comes to a stand there, and done: AO's hoist starts on the first frame
+                // he stands with up held, the turn it needs first and all. The Scrabs' nest's camera 11, frames short.)
+                if (mPrim.mAfter != 0 && mPrim.mGait != Gait::eRoll)
+                {
+                    bits = mPrim.mAfter;
+                    mPhase = kAfterHeld;
+                    return PilotStatus::eRunning;
+                }
                 if (++mStill >= 2)
                 {
                     return PilotStatus::eDone;

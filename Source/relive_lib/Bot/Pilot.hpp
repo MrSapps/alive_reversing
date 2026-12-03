@@ -129,6 +129,9 @@ private:
     Prim mPrim;
     s32 mFrames = 0;
     s32 mPhase = 0;
+    // (a move to with its next move held as he stands there: Prim::mAfter; held, then he is off into it)
+    static const s32 kAfterHeld = 100;
+    static const s32 kAfterGone = 101;
     s32 mStill = 0;
     bool mSliding = false;
     bool mRolled = false;
