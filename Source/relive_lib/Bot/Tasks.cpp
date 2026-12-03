@@ -12112,7 +12112,7 @@ s32 UseTask::ClockOwed(const World& world, s32 sw, s32 want)
     return owed;
 }
 
-bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId)
+bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead)
 {
     const World& world = bot.GetWorld();
     const Entity* lev = world.Find(lever);
@@ -12133,18 +12133,23 @@ bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId)
     // Frames till it is down on the Slig's floor: the pull (the switch goes over some 8 frames into it), and the fall
     // (FallingItem.cpp: 1.8 more a frame, at most 20)
     const s32 scale = drop->mHalf ? 2 : 1;
-    s32 frames = 8;
+    s32 frames = 8 + ahead;
     s32 fell = 0;
-    for (s32 v = 0; fell < (slig->mY - drop->mY1) * 100 && frames < 200; frames++)
+    for (s32 v = 0; fell < (slig->mY - drop->mY1) * 100 && frames < 200 + ahead; frames++)
     {
         v = std::min(v + 180 / scale, 2000 / scale);
         fell += v;
     }
-    // Where the Slig is by then, walking (Slig's walk: some 3 a frame, 1.5 at half size), and whether that is under it
-    // (its box and the Slig's, half a cell either way)
+    // Where the Slig is by then, walking (Slig's walk: some 3 a frame, 1.5 at half size; AO's 2.77, measured in the
+    // Scrabanian Temple's path 3 from 1508 to 1425 in 30 frames: over the 69 frames of a timed pull the 3 put it 20 out,
+    // and it never came right), and whether that is under it (its box and the Slig's, half a cell either way)
     const bool walking = slig->mMotion == 2;
-    const s32 ahead = walking ? (slig->mFacingLeft ? -1 : 1) * frames * 3 / scale : 0;
-    return walking && std::abs(slig->mX + ahead - drop->CentreX()) <= 12 / scale;
+    const s32 pace = bot.IsAe() ? 300 : 277;
+    // (AO's stops at the pull, 15 frames into it, and stands there as the rock comes down: the Scrabanian Temple's path
+    // 3, pulled with it at 1430 walking to the crack at 1341, it stopped at 1389 and stood some 55 frames)
+    const s32 walks = bot.IsAe() ? frames : std::min(frames, ahead + 15);
+    const s32 walked = walking ? (slig->mFacingLeft ? -1 : 1) * walks * pace / 100 / scale : 0;
+    return walking && std::abs(slig->mX + walked - drop->CentreX()) <= 12 / scale;
 }
 
 TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
@@ -12153,6 +12158,15 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     if (!entity)
     {
         return TaskStep::Failed("no such entity");
+    }
+    // (used, and back into the cover it was timed from: whatever its switch does after, a dropper's goes off again)
+    if (mBackToCover)
+    {
+        if (bot.AbeNode() != mCoverNode && ++mCoverBack < 120)
+        {
+            return bot.Abe().Settled() ? TaskStep::Do(Prim::MoveTo(bot.Nav().Nodes()[mCoverNode].mX, Gait::eSneak)) : TaskStep::Do(Prim::Wait(1));
+        }
+        return TaskStep::Done();
     }
     // What it would start a drill over: a Mudokon there is drilled (the Mines' path 4, the lever at 637,1500 with
     // two blind ones on the ledge over it: they are to be led off first)
@@ -12336,6 +12350,14 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::Wait(2));
             }
         }
+        // (pulled out of a cover by it, timed to the Sligs in the background: back into it, and on from there as the way
+        // on is timed to them. The Scrabanian Temple's path 3: walked off the ledge from the lever, he was shot as he
+        // landed by the one that turned at the end of its beat.)
+        if (mTimedIn && mCoverNode >= 0)
+        {
+            mBackToCover = true;
+            return TaskStep::Do(Prim::Wait(1));
+        }
         return TaskStep::Done();
     }
 
@@ -12502,6 +12524,72 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             if (abe.mFacingLeft != faceLeft)
             {
                 return TaskStep::Do(Prim::Face(faceLeft));
+            }
+            // (timed from a cover by it, with Sligs in the background about and the lever in the open: waited for in
+            // the cover, and gone to at a sneak when what it is timed for will be then, and none of them looks there
+            // while he gets there and pulls it; pulled at once. The Scrabanian Temple's path 3: "Sneak to the left and
+            // pull the lever to crush the foreground Slig when he approaches the X-crack. Take off running as soon as
+            // you pull the lever to avoid the gunfire from the background Slig." Walked to and fro between the lever
+            // and the cover, the Slig below stopped to listen and never came under the rock.)
+            if (mWhenAhead && !mTimedIn)
+            {
+                const NavGraph& nav = bot.Nav();
+                const NavNode& n = nav.Nodes()[node];
+                s32 cover = -1;
+                const s32 cell = NavGraph::GridStep(n.mHalf);
+                const bool open = !n.mHalf && GoToTask::ZShooterAbout(nav, bot.GetWorld(), n.mX, n.mY) && !n.mZCover;
+                for (std::size_t k = 0; open && k < nav.Nodes().size(); k++)
+                {
+                    const NavNode& c = nav.Nodes()[k];
+                    if (c.mLine == n.mLine && c.mZCover && std::abs(c.mX - n.mX) <= 3 * cell && (cover < 0 || std::abs(c.mX - n.mX) < std::abs(nav.Nodes()[cover].mX - n.mX)))
+                    {
+                        cover = static_cast<s32>(k);
+                    }
+                }
+                if (cover >= 0)
+                {
+                    const NavNode& c = nav.Nodes()[cover];
+                    if (bot.AbeNode() != cover)
+                    {
+                        if (mZHides++ == 0)
+                        {
+                            bot.Log("#" + std::to_string(mEntity) + " is in the open to the Sligs in the background: timed from the cover at " + std::to_string(c.mX));
+                        }
+                        mTries--;
+                        return abe.Settled() ? TaskStep::Do(Prim::MoveTo(c.mX, Gait::eSneak)) : TaskStep::Do(Prim::Wait(1));
+                    }
+                    // (a sneak of 2.49 a frame, two to set off and three to stop and press, to where the pull begins:
+                    // measured there, 25 frames from 1589 to 1539)
+                    const s32 sneak = std::abs(c.mX - n.mX) * 100 / 249 + 5;
+                    // (not before their beats are known: as they are now is no guide to when one turns at its end)
+                    bool seen = !bot.GetSligCycle().Known();
+                    for (s32 f = 0; f <= sneak + 40 && !seen; f++)
+                    {
+                        seen = bot.GetSligCycle().SeenBy(n.mX, f) != 0 || (f <= sneak && bot.GetSligCycle().SeenBy((n.mX + c.mX) / 2, f) != 0);
+                    }
+                    if (seen || !mWhenAhead(bot, sneak))
+                    {
+                        if (mWhenWaits++ > 6000)
+                        {
+                            return TaskStep::Failed("no time for the lever");
+                        }
+                        mTries--;
+                        return TaskStep::Do(Prim::Wait(1));
+                    }
+                    bot.Log("to #" + std::to_string(mEntity) + " from the cover at " + std::to_string(c.mX) + ": it is time, and none of the Sligs in the background looks");
+                    mTimedIn = true;
+                    mCoverNode = cover;
+                    mTries--;
+                    return TaskStep::Do(Prim::MoveTo(n.mX, Gait::eSneak));
+                }
+            }
+            if (mTimedIn && bot.AbeNode() == node)
+            {
+                if (abe.mFacingLeft != faceLeft)
+                {
+                    return TaskStep::Do(Prim::Face(faceLeft));
+                }
+                return TaskStep::Do(Prim::Press(Btn::eAction));
             }
             if (mWhen && !mWhen(bot) && mWhenWaits++ < 6000)
             {
@@ -22713,6 +22801,29 @@ TaskStep SlogGuardTask::Next(Bot& bot, const std::string& lastFailed)
 TaskStep SlogFleeTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const AbeState& abe = bot.Abe();
+    // Into the well at the refuge, and done once out of it on his feet
+    if (mWellEdge >= 0)
+    {
+        if (mInWell)
+        {
+            const s32 at = bot.AbeNode();
+            if (abe.Settled() && abe.mOnGround && at >= 0 && at != mRefuge)
+            {
+                return TaskStep::Done();
+            }
+            if (++mHeld > 400)
+            {
+                return TaskStep::Failed("not out of the well");
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (bot.AbeNode() == mRefuge && abe.Settled())
+        {
+            mInWell = true;
+            mHeld = 0;
+            return TaskStep::Do(Prim::Press(Btn::eUp));
+        }
+    }
     // At a run, the way held from the air on, until the way off is a couple of cells ahead: the rest is the
     // pilot's (which would walk a stretch this short from a standstill)
     const s32 ahead = mLeft ? abe.mX - mFromX : mFromX - abe.mX;
@@ -22803,7 +22914,13 @@ TaskStep SlogFleeTask::Next(Bot& bot, const std::string& lastFailed)
                                          { return n == refuge; });
         mGo->SetHurry(true);
     }
-    return mGo->Next(bot, lastFailed);
+    const TaskStep step = mGo->Next(bot, lastFailed);
+    // (there with a well to go into: that is next, above)
+    if (mWellEdge >= 0 && step.mKind == TaskStep::Kind::eDone)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    return step;
 }
 
 TaskStep HideTask::Next(Bot& bot, const std::string& lastFailed)

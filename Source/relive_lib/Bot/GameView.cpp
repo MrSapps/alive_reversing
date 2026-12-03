@@ -2522,6 +2522,20 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        // (one there dead, its body not gone yet: the one of the map it is is gone for good, not one yet to be seen where
+        // the map starts it. The Scrabanian Temple's path 3: crushed by the rock of 3014, it was taken for one at 1489
+        // facing where the way down lands, and he waited at the lever for it until the Slig in the background shot him.)
+        if (pObj && pObj->Type() == ReliveTypes::eSlig && (pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0)))
+        {
+            const Guid& deadId = isAe ? pObj->mBaseGameObjectTlvInfo : static_cast<const AO::Slig*>(pObj)->field_134_tlvInfo;
+            for (std::size_t k = 0; k < world.mEntities.size(); k++)
+            {
+                if (world.mEntities[k].mKind == EntityKind::eSlig && deadId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+                {
+                    world.mEntities[k].mGone = true;
+                }
+            }
+        }
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eSlig && pObj->mHealth > FP_FromInteger(0))
         {
             SligAt slig;

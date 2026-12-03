@@ -3374,6 +3374,11 @@ std::string NavGraph::Text() const
         {
             out += "liftstop " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + " id " + std::to_string(f.mB) + (f.mA ? " start" : "") + (f.mD ? " startonly" : "") + (f.mSwitch > 1 ? " mover " + std::to_string(f.mSwitch) : "") + "\n";
         }
+        // (the covers from the Sligs in the background)
+        if (f.mKind == FeatureKind::eZCover)
+        {
+            out += "zcover " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + ".." + std::to_string(f.mY2) + "\n";
+        }
         // (and the hazards that go once their switch says so)
         if (f.mKind == FeatureKind::eHazard && f.mSwitch > 0)
         {

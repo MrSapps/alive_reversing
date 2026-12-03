@@ -5047,6 +5047,30 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
             }
         }
     }
+    // A Slig awake on its floor and screen whose beat never leaves that screen, with a security orb there so that it is
+    // no Slig to take over (no chanting under an orb): sooner dead first, which only another can do. ClearSligTask finds it
+    // so as it goes there and may give up, unless it raids from elsewhere: the plain use stays, dearer. (The Scrabanian
+    // Temple's path 3, the hand stone of 3019 under the orb at 1603 with the Slig that walks 1308..1490: "Now go right and
+    // kill the lone Slig then end your own miserable life".)
+    std::vector<Goap::Fact> sligGuards;
+    {
+        const NavNode& at = nav.Nodes()[node];
+        const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+        bool orb = false;
+        for (const Entity& e : world.mEntities)
+        {
+            orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
+        }
+        for (const Entity& slig : orb && !world.mInvisCharge ? world.mEntities : std::vector<Entity>{})
+        {
+            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+            if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && slig.mBeatMax > slig.mBeatMin &&
+                nav.CameraOf(slig.mBeatMin, sy - 5) == cam && nav.CameraOf(slig.mBeatMax, sy - 5) == cam && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                sligGuards.push_back({Key::Mud(slig.mId), 2});
+            }
+        }
+    }
     if (entity.mOp == 0 || entity.mOp == 2)
     {
         std::vector<Goap::Fact> pre{regionFact(node), {key, 0}};
@@ -5367,7 +5391,13 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on unseen by the Scrab", unseenAt, gives, useCost + 300, step);
                 pre.insert(pre.end(), scrabGates.begin(), scrabGates.end());
             }
-            add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on", pre, gives, useCost, step);
+            if (!sligGuards.empty())
+            {
+                std::vector<Goap::Fact> guarded = pre;
+                guarded.insert(guarded.end(), sligGuards.begin(), sligGuards.end());
+                add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on, the Slig that watches it gone", guarded, gives, useCost, step);
+            }
+            add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on", pre, gives, useCost + (sligGuards.empty() ? 0 : 1500), step);
         }
         // With Paramites loose on its floor and nothing that rids it of them: all the same, dear, so that
         // any other way is taken first. One alone keeps off him until it is cornered, and the tries
@@ -8562,6 +8592,31 @@ void Domain::Builder::SligBursts()
                     pull.mOther = lever.mId + 1;
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
                         pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
+                    // (and on from the lever to where another Slig is level with it on its screen, and shoot that: the
+                    // Scrabanian Temple's path 3, "Pull the lever to light the torch ... Now go right and kill the lone Slig
+                    // then end your own miserable life", the Slig that watches the hand stone)
+                    for (const Entity& other : world.mEntities)
+                    {
+                        if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                        {
+                            continue;
+                        }
+                        const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                        const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                        const s32 tcam = nav.CameraOf(tx, ty - 5);
+                        std::vector<s32> on;
+                        if (!nav.FindPath(use, [&nav, tx, ty, tcam](s32 x)
+                                          { const NavNode& c = nav.Nodes()[x];
+                                            return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                          SligWays(nav, world, false), on))
+                        {
+                            continue;
+                        }
+                        DomainStep both = pull;
+                        both.mTarget = other.mId + 1;
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it, then shoot Slig#" + std::to_string(other.mId),
+                            pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Mud(other.mId), 2}}, 950, both);
+                    }
                 }
                 // Or walked to where another Slig is level with it on its screen, within the 200 of a shot
                 // (ClearSligTask::AsSlig), and made to shoot it, across a gap too:

@@ -1506,12 +1506,18 @@ public:
         mAfter = bits;
     }
     // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
+    // (and when it is to be used that many frames from now, for a way to it timed to that: SetWhenAhead)
+    void SetWhenAhead(std::function<bool(const Bot& bot, s32 ahead)> when)
+    {
+        mWhenAhead = when;
+    }
     void SetWhen(std::function<bool(const Bot& bot)> when)
     {
         mWhen = std::move(when);
     }
     // Whether the thing lever drops lands on Slig sligId if the lever is pulled now (Domain's eSmashSlig)
-    static bool DropLandsOn(const Bot& bot, u32 lever, u32 sligId);
+    // (ahead: as it will be if pulled that many frames from now)
+    static bool DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead = 0);
 
 private:
     bool mMissLogged = false;
@@ -1530,9 +1536,16 @@ private:
     s32 mClockWaits = 0;
     s32 mLiftWaits = 0;
     std::function<bool(const Bot& bot)> mWhen;
+    std::function<bool(const Bot& bot, s32 ahead)> mWhenAhead;
+    // (gone to the lever from a cover by it, timed, at a sneak: pulled at once there, and back into that cover after)
+    bool mTimedIn = false;
+    s32 mCoverNode = -1;
+    s32 mCoverBack = 0;
+    bool mBackToCover = false;
     s32 mWhenWaits = 0;
-    // (frames waited for the Sligs in the background to look away for the pull)
+    // (frames waited for the Sligs in the background to look away for the pull, and times back into cover from it)
     s32 mZPullWaits = 0;
+    s32 mZHides = 0;
 };
 
 // Get a Mudokon to follow: go to it, hello, sorry or a slap if its mood needs it, follow me
@@ -3366,6 +3379,15 @@ private:
     // The way off is a running jump at a ledge (-1: not): taken out of the run, and the run is not stopped first
     s32 mJumpEdge = -1;
     bool mJumped = false;
+    // AO: the well at the refuge he goes into there (an edge), and whether he has (SlogRefuge's wells)
+    s32 mWellEdge = -1;
+    bool mInWell = false;
+public:
+    void SetWell(s32 edge)
+    {
+        mWellEdge = edge;
+    }
+private:
     s32 mHeld = 0;
     // The way off is a teleporter set off by a foot switch: -1 not looked at yet, 1 run over without a stop
     s32 mThrough = -1;

@@ -498,6 +498,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                        auto use = std::make_unique<UseTask>(lever, 1);
                                                        use->SetWhen([lever, slig](const Bot& bot)
                                                                     { return UseTask::DropLandsOn(bot, lever, slig); });
+                                                       use->SetWhenAhead([lever, slig](const Bot& bot, s32 ahead)
+                                                                         { return UseTask::DropLandsOn(bot, lever, slig, ahead); });
                                                        return use;
                                                    });
         }
@@ -5149,7 +5151,23 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
     // down to them.)
     const s32 fromX0 = at.mX;
     const bool half = at.mHalf;
-    if (!nav.FindPath(from, [graph, floorY, worldNow, fromX0, half](s32 n)
+    // (in AO the other side of a well on its floor, back on it: one after him loses him while he is in it and goes idle
+    // where it was. Measured in Scrabania's path 9, "the Slog is hot on your heels so jump into the well and pop back out
+    // on the right of him": into the well at 3412 with it 100 off, it leapt on past and stood at 3423, he out at 3462.)
+    // (gone to its near side, away from it, and into it there: SlogFleeTask::SetWell. One that throws him out on the
+    // far side, towards it, past where it is by then.)
+    std::map<s32, s32> wellIns;
+    for (std::size_t k = 0; !nav.Input().mIsAe && k < nav.Edges().size(); k++)
+    {
+        const NavEdge& w = nav.Edges()[k];
+        const NavNode& in = nav.Nodes()[w.mFrom];
+        if (w.mKind == EdgeKind::eWell && std::abs(in.mY - floorY) <= 45 && in.mHalf == half && std::abs(nav.Nodes()[w.mTo].mY - floorY) <= 45 &&
+            (nav.Nodes()[w.mTo].mX - in.mX) * side > 0 && (in.mX - at.mX) * side < 0)
+        {
+            wellIns.insert({w.mFrom, static_cast<s32>(k)});
+        }
+    }
+    if (!nav.FindPath(from, [graph, floorY, worldNow, fromX0, half, &wellIns](s32 n)
                       {
                           const NavNode& node = graph->Nodes()[n];
                           if (node.mHalf != half)
@@ -5160,7 +5178,7 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
                           {
                               if (!graph->Input().mIsAe)
                               {
-                                  return false;
+                                  return wellIns.count(n) != 0;
                               }
                               const s32 cell = NavGraph::GridStep(half);
                               s32 missing = 0;
@@ -5305,7 +5323,19 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         mFleeEdge = lastEdge >= 0 && nav.Edges()[lastEdge].mKind == EdgeKind::eRunJump ? lastEdge : -1;
         mFleeFrame = mAbe.mFrame;
         mWorld.mFleeing = true;
-        return std::make_unique<SlogFleeTask>(refuge, left, fromX, mFleeEdge);
+        auto flee = std::make_unique<SlogFleeTask>(refuge, left, fromX, mFleeEdge);
+        // (to a well on its floor, in AO: into it there, SlogRefuge's wells)
+        for (std::size_t k = 0; !mIsAe && k < nav.Edges().size(); k++)
+        {
+            const NavEdge& w = nav.Edges()[k];
+            if (w.mKind == EdgeKind::eWell && w.mFrom == refuge && std::abs(nav.Nodes()[w.mTo].mY - nav.Nodes()[refuge].mY) <= 45)
+            {
+                Log("into the well at " + std::to_string(nav.Nodes()[refuge].mX) + " and out at " + std::to_string(nav.Nodes()[w.mTo].mX) + ": the Slog loses him in it");
+                flee->SetWell(static_cast<s32>(k));
+                break;
+            }
+        }
+        return flee;
     }
     return nullptr;
 }
