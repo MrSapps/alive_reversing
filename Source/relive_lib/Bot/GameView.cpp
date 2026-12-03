@@ -20,6 +20,7 @@
 #include "../../AliveLibAO/Rock.hpp"
 #include "../../AliveLibAE/FallingItem.hpp"
 #include "../../AliveLibAO/Slig.hpp"
+#include "../../AliveLibAO/Slog.hpp"
 #include "../../AliveLibAE/Mudokon.hpp"
 #include "../../AliveLibAE/UXB.hpp"
 #include "../../AliveLibAO/UXB.hpp"
@@ -413,6 +414,8 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mLiftsStay = !isAe;
     in.mMapLaps = !isAe;
     in.mSligsPullLevers = !isAe;
+    in.mHopHighWallRay = !isAe;
+    in.mZBodyScale = isAe ? 100 : 170;
     in.mStandRoom = isAe ? 45 : 60;
     in.mFallForgive = isAe ? 0 : 240;
     in.mCamW = isAe ? 375 : 1024;
@@ -3195,7 +3198,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             slog.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
             const s32 anger = isAe ? static_cast<::Slog*>(pObj)->AngerSwitchId() : 0;
             slog.mWaking = slog.mAsleep && anger > 1 && (SwitchStates_Get(anger) != 0 || anger == soonOn);
-            slog.mChasing = isAe && static_cast<::Slog*>(pObj)->ChasingAbe();
+            slog.mChasing = isAe ? static_cast<::Slog*>(pObj)->ChasingAbe() : static_cast<AO::Slog*>(pObj)->ChasingAbe();
             world.mSlogs.push_back(slog);
             // (and its entity, the one of its TLV: there, and after him or not)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)

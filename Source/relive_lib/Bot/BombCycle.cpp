@@ -167,37 +167,53 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             {
                 round.push_back(round.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
             }
+            const double lap = round.back();
+            const auto placeAt = [&](double s, double& x, double& y)
+            {
+                std::size_t i = 0;
+                while (i + 2 < track.mXs.size() && round[i + 1] < s)
+                {
+                    i++;
+                }
+                const double span = round[i + 1] - round[i];
+                const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
+                x = track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i]);
+                y = track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i]);
+            };
             for (const NavFeature& stop : in.mFeatures)
             {
                 if (stop.mKind != FeatureKind::eBombStopper)
                 {
                     continue;
                 }
-                const double cx = (stop.mX1 + stop.mX2) / 2.0;
-                const double cy = (stop.mY1 + stop.mY2) / 2.0;
-                double best = -1.0;
-                double at = 0.0;
-                for (std::size_t i = 0; i + 1 < track.mXs.size(); i++)
+                // (it stops wherever it comes into the stopper's rectangle, MovingBomb's VTLV_Get_At_Of_Type at its
+                // place: on a track that crosses itself that is more than once a lap. Scrabania's path 9, the ring
+                // Mudokon's room: its track goes by its stoppers on two lines each, and it stops on both.)
+                const auto inside = [&](double s)
                 {
-                    const double sx = track.mXs[i + 1] - track.mXs[i];
-                    const double sy = track.mYs[i + 1] - track.mYs[i];
-                    const double len2 = sx * sx + sy * sy;
-                    if (len2 <= 0.0)
+                    double x = 0.0;
+                    double y = 0.0;
+                    placeAt(std::fmod(s + lap, lap), x, y);
+                    const s32 px = static_cast<s32>(std::floor(x));
+                    const s32 py = static_cast<s32>(std::floor(y));
+                    return px >= stop.mX1 && px <= stop.mX2 && py >= stop.mY1 && py <= stop.mY2;
+                };
+                bool found = false;
+                const double step = 0.5;
+                for (double s = 0.0; lap > 0.0 && s < lap; s += step)
+                {
+                    if (inside(s) && !inside(s - step))
                     {
-                        continue;
+                        track.mStopAt.push_back(s);
+                        found = true;
                     }
-                    const double t = std::max(0.0, std::min(1.0, ((cx - track.mXs[i]) * sx + (cy - track.mYs[i]) * sy) / len2));
-                    const double dx = track.mXs[i] + t * sx - cx;
-                    const double dy = track.mYs[i] + t * sy - cy;
-                    if (best < 0.0 || dx * dx + dy * dy < best)
+                    if (inside(s) && !inside(s + step))
                     {
-                        best = dx * dx + dy * dy;
-                        at = round[i] + t * std::sqrt(len2);
+                        track.mStopAtBack.push_back(s);
                     }
                 }
-                if (best >= 0.0 && best <= 40.0 * 40.0)
+                if (found)
                 {
-                    track.mStopAt.push_back(at);
                     track.mMinStop = track.mMinStop == 0 ? stop.mA : std::min(track.mMinStop, static_cast<s32>(stop.mA));
                     track.mMaxStop = std::max(track.mMaxStop, static_cast<s32>(stop.mB));
                 }
@@ -884,7 +900,7 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         v = std::min(top, v + accel);
         const double from = s;
         s += bomb.mDir * v;
-        for (const double stop : track.mStopAt)
+        for (const double stop : bomb.mDir >= 0 ? track.mStopAt : track.mStopAtBack)
         {
             // (past one this frame, round the lap either way)
             for (s32 wrap = -1; wrap <= 1 && state == 0; wrap++)

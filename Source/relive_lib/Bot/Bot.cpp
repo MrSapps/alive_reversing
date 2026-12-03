@@ -5251,6 +5251,14 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
             {
                 continue;
             }
+            // (in AO one that is awake only growls where it is until it is angered (AO Slog::Brain_1_Idle: by him within
+            // 100 of it, a while): Scrabania's path 9, the Slog by the bird portal at 4650, "chant to open it then turn and
+            // run". Fled from as he came onto its screen, he ran into the other one at 2544. The plan keeps him from
+            // going by one, Domain's loose Slogs.)
+            if (!mIsAe && !slog.mChasing)
+            {
+                continue;
+            }
             node = AbeNode();
         }
         else

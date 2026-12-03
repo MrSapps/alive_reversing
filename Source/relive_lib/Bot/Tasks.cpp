@@ -1759,7 +1759,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mWaited = true;
         // (not with a bone out for Slogs: that is eaten meanwhile; nor with a mine on the move after him, which a stop lets
         // catch him: Scrabania's path 7, come down off the running jumps past 4436 with the mine of 98 behind)
-        const s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() ? bot.RetryDelay() : 0;
+        s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() ? bot.RetryDelay() : 0;
+        // (nor longer than where he stands is clear of the mines going round, with time over to get out of their way
+        // after: Scrabania's path 9, the ring Mudokon's room, held back at 1614 as the mine came down onto him there)
+        const s32 at = bot.AbeNode();
+        if (delay > 0 && at >= 0 && bot.GetBombCycle().Any())
+        {
+            static const s32 kMineMargin = 30;
+            delay = std::min(delay, MinesClearFor(nav, bot.GetBombCycle(), at, 0, delay + kMineMargin) - kMineMargin);
+        }
         if (delay > 0)
         {
             return TaskStep::Do(Prim::Wait(delay));
@@ -5071,7 +5079,23 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // a screen's edge those cells aren't there to go, so a stop fewer than that past one is made from a full run
     // (Rupture Farms' path 16: run from 3562 onto the short floor that ends at 4424, stopped for at 4361, he slid
     // off its end). Walked.
-    for (std::size_t i = 0; i <= last && gait == Gait::eRun; i++)
+    // (with a Slog after him on his floor, run still where the floor goes on past the stop as far as the run slides him:
+    // at a walk they catch him. Scrabania's path 9: off the well at 3362 for the portal at 4561, the two from 1386 and 1571
+    // after him, walked to the stop at 4336 over the screen's edge, and caught there.)
+    bool slogAfter = false;
+    for (const SlogAt& slog : bot.GetWorld().mSlogs)
+    {
+        slogAfter = slogAfter || (slog.mChasing && !slog.mAsleep && std::abs(slog.mY - here.mY) <= 30);
+    }
+    bool slides = true;
+    if (slogAfter)
+    {
+        const NavNode& stopAt = nav.Nodes()[nav.Edges()[path[last]].mTo];
+        const s32 cell = NavGraph::GridStep(stopAt.mHalf);
+        const s32 ahead = nav.NodeAt(stopAt.mX + (first.mLeft ? -1 : 1) * (Kinematics{}.mRunLeave2 / 2 + 1) * cell, stopAt.mY, stopAt.mHalf);
+        slides = ahead < 0 || nav.Nodes()[ahead].mLine != stopAt.mLine;
+    }
+    for (std::size_t i = 0; i <= last && gait == Gait::eRun && slides; i++)
     {
         if (jump(i) && static_cast<s32>(last - i) < Kinematics{}.mRunLeave2 / 2)
         {
@@ -6766,7 +6790,7 @@ bool GoToTask::StandClear(const World& world, s32 x, s32 y, bool half, s32 frame
     return true;
 }
 
-s32 GoToTask::MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within)
+s32 GoToTask::MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within, s32 up)
 {
     // (his box with a margin: some 12 to a side as he stands, more as he turns and walks, and a mine that touches it goes
     // off)
@@ -6776,6 +6800,7 @@ s32 GoToTask::MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 nod
     stand.mHalf = nav.Nodes()[node].mHalf;
     stand.mBack = 18;
     stand.mFront = 18;
+    stand.mUp = up;
     const BombCycle::Box box = BombBody(stand);
     if (bombs.Watching(stand.mHalf, box))
     {
@@ -6799,7 +6824,7 @@ s32 GoToTask::WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run)
     return run ? dist * 10 / 62 + 20 : dist * 10 / 28 + 12;
 }
 
-bool GoToTask::WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run)
+bool GoToTask::WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run, s32 up)
 {
     const NavNode& a = nav.Nodes()[from];
     const NavNode& b = nav.Nodes()[to];
@@ -6812,7 +6837,7 @@ bool GoToTask::WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 
         }
         // (by it some frames either side of when he is there)
         const s32 at = WalkFrames(nav, from, static_cast<s32>(n), run);
-        if (MinesClearFor(nav, bombs, static_cast<s32>(n), std::max(0, at - 6), 12) <= 12)
+        if (MinesClearFor(nav, bombs, static_cast<s32>(n), std::max(0, at - 6), 12, up) <= 12)
         {
             return false;
         }
@@ -6820,11 +6845,12 @@ bool GoToTask::WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 
     return true;
 }
 
-s32 GoToTask::MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear)
+s32 GoToTask::MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear, bool* rolled)
 {
     const NavNode& here = nav.Nodes()[from];
     s32 best = -1;
     s32 bestClear = frames - 1;
+    bool bestRolled = false;
     for (std::size_t n = 0; n < nav.Nodes().size(); n++)
     {
         const NavNode& at = nav.Nodes()[n];
@@ -6842,16 +6868,30 @@ s32 GoToTask::MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, 
         {
             continue;
         }
+        // (a roll goes as fast as a run, some 6.2 a frame, and under what passes over him crouched: "Keep moving to avoid
+        // the unpredictable mine ... Quickly roll over and jump in before the mine finishes you off", Scrabania's path 9,
+        // where the mine comes down to the floor at each end of the room in turn and goes over the middle)
         const s32 c = MinesClearFor(nav, bombs, to, WalkFrames(nav, from, to, true), 300);
         if (c > bestClear && WayClearOfMines(nav, bombs, from, to, true))
         {
             best = to;
             bestClear = c;
+            bestRolled = false;
+        }
+        else if (rolled && c > bestClear && WayClearOfMines(nav, bombs, from, to, true, kRollUp))
+        {
+            best = to;
+            bestClear = c;
+            bestRolled = true;
         }
     }
     if (clear)
     {
         *clear = bestClear;
+    }
+    if (rolled)
+    {
+        *rolled = bestRolled;
     }
     return best;
 }
@@ -7287,6 +7327,19 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             {
                 if (bombs.Hits(still.mHalf, later, BombBody(still)))
                 {
+                    // (where he waits is met first: on foot, out of its way to where it is longest in coming, at a run or
+                    // a roll, and looked at again from there. Scrabania's path 9, on his way to the well at 1414 in the
+                    // ring Mudokon's room, waited where the mine came down on him.)
+                    s32 clear = 0;
+                    bool rolled = false;
+                    const s32 refuge = !nav.Nodes()[cur].mRide ? MineRefuge(nav, bombs, cur, later + 1, &clear, &rolled) : -1;
+                    if (refuge >= 0)
+                    {
+                        bot.Log("a mine comes where he waits: off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + (rolled ? " at a roll" : "") + ", clear for " + std::to_string(clear) + " frames there");
+                        mSteps--;
+                        step = TaskStep::Do(Prim::MoveTo(nav.Nodes()[refuge].mX, rolled ? Gait::eRoll : Gait::eRun));
+                        return true;
+                    }
                     break;
                 }
                 if (BombsClear(nav, bombs, path, span, false, 0, later, walks > 0 && nav.Nodes()[cur].mRide))
@@ -7951,7 +8004,7 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     {
         if (mRefuge >= 0 && here != mRefuge)
         {
-            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mRefuge].mX, Gait::eRun));
+            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mRefuge].mX, mRefugeRolled ? Gait::eRoll : Gait::eRun));
         }
         mRefuge = -1;
         if (!abe.Settled())
@@ -7962,12 +8015,14 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
         if (clearHere <= 45)
         {
             s32 clear = 0;
-            const s32 refuge = GoToTask::MineRefuge(nav, bombs, here, clearHere + 1, &clear);
+            bool rolled = false;
+            const s32 refuge = GoToTask::MineRefuge(nav, bombs, here, clearHere + 1, &clear, &rolled);
             if (refuge >= 0)
             {
-                bot.Log("a mine comes: off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + ", clear for " + std::to_string(clear) + " frames there");
+                bot.Log("a mine comes: off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + (rolled ? " at a roll" : "") + ", clear for " + std::to_string(clear) + " frames there");
                 mRefuge = refuge;
-                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[refuge].mX, Gait::eRun));
+                mRefugeRolled = rolled;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[refuge].mX, rolled ? Gait::eRoll : Gait::eRun));
             }
         }
     }
@@ -8011,6 +8066,14 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (!mSay.empty())
     {
+        // (a word keeps him where he is some 19 frames: not one the mine comes by in, nor so near its end that he has
+        // no time left to get out of its way. Scrabania's path 9: the last word of four said with the mine 19 off.)
+        static const s32 kWordFrames = 19;
+        static const s32 kWordMargin = 30;
+        if (dodging && GoToTask::MinesClearFor(nav, bombs, here, 0, kWordFrames + kWordMargin) <= kWordFrames + kWordMargin)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
         const u32 word = mSay.front();
         mSay.erase(mSay.begin());
         return TaskStep::Do(Prim::Wait(3, word));
@@ -8021,6 +8084,24 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (live && live->mWantsHello && mHellos < 4 && mWaits - mHelloAt > 60)
     {
+        // (with a mine going round: from where it is clear long enough for all of it, the hello, its song back and his
+        // code, some 50 frames and 19 a word, with time over; at once there if there is such a place, waiting where he
+        // is till there is. Dodging between the words, the Mudokon gave up listening, Scrabania's path 9.)
+        static const s32 kExchangeFrames = 50 + 4 * 19 + 30;
+        if (dodging && GoToTask::MinesClearFor(nav, bombs, here, 0, kExchangeFrames) <= kExchangeFrames)
+        {
+            s32 clear = 0;
+            bool rolled = false;
+            const s32 refuge = GoToTask::MineRefuge(nav, bombs, here, kExchangeFrames + 1, &clear, &rolled);
+            if (refuge >= 0)
+            {
+                bot.Log("off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + (rolled ? " at a roll" : "") + " to talk to the Mudokon, clear of the mine for " + std::to_string(clear) + " frames there");
+                mRefuge = refuge;
+                mRefugeRolled = rolled;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[refuge].mX, rolled ? Gait::eRoll : Gait::eRun));
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
         mHellos++;
         mHelloAt = mWaits;
         return TaskStep::Do(Prim::Wait(3, bot.SpeakHello()));
@@ -12426,6 +12507,30 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 mTries--;
                 return TaskStep::Do(Prim::Wait(1));
+            }
+            // (with Sligs in the background about: the pull stretches him out of a cover he stands in, some 40 to the
+            // side and 33 frames long, so not while one of them looks his way then. The Scrabanian Temple's path 3: the
+            // lever of 3014 at 1539,1175, pulled "in cover" and shot from 1308 as he pulled it.)
+            {
+                const NavGraph& nav = bot.Nav();
+                const NavNode& n = nav.Nodes()[node];
+                if (!n.mHalf && GoToTask::ZShooterAbout(nav, bot.GetWorld(), n.mX, n.mY) && !nav.ZCovered(n.mX, n.mY, -26, 26, 52))
+                {
+                    bool seen = false;
+                    for (s32 f = 0; f <= 40 && !seen; f++)
+                    {
+                        seen = bot.GetSligCycle().SeenBy(n.mX, f) != 0;
+                    }
+                    if (seen && mZPullWaits++ < 3000)
+                    {
+                        if (mZPullWaits == 1)
+                        {
+                            bot.Log("the Sligs in the background would see the pull of #" + std::to_string(mEntity) + ": waiting for them to look away");
+                        }
+                        mTries--;
+                        return TaskStep::Do(Prim::Wait(1));
+                    }
+                }
             }
             return TaskStep::Do(Prim::Press(Btn::eAction));
         case EntityKind::ePullRing:

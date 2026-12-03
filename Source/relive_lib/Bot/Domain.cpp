@@ -3285,6 +3285,8 @@ struct Domain::Builder final
     std::map<s32, u32> mCycledBy;
     // (where on those lines the Slogs are: x, and whether half-scale)
     std::multimap<s32, std::pair<s32, bool>> mLooseAt;
+    // (where those that are AO's awake and not after him yet are)
+    std::set<std::pair<s32, s32>> mIdleAoSlogs;
     // Domain::ZSights
     std::vector<ZSight> mZSights;
     std::map<s32, std::vector<u32>> mZapLines;
@@ -3612,6 +3614,56 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
     return stop.mSwitch <= 1 && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
 }
 
+// AO: onto a floor from another where a Slog is awake and not yet after him, by what is seen or, where its screen
+// isn't loaded, by the map. It is angered by him coming within 100 of it, and is after him then (AO Slog::Brain_1_Idle),
+// so the floor is one it is loose on (Key::kSlogLoose); not where a way out of the path comes first, between it and
+// where he comes on, which he takes before he is by it (Scrabania's path 9: the bird portal at 4561, the Slog at 4650).
+// On the floor of the two at 2438 and 2544 there is none: "head right and jump in the well before the Slogs can react".
+static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (nav.Input().mIsAe || from.mLine == to.mLine)
+    {
+        return false;
+    }
+    std::vector<s32> xs;
+    for (const SlogAt& slog : world.mSlogs)
+    {
+        if (!slog.mChasing && !slog.mAsleep && !world.SlogFed(slog) && std::abs(slog.mY - to.mY) <= 30)
+        {
+            xs.push_back(slog.mX);
+        }
+    }
+    for (const Entity& en : world.mEntities)
+    {
+        if (en.mKind == EntityKind::eSlog && !en.mGone && !en.mLive && en.mHalf == to.mHalf && std::abs(en.mY2 - to.mY) <= 30)
+        {
+            xs.push_back(en.CentreX());
+        }
+    }
+    for (const s32 x : xs)
+    {
+        const s32 at = nav.NodeAt(x, to.mY, to.mHalf, 30);
+        if (at < 0 || nav.Nodes()[at].mLine != to.mLine)
+        {
+            continue;
+        }
+        bool exitFirst = false;
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            const s32 fx = (f.mX1 + f.mX2) / 2;
+            exitFirst = exitFirst || ((f.mKind == FeatureKind::ePortal || f.mKind == FeatureKind::ePathExit || (f.mKind == FeatureKind::eDoor && f.mDestPath >= 0)) && f.mHalf == to.mHalf &&
+                                      std::abs(f.mY2 - to.mY) <= 40 && (fx - to.mX) * (x - fx) >= 0 && fx != x);
+        }
+        if (!exitFirst)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The start state: the regions, the switches, where he is, what he has
 void Domain::Builder::Start()
 {
@@ -3628,7 +3680,8 @@ void Domain::Builder::Start()
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
                                       RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
-                                      (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0); },
+                                      (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
+                                      OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -3702,7 +3755,12 @@ void Domain::Builder::Crossings()
     }
     for (const SlogAt& slog : world.mSlogs)
     {
-        const s32 at = slog.mChasing && !slog.mAsleep && !world.SlogFed(slog) ? nav.NodeAt(slog.mX, slog.mY, false, 30) : -1;
+        // (in AO one awake that isn't after him yet is as good as: it is angered by him coming within 100 of it, and then
+        // it is (AO Slog::Brain_1_Idle). Not on a floor with a way out between it and where he comes onto it, which he
+        // takes before he is by it: Scrabania's path 9, the bird portal at 4561 with the Slog at 4650. On the floor of
+        // the two at 2438 and 2544 there is none: "head right and jump in the well before the Slogs can react".)
+        const bool idleAo = !nav.Input().mIsAe && !slog.mChasing && !slog.mAsleep;
+        const s32 at = (slog.mChasing || idleAo) && !slog.mAsleep && !world.SlogFed(slog) ? nav.NodeAt(slog.mX, slog.mY, false, 30) : -1;
         // (not on a floor with a stretch of Slogs' own: that is shut and opened by its bones. FeeCo's path 9, where
         // the last bone is thrown down and run from.)
         bool penned = false;
@@ -3714,6 +3772,26 @@ void Domain::Builder::Crossings()
         {
             looseLines.insert(nav.Nodes()[at].mLine);
             mLooseAt.insert({nav.Nodes()[at].mLine, {slog.mX, nav.Nodes()[at].mHalf}});
+            if (idleAo)
+            {
+                mIdleAoSlogs.insert({slog.mX, slog.mY});
+            }
+        }
+    }
+    // (and in AO one awake by the map whose screen isn't loaded yet: it is there when he comes onto it, and he is near it
+    // by then. Scrabania's path 9: the two at 2438 and 2544, seen only as he came onto their screen at 2313.)
+    for (const Entity& en : world.mEntities)
+    {
+        if (nav.Input().mIsAe || en.mKind != EntityKind::eSlog || en.mGone || en.mLive)
+        {
+            continue;
+        }
+        const s32 at = nav.NodeAt(en.CentreX(), en.mY2, en.mHalf, 30);
+        if (at >= 0)
+        {
+            looseLines.insert(nav.Nodes()[at].mLine);
+            mLooseAt.insert({nav.Nodes()[at].mLine, {en.CentreX(), nav.Nodes()[at].mHalf}});
+            mIdleAoSlogs.insert({en.CentreX(), en.mY2});
         }
     }
     d.mStart.Set(Key::kSlogLoose, looseLines.empty() ? 0 : 1);
@@ -4083,7 +4161,14 @@ void Domain::Builder::Crossings()
             const auto range = mLooseAt.equal_range(to.mLine);
             for (auto it = range.first; it != range.second; ++it)
             {
-                looseThere = looseThere || FloorOpen(nav.Input(), world, it->second.first, to.mX, to.mY, it->second.second);
+                // (an idle one in AO: as OntoIdleAoSlogFloor has it, a way out between it and him is taken first)
+                bool idle = false;
+                for (const auto& sl : mIdleAoSlogs)
+                {
+                    idle = idle || (sl.first == it->second.first && std::abs(sl.second - to.mY) <= 30);
+                }
+                const bool exitFirst = idle && !OntoIdleAoSlogFloor(nav, world, e);
+                looseThere = looseThere || (!exitFirst && FloorOpen(nav.Input(), world, it->second.first, to.mX, to.mY, it->second.second));
             }
         }
         if (looseThere)
@@ -11812,7 +11897,11 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
 
 std::string Domain::ExitName(const NavGraph& nav, const NavExit& x)
 {
-    return "Exit " + std::to_string(nav.Nodes()[x.mNode].mX) + "," + std::to_string(nav.Nodes()[x.mNode].mY) + " to path " + std::to_string(nav.Input().mFeatures[x.mFeature].mDestPath);
+    // (one that needs no place to stand, a level loader, by where it is)
+    const NavFeature& f = nav.Input().mFeatures[x.mFeature];
+    const s32 ex = x.mNode >= 0 ? nav.Nodes()[x.mNode].mX : (f.mX1 + f.mX2) / 2;
+    const s32 ey = x.mNode >= 0 ? nav.Nodes()[x.mNode].mY : f.mY2;
+    return "Exit " + std::to_string(ex) + "," + std::to_string(ey) + " to path " + std::to_string(f.mDestPath);
 }
 
 bool Domain::FloorOpen(const NavInput& in, const World& world, s32 x1, s32 x2, s32 y, bool half)

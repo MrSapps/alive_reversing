@@ -225,6 +225,11 @@ private:
 public:
     Guid mTargetId = {};
     s16 mBitingTarget = 0;
+    // (read by the bot: it is after Abe. One that is awake and not yet after him only growls until he angers it.)
+    bool ChasingAbe() const
+    {
+        return mBrainState == 2;
+    }
 
 private:
     s16 mBrainState = 0;

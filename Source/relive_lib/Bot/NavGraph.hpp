@@ -142,8 +142,16 @@ struct NavInput final
     // Scrabania's path 7, "possess the Slig ... drop to the ground and pull the lever"). AE's levers are pulled by a Slig
     // only on a Glukkon's order (SligLeverTask), which its runs were planned with.
     bool mSligsPullLevers = false;
+    // A hop meets a wall only at its full height (AO's Abe::Motion_30_HopMid tests the one ray, 50 up; AE's tests 20 up
+    // too): over the top of a wall that comes down to below his knees. Scrabania's path 9, off the rock at 1529,217 over
+    // the wall at 1576 (196..267) to the arch at 1581,257.
+    bool mHopHighWallRay = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
+    // How wide Abe's box is to the background Sligs' cover against AE's, in hundredths: the widths ZCovered is given
+    // are AE's (13 a side standing). AO's is some 22 a side (Abe::VGetBoundingRect as Bullet::InZBulletCover tests it):
+    // the Scrabanian Temple's path 1, shot "in cover" at 5560 by the rock of 5555..5600.
+    s32 mZBodyScale = 100;
     // The size of a camera in world units, to tell which camera a point is in
     s32 mCamW = 375;
     s32 mCamH = 260;
@@ -195,6 +203,9 @@ struct NavEdge final
     s32 mWhen = -1;
     // The hazard (its feature) that has to be gone before it can be taken: a mine in the cell it leads into
     s32 mClear = -1;
+    // A running jump whose run-up goes over a hazard that can be got rid of (its feature): the edge's mClear, when
+    // neither end has one of its own
+    s32 mRunUpClear = -1;
     // The lift stop (its feature) over whose shaft it jumps: only while the lift is away from it
     s32 mShaft = -1;
     // A fall off a floor's end under something too low to walk off under: crouched first, and rolled off

@@ -244,6 +244,8 @@ private:
     s32 mAfter = 0;
     // Where he keeps out of the way of a mine that comes by (-1: none)
     s32 mRefuge = -1;
+    // (and rolled to, under the mine)
+    bool mRefugeRolled = false;
 };
 
 class PasswordTask final : public Task
@@ -1000,14 +1002,19 @@ public:
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
     // The frames he can stand at the cell from `from` on before a mine meets him, up to `within` (within + 1: none does;
     // 0: one whose way isn't known yet can)
-    static s32 MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within);
+    // (up: how tall he is there, standing or as low as a roll leaves him)
+    static s32 MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within, s32 up = kStandUp);
+    // How tall he is to the mines standing, and at most along a roll (crouched as it starts and ends: RollClear)
+    static const s32 kStandUp = 53;
+    static const s32 kRollUp = 34;
     // The cell run to along the floor from `from`, by cells each clear as he goes by, where he can stand longest once
     // there before a mine meets him, if that is at least `frames` (else -1), and how long (clear)
-    static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr);
+    // (rolled: that it is rolled to, under where the mines go by too high for that and not for a run)
+    static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr, bool* rolled = nullptr);
     // The frames a walk (or run) from one cell to another along its floor takes, about
     static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);
     // Whether the cells along the floor from one to another are each clear of mines as he goes by, walking or running
-    static bool WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run);
+    static bool WayClearOfMines(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 to, bool run, s32 up = kStandUp);
     static bool RollClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count);
     // The drill that reaches a cell and runs as things are, or null
     static const Entity* SweepOver(const NavGraph& nav, const World& world, s32 node);
@@ -1524,6 +1531,8 @@ private:
     s32 mLiftWaits = 0;
     std::function<bool(const Bot& bot)> mWhen;
     s32 mWhenWaits = 0;
+    // (frames waited for the Sligs in the background to look away for the pull)
+    s32 mZPullWaits = 0;
 };
 
 // Get a Mudokon to follow: go to it, hello, sorry or a slap if its mood needs it, follow me

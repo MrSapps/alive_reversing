@@ -677,6 +677,8 @@ s32 NavGraph::CameraOf(s32 x, s32 y) const
 
 bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
 {
+    lo = lo * mInput.mZBodyScale / 100;
+    hi = hi * mInput.mZBodyScale / 100;
     for (const NavFeature& f : mInput.mFeatures)
     {
         // (the game looks for the cover among what belongs to the screen the top of him is on: one of the next
@@ -1117,6 +1119,24 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         }
     }
     // Room to get up to speed: the cells to the take-off are plain floor
+    // (or one of them a hazard that can be got rid of, the jump only once it is: the Scrabanian Temple's path 1, "disarm
+    // the bomb ... run to the right jumping from the location of the now-disarmed bomb to clear the remaining ones")
+    s32 runUpClear = -1;
+    const std::size_t runUpFirst = edges.size();
+    struct RunUpMark final
+    {
+        std::vector<NavEdge>& mEdges;
+        std::size_t mFirst;
+        const s32& mClear;
+        ~RunUpMark()
+        {
+            for (std::size_t i = mFirst; mClear >= 0 && i < mEdges.size(); i++)
+            {
+                mEdges[i].mRunUpClear = mClear;
+            }
+        }
+    };
+    const RunUpMark mark{edges, runUpFirst, runUpClear};
     s32 x = n.mX;
     s32 runLine = n.mLine;
     for (s32 k = 0; k < kRunUpCells; k++)
@@ -1134,9 +1154,14 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
             node = other >= 0 ? NodeOnLine(other, nx) : -1;
             runLine = node >= 0 && std::abs(mNodes[node].mX - nx) <= step / 2 ? other : runLine;
         }
-        if (node < 0 || std::abs(mNodes[node].mX - nx) > step / 2 || mNodes[node].mHazard || mNodes[node].mLow || mNodes[node].mLiftStop >= 0 || WallBetween(x, x + dir * step, n.mY, n.mHalf))
+        const bool clearable = node >= 0 && mNodes[node].mHazard && mNodes[node].mClear >= 0 && runUpClear < 0 && !overLift;
+        if (node < 0 || std::abs(mNodes[node].mX - nx) > step / 2 || (mNodes[node].mHazard && !clearable) || mNodes[node].mLow || mNodes[node].mLiftStop >= 0 || WallBetween(x, x + dir * step, n.mY, n.mHalf))
         {
             return;
+        }
+        if (clearable)
+        {
+            runUpClear = mNodes[node].mClear;
         }
         x = nx;
     }
@@ -2212,6 +2237,25 @@ void NavGraph::Build(const NavInput& input)
                             {
                                 to = -1;
                             }
+                            // (and a floor that starts just past the end of his, at about his height, he comes down on
+                            // as he drifts out over it, before he is down to the floor under: Scrabania's path 9, off
+                            // the end of the floor at 2445 to the right onto the ledge from 2457 at the same 257, and
+                            // not the floor at 305 under it. The first five frames take him 45 down.)
+                            for (s32 t = 1; t <= 5; t++)
+                            {
+                                const s32 tx = nx + dir * (t * 277 / 100);
+                                s32 ty = 0;
+                                const s32 line = FloorBelow(tx, n.mY - 2, n.mHalf, &ty);
+                                if (line >= 0 && line != belowLine && ty < fy && ty <= n.mY + 45 * t * t / 25 / (n.mHalf ? 2 : 1))
+                                {
+                                    to = NodeOnLine(line, tx);
+                                    if (to >= 0 && std::abs(mNodes[to].mX - tx) > step)
+                                    {
+                                        to = -1;
+                                    }
+                                    break;
+                                }
+                            }
                         }
                         if (to >= 0 && (!mNodes[to].mHazard || mNodes[to].mClear >= 0))
                         {
@@ -2310,7 +2354,7 @@ void NavGraph::Build(const NavInput& input)
                 static const std::size_t kDropFloor = 9;
                 const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
                 const s32 scale = n.mHalf ? 2 : 1;
-                bool clear = !WallBetween(n.mX, n.mX + dir * step * 4, n.mY, n.mHalf);
+                bool clear = !WallBetween(n.mX, n.mX + dir * step * 4, n.mY, n.mHalf, mInput.mHopHighWallRay ? 50 / scale : 0);
                 for (s32 k = 1; k <= 3 && clear; k++)
                 {
                     s32 gy = 0;
@@ -2958,7 +3002,7 @@ void NavGraph::Build(const NavInput& input)
     // Into a cell with a mine, or out of one: not until the mine is gone
     for (NavEdge& e : edges)
     {
-        e.mClear = mNodes[e.mTo].mClear >= 0 ? mNodes[e.mTo].mClear : mNodes[e.mFrom].mClear;
+        e.mClear = mNodes[e.mTo].mClear >= 0 ? mNodes[e.mTo].mClear : mNodes[e.mFrom].mClear >= 0 ? mNodes[e.mFrom].mClear : e.mRunUpClear;
         // Into a flying Slig's stretch from outside it: not until the Slig is gone
         s32 danger = -1;
         s32 rid = -1;

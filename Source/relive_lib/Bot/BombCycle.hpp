@@ -65,6 +65,8 @@ public:
         // and its top pace (x256 a frame): where its laps come from the map (NavInput::mMapLaps), so that where it goes
         // between stops is worked out as AO's MovingBomb goes (BombCycle::Hover)
         std::vector<double> mStopAt;
+        // (the same for one that goes round the other way: where it comes into each from that side)
+        std::vector<double> mStopAtBack;
         s32 mMinStop = 0;
         // (and the most)
         s32 mMaxStop = 0;
