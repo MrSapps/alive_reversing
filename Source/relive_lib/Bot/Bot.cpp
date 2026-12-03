@@ -3171,6 +3171,13 @@ void Bot::MaybeCheckpoint(BaseMap& map)
             {
                 return;
             }
+            // (nor one on a ledge just over him, that comes down on him: the Scrabs' nest, saved at 1389 under the one of
+            // 1316,2138, and every try from there went the same way, twelve deaths to the end of the run)
+            const s32 over = (mAbe.mY - scrab.mY) * (mAbe.mHalfScale ? 2 : 1);
+            if (!scrab.mPossessed && !scrab.mFighting && scrab.mHalf == mAbe.mHalfScale && over > 30 && over <= 150 && std::abs(scrab.mX - mAbe.mX) * (mAbe.mHalfScale ? 2 : 1) < 200)
+            {
+                return;
+            }
         }
     }
     bool watched = false;
