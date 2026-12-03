@@ -24091,7 +24091,13 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
     s32 upThere = 0;
     s32 nearest = 100000;
     bool coming = false;
-    for (const Domain::LooseScrab& scrab : Domain::LooseScrabs(world))
+    // (AO: those that wait before they strike too, as Domain lures them: the Scrabanian Temple's path 7)
+    std::vector<Domain::LooseScrab> loose = Domain::LooseScrabs(world);
+    for (const Domain::LooseScrab& waits : bot.IsAe() ? std::vector<Domain::LooseScrab>() : Domain::LooseScrabs(world, true))
+    {
+        loose.push_back(waits);
+    }
+    for (const Domain::LooseScrab& scrab : loose)
     {
         const s32 at = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
         if (at < 0 || Domain::ScrabZone(nav, at) != zone)
@@ -24101,8 +24107,10 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
         upThere++;
         nearest = std::min(nearest, std::abs(scrab.mX - top.mX));
         const ScrabAt* live = world.ScrabOf(scrab.mId);
-        // (Scrab.hpp: 2 runs, 10 from a stand into a run, 16 from a walk into one)
-        coming = coming || (live && (live->mMotion == 2 || live->mMotion == 10 || live->mMotion == 16) && live->mFacesLeft == (top.mX < live->mX));
+        // (Scrab.hpp: 2 runs, 10 from a stand into a run, 16 from a walk into one; AO's are 100 + Motion_3_Run and
+        // Motion_11_StandToRun)
+        const bool runs = live && (bot.IsAe() ? (live->mMotion == 2 || live->mMotion == 10 || live->mMotion == 16) : (live->mMotion == 103 || live->mMotion == 111));
+        coming = coming || (runs && live->mFacesLeft == (top.mX < live->mX));
     }
     const bool hanging = abe.mMove == Move::eHang;
     const bool onTop = abe.mMove == Move::eIdle && std::abs(abe.mY - top.mY) <= 5 && std::abs(abe.mX - top.mX) <= 8;
@@ -24113,6 +24121,46 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
             if (upThere == 0)
             {
                 return TaskStep::Done();
+            }
+            // AO: where the foot of the hoist is where it comes down, a ledge level with its own on the same screen that
+            // it can't get onto from either: it sees him there, runs at him, off the end of its ledge and down, and he
+            // waits there for that. The Scrabanian Temple's path 7: its ledge has a wall at the right and comes down at
+            // the left, over the hoist, where it had him; from the ledge at 696 across the gap it is lured down safe.
+            if (!bot.IsAe())
+            {
+                s32 watch = -1;
+                const s32 topCam = nav.CameraOf(top.mX, top.mY - 5);
+                for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+                {
+                    const NavNode& n = nav.Nodes()[i];
+                    if (n.mHalf != top.mHalf || std::abs(n.mY - top.mY) > 8 || n.mLine == top.mLine || n.mHazard || nav.CameraOf(n.mX, n.mY - 5) != topCam || std::abs(n.mX - top.mX) > 250 ||
+                        Domain::ScrabZone(nav, static_cast<s32>(i)) == zone || (watch >= 0 && std::abs(n.mX - top.mX) >= std::abs(nav.Nodes()[watch].mX - top.mX)))
+                    {
+                        continue;
+                    }
+                    watch = static_cast<s32>(i);
+                }
+                if (watch >= 0)
+                {
+                    if (bot.AbeNode() != watch)
+                    {
+                        if (!mGo)
+                        {
+                            mGo = GoToNode(watch);
+                        }
+                        TaskStep step;
+                        if (!RunGo(mGo, bot, lastFailed, step) || step.mKind == TaskStep::Kind::eFailed)
+                        {
+                            return step;
+                        }
+                        bot.Log("on the ledge at " + std::to_string(nav.Nodes()[watch].mX) + "," + std::to_string(nav.Nodes()[watch].mY) + " for the Scrab to see him and come down off its own");
+                    }
+                    if (++mWaits > 1500)
+                    {
+                        return TaskStep::Failed("the Scrabs would not come down");
+                    }
+                    return TaskStep::Do(Prim::Wait(2));
+                }
             }
             if (!mGo && bot.AbeNode() != foot)
             {

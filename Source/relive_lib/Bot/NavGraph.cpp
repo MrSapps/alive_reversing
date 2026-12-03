@@ -2210,7 +2210,10 @@ void NavGraph::Build(const NavInput& input)
                     // right here.)
                     // (less the game's own allowance for a long one: Monsaic Lines' path 5, "jump off the ledge to the
                     // right", 417 down)
-                    s32 counted = n.mHalf ? fy - n.mY : height;
+                    // (the game counts what he falls in the world, the skip between screens and all, and forgives 240
+                    // of it once: the Scrabanian Temple's path 7, off 4436,213 to the floor at 795 a screen down, 342
+                    // seen, 582 in the world, dead)
+                    s32 counted = n.mHalf || !mInput.mIsAe ? fy - n.mY : height;
                     if (mInput.mFallForgive > 0 && counted > mInput.mFallForgive)
                     {
                         counted -= mInput.mFallForgive;
@@ -2665,7 +2668,10 @@ void NavGraph::Build(const NavInput& input)
             {
                 AddWellEdges(edges, from, airWell, EdgeKind::eHoistDown, kHoistCost + 60 + kWellCost, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }
-            else if (below >= 0)
+            // (AO: let go from the hang he falls as from the ledge, less some 40 he hangs below it, with the game's 240
+            // forgiven: the Scrabanian Temple's path 7, down from 4536,216 to the floor at 795 a screen down, dead.
+            // Its path 3, down from 1589,747 to 1176, he lives through.)
+            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall))
             {
                 AddEdge(edges, from, NodeOnLine(below, n.mX), EdgeKind::eHoistDown, kHoistCost + (fy - n.mY) / 6, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }

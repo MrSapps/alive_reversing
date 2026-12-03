@@ -11053,11 +11053,23 @@ void Domain::Builder::Scrabs()
     // What either makes safe is a stretch of floor (ScrabZone); whatever has to be done from a cell a Scrab can
     // get at him on now wants its stretch clear first, where there is a way to clear it.
     {
-        const std::vector<LooseScrab> loose = LooseScrabs(world);
+        std::vector<LooseScrab> loose = LooseScrabs(world);
+        // (AO: those that wait before they strike are lured off too: the Scrabanian Temple's path 7, "when the Scrab
+        // chases you run to the right ledge and jump up", the one on the lever's ledge, 45 frames' wait)
+        for (const LooseScrab& waits : nav.Input().mIsAe ? std::vector<LooseScrab>() : LooseScrabs(world, true))
+        {
+            loose.push_back(waits);
+        }
         const auto reached = [&](s32 node)
         {
             const NavNode& n = nav.Nodes()[node];
             return ScrabReaches(nav, world, n.mX, n.mY, n.mHalf);
+        };
+        // (and for what wants its stretch clear, AO: the ones that wait before they strike too, still)
+        const auto reachedAny = [&](s32 node)
+        {
+            const NavNode& n = nav.Nodes()[node];
+            return ScrabReaches(nav, world, n.mX, n.mY, n.mHalf, true, nullptr, nullptr, nullptr, !nav.Input().mIsAe);
         };
         const auto scrabsIn = [&](s32 zone)
         {
@@ -11156,7 +11168,7 @@ void Domain::Builder::Scrabs()
             bool clear = true;
             for (std::size_t i = 0; i < nav.Nodes().size() && clear; i++)
             {
-                clear = ScrabZone(nav, static_cast<s32>(i)) != zone || !reached(static_cast<s32>(i));
+                clear = ScrabZone(nav, static_cast<s32>(i)) != zone || !reachedAny(static_cast<s32>(i));
             }
             d.mStart.Set(Key::ScrabClear(zone), clear ? 1 : 0);
         }
@@ -11188,7 +11200,7 @@ void Domain::Builder::Scrabs()
                 default:
                     break;
             }
-            if (node >= 0 && reached(node) && clearable.count(ScrabZone(nav, node)))
+            if (node >= 0 && reachedAny(node) && clearable.count(ScrabZone(nav, node)))
             {
                 d.mActions[i].mPre.push_back({Key::ScrabClear(ScrabZone(nav, node)), 1});
             }
