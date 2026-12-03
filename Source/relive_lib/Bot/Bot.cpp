@@ -6244,6 +6244,12 @@ void Bot::Think(BaseMap& map)
                     {
                         mLiftAwayFails[mTaskAction] = LiftsKey();
                     }
+                    // (a Scrab that gives him no moment: given up on until what else there is has been tried, then
+                    // gone for anyway, ScrabWaryTask's kNoMoment)
+                    if (step.mWhy.find(ScrabWaryTask::kNoMoment) != std::string::npos)
+                    {
+                        mFailedActions[mTaskAction] = 2;
+                    }
                     // (what will be no different from anywhere else or at any other time: for good, at once)
                     if (step.mWhy.find("never leaves the screen") != std::string::npos || step.mWhy.find("the exit didn't lead out of the path") != std::string::npos)
                     {

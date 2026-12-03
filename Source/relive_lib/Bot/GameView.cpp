@@ -1140,6 +1140,7 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mBoomReached = false;
     world.mScrabParked.clear();
     world.mScrabBoundsLeft.clear();
+    world.mEnemyStoppers.clear();
     world.mScrabBoundsRight.clear();
     world.mSlogSpawners.clear();
     world.mSlogSpawnerTlvs.clear();
@@ -1558,6 +1559,12 @@ static void BuildEntities(BinaryPath& path, World& world)
                 case ReliveTypes::eScrabBoundRight:
                     world.mScrabBoundsRight.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY});
                     break;
+                case ReliveTypes::eEnemyStopper:
+                {
+                    const auto& t = static_cast<const relive::Path_EnemyStopper&>(tlv);
+                    world.mEnemyStoppers.push_back({tlv.mTopLeftX, tlv.mBottomRightX, tlv.mBottomRightY, static_cast<s32>(t.mStopDirection), t.mSwitchId});
+                    break;
+                }
                 case ReliveTypes::eScrab:
                     e.mKind = EntityKind::eScrab;
                     e.mHalf = static_cast<const relive::Path_Scrab&>(tlv).mScale == relive::reliveScale::eHalf;

@@ -25588,6 +25588,32 @@ std::vector<Domain::LooseScrab> ScrabWaryTask::Scrabs(const World& world, bool w
     return scrabs;
 }
 
+// AO: an enemy stopper between a Scrab and a cell that stops it going that way, the cell past what it reaches from
+// where it stops. At a run it looks two cells ahead for one and pulls up, skidding on some 75 (Scrab's
+// Brain_ChasingEnemy), and stood there it kicks what is a cell from it. The Scrabanian Temple's path 2: the Scrab
+// that ran at him from 1364 stopped at 1489, in the stopper at 1479..1553, and killed him at 1514; at the lever
+// at 1589 it stood and shrieked.
+static bool StopperBetween(const World& world, s32 scrabX, s32 x, s32 y, bool half)
+{
+    const s32 scale = half ? 2 : 1;
+    for (const std::array<s32, 5>& s : world.mEnemyStoppers)
+    {
+        if (std::abs(s[2] - y) * scale > 30 || world.Switch(s[4]) != 0)
+        {
+            continue;
+        }
+        if ((s[3] == 1 || s[3] == 2) && scrabX < s[0] && x > s[0] + 50 / scale)
+        {
+            return true;
+        }
+        if ((s[3] == 0 || s[3] == 2) && scrabX > s[1] && x < s[1] - 50 / scale)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<char> ScrabWaryTask::Hot(const Bot& bot, bool waitingOnly)
 {
     const NavGraph& nav = bot.Nav();
@@ -25599,7 +25625,8 @@ std::vector<char> ScrabWaryTask::Hot(const Bot& bot, bool waitingOnly)
         const NavNode& n = nav.Nodes()[i];
         for (const Domain::LooseScrab& scrab : scrabs)
         {
-            if (scrab.mHalf == n.mHalf && std::abs(scrab.mY - n.mY) * (n.mHalf ? 2 : 1) <= 30 && !Domain::GateBetween(nav, world, scrab.mX, n.mX, n.mY, n.mHalf) && !Domain::WallBetween(nav, scrab.mX, n.mX, n.mY, n.mHalf))
+            if (scrab.mHalf == n.mHalf && std::abs(scrab.mY - n.mY) * (n.mHalf ? 2 : 1) <= 30 && !Domain::GateBetween(nav, world, scrab.mX, n.mX, n.mY, n.mHalf) && !Domain::WallBetween(nav, scrab.mX, n.mX, n.mY, n.mHalf) &&
+                !(!bot.IsAe() && StopperBetween(world, scrab.mX, n.mX, n.mY, n.mHalf)))
             {
                 hot[i] = 1;
             }
@@ -25671,6 +25698,14 @@ static s32 WaryFrames(const NavGraph& nav, const std::vector<s32>& path, std::si
         case EdgeKind::eHoistDown:
             // (with the way on held as he lands he is off 7 frames sooner)
             frames = e.mKind == EdgeKind::eFall && i + 1 < path.size() && (nav.Edges()[path[i + 1]].mKind == EdgeKind::eWalk || nav.Edges()[path[i + 1]].mKind == EdgeKind::eRunJump) ? 9 : 16;
+            // (down a hoist that is let down from one side only he turns to it first, 12 frames, and faces that way
+            // after: the game turns him (Abe's IsFacingSameDirectionAsHoist). The Scrabanian Temple's path 2: walked
+            // left to the hole at 340, he turned right for 12 frames before letting himself down.)
+            if (e.mKind == EdgeKind::eHoistDown && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mDir != 2)
+            {
+                way = e.mLeft ? -1 : 1;
+                frames += dir != 0 && dir != way ? 12 : 0;
+            }
             break;
         case EdgeKind::eHoistUp:
             way = e.mLeft ? -1 : 1;
@@ -25825,6 +25860,11 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
         {
             stint.mLead += 13;
         }
+        // (and to the hoist, one let down from one side only: 10 frames, measured on the Scrabanian Temple's path 2)
+        if (first.mKind == EdgeKind::eHoistDown && first.mFeature >= 0 && nav.Input().mFeatures[first.mFeature].mDir != 2 && bot.Abe().mFacingLeft != first.mLeft)
+        {
+            stint.mLead += 10;
+        }
     }
     for (std::size_t i = stint.mFirst < 0 ? stint.mPath.size() : static_cast<std::size_t>(stint.mFirst); i < stint.mPath.size(); i++)
     {
@@ -25874,6 +25914,12 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
         else
         {
             t += WaryFrames(nav, stint.mPath, i, dir);
+            // (down a hoist off its floor he is in its reach until he hangs: the let down is 24 frames, not the 16
+            // that being on his feet after one onto it takes. The Scrabanian Temple's path 2, down at 415,705.)
+            if (e.mKind == EdgeKind::eHoistDown && static_cast<s32>(i) != stint.mFirst)
+            {
+                t += 10;
+            }
             // (a well takes him where it is, not where it leads)
             stint.mAt.push_back({nav.Nodes()[e.mKind == EdgeKind::eWell ? e.mFrom : e.mTo].mX, t});
         }
@@ -26865,6 +26911,14 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         // stops one, is not looked at, and a try that fails is tried again at another moment. The Scrabanian Temple's
         // door 8, past the three on the floor at 797 to the bells: one moment in five, measured, gets him by them.)
         const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && !after && !bitten;
+        // (but only once what else there is has been tried: the first time, the action is given up on for now. The
+        // Scrabanian Temple's path 2: back over the Scrab's floor from under it, the Scrab stood at the enemy stopper
+        // in the way of the jump, gone for anyway six times and killed each time, when rocks from the sack opened the
+        // way along the crawlway under it.)
+        if (goAnyway && bot.TaskActionFails() == 0)
+        {
+            return TaskStep::Failed(std::string(kNoMoment) + " (" + std::to_string(spare) + " to spare)");
+        }
         if (goAnyway && mWaits == GoAnywayAfter(bot))
         {
             bot.Log("no moment the Scrab leaves for a while: going for it anyway (" + std::to_string(spare) + " to spare)");

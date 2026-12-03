@@ -3256,6 +3256,8 @@ private:
 class ScrabWaryTask final : public Task
 {
 public:
+    // Why it fails when a Scrab has given no moment for a long while and nothing else has been tried yet
+    static constexpr const char* kNoMoment = "no moment the Scrab leaves for a while";
     ScrabWaryTask(std::string name, s32 goal, u32 entity, s32 value)
         : mName(std::move(name))
         , mGoal(goal)

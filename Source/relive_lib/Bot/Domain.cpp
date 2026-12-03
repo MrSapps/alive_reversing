@@ -204,12 +204,16 @@ bool Domain::SackJump(const NavGraph& nav, const Entity& sack, s32* from, s32* t
     const s32 cx = sack.CentreX();
     s32 bestDist = 0;
     bool found = false;
+    // (and with none, one it hangs level with the floor of: he goes through it as he takes off. The Scrabanian
+    // Temple's path 2, the sack at 209..233 beside the end of the ledge at 219.)
+    for (s32 level = 0; level < 2 && !found; level++)
     for (std::size_t i = 0; i < nav.Nodes().size(); i++)
     {
         const NavNode& n = nav.Nodes()[i];
         // A ledge the sack hangs at head height beside, one to four cells off
         const s32 dist = std::abs(n.mX - cx);
-        if (n.mHalf != sack.mHalf || n.mHazard || (n.mY - sack.mY2) * scale < 15 || (n.mY - sack.mY2) * scale > 75 || dist * scale < 25 || dist * scale > 100)
+        const bool height = level == 0 ? (n.mY - sack.mY2) * scale >= 15 && (n.mY - sack.mY2) * scale <= 75 : (n.mY - sack.mY1) * scale >= 5 && (n.mY - sack.mY2) * scale < 15;
+        if (n.mHalf != sack.mHalf || n.mHazard || !height || dist * scale < 25 || dist * scale > 100)
         {
             continue;
         }
@@ -629,7 +633,11 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
                     {
                         reaches = reaches || (e.mFrom == node && e.mTo == leverNode) || (e.mFrom == leverNode && e.mTo == node);
                     }
-                    if (node >= 0 && i == 0 && (!into || !reaches))
+                    // (nor one under a ceiling too low to stand up under: a lever is pulled standing. The Scrabanian
+                    // Temple's path 2, the lever at 1565,795 with the overhang at 1529..1553 over its left side: rolled
+                    // to 1539, he stayed crouched there until the Scrab came. Not one low only for a drill that goes by
+                    // overhead: he stands up there when it is away, the Mines' path 4.)
+                    if (node >= 0 && i == 0 && (!into || !reaches || (nav.Nodes()[node].mLow && nav.Nodes()[node].mSweepHigh < 0)))
                     {
                         node = -1;
                     }
@@ -744,6 +752,19 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
             if (nav.FloorBelow(cx, entity.mY1, entity.mHalf, &fy) >= 0 && fy - entity.mY2 <= (entity.mHalf ? 50 : 100))
             {
                 node = nav.NodeAt(cx, fy, entity.mHalf, 8);
+            }
+            // (AO's Abe does not jump up as high: one more than 75 over the floor is hit with a running jump off a
+            // ledge beside it where there is one. The Scrabanian Temple's path 2: the sack at 564 hangs 84 over the
+            // floor, out of reach of a jump up there, and level with the end of the ledge at 527: "jump off the
+            // ledge to the right and get the rock that you knocked loose". 76 is an assumed bound: AO sacks at 76
+            // or less have only ever been seen hit from under them.)
+            s32 jumpFrom = -1;
+            s32 takeoffX = 0;
+            bool jumpLeft = false;
+            if (node >= 0 && !nav.Input().mIsAe && (fy - entity.mY2) * (entity.mHalf ? 2 : 1) > 76 && SackJump(nav, entity, &jumpFrom, &takeoffX, &jumpLeft))
+            {
+                node = jumpFrom;
+                left = jumpLeft;
             }
             if (node < 0)
             {

@@ -950,6 +950,9 @@ struct World final
     // The ends the map gives the Scrabs' beats (x, floor y): a Scrab on its beat turns at the nearest either side
     std::vector<std::pair<s32, s32>> mScrabBoundsLeft;
     std::vector<std::pair<s32, s32>> mScrabBoundsRight;
+    // The map's enemy stoppers: x1, x2, floor y, the way they stop (0 left, 1 right, 2 both), their switch (they
+    // stop nothing while it is on)
+    std::vector<std::array<s32, 5>> mEnemyStoppers;
     // Where the map lets Slogs out once a switch is on: x, floor y, the switch
     std::vector<std::array<s32, 4>> mSlogSpawners;
     // For each of those: the path's own record of it (as mTlvs), and whether it has let out all it has (the map

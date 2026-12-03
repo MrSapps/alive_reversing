@@ -755,6 +755,16 @@ public:
     {
         return mRestores;
     }
+    // How often the action the task at hand is for has failed in all, forgiven or not (-1: a task for no action)
+    s32 TaskActionFails() const
+    {
+        if (mTaskAction.empty())
+        {
+            return -1;
+        }
+        const auto it = mFailedTotal.find(mTaskAction);
+        return it == mFailedTotal.end() ? 0 : it->second;
+    }
 
 private:
     void EnsureKnowledge(BaseMap& map);
