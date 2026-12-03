@@ -26711,8 +26711,31 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
             mGo = GoToNode(mGoal);
             return next();
         }
+        // (none just now, where there was one a moment ago: the Scrab off its screen for a while, where it can't be
+        // looked at. Waited for, a while. The Scrabanian Temple's door 8, the one on the floor under the lift of 28
+        // walking off to the right and back.)
+        // (AO, after 300 frames of it: anyway, as goAnyway below)
+        if (!bot.IsAe() && mFoundAt >= 0 && static_cast<s32>(bot.Abe().mFrame) - mFoundAt >= 300 && mWentAt == 0)
+        {
+            bot.Log("no moment the Scrab leaves for a while: going for it anyway");
+            std::vector<s32> on;
+            if (nav.FindPath(cur, mGoal, bot.EdgeCostFn(true), on))
+            {
+                bot.KeepTo(std::set<s32>(on.begin(), on.end()));
+                mKept = &bot;
+            }
+            mWentAt = bot.Abe().mFrame;
+            mGo = GoToNode(mGoal);
+            mGo->SetHurry(true);
+            return next();
+        }
+        if (mFoundAt >= 0 && static_cast<s32>(bot.Abe().mFrame) - mFoundAt < 300 && mWentAt == 0)
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
         return TaskStep::Failed("no way there that the Scrab leaves time for");
     }
+    mFoundAt = static_cast<s32>(bot.Abe().mFrame);
     const s32 target = stint.mTarget;
     const auto go = [&]() -> TaskStep
     {
@@ -26803,7 +26826,15 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         {
             bitten = bitten || (f.mHalf == nav.Nodes()[cur].mHalf && std::abs(f.mY - nav.Nodes()[cur].mY) <= 30 && std::abs(f.mX - nav.Nodes()[cur].mX) * (f.mHalf ? 2 : 1) <= 200);
         }
-        if (bitten ? spare < kWaryLeast : (after || !enough))
+        // (AO: with no moment at all for a long while, one anyway: what the Scrabs do among themselves, a fight that
+        // stops one, is not looked at, and a try that fails is tried again at another moment. The Scrabanian Temple's
+        // door 8, past the three on the floor at 797 to the bells: one moment in five, measured, gets him by them.)
+        const bool goAnyway = !bot.IsAe() && mWaits >= 300 && !after && !bitten;
+        if (goAnyway && mWaits == 300)
+        {
+            bot.Log("no moment the Scrab leaves for a while: going for it anyway (" + std::to_string(spare) + " to spare)");
+        }
+        if ((bitten ? spare < kWaryLeast : (after || !enough)) && !goAnyway)
         {
             if (!mSaid)
             {

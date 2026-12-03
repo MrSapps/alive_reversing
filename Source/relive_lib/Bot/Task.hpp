@@ -3279,6 +3279,8 @@ public:
     static bool Wanted(const Bot& bot, s32 goal, u32 entity, std::string* note = nullptr, bool chased = false);
 
 private:
+    // (when a way over its floor was last found)
+    s32 mFoundAt = -1;
     struct Stint final
     {
         // The edges of the way from where he is: mFirst is the first onto the Scrab's floor (-1: none on the way)
