@@ -3717,6 +3717,11 @@ static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& w
     }
     return out;
 }
+bool Domain::AoScrabOnLift(const NavGraph& nav, const World& world)
+{
+    return !AoScrabLifts(nav, world).empty();
+}
+
 static bool OntoAoScrabFloor(const NavGraph& nav, const World& world, const NavEdge& e, const std::vector<AoScrabLift>& lifts)
 {
     if (lifts.empty())
@@ -8472,8 +8477,13 @@ void Domain::Builder::ChimeLocks()
             {
                 continue;
             }
+            // (the nearest no loose Scrab gets at him on before the nearest of all: the bells are rung from anywhere
+            // on their screen, one that waits before it strikes counted too. The Scrabanian Temple's path 6: from the ledge at 697 over the floor the Scrab
+            // of 4426 walks.)
             const auto it = from.find(d.mRegions[n]);
-            if (it == from.end() || std::abs(at.mX - lock.mX1) < std::abs(nav.Nodes()[it->second].mX - lock.mX1))
+            const bool scrabbed = ScrabReaches(nav, world, at.mX, at.mY, at.mHalf, true, nullptr, nullptr, nullptr, true);
+            const bool itScrabbed = it != from.end() && ScrabReaches(nav, world, nav.Nodes()[it->second].mX, nav.Nodes()[it->second].mY, nav.Nodes()[it->second].mHalf, true, nullptr, nullptr, nullptr, true);
+            if (it == from.end() || (itScrabbed && !scrabbed) || (itScrabbed == scrabbed && std::abs(at.mX - lock.mX1) < std::abs(nav.Nodes()[it->second].mX - lock.mX1)))
             {
                 from[d.mRegions[n]] = static_cast<s32>(n);
             }

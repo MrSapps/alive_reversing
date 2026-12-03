@@ -541,6 +541,8 @@ struct Domain final
     static std::vector<LooseScrab> LooseScrabs(const World& world, bool waiting = false);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
+    // Whether a loose Scrab (AO) stands on a lift that a lever of the path can send away with it (AoScrabLifts)
+    static bool AoScrabOnLift(const NavGraph& nav, const World& world);
     // Whether two or more Paramites are on the floor at x, y with no wall between them and there: together they
     // hunt him along it, faster than he runs (alone one keeps off him)
     static bool ParamitePack(const NavGraph& nav, const World& world, s32 x, s32 y, bool half);

@@ -3279,6 +3279,7 @@ public:
     static bool Wanted(const Bot& bot, s32 goal, u32 entity, std::string* note = nullptr, bool chased = false);
 
 private:
+    static s32 GoAnywayAfter(const Bot& bot);
     // (when a way over its floor was last found)
     s32 mFoundAt = -1;
     struct Stint final

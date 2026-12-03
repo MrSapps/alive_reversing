@@ -32,6 +32,10 @@ Bot::Bot() = default;
 Bot::~Bot()
 {
     Input().mAutomationInput = 0;
+    // (the task first, while the rest is still there: a ScrabWaryTask puts back the cells the bot was kept to as
+    // it goes, and the bot's set of them is gone by the time its members are)
+    mReflex.reset();
+    mTask.reset();
 }
 
 void Bot::Do(const Prim& prim)
@@ -56,6 +60,7 @@ void Bot::Start(const Profile& profile)
     mProfile = profile;
     mRng.Seed(profile.mSeed);
     mAuto = true;
+    mReflex.reset();
     mTask.reset();
     mState = BotState::eRunning;
     mWhy.clear();
@@ -87,6 +92,7 @@ void Bot::Start(const Profile& profile)
 void Bot::Stop()
 {
     mAuto = false;
+    mReflex.reset();
     mTask.reset();
     mPilotActive = false;
     mPilotPending = false;
@@ -1291,6 +1297,7 @@ bool Bot::Replan(BaseMap& map)
         mGlukkonWaits = mAbe.mMotion == 112 ? mGlukkonWaits : 0;
     }
     // (the task before it gone first: what it held the route to is let go of before the next is looked for)
+    mReflex.reset();
     mTask.reset();
     mTask = MakeTask(domain, first);
     // Crossings on foot that follow one another the same way along a floor are gone in one go, not a stop
@@ -2960,6 +2967,7 @@ void Bot::StuckNow(const std::string& why)
 {
     mState = BotState::eStuck;
     mWhy = why;
+    mReflex.reset();
     mTask.reset();
     Log("STUCK: " + why);
 }
@@ -3076,6 +3084,22 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     if (mAbe.mTransition || mHold > 0 || !Checkpoint::CanSave(map))
     {
         return;
+    }
+    // (AO: nor on the floor of a loose Scrab near him: the tries from such a save are all lost the same way. The
+    // Scrabanian Temple's path 6, saved standing on the floor at 797 on the way to the bells, the Scrab of 4436
+    // coming: five tries from it, each dead at the ledge he jumped for.)
+    // (one out of its reach is no matter: the Scrabanian Temple's door 8, saved in the alcove behind the stone wall
+    // with the Scrab on the lift by it, gone back to when the first way from there failed)
+    if (!IsAe() && mKnow)
+    {
+        for (const ScrabAt& scrab : mWorld.mScrabs)
+        {
+            if (!scrab.mPossessed && !scrab.mFighting && scrab.mHalf == mAbe.mHalfScale && std::abs(scrab.mY - mAbe.mY) <= 30 && std::abs(scrab.mX - mAbe.mX) < 640 &&
+                Domain::ScrabReaches(mKnow->mNav, mWorld, mAbe.mX, mAbe.mY, mAbe.mHalfScale, true, nullptr, nullptr, nullptr, true))
+            {
+                return;
+            }
+        }
     }
     bool watched = false;
     for (const SligAt& slig : mWorld.mSligs)

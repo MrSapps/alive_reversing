@@ -693,6 +693,27 @@ bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
 
 s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch, s32 knownValue) const
 {
+    // (not past a wall on the way that is taller than he flies: he flies into it and comes down on this side. The
+    // Scrabanian Temple's path 6: the background well at 6506 throws him at the lever's ledge past the wall at 7772,
+    // the edge of the screen, and he is on the ledge at 7758, not the cell beyond the wall at 7783. A low one he is
+    // thrown over: the Mudanchee vaults' path 6, whose well at 912 puts him at 1012 past a wall 60 high at 1000. Only
+    // back the way he came, to no nearer than where he was thrown from: the Brewery's path 17, whose well at 412 puts
+    // him down at 410 under a ledge's wall at 425, stays at 412.)
+    const auto nodeOnLine = [&](s32 line, s32 at) -> s32
+    {
+        s32 node = NodeOnLine(line, at);
+        const s32 back = at < fromX ? 1 : -1;
+        for (s32 k = 0; node >= 0 && k < 4; k++)
+        {
+            const s32 prev = NodeOnLine(line, mNodes[node].mX + back * GridStep(half));
+            if (prev < 0 || prev == node || std::abs(mNodes[prev].mX - fromX) >= std::abs(mNodes[node].mX - fromX) || !WallBetween(mNodes[node].mX, mNodes[prev].mX, mNodes[node].mY, half, half ? 50 : 100))
+            {
+                break;
+            }
+            node = prev;
+        }
+        return node;
+    };
     // Which way a well further along goes: by the switch the chain was started with if it is the same one
     const auto whenOf = [&](const NavFeature& f)
     {
@@ -758,10 +779,10 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
             const s32 on = FloorBelow(nx, y - 40, half, &ny);
             if (on >= 0 && std::abs(ny - fy) <= 12)
             {
-                return NodeOnLine(on, nx);
+                return nodeOnLine(on, nx);
             }
         }
-        return NodeOnLine(under, x);
+        return nodeOnLine(under, x);
     }
     // Nothing under it: he flies on the way he was thrown and drops onto, or catches the edge of, what is next
     const s32 dir = x < fromX ? -1 : 1;
@@ -778,10 +799,10 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
         }
         if (line >= 0 && k * step * (half ? 2 : 1) <= 2 * frames + 25)
         {
-            return NodeOnLine(line, nx);
+            return nodeOnLine(line, nx);
         }
     }
-    return under >= 0 ? NodeOnLine(under, x) : -1;
+    return under >= 0 ? nodeOnLine(under, x) : -1;
 }
 
 void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32& y) const
