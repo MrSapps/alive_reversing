@@ -15,6 +15,7 @@
 #include "../../AliveLibAE/BrewMachine.hpp"
 #include "../../AliveLibAE/Input.hpp"
 #include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/Bat.hpp"
 #include "../../AliveLibAO/FallingItem.hpp"
 #include "../../AliveLibAO/MovingBomb.hpp"
 #include "../../AliveLibAO/Rock.hpp"
@@ -2687,6 +2688,16 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
     world.mInvisEver = world.mInvisEver || world.mInvisCharge || world.mInvisible;
     world.mScrabs.clear();
+    world.mBats.clear();
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eBat)
+        {
+            const AO::Bat* bat = static_cast<const AO::Bat*>(pObj);
+            world.mBats.push_back({FP_GetExponent(bat->mXPos), FP_GetExponent(bat->mYPos), static_cast<s32>(bat->mBatState)});
+        }
+    }
     world.mParamites.clear();
     const std::vector<SlurgAt> slurgsBefore = world.mSlurgs;
     world.mSlurgs.clear();

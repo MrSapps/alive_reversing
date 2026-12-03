@@ -26026,6 +26026,12 @@ static s32 WaryFrames(const NavGraph& nav, const std::vector<s32>& path, std::si
             frames = run >= 3 ? 2 : 24;
             break;
         }
+        case EdgeKind::eLift:
+            // (up off its floor on a lift: out of its reach once the platform has risen a little, some 24 frames from
+            // the start, not the whole ride. The Scrabanian Temple's path 5, up from 4461,1279: "get on the elevator and
+            // start going up as the Scrab charges". Down, the whole ride.)
+            frames = to.mY < from.mY ? 24 : std::max(6, e.mCost);
+            break;
         default:
             frames = std::max(6, e.mCost);
             break;
@@ -26351,9 +26357,12 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanFor(const Bot& bot, s32 cur, s32 goal, c
         {
             continue;
         }
-        // (a lock whose slap opens the trap door he slaps it from)
+        // (a lock whose slap opens the trap door he slaps it from; AO, a lever that does, pulled from it: the Scrabanian
+        // Temple's path 5, "wait for the Scrab to be his furthest away from you on the right then run and jump off the
+        // right edge and pull the lever as soon as you land", which drops him onto its floor)
         s32 drop = -1;
-        if (sides && entity->mInputs[1] > 1 && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mInputs[1])
+        const bool leverDrop = entity && entity->mKind == EntityKind::eLever && !bot.IsAe() && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mSwitch;
+        if ((sides && entity->mInputs[1] > 1 && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mInputs[1]) || leverDrop)
         {
             for (const NavEdge& e : nav.Edges())
             {

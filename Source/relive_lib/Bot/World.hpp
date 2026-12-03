@@ -931,6 +931,8 @@ struct World final
     // Slurgs: a step on one bursts it, and the noise wakes every Fleech on the screen. Standing still by one is
     // safe: it is the feet coming down that do it.
     std::vector<ScrabAt> mScrabs;
+    // AO's bats about: x, y, state (Bat::BatStates: 3 flies its track, 4 after something it touched)
+    std::vector<std::array<s32, 3>> mBats;
     std::vector<ParamiteAt> mParamites;
     // The live Scrab an entity stands for, or null
     const ScrabAt* ScrabOf(u32 id) const

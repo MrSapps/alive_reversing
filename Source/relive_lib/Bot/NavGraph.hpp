@@ -372,6 +372,9 @@ public:
     // graph share them. (Defined in ThrowArc.cpp.)
     ThrowMemo& Throws() const;
 
+    // Whether a cell at x, y (his feet) is where bats fly, hung or stood
+    bool InBats(s32 x, s32 y) const;
+
 private:
     mutable std::shared_ptr<ThrowMemo> mThrows;
     // Edges learnt (edge, where it leads), and where each led as built
@@ -417,6 +420,8 @@ private:
 
     NavInput mInput;
     std::vector<NavNode> mNodes;
+    // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
+    std::vector<std::array<s32, 4>> mBatBoxes;
     std::vector<NavEdge> mEdges;
     std::vector<NavExit> mExits;
     // Per line: its first node and how many (in x order)

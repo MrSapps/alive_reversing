@@ -1320,6 +1320,18 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
     }
 }
 
+bool NavGraph::InBats(s32 x, s32 y) const
+{
+    for (const std::array<s32, 4>& box : mBatBoxes)
+    {
+        if (x >= box[0] - 30 && x <= box[2] + 30 && y + 60 >= box[1] && y <= box[3])
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool NavGraph::CatchesUp(const NavFeature& f, s32 takeoff, s32 y, bool half, s32 dir) const
 {
     if ((f.mKind != FeatureKind::eEdge && f.mKind != FeatureKind::eHoist) || f.mHalf != half || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)))
@@ -3227,11 +3239,25 @@ void NavGraph::Build(const NavInput& input)
         }
         batBoxes.push_back(box);
     }
+    mBatBoxes = batBoxes;
     if (!batBoxes.empty())
     {
+        // (not one at a hoist that is climbed from a stand all the same: that hangs him there too, and longer. The
+        // Scrabanian Temple's path 5, the hoist at 2613 with the bats of camera 2 on their way to it: "run to the
+        // right jumping to the ledge and exiting the screen before those bats cause a problem")
+        std::set<s32> climbed;
+        for (const NavEdge& e : edges)
+        {
+            if (e.mKind == EdgeKind::eHoistUp)
+            {
+                climbed.insert(e.mTo);
+            }
+        }
         edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const NavEdge& e)
                                    {
-                                       const bool catches = (e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && e.mFeature >= 0 && (mInput.mFeatures[e.mFeature].mKind == FeatureKind::eEdge || mInput.mFeatures[e.mFeature].mKind == FeatureKind::eHoist);
+                                       const bool hoist = e.mFeature >= 0 && mInput.mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
+                                       const bool catches = (e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && e.mFeature >= 0 && (mInput.mFeatures[e.mFeature].mKind == FeatureKind::eEdge || hoist) &&
+                                                            !(hoist && e.mKind == EdgeKind::eRunJump && climbed.count(e.mTo) != 0);
                                        if (!catches && !e.mHung)
                                        {
                                            return false;

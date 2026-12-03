@@ -1033,10 +1033,30 @@ bool Bot::Replan(BaseMap& map)
         {
             Log("a way to set switch " + std::to_string(sw) + " for the door of another path after all");
         }
+        const std::vector<Goap::Fact>& errandFacts = facts;
         if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || plan.mCost < best.mCost))
         {
             best = plan;
             bestGoal = "Set switch " + std::to_string(sw) + " for a door of another path";
+            bestFacts = errandFacts;
+        }
+    }
+    // (AO: the Bell Song first, where there is one to learn here nearer than the door's errand: the way out is by its
+    // bells, and the errand may be past what is not to be gone back over. The Scrabanian Temple's path 5: the stone by the
+    // door he came in at, fetched after the torch back over the floor of the Scrab lured down for it. Not one further
+    // on: path 2's is past the torch, and the torch first is the way back out by the door he came in at.)
+    for (const Entity& stone : best.mFound && bestGoal.rfind("Set switch ", 0) == 0 && !mIsAe ? mWorld.mEntities : std::vector<Entity>{})
+    {
+        if (stone.mKind != EntityKind::eHandStone || stone.mSwitch <= 1 || mWorld.Switch(stone.mSwitch) != 0)
+        {
+            continue;
+        }
+        const std::vector<Goap::Fact> facts{{Key::Switch(stone.mSwitch), 1}};
+        const Goap::Plan plan = Goap::Planner::Find(domain.mStart, facts, actions);
+        if (plan.mFound && !plan.mSteps.empty() && plan.mCost < best.mCost)
+        {
+            best = plan;
+            bestGoal = "Learn the Bell Song of switch " + std::to_string(stone.mSwitch) + " first";
             bestFacts = facts;
         }
     }
@@ -2220,6 +2240,14 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         }
         if (e.mKind == EdgeKind::eRunJump && e.mCost != NavGraph::kStandJumpCost && e.mFeature >= 0 && know->mNav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist)
         {
+            // (AO: up a hoist where bats fly, without the stop under it: they come at whoever is in their way, and the
+            // stop and the climb are twice the jump. The Scrabanian Temple's path 5, the hoist at 2613.)
+            // (from its own run-up, not from far back along the floor: from the first cell of a screen he can't be
+            // stood to set off, Scrabania's temple path 5 at 2313)
+            if (!know->mNav.Input().mIsAe && know->mNav.InBats(to.mX, to.mY) && e.mCost <= 402)
+            {
+                return 20;
+            }
             // (and through something that shuts by itself: the jump and the pull up are some 40 frames, the
             // stop under the hoist and the climb twice that)
             if (timedRun)
@@ -5495,7 +5523,11 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
                 open.pop_back();
                 for (const NavEdge& e : nav.Edges())
                 {
-                    const bool goes = (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall) && !nav.Nodes()[e.mTo].mLow && !nav.Nodes()[e.mFrom].mLow;
+                    // (and over a gap to a floor at its height: chasing one not below it, it jumps off the end of
+                    // its floor, Scrab::Brain_ChasingEnemy's ToJump. The Scrabanian Temple's path 5: fled to 3512
+                    // over the gap at 3525..3600, it came over after him.)
+                    const bool level = (e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump) && std::abs(nav.Nodes()[e.mTo].mY - nav.Nodes()[e.mFrom].mY) <= 10;
+                    const bool goes = (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || level) && !nav.Nodes()[e.mTo].mLow && !nav.Nodes()[e.mFrom].mLow;
                     if (e.mFrom == n && goes && its.insert(e.mTo).second)
                     {
                         open.push_back(e.mTo);
@@ -6952,6 +6984,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             }
         }
         // The Scrabs near him: where, doing what, facing which way
+        for (const std::array<s32, 3>& bat : mWorld.mBats)
+        {
+            if (std::abs(bat[0] - mAbe.mX) < 700 && std::abs(bat[1] - mAbe.mY) < 400)
+            {
+                mTrace.pop_back();
+                mTrace += " bat=" + std::to_string(bat[0]) + "," + std::to_string(bat[1]) + ",s" + std::to_string(bat[2]) + "\n";
+            }
+        }
         for (const ScrabAt& scrab : mWorld.mScrabs)
         {
             if (std::abs(scrab.mX - mAbe.mX) < 700 && std::abs(scrab.mY - mAbe.mY) < 400)
