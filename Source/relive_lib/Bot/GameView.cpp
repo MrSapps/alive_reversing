@@ -1067,10 +1067,18 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 
 
 // The ends of the beat the path's bounds with this id give a Slig (both 0 when there are none)
-static void SligBeat(BinaryPath& path, s32 boundId, s32& beatMin, s32& beatMax)
+// (the pair around the Slig on its floor: a bound id can be used again on another screen, AO's Rupture Farms path 16 has
+// 9 at 3426..3695 and at 6377..6621, and the last one found was taken for the Slig at 3600 over the trap door at 3539)
+static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& beatMin, s32& beatMax)
 {
     const relive::Path_TLV* pLeft = nullptr;
     const relive::Path_TLV* pRight = nullptr;
+    // (AO only: AE's runs are measured with the last one found, and the Brewery's path 10 got stuck with this)
+    const bool nearest = GetGameType() != GameType::eAe;
+    const auto onFloor = [sligY, nearest](const relive::Path_TLV* t)
+    {
+        return !nearest || std::abs(t->mBottomRightY - sligY) <= 40;
+    };
     for (auto& cam : path.GetCameras())
     {
         if (!cam)
@@ -1080,11 +1088,13 @@ static void SligBeat(BinaryPath& path, s32 boundId, s32& beatMin, s32& beatMax)
         for (auto& upTlv : cam->mTlvs.mTlvs)
         {
             const relive::Path_TLV* pOther = upTlv.get();
-            if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId)
+            if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && onFloor(pOther) &&
+                (!nearest || (pOther->mTopLeftX <= sligX && (!pLeft || pOther->mTopLeftX > pLeft->mTopLeftX))))
             {
                 pLeft = pOther;
             }
-            if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId)
+            if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && onFloor(pOther) &&
+                (!nearest || (pOther->mBottomRightX >= sligX && (!pRight || pOther->mBottomRightX < pRight->mBottomRightX))))
             {
                 pRight = pOther;
             }
@@ -1670,7 +1680,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (mInputs[5]: one that shoots from the background and stands listening where it is, its wait to
                     // shoot, + 1: Domain::ZSights)
                     e.mInputs[5] = e.mHalf && t.mCanZShoot && t.mStartState == relive::Path_Slig::StartState::Listening ? t.mZShootDelay + 1 : 0;
-                    SligBeat(path, t.mSligBoundId, e.mBeatMin, e.mBeatMax);
+                    SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax);
                     break;
                 }
                 case ReliveTypes::eTeleporter:
