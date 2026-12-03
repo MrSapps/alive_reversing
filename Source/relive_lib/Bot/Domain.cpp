@@ -5270,7 +5270,9 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                     const NavNode& other = nav.Nodes()[n];
                     mixed = d.mRegions[n] == d.mRegions[node] && !ScrabReaches(nav, world, other.mX, other.mY, other.mHalf, false);
                 }
-                if (mixed)
+                // (AE: AO has no power to go unseen, and its Scrab floors are crossed timed, ScrabWaryTask. The
+                // Scrabanian Temple's path 9, the lever of 33 on the floor of the Scrab in the background.)
+                if (mixed && nav.Input().mIsAe)
                 {
                     pre.push_back({Key::kInvisNow, 1});
                 }

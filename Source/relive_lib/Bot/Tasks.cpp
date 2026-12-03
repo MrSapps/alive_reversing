@@ -25894,11 +25894,14 @@ static bool StopperBetween(const World& world, s32 scrabX, s32 x, s32 y, bool ha
         {
             continue;
         }
-        if ((s[3] == 1 || s[3] == 2) && scrabX < s[0] && x > s[0] + 50 / scale)
+        // (the same in the background: there it pulled up just short of the stopper at 1315..1353 and had him at 1321
+        // as it skidded, the Scrabanian Temple's path 9)
+        (void)scale;
+        if ((s[3] == 1 || s[3] == 2) && scrabX < s[0] && x > s[0] + 50)
         {
             return true;
         }
-        if ((s[3] == 0 || s[3] == 2) && scrabX > s[1] && x < s[1] - 50 / scale)
+        if ((s[3] == 0 || s[3] == 2) && scrabX > s[1] && x < s[1] - 50)
         {
             return true;
         }
@@ -26347,7 +26350,15 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanFor(const Bot& bot, s32 cur, s32 goal, c
     const NavGraph& nav = bot.Nav();
     Stint out;
     s32 outRank = -100000;
-    const bool sides = entity && entity->mKind == EntityKind::eSlapLock;
+    // (AO: a lever from either side too, whichever the stint is best from: the Scrabanian Temple's path 9, the lever of 33
+    // at the end of the Scrab's floor, pulled from the side he comes in on with no turn)
+    bool sides = entity && entity->mKind == EntityKind::eSlapLock;
+    if (entity && entity->mKind == EntityKind::eLever && !bot.IsAe())
+    {
+        // (one on the Scrab's floor: not one past it, whose crossing is the stint, path 2's)
+        const s32 at = Domain::UseNode(nav, *entity, nullptr);
+        sides = at >= 0 && hot[at];
+    }
     for (s32 side = sides ? -1 : 0; side <= (sides ? 1 : 0); side += 2)
     {
         bool faceLeft = false;
@@ -26362,7 +26373,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanFor(const Bot& bot, s32 cur, s32 goal, c
         // right edge and pull the lever as soon as you land", which drops him onto its floor)
         s32 drop = -1;
         const bool leverDrop = entity && entity->mKind == EntityKind::eLever && !bot.IsAe() && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mSwitch;
-        if ((sides && entity->mInputs[1] > 1 && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mInputs[1]) || leverDrop)
+        if ((sides && entity->mKind == EntityKind::eSlapLock && entity->mInputs[1] > 1 && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mInputs[1]) || leverDrop)
         {
             for (const NavEdge& e : nav.Edges())
             {
