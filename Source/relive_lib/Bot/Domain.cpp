@@ -1623,6 +1623,11 @@ bool Domain::ScrabReaches(const NavGraph& nav, const World& world, s32 x, s32 y,
         {
             continue;
         }
+        // (nor one fighting another meanwhile, LooseScrabs)
+        if (own && own->mFighting)
+        {
+            continue;
+        }
         const auto parked = world.mScrabParked.find(e.mId);
         // One that waits before it strikes is run from, like a Slig that waits before it shoots (the Mudanchee
         // vault's path 3: "run right ahead of the Scrab and jump up"). Not one that was left shut in: where it
@@ -2684,7 +2689,9 @@ std::vector<Domain::LooseScrab> Domain::LooseScrabs(const World& world, bool wai
             continue;
         }
         const ScrabAt* own = world.ScrabOf(e.mId);
-        if (own && own->mPossessed)
+        // (nor one fighting another: it is after no one else meanwhile. The Scrabanian Temple's door 8: "The Scrabs ... will
+        // duel to the death. Take advantage of their distraction by running to the right while they fight.")
+        if (own && (own->mPossessed || own->mFighting))
         {
             continue;
         }
@@ -3664,6 +3671,68 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
     return false;
 }
 
+// AO: from where no Scrab can get at him onto where one can (Domain::ScrabReaches): a crossing of its own, which wants
+// that floor clear of it where there is a way to clear it (Scrabs(): the lift that takes it away). The Scrabanian
+// Temple's door 8, out of the alcove behind the stone wall at 4636 onto the lift's top with the Scrab on it.
+// (only onto a stretch there is that way to clear: AoScrabLifts)
+struct AoScrabLift final
+{
+    u32 mLever = 0;
+    s32 mCell = -1;
+    s32 mZone = -1;
+    s32 mUse = -1;
+};
+static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& world)
+{
+    std::vector<AoScrabLift> out;
+    for (const ScrabAt& scrab : nav.Input().mIsAe ? std::vector<ScrabAt>{} : world.mScrabs)
+    {
+        const LiftAt* on = nullptr;
+        for (const LiftAt& lift : world.mLifts)
+        {
+            on = !on && scrab.mX >= lift.mX1 && scrab.mX <= lift.mX2 && std::abs(lift.mY - scrab.mY) <= 30 ? &lift : on;
+        }
+        const s32 at = on && !scrab.mPossessed ? nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) : -1;
+        if (at < 0)
+        {
+            continue;
+        }
+        for (const Entity& lever : world.mEntities)
+        {
+            if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1)
+            {
+                continue;
+            }
+            bool moves = false;
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                moves = moves || (f.mKind == FeatureKind::eLiftStop && f.mSwitch == lever.mSwitch && std::abs(f.mX1 - on->mX1) <= 4 && std::abs(f.mY1 - on->mY) > 30);
+            }
+            const s32 use = moves ? Domain::UseNode(nav, lever, nullptr) : -1;
+            if (use >= 0)
+            {
+                out.push_back({lever.mId, at, Domain::ScrabZone(nav, at), use});
+            }
+        }
+    }
+    return out;
+}
+static bool OntoAoScrabFloor(const NavGraph& nav, const World& world, const NavEdge& e, const std::vector<AoScrabLift>& lifts)
+{
+    if (lifts.empty())
+    {
+        return false;
+    }
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    bool zone = false;
+    for (const AoScrabLift& l : lifts)
+    {
+        zone = zone || l.mZone == Domain::ScrabZone(nav, e.mTo);
+    }
+    return zone && !Domain::ScrabReaches(nav, world, from.mX, from.mY, from.mHalf) && Domain::ScrabReaches(nav, world, to.mX, to.mY, to.mHalf);
+}
+
 // The start state: the regions, the switches, where he is, what he has
 void Domain::Builder::Start()
 {
@@ -3677,11 +3746,12 @@ void Domain::Builder::Start()
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     mZSights = ZSights(nav, world);
+    const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
                                       RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
                                       (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
-                                      OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]); },
+                                      OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -3720,6 +3790,7 @@ void Domain::Builder::Crossings()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
+    const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
     const std::function<bool(s32 edge)>& edgeUsable = mEdgeUsable;
     const std::vector<NavEdge>& edges = mEdges;
     Domain& d = mD;
@@ -4128,7 +4199,21 @@ void Domain::Builder::Crossings()
                 }
                 return ok;
             };
-            if (toNow && !fromNow)
+            // (AO: or with the Scrab sent away on the lift it stands on, AoScrabLifts: door 8's alcove at 4636, out of it
+            // onto the lift's top with the Scrab on it)
+            s32 liftZone = -1;
+            for (const AoScrabLift& l : toNow && !fromNow ? scrabLifts : std::vector<AoScrabLift>{})
+            {
+                liftZone = l.mZone == ScrabZone(nav, e.mTo) ? l.mZone : liftZone;
+            }
+            if (toNow && !fromNow && liftZone >= 0)
+            {
+                other = pre;
+                pre.push_back({Key::kInvisNow, 1});
+                other.push_back({Key::ScrabClear(liftZone), 1});
+                both = true;
+            }
+            else if (toNow && !fromNow)
             {
                 other = pre;
                 pre.push_back({Key::kInvisNow, 1});
@@ -11021,6 +11106,19 @@ void Domain::Builder::Scrabs()
                 }
             }
         }
+        // AO: a Scrab on a lift's platform, sent away on it by a lever that sets the lift's mover going (and back empty
+        // with it again: LiftMover.cpp takes the lift back when its switch goes off). The Scrabanian Temple's door 8:
+        // "Pull the lever in this little alcove to lower the elevator (and the Scrab) down below ... pull the lever to
+        // raise the elevator back up. If the Scrab is still on it then lower it and try again".
+        for (const AoScrabLift& l : AoScrabLifts(nav, world))
+        {
+            DomainStep step;
+            step.mKind = StepKind::eScrabLift;
+            step.mEntity = l.mLever;
+            step.mEdge = l.mCell;
+            add("Send the Scrab on the lift at " + std::to_string(nav.Nodes()[l.mCell].mX) + "," + std::to_string(nav.Nodes()[l.mCell].mY) + " away with Lever#" + std::to_string(l.mLever), {regionFact(l.mUse)}, {{Key::ScrabClear(l.mZone), 1}}, 500, step);
+            clearable.insert(l.mZone);
+        }
         // As things stand: a stretch is clear when a Scrab can get at none of its cells
         for (s32 zone : clearable)
         {
@@ -11040,6 +11138,11 @@ void Domain::Builder::Scrabs()
             {
                 case StepKind::eCross:
                     node = nav.Edges()[st.mEdge].mFrom;
+                    // (AO: onto it from where none can get at him, OntoAoScrabFloor: where it leads)
+                    if (!nav.Input().mIsAe && !reached(node))
+                    {
+                        node = nav.Edges()[st.mEdge].mTo;
+                    }
                     break;
                 case StepKind::eUse:
                 case StepKind::eScrabPen:

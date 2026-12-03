@@ -435,7 +435,22 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         case StepKind::eMudLever:
             return std::make_unique<MudLeverTask>(step.mEntity, step.mOther);
         case StepKind::eBells:
+        {
+            // (to where they are rung from over a Scrab's floor timed against the Scrab, as a crossing is: the
+            // Scrabanian Temple's door 8, the bells of 4001 past the floor at 797 the Scrab the lift took down is on)
+            const s32 at = step.mEdge;
+            std::string note;
+            const bool wary = at >= 0 && ScrabWaryTask::Wanted(*this, at, 0, &note);
+            if (!note.empty())
+            {
+                Log(note + (wary ? "" : ": not enough, so by the old way"));
+            }
+            if (wary)
+            {
+                return std::make_unique<SequenceTask>(action.mName, std::make_unique<ScrabWaryTask>(action.mName, at, 0, 0), std::make_unique<BellsTask>(step.mEntity, step.mEdge));
+            }
             return std::make_unique<BellsTask>(step.mEntity, step.mEdge);
+        }
         case StepKind::ePassword:
             return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
         case StepKind::eSlogMine:
@@ -715,6 +730,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<InvisAgainTask>(step.mEdge);
         case StepKind::eScrabPen:
             return std::make_unique<ScrabPenTask>(step.mEntity, static_cast<s32>(step.mOther), step.mEdge != 0);
+        case StepKind::eScrabLift:
+            return std::make_unique<ScrabLiftTask>(step.mEntity, step.mEdge);
         case StepKind::eLogic:
             break;
     }
@@ -2162,6 +2179,18 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // (not the one from a stand, NavGraph::kStandJumpCost: that is for getting off a Slig's floor, MakeFlee,
         // and stays dear here. Made cheap with a Scrab about it had him up the ledge of the Scrab trial's last
         // screen a different way, and the wait for the Scrab that follows was worked out for the old one.)
+        // (AO's from a stand too with a Scrab after him or over his floor: with run held he runs at once and is up, where
+        // the stop under the hoist and the climb is what the Scrab catches him in. The Scrabanian Temple's door 8, up to
+        // the lever of 6002: run past the jump from 6434 to the hoist at 6509, caught as he climbed.)
+        bool aoScrabAbout = false;
+        for (const ScrabAt& scrab : e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost && !know->mNav.Input().mIsAe ? world->mScrabs : std::vector<ScrabAt>{})
+        {
+            aoScrabAbout = aoScrabAbout || (!scrab.mPossessed && scrab.mHalf == from.mHalf && scrab.mY - from.mY <= 30 && from.mY - scrab.mY <= 150 && std::abs(scrab.mX - from.mX) < 2500);
+        }
+        if (aoScrabAbout && e.mFeature >= 0 && know->mNav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist)
+        {
+            return 20;
+        }
         if (e.mKind == EdgeKind::eRunJump && e.mCost != NavGraph::kStandJumpCost && e.mFeature >= 0 && know->mNav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist)
         {
             // (and through something that shuts by itself: the jump and the pull up are some 40 frames, the
@@ -2191,7 +2220,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
             for (const ScrabAt& scrab : world->mScrabs)
             {
-                if (!scrab.mPossessed && scrab.mHalf == from.mHalf && std::abs(scrab.mY - from.mY) <= 30 && std::abs(scrab.mX - from.mX) < 700)
+                // (AO: or on a ledge over it, which it comes down off after him: the Scrabanian Temple's door 8, up to the
+                // lever of 6002 by the hoist at 6509, caught as he climbed by the one that had jumped down behind him)
+                const bool overHead = !know->mNav.Input().mIsAe && scrab.mY < from.mY - 30 && from.mY - scrab.mY <= 150;
+                // (that one follows him along its ledge from far off: it was 2000 off as the way was worked out)
+                if (!scrab.mPossessed && scrab.mHalf == from.mHalf && (std::abs(scrab.mY - from.mY) <= 30 || overHead) && std::abs(scrab.mX - from.mX) < (overHead ? 2500 : 700))
                 {
                     return 20;
                 }
@@ -2777,6 +2810,16 @@ Gait Bot::GaitFor(s32 cells)
             return cells >= 2 ? Gait::eRun : Gait::eWalk;
         }
     }
+    // (nor with an AO Scrab on his floor, which comes after him as soon as it sees him: the Scrabanian Temple's door 8,
+    // "start running right with the Scrab in hot pursuit", walked to the lever of 6002 it had him from behind)
+    for (const ScrabAt& scrab : mWorld.mScrabs)
+    {
+        // (or on a ledge over it, which it comes down off to him: there it followed him along its ledge and jumped down)
+        if (!mIsAe && !scrab.mPossessed && std::abs(scrab.mX - mAbe.mX) < 1000 && scrab.mY - mAbe.mY <= 30 && mAbe.mY - scrab.mY <= 150)
+        {
+            return cells >= 2 ? Gait::eRun : Gait::eWalk;
+        }
+    }
     const s32 runFrom = mProfile.mHuman ? 5 + static_cast<s32>(mRng.Below(5)) : 6;
     return cells >= runFrom ? Gait::eRun : Gait::eWalk;
 }
@@ -3116,6 +3159,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     // (and so is the count of runs from Slogs: kept for the whole run, the twelve were spent before the brewery's
     // path 3, where the Slog its lever lets out was not run from and had him every time)
     mSlogFlees = 0;
+    mScrabFlees = 0;
     saved.mLocksSlapped = mWorld.mLocksSlapped;
     saved.mPathKey = mAbe.mLevel * 1000 + mAbe.mPath;
     if (look)
@@ -5340,11 +5384,109 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
     return nullptr;
 }
 
+std::unique_ptr<Task> Bot::MakeScrabFlee()
+{
+    // AO: a Scrab after him on his floor, near: off to the nearest place it can't get at him (Domain::ScrabReaches), by
+    // what is quick, not towards it. (The Scrabanian Temple's door 8: the Scrab the lift of 32 brings up as he walks into
+    // the zone of 31, "turn and run back to the right and roll under the stone wall as another Scrab chases you".)
+    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12)
+    {
+        return nullptr;
+    }
+    const NavGraph& nav = mKnow->mNav;
+    const s32 here = AbeNode();
+    if (here < 0)
+    {
+        return nullptr;
+    }
+    const bool reached = Domain::ScrabReaches(nav, mWorld, nav.Nodes()[here].mX, nav.Nodes()[here].mY, nav.Nodes()[here].mHalf);
+    for (const ScrabAt& scrab : mWorld.mScrabs)
+    {
+        const s32 scale = scrab.mHalf ? 2 : 1;
+        // (or one on a lift below him on its way up to him: "When the elevator in this room starts to rise, turn and run
+        // back to the right". Run from as it came off the lift, 100 off, it had him in 40 frames.)
+        bool riding = false;
+        for (const LiftAt& lift : mWorld.mLifts)
+        {
+            riding = riding || (scrab.mX >= lift.mX1 - 10 && scrab.mX <= lift.mX2 + 10 && std::abs(lift.mY - scrab.mY) <= 30 && scrab.mY > mAbe.mY && (scrab.mY - mAbe.mY) * scale <= 500);
+        }
+        if (scrab.mPossessed || scrab.mFighting || scrab.mHalf != mAbe.mHalfScale || (std::abs(scrab.mY - mAbe.mY) * scale > 30 && !riding) || std::abs(scrab.mX - mAbe.mX) * scale > 400 || (!riding && !reached))
+        {
+            continue;
+        }
+        const s32 side = scrab.mX >= mAbe.mX ? 1 : -1;
+        // (at a run away from it already, or a roll: what he is at is as good. Door 8's first floor, run from the one at
+        // his back to the jump up to the lever: stopped for a run of his own, it had him.)
+        if ((mAbe.mMove == Move::eRun || mAbe.mMove == Move::eRoll || !mAbe.Settled()) && mAbe.mFacingLeft == (side > 0))
+        {
+            continue;
+        }
+        const NavGraph::EdgeCost all = EdgeCostFn(true);
+        const NavGraph* graph = &nav;
+        const s32 floorY = mAbe.mY;
+        const NavGraph::EdgeCost away = [graph, &all, side, floorY](const NavEdge& e) -> s32
+        {
+            const NavNode& a = graph->Nodes()[e.mFrom];
+            const NavNode& b = graph->Nodes()[e.mTo];
+            if (std::abs(b.mY - floorY) <= 45 && (b.mX - a.mX) * side > 0)
+            {
+                return -1;
+            }
+            const bool quick = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eRoll || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistUp ||
+                               e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWell || e.mKind == EdgeKind::eRunJump;
+            return quick ? all(e) : -1;
+        };
+        std::vector<s32> way;
+        // (where it can go: along its floors and down off them, from where it comes out onto his floor; not under what is
+        // too low to stand under, which he rolls under: "roll under the stone wall as another Scrab chases you")
+        std::set<s32> its;
+        {
+            const s32 start = riding ? here : nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+            std::vector<s32> open{start >= 0 ? start : here};
+            its.insert(open.back());
+            while (!open.empty())
+            {
+                const s32 n = open.back();
+                open.pop_back();
+                for (const NavEdge& e : nav.Edges())
+                {
+                    const bool goes = (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall) && !nav.Nodes()[e.mTo].mLow && !nav.Nodes()[e.mFrom].mLow;
+                    if (e.mFrom == n && goes && its.insert(e.mTo).second)
+                    {
+                        open.push_back(e.mTo);
+                    }
+                }
+            }
+        }
+        const std::set<s32>* reach = &its;
+        if (!nav.FindPath(here, [graph, reach](s32 n)
+                          { return reach->count(n) == 0 && !graph->Nodes()[n].mLow; },
+                          away, way) ||
+            way.empty() || way.size() > 16)
+        {
+            continue;
+        }
+        const s32 refuge = nav.Edges()[way.back()].mTo;
+        mScrabFlees++;
+        Log("a Scrab after him at " + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + ": off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + ", where it can't get at him");
+        mWorld.mFleeing = true;
+        auto go = std::make_unique<GoToTask>("out of the Scrab's reach", [refuge](s32 n)
+                                             { return n == refuge; });
+        go->SetHurry(true);
+        return go;
+    }
+    return nullptr;
+}
+
 std::unique_ptr<Task> Bot::MakeFlee()
 {
     if (std::unique_ptr<Task> slog = MakeSlogFlee())
     {
         return slog;
+    }
+    if (std::unique_ptr<Task> scrab = MakeScrabFlee())
+    {
+        return scrab;
     }
     // A Slig awake right next to him on his floor, out in the open (he came down beside one that slept, and the
     // landing woke it): it takes a while to come round and shoot, enough to get off its floor if a way is at
@@ -6555,7 +6697,12 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         // as he lands. And one that wakes or comes while he is on his way somewhere is not left until he is there.
         if (mAuto && mPilotActive && !mReflex && !mAbe.mTransition && mState == BotState::eRunning)
         {
-            if (std::unique_ptr<Task> flee = MakeSlogFlee())
+            std::unique_ptr<Task> flee = MakeSlogFlee();
+            if (!flee)
+            {
+                flee = MakeScrabFlee();
+            }
+            if (flee)
             {
                 const TaskStep step = flee->Next(*this, "");
                 if (step.mKind == TaskStep::Kind::ePrim)

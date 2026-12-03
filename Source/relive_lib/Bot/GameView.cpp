@@ -399,6 +399,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mPath = pathId;
     s32 brews = 0;
     std::vector<std::array<s32, 3>> movers;
+    std::set<s32> setters;
     // The lift points a lift starts at (x, id), the ones that only say so too
     std::vector<std::pair<s32, s32>> liftStarts;
     // (AO's moving bombs that wait for a switch to set them going: their feature, that switch, and their own box)
@@ -455,6 +456,27 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         {
             const relive::Path_TLV& tlv = *upTlv;
             const u32 id = static_cast<u32>(camera) * 1000 + idx++;
+            // (the switches something of the path sets: what a lift mover's switch can be)
+            switch (tlv.mTlvType)
+            {
+                case ReliveTypes::eLever:
+                    setters.insert(static_cast<const relive::Path_Lever&>(tlv).mSwitchId);
+                    break;
+                case ReliveTypes::ePullRingRope:
+                    setters.insert(static_cast<const relive::Path_PullRingRope&>(tlv).mSwitchId);
+                    break;
+                case ReliveTypes::eInvisibleSwitch:
+                    setters.insert(static_cast<const relive::Path_InvisibleSwitch&>(tlv).mSwitchId);
+                    break;
+                case ReliveTypes::eTimerTrigger:
+                {
+                    const auto& t = static_cast<const relive::Path_TimerTrigger&>(tlv);
+                    setters.insert({t.mOutputSwitchId1, t.mOutputSwitchId2, t.mOutputSwitchId3, t.mOutputSwitchId4});
+                    break;
+                }
+                default:
+                    break;
+            }
             switch (tlv.mTlvType)
             {
                 case ReliveTypes::eHoist:
@@ -916,10 +938,26 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                        in.mFeatures.end());
     for (const std::array<s32, 3>& mover : movers)
     {
+        // (AO: not one whose switch nothing of the path sets: it never moves the lift, which is where it is ridden to.
+        // The Scrabanian Temple's door 8, the lift of 28 with movers of 27 down, a lever's, and 41 up, nothing's: its
+        // top stop was taken to want 41, and with it the way back over the shaft. LiftMover.cpp takes the lift back
+        // when its switch goes off.)
+        if (!isAe && setters.count(mover[0]) == 0)
+        {
+            continue;
+        }
         NavFeature* end = nullptr;
+        // (and a stop of id 0 in the same shaft as one of its id: any lift's. The Scrabanian Temple's door 8, the lift of
+        // 32 at 3526 whose top stop at 218 is of id 0, raised to it by the invisible switch of 31)
+        s32 shaftX = -100000;
+        for (const NavFeature& f : in.mFeatures)
+        {
+            shaftX = f.mKind == FeatureKind::eLiftStop && f.mB == mover[1] ? f.mX1 : shaftX;
+        }
         for (NavFeature& f : in.mFeatures)
         {
-            if (f.mKind == FeatureKind::eLiftStop && f.mB == mover[1] && (!end || (mover[2] ? f.mY1 < end->mY1 : f.mY1 > end->mY1)))
+            const bool its = f.mB == mover[1] || (!isAe && f.mB == 0 && std::abs(f.mX1 - shaftX) <= 4);
+            if (f.mKind == FeatureKind::eLiftStop && its && (!end || (mover[2] ? f.mY1 < end->mY1 : f.mY1 > end->mY1)))
             {
                 end = &f;
             }
@@ -2864,6 +2902,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         const s32 motion = pObj->VGetMotion(eMotionType::eCurrentMotion);
         scrab.mMotion = motion == static_cast<s32>(AO::eScrabMotions::Motion_1_Stand) ? 0 : motion == static_cast<s32>(AO::eScrabMotions::Motion_20_HowlBegin) ? 26 : 100 + motion;
         scrab.mFacesLeft = pObj->GetAnimation().GetFlipX();
+        scrab.mFighting = static_cast<const AO::Scrab*>(pObj)->Fighting();
         world.mScrabs.push_back(scrab);
     }
 

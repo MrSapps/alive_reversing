@@ -5220,6 +5220,29 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         sneak = false;
         fleech = true;
     }
+    // AO: a Scrab on a ledge over his floor that is ahead of him, or not far enough behind: waited for where he is until it
+    // is, then at a run (below). It stays up there while he is under its ledge, and comes down off it after him.
+    // (The Scrabanian Temple's door 8: "The Scrab above won't jump off as long as you stay under the ledge. When the
+    // Scrab is to the left then start running right with the Scrab in hot pursuit. Jump to the ledge and pull the
+    // lever". Gone at once, it came down at his back as he climbed to the lever.)
+    if (!bot.IsAe() && mLedgeScrabWaits < 600)
+    {
+        const s32 way = first.mLeft ? -1 : 1;
+        for (const ScrabAt& scrab : bot.GetWorld().mScrabs)
+        {
+            const bool overHead = scrab.mY < here.mY - 30 && here.mY - scrab.mY <= 150 && nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) >= 0;
+            // (behind him is some 20 back and facing away: its beat there is 4386..4461 over him at 4411)
+            const bool behind = (scrab.mX - here.mX) * way <= -20 && scrab.mFacesLeft == (way > 0);
+            if (!scrab.mPossessed && scrab.mHalf == here.mHalf && overHead && std::abs(scrab.mX - here.mX) < 700 && !behind)
+            {
+                if (mLedgeScrabWaits++ == 0)
+                {
+                    bot.Log("a Scrab on the ledge over him at " + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + " is not behind him yet: waiting under it");
+                }
+                return TaskStep::Do(Prim::Wait(2));
+            }
+        }
+    }
     // A Scrab loose on his floor: there is only running
     bool chased = false;
     bool unseenChase = false;
@@ -5244,7 +5267,10 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // the plate that sends him there)
         const bool dropsIn = scrab.mY < here.mY - 30 && scrab.mY > here.mY - 260 && nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) < 0 &&
                              nav.NodeAt(scrab.mX, here.mY, here.mHalf, 30) >= 0;
-        if (!scrab.mPossessed && scrab.mHalf == here.mHalf && (std::abs(scrab.mY - here.mY) <= 30 || dropsIn) && std::abs(scrab.mX - here.mX) < 700)
+        // (AO: or on a ledge over his floor, which it comes down off to him as he goes by under it, and on after him: the
+        // Scrabanian Temple's door 8, walked to the lever of 6002 under the one on the ledge at 694, it jumped down on him)
+        const bool overHead = !bot.IsAe() && scrab.mY < here.mY - 30 && here.mY - scrab.mY <= 150 && nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) >= 0;
+        if (!scrab.mPossessed && scrab.mHalf == here.mHalf && (std::abs(scrab.mY - here.mY) <= 30 || dropsIn || overHead) && std::abs(scrab.mX - here.mX) < 700)
         {
             // (one shut in behind a gate is no reason to wake the Fleeches he is sneaking by: the
             // Mudanchee vault's path 4, where the run to the lock woke the four asleep round it)
@@ -5440,6 +5466,22 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             const NavFeature& well = nav.Input().mFeatures[nav.Edges()[path[last + 1]].mWell];
             mLastEdge = path[last + 1];
             return TaskStep::Do(Prim::RunWell(way > 0 ? well.mX1 : well.mX2, way < 0));
+        }
+        // (on along the floor into a running jump a few cells on, where the stop the walk was cut at is short of it: one
+        // move, the run into the jump. The Scrabanian Temple's door 8, the Scrab behind him: stopped at 6409, the first cell
+        // past the screen's edge but one, short of the jump from 6434 up to the lever's ledge, he slid on to the hoist at
+        // 6509 and was caught climbing.)
+        {
+            std::size_t k = last + 1;
+            while (k < path.size() && k <= last + 4 && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft &&
+                   std::abs(nav.Nodes()[nav.Edges()[path[k]].mTo].mX - nav.Nodes()[nav.Edges()[path[k]].mFrom].mX) <= 3 * cell)
+            {
+                k++;
+            }
+            if (k > last + 1 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eRunJump && nav.Edges()[path[k]].mLeft == first.mLeft)
+            {
+                last = k - 1;
+            }
         }
         // On under something low: from the run into the roll and through it (the Mudanchee trial's first
         // screen, where the Scrab that drops in behind him is stopped by the block he rolls under)
@@ -23350,6 +23392,76 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
 }
 
 ScrabLureTask::~ScrabLureTask() = default;
+ScrabLiftTask::~ScrabLiftTask() = default;
+
+TaskStep ScrabLiftTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const Entity* lever = world.Find(mLever);
+    if (!lever || mCell < 0)
+    {
+        return TaskStep::Failed("no such lever");
+    }
+    const NavNode& cell = nav.Nodes()[mCell];
+    // (the lift at the Scrab's stop: a lift whose platform takes in that cell, at its height)
+    bool there = false;
+    for (const LiftAt& lift : world.mLifts)
+    {
+        there = there || (cell.mX >= lift.mX1 - 4 && cell.mX <= lift.mX2 + 4 && std::abs(lift.mY - cell.mY) <= 8);
+    }
+    bool scrabOn = false;
+    for (const ScrabAt& scrab : world.mScrabs)
+    {
+        scrabOn = scrabOn || (!scrab.mPossessed && std::abs(scrab.mX - cell.mX) <= 40 && std::abs(scrab.mY - cell.mY) <= 30);
+    }
+    if (mPhase == 0 || mPhase == 2)
+    {
+        if (!mUse)
+        {
+            mUse = std::make_unique<UseTask>(mLever, world.Switch(lever->mSwitch) ? 0 : 1);
+        }
+        const TaskStep step = mUse->Next(bot, lastFailed);
+        if (step.mKind != TaskStep::Kind::eDone)
+        {
+            return step;
+        }
+        mUse.reset();
+        mPhase++;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (++mWaits > 900)
+    {
+        return TaskStep::Failed("the lift didn't move");
+    }
+    if (mPhase == 1)
+    {
+        if (there)
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (on down a while, for the Scrab to be gone with it)
+        if (mWaits < 60)
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        mPhase = 2;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (!there)
+    {
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (scrabOn && ++mRounds < 3)
+    {
+        bot.Log("the Scrab is still on the lift: down with it again");
+        mPhase = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    return scrabOn ? TaskStep::Failed("the Scrab stays on the lift") : TaskStep::Done();
+}
+
 ScrabPenTask::~ScrabPenTask() = default;
 
 FleechPenTask::~FleechPenTask() = default;
@@ -26635,6 +26747,24 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         mGo = GoToNode(target);
         return TaskStep::Do(Prim::Wait(1));
     }
+    // (AO: onto it by a running jump from a run along his floor, with a Scrab after him or over his floor: no stop at its
+    // take-off to wait, from a run he slides on past it; the run and the jump as one, now. The Scrabanian Temple's door
+    // 8: to 6434 for the jump up to the lever's ledge, he slid on to the hoist at 6509 and was caught by the Scrab
+    // behind him.)
+    if (!bot.IsAe() && stint.mFirst > 0 && !hot[cur] && nav.Edges()[stint.mPath[stint.mFirst]].mKind == EdgeKind::eRunJump)
+    {
+        bool scrabNear = false;
+        for (const ScrabAt& scrab : world.mScrabs)
+        {
+            scrabNear = scrabNear || (!scrab.mPossessed && scrab.mHalf == nav.Nodes()[cur].mHalf && scrab.mY - abe.mY <= 30 && abe.mY - scrab.mY <= 150 && std::abs(scrab.mX - abe.mX) < 1000);
+        }
+        if (scrabNear)
+        {
+            bot.Log("over the Scrab's floor by a running jump with it near: the run and the jump as one, now");
+            mGo = GoToNode(nav.Edges()[stint.mPath[stint.mFirst]].mTo);
+            return next();
+        }
+    }
     if (stint.mFirst > 0 && !hot[cur])
     {
         // To where the stint starts from, by the way that was found: the quickest might lead over its floor
@@ -26709,7 +26839,19 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (stint.mExit >= 0)
     {
-        mGo = GoToNode(stint.mExit);
+        // (where the way goes on from its end with a running jump: to where that comes down, so that the run off the
+        // Scrab's floor and the jump are one move with no stop between. The Scrabanian Temple's door 8: to 6434 and the
+        // jump up to the lever's ledge from there, he slid on to the hoist at 6509 and was caught climbing.)
+        s32 exitTo = stint.mExit;
+        for (std::size_t i = 0; i + 1 < stint.mPath.size(); i++)
+        {
+            const NavEdge& next = nav.Edges()[stint.mPath[i + 1]];
+            if (nav.Edges()[stint.mPath[i]].mTo == stint.mExit && next.mKind == EdgeKind::eRunJump)
+            {
+                exitTo = next.mTo;
+            }
+        }
+        mGo = GoToNode(exitTo);
         return next();
     }
     return go();

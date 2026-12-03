@@ -1186,6 +1186,8 @@ private:
     bool mWaited = false;
     // Frames spent waiting for a Slig to look the other way
     s32 mHiding = 0;
+    // (frames waited for a Scrab on the ledge over him to be behind him, AO)
+    s32 mLedgeScrabWaits = 0;
     // How long the nearest Slig of his floor has stood with its face to him (the way out of a shadow)
     s32 mNearStood = 0;
     // A Slig that stands (where, and the way it faces): the frame it was first seen to, and the last it was
@@ -3191,6 +3193,33 @@ private:
 
 // A gate worked by its lever until it is shut with every Scrab of its floor on one side of it. With a Scrab on
 // each side it is opened while both are on his screen: two that see each other fight, and one dies.
+// AO: the lever that takes the lift a Scrab stands on away and back (Domain's eScrabLift): pulled, the lift waited for to
+// be gone, pulled again, waited for to be back; again while the Scrab is still on it
+class ScrabLiftTask final : public Task
+{
+public:
+    ScrabLiftTask(u32 lever, s32 cell)
+        : mLever(lever)
+        , mCell(cell)
+    {
+    }
+    ~ScrabLiftTask() override;
+    std::string Name() const override
+    {
+        return "Send the Scrab away on the lift with Lever#" + std::to_string(mLever);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mLever;
+    s32 mCell;
+    // 0 pull, 1 wait for it to go, 2 pull back, 3 wait for it back
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+    s32 mRounds = 0;
+    std::unique_ptr<UseTask> mUse;
+};
+
 class ScrabPenTask final : public Task
 {
 public:

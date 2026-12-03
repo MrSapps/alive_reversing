@@ -499,6 +499,8 @@ struct ScrabAt final
     // What it is doing (Scrab.hpp: 0 stands, 26 howls)
     s32 mMotion = 0;
     bool mFacesLeft = false;
+    // Fighting another Scrab (AO's Brain_Fighting): after no one else meanwhile
+    bool mFighting = false;
 };
 
 // A Paramite that is about. Alone on its screen it keeps away from Abe and only goes for him cornered; with

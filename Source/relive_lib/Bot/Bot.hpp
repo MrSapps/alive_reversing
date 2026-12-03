@@ -916,6 +916,9 @@ private:
     std::unique_ptr<Task> MakeFlee();
     // Off the floor of a Slog that is after him (or, in the air, that he is coming down next to)
     std::unique_ptr<Task> MakeSlogFlee();
+    // AO: from a Scrab after him on his floor, to where it can't get at him
+    std::unique_ptr<Task> MakeScrabFlee();
+    s32 mScrabFlees = 0;
     // The nearest way off a Slog's floor that leads away from it, from a cell of that floor; which way it starts,
     // and whether he would be off before the Slog has him
     bool SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool& inTime, s32& fromX, s32* lastEdge = nullptr) const;

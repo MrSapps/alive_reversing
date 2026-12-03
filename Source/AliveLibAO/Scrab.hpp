@@ -237,6 +237,15 @@ public:
     void SetFightTarget(Scrab* pTarget);
     void SetTarget(BaseAliveGameObject* pTarget);
 
+public:
+    // (read by the bot: it is fighting another Scrab, and after no one else till that is done)
+    bool Fighting() const
+    {
+        return mBrainState == &Scrab::Brain_Fighting;
+    }
+
+public:
+
     TBrainType mBrainState = nullptr;
     s16 mBrainSubState = 0;
     s16 mAttackDelay = 0;

@@ -150,6 +150,8 @@ enum class StepKind : u8
     eFleechLead, // let Fleeches out with the lever mEntity, lead them to where they drop to a Scrab and kill them with it
     eScrabPen,  // work lever mEntity so that the gate it moves (feature mOther) is shut with every Scrab of that
                 // floor on one side of it: left of it if mEdge is 1, else right
+    eScrabLift, // AO: lever mEntity takes the lift the Scrab at the cell mEdge stands on away (its mover), and back
+                // empty: the lift's floor then clear of it
     eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
                 // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
     eDrink,     // drink at Brew machine mEntity
