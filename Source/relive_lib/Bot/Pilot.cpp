@@ -254,6 +254,19 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
         }
     }
 
+    // (a roll on off the edge of a drop, with the next move held as he lands: done once he is off into it)
+    if (mPrim.mAfter != 0 && mRolled)
+    {
+        if (LandsInto(abe, bits))
+        {
+            return PilotStatus::eDone;
+        }
+        if (mAired)
+        {
+            return mStuck > 300 ? Fail("stuck") : PilotStatus::eRunning;
+        }
+    }
+
     switch (abe.mMove)
     {
         case Move::eIdle:

@@ -4438,7 +4438,27 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         {
             k++;
         }
-        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp)
+        // (only a hoist grabbed facing the way he runs: the nest's at 7483, the right end of the lever's ledge, is grabbed
+        // facing left, and the jump at it from the left went on under the ledge)
+        const s32 hoistFeature = k < path.size() ? nav.Edges()[path[k]].mFeature : -1;
+        const bool faces = hoistFeature >= 0 && (nav.Input().mFeatures[hoistFeature].mDir == 2 || (nav.Input().mFeatures[hoistFeature].mDir == 0) == first.mLeft);
+        // (one grabbed the other way, further off: at a run to it, not a roll; come into the nest's camera 11 already
+        // running, at 7433, he slides to 7508, a cell past its foot, and the step back turns him the way it is grabbed)
+        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp && !faces)
+        {
+            const s32 dir = first.mLeft ? -1 : 1;
+            const s32 foot = nav.Nodes()[nav.Edges()[path[k]].mFrom].mX;
+            const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+            const s32 ahead = (foot - abe.mX) * dir;
+            if (ahead > 6 * cell)
+            {
+                bot.Log("in a hurry: at a run to the hoist at " + std::to_string(foot) + ", the stop's slide under it");
+                Prim run = Prim::MoveTo(foot, Gait::eRun);
+                run.mKeen = true;
+                return TaskStep::Do(run);
+            }
+        }
+        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp && faces)
         {
             const s32 dir = first.mLeft ? -1 : 1;
             const s32 cell = NavGraph::GridStep(abe.mHalfScale);
@@ -4447,6 +4467,15 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             if (ahead >= 2 * cell && ahead <= 4 * cell)
             {
                 bot.Log("in a hurry: up the hoist at " + std::to_string(foot) + " with a running jump, no stop under it");
+                return TaskStep::Do(Prim::RunJump(foot - dir * 2 * cell, first.mLeft));
+            }
+            // (further off: on at a run into the jump, not on past it with a roll or a slide to a stop. The nest's camera 11,
+            // run and rolled to the hoist at 7483 from 6609, on to 7508 and back, and the Scrab had him.)
+            if (ahead > 4 * cell)
+            {
+                // (the run there and the jump as one: a stop from a run slides two to four cells, run to 7408 he slid to
+                // 7508. A running jump that goes through a hoist he faces catches its ledge, NavGraph::AddRunJumps.)
+                bot.Log("in a hurry: on at a run and up the hoist at " + std::to_string(foot) + " with a running jump");
                 return TaskStep::Do(Prim::RunJump(foot - dir * 2 * cell, first.mLeft));
             }
         }
@@ -5621,6 +5650,24 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             }
             under.mRunOut = on >= lowEnd + 7;
             under.mFaceLeft = first.mLeft;
+            // (AO, in a hurry, a roll that ends at the edge of a drop the way goes on down: on off it rolling and run on
+            // as he lands, no stop crouched at the edge. "Begin rolling on the next screen and falling to the floor": the
+            // Scrabs' nest's camera 10, whose Scrab's lead over him decides the hoist of camera 11.)
+            if (mHurry && !bot.IsAe() && lowEnd + 1 < path.size())
+            {
+                const NavEdge& off = nav.Edges()[path[lowEnd + 1]];
+                // (on after it the same way along the floor, or the way ends with the landing: on from there)
+                const bool on = lowEnd + 2 >= path.size() || (nav.Edges()[path[lowEnd + 2]].mLeft == first.mLeft &&
+                    (nav.Edges()[path[lowEnd + 2]].mKind == EdgeKind::eWalk || nav.Edges()[path[lowEnd + 2]].mKind == EdgeKind::eRoll || nav.Edges()[path[lowEnd + 2]].mKind == EdgeKind::eRunJump));
+                if (off.mKind == EdgeKind::eFall && off.mLeft == first.mLeft && on)
+                {
+                    under.mX = nav.Nodes()[off.mTo].mX;
+                    under.mRunOut = false;
+                    under.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
+                    mLastEdge = path[lowEnd + 1];
+                    bot.Log("in a hurry: rolled on off the edge at " + std::to_string(nav.Nodes()[off.mFrom].mX));
+                }
+            }
             return TaskStep::Do(under);
         }
         if ((to.mX - here.mX) * way >= 6 * cell)
@@ -5672,6 +5719,24 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         const s32 dir = first.mLeft ? -1 : 1;
         if (rollEnd > last && (to.mX - here.mX) * dir >= 5 * cell && nav.Condition(nav.Edges()[path[rollEnd]], nullptr, nullptr) == false)
         {
+            // (AO, in a hurry, a roll that ends at the edge of a drop the way goes on down: on off it rolling and run on as
+            // he lands, no stop crouched at the edge. "Begin rolling on the next screen and falling to the floor": the
+            // Scrabs' nest's camera 10, whose Scrab's lead over him decides the hoist of camera 11.)
+            if (mHurry && !bot.IsAe() && rollEnd + 1 < path.size())
+            {
+                const NavEdge& off = nav.Edges()[path[rollEnd + 1]];
+                // (on after it the same way along the floor, or the way ends with the landing: on from there)
+                const bool on = rollEnd + 2 >= path.size() || (nav.Edges()[path[rollEnd + 2]].mLeft == first.mLeft &&
+                    (nav.Edges()[path[rollEnd + 2]].mKind == EdgeKind::eWalk || nav.Edges()[path[rollEnd + 2]].mKind == EdgeKind::eRoll || nav.Edges()[path[rollEnd + 2]].mKind == EdgeKind::eRunJump));
+                if (off.mKind == EdgeKind::eFall && off.mLeft == first.mLeft && on)
+                {
+                    Prim roll = Prim::RunRoll(to.mX - dir * cell, nav.Nodes()[off.mTo].mX);
+                    roll.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
+                    mLastEdge = path[rollEnd + 1];
+                    bot.Log("in a hurry: rolled on off the edge at " + std::to_string(nav.Nodes()[off.mFrom].mX));
+                    return TaskStep::Do(roll);
+                }
+            }
             return TaskStep::Do(Prim::RunRoll(to.mX - dir * cell, nav.Nodes()[nav.Edges()[path[rollEnd]].mTo].mX));
         }
         // Too short a run for that, with Fleeches led a way that is timed against them: crouched at once
@@ -5943,6 +6008,16 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
         fall.mRunOff = 1;
     }
     fall.mAfter = LandingBits(bot, nav, path);
+    // (in a hurry, on at a run as he lands, the landing skipped, when the way goes on along the floor: the nest's
+    // camera 10, down off the ledge at 6559 in front of its Scrab, whose lead decides the hoist of camera 11)
+    if (mHurry && fall.mAfter == 0 && path.size() >= 2 && !bot.IsAe())
+    {
+        const NavEdge& next = nav.Edges()[path[1]];
+        if ((next.mKind == EdgeKind::eWalk || next.mKind == EdgeKind::eRoll || next.mKind == EdgeKind::eRunJump) && next.mLeft == first.mLeft)
+        {
+            fall.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
+        }
+    }
     // (a roll timed through drills that goes on past this: on as he lands, the landing skipped. At a run where
     // that is far enough for one, else walking: the final Zulag's door is three cells on, under the drill of
     // 477..677,417 that sets off as he lands, "run as soon as you hit the ground")
