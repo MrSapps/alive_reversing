@@ -401,6 +401,14 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 return std::make_unique<ScrabWaryTask>(action.mName, to, 0, 0);
             }
+            // (AO: past a Scrab that sees him on the way, with a well behind him that throws him back past it: it is led
+            // away to the well first, ScrabWellLureTask)
+            ScrabWellLureTask::Lure lure;
+            if (!mIsAe && ScrabWellLureTask::Find(*this, to, lure))
+            {
+                Log("a Scrab on the way at " + std::to_string(mKnow->mNav.Nodes()[lure.mEntry].mX) + ", a well behind at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[lure.mWell].mFrom].mX) + " that throws him back past it: it is led away to that first");
+                return std::make_unique<ScrabWellLureTask>(lure);
+            }
             return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions));
         }
         case StepKind::eUse:
@@ -1008,11 +1016,23 @@ bool Bot::Replan(BaseMap& map)
     for (const s32 sw : best.mFound ? std::vector<s32>() : mLevel.Wanted(mAbe.mPath))
     {
         const std::vector<Goap::Fact> facts{{Key::Switch(sw), 1}};
-        if (mWorld.Switch(sw) != 0 || mErrandsLeft.count({mAbe.mLevel * 1000 + mAbe.mPath, sw}) != 0)
+        if (mWorld.Switch(sw) != 0)
+        {
+            continue;
+        }
+        // (one given up on for want of a way is taken up again when there is one: the Scrabanian Temple's path 4, the
+        // torch's lever on the ledge of camera 6, given up below and got to by the well up to the ledge next to it. AO
+        // only: the AE run's errands given up stay so, its Brewery is gone through that way.)
+        const bool givenUp = mErrandsLeft.count({mAbe.mLevel * 1000 + mAbe.mPath, sw}) != 0;
+        if (givenUp && mIsAe)
         {
             continue;
         }
         const Goap::Plan plan = Goap::Planner::Find(domain.mStart, facts, actions);
+        if (plan.mFound && mErrandsLeft.erase({mAbe.mLevel * 1000 + mAbe.mPath, sw}) != 0)
+        {
+            Log("a way to set switch " + std::to_string(sw) + " for the door of another path after all");
+        }
         if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || plan.mCost < best.mCost))
         {
             best = plan;
@@ -5413,7 +5433,8 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
     // AO: a Scrab after him on his floor, near: off to the nearest place it can't get at him (Domain::ScrabReaches), by
     // what is quick, not towards it. (The Scrabanian Temple's door 8: the Scrab the lift of 32 brings up as he walks into
     // the zone of 31, "turn and run back to the right and roll under the stone wall as another Scrab chases you".)
-    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12)
+    // (not from the Scrab being led away: that is the running from it, ScrabWellLureTask)
+    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12 || dynamic_cast<const ScrabWellLureTask*>(mTask.get()))
     {
         return nullptr;
     }

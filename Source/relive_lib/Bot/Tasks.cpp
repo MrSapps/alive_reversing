@@ -25569,6 +25569,250 @@ TaskStep FleechLeadTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Do(Prim::Wait(1));
 }
 
+ScrabWellLureTask::~ScrabWellLureTask()
+{
+    if (mKept)
+    {
+        mKept->KeepTo({});
+    }
+}
+
+bool ScrabWellLureTask::Find(const Bot& bot, s32 to, Lure& lure)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const s32 cur = bot.AbeNode();
+    if (bot.IsAe() || cur < 0 || to < 0 || cur == to)
+    {
+        return false;
+    }
+    const NavGraph::EdgeCost cost = bot.EdgeCostFn(true);
+    std::vector<s32> path;
+    if (!nav.FindPath(cur, to, cost, path))
+    {
+        return false;
+    }
+    s32 bestLength = 0;
+    bool found = false;
+    // (those that wait before they strike as well)
+    std::vector<Domain::LooseScrab> scrabs = Domain::LooseScrabs(world);
+    for (const Domain::LooseScrab& waits : Domain::LooseScrabs(world, true))
+    {
+        scrabs.push_back(waits);
+    }
+    for (const Domain::LooseScrab& scrab : scrabs)
+    {
+        const s32 scale = scrab.mHalf ? 2 : 1;
+        const s32 cam = nav.CameraOf(scrab.mX, scrab.mY - 5);
+        // Where the way comes onto its floor on its screen, with it ahead
+        std::size_t k = 0;
+        s32 entry = -1;
+        for (std::size_t i = 0; i < path.size() && entry < 0; i++)
+        {
+            const s32 n = nav.Edges()[path[i]].mTo;
+            const NavNode& node = nav.Nodes()[n];
+            if (node.mHalf == scrab.mHalf && std::abs(node.mY - scrab.mY) * scale <= 30 && nav.CameraOf(node.mX, node.mY - 5) == cam)
+            {
+                entry = n;
+                k = i;
+            }
+        }
+        if (entry < 0 || std::abs(nav.Nodes()[entry].mX - scrab.mX) * scale < 100)
+        {
+            continue;
+        }
+        const s32 dir = scrab.mX > nav.Nodes()[entry].mX ? 1 : -1;
+        // The first place past it on the way that it can't get at
+        s32 refuge = -1;
+        bool past = false;
+        for (std::size_t i = k; i < path.size() && refuge < 0; i++)
+        {
+            const NavNode& node = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            past = past || (node.mX - scrab.mX) * dir > 40 / scale || nav.CameraOf(node.mX, node.mY - 5) != cam;
+            if (past && !Domain::ScrabReaches(nav, world, node.mX, node.mY, node.mHalf))
+            {
+                refuge = nav.Edges()[path[i]].mTo;
+            }
+        }
+        if (refuge < 0)
+        {
+            continue;
+        }
+        // A well back the way he came, off its screen, that throws him back towards it some way
+        for (std::size_t e = 0; e < nav.Edges().size(); e++)
+        {
+            const NavEdge& w = nav.Edges()[e];
+            if (w.mKind != EdgeKind::eWell)
+            {
+                continue;
+            }
+            const NavNode& a = nav.Nodes()[w.mFrom];
+            const NavNode& b = nav.Nodes()[w.mTo];
+            if (a.mHalf != scrab.mHalf || nav.CameraOf(a.mX, a.mY - 5) == cam || (a.mX - nav.Nodes()[entry].mX) * dir >= 0 || (b.mX - a.mX) * dir * scale < 100)
+            {
+                continue;
+            }
+            std::vector<s32> back;
+            std::vector<s32> on;
+            if (!nav.FindPath(entry, w.mFrom, cost, back) || !nav.FindPath(w.mTo, refuge, cost, on))
+            {
+                continue;
+            }
+            // (not back by way of the well, nor up any way it can't follow on the way to it: it is to come after him)
+            bool fair = true;
+            for (const s32 x : on)
+            {
+                fair = fair && x != static_cast<s32>(e);
+            }
+            for (const s32 x : back)
+            {
+                const NavEdge& g = nav.Edges()[x];
+                fair = fair && (g.mKind == EdgeKind::eWalk || g.mKind == EdgeKind::eHop || g.mKind == EdgeKind::eRunJump) && std::abs(nav.Nodes()[g.mTo].mY - scrab.mY) * scale <= 30;
+            }
+            const s32 length = static_cast<s32>(back.size() + on.size());
+            if (!fair || (found && length >= bestLength))
+            {
+                continue;
+            }
+            found = true;
+            bestLength = length;
+            lure = Lure{};
+            lure.mScrab = scrab.mId;
+            lure.mEntry = entry;
+            lure.mWell = static_cast<s32>(e);
+            lure.mRefuge = refuge;
+            lure.mTo = to;
+            lure.mBack.insert(back.begin(), back.end());
+            lure.mOn.insert(on.begin(), on.end());
+        }
+    }
+    return found;
+}
+
+bool ScrabWellLureTask::CutsIn(Bot& bot)
+{
+    if (mPhase != 0)
+    {
+        return false;
+    }
+    const NavGraph& nav = bot.Nav();
+    const NavNode& entry = nav.Nodes()[mLure.mEntry];
+    return bot.Abe().mOnGround && std::abs(bot.Abe().mY - entry.mY) <= 10 && nav.CameraOf(bot.Abe().mX, bot.Abe().mY - 5) == nav.CameraOf(entry.mX, entry.mY - 5);
+}
+
+TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const s32 cur = bot.AbeNode();
+    const NavEdge& well = nav.Edges()[mLure.mWell];
+    const auto go = [&](s32 node, const std::set<s32>& keep, bool hurry) -> TaskStep
+    {
+        if (!mGo)
+        {
+            mGo = GoToNode(node);
+            mGo->SetHurry(hurry);
+            bot.KeepTo(keep);
+            mKept = &bot;
+        }
+        const TaskStep step = mGo->Next(bot, lastFailed);
+        if (step.mKind == TaskStep::Kind::eDone)
+        {
+            mGo.reset();
+            bot.KeepTo({});
+            mKept = nullptr;
+        }
+        return step;
+    };
+    if (++mWaits > 3000)
+    {
+        return TaskStep::Failed("the lure went on too long");
+    }
+    switch (mPhase)
+    {
+        case 0:
+        {
+            // Out to where it sees him: anywhere on its screen and floor (the cell at the edge of the screen is walked
+            // past and back off it again)
+            const NavNode& entry = nav.Nodes()[mLure.mEntry];
+            const bool on = bot.Abe().mOnGround && std::abs(bot.Abe().mY - entry.mY) <= 10 && nav.CameraOf(bot.Abe().mX, bot.Abe().mY - 5) == nav.CameraOf(entry.mX, entry.mY - 5);
+            if (!on)
+            {
+                const TaskStep step = go(mLure.mEntry, {}, false);
+                if (step.mKind != TaskStep::Kind::eDone)
+                {
+                    return step;
+                }
+            }
+            mGo.reset();
+            bot.KeepTo({});
+            mKept = nullptr;
+            bot.Log("where the Scrab sees him: waiting for it to come, then back to the well at " + std::to_string(nav.Nodes()[well.mFrom].mX) + "," + std::to_string(nav.Nodes()[well.mFrom].mY));
+            mPhase = 1;
+            mWaits = 0;
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        case 1:
+        {
+            // Until it has turned to him: it is after him then, off its screen too (Scrab::Brain_ChasingEnemy). Waited for
+            // until it ran, it was 175 off and had him on the way back.
+            bool comes = false;
+            for (const ScrabAt& scrab : world.mScrabs)
+            {
+                comes = comes || (!scrab.mPossessed && scrab.mHalf == bot.Abe().mHalfScale && std::abs(scrab.mY - bot.Abe().mY) <= 30 && scrab.mFacesLeft == (scrab.mX > bot.Abe().mX) && scrab.mMotion != 104);
+            }
+            if (!comes && mWaits < 150)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log(comes ? "the Scrab comes: back to the well at a run" : "the Scrab doesn't come: back to the well all the same");
+            mPhase = 2;
+            return Next(bot, lastFailed);
+        }
+        case 2:
+        {
+            // (by whatever way is quickest from where he is: the way worked out from where it sees him isn't where he
+            // stopped)
+            const TaskStep step = go(well.mFrom, {}, true);
+            if (step.mKind != TaskStep::Kind::eDone)
+            {
+                return step;
+            }
+            mPhase = 3;
+            return Next(bot, lastFailed);
+        }
+        case 3:
+        {
+            const TaskStep step = go(well.mTo, {mLure.mWell}, true);
+            if (step.mKind != TaskStep::Kind::eDone)
+            {
+                return step;
+            }
+            bot.Log("out of the well past the Scrab: on at a run to " + std::to_string(nav.Nodes()[mLure.mRefuge].mX) + "," + std::to_string(nav.Nodes()[mLure.mRefuge].mY));
+            mPhase = 4;
+            return Next(bot, lastFailed);
+        }
+        case 4:
+        {
+            const TaskStep step = go(mLure.mRefuge, mLure.mOn, true);
+            if (step.mKind != TaskStep::Kind::eDone)
+            {
+                return step;
+            }
+            mPhase = 5;
+            return Next(bot, lastFailed);
+        }
+        default:
+        {
+            if (cur == mLure.mTo)
+            {
+                return TaskStep::Done();
+            }
+            return go(mLure.mTo, {}, false);
+        }
+    }
+}
+
 ScrabWaryTask::~ScrabWaryTask()
 {
     if (mKept)

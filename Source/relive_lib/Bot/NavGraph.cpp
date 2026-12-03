@@ -2963,17 +2963,27 @@ void NavGraph::Build(const NavInput& input)
     // to it is a step back over the gap: he comes out of the gap half a cell off the cells), so nothing but the
     // walk on starts from it. Rupture Farms' path 16: the running jump up from 2288,315 was never got to; the one
     // from 2313 is.
+    // (but a running jump on the way he came in is gone on into at the run: the Scrabanian Temple's path 4, back from
+    // 2288 to 1639 and over the gap to 1464, where only the hop from a stand at 1564 was left, and he hung from its
+    // far side with the Scrab after him)
     {
-        std::set<s32> entered;
+        std::map<s32, std::set<bool>> entered;
         for (const NavEdge& e : edges)
         {
             if (e.mKind == EdgeKind::eWalk && std::abs(mNodes[e.mTo].mX - mNodes[e.mFrom].mX) > 3 * GridStep(mNodes[e.mFrom].mHalf))
             {
-                entered.insert(e.mTo);
+                entered[e.mTo].insert(mNodes[e.mTo].mX < mNodes[e.mFrom].mX);
             }
         }
         edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const NavEdge& e)
-                                   { return entered.count(e.mFrom) != 0 && e.mKind != EdgeKind::eWalk; }),
+                                   {
+                                       const auto it = entered.find(e.mFrom);
+                                       if (it == entered.end() || e.mKind == EdgeKind::eWalk)
+                                       {
+                                           return false;
+                                       }
+                                       return !(e.mKind == EdgeKind::eRunJump && e.mFeature < 0 && it->second.count(e.mLeft) != 0);
+                                   }),
                     edges.end());
     }
 
