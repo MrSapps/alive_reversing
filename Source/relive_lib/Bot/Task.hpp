@@ -3237,6 +3237,8 @@ public:
         s32 mRefuge = -1;
         // Where the way was to, gone on to from there
         s32 mTo = -1;
+        // A dash from a Scrab seen to jump gaps after him (Bot::ScrabJumps), on his way's floor
+        bool mJumper = false;
         // The ways back to the well and on from where it puts him, edge by edge
         std::set<s32> mBack;
         std::set<s32> mOn;
@@ -3264,6 +3266,8 @@ private:
     // 0 out to where it sees him, 1 till it comes, 2 back to the well, 3 into it, 4 on past it, 5 on to where the way was to
     s32 mPhase = 0;
     s32 mWaits = 0;
+    // Frames stood at a dash's refuge
+    s32 mRested = 0;
     Bot* mKept = nullptr;
     std::unique_ptr<GoToTask> mGo;
 };

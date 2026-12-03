@@ -170,6 +170,8 @@ struct BotMemory
     // Where Abe was when an action last failed: it is left out only while he is still about there
     std::map<std::string, std::pair<s32, s32>> mFailedWhere;
     u32 mSeenByScrabAt = 0;
+    // AO: Scrabs seen jumping a gap (a chase over floors): they keep after him over gaps, no beat of theirs to time
+    std::set<u32> mScrabJumpers;
     // By Scrab: where it was last, and the frame it came to stand there (0 while it moves or is not known to have)
     std::map<u32, std::pair<s32, u32>> mScrabStill;
     // (LiftSeenStill: (level and path, lift stop) to the movers' switches then)
@@ -509,6 +511,11 @@ public:
     u32 SeenByScrabAt() const
     {
         return mSeenByScrabAt;
+    }
+    // AO: whether this Scrab has been seen to jump a gap after him (mScrabJumpers)
+    bool ScrabJumps(u32 id) const
+    {
+        return mScrabJumpers.count(id) != 0;
     }
     // The ends of a Scrab's beat as seen: the last two places it has stopped at while it was not after him. False
     // until it has been seen to stop at both.

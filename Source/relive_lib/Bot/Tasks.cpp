@@ -25819,13 +25819,19 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
     for (const Domain::LooseScrab& scrab : scrabs)
     {
         const s32 scale = scrab.mHalf ? 2 : 1;
-        // On a ledge over the way: some cell of it under the Scrab's floor, 60 to 150 below, near
+        // On a ledge over the way: some cell of it under the Scrab's floor, 60 to 150 below, near. Or one seen to jump
+        // gaps after him, on the way's floor anywhere near: the nest's, down from its ledge and on after him.
+        const bool jumper = bot.ScrabJumps(scrab.mId);
         std::size_t k = path.size();
         for (std::size_t i = 0; i < path.size() && k == path.size(); i++)
         {
             const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
             const s32 below = (n.mY - scrab.mY) * scale;
             if (n.mHalf == scrab.mHalf && below >= 60 && below <= 150 && std::abs(n.mX - scrab.mX) * scale <= 200 && nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(scrab.mX, scrab.mY - 5))
+            {
+                k = i;
+            }
+            if (jumper && n.mHalf == scrab.mHalf && std::abs(below) <= 30 && std::abs(n.mX - scrab.mX) * scale <= 1500)
             {
                 k = i;
             }
@@ -25886,13 +25892,15 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         // (ahead of him too: not back up onto the ledge it came down from, behind him; nor that ledge at all: up there over
         // it he is in a stand-off with it, it waits at the edge for him and he under it, the nest's at 1364)
         const s32 abeX = nav.Nodes()[cur].mX;
+        const s32 abeLine = nav.Nodes()[cur].mLine;
         const s32 scrabCell = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
         const s32 scrabLine = scrabCell >= 0 ? nav.Nodes()[scrabCell].mLine : -1;
-        if (!nav.FindPath(cur, [graph, reach, floorY, scale, dir, scrabX, abeX, scrabLine, goal, &cost, whole, &length](s32 n)
+        // (not on along the ledge he is on: one past where the way goes down off it)
+        if (!nav.FindPath(cur, [graph, reach, floorY, scale, dir, scrabX, abeX, abeLine, scrabLine, goal, &cost, whole, &length](s32 n)
                           {
                               const NavNode& c = graph->Nodes()[n];
                               std::vector<s32> rest;
-                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && (c.mX - abeX) * dir > 0 && c.mLine != scrabLine && reach->count(n) == 0 &&
+                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && (c.mX - abeX) * dir > 0 && c.mLine != scrabLine && c.mLine != abeLine && reach->count(n) == 0 &&
                                      (n == goal || (graph->FindPath(n, goal, cost, rest) && length(rest) <= whole));
                           },
                           cost, way) ||
@@ -25904,6 +25912,7 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         path = way;
         lure = Lure{};
         lure.mScrab = scrab.mId;
+        lure.mJumper = jumper;
         lure.mWell = -1;
         lure.mRefuge = refuge;
         lure.mTo = to;
@@ -26033,6 +26042,14 @@ TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
             // (a dash ends where it can't get at him: the way on from there is thought again, with the Scrab where it is
             // now. Gone on to the way's end as if it weren't there, the Scrabs' nest's ledge at 2588 was let down off
             // back onto its floor.)
+            // (a dash's refuge waited at a while first: a checkpoint is made there, Bot::MaybeCheckpoint, and what goes
+            // wrong after it is gone back to there. The nest's safe zone at 3612,2139, left at once: each death after it
+            // went back to the start.)
+            if (mLure.mWell < 0 && mRested < 100)
+            {
+                mRested += 2;
+                return TaskStep::Do(Prim::Wait(2));
+            }
             if (cur == mLure.mTo || mLure.mWell < 0)
             {
                 return TaskStep::Done();

@@ -402,7 +402,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // the gap in this room and the gap in the middle of the next and jump to the ledge on the right and climb up.")
             // (not where a stretch of a Scrab's floor on the way is timed: path 5's, after its Scrabs are lured down)
             ScrabWellLureTask::Lure lure;
-            if (!mIsAe && !wary && ScrabWellLureTask::FindDash(*this, to, lure))
+            if (!mIsAe && ScrabWellLureTask::FindDash(*this, to, lure) && (!wary || lure.mJumper))
             {
                 return std::make_unique<ScrabWellLureTask>(lure);
             }
@@ -6507,6 +6507,12 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         }
         for (const ScrabAt& scrab : mWorld.mScrabs)
         {
+            // (AO: one at a running jump, 100 + Motion_13_RunJumpBegin/14_RunJumpEnd, is after him over the gaps: the
+            // Scrabs' nest's)
+            if (!mIsAe && !scrab.mPossessed && scrab.mId != 0 && (scrab.mMotion == 113 || scrab.mMotion == 114))
+            {
+                mScrabJumpers.insert(scrab.mId);
+            }
             // (how long each has stood: at an end of its beat it stands for a time its TLV gives)
             // (Scrab.hpp: 0 stands. A shriek or a howl on the way is no stop.)
             // (and its pace: the steps of a walk are uneven, 1 to 4 pixels a frame in AO's, so over the frames it went)
