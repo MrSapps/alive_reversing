@@ -351,6 +351,8 @@ public:
     // which it is told from them. It is a way of getting off a floor in a hurry, and not the crossing a plan
     // names where there is another (Domain).
     static const s32 kStandJumpCost = 401;
+    // AO: a running jump from further back along the floor than its run-up (500 + the cells back): only in a hurry
+    static const s32 kRunBackCost = 500;
     // A running jump off a floor's end down to a floor under it: dear, the way only at a run from Slogs
     // What a hop down further than the measured ones costs on top (AE's background: NavGraph.cpp, kDropFloor)
     static const s32 kFarHop = 4000;

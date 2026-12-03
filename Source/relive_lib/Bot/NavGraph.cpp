@@ -1305,6 +1305,33 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 AddEdge(edges, from, node, EdgeKind::eRunJump, kRunJumpCost, -1, dir < 0);
                 edges.back().mShaft = overLift ? shaft : -1;
                 edges.back().mX = takeoff;
+                // AO: and from further back along the floor, so that a run under way need not stop for its run-up,
+                // nor go back for it (dear: taken in a hurry, GoToTask). The Scrabs' nest's camera 9: come into at a run
+                // past the run-up's start at 5360, he went back to it and slid off the floor's end at 5448.
+                s32 bx = n.mX;
+                for (s32 back = 1; !mInput.mIsAe && !overLift && back <= 14; back++)
+                {
+                    const s32 px = StepX(bx, -dir, n.mHalf);
+                    const s32 behind = NodeOnLine(n.mLine, px);
+                    if (behind < 0 || std::abs(mNodes[behind].mX - px) > step / 2 || mNodes[behind].mHazard || mNodes[behind].mLow || WallBetween(bx, px, n.mY, n.mHalf) || BarrierBetween(bx, px, n.mY, n.mHalf) >= 0)
+                    {
+                        break;
+                    }
+                    AddEdge(edges, behind, node, EdgeKind::eRunJump, kRunBackCost + back, -1, dir < 0);
+                    edges.back().mX = takeoff;
+                    bx = px;
+                }
+                // (and from nearer, a cell or two short of the run-up's start: on from a run already under way there)
+                for (s32 near = 1; !mInput.mIsAe && !overLift && near < kRunUpCells; near++)
+                {
+                    const s32 nx = n.mX + dir * near * step;
+                    const s32 nearNode = NodeOnLine(n.mLine, nx);
+                    if (nearNode >= 0 && std::abs(mNodes[nearNode].mX - nx) <= step / 2 && !mNodes[nearNode].mHazard && !mNodes[nearNode].mLow)
+                    {
+                        AddEdge(edges, nearNode, node, EdgeKind::eRunJump, kRunBackCost, -1, dir < 0);
+                        edges.back().mX = takeoff;
+                    }
+                }
             }
             return;
         }

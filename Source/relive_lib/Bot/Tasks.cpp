@@ -2246,7 +2246,19 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(3));
         }
     }
-    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(mPastScrabs, true, mDropTimed), path) || path.empty()))
+    // (in a hurry, AO: a running jump from further back is as good as its run-up, NavGraph::kRunBackCost)
+    const NavGraph::EdgeCost baseCost = bot.EdgeCostFn(mPastScrabs, true, mDropTimed);
+    const bool hurry = mHurry;
+    const NavGraph::EdgeCost goCost = [baseCost, hurry](const NavEdge& e) -> s32
+    {
+        const s32 c = baseCost(e);
+        if (c < 0 || e.mKind != EdgeKind::eRunJump || e.mCost < NavGraph::kRunBackCost || e.mCost > NavGraph::kRunBackCost + 14)
+        {
+            return c;
+        }
+        return hurry ? c - e.mCost + 40 : c;
+    };
+    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, goCost, path) || path.empty()))
     {
         // With a lift on its way to a stop the way goes onto: that is waited for (one a timer sends, after the
         // lever that dropped him here: the Mudomo hub at 3187,1260)
@@ -5557,6 +5569,14 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                     on++;
                 }
                 jump.mRunOut = nav.Edges()[path[lowEnd + 1]].mFeature < 0 && on >= lowEnd + 8;
+                // (in a hurry, on into the jumps after it too: the Scrabs' nest's camera 9, landed on the ledge between
+                // its gaps and stopped there, the Scrab that jumped after him had him)
+                if (mHurry)
+                {
+                    jump.mX2 = nav.Edges()[path[lowEnd + 1]].mX2;
+                    jump.mX3 = nav.Edges()[path[lowEnd + 1]].mX3;
+                    mLastEdge = path[ChainJumps(bot, path, lowEnd + 1, jump, true)];
+                }
                 return TaskStep::Do(jump);
             }
             if (lowEnd > last && (to.mX - here.mX) * way >= 3 * cell)
@@ -5573,6 +5593,12 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                     Prim jump = Prim::RunJump(takeoff, first.mLeft);
                     jump.mRunUp = stop - way * 2 * cell;
                     mLastEdge = path[lowEnd + 1];
+                    if (mHurry)
+                    {
+                        jump.mX2 = nav.Edges()[path[lowEnd + 1]].mX2;
+                        jump.mX3 = nav.Edges()[path[lowEnd + 1]].mX3;
+                        mLastEdge = path[ChainJumps(bot, path, lowEnd + 1, jump, true)];
+                    }
                     return TaskStep::Do(jump);
                 }
             }
