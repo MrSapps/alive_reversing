@@ -1987,6 +1987,9 @@ private:
     u32 mLever = 0;
     u32 mShootSlig = 0;
     u32 mTaking = 0;
+    // (the last Slog on its level it shot at: where, and when it was seen)
+    s32 mSlogLastX = 0;
+    s32 mSlogLastFrame = -1;
     s32 mLeverFrames = 0;
     bool mLeverStepWait = false;
     s32 mLiftHold = 0;

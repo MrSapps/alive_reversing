@@ -137,7 +137,8 @@ struct Entity final
     s32 mSwitch = 0;
     // 0 sets it, 1 clears it, 2 toggles it
     s32 mOp = 0;
-    s32 mInputs[6] = {};
+    // (eight for the doors of a hub, AO's hub door and AE's tasks door)
+    s32 mInputs[8] = {};
     // A wheel that only counts while it is being turned
     bool mHoldOnly = false;
     // A portal Mudokons can be sent through

@@ -6566,6 +6566,34 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 }
             }
         }
+        // AO: at a run along a floor at a Scrab on it, over it with a running jump as it comes, onto the floor past it, and
+        // on. Measured in the Scrabanian Temple's path 4 ("A Scrab is on a ledge but you have the element of surprise.
+        // Run right at him"): run from 2288 at the one at 2513, the jump from 2488, 25 short of it, cleared it and he ran on
+        // off the screen (a running jump goes some 100; from 150 short he came down in front of it). It strikes from 38
+        // off, and the run only takes the jump on its frames 0, 4, 8 and 12 (Abe::Motion_35_RunLoop), some 25 apart: the
+        // hop is held for the one that comes 45 to 70 short of it.
+        if (!mIsAe && mAuto && mPilotActive && mPilotForTask && !mReflex && !mAbe.mTransition && mState == BotState::eRunning && mAbe.mOnGround && mAbe.mMove == Move::eRun && mKnow)
+        {
+            const NavGraph& nav = mKnow->mNav;
+            const s32 dir = mAbe.mFacingLeft ? -1 : 1;
+            const s32 scale = mAbe.mHalfScale ? 2 : 1;
+            for (const ScrabAt& scrab : mWorld.mScrabs)
+            {
+                const s32 toCheck = (4 - mAbe.mAnimFrame % 4) % 4;
+                const s32 ahead = (scrab.mX - mAbe.mX) * dir * scale - toCheck * 624 / 100;
+                const s32 land = nav.NodeAt(scrab.mX + dir * 75 / scale, mAbe.mY, mAbe.mHalfScale, 12);
+                const s32 here = AbeNode();
+                if (scrab.mPossessed || scrab.mHalf != mAbe.mHalfScale || std::abs(scrab.mY - mAbe.mY) * scale > 30 || ahead < 45 || ahead > 70 || land < 0 || here < 0 ||
+                    nav.Nodes()[land].mLine != nav.Nodes()[here].mLine || nav.Nodes()[land].mHazard)
+                {
+                    continue;
+                }
+                Log("at a run at the Scrab at " + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + ": over it with a running jump");
+                mPilot.Start(Prim::Wait(toCheck + 1, (dir < 0 ? Btn::eLeft : Btn::eRight) | Btn::eRun | Btn::eHop), mAbe);
+                mPilotForTask = true;
+                break;
+            }
+        }
         if (sligs != mLastSligs)
         {
             std::string slogs;

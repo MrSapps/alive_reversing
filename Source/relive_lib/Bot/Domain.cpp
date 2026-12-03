@@ -8592,7 +8592,9 @@ void Domain::Builder::SligBursts()
                     pull.mOther = lever.mId + 1;
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
                         pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
-                    // (and on from the lever to where another Slig is level with it on its screen, and shoot that: the
+                    // (and on from the lever to where another Slig is level with it on its screen, and shoot that, a little cheaper
+                    // than the pull alone: the Slig taken over is spent either way, and a Slig the plan has no use for dead
+                    // now may well be in the way of what comes after, which a plan for the lever alone doesn't see: the
                     // Scrabanian Temple's path 3, "Pull the lever to light the torch ... Now go right and kill the lone Slig
                     // then end your own miserable life", the Slig that watches the hand stone)
                     for (const Entity& other : world.mEntities)
@@ -8615,7 +8617,7 @@ void Domain::Builder::SligBursts()
                         DomainStep both = pull;
                         both.mTarget = other.mId + 1;
                         add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it, then shoot Slig#" + std::to_string(other.mId),
-                            pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Mud(other.mId), 2}}, 950, both);
+                            pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Mud(other.mId), 2}}, 890, both);
                     }
                 }
                 // Or walked to where another Slig is level with it on its screen, within the 200 of a shot

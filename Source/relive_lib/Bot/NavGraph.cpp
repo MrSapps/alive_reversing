@@ -3374,6 +3374,11 @@ std::string NavGraph::Text() const
         {
             out += "liftstop " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + " id " + std::to_string(f.mB) + (f.mA ? " start" : "") + (f.mD ? " startonly" : "") + (f.mSwitch > 1 ? " mover " + std::to_string(f.mSwitch) : "") + "\n";
         }
+        // (the hoists and the edges to catch)
+        if (f.mKind == FeatureKind::eHoist || f.mKind == FeatureKind::eEdge)
+        {
+            out += std::string(f.mKind == FeatureKind::eHoist ? "hoistf " : "edgef ") + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + ".." + std::to_string(f.mY2) + " dir " + std::to_string(f.mDir) + (f.mHalf ? " half" : "") + "\n";
+        }
         // (the covers from the Sligs in the background)
         if (f.mKind == FeatureKind::eZCover)
         {

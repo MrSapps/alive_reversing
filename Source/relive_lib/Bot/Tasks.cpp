@@ -13459,36 +13459,48 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return RaidStep(bot, *me);
         }
-        if (mLever != 0 || mShootSlig != 0)
-        {
-            return LeverStep(bot, *me);
-        }
+        // (and before the lever or the Slig it is to shoot too, at either scale: the Scrabanian Temple's path 3, the lever of
+        // 4009 lets the Slogs out of the kennel at the half-scale Slig, "Pull the lever to light the torch then start firing
+        // like crazy to take out the rampaging hordes of Slogs coming at you")
         // (the Slogs on its level near it first, while it is up there with them: Zulag 12's woke on the ledge at
         // 862,880, by the platforms at 859 the two that kept the well out were on, and down by the lock it was
         // under them)
-        if (mAmbush && !mMine && !mLockTried && mSlogShots < 400)
+        if (mAmbush && !mMine && !mLockTried && mSlogShots < 1500)
         {
             const SlogAt* near = nullptr;
             for (const SlogAt& slog : world.mSlogs)
             {
-                if (!me->mHalf && std::abs(slog.mY - me->mY) <= 45 && std::abs(slog.mX - me->mX) < 600 && (!near || std::abs(slog.mX - me->mX) < std::abs(near->mX - me->mX)))
+                const s32 scale = me->mHalf ? 2 : 1;
+                if (std::abs(slog.mY - me->mY) * scale <= 45 && std::abs(slog.mX - me->mX) * scale < 600 && (!near || std::abs(slog.mX - me->mX) < std::abs(near->mX - me->mX)))
                 {
                     near = &slog;
                 }
             }
+            // (and for a while after one was last seen: one at the kennel's door drops out of sight a frame at a time, and
+            // turned away then for the Slig it was to shoot, the Slig was the next one's)
             if (near)
+            {
+                mSlogLastX = near->mX;
+                mSlogLastFrame = static_cast<s32>(abe.mFrame);
+            }
+            if (near || (mSlogLastFrame >= 0 && static_cast<s32>(abe.mFrame) - mSlogLastFrame < 60))
             {
                 if (mSlogShots == 0)
                 {
                     bot.Log("Slogs on the Slig's level: shot first");
                 }
                 mSlogShots += 2;
-                if (me->mFacingLeft != (near->mX < me->mX))
+                const bool left = mSlogLastX < me->mX;
+                if (me->mFacingLeft != left)
                 {
-                    return TaskStep::Do(Prim::Wait(2, near->mX < me->mX ? Btn::eLeft : Btn::eRight));
+                    return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
                 return TaskStep::Do(Prim::Wait(2, Btn::eThrow));
             }
+        }
+        if (mLever != 0 || mShootSlig != 0)
+        {
+            return LeverStep(bot, *me);
         }
         // (the Slig that woke: to a shut Slig lock near it first, and its code said)
         if (mAmbush && !mMine && !mLockTried)
@@ -14222,6 +14234,24 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     if (use < 0 || at < 0)
     {
         return TaskStep::Do(Prim::Wait(2));
+    }
+    // (in reach of the lever where it stands already: within its rectangle and a cell of its side it faces, AO's
+    // Slig::Brain_Possessed's action, which pulls it from there; the Scrabanian Temple's path 3, the lever of 4009 at
+    // 409, the half-scale Slig at 424..427 walked to and fro for 414 and never stood within half a cell of it)
+    if (lever && !bot.IsAe() && me.mX >= lever->mX1 && me.mX <= lever->mX2 && me.mY >= lever->mY1 - 12 && me.mY <= lever->mY2 + 12)
+    {
+        const s32 grid = NavGraph::GridStep(me.mHalf);
+        const bool fromLeft = me.mX - lever->mX1 < grid;
+        const bool fromRight = lever->mX2 - me.mX < grid;
+        if (fromLeft || fromRight)
+        {
+            const bool face = !fromLeft;
+            if (me.mFacingLeft != face)
+            {
+                return TaskStep::Do(Prim::Wait(4, face ? Btn::eLeft : Btn::eRight));
+            }
+            return TaskStep::Do(Prim::Wait(4, Btn::eAction));
+        }
     }
     const NavNode& goal = nav.Nodes()[use];
     // (within half a cell: a Slig walks in steps of about that, Slig::Motion_2_Walking)

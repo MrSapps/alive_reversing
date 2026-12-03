@@ -500,7 +500,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mB = t.mTargetDoorId;
                     f.mSwitch = t.mSwitchId;
                     f.mStartClosed = t.mStartState == relive::Path_Door::eClosed;
-                    if (isAe && (t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic))
+                    // (AO's hub door the same: the final door of a temple, its hubs the torches of its doors)
+                    if ((isAe && (t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic)) ||
+                        (!isAe && t.mDoorType == relive::Path_Door::eHubDoor))
                     {
                         // Its switch is "all its hubs' switches are on" (the door sets its own switch then, but only
                         // while it is on the screen). One that starts shut opens with that; one that starts open
@@ -1415,7 +1417,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                 {
                     // A tasks door: "all my hubs are on" as a switch of its own
                     const auto& t = static_cast<const relive::Path_Door&>(tlv);
-                    keep = GetGameType() == GameType::eAe && (t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic);
+                    // (AO's hub door too: the Scrabanian Temple's final door, its hubs the torches 201..208 of its doors)
+                    keep = (GetGameType() == GameType::eAe && (t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic)) ||
+                           (GetGameType() != GameType::eAe && t.mDoorType == relive::Path_Door::eHubDoor);
                     e.mKind = EntityKind::eSwitchLogic;
                     e.mSwitch = World::DoorSwitch(e.mId);
                     // (and with them all on it sets its own switch, Door.cpp: what a door of the hub wants of
@@ -1423,7 +1427,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mState = t.mSwitchId;
                     const s16 hubs[8] = {t.mHub1, t.mHub2, t.mHub3, t.mHub4, t.mHub5, t.mHub6, t.mHub7, t.mHub8};
                     s32 count = 0;
-                    for (s32 i = 0; i < 8 && count < 6; i++)
+                    for (s32 i = 0; i < 8 && count < 8; i++)
                     {
                         if (hubs[i] > 1)
                         {
