@@ -4415,6 +4415,30 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     const bool sweepWalk = way.mSweepWalk;
     const std::size_t sweepRoll = way.mSweepRoll;
     const NavEdge& first = way.mFirst;
+    // AO, in a hurry: a walk to the foot of a hoist that is climbed next, two to four cells on, is a running jump that
+    // catches it instead, with no stop under it. The Scrabs' nest, with the Scrab that jumps each gap after him: "jump to
+    // the ledge on the right and climb up", down at 2513 off the gap and up at 2588. (Measured in the Barracks' war room:
+    // from a stand, in the air two cells on, hung from the hoist's ledge a cell after.)
+    if (mHurry && !bot.IsAe() && abe.mOnGround)
+    {
+        std::size_t k = 0;
+        while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
+        {
+            k++;
+        }
+        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp)
+        {
+            const s32 dir = first.mLeft ? -1 : 1;
+            const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+            const s32 foot = nav.Nodes()[nav.Edges()[path[k]].mFrom].mX;
+            const s32 ahead = (foot - abe.mX) * dir;
+            if (ahead >= 2 * cell && ahead <= 4 * cell)
+            {
+                bot.Log("in a hurry: up the hoist at " + std::to_string(foot) + " with a running jump, no stop under it");
+                return TaskStep::Do(Prim::RunJump(foot - dir * 2 * cell, first.mLeft));
+            }
+        }
+    }
     // As far as the walk goes the same way
     // (and not on through an electric wall that others can turn on while he walks to it: he stops before it and
     // looks again. Zulag 13: the Mudokons under him go over the plates of its walls' switches behind him.)
@@ -25859,13 +25883,16 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
             }
             return sum;
         };
-        // (ahead of him too: not back up onto the ledge it came down from, behind him)
+        // (ahead of him too: not back up onto the ledge it came down from, behind him; nor that ledge at all: up there over
+        // it he is in a stand-off with it, it waits at the edge for him and he under it, the nest's at 1364)
         const s32 abeX = nav.Nodes()[cur].mX;
-        if (!nav.FindPath(cur, [graph, reach, floorY, scale, dir, scrabX, abeX, goal, &cost, whole, &length](s32 n)
+        const s32 scrabCell = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+        const s32 scrabLine = scrabCell >= 0 ? nav.Nodes()[scrabCell].mLine : -1;
+        if (!nav.FindPath(cur, [graph, reach, floorY, scale, dir, scrabX, abeX, scrabLine, goal, &cost, whole, &length](s32 n)
                           {
                               const NavNode& c = graph->Nodes()[n];
                               std::vector<s32> rest;
-                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && (c.mX - abeX) * dir > 0 && reach->count(n) == 0 &&
+                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && (c.mX - abeX) * dir > 0 && c.mLine != scrabLine && reach->count(n) == 0 &&
                                      (n == goal || (graph->FindPath(n, goal, cost, rest) && length(rest) <= whole));
                           },
                           cost, way) ||
