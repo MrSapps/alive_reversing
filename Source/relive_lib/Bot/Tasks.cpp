@@ -2246,7 +2246,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(3));
         }
     }
-    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(false, true, mDropTimed), path) || path.empty()))
+    if (!atGoal && !led && !zOther && (!nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(mPastScrabs, true, mDropTimed), path) || path.empty()))
     {
         // With a lift on its way to a stop the way goes onto: that is waited for (one a timer sends, after the
         // lever that dropped him here: the Mudomo hub at 3187,1260)

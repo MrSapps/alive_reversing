@@ -412,6 +412,22 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             }
             // (AO: past a Scrab that sees him on the way, with a well behind him that throws him back past it: it is led
             // away to the well first, ScrabWellLureTask)
+            // (AO: no way but over a Scrab's floor and none of the above for it: over it at a run. The Scrabs' nest, up
+            // from its safe zone at 3612: "jump up to the elevator and ride it to the top. Run to the right as a Scrab moves
+            // in from the shadows on the left".)
+            if (!mIsAe && !wary && AbeNode() >= 0)
+            {
+                std::vector<s32> plain;
+                std::vector<s32> past;
+                if (!mKnow->mNav.FindPath(AbeNode(), to, EdgeCostFn(), plain) && mKnow->mNav.FindPath(AbeNode(), to, EdgeCostFn(true), past) && !ScrabWellLureTask::Find(*this, to, lure))
+                {
+                    Log("no way but over a Scrab's floor: at a run");
+                    auto go = std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions));
+                    go->SetHurry(true);
+                    go->SetPastScrabs(true);
+                    return go;
+                }
+            }
             if (!mIsAe && ScrabWellLureTask::Find(*this, to, lure))
             {
                 Log("a Scrab on the way at " + std::to_string(mKnow->mNav.Nodes()[lure.mEntry].mX) + ", a well behind at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[lure.mWell].mFrom].mX) + " that throws him back past it: it is led away to that first");

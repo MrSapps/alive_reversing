@@ -1108,6 +1108,11 @@ public:
     {
         mHurry = hurry;
     }
+    // Over the floors of Scrabs too, the way being by them or none (Bot::EdgeCostFn's pastScrabs)
+    void SetPastScrabs(bool past)
+    {
+        mPastScrabs = past;
+    }
     // The way down onto a floor Sligs walk is timed by whoever runs this walk, by their beats: none of its own waits
     // for them (SligLockTask, down behind the Slig it is to be seen by)
     void SetDropTimed()
@@ -1173,6 +1178,7 @@ private:
     s32 mToAndFro = 0;
     s32 mToAndFroWaits = 0;
     s32 mReflexes = -1;
+    bool mPastScrabs = false;
     bool mHurry = false;
     bool mDropTimed = false;
     // Turned away from a running jump with a one-cell run-up, so that its run starts out of the turn
