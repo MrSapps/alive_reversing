@@ -4399,7 +4399,7 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
         jump.mRunOut = (bot.RecentlyChased() || mHurry) && first.mFeature < 0 && on >= 7;
         jump.mX2 = first.mX2;
         jump.mX3 = first.mX3;
-        mLastEdge = path[ChainJumps(bot, path, 0, jump)];
+        mLastEdge = path[ChainJumps(bot, path, 0, jump, mHurry)];
         return TaskStep::Do(jump);
     }
 }
@@ -7183,7 +7183,7 @@ bool GoToTask::MinesOverhead(Bot& bot, s32 node)
     return node >= 0 && bot.GetBombCycle().Any() && BombStop(bot.Nav(), bot.GetBombCycle(), node, duck) && duck;
 }
 
-std::size_t GoToTask::ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump)
+std::size_t GoToTask::ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump, bool hurry)
 {
     // With a mine the way sets going after him (BombCycle::Sleepers): on into the running jumps after this one too, up
     // to four in all, at a run along the floors between with no stop (Prim::RunJump's mX2..mX4). Stopped, it catches
@@ -7191,7 +7191,9 @@ std::size_t GoToTask::ChainJumps(Bot& bot, const std::vector<s32>& path, std::si
     const NavGraph& nav = bot.Nav();
     const NavEdge& jumpEdge = nav.Edges()[path[at]];
     std::size_t last = at;
-    if (bot.GetBombCycle().Sleepers().empty() && !bot.GetBombCycle().Chasing())
+    // (or in a hurry: a run past a Scrab that jumps each gap after him, the Scrabs' nest's dash, down off the gap at
+    // camera 3 and straight on up the hoist of its ledge)
+    if (bot.GetBombCycle().Sleepers().empty() && !bot.GetBombCycle().Chasing() && !hurry)
     {
         return last;
     }
@@ -7230,6 +7232,11 @@ std::size_t GoToTask::ChainJumps(Bot& bot, const std::vector<s32>& path, std::si
             last = k;
         }
     }
+    // (in a hurry only, nothing to chain: as it was)
+    if (last == at && bot.GetBombCycle().Sleepers().empty() && !bot.GetBombCycle().Chasing())
+    {
+        return last;
+    }
     jump.mX2 = takeoffs.size() > 1 ? takeoffs[1] : 0;
     jump.mX3 = takeoffs.size() > 2 ? takeoffs[2] : 0;
     jump.mX4 = takeoffs.size() > 3 ? takeoffs[3] : 0;
@@ -7266,7 +7273,7 @@ bool GoToTask::RunOn(Bot& bot, const std::vector<s32>& path, std::size_t count, 
         jump.mX2 = jumpEdge.mX2;
         jump.mX3 = jumpEdge.mX3;
         // (with a mine the way sets going after him: on into the running jumps after it too)
-        const std::size_t last = ChainJumps(bot, path, to, jump);
+        const std::size_t last = ChainJumps(bot, path, to, jump, mHurry);
         mLastEdge = path[last];
         mBombWait = 0;
         step = TaskStep::Do(jump);

@@ -400,8 +400,9 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // (AO: a Scrab on a ledge over the way that comes down after him: no waiting for a moment it is far off, a
             // run without a stop to where it can't get at him. The Scrabs' nest: "Run to the right. Keep running and jump
             // the gap in this room and the gap in the middle of the next and jump to the ledge on the right and climb up.")
+            // (not where a stretch of a Scrab's floor on the way is timed: path 5's, after its Scrabs are lured down)
             ScrabWellLureTask::Lure lure;
-            if (!mIsAe && ScrabWellLureTask::FindDash(*this, to, lure))
+            if (!mIsAe && !wary && ScrabWellLureTask::FindDash(*this, to, lure))
             {
                 return std::make_unique<ScrabWellLureTask>(lure);
             }

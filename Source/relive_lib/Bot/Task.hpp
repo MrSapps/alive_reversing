@@ -992,7 +992,7 @@ public:
     static s32 HangGap(const NavGraph& nav, const std::vector<s32>& path, std::size_t count, s32* hangX = nullptr);
     // The running jump of path[at] taken on into those after it, where a mine is about to come after him: the last
     // edge of them (at, if none)
-    static std::size_t ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump);
+    static std::size_t ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump, bool hurry = false);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
