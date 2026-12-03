@@ -26069,7 +26069,9 @@ static s32 WaryCost(const NavGraph& nav, const NavEdge& e)
         case EdgeKind::eHoistUp:
             return 30;
         case EdgeKind::eHop:
-            return cells > 6 ? 39 : 16;
+            // (AO: over a gap at the height he is at, the stop for it too, which a running jump over it doesn't have:
+            // the Scrabs' nest, the gap at 1476..1527, hopped from a stop at 1464 as the Scrab of the ledge came down)
+            return (cells > 6 ? 39 : 16) + (!nav.Input().mIsAe && cells >= 3 && std::abs(nav.Nodes()[e.mTo].mY - nav.Nodes()[e.mFrom].mY) <= 10 ? 25 : 0);
         case EdgeKind::eRunJump:
             return 3 + 4 * cells + 10;
         case EdgeKind::eWell:
