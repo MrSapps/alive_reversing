@@ -25816,9 +25816,33 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         const s32 floorY = nav.Nodes()[nav.Edges()[path[k]].mTo].mY;
         const s32 dir = nav.Nodes()[to].mX > scrab.mX ? 1 : -1;
         std::vector<s32> way;
-        const World* w = &world;
         const s32 scrabX = scrab.mX;
         const s32 goal = to;
+        // (out of its reach from the floor it comes down to: there it goes along floors, down off them and over gaps at
+        // its height, never up. ScrabReaches takes the Scrab at its height up on its ledge, and every floor of that
+        // height as got at, the nest's ledge of camera 3 too.)
+        std::set<s32> its;
+        {
+            std::vector<s32> open{nav.Edges()[path[k]].mTo};
+            its.insert(open.back());
+            while (!open.empty())
+            {
+                const s32 n = open.back();
+                open.pop_back();
+                const NavNode& a = nav.Nodes()[n];
+                for (s32 q = a.mFirstEdge; q < a.mFirstEdge + a.mEdgeCount; q++)
+                {
+                    const NavEdge& e = nav.Edges()[q];
+                    const NavNode& b = nav.Nodes()[e.mTo];
+                    const bool goes = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || ((e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump) && std::abs(b.mY - a.mY) <= 10);
+                    if (goes && !b.mLow && its.insert(e.mTo).second)
+                    {
+                        open.push_back(e.mTo);
+                    }
+                }
+            }
+        }
+        const std::set<s32>* reach = &its;
         // (and the way on from it no longer than from where he is: on the way, not off it. Chosen off it, the nest's
         // ledge at 3551,1136, the way on from there was back through the wells to the start.)
         s32 whole = 0;
@@ -25835,11 +25859,13 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
             }
             return sum;
         };
-        if (!nav.FindPath(cur, [graph, w, floorY, scale, dir, scrabX, goal, &cost, whole, &length](s32 n)
+        // (ahead of him too: not back up onto the ledge it came down from, behind him)
+        const s32 abeX = nav.Nodes()[cur].mX;
+        if (!nav.FindPath(cur, [graph, reach, floorY, scale, dir, scrabX, abeX, goal, &cost, whole, &length](s32 n)
                           {
                               const NavNode& c = graph->Nodes()[n];
                               std::vector<s32> rest;
-                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && !Domain::ScrabReaches(*graph, *w, c.mX, c.mY, c.mHalf, true, nullptr, nullptr, nullptr, true) &&
+                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && (c.mX - abeX) * dir > 0 && reach->count(n) == 0 &&
                                      (n == goal || (graph->FindPath(n, goal, cost, rest) && length(rest) <= whole));
                           },
                           cost, way) ||
@@ -25977,7 +26003,10 @@ TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
         }
         default:
         {
-            if (cur == mLure.mTo)
+            // (a dash ends where it can't get at him: the way on from there is thought again, with the Scrab where it is
+            // now. Gone on to the way's end as if it weren't there, the Scrabs' nest's ledge at 2588 was let down off
+            // back onto its floor.)
+            if (cur == mLure.mTo || mLure.mWell < 0)
             {
                 return TaskStep::Done();
             }
