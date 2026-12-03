@@ -3255,6 +3255,9 @@ public:
     bool CutsIn(Bot& bot) override;
     // One for the way to `to`, if the way passes a Scrab that sees him and there is such a well
     static bool Find(const Bot& bot, s32 to, Lure& lure);
+    // AO: no well, a dash: a Scrab on a ledge over the way that comes down after him as he goes by, and a place on the
+    // way past it that it can't get at, run to without a stop (mWell -1)
+    static bool FindDash(const Bot& bot, s32 to, Lure& lure);
 
 private:
     Lure mLure;

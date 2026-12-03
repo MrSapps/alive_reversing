@@ -4394,7 +4394,9 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
         {
             on++;
         }
-        jump.mRunOut = bot.RecentlyChased() && first.mFeature < 0 && on >= 7;
+        // (or in a hurry: a run past a Scrab, ScrabWellLureTask's dash in the Scrabs' nest, where the one that came down
+        // off the ledge jumped the gap after him and had him as he slid to a stop)
+        jump.mRunOut = (bot.RecentlyChased() || mHurry) && first.mFeature < 0 && on >= 7;
         jump.mX2 = first.mX2;
         jump.mX3 = first.mX3;
         mLastEdge = path[ChainJumps(bot, path, 0, jump)];
@@ -25748,12 +25750,128 @@ bool ScrabWellLureTask::CutsIn(Bot& bot)
     return bot.Abe().mOnGround && std::abs(bot.Abe().mY - entry.mY) <= 10 && nav.CameraOf(bot.Abe().mX, bot.Abe().mY - 5) == nav.CameraOf(entry.mX, entry.mY - 5);
 }
 
-TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
+bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
 {
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const s32 cur = bot.AbeNode();
-    const NavEdge& well = nav.Edges()[mLure.mWell];
+    if (bot.IsAe() || cur < 0 || to < 0 || cur == to)
+    {
+        return false;
+    }
+    // (by running jumps, not hops from a stand: the stop for one is where it has him)
+    const NavGraph::EdgeCost all = bot.EdgeCostFn(true);
+    const NavGraph* graph = &nav;
+    const NavGraph::EdgeCost cost = [graph, all](const NavEdge& e) -> s32
+    {
+        const s32 c = all(e);
+        const NavNode& a = graph->Nodes()[e.mFrom];
+        const NavNode& b = graph->Nodes()[e.mTo];
+        // (and up a hoist with a running jump, not a stop under it: "jump again to grab another ledge and climb up to a
+        // safe zone", the Scrabs' nest at 3612)
+        if (c >= 0 && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && graph->Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && e.mCost <= 402)
+        {
+            return 20;
+        }
+        return c >= 0 && e.mKind == EdgeKind::eHop && std::abs(b.mY - a.mY) <= 10 && std::abs(b.mX - a.mX) * (a.mHalf ? 2 : 1) >= 50 ? c + 300 : c;
+    };
+    std::vector<s32> path;
+    if (!nav.FindPath(cur, to, cost, path))
+    {
+        return false;
+    }
+    std::vector<Domain::LooseScrab> scrabs = Domain::LooseScrabs(world);
+    for (const Domain::LooseScrab& waits : Domain::LooseScrabs(world, true))
+    {
+        scrabs.push_back(waits);
+    }
+    for (const Domain::LooseScrab& scrab : scrabs)
+    {
+        const s32 scale = scrab.mHalf ? 2 : 1;
+        // On a ledge over the way: some cell of it under the Scrab's floor, 60 to 150 below, near
+        std::size_t k = path.size();
+        for (std::size_t i = 0; i < path.size() && k == path.size(); i++)
+        {
+            const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            const s32 below = (n.mY - scrab.mY) * scale;
+            if (n.mHalf == scrab.mHalf && below >= 60 && below <= 150 && std::abs(n.mX - scrab.mX) * scale <= 200 && nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(scrab.mX, scrab.mY - 5))
+            {
+                k = i;
+            }
+        }
+        if (k == path.size())
+        {
+            continue;
+        }
+        // The nearest place past it, up off the floor it comes down to, that no Scrab gets at and the way to goes on from
+        // (the Scrabs' nest: the ledge of camera 3 up the hoist at 2577, "jump to the ledge on the right and climb up",
+        // not on along the floor below, where it jumped each gap after him)
+        const s32 floorY = nav.Nodes()[nav.Edges()[path[k]].mTo].mY;
+        const s32 dir = nav.Nodes()[to].mX > scrab.mX ? 1 : -1;
+        std::vector<s32> way;
+        const World* w = &world;
+        const s32 scrabX = scrab.mX;
+        const s32 goal = to;
+        // (and the way on from it no longer than from where he is: on the way, not off it. Chosen off it, the nest's
+        // ledge at 3551,1136, the way on from there was back through the wells to the start.)
+        s32 whole = 0;
+        for (const s32 x : path)
+        {
+            whole += std::max(0, cost(nav.Edges()[x]));
+        }
+        const auto length = [graph, &cost](const std::vector<s32>& edges)
+        {
+            s32 sum = 0;
+            for (const s32 x : edges)
+            {
+                sum += std::max(0, cost(graph->Edges()[x]));
+            }
+            return sum;
+        };
+        if (!nav.FindPath(cur, [graph, w, floorY, scale, dir, scrabX, goal, &cost, whole, &length](s32 n)
+                          {
+                              const NavNode& c = graph->Nodes()[n];
+                              std::vector<s32> rest;
+                              return (floorY - c.mY) * scale >= 60 && (c.mX - scrabX) * dir > 0 && !Domain::ScrabReaches(*graph, *w, c.mX, c.mY, c.mHalf, true, nullptr, nullptr, nullptr, true) &&
+                                     (n == goal || (graph->FindPath(n, goal, cost, rest) && length(rest) <= whole));
+                          },
+                          cost, way) ||
+            way.empty())
+        {
+            continue;
+        }
+        const s32 refuge = nav.Edges()[way.back()].mTo;
+        path = way;
+        lure = Lure{};
+        lure.mScrab = scrab.mId;
+        lure.mWell = -1;
+        lure.mRefuge = refuge;
+        lure.mTo = to;
+        // (the whole way to it, from where he is)
+        for (std::size_t i = 0; i < path.size(); i++)
+        {
+            lure.mOn.insert(path[i]);
+            if (nav.Edges()[path[i]].mTo == refuge)
+            {
+                break;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    if (mLure.mWell < 0 && mPhase < 4)
+    {
+        bot.Log("a Scrab over the way that comes down after him: on without a stop to " + std::to_string(bot.Nav().Nodes()[mLure.mRefuge].mX) + "," + std::to_string(bot.Nav().Nodes()[mLure.mRefuge].mY));
+        mPhase = 4;
+    }
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const s32 cur = bot.AbeNode();
+    const NavEdge& well = nav.Edges()[std::max(0, mLure.mWell)];
     const auto go = [&](s32 node, const std::set<s32>& keep, bool hurry) -> TaskStep
     {
         if (!mGo)

@@ -4232,17 +4232,26 @@ void Domain::Builder::Crossings()
             {
                 liftZone = l.mZone == ScrabZone(nav, e.mTo) ? l.mZone : liftZone;
             }
+            // (AO has no going unseen: there the plain way stays, timed by ScrabWaryTask or run without a stop, the Scrabs'
+            // nest's fall at 6559,698)
+            const bool unseen = nav.Input().mIsAe;
             if (toNow && !fromNow && liftZone >= 0)
             {
                 other = pre;
-                pre.push_back({Key::kInvisNow, 1});
+                if (unseen)
+                {
+                    pre.push_back({Key::kInvisNow, 1});
+                }
                 other.push_back({Key::ScrabClear(liftZone), 1});
                 both = true;
             }
             else if (toNow && !fromNow)
             {
                 other = pre;
-                pre.push_back({Key::kInvisNow, 1});
+                if (unseen)
+                {
+                    pre.push_back({Key::kInvisNow, 1});
+                }
                 keep.insert(keep.end(), shut.begin(), shut.end());
                 both = canShut && fits(keep);
                 other.insert(other.end(), keep.begin(), keep.end());

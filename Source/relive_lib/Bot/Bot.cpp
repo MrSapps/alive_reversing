@@ -397,13 +397,20 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 Log(note + (wary ? "" : ": not enough, so by the old way"));
             }
+            // (AO: a Scrab on a ledge over the way that comes down after him: no waiting for a moment it is far off, a
+            // run without a stop to where it can't get at him. The Scrabs' nest: "Run to the right. Keep running and jump
+            // the gap in this room and the gap in the middle of the next and jump to the ledge on the right and climb up.")
+            ScrabWellLureTask::Lure lure;
+            if (!mIsAe && ScrabWellLureTask::FindDash(*this, to, lure))
+            {
+                return std::make_unique<ScrabWellLureTask>(lure);
+            }
             if (wary)
             {
                 return std::make_unique<ScrabWaryTask>(action.mName, to, 0, 0);
             }
             // (AO: past a Scrab that sees him on the way, with a well behind him that throws him back past it: it is led
             // away to the well first, ScrabWellLureTask)
-            ScrabWellLureTask::Lure lure;
             if (!mIsAe && ScrabWellLureTask::Find(*this, to, lure))
             {
                 Log("a Scrab on the way at " + std::to_string(mKnow->mNav.Nodes()[lure.mEntry].mX) + ", a well behind at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[lure.mWell].mFrom].mX) + " that throws him back past it: it is led away to that first");
