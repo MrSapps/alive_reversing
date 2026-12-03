@@ -5263,7 +5263,9 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // (The Scrabanian Temple's door 8: "The Scrab above won't jump off as long as you stay under the ledge. When the
     // Scrab is to the left then start running right with the Scrab in hot pursuit. Jump to the ledge and pull the
     // lever". Gone at once, it came down at his back as he climbed to the lever.)
-    if (!bot.IsAe() && mLedgeScrabWaits < 600)
+    // (not in a hurry: a dash past one is the run without a wait, ScrabWellLureTask's, the nest's camera 10 with the Scrab of
+    // its floor coming)
+    if (!bot.IsAe() && mLedgeScrabWaits < 600 && !mHurry)
     {
         const s32 way = first.mLeft ? -1 : 1;
         for (const ScrabAt& scrab : bot.GetWorld().mScrabs)
@@ -25849,6 +25851,16 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         // gaps after him, on the way's floor anywhere near: the nest's, down from its ledge and on after him.
         const bool jumper = bot.ScrabJumps(scrab.mId);
         std::size_t k = path.size();
+        // (or on the floor of one that strikes at once already, near it, on its screen: the nest's camera 10 again, come
+        // down onto it for the next thing to do)
+        {
+            const NavNode& here = nav.Nodes()[cur];
+            if (scrab.mDelay < 30 && here.mHalf == scrab.mHalf && std::abs(here.mY - scrab.mY) * scale <= 30 && std::abs(here.mX - scrab.mX) * scale <= 600 &&
+                nav.CameraOf(here.mX, here.mY - 5) == nav.CameraOf(scrab.mX, scrab.mY - 5) && !path.empty())
+            {
+                k = 0;
+            }
+        }
         for (std::size_t i = 0; i < path.size() && k == path.size(); i++)
         {
             const NavNode& n = nav.Nodes()[nav.Edges()[path[i]].mTo];
@@ -25858,6 +25870,17 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
                 k = i;
             }
             if (jumper && n.mHalf == scrab.mHalf && std::abs(below) <= 30 && std::abs(n.mX - scrab.mX) * scale <= 1500)
+            {
+                k = i;
+            }
+            // (or one that strikes at once, on the floor of its screen that a drop just ahead of him comes down onto: the
+            // nest's camera 10, down off the ledge at 6559 at a run, he stopped at 6707 for the next thing to do and it had
+            // him. "Keep running to the next room and jump to the ledge on the right side.")
+            const NavEdge& down = nav.Edges()[path[i]];
+            const NavNode& top = nav.Nodes()[down.mFrom];
+            if (scrab.mDelay < 30 && (down.mKind == EdgeKind::eFall || down.mKind == EdgeKind::eHop || down.mKind == EdgeKind::eHoistDown) && n.mY > top.mY + 20 && n.mHalf == scrab.mHalf &&
+                std::abs(below) <= 30 && std::abs(n.mX - scrab.mX) * scale <= 600 && std::abs(top.mX - nav.Nodes()[cur].mX) * scale <= 300 &&
+                nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(scrab.mX, scrab.mY - 5) && nav.CameraOf(top.mX, top.mY - 5) == nav.CameraOf(nav.Nodes()[cur].mX, nav.Nodes()[cur].mY - 5))
             {
                 k = i;
             }
@@ -25939,6 +25962,7 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         lure = Lure{};
         lure.mScrab = scrab.mId;
         lure.mJumper = jumper;
+        lure.mFast = scrab.mDelay < 30;
         lure.mWell = -1;
         lure.mRefuge = refuge;
         lure.mTo = to;

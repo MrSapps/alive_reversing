@@ -172,6 +172,8 @@ struct BotMemory
     u32 mSeenByScrabAt = 0;
     // AO: Scrabs seen jumping a gap (a chase over floors): they keep after him over gaps, no beat of theirs to time
     std::set<u32> mScrabJumpers;
+    // (the height each was at as its jump began)
+    std::map<u32, s32> mScrabJumpFrom;
     // By Scrab: where it was last, and the frame it came to stand there (0 while it moves or is not known to have)
     std::map<u32, std::pair<s32, u32>> mScrabStill;
     // (LiftSeenStill: (level and path, lift stop) to the movers' switches then)

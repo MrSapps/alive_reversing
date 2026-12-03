@@ -445,6 +445,19 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 Log(note + (wary ? "" : ": not enough, so by the old way"));
             }
+            // (AO: on the way to it past a Scrab that strikes at once, or one on a ledge over the way: a dash first,
+            // ScrabWellLureTask, to where it can't get at him, and thought again from there. The nest's lever of 121.)
+            {
+                const Entity* thing = mWorld.Find(entity);
+                const s32 at = thing && mKnow ? Domain::UseNode(mKnow->mNav, *thing, nullptr) : -1;
+                ScrabWellLureTask::Lure lure;
+                // (only from one that jumps gaps after him or strikes at once: one that waits is timed or lured off its
+                // ledge, the Scrabanian Temple's path 7)
+                if (!mIsAe && at >= 0 && ScrabWellLureTask::FindDash(*this, at, lure) && (lure.mJumper || (lure.mFast && !wary)))
+                {
+                    return std::make_unique<ScrabWellLureTask>(lure);
+                }
+            }
             if (wary)
             {
                 return std::make_unique<ScrabWaryTask>(action.mName, -1, entity, value);
@@ -6532,9 +6545,25 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             // (AO: one at a running jump, 100 + Motion_13_RunJumpBegin/14_RunJumpEnd, is after him over the gaps: the
             // Scrabs' nest's)
-            if (!mIsAe && !scrab.mPossessed && scrab.mId != 0 && (scrab.mMotion == 113 || scrab.mMotion == 114))
+            // (over a gap at its height: a jump down off a ledge is no chase over gaps, the Scrabanian Temple's path 7)
+            if (!mIsAe && !scrab.mPossessed && scrab.mId != 0)
             {
-                mScrabJumpers.insert(scrab.mId);
+                if (scrab.mMotion == 113 && mScrabJumpFrom.count(scrab.mId) == 0)
+                {
+                    mScrabJumpFrom[scrab.mId] = scrab.mY;
+                }
+                else if (scrab.mMotion != 113 && scrab.mMotion != 114)
+                {
+                    const auto from = mScrabJumpFrom.find(scrab.mId);
+                    if (from != mScrabJumpFrom.end())
+                    {
+                        if (std::abs(from->second - scrab.mY) <= 10)
+                        {
+                            mScrabJumpers.insert(scrab.mId);
+                        }
+                        mScrabJumpFrom.erase(from);
+                    }
+                }
             }
             // (how long each has stood: at an end of its beat it stands for a time its TLV gives)
             // (Scrab.hpp: 0 stands. A shriek or a howl on the way is no stop.)

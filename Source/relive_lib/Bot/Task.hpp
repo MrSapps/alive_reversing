@@ -3245,6 +3245,8 @@ public:
         s32 mTo = -1;
         // A dash from a Scrab seen to jump gaps after him (Bot::ScrabJumps), on his way's floor
         bool mJumper = false;
+        // ... from one that strikes at once (no waiting before it does)
+        bool mFast = false;
         // The ways back to the well and on from where it puts him, edge by edge
         std::set<s32> mBack;
         std::set<s32> mOn;
