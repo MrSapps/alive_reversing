@@ -1,5 +1,6 @@
 #include "Pilot.hpp"
 #include <cstdlib>
+#include "../GameType.hpp"
 
 namespace Bot {
 
@@ -604,8 +605,20 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
     switch (abe.mMove)
     {
         case Move::eIdle:
+        {
+            // (AO: a cell in a screen's void, past its edge, where he can't stand: a step into it puts him on the next
+            // screen. As near as he gets on this one will do. Monsaic Lines' path 6, a walk to 4341 that went to 4364,
+            // back over the edge to 3695, and on and on.)
+            bool edge = false;
+            if (GetGameType() == GameType::eAo)
+            {
+                const s32 camX = (mPrim.mX >= 0 ? mPrim.mX / 1024 : (mPrim.mX - 1023) / 1024) * 1024;
+                const s32 local = mPrim.mX - camX;
+                const s32 abeLocal = abe.mX - camX;
+                edge = (local < 256 && abeLocal >= 256 && abeLocal - 256 <= grid2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= grid2);
+            }
             // In the cell: half a cell either side of its middle
-            if (dist2 * 2 <= grid2)
+            if (dist2 * 2 <= grid2 || edge)
             {
                 // (the next move's buttons as he comes to a stand there, and done: AO's hoist starts on the first frame
                 // he stands with up held, the turn it needs first and all. The Scrabs' nest's camera 11, frames short.)
@@ -642,6 +655,7 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             }
             return PilotStatus::eRunning;
 
+        }
         case Move::eCrouch:
             // Stand up first
             bits = Btn::eUp;

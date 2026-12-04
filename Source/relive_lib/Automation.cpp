@@ -342,9 +342,9 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "start")
     {
-        if (argCount != 3 && argCount != 5)
+        if ((argCount != 3 && argCount != 5 && argCount != 6) || (argCount == 6 && command.mArgs[5] != "half"))
         {
-            error = "expected: start <level> <path> <camera> [<x> <y>]";
+            error = "expected: start <level> <path> <camera> [<x> <y> [half]]";
             return false;
         }
         if (!CheckCameraArgs(command, 0, error))
@@ -431,6 +431,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
             return false;
         }
         return true;
+    }
+
+    if (name == "both_temples")
+    {
+        return expectArgs(0, "both_temples");
     }
 
     if (name == "healing")
@@ -991,6 +996,25 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             pEffect->InstantInvisibility();
         }
+        return true;
+    }
+
+    if (name == "both_temples")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (!AO::gAbe || GetGameType() != GameType::eAo)
+        {
+            Fail(command, "both_temples needs AO and Abe");
+            return true;
+        }
+        // (both tattoos: coming into Monsaic Lines then gives the Shrykull, as Abe.cpp does)
+        AO::gAbe->mParamoniaDone = true;
+        AO::gAbe->mScrabaniaDone = true;
+        // (and on the way there: a start in Monsaic Lines itself has no level change into it)
+        AO::gAbe->mGiveShrykullFromBigFace = true;
         return true;
     }
 
@@ -1801,7 +1825,7 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     const EReliveLevelIds level = LevelFromName(command.mArgs[0]);
     const s16 path = static_cast<s16>(std::stoi(command.mArgs[1]));
     const s16 camera = static_cast<s16>(std::stoi(command.mArgs[2]));
-    const bool hasPosition = command.mArgs.size() == 5;
+    const bool hasPosition = command.mArgs.size() >= 5;
     const bool isAe = GetGameType() == GameType::eAe;
 
     if (mStep == 0)
@@ -1869,6 +1893,12 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
         {
             pAbe->mXPos = FP_FromInteger(std::stoi(command.mArgs[3]));
             pAbe->mYPos = FP_FromInteger(std::stoi(command.mArgs[4]));
+            // (on a background floor: at half scale, behind)
+            if (command.mArgs.size() == 6)
+            {
+                pAbe->SetSpriteScale(FP_FromDouble(0.5));
+                pAbe->SetScale(Scale::Bg);
+            }
         }
 
         map.SetActiveCam(level, path, camera, CameraSwapEffects::eInstantChange_0, {}, 0);

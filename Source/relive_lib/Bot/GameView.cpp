@@ -2678,7 +2678,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
     world.mInvisCharge = isAe && gAbe && gAbe->mHaveInvisibility != 0;
-    world.mShrykull = isAe && gAbe && gAbe->mRingPulseTimer != 0 && gAbe->mHaveShrykull != 0;
+    // (AO's too: given in Monsaic Lines once both temples are done, Abe.cpp's mGiveShrykullFromBigFace. "Chant to unleash
+    // your awesome new powers ... blue death obliterates everything on the screen.")
+    world.mShrykull = isAe ? (gAbe && gAbe->mRingPulseTimer != 0 && gAbe->mHaveShrykull != 0) : (AO::gAbe && AO::gAbe->mRingPulseTimer != 0 && AO::gAbe->mHaveShrykull != 0);
     world.mInvisible = isAe && gAbe && gAbe->GetInvisible();
     {
         const s32 timer = world.mInvisible ? gAbe->InvisibilityTimer() - static_cast<s32>(sGnFrame) : 0;

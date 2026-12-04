@@ -20,10 +20,11 @@ class Bot;
 //
 // One command a line, its arguments separated by spaces. # starts a comment.
 //
-//   start <level> <path> <camera> [<x> <y>]
+//   start <level> <path> <camera> [<x> <y> [half]]
 //       Start a new game at a camera, like the menus' level select: no movies, Abe made and put at
 //       world position (x, y), or near the middle of the camera. Levels are named as in the path
-//       JSON files, e.g. rupture_farms (see data_conversion/EnumSerialization.hpp).
+//       JSON files, e.g. rupture_farms (see data_conversion/EnumSerialization.hpp). With half, Abe
+//       is at half scale on the background layer, for a start on a background floor.
 //   wait_frames <n>
 //       Let n frames run. A modal's frames (the pause menu, a movie) count too.
 //   wait_until in_game
@@ -45,6 +46,9 @@ class Bot;
 //       adds the third, black sweep: the character is erased (AE: the greeter's and wall's).
 //   invisible <out|in|now>
 //       AE only. Abe's invisibility power: fade out, fade back in, or invisible straight away.
+//   both_temples
+//       AO only. Marks both temples (Paramonia's and Scrabania's) done, as their bird portals do, so
+//       Abe is given the Shrykull in Monsaic Lines, also when the game was started there.
 //   healing
 //       AE only. Gives Abe the healing power he has in Necrum once both vault trials are done (his chant
 //       then cures sick Mudokons), so that Necrum's last part can be started at without playing the trials.
