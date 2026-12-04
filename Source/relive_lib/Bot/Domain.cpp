@@ -3642,6 +3642,8 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
     return stop.mSwitch <= 1 && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
 }
 
+static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);
+
 // AO: onto a floor from another where a Slog is awake and not yet after him, by what is seen or, where its screen
 // isn't loaded, by the map. It is angered by him coming within 100 of it, and is after him then (AO Slog::Brain_1_Idle),
 // so the floor is one it is loose on (Key::kSlogLoose); not where a way out of the path comes first, between it and
@@ -4288,7 +4290,36 @@ void Domain::Builder::Crossings()
                     idle = idle || (sl.first == it->second.first && std::abs(sl.second - to.mY) <= 30);
                 }
                 const bool exitFirst = idle && !OntoIdleAoSlogFloor(nav, world, e);
-                looseThere = looseThere || (!exitFirst && FloorOpen(nav.Input(), world, it->second.first, to.mX, to.mY, it->second.second));
+                if (exitFirst || !FloorOpen(nav.Input(), world, it->second.first, to.mX, to.mY, it->second.second))
+                {
+                    continue;
+                }
+                // (AO: one that is lured onto a mine (SlogMineLures): onto its floor where it is called from, for that,
+                // and anywhere else on it once it is dead, not "while no Slog is loose" at all. The Stock Yards' path 4:
+                // the Slog at 4389,216 and the mine left of it, and another Slog loose on the floor below, so that
+                // nothing was ever crossed onto its floor. "When you anger him enough that he is chasing you...")
+                bool lured = false;
+                if (!nav.Input().mIsAe)
+                {
+                    for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
+                    {
+                        const Entity* slog = world.Find(lure.mSlog);
+                        const s32 bait = slog ? SlogMineBait(nav, world, lure) : -1;
+                        if (bait < 0 || std::abs((slog->mLive ? slog->mLiveX : slog->CentreX()) - it->second.first) > 30)
+                        {
+                            continue;
+                        }
+                        lured = true;
+                        // (anywhere on the floor it is called from: past it to there, and over the mine, is the lure too.
+                        // Path 4's Slog at 2428 with the mine at 2376 on the far side of it from where he comes on.)
+                        if (d.mRegions[e.mTo] != d.mRegions[bait] && nav.Nodes()[e.mTo].mLine != nav.Nodes()[bait].mLine)
+                        {
+                            pre.push_back({Key::Switch(World::HazardSwitch(lure.mSlog)), 1});
+                        }
+                        break;
+                    }
+                }
+                looseThere = looseThere || !lured;
             }
         }
         if (looseThere)
@@ -8585,6 +8616,48 @@ void Domain::Builder::Sentries()
     }
 }
 
+// Where a Slog is called from to be lured onto a mine (SlogMines): the end of its floor nearer the mine, on its screen,
+// past where it is kept off from (-1: nowhere, or no jump over the mine)
+static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure)
+{
+    const Entity* slog = world.Find(lure.mSlog);
+    const Entity* mine = world.Find(lure.mMine);
+    if (!slog || !mine || Domain::MineJump(nav, *mine, lure.mDir) < 0)
+    {
+        return -1;
+    }
+    const s32 scale = lure.mHalf ? 2 : 1;
+    const s32 sx = slog->mLive ? slog->mLiveX : slog->CentreX();
+    s32 bait = -1;
+    const s32 cam = nav.CameraOf(sx, lure.mFloorY - 5);
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& at = nav.Nodes()[n];
+        if (at.mHalf != lure.mHalf || std::abs(at.mY - lure.mFloorY) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam)
+        {
+            continue;
+        }
+        // (run past: from its other side, out of the 100 that angers it, the nearest such cell)
+        if (lure.mRunPast)
+        {
+            if ((sx - at.mX) * lure.mDir * scale >= 125 && (bait < 0 || (sx - at.mX) * lure.mDir < (sx - nav.Nodes()[bait].mX) * lure.mDir))
+            {
+                bait = static_cast<s32>(n);
+            }
+            continue;
+        }
+        if ((at.mX - sx) * lure.mDir * scale <= Domain::kSlogMineKeepOff + 25)
+        {
+            continue;
+        }
+        if (bait < 0 || (at.mX - sx) * lure.mDir > (nav.Nodes()[bait].mX - sx) * lure.mDir)
+        {
+            bait = static_cast<s32>(n);
+        }
+    }
+    return bait;
+}
+
 // A Slog lured onto a mine (SlogMines): the word from the end of its floor nearer the mine, on its screen, past where it
 // is kept off from, and the jump over the mine from its side
 void Domain::Builder::SlogMineLures()
@@ -8592,7 +8665,7 @@ void Domain::Builder::SlogMineLures()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    for (const SlogMine& lure : SlogMines(world))
+    for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
     {
         const Entity* slog = world.Find(lure.mSlog);
         const Entity* mine = world.Find(lure.mMine);
@@ -8600,24 +8673,8 @@ void Domain::Builder::SlogMineLures()
         {
             continue;
         }
-        const s32 scale = lure.mHalf ? 2 : 1;
-        const s32 sx = slog->mLive ? slog->mLiveX : slog->CentreX();
-        const s32 takeoff = MineJump(nav, *mine, lure.mDir);
-        s32 bait = -1;
-        const s32 cam = nav.CameraOf(sx, lure.mFloorY - 5);
-        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-        {
-            const NavNode& at = nav.Nodes()[n];
-            if (at.mHalf != lure.mHalf || std::abs(at.mY - lure.mFloorY) * scale > 10 || nav.CameraOf(at.mX, at.mY - 5) != cam || (at.mX - sx) * lure.mDir * scale <= kSlogMineKeepOff + 25)
-            {
-                continue;
-            }
-            if (bait < 0 || (at.mX - sx) * lure.mDir > (nav.Nodes()[bait].mX - sx) * lure.mDir)
-            {
-                bait = static_cast<s32>(n);
-            }
-        }
-        if (takeoff < 0 || bait < 0)
+        const s32 bait = SlogMineBait(nav, world, lure);
+        if (bait < 0)
         {
             continue;
         }
@@ -11864,7 +11921,7 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
     return true;
 }
 
-std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
+std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
 {
     std::vector<SlogMine> out;
     for (const Entity& slog : world.mEntities)
@@ -11880,8 +11937,10 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
         const Entity* best = nullptr;
         for (const Entity& mine : world.mEntities)
         {
-            if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mHalf != slog.mHalf || std::abs(mine.mY2 - sy) * scale > 15 || std::abs(mine.CentreX() - sx) * scale > kSlogMineReach ||
-                std::abs(mine.CentreX() - sx) * scale <= kSlogMineKeepOff)
+            // (AO: or just behind it, run past: SlogMine::mRunPast)
+            const s32 off = std::abs(mine.CentreX() - sx) * scale;
+            if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mHalf != slog.mHalf || std::abs(mine.mY2 - sy) * scale > 15 || off > kSlogMineReach ||
+                (off <= kSlogMineKeepOff && (isAe || slog.mState == 1 || off < 30)))
             {
                 continue;
             }
@@ -11900,11 +11959,19 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
         at.mDir = best->CentreX() > sx ? 1 : -1;
         at.mFloorY = sy;
         at.mHalf = slog.mHalf;
+        at.mRunPast = std::abs(best->CentreX() - sx) * scale <= kSlogMineKeepOff;
         // (its floor away from the mine, as far as it would come at him there, and a little of it towards the mine)
         const s32 keepOff = kSlogMineKeepOff / scale;
         const s32 away = 4 * kSlogMineKeepOff / scale;
         at.mX1 = at.mDir > 0 ? sx - away : sx - keepOff;
         at.mX2 = at.mDir > 0 ? sx + keepOff : sx + away;
+        // (run past: it and the mine, and a cell either side)
+        if (at.mRunPast)
+        {
+            const s32 cell = NavGraph::GridStep(slog.mHalf);
+            at.mX1 = std::min(sx, best->CentreX()) - cell;
+            at.mX2 = std::max(sx, best->CentreX()) + cell;
+        }
         out.push_back(at);
     }
     return out;

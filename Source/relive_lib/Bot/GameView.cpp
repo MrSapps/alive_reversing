@@ -2315,7 +2315,7 @@ static void MarkSleeperMines(NavInput& in, const World& world)
 // is dead
 static void MarkSlogMines(NavInput& in, const World& world)
 {
-    for (const Domain::SlogMine& lure : Domain::SlogMines(world))
+    for (const Domain::SlogMine& lure : Domain::SlogMines(world, in.mIsAe))
     {
         NavFeature f;
         f.mKind = FeatureKind::eDanger;

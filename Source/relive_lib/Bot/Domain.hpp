@@ -369,8 +369,12 @@ struct Domain final
         s32 mX1 = 0;
         s32 mX2 = 0;
         bool mHalf = false;
+        // (AO) A mine just behind it, from the side he comes on: run past it and over the mine, and it comes after him
+        // onto it. The Stock Yards' path 4, the Slog at 2428 and the mine at 2376: "run to the left and when you switch
+        // screens jump over the bomb. Too bad Fido can't jump."
+        bool mRunPast = false;
     };
-    static std::vector<SlogMine> SlogMines(const World& world);
+    static std::vector<SlogMine> SlogMines(const World& world, bool isAe);
     // The jump over a mine on its floor that leads on the way dir (1 right, -1 left): the cell it is made from, the
     // one nearest the mine, or -1
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);

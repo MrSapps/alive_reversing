@@ -8346,6 +8346,24 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Wait(1));
         }
+        // (run past it: no word, past it at a run and over the mine just behind it, and it comes after him onto it)
+        bool runPast = false;
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world, bot.IsAe()))
+        {
+            runPast = runPast || (lure.mSlog == mSlog && lure.mMine == mMine && lure.mRunPast);
+        }
+        if (runPast)
+        {
+            mPhase = 2;
+            const s32 dir = mine->CentreX() > abe.mX ? 1 : -1;
+            const s32 takeoff = Domain::MineJump(nav, *mine, dir);
+            if (takeoff < 0)
+            {
+                return TaskStep::Failed("no jump over the mine");
+            }
+            bot.Log("past the Slog at a run from " + std::to_string(abe.mX) + " and over Mine #" + std::to_string(mMine) + " just behind it");
+            return TaskStep::Do(Prim::RunJump(nav.Nodes()[takeoff].mX, dir < 0));
+        }
         mPhase = 1;
         bot.Log("a word to set the Slog after him, from " + std::to_string(abe.mX) + ", then over Mine #" + std::to_string(mMine));
         return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
