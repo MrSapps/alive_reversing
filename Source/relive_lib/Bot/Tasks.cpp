@@ -27712,7 +27712,9 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         // (and at the best of the moments seen while waiting, not the first after the wait: the Scrabanian Temple's path 9,
         // its Scrab's beat seen end to end, -19 at best, gone for at -1000 and killed, and the Scrab after him from then on)
         mBestSpare = std::max(mBestSpare, spare);
-        const bool nearBest = spare >= mBestSpare - 5 || mWaits >= 2 * GoAnywayAfter(bot);
+        // (the first tries only: the best moment of the Scrabs' nest at 4586,800 killed him every time, and other
+        // moments, tried as they came, got him through)
+        const bool nearBest = spare >= mBestSpare - 5 || mWaits >= 2 * GoAnywayAfter(bot) || bot.TaskActionFails() > 2;
         const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && !after && !bitten && nearBest;
         // (but only once what else there is has been tried: the first time, the action is given up on for now. The
         // Scrabanian Temple's path 2: back over the Scrab's floor from under it, the Scrab stood at the enemy stopper
