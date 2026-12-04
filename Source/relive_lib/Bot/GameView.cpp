@@ -3502,7 +3502,15 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
         else
         {
-            match->mFollowing = static_cast<AO::Mudokon*>(pObj)->field_1B8_brain_state == 10; // Brain_10_ListeningToAbe
+            // Brain_10_ListeningToAbe: its first states hear him out (the hello answered, and then waiting for what he says,
+            // sub-state 3), and only "follow me" has it go after him (9, 10, then 2, 4, 5). Listening it is told so, as AE's
+            // brain 4 is (RecruitTask: mState / 100 == 4). The Rupture Farms return's first Mudokon, taken for one that
+            // followed after the hello, was left at its work as he went.
+            const auto* pAoMud = static_cast<AO::Mudokon*>(pObj);
+            const s16 sub = pAoMud->field_1BA_brain_sub_state;
+            const bool listens = pAoMud->field_1B8_brain_state == 10 && (sub == 0 || sub == 1 || sub == 3 || sub == 6);
+            match->mFollowing = pAoMud->field_1B8_brain_state == 10 && !listens;
+            match->mState = listens ? 400 + sub : 0;
         }
     }
 }

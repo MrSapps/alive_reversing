@@ -2196,6 +2196,47 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mLeadWaits = 0;
     }
+    // (AO: onto the next screen only with the ones following close behind: what is off the screen shown stands still,
+    // and one left behind there stays. The Rupture Farms return's first Mudokon, "Have Mudokon 50 follow you to the left",
+    // was left on its screen as he walked on to the portal's.)
+    if (led && !bot.IsAe())
+    {
+        // (the first walk on the way that crosses onto another screen, along this floor)
+        s32 edgeFrom = -1;
+        for (std::size_t i = 0; i < path.size() && nav.Edges()[path[i]].mKind == EdgeKind::eWalk; i++)
+        {
+            const NavNode& a = nav.Nodes()[nav.Edges()[path[i]].mFrom];
+            const NavNode& b = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            if (nav.CameraOf(a.mX, a.mY - 5) != nav.CameraOf(b.mX, b.mY - 5))
+            {
+                edgeFrom = nav.Edges()[path[i]].mFrom;
+                break;
+            }
+        }
+        bool behind = false;
+        const s32 cellW = NavGraph::GridStep(abe.mHalfScale);
+        for (const Entity& e : edgeFrom >= 0 ? bot.GetWorld().mEntities : std::vector<Entity>{})
+        {
+            behind = behind || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveX - abe.mX) > 2 * cellW);
+        }
+        if (behind && mLeadWaits < 60)
+        {
+            mSteps--;
+            if (cur != edgeFrom)
+            {
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[edgeFrom].mX, Gait::eWalk));
+            }
+            if (mLeadWaits++ == 0)
+            {
+                bot.Log("at the edge of the screen: the ones following him to catch up first");
+            }
+            return TaskStep::Do(Prim::Wait(10));
+        }
+        if (!behind)
+        {
+            mLeadWaits = 0;
+        }
+    }
     bool zOther = false;
     if (!atGoal && !led && (!mZAvoid.empty() || mZSettle) && mZCoverCur >= 0)
     {
@@ -15173,6 +15214,7 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 side = 3;
             const s32 px = bot.Nav().Nodes()[node].mX < portal->CentreX() ? bot.Nav().Nodes()[node].mX + 2 * side * cell : bot.Nav().Nodes()[node].mX - 2 * side * cell;
             const s32 other = bot.Nav().NodeAt(px, bot.Nav().Nodes()[node].mY, portal->mHalf, 10);
+            bot.Log("leading Mudokon#" + std::to_string(mMud) + " to its portal at " + std::to_string(bot.Nav().Nodes()[node].mX) + "," + std::to_string(bot.Nav().Nodes()[node].mY) + (other >= 0 ? " or " + std::to_string(bot.Nav().Nodes()[other].mX) : std::string()));
             mGo = std::make_unique<GoToTask>("lead to portal", [node, other](s32 n)
                                              { return n == node || n == other; });
             mGo->SetLeading(true);
