@@ -49,6 +49,8 @@
 #include "../../AliveLibAO/ChimeLock.hpp"
 #include "../../AliveLibAO/Elum.hpp"
 #include "../../AliveLibAO/BeeSwarm.hpp"
+#include "../../AliveLibAO/MeatSaw.hpp"
+#include "../../AliveLibAO/SecurityDoor.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -847,8 +849,17 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 }
                 case ReliveTypes::eMeatSaw:
                 {
-                    // (the one a switch brings down once; those that go by themselves aren't modelled yet)
+                    // (the one a switch brings down once; those that go by themselves are timed as a drill is, AO: a
+                    // sweep down through its box, GoToTask's drill timing. The Rupture Farms return's path 18.)
                     const auto& t = static_cast<const relive::Path_MeatSaw&>(tlv);
+                    if (!isAe && t.mType != relive::Path_MeatSaw::Type::eSwitchId)
+                    {
+                        NavFeature f = MakeFeature(FeatureKind::eSweep, tlv, camera, id);
+                        f.mHalf = t.mScale == relive::reliveScale::eHalf;
+                        // (the map has it at the bottom of its stroke: it is drawn that far up, MeatSaw's constructor)
+                        f.mY1 = std::min<s32>(f.mY1, tlv.mTopLeftY - t.mYTravelDistance);
+                        in.mFeatures.push_back(f);
+                    }
                     if (t.mType == relive::Path_MeatSaw::Type::eSwitchId && t.mSwitchId > 1 && t.mStartState == relive::Path_MeatSaw::StartState::eOff)
                     {
                         NavFeature f = MakeFeature(FeatureKind::eSaw, tlv, camera, id);
@@ -1128,6 +1139,7 @@ static void MarkGlukkonHelp(World& world)
 
 static void BuildEntities(BinaryPath& path, World& world)
 {
+    const bool isAe = GetGameType() == GameType::eAe;
     world.mEntities.clear();
     world.mLockCodes.clear();
     world.mTlvs.clear();
@@ -1277,6 +1289,17 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[1] = t.mStartStateOn ? 1 : 0;
                     // (250 stands for a fifth of a pixel a frame, which the game takes as stopped)
                     e.mInputs[2] = t.mOffSpeed > 0 && t.mOffSpeed != 250 ? 1 : 0;
+                    break;
+                }
+                case ReliveTypes::eMeatSaw:
+                {
+                    // (AO, one that goes by itself: a drill that always runs, Drill's timing, its sweep down to the
+                    // bottom of its stroke)
+                    const auto& t = static_cast<const relive::Path_MeatSaw&>(tlv);
+                    keep = GetGameType() != GameType::eAe && t.mType != relive::Path_MeatSaw::Type::eSwitchId;
+                    e.mKind = EntityKind::eDrill;
+                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    e.mY1 = std::min<s32>(e.mY1, tlv.mTopLeftY - t.mYTravelDistance);
                     break;
                 }
                 case ReliveTypes::eMineCar:
@@ -1713,7 +1736,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                 {
                     const auto& t = static_cast<const relive::Path_SecurityDoor&>(tlv);
                     e.mKind = EntityKind::eSligLock;
-                    keep = GetGameType() == GameType::eAe;
+                    keep = true;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mSwitch = t.mSwitchId;
                     // Its code, as the game reads it (GameSpeak.cpp), in the buttons a Slig says each part with
@@ -1721,7 +1744,26 @@ static void BuildEntities(BinaryPath& path, World& world)
                     const u32 code = static_cast<u32>(Code_Convert(static_cast<u16>(t.mCode1), static_cast<u16>(t.mCode2)));
                     const s16 length = Code_Length(code);
                     std::vector<s32> buttons;
-                    for (s16 k = 0; keep && k < length; k++)
+                    // (AO: each digit is AO's own GameSpeakEvents (AliveLibAO/GameSpeak.hpp), which its SecurityDoor says
+                    // only 5..8 of: 5 BS, 6 "look out", 7 BS2, 8 laugh; said with the buttons AE's Slig uses for them
+                    // (AO's Slig::GetNextMotionIncGameSpeak). Zulag 2's voice print machine of 406..506, code 7557.)
+                    for (s16 k = 0; !isAe && k < length; k++)
+                    {
+                        u32 digit = code;
+                        for (s16 j = 0; j < length - 1 - k; j++)
+                        {
+                            digit /= 10;
+                        }
+                        switch (digit % 10)
+                        {
+                            case 5: buttons.push_back(6); break;
+                            case 6: buttons.push_back(7); break;
+                            case 7: buttons.push_back(5); break;
+                            case 8: buttons.push_back(8); break;
+                            default: keep = false; break;
+                        }
+                    }
+                    for (s16 k = 0; isAe && keep && k < length; k++)
                     {
                         switch (Code_LookUp(code, static_cast<u16>(k), static_cast<u16>(length)))
                         {
@@ -2651,8 +2693,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 Entity& e = world.mEntities[k];
-                // (AO's Slig keeps the TLV it came from in a field of its own)
-                const Guid& tlvId = isAe ? pObj->mBaseGameObjectTlvInfo : static_cast<const AO::Slig*>(pObj)->field_134_tlvInfo;
+                // (AO's Slig keeps the TLV it came from in a field of its own; field_134_tlvInfo is the bound marker's for
+                // one a SligBoundLeft/Right made again (Slig.cpp's save notes it): field_174_tlv is its own. The Rupture
+                // Farms return's path 18, the Slig of 3562 made again by its bound at 2305: unknown at 2612, walked into.)
+                const AO::Slig* pAoSlig = isAe ? nullptr : static_cast<const AO::Slig*>(pObj);
+                const Guid& tlvId = isAe ? pObj->mBaseGameObjectTlvInfo : pAoSlig->field_174_tlv ? pAoSlig->field_174_tlv->mId : pAoSlig->field_134_tlvInfo;
                 if (e.mKind == EntityKind::eSlig && !e.mLive && tlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
                 {
                     e.mLive = true;
@@ -3166,6 +3211,41 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             }
         }
     }
+    // (AO's, with fewer states: the success chime is its last, and no failure but the laugh. Zulag 2's start.)
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        // (its type is left eNone, AO's constructor: found by its class)
+        const AO::SecurityDoor* pLock = pObj && !pObj->GetDead() ? dynamic_cast<const AO::SecurityDoor*>(pObj) : nullptr;
+        if (!pLock)
+        {
+            continue;
+        }
+        // (by its TLV: it is drawn at the map's xpos/ypos, over its box, Zulag 2's at 448,764 for the box of 406..506,789)
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+        {
+            Entity& e = world.mEntities[k];
+            if (e.mKind != EntityKind::eSligLock || pLock->mTlvId != static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+            {
+                continue;
+            }
+            e.mLive = true;
+            switch (pLock->mState)
+            {
+                case AO::SecurityDoorStates::eInactive_0: e.mState = 0; break;
+                case AO::SecurityDoorStates::eSayingHi_2:
+                case AO::SecurityDoorStates::eListeningForHi_3: e.mState = 1; break;
+                case AO::SecurityDoorStates::eWaitingToSayPassword_4:
+                case AO::SecurityDoorStates::ePreparingToSayPassword_5:
+                case AO::SecurityDoorStates::eSayingPassword_6:
+                case AO::SecurityDoorStates::ePausing_7: e.mState = 2; break;
+                case AO::SecurityDoorStates::eListeningForPassword_8:
+                case AO::SecurityDoorStates::eCheckingIfPasswordMatches_9: e.mState = 3; break;
+                case AO::SecurityDoorStates::eSuccessChime_1: e.mState = 4; break;
+                case AO::SecurityDoorStates::eLaughAtFailure_10: e.mState = 5; break;
+            }
+        }
+    }
 
     world.mBeams.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -3261,6 +3341,44 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         sweep.mPause = pDrill->PauseLeft();
         sweep.mRest = pDrill->RestAfter();
         sweep.mWillStart = pDrill->WillStart();
+        world.mSweeps.push_back(sweep);
+    }
+    // AO's meat saws, as sweeps that go down and back up: those that go by themselves too, which the map's features
+    // don't have. The Rupture Farms return's path 18, the two saws of 6479 and 6681 on the way to the lever of 8755:
+    // walked into, six times.
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eMeatSaw)
+        {
+            continue;
+        }
+        AO::MeatSaw* pSaw = static_cast<AO::MeatSaw*>(pObj);
+        const AO::MeatSaw::BotView v = pSaw->ForBot();
+        SweepAt sweep;
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+        {
+            if (world.mEntities[k].mKind == EntityKind::eDrill && v.mTlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+            {
+                sweep.mId = world.mEntities[k].mId;
+                world.mEntities[k].mLive = true;
+            }
+        }
+        sweep.mX1 = v.mRect.x;
+        sweep.mY1 = v.mRect.y;
+        sweep.mX2 = v.mRect.w;
+        sweep.mY2 = v.mRect.h;
+        sweep.mHalf = pSaw->GetSpriteScale() != FP_FromInteger(1);
+        sweep.mVertical = true;
+        // (the offset is how far it is from all the way down: it shrinks as it goes down, and the box goes down)
+        sweep.mSign = -1;
+        sweep.mTravel = v.mTravel * 256;
+        sweep.mOffset = std::max(0, v.mTravel - v.mDown) * 256;
+        sweep.mSpeed = v.mSpeed * 256;
+        sweep.mPhase = v.mPhase;
+        sweep.mPause = v.mPauseLeft;
+        sweep.mRest = v.mRest;
+        sweep.mWillStart = v.mWillStart;
         world.mSweeps.push_back(sweep);
     }
 

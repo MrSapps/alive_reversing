@@ -271,6 +271,36 @@ void MeatSaw::VUpdate()
     }
 }
 
+MeatSaw::BotView MeatSaw::ForBot()
+{
+    BotView v;
+    v.mTlvId = mTlvId;
+    v.mRect = VGetBoundingRect();
+    v.mRect.y += mRenderYOffset;
+    v.mRect.h += mRenderYOffset;
+    v.mDown = mRenderYOffset;
+    v.mTravel = mYTravelDistance;
+    v.mPhase = mState == MeatSawStates::eIdle_0 ? 0 : (mState == MeatSawStates::eGoingDown_1 ? 1 : 2);
+    // (the idle state's two ways to start: on its switch (or none to wait for), at mSwitchSpeed; or the automatic one
+    // the other way of the switch, at mAutomaticSpeed)
+    const bool first = mUsesSwitchId || !mResetOffscreen || SwitchStates_Get(mSwitchId) == field_F0_switch_value;
+    const bool second = mResetOffscreen && !mUsesSwitchId && mAutomaticSpeed;
+    if (v.mPhase == 0)
+    {
+        v.mWillStart = first || second;
+        v.mSpeed = first ? mSwitchSpeed : mAutomaticSpeed;
+        v.mPauseLeft = mUsesSwitchId ? 0 : std::max(0, mIdleTimer - static_cast<s32>(sGnFrame));
+        v.mRest = first ? mSwitchMinTimeOff : mAutomaticMinTimeOff;
+    }
+    else
+    {
+        v.mWillStart = true;
+        v.mSpeed = mCurrentSpeed;
+        v.mRest = mAutomaticMeatSawIsDown ? mAutomaticMinTimeOff : mSwitchMinTimeOff;
+    }
+    return v;
+}
+
 void MeatSaw::GrindUpObjects()
 {
     PSX_RECT ourRect = VGetBoundingRect();

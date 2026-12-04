@@ -2579,14 +2579,17 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     if (!rollingOn)
     {
         const World& world = bot.GetWorld();
+        // (AO: as far on as a run goes, which crosses screens: from 2463 on the Rupture Farms return's path 18 a run to the
+        // door of 8682 went on under the meat saw of 6471, 160 cells on)
+        const std::size_t look = nav.Input().mIsAe ? 40 : 400;
         std::size_t in = 0;
-        while (in < path.size() && in < 40 && !SweepOver(nav, world, nav.Edges()[path[in]].mTo))
+        while (in < path.size() && in < look && !SweepOver(nav, world, nav.Edges()[path[in]].mTo))
         {
             in++;
         }
         const Entity* drill = SweepOver(nav, world, cur);
         const bool inside = drill != nullptr;
-        const bool ahead = in < path.size() && in < 40;
+        const bool ahead = in < path.size() && in < look;
         // Clear for him, and leading, for the ones that follow him too: on foot along the same way, as far behind
         // as they are (a walk of 9 frames a cell). The final Zulag: "Bring the Mudokon with you back to the left.
         // Run under the drills"; timed for him alone, the one behind him was drilled at 1703,1500.
@@ -13669,7 +13672,8 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         // (the Slogs on its level near it first, while it is up there with them: Zulag 12's woke on the ledge at
         // 862,880, by the platforms at 859 the two that kept the well out were on, and down by the lock it was
         // under them)
-        if (mAmbush && !mMine && !mLockTried && mSlogShots < 1500)
+        // (AO: a kennel lets out up to 33, the Rupture Farms return's path 18: longer at it)
+        if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 9000))
         {
             const SlogAt* near = nullptr;
             for (const SlogAt& slog : world.mSlogs)
@@ -14377,6 +14381,22 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             return TaskStep::Do(Prim::Wait(2, AsSlig(me, &x)));
         }
     }
+    // (AO: and the Slogs awake on its floor and screen, which come at it: the Rupture Farms return's path 18, "Go to the
+    // right and slaughter all the Slogs as they charge out of their kennel. Pull the lever")
+    for (const SlogAt& g : riding || nav.Input().mIsAe ? std::vector<SlogAt>{} : world.mSlogs)
+    {
+        if (!g.mAsleep && std::abs(g.mY - me.mY) <= 45 && std::abs(g.mX - me.mX) <= 320 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
+        {
+            const s32 x = g.mX;
+            if (mLeverShotAt != g.mX)
+            {
+                mLeverShotAt = g.mX;
+                bot.Log("the Slig shoots the Slog at " + std::to_string(g.mX) + "," + std::to_string(g.mY));
+            }
+            // (stood and fired as it comes: walked at, the Slig goes on into it)
+            return TaskStep::Do(Prim::Wait(2, me.mFacingLeft == (x < me.mX) ? Btn::eThrow : (x < me.mX ? Btn::eLeft : Btn::eRight)));
+        }
+    }
     // (a lift ride under way: the way held till it is at the stop it is for, Slig::Motion_48_LiftDown)
     if (mLiftHold != 0)
     {
@@ -14454,7 +14474,9 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             {
                 return TaskStep::Do(Prim::Wait(4, face ? Btn::eLeft : Btn::eRight));
             }
-            return TaskStep::Do(Prim::Wait(4, Btn::eAction));
+            // (pressed afresh, let go between: see below)
+            mLeverStepWait = !mLeverStepWait;
+            return TaskStep::Do(Prim::Wait(4, mLeverStepWait ? Btn::eAction : 0));
         }
     }
     const NavNode& goal = nav.Nodes()[use];
@@ -14467,7 +14489,15 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         {
             return TaskStep::Do(Prim::Wait(4, faceLeft ? Btn::eLeft : Btn::eRight));
         }
-        return TaskStep::Do(Prim::Wait(4, lever ? Btn::eAction : 0));
+        // (pressed afresh, and let go between: a press held on from the walk in is never a new one, which the Slig's
+        // lever pull wants (Input().IsAnyPressed). The Rupture Farms return's path 18: held at 8732 by the lever of 8718
+        // for 4000 frames.)
+        if (bot.IsAe())
+        {
+            return TaskStep::Do(Prim::Wait(4, lever ? Btn::eAction : 0));
+        }
+        mLeverStepWait = !mLeverStepWait;
+        return TaskStep::Do(Prim::Wait(4, lever && mLeverStepWait ? Btn::eAction : 0));
     }
     std::vector<s32> way;
     if (!nav.FindPath(at, use, Domain::SligWays(nav, world, true), way) || way.empty())
@@ -14517,6 +14547,66 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (onto a lift's platform a step at a time: walked, it goes on off the far side of it; and the last two cells to where
     // it is going the same, a walk going past them)
     const bool last = e.mKind == EdgeKind::eWalk && nav.Nodes()[use].mLine == nav.Nodes()[at].mLine && std::abs(nav.Nodes()[use].mX - me.mX) <= 2 * NavGraph::GridStep(me.mHalf);
+    // (AO: under a meat saw (a sweep, GameView) only when it won't come down while it is there: stopped short of it until
+    // then. It grinds what has its middle within its box, MeatSaw::GrindUpObjects; a Slig walks some 2.8 a frame. The
+    // Rupture Farms return's path 18, the saws of 6471 and 6673 on the way to the lever of 8755: the Slig ground up.)
+    for (const SweepAt& saw : e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe ? world.mSweeps : std::vector<SweepAt>{})
+    {
+        s32 x1 = 0;
+        s32 y1 = 0;
+        s32 x2 = 0;
+        s32 y2 = 0;
+        saw.At(0, x1, y1, x2, y2);
+        if (!saw.mVertical || saw.mHalf != me.mHalf || std::abs(y2 - me.mY) > 120 || (me.mX >= x1 - 4 && me.mX <= x2 + 4))
+        {
+            continue;
+        }
+        const s32 near = left ? me.mX - (x2 + 4) : (x1 - 4) - me.mX;
+        const s32 far = left ? me.mX - (x1 - 4) : (x2 + 4) - me.mX;
+        if (near < 0 || near > 40)
+        {
+            continue;
+        }
+        const s32 kWalk = 28;
+        const s32 t1 = near * 10 / kWalk;
+        const s32 t2 = far * 10 / kWalk + 10;
+        if (saw.Hits(std::max(0, t1 - 6), t2, x1, me.mY - 55, x2, me.mY))
+        {
+            if (mLeverShotAt != -saw.mX1)
+            {
+                mLeverShotAt = -saw.mX1;
+                bot.Log("the Slig waits for the saw at " + std::to_string(saw.mX1) + " to be up");
+            }
+            return TaskStep::Do(Prim::Wait(2));
+        }
+    }
+    // (AO: a Slog kennel on its floor ahead, not yet spent: up to it a step at a time, stopped and facing it as soon as its
+    // switch is on, and held there while it lets them out, shot as they come (the Slogs shot first, above). Walked on in, a
+    // walking Slig can't shoot until it has stopped, and the first was on it in 12 frames. The Rupture Farms return's path
+    // 18, the kennel of 7768 its invisible switch of 7508..7740 sets going: "slaughter all the Slogs as they charge out of
+    // their kennel. Pull the lever".)
+    for (std::size_t i = 0; e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe && i < world.mSlogSpawners.size(); i++)
+    {
+        const std::array<s32, 4>& sp = world.mSlogSpawners[i];
+        const bool spent = i < world.mSlogSpawnersSpent.size() && world.mSlogSpawnersSpent[i];
+        const s32 dx = sp[0] - me.mX;
+        if (spent || std::abs(sp[1] - me.mY) > 30 || std::abs(dx) > 300 || (dx < 0) != left)
+        {
+            continue;
+        }
+        if (world.Switch(sp[2], true) != 0)
+        {
+            mLeverFrames -= 2;
+            if (mLeverShotAt != -1 - sp[0])
+            {
+                mLeverShotAt = -1 - sp[0];
+                bot.Log("the Slig holds facing the Slog kennel at " + std::to_string(sp[0]) + " while it lets them out");
+            }
+            return TaskStep::Do(me.mFacingLeft != left ? Prim::Wait(2, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(4));
+        }
+        mLeverStepWait = !mLeverStepWait;
+        return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
+    }
     if (e.mKind == EdgeKind::eWalk && (to.mLiftStop >= 0 || last))
     {
         mLeverStepWait = !mLeverStepWait;
@@ -21226,8 +21316,16 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("SligLock#" + std::to_string(mLock) + ": " + (lock->mState == 1 ? "it says Hi" : lock->mState == 2 ? "it says its code" : lock->mState == 3 ? "it listens" : lock->mState == 4 ? "it opens" : lock->mState == 5 ? "it says no" : "it is quiet"));
         }
         mLastState = lock->mState;
+        if (mLetGo)
+        {
+            mLetGo = false;
+            return TaskStep::Do(Prim::Wait(2));
+        }
         const u32 say = Say(lock->mState, code->second, me->mMotion == 0, mHi, mSaid);
-        return TaskStep::Do(Prim::Wait(2, say));
+        mLetGo = say != 0 && !bot.IsAe();
+        // (AO: held through the Slig's speaking stance, which says the word only if its shoulder button is still held
+        // at the stance's last frame, AO's Slig::Motion_18_GameSpeak; let go after 2, it said nothing. Zulag 2's lock.)
+        return TaskStep::Do(Prim::Wait(say != 0 && !bot.IsAe() ? 12 : 2, say));
     }
 
     // (after one to kill: onto its floor, on its screen)

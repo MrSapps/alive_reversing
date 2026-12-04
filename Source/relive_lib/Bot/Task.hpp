@@ -2635,6 +2635,8 @@ private:
     s32 mBurst = 0;
     bool mHi = false;
     s32 mSaid = 0;
+    // (AO: let go after each word, so that the next, the same word too, is a new press)
+    bool mLetGo = false;
     s32 mLastState = 0;
     s32 mTries = 0;
     // A lift being ridden: the button held and where it stops

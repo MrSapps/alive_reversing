@@ -10230,7 +10230,9 @@ void Domain::Builder::SligLocks()
         }
         for (const Entity& slig : world.mEntities)
         {
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf || std::abs(slig.CentreX() - lock.CentreX()) > 800)
+            // (AO: from the screen next to it too, Zulag 2's start: "possess the Slig. Have him go left until you reach the voice
+            // print machine", the Slig of 1342 and the machine of 456)
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf || std::abs(slig.CentreX() - lock.CentreX()) > (nav.Input().mIsAe ? 800 : 1100))
             {
                 continue;
             }
@@ -10249,7 +10251,10 @@ void Domain::Builder::SligLocks()
             {
                 continue;
             }
-            // (from the place on its screen furthest from it that is off its floor, or on it if there is none)
+            // (from the place on its screen furthest from it that is off its floor, or on it if there is none: the best of each
+            // region, as one may be got to and another not. AO, Zulag 2's start: the ledge of 1464..1639,699 has a wall at
+            // 1603, and the far side of it, the best, can't be got to.)
+            std::map<s32, std::pair<s32, s32>> bestOf;
             s32 stand = -1;
             s32 standScore = -1;
             for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
@@ -10265,32 +10270,46 @@ void Domain::Builder::SligLocks()
                     standScore = score;
                     stand = n;
                 }
+                auto it = bestOf.find(mD.mRegions[n]);
+                if (it == bestOf.end() || score > it->second.first)
+                {
+                    bestOf[mD.mRegions[n]] = {score, n};
+                }
             }
-            if (stand < 0)
+            // (AE as it was: the one best of all, the first of them)
+            if (nav.Input().mIsAe)
             {
-                continue;
+                bestOf.clear();
+                if (stand >= 0)
+                {
+                    bestOf[mD.mRegions[stand]] = {standScore, stand};
+                }
             }
-            std::vector<Goap::Fact> pre{regionFact(stand)};
-            const std::vector<s32> way = SligWay(nav, start, [&](s32 n)
-                                                 { return AtSligLock(nav, lock, n); }, &pre, nullptr);
-            if (way.empty() && !AtSligLock(nav, lock, start))
+            for (const auto& [region, best] : bestOf)
             {
-                continue;
+                const s32 from = best.second;
+                std::vector<Goap::Fact> pre{regionFact(from)};
+                const std::vector<s32> way = SligWay(nav, start, [&](s32 n)
+                                                     { return AtSligLock(nav, lock, n); }, &pre, nullptr);
+                if (way.empty() && !AtSligLock(nav, lock, start))
+                {
+                    continue;
+                }
+                pre.erase(std::remove(pre.begin(), pre.end(), Goap::Fact{Key::Switch(lock.mSwitch), 1}), pre.end());
+                std::vector<Goap::Fact> gives{{Key::Switch(lock.mSwitch), 1}};
+                LockersCleared(nav, world, way, pre, gives);
+                for (u32 met : SligsMet(nav, world, start, way, slig.mId))
+                {
+                    gives.push_back({Key::Mud(met), 2});
+                }
+                DomainStep step;
+                step.mKind = StepKind::eSligLock;
+                step.mEntity = lock.mId;
+                step.mOther = slig.mId;
+                // (no lever: the place it is taken over from, as -1 - node)
+                step.mEdge = -1 - from;
+                add("Open SligLock#" + std::to_string(lock.mId) + " sw" + std::to_string(lock.mSwitch) + " with Slig#" + std::to_string(slig.mId) + " taken over from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY), pre, gives, 700 + 20 * static_cast<s32>(way.size()), step);
             }
-            pre.erase(std::remove(pre.begin(), pre.end(), Goap::Fact{Key::Switch(lock.mSwitch), 1}), pre.end());
-            std::vector<Goap::Fact> gives{{Key::Switch(lock.mSwitch), 1}};
-            LockersCleared(nav, world, way, pre, gives);
-            for (u32 met : SligsMet(nav, world, start, way, slig.mId))
-            {
-                gives.push_back({Key::Mud(met), 2});
-            }
-            DomainStep step;
-            step.mKind = StepKind::eSligLock;
-            step.mEntity = lock.mId;
-            step.mOther = slig.mId;
-            // (no lever: the place it is taken over from, as -1 - node)
-            step.mEdge = -1 - stand;
-            add("Open SligLock#" + std::to_string(lock.mId) + " sw" + std::to_string(lock.mSwitch) + " with Slig#" + std::to_string(slig.mId) + " taken over from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY), pre, gives, 700 + 20 * static_cast<s32>(way.size()), step);
         }
     }
 

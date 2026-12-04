@@ -50,6 +50,23 @@ public:
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 
+    // For the bot: where it grinds at the offset it is at now (GrindUpObjects' box), how far down of its travel it is,
+    // its stroke (0 up and waiting, 1 going down, 2 going up), the speed of this stroke or the next, the frames before
+    // the next starts, and the least it then waits up again (MeatSaw::VUpdate's idle choice)
+    struct BotView final
+    {
+        PSX_RECT mRect = {};
+        s32 mDown = 0;
+        s32 mTravel = 0;
+        s32 mPhase = 0;
+        s32 mSpeed = 0;
+        s32 mPauseLeft = 0;
+        s32 mRest = 0;
+        bool mWillStart = false;
+        Guid mTlvId;
+    };
+    BotView ForBot();
+
 private:
     void LoadAnimations();
     void GrindUpObjects();
