@@ -3713,7 +3713,11 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
         // What its shut doors want: their switch, or what the logic that sets it takes
         for (const NavFeature& f : in.mFeatures)
         {
-            if (f.mKind != FeatureKind::eDoor || f.mDestPath < 0 || !f.mStartClosed || f.mSwitch <= 1)
+            // (AO: and a hub door to elsewhere on this path, wanted for this path: Zulag 2's transport door of 306,317 on
+            // path 1, to its own camera 5 and on to path 13, wants the levers 11, 12 and 13 of paths 2, 10 and 3. Without
+            // it no errand was known, and each was gone into and straight out of again.)
+            const bool aoHub = GetGameType() != GameType::eAe && f.mDestPath < 0 && f.mSwitch >= World::DoorSwitch(0);
+            if (f.mKind != FeatureKind::eDoor || (f.mDestPath < 0 && !aoHub) || !f.mStartClosed || f.mSwitch <= 1)
             {
                 continue;
             }
@@ -3742,6 +3746,19 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
                     PathSummary::Want want;
                     want.mLevel = f.mDestLevel < 0 ? static_cast<s32>(map.mCurrentLevel) : f.mDestLevel;
                     want.mPath = f.mDestPath;
+                    // (the hub door's own: the path of a way out on the camera it leads to, Zulag 2's path 13)
+                    for (const NavFeature& on : aoHub ? in.mFeatures : std::vector<NavFeature>{})
+                    {
+                        if (on.mCamera == f.mDestCamera && on.mDestPath >= 0 && &on != &f)
+                        {
+                            want.mPath = on.mDestPath;
+                            want.mLevel = on.mDestLevel < 0 ? static_cast<s32>(map.mCurrentLevel) : on.mDestLevel;
+                        }
+                    }
+                    if (want.mPath < 0)
+                    {
+                        continue;
+                    }
                     want.mSwitch = sw;
                     summary.mWants.push_back(want);
                 }

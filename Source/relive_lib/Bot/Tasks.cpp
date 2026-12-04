@@ -21184,6 +21184,53 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         mStuck = 0;
         bot.Log("the Slig goes after Slig#" + std::to_string(hunt->mId));
     }
+    // (AO: open, and a spawner on its screen that the lock sets going: its Slig waited for and shot as it comes onto
+    // this floor, before it is burst. Zulag 2's start: "The electricity is shut down and a Slig drops down. When he
+    // falls off the ledge shoot him then kill yourself"; burst at once, that Slig shot Abe at 340,694.)
+    if (open && !hunt && !bot.IsAe() && mSpawnWait < 900)
+    {
+        const s32 cam = nav.CameraOf(me->mX, me->mY - 5);
+        bool spawner = false;
+        s32 spawnX = 0;
+        for (const Entity& e : world.mEntities)
+        {
+            // (gone or not: one that has let its Slig out is marked gone)
+            if (e.mKind == EntityKind::eSlig && e.mSwitch == lock->mSwitch && nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam)
+            {
+                spawner = true;
+                spawnX = e.CentreX();
+            }
+        }
+        if (spawner)
+        {
+            if (mSpawnWait == 0)
+            {
+                bot.Log("the Slig waits for the one the lock lets out, to shoot it");
+            }
+            mSpawnWait += 2;
+            mStuck = 0;
+            for (const SligAt& s : world.mSligs)
+            {
+                if (!s.mPossessed && s.mHalf == me->mHalf && std::abs(s.mY - me->mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == cam)
+                {
+                    const bool left = s.mX < me->mX;
+                    return TaskStep::Do(Prim::Wait(2, me->mFacingLeft != left ? (left ? Btn::eLeft : Btn::eRight) : Btn::eThrow));
+                }
+            }
+            // (one about and not yet down: waited for, facing where it comes from; gone: on)
+            bool about = false;
+            for (const SligAt& s : world.mSligs)
+            {
+                about = about || (!s.mPossessed && nav.CameraOf(s.mX, s.mY - 5) == cam);
+            }
+            if (about || mSpawnWait < 300)
+            {
+                const bool left = spawnX < me->mX;
+                return TaskStep::Do(me->mFacingLeft != left && me->mMotion == 0 ? Prim::Wait(2, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(2));
+            }
+            mSpawnWait = 900;
+        }
+    }
     if (open && !hunt)
     {
         // Another lock it can get to from here with what is open now: left to the step that opens that one

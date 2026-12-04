@@ -2637,6 +2637,8 @@ private:
     s32 mSaid = 0;
     // (AO: let go after each word, so that the next, the same word too, is a new press)
     bool mLetGo = false;
+    // (AO: frames waited, open, for the Slig a spawner the lock sets going lets out)
+    s32 mSpawnWait = 0;
     s32 mLastState = 0;
     s32 mTries = 0;
     // A lift being ridden: the button held and where it stops
