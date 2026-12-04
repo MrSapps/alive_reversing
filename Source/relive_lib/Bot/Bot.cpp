@@ -3465,6 +3465,19 @@ bool Bot::BeamHolds() const
     {
         return false;
     }
+    // (AO: not with a flying mine about him: the detectors' alarm sets them going, and one going already has done its
+    // worst there. The Stock Yards' way back, the screen of lever 22: kept still for the beam under the loop of the mine
+    // it had set off, it came round onto him.)
+    if (!mIsAe)
+    {
+        for (const BombCycle::Seen& bomb : mWorld.mBombs)
+        {
+            if (std::abs(bomb.mX / 256 - mAbe.mX) <= 200 && std::abs(bomb.mY / 256 - mAbe.mY) <= 150)
+            {
+                return false;
+            }
+        }
+    }
     // Only where holding still is a thing he can do: standing, crouched, or walking (he stops at the next cell)
     const bool still = mAbe.mMove == Move::eIdle || mAbe.mMove == Move::eCrouch;
     if (!still && mAbe.mMove != Move::eWalk && mAbe.mMove != Move::eSneak)
