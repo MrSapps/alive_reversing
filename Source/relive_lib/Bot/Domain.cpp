@@ -3308,6 +3308,8 @@ struct Domain::Builder final
     // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
     std::vector<std::pair<s32, s32>> mFollows;
     std::map<std::tuple<s32, s32, s32>, std::pair<s32, std::size_t>> mCheapest;
+    // (Scrabs(): the stretches a Scrab sent away on a lift clears, for ChimeLocks())
+    std::set<s32> mBellsClearable;
     std::set<s32> mLooseLines;
     // Switches an angry Mudokon keeps turning over at its lever: the Mudokon's id
     std::map<s32, u32> mCycledBy;
@@ -3705,6 +3707,10 @@ struct AoScrabLift final
     s32 mCell = -1;
     s32 mZone = -1;
     s32 mUse = -1;
+    // (one to be waited for to step on: the lift's stop at its floor, the lift to be there first)
+    s32 mStop = -1;
+    // (and the stretches it walks, all cleared with it)
+    std::vector<s32> mZones;
 };
 static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& world)
 {
@@ -3736,6 +3742,93 @@ static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& w
             if (use >= 0)
             {
                 out.push_back({lever.mId, at, Domain::ScrabZone(nav, at), use});
+            }
+        }
+    }
+    // (or one whose floor takes in a lift's platform at the lift's stop there, waited for to step on it: from the lever,
+    // where it can't get at him. The Scrabanian Temple's door 6: "head right to get the attention of the Scrab then run
+    // left and jump to the safety of the ledge. When the Scrab comes sniffing around and steps on the elevator, throw the
+    // lever to raise him to the top.")
+    // (those seen, and those of the map whose screen isn't loaded: the door 6 one at the bells, 4538)
+    std::vector<ScrabAt> scrabs = world.mScrabs;
+    for (const Entity& en : world.mEntities)
+    {
+        if (en.mKind == EntityKind::eScrab && !en.mGone && !en.mLive)
+        {
+            ScrabAt s;
+            s.mX = en.CentreX();
+            s.mY = en.mY2 - 10;
+            s.mHalf = en.mHalf;
+            scrabs.push_back(s);
+        }
+    }
+    for (const ScrabAt& scrab : nav.Input().mIsAe || !out.empty() ? std::vector<ScrabAt>{} : scrabs)
+    {
+        const s32 at = scrab.mPossessed ? -1 : nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+        if (at < 0)
+        {
+            continue;
+        }
+        const s32 zone = Domain::ScrabZone(nav, at);
+        for (std::size_t si = 0; zone >= 0 && si < nav.Input().mFeatures.size(); si++)
+        {
+            const NavFeature& stop = nav.Input().mFeatures[si];
+            if (stop.mKind != FeatureKind::eLiftStop || stop.mHalf != scrab.mHalf)
+            {
+                continue;
+            }
+            const s32 cell = nav.NodeAt((stop.mX1 + stop.mX2) / 2, stop.mY1, scrab.mHalf, 30);
+            if (cell < 0 || nav.Nodes()[cell].mLiftStop != static_cast<s32>(si))
+            {
+                continue;
+            }
+            // (it walks onto it: a way there along the floors at its height, the platform being a line of its own)
+            std::vector<s32> walk;
+            const NavGraph::EdgeCost walkOnly = [&nav](const NavEdge& e) -> s32
+            {
+                return e.mKind == EdgeKind::eWalk && !nav.Nodes()[e.mFrom].mRide ? e.mCost : -1;
+            };
+            if (!nav.FindPath(at, cell, walkOnly, walk))
+            {
+                continue;
+            }
+            for (const Entity& lever : world.mEntities)
+            {
+                if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1)
+                {
+                    continue;
+                }
+                bool moves = false;
+                for (const NavFeature& f : nav.Input().mFeatures)
+                {
+                    // (its own switch, or one a timer off it sets: the Scrabanian Temple's door 6, lever 184's timer sets 186,
+                    // the lift's mover up)
+                    bool sets = f.mSwitch == lever.mSwitch;
+                    for (const Entity& logic : world.mEntities)
+                    {
+                        sets = sets || (logic.mKind == EntityKind::eSwitchLogic && logic.mSwitch == f.mSwitch && logic.mInputs[0] == lever.mSwitch);
+                    }
+                    moves = moves || (f.mKind == FeatureKind::eLiftStop && f.mSwitch > 1 && sets && std::abs(f.mX1 - stop.mX1) <= 4 && std::abs(f.mY1 - stop.mY1) > 30);
+                }
+                const s32 use = moves ? Domain::UseNode(nav, lever, nullptr) : -1;
+                // (from a lever up out of its reach, on a ledge over its floor: door 6's at 1157 over the lift's stop at
+                // 1257. Not door 8's, in the alcove beside the lift's top, which is pulled with the Scrab on it there.)
+                if (use >= 0 && Domain::ScrabZone(nav, use) != zone && std::abs(nav.Nodes()[use].mY - stop.mY1) >= 50)
+                {
+                    AoScrabLift l{lever.mId, cell, zone, use, static_cast<s32>(si), {}};
+                    std::set<s32> zones;
+                    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+                    {
+                        std::vector<s32> way;
+                        // (not a lift's platform: that is where the lift is brought to, before)
+                        if (!nav.Nodes()[n].mRide && nav.Nodes()[n].mLiftStop < 0 && std::abs(nav.Nodes()[n].mY - nav.Nodes()[at].mY) <= 30 && nav.FindPath(at, static_cast<s32>(n), walkOnly, way))
+                        {
+                            zones.insert(Domain::ScrabZone(nav, static_cast<s32>(n)));
+                        }
+                    }
+                    l.mZones.assign(zones.begin(), zones.end());
+                    out.push_back(l);
+                }
             }
         }
     }
@@ -8571,6 +8664,13 @@ void Domain::Builder::ChimeLocks()
             {
                 pre.push_back({Key::Switch(lock.mInputs[0]), 1});
             }
+            // (AO: rung from a stretch a Scrab sent away on a lift walks, with it sent away, Scrabs(): the Scrabanian
+            // Temple's door 6, rung under the Scrab, which was led off its floor but not sent away, and was on him)
+            const s32 zone = ScrabZone(nav, at.second);
+            if (mBellsClearable.count(zone))
+            {
+                pre.push_back({Key::ScrabClear(zone), 1});
+            }
             add("Ring the bells of ChimeLock#" + std::to_string(lock.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), pre,
                 {{Key::Switch(lock.mSwitch), 1}}, 300, step);
         }
@@ -11187,6 +11287,7 @@ void Domain::Builder::Scrabs()
             return count;
         };
         std::set<s32> clearable;
+        std::set<s32> bellsClearable;
         std::set<s32> landings;
         std::set<s32> tops;
         for (const NavEdge& e : nav.Edges())
@@ -11264,11 +11365,44 @@ void Domain::Builder::Scrabs()
             step.mKind = StepKind::eScrabLift;
             step.mEntity = l.mLever;
             step.mEdge = l.mCell;
-            add("Send the Scrab on the lift at " + std::to_string(nav.Nodes()[l.mCell].mX) + "," + std::to_string(nav.Nodes()[l.mCell].mY) + " away with Lever#" + std::to_string(l.mLever), {regionFact(l.mUse)}, {{Key::ScrabClear(l.mZone), 1}}, 500, step);
+            // (1: one waited for to step on it, ScrabLiftTask's lure)
+            step.mOther = l.mStop >= 0 ? 1 : 0;
+            std::vector<Goap::Fact> pre{regionFact(l.mUse)};
+            if (l.mStop >= 0)
+            {
+                const NavFeature& stop = nav.Input().mFeatures[l.mStop];
+                // (with the lever off, its mover lets the lift down to the stop, and pulled on it takes the Scrab up with
+                // it. Not brought down by riding it: the mover takes it back up as he steps off. The Scrabanian Temple's
+                // door 6, lever 184 left on from opening the well of 185.)
+                const Entity* lever = world.Find(l.mLever);
+                if (lever && !world.LiftAtStop(stop.mX1, stop.mX2, nav.Nodes()[l.mCell].mY, stop.mA != 0))
+                {
+                    pre.push_back(world.Switch(lever->mSwitch) != 0 ? Goap::Fact{Key::Switch(lever->mSwitch), 0} : Goap::Fact{Key::LiftAt(l.mStop), 1});
+                }
+            }
+            std::vector<Goap::Fact> gives{{Key::ScrabClear(l.mZone), 1}};
+            for (const s32 z : l.mZones)
+            {
+                if (z != l.mZone && z >= 0)
+                {
+                    gives.push_back({Key::ScrabClear(z), 1});
+                    bellsClearable.insert(z);
+                    mBellsClearable.insert(z);
+                }
+            }
+            add("Send the Scrab on the lift at " + std::to_string(nav.Nodes()[l.mCell].mX) + "," + std::to_string(nav.Nodes()[l.mCell].mY) + " away with Lever#" + std::to_string(l.mLever), pre, gives, 500, step);
             clearable.insert(l.mZone);
+            if (l.mStop >= 0)
+            {
+                mBellsClearable.insert(l.mZone);
+            }
         }
         // As things stand: a stretch is clear when a Scrab can get at none of its cells
-        for (s32 zone : clearable)
+        // (the stretches a Scrab sent away on a lift walks are only wanted clear for the bells rung on them: crossed
+        // onto, they are the way to the lever it is sent away with)
+        std::set<s32> stand = clearable;
+        stand.insert(bellsClearable.begin(), bellsClearable.end());
+        for (s32 zone : stand)
         {
             bool clear = true;
             for (std::size_t i = 0; i < nav.Nodes().size() && clear; i++)
@@ -11302,10 +11436,16 @@ void Domain::Builder::Scrabs()
                 case StepKind::eExit:
                     node = nav.Exits()[st.mEdge].mNode;
                     break;
+                // (and the bells rung from a cell: the Scrabanian Temple's door 6, rung under the Scrab, which was led off
+                // its floor but not sent away, and was on him)
+                case StepKind::eBells:
+                    node = st.mEdge;
+                    break;
                 default:
                     break;
             }
-            if (node >= 0 && reachedAny(node) && clearable.count(ScrabZone(nav, node)))
+            // (the bells whatever the Scrab is doing now: one led off and back again is on him as he chants)
+            if (node >= 0 && (reachedAny(node) || st.mKind == StepKind::eBells) && (clearable.count(ScrabZone(nav, node)) || (st.mKind == StepKind::eBells && bellsClearable.count(ScrabZone(nav, node)))))
             {
                 d.mActions[i].mPre.push_back({Key::ScrabClear(ScrabZone(nav, node)), 1});
             }

@@ -3204,9 +3204,10 @@ private:
 class ScrabLiftTask final : public Task
 {
 public:
-    ScrabLiftTask(u32 lever, s32 cell)
+    ScrabLiftTask(u32 lever, s32 cell, bool lure)
         : mLever(lever)
         , mCell(cell)
+        , mLure(lure)
     {
     }
     ~ScrabLiftTask() override;
@@ -3224,6 +3225,14 @@ private:
     s32 mWaits = 0;
     s32 mRounds = 0;
     std::unique_ptr<UseTask> mUse;
+    std::unique_ptr<GoToTask> mGo;
+    // (none on it: out to be seen by it and back, a few times. 1 going out, 2 back.)
+    s32 mLures = 0;
+    s32 mLurePhase = 0;
+    s32 mLureAt = -1;
+    s32 mAgain = 0;
+    // (one not on the lift yet, waited for and lured onto it: Domain's AoScrabLifts, the Scrabanian Temple's door 6)
+    bool mLure = false;
 };
 
 // AO: a Scrab on the way that sees him as he comes onto its floor, led away from it to a well behind him that throws

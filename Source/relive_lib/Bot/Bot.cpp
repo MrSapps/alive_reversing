@@ -782,7 +782,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         case StepKind::eScrabPen:
             return std::make_unique<ScrabPenTask>(step.mEntity, static_cast<s32>(step.mOther), step.mEdge != 0);
         case StepKind::eScrabLift:
-            return std::make_unique<ScrabLiftTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ScrabLiftTask>(step.mEntity, step.mEdge, step.mOther != 0);
         case StepKind::eLogic:
             break;
     }
