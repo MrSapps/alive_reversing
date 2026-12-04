@@ -8785,6 +8785,10 @@ void Domain::Builder::SlogMineLures()
         const s32 bait = SlogMineBait(nav, world, lure);
         if (bait < 0)
         {
+            // (no lure to be had: its floor isn't shut for it, GameView's MarkSlogMines, there being no way to open it. The
+            // Rupture Farms return's path 18, the Slog after him and the mines of 1503..1554 a screen off: no cell to call it
+            // from, and the way on over its floor shut for good.)
+            d.mStart.Set(Key::Switch(World::HazardSwitch(lure.mSlog)), 1);
             continue;
         }
         DomainStep step;
@@ -8849,7 +8853,12 @@ void Domain::Builder::SligBursts()
                 // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
                 // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
                 const bool atEdge = nav.AtScreenEdge(n);
-                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || nav.CameraOf(node.mX, node.mY - 5) != cam || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                // (AO: or a screen the rest of its beat takes it onto, where it comes by under him: the Rupture Farms return's
+                // path 18, the Slig of 2305..3651 seen first off on the right, taken over from the ledge of 2363,215 on the left)
+                const s32 nodeCam = nav.CameraOf(node.mX, node.mY - 5);
+                const bool beatCam = !nav.Input().mIsAe && slig.mBeatMax > slig.mBeatMin && std::abs(sy - node.mY) <= 150 &&
+                                     (nodeCam == nav.CameraOf(slig.mBeatMin, sy - 5) || nodeCam == nav.CameraOf(slig.mBeatMax, sy - 5));
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
                 {
                     continue;
                 }

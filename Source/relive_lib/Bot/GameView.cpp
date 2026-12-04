@@ -2238,9 +2238,13 @@ static void MarkSpawnTraps(NavInput& in, const World& world)
             // rid of them: the platform was shut for good.)
             zone = zone || (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == spawner.mSwitch && z.mA == 0 && (z.mAnyScale || z.mHalf == spawner.mHalf));
         }
+        // (AO: the bounds around it on its floor, SligBeat's nearest pair. The Rupture Farms return's path 18, the spawner
+        // of 3749 given the bounds of the same id from two screens off, 2305.., and the floor there shut for good.)
         const s32 boundId = static_cast<const relive::Path_Slig*>(pTlv)->mSligBoundId;
         const relive::Path_TLV* pLeft = nullptr;
         const relive::Path_TLV* pRight = nullptr;
+        const bool aoNearest = GetGameType() != GameType::eAe;
+        const s32 sx = (pTlv->mTopLeftX + pTlv->mBottomRightX) / 2;
         for (auto& cam : static_cast<BinaryPath*>(const_cast<void*>(world.mPath))->GetCameras())
         {
             if (!cam)
@@ -2250,11 +2254,14 @@ static void MarkSpawnTraps(NavInput& in, const World& world)
             for (auto& upTlv : cam->mTlvs.mTlvs)
             {
                 const relive::Path_TLV* pOther = upTlv.get();
-                if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId)
+                const bool near = !aoNearest || std::abs(pOther->mBottomRightY - pTlv->mBottomRightY) <= 40;
+                if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && near &&
+                    (!aoNearest || (pOther->mTopLeftX <= sx && (!pLeft || pOther->mTopLeftX > pLeft->mTopLeftX))))
                 {
                     pLeft = pOther;
                 }
-                if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId)
+                if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && near &&
+                    (!aoNearest || (pOther->mBottomRightX >= sx && (!pRight || pOther->mBottomRightX < pRight->mBottomRightX))))
                 {
                     pRight = pOther;
                 }
