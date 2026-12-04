@@ -8871,6 +8871,40 @@ void Domain::Builder::SligBursts()
                 step.mEdge = static_cast<s32>(n);
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
                 const std::size_t burst = d.mActions.size() - 1;
+                // (AO: on a floor a Slog is loose on, it shoots that first, ClearSligTask's ambush: the Slog dealt with too.
+                // Zulag 2's path 10: "possess the Slig and command the Slog to follow you", from the hidden ledge of
+                // 1464,216 with the Slog after him below.)
+                const s32 sligAt = !nav.Input().mIsAe ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                if (sligAt >= 0 && mLooseLines.count(nav.Nodes()[sligAt].mLine) != 0)
+                {
+                    add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and shoot the Slogs of its floor with it", pre,
+                        {{Key::Mud(slig.mId), 2}, {Key::kSlogLoose, 0}}, 650, step);
+                    // (and on to another Slig it can get to after, shot too: the Slog was to have got that one. Zulag 2's path
+                    // 10: "Have him attack the other Slig before you kill him and yourself", the Slig of 2577.)
+                    for (const Entity& other : nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{})
+                    {
+                        if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                        {
+                            continue;
+                        }
+                        const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                        const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                        const s32 tcam = nav.CameraOf(tx, ty - 5);
+                        std::vector<s32> way;
+                        if (!nav.FindPath(sligAt, [&nav, tx, ty, tcam, &other](s32 x)
+                                          { const NavNode& c = nav.Nodes()[x];
+                                            return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
+                                                   !WallBetween(nav, c.mX, tx, c.mY, other.mHalf); },
+                                          SligWays(nav, world, false), way))
+                        {
+                            continue;
+                        }
+                        DomainStep both = step;
+                        both.mTarget = other.mId + 1;
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and shoot the Slogs of its floor and Slig#" + std::to_string(other.mId) + " with it", pre,
+                            {{Key::Mud(slig.mId), 2}, {Key::kSlogLoose, 0}, {Key::Mud(other.mId), 2}}, 640, both);
+                    }
+                }
                 // Or walked first to a lever it can get to, by its floors, lifts and drops, and made to pull it there: what
                 // he can't get to himself. Scrabania's path 7: "climb the left ledges to the screen above and chant to
                 // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop

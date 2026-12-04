@@ -5501,7 +5501,11 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         if (mAbe.mOnGround)
         {
             // One that is up, or about to be, on his floor
-            if ((slog.mAsleep && !slog.mWaking) || std::abs(slog.mY - mAbe.mY) > 30 || std::abs(slog.mX - mAbe.mX) >= 500)
+            // (AO: one after him from further off too, a screen back: it follows him onto his. Zulag 2's path 10, the Slog
+            // off the ledge over the door: run from onto the next screen, he ran on along the floor into its Slig's sight
+            // instead of up to the hidden ledge of 1464,216.)
+            const s32 reach = !mIsAe && slog.mChasing ? 1100 : 500;
+            if ((slog.mAsleep && !slog.mWaking) || std::abs(slog.mY - mAbe.mY) > 30 || std::abs(slog.mX - mAbe.mX) >= reach)
             {
                 continue;
             }
@@ -5537,7 +5541,10 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         }
         // (on a floor of its own, a pit between: it does not come over)
         const s32 slogNode = nav.NodeAt(slog.mX, slog.mY, mAbe.mHalfScale, 30);
-        if (slogNode >= 0 && nav.Nodes()[slogNode].mLine != nav.Nodes()[node].mLine)
+        // (AO: one after him from the screen before is on his floor all the same, wherever the floor's line ends: it
+        // follows him over)
+        const bool overScreens = !mIsAe && slog.mChasing && nav.CameraOf(slog.mX, slog.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5);
+        if (slogNode >= 0 && nav.Nodes()[slogNode].mLine != nav.Nodes()[node].mLine && !overScreens)
         {
             continue;
         }
@@ -5546,7 +5553,9 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         bool inTime = false;
         s32 fromX = 0;
         s32 lastEdge = -1;
-        if (!SlogRefuge(slog, node, refuge, left, inTime, fromX, &lastEdge) || (mAbe.mOnGround && inTime && (mAbe.mMove == Move::eRun || mAbe.mMove == Move::eRoll) && mAbe.mFacingLeft == left))
+        // (and from that one, up out of its reach is better than a run on into what else is ahead: Zulag 2's path 10, run
+        // on along the floor into the Slig of 1539)
+        if (!SlogRefuge(slog, node, refuge, left, inTime, fromX, &lastEdge) || (mAbe.mOnGround && inTime && (mAbe.mMove == Move::eRun || mAbe.mMove == Move::eRoll) && mAbe.mFacingLeft == left && !(overScreens && lastEdge >= 0 && (nav.Edges()[lastEdge].mKind == EdgeKind::eRunJump || nav.Edges()[lastEdge].mKind == EdgeKind::eHoistUp))))
         {
             // (at a run away from it with time in hand, or a roll, which is as quick: what he is at is as good)
             continue;

@@ -4774,6 +4774,28 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     const NavNode& here = nav.Nodes()[cur];
     const s32 cell = NavGraph::GridStep(here.mHalf);
     bool dash = false;
+    // (AO: a Slog awake that an invisible switch on the way ahead sets on him, its anger switch: at a run from here,
+    // over the switch and on. Snuck up to it, he was caught as he got going. Zulag 2's path 10, the Slog on the ledge
+    // over the door and the switch of 453..578: "Run to the right and jump to a hidden ledge above the Employee
+    // Status Screen".)
+    for (const Entity& slog : nav.Input().mIsAe ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+    {
+        if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[5] <= 1 || bot.GetWorld().Switch(slog.mInputs[5]) != 0)
+        {
+            continue;
+        }
+        for (std::size_t i = 0; i < path.size() && i < 20 && !outrun; i++)
+        {
+            const NavNode& at = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                if (f.mKind == FeatureKind::eSwitchZone && f.mSwitch == slog.mInputs[5] && f.mA == 0 && at.mX >= f.mX1 && at.mX <= f.mX2 && at.mY >= f.mY1 - 10 && at.mY <= f.mY2 + 10)
+                {
+                    outrun = true;
+                }
+            }
+        }
+    }
     for (const SligAt& slig : bot.GetWorld().Threats())
     {
         // A sortie, and this one has walked off his screen: nothing of it to mind until it is back
@@ -14431,6 +14453,12 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             {
                 mLeverShotAt = s.mX;
                 bot.Log("the Slig shoots the one at " + std::to_string(s.mX) + "," + std::to_string(s.mY) + (s.mAsleep ? " (asleep)" : ""));
+            }
+            // (AO: from where it is, however far on the screen, facing it: a shot goes 640 (Bullet.cpp). Walked at it from
+            // 275 off, it was held at 2413 by the stopper there and never fired: Zulag 2's path 10, the Slig of 2577.)
+            if (!bot.IsAe())
+            {
+                return TaskStep::Do(Prim::Wait(2, me.mFacingLeft == (x < me.mX) ? Btn::eThrow : (x < me.mX ? Btn::eLeft : Btn::eRight)));
             }
             return TaskStep::Do(Prim::Wait(2, AsSlig(me, &x)));
         }
