@@ -3401,6 +3401,9 @@ private:
     s32 mValue;
     bool mUsed = false;
     s32 mWaits = 0;
+    // (the most to spare seen while waiting: gone for anyway only at a moment that near it)
+    s32 mBestSpare = -100000;
+    bool mSaidAnyway = false;
     bool mSaid = false;
     u32 mWentAt = 0;
     s32 mRetreat = -1;

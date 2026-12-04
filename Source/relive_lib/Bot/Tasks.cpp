@@ -27709,7 +27709,11 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         // (AO: with no moment at all for a long while, one anyway: what the Scrabs do among themselves, a fight that
         // stops one, is not looked at, and a try that fails is tried again at another moment. The Scrabanian Temple's
         // door 8, past the three on the floor at 797 to the bells: one moment in five, measured, gets him by them.)
-        const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && !after && !bitten;
+        // (and at the best of the moments seen while waiting, not the first after the wait: the Scrabanian Temple's path 9,
+        // its Scrab's beat seen end to end, -19 at best, gone for at -1000 and killed, and the Scrab after him from then on)
+        mBestSpare = std::max(mBestSpare, spare);
+        const bool nearBest = spare >= mBestSpare - 5 || mWaits >= 2 * GoAnywayAfter(bot);
+        const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && !after && !bitten && nearBest;
         // (but only once what else there is has been tried: the first time, the action is given up on for now. The
         // Scrabanian Temple's path 2: back over the Scrab's floor from under it, the Scrab stood at the enemy stopper
         // in the way of the jump, gone for anyway six times and killed each time, when rocks from the sack opened the
@@ -27718,9 +27722,10 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Failed(std::string(kNoMoment) + " (" + std::to_string(spare) + " to spare)");
         }
-        if (goAnyway && mWaits == GoAnywayAfter(bot))
+        if (goAnyway && !mSaidAnyway)
         {
-            bot.Log("no moment the Scrab leaves for a while: going for it anyway (" + std::to_string(spare) + " to spare)");
+            mSaidAnyway = true;
+            bot.Log("no moment the Scrab leaves for a while: going for it anyway (" + std::to_string(spare) + " to spare, " + std::to_string(mBestSpare) + " the best seen)");
         }
         if ((bitten ? spare < kWaryLeast : (after || !enough)) && !goAnyway)
         {
