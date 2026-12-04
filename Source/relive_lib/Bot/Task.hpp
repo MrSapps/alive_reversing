@@ -503,6 +503,29 @@ private:
     s32 mLandX = 0;
 };
 
+// AO: run off the end of the floor he faces, the run held from a stand until he is off it, and done once he has landed:
+// the quickest way off a floor a Slig is about to shoot along (a run aimed at a cell that near slows to a walk). Zulag
+// 2's path 2, the Slig that rides the lift down beside the lever of 2513.
+class RunOffTask final : public Task
+{
+public:
+    explicit RunOffTask(bool left)
+        : mLeft(left)
+    {
+    }
+    std::string Name() const override
+    {
+        return std::string("run off the floor to the ") + (mLeft ? "left" : "right");
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    bool mLeft;
+    s32 mFromY = -1;
+    s32 mFrames = 0;
+    bool mOff = false;
+};
+
 // Take over a naked Slig, crawl it to the button for its kind and press it. Then, with a locker for guns on that
 // floor: to the locker, where it comes by a gun and is still his, the other naked ones of the floor shot with it
 // before they come by theirs; and burst.
@@ -1534,6 +1557,10 @@ private:
     s32 mWant;
     s32 mSide = -1;
     bool mSideChosen = false;
+    // (AO: a lever that lets a chasing Slig out beside it: off at a run that way at once after the pull, -1 left, 1 right)
+    s32 mRunOff = 0;
+    bool mPulled = false;
+    std::unique_ptr<RunOffTask> mRunning;
     u32 mAfter = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mArrived = false;
@@ -2639,6 +2666,14 @@ private:
     bool mLetGo = false;
     // (AO: frames waited, open, for the Slig a spawner the lock sets going lets out)
     s32 mSpawnWait = 0;
+    // (AO: off the floor a chasing Slig it calls comes onto, down a hoist or a drop, before the chant)
+    std::unique_ptr<GoToTask> mDrop;
+    bool mDropped = false;
+    // (AO: then the swap: by the hoist up to where it came from, and up it as the Slig comes down after him)
+    s32 mSwapState = 0;
+    s32 mSwapWaits = 0;
+    s32 mSwapEdge = -1;
+    std::unique_ptr<GoToTask> mSwapGo;
     s32 mLastState = 0;
     s32 mTries = 0;
     // A lift being ridden: the button held and where it stops

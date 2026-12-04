@@ -4734,6 +4734,20 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
             mRegionTries[mRegionGoal]++;
         }
     }
+    // (AO: the ways ruled out here allowed again first: what killed him may be gone. Zulag 2's path 2: the ledge of
+    // the lever 2513 ruled out with the deaths to the Slig of the lift, and that Slig dead, switch 11's lever by the lift
+    // was given up on.)
+    // (and what killed him given up on, the step onto that lift with it: that Slig is dead)
+    if (!best.mFound && errandOpen && !mIsAe && mKnow && (!mKnow->mBannedEdges.empty() || !mFailedActions.empty()) && mAbe.mFrame - mForgaveFrame > 900)
+    {
+        mForgaveFrame = mAbe.mFrame;
+        Log("no way to the errand: " + std::to_string(mKnow->mBannedEdges.size()) + " ways ruled out and " + std::to_string(mFailedActions.size()) + " things given up here are allowed again");
+        mKnow->mBannedEdges.clear();
+        mFailedActions.clear();
+        mActionDeaths.clear();
+        mFailedTotal.clear();
+        return ThinkAgain() ? 1 : 0;
+    }
     if (!best.mFound && errandOpen)
     {
         // No way to what the door elsewhere wants: that is given up, and the path is left like any other
@@ -5695,7 +5709,15 @@ std::unique_ptr<Task> Bot::MakeFlee()
         for (const SligAt& slig : mWorld.mSligs)
         {
             const s32 near = mAbe.mHalfScale ? 100 : 200;
-            if (node < 0 || hidden || slig.mAsleep || slig.mPossessed || slig.mHalf != mAbe.mHalfScale || std::abs(slig.mY - mAbe.mY) > (mAbe.mHalfScale ? 25 : 45) || std::abs(slig.mX - mAbe.mX) >= near || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
+            // (AO: or one coming down onto his floor from just over it, falling in or on a lift: Zulag 2's path 2, the Slig
+            // the lever of 2513 lets fall onto the lift beside him, shot him as it stopped. Motions 7, 41 and 48.)
+            const bool coming = !mIsAe && slig.mY < mAbe.mY && mAbe.mY - slig.mY <= 150 && (slig.mMotion == 7 || slig.mMotion == 41 || slig.mMotion == 48);
+            // (and he already off at a run from it: let be. Stopped for the hoist down beside him, he was shot.)
+            if (coming && mAbe.mMove == Move::eRun)
+            {
+                continue;
+            }
+            if (node < 0 || hidden || slig.mAsleep || slig.mPossessed || slig.mHalf != mAbe.mHalfScale || (std::abs(slig.mY - mAbe.mY) > (mAbe.mHalfScale ? 25 : 45) && !coming) || std::abs(slig.mX - mAbe.mX) >= near || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
             {
                 continue;
             }
@@ -5846,8 +5868,24 @@ std::unique_ptr<Task> Bot::MakeFlee()
             {
                 return e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
             };
-            const NavGraph::EdgeCost quickOnly = [&all, doors, &drop, &leap](const NavEdge& e) -> s32
+            // (AO: down a hoist from where he stands, the first thing: Zulag 2's path 2, at the hoist of 2488 by the lever)
+            const bool ao = !mIsAe;
+            const auto hoistDown = [ao, node](const NavEdge& e)
             {
+                return ao && e.mKind == EdgeKind::eHoistDown && e.mFrom == node;
+            };
+            const NavGraph::EdgeCost quickOnly = [&all, doors, &drop, &leap, &hoistDown, coming](const NavEdge& e) -> s32
+            {
+                // (before any walk off: no turn first. The walk off the other way took a turn, and he was shot as it ended.)
+                if (hoistDown(e))
+                {
+                    return all(e) < 0 ? -1 : 1;
+                }
+                // (nor the lift that Slig rides down on: waited for, he was shot. Zulag 2's path 2.)
+                if (coming && e.mKind == EdgeKind::eLift)
+                {
+                    return -1;
+                }
                 if (leap(e))
                 {
                     return all(e) < 0 ? -1 : 20;
@@ -5888,12 +5926,24 @@ std::unique_ptr<Task> Bot::MakeFlee()
                 for (s32 edge : way)
                 {
                     const EdgeKind kind = nav.Edges()[edge].mKind;
-                    quick = quick && (kind == EdgeKind::eWalk || kind == EdgeKind::eWell || kind == EdgeKind::eHoistUp || kind == EdgeKind::eLift || drop(nav.Edges()[edge]) || leap(nav.Edges()[edge]) || (doors && kind == EdgeKind::eDoor));
+                    quick = quick && (kind == EdgeKind::eWalk || kind == EdgeKind::eWell || kind == EdgeKind::eHoistUp || kind == EdgeKind::eLift || drop(nav.Edges()[edge]) || leap(nav.Edges()[edge]) || hoistDown(nav.Edges()[edge]) || (doors && kind == EdgeKind::eDoor));
                 }
                 if (quick)
                 {
                     mAmbushes++;
                     Log("a Slig is awake next to Abe at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ": off its floor before it shoots");
+                    // (AO, one coming down onto his floor: walked straight on off its end the way he faces, at a run held
+                    // all the way, which a GoTo aimed at the near cell made a walk. Zulag 2's path 2.)
+                    bool straightOff = coming && !way.empty() && nav.Edges()[way.back()].mKind == EdgeKind::eFall;
+                    for (s32 edge : way)
+                    {
+                        const NavEdge& e = nav.Edges()[edge];
+                        straightOff = straightOff && (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall) && e.mLeft == mAbe.mFacingLeft;
+                    }
+                    if (straightOff)
+                    {
+                        return std::make_unique<RunOffTask>(mAbe.mFacingLeft);
+                    }
                     // (to where that quick way ends: left to find any way off the floor, it took the hoist down
                     // behind him in the Barracks' first path, with the well three cells on past the guard)
                     const s32 end = nav.Edges()[way.back()].mTo;

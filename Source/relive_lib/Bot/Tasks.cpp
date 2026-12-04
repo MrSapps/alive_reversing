@@ -1759,7 +1759,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mWaited = true;
         // (not with a bone out for Slogs: that is eaten meanwhile; nor with a mine on the move after him, which a stop lets
         // catch him: Scrabania's path 7, come down off the running jumps past 4436 with the mine of 98 behind)
-        s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() ? bot.RetryDelay() : 0;
+        // (AO: nor in a hurry, off the floor of a Slig about to shoot: Zulag 2's path 2, held back 17 frames and shot)
+        s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() && !(mHurry && !bot.IsAe()) ? bot.RetryDelay() : 0;
         // (nor longer than where he stands is clear of the mines going round, with time over to get out of their way
         // after: Scrabania's path 9, the ring Mudokon's room, held back at 1614 as the mine came down onto him there)
         const s32 at = bot.AbeNode();
@@ -10219,6 +10220,25 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
 
 CrawlerButtonTask::~CrawlerButtonTask() = default;
 
+TaskStep RunOffTask::Next(Bot& bot, const std::string&)
+{
+    const AbeState& abe = bot.Abe();
+    if (mFromY < 0)
+    {
+        mFromY = abe.mY;
+    }
+    mOff = mOff || !abe.mOnGround || std::abs(abe.mY - mFromY) > 20;
+    if (mOff)
+    {
+        return abe.Settled() ? TaskStep::Done() : TaskStep::Do(Prim::Wait(1));
+    }
+    if ((mFrames += 2) > 90)
+    {
+        return TaskStep::Failed("never got off the floor");
+    }
+    return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+}
+
 TaskStep CrawlerButtonTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -12355,6 +12375,21 @@ bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead)
 
 TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
 {
+    // (pulled, with a chasing Slig on its way: run held from now, through the end of the pull. Run after the pull had
+    // ended, he was shot in the air off the ledge: Zulag 2's path 2.)
+    if (mPulled)
+    {
+        if (!mRunning)
+        {
+            mRunning = std::make_unique<RunOffTask>(mRunOff < 0);
+        }
+        const TaskStep step = mRunning->Next(bot, lastFailed);
+        if (step.mKind == TaskStep::Kind::ePrim)
+        {
+            return step;
+        }
+        return (bot.GetWorld().Find(mEntity) && bot.GetWorld().Switch(bot.GetWorld().Find(mEntity)->mSwitch)) != 0 ? TaskStep::Done() : TaskStep::Failed("the lever was not pulled");
+    }
     const Entity* entity = bot.GetWorld().Find(mEntity);
     if (!entity)
     {
@@ -12441,6 +12476,24 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                         mSide = side;
                     }
                 }
+            }
+        }
+        // (AO: from the side the Slig comes from, his back to it as he faces the lever, to run on past the lever off
+        // its floor at once: turned round first, he was shot. Zulag 2's path 2, the lever of 2513,694 and the Slig of
+        // the spawner at 2613 that comes down the lift beside it: pulled from 2538, and run off the ledge at 2476.)
+        for (const Entity& slig : bot.IsAe() ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+        {
+            if (entity->mKind != EntityKind::eLever || slig.mKind != EntityKind::eSlig || slig.mSwitch != entity->mSwitch || slig.mSwitch <= 1 || slig.mInputs[0] != 1 || mWant != 1 ||
+                bot.Nav().CameraOf(slig.CentreX(), slig.mY2) != bot.Nav().CameraOf(entity->CentreX(), entity->mY2 - 5))
+            {
+                continue;
+            }
+            const s32 side = slig.CentreX() > entity->CentreX() ? 1 : -1;
+            const s32 at = Domain::UseNode(bot.Nav(), *entity, nullptr, side);
+            if (at >= 0 && (bot.Nav().Nodes()[at].mX > entity->CentreX()) == (side > 0))
+            {
+                mSide = side;
+                mRunOff = -side;
             }
         }
         // One that sets a flying mine going: from the side with a way up off its floor, to be up it before the mine is
@@ -12821,6 +12874,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                 }
             }
+            mPulled = mRunOff != 0;
             return TaskStep::Do(Prim::Press(Btn::eAction));
         case EntityKind::ePullRing:
             return TaskStep::Do(Prim::Press(Btn::eUp));
@@ -20793,6 +20847,119 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             mPhase = 1;
             return TaskStep::Do(Prim::Wait(2));
         }
+        // (AO: a Slig called that comes out after him, from near: off his floor before it is there, down a hoist or a
+        // drop, and the chant from below, where it doesn't shoot. Zulag 2's path 2: the lever of 2513,694 sends one down
+        // the lift beside it, which shot him on the ledge as it stopped; "run off as a Slig rides the elevator down".)
+        if (!bot.IsAe() && mPhase == 1 && !mDropped && slig->mInputs[0] == 1 && std::abs(slig->CentreX() - bot.Abe().mX) <= 300)
+        {
+            // (off already, at a run from the lever (UseTask): only waited for to land)
+            if (!mDrop && (!bot.Abe().Settled() || bot.Abe().mMove != Move::eIdle))
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            if (!mDrop)
+            {
+                const s32 at = bot.AbeNode();
+                s32 down = -1;
+                for (s32 k = 0; at >= 0 && k < nav.Nodes()[at].mEdgeCount; k++)
+                {
+                    const NavEdge& e = nav.Edges()[nav.Nodes()[at].mFirstEdge + k];
+                    const s32 drop = nav.Nodes()[e.mTo].mY - nav.Nodes()[at].mY;
+                    if ((e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eFall) && drop >= 50 && drop <= 150 && !nav.Condition(e, nullptr, nullptr) &&
+                        (down < 0 || e.mKind == EdgeKind::eHoistDown))
+                    {
+                        down = e.mTo;
+                    }
+                }
+                if (down < 0)
+                {
+                    mDropped = true;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                bot.Log("off the floor the called Slig comes onto: down to " + std::to_string(nav.Nodes()[down].mX) + "," + std::to_string(nav.Nodes()[down].mY));
+                mDrop = std::make_unique<GoToTask>("off the called Slig's floor", [down](s32 n)
+                                                   { return n == down; });
+            }
+            const TaskStep step = mDrop->Next(bot, lastFailed);
+            if (step.mKind == TaskStep::Kind::ePrim || step.mKind == TaskStep::Kind::eFailed)
+            {
+                return step;
+            }
+            mDrop.reset();
+            mDropped = true;
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        // (AO, and down off its floor: the swap. "Jump to the ledge just as the Slig is coming down. Now that you've
+        // switched places go ahead and possess him": by the hoist back up, and up it as the Slig comes down onto his floor
+        // after him, chanted from there, where it can't get at him. The chant takes 100 frames, and chanted below it came
+        // down and shot him first. Zulag 2's path 2, the hoist of 2488 up to the lever's ledge.)
+        if (!bot.IsAe() && mPhase == 1 && mDropped && mSwapState < 3 && slig->mInputs[0] == 1 && lever && bot.Abe().Settled())
+        {
+            const s32 at = bot.AbeNode();
+            const s32 stand = Domain::UseNode(nav, *lever, nullptr);
+            if (mSwapState == 0)
+            {
+                mSwapState = 3;
+                for (s32 k = 0; at >= 0 && stand >= 0 && k < static_cast<s32>(nav.Edges().size()); k++)
+                {
+                    const NavEdge& e = nav.Edges()[k];
+                    if (e.mKind == EdgeKind::eHoistUp && nav.Nodes()[e.mFrom].mLine == nav.Nodes()[at].mLine && nav.Nodes()[e.mTo].mLine == nav.Nodes()[stand].mLine &&
+                        std::abs(nav.Nodes()[e.mFrom].mX - bot.Abe().mX) <= 200)
+                    {
+                        mSwapEdge = k;
+                        mSwapState = 1;
+                        bot.Log("the swap: by the hoist at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + ", up it as the Slig comes down");
+                    }
+                }
+            }
+            if (mSwapState == 1)
+            {
+                const s32 foot = nav.Edges()[mSwapEdge].mFrom;
+                if (at != foot)
+                {
+                    if (!mSwapGo)
+                    {
+                        mSwapGo = std::make_unique<GoToTask>("to the foot of the hoist for the swap", [foot](s32 n)
+                                                             { return n == foot; });
+                    }
+                    const TaskStep step = mSwapGo->Next(bot, lastFailed);
+                    if (step.mKind == TaskStep::Kind::ePrim || step.mKind == TaskStep::Kind::eFailed)
+                    {
+                        return step;
+                    }
+                }
+                mSwapGo.reset();
+                mSwapState = 2;
+            }
+            if (mSwapState == 2)
+            {
+                // (it is coming down: off the ledge's floor, lower than it and over his)
+                bool down = false;
+                for (const SligAt& s : world.mSligs)
+                {
+                    down = down || (!s.mPossessed && s.mY > nav.Nodes()[stand].mY + 10 && std::abs(s.mX - bot.Abe().mX) <= 250);
+                }
+                if (!down && mSwapWaits++ < 400)
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                mSwapState = 3;
+                const s32 top = nav.Edges()[mSwapEdge].mTo;
+                mSwapGo = std::make_unique<GoToTask>("up for the swap", [top](s32 n)
+                                                     { return n == top; });
+                mSwapGo->SetHurry(true);
+            }
+        }
+        if (mSwapGo && mSwapState == 3)
+        {
+            const TaskStep step = mSwapGo->Next(bot, lastFailed);
+            if (step.mKind == TaskStep::Kind::ePrim || step.mKind == TaskStep::Kind::eFailed)
+            {
+                return step;
+            }
+            mSwapGo.reset();
+            bot.Log("swapped: up, the Slig below");
+        }
         // With an orb on the lever's screen: off to where it is taken over from, at a run along its floor so
         // that it comes after him
         if (mPhase == 1 && !mLured && world.Switch(slig->mSwitch))
@@ -21390,6 +21557,24 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             mKillSkip.insert(hunt->mId);
         }
         return TaskStep::Do(Prim::Wait(2));
+    }
+    // (AO: none to what it was taken over for, and a shut lock it can get to: on to that instead, it is his and spent
+    // either way. Zulag 2's path 2: come after him down off the lift's ledge, the Slig could not get back up to the lever
+    // of 2427,231; "have him go to the left to the voice print machine".)
+    for (const Entity& other : way.empty() && !hunt && !bot.IsAe() ? world.mEntities : std::vector<Entity>{})
+    {
+        if (other.mKind == EntityKind::eSligLock && other.mId != mLock && other.mSwitch > 1 && world.Switch(other.mSwitch) == 0 && world.mLockCodes.count(other.mId) != 0 &&
+            !Domain::SligWay(nav, node, [&nav, &other](s32 n)
+                                                                                                      { return Domain::AtSligLock(nav, other, n); }, nullptr, &world).empty())
+        {
+            bot.Log("the Slig can't get to #" + std::to_string(mLock) + ": on to SligLock#" + std::to_string(other.mId) + " instead");
+            mLock = other.mId;
+            mHi = false;
+            mSaid = 0;
+            mLastState = 0;
+            mStuck = 0;
+            return TaskStep::Do(Prim::Wait(1));
+        }
     }
     if (way.empty())
     {
