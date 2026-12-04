@@ -3459,7 +3459,10 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 continue;
             }
             const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mTlvs[k]);
-            if (pObj->mBaseGameObjectTlvInfo == pTlv->mId)
+            // (AO's Mudokon keeps its TLV's id as its own mTlvId: matched by that, wherever it has gone since. Off past 600
+            // the one following him onto the next screen of the Rupture Farms return was taken for none.)
+            const Guid& tlvId = GetGameType() == GameType::eAe ? pObj->mBaseGameObjectTlvInfo : static_cast<AO::Mudokon*>(pObj)->mTlvId;
+            if (tlvId == pTlv->mId)
             {
                 match = &e;
                 break;
@@ -3502,13 +3505,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
         else
         {
-            // Brain_10_ListeningToAbe: its first states hear him out (the hello answered, and then waiting for what he says,
-            // sub-state 3), and only "follow me" has it go after him (9, 10, then 2, 4, 5). Listening it is told so, as AE's
-            // brain 4 is (RecruitTask: mState / 100 == 4). The Rupture Farms return's first Mudokon, taken for one that
-            // followed after the hello, was left at its work as he went.
+            // Brain_10_ListeningToAbe: its first states answer the hello (0, 1, 6); from then on it follows him (3: stood by
+            // him, and after him once he is more than two cells off, for as long as it hasn't stood 150 frames; 2, 4, 5
+            // walking or running after him). Answering it is told so, as AE's brain 4 is (RecruitTask: mState / 100 == 4).
+            // Talked to and waited for in sub-state 3, the Rupture Farms return's first Mudokon went back to its work.
             const auto* pAoMud = static_cast<AO::Mudokon*>(pObj);
             const s16 sub = pAoMud->field_1BA_brain_sub_state;
-            const bool listens = pAoMud->field_1B8_brain_state == 10 && (sub == 0 || sub == 1 || sub == 3 || sub == 6);
+            const bool listens = pAoMud->field_1B8_brain_state == 10 && (sub == 0 || sub == 1 || sub == 6);
             match->mFollowing = pAoMud->field_1B8_brain_state == 10 && !listens;
             match->mState = listens ? 400 + sub : 0;
         }

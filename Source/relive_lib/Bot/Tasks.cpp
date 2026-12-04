@@ -13083,6 +13083,12 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
     const s32 mudNode = Domain::UseNode(nav, *mud, nullptr);
     if (mudNode < 0)
     {
+        // (AO: in the gap between two screens, following him from one to the next: it comes onto a floor in a moment.
+        // The Rupture Farms return's first Mudokon.)
+        if (!bot.IsAe() && ++mOffFloor < 40)
+        {
+            return TaskStep::Do(Prim::Wait(5));
+        }
         return TaskStep::Failed("the Mudokon isn't on a floor");
     }
     const s32 dx = std::abs((mud->mLive ? mud->mLiveX : mud->CentreX()) - abe.mX);
@@ -15095,6 +15101,23 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mBlindThere = true;
         bot.Log("the blind Mudokon is on the portal's floor at " + std::to_string(mud->mLiveX));
+    }
+    // (AO: one that was following and is off his screen now, left behind as he went on to the next: it comes after
+    // him, walking on through the gap between the screens (BetweenCameras_418500 keeps it at it). Waited for. The Rupture
+    // Farms return's first Mudokon.)
+    if (!bot.IsAe() && mud->mFollowing)
+    {
+        mWasFollowing = true;
+        mOffWaits = 0;
+    }
+    if (!bot.IsAe() && !mud->mLive && mWasFollowing && mPhase < 4 && mOffWaits < 600)
+    {
+        mOffWaits += 10;
+        if (mOffWaits == 10)
+        {
+            bot.Log("Mudokon#" + std::to_string(mMud) + " is behind him off this screen: waiting for it to come on");
+        }
+        return TaskStep::Do(Prim::Wait(10));
     }
     if (!mud->mFollowing && mPhase < 4 && !mud->mBlind)
     {

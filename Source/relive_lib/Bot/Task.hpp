@@ -1621,6 +1621,8 @@ private:
     s32 mTalks = 0;
     s32 mHeld = 0;
     s32 mCloseIns = 0;
+    // (AO: frames waited for it to come onto a floor out of the gap between screens)
+    s32 mOffFloor = 0;
     s32 mWaits = 0;
     bool mPullGates = false;
 };
@@ -1698,6 +1700,9 @@ private:
     s32 mBlindTries = 0;
     s32 mBlindWaits = 0;
     s32 mBlindLastX = 0;
+    // (AO: it was following, and is off his screen now: waited for a while to come on)
+    bool mWasFollowing = false;
+    s32 mOffWaits = 0;
     s32 mBlindStill = 0;
     bool mBlindAhead = false;
 };
