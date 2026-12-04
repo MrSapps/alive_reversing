@@ -2196,47 +2196,6 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mLeadWaits = 0;
     }
-    // (AO: onto the next screen only with the ones following close behind: what is off the screen shown stands still,
-    // and one left behind there stays. The Rupture Farms return's first Mudokon, "Have Mudokon 50 follow you to the left",
-    // was left on its screen as he walked on to the portal's.)
-    if (led && !bot.IsAe())
-    {
-        // (the first walk on the way that crosses onto another screen, along this floor)
-        s32 edgeFrom = -1;
-        for (std::size_t i = 0; i < path.size() && nav.Edges()[path[i]].mKind == EdgeKind::eWalk; i++)
-        {
-            const NavNode& a = nav.Nodes()[nav.Edges()[path[i]].mFrom];
-            const NavNode& b = nav.Nodes()[nav.Edges()[path[i]].mTo];
-            if (nav.CameraOf(a.mX, a.mY - 5) != nav.CameraOf(b.mX, b.mY - 5))
-            {
-                edgeFrom = nav.Edges()[path[i]].mFrom;
-                break;
-            }
-        }
-        bool behind = false;
-        const s32 cellW = NavGraph::GridStep(abe.mHalfScale);
-        for (const Entity& e : edgeFrom >= 0 ? bot.GetWorld().mEntities : std::vector<Entity>{})
-        {
-            behind = behind || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveX - abe.mX) > 2 * cellW);
-        }
-        if (behind && mLeadWaits < 60)
-        {
-            mSteps--;
-            if (cur != edgeFrom)
-            {
-                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[edgeFrom].mX, Gait::eWalk));
-            }
-            if (mLeadWaits++ == 0)
-            {
-                bot.Log("at the edge of the screen: the ones following him to catch up first");
-            }
-            return TaskStep::Do(Prim::Wait(10));
-        }
-        if (!behind)
-        {
-            mLeadWaits = 0;
-        }
-    }
     bool zOther = false;
     if (!atGoal && !led && (!mZAvoid.empty() || mZSettle) && mZCoverCur >= 0)
     {
@@ -15148,6 +15107,9 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             }
             mRecruit = std::make_unique<RecruitTask>(mMud);
             mGo.reset();
+            // (and led to the portal again from the start once it follows: not taken to be there, chanted for from
+            // where he was. The Rupture Farms return's first Mudokon, lost on the way and chanted for a screen short.)
+            mPhase = 0;
             // A drill on its way to it, on his screen: no time to go over to it. Told from where he is (it hears him
             // anywhere on its screen), all of them there at once. The final Zulag: "Quickly have 'All o' ya' 'Follow
             // me' to the lift on the right", the drill of 91 coming along the floor of wheels 21 and 22 behind them.
