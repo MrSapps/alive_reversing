@@ -1305,10 +1305,30 @@ bool Bot::Replan(BaseMap& map)
         }
     }
     mKeptPlan.clear();
+    mPlanLiftStops.clear();
     for (s32 stepIdx : best.mSteps)
     {
         mPlanText += (mPlanText.empty() ? "" : ", ") + actions[stepIdx].mName;
         mKeptPlan.push_back(actions[stepIdx].mName);
+        for (const Goap::Fact& need : actions[stepIdx].mPre)
+        {
+            if (need.mKey >= Key::LiftAt(0) && need.mKey < Key::LiftAt(0) + 1000000 && need.mValue == 1)
+            {
+                mPlanLiftStops.push_back(static_cast<s32>(need.mKey - Key::LiftAt(0)));
+            }
+        }
+        // (and a crossing onto a lift's stop from off it: it needs no Key::LiftAt once the lift is there, which is when
+        // it gets ridden away. Scrabania's path 6, the beast's fall onto the lift of 4576 at 1281.)
+        const DomainStep& planned = domain.mSteps[actions[stepIdx].mTag];
+        if (mKnow && planned.mKind == StepKind::eCross && planned.mEdge >= 0 && planned.mEdge < static_cast<s32>(mKnow->mNav.Edges().size()))
+        {
+            const NavEdge& onto = mKnow->mNav.Edges()[planned.mEdge];
+            const s32 stop = mKnow->mNav.Nodes()[onto.mTo].mLiftStop;
+            if (onto.mKind != EdgeKind::eLift && stop >= 0 && mKnow->mNav.Nodes()[onto.mFrom].mLiftStop < 0)
+            {
+                mPlanLiftStops.push_back(stop);
+            }
+        }
     }
     // Where the next two things to do are (the crossings on the way to them don't count)
     mPlanNodes.clear();
@@ -1948,6 +1968,27 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             break;
         }
     }
+    // (and the lifts at a stop the plan needs them at: mPlanLiftStops, AO only)
+    std::vector<s32> keepShafts;
+    for (const s32 stop : mIsAe || !know ? std::vector<s32>{} : mPlanLiftStops)
+    {
+        if (stop < 0 || stop >= static_cast<s32>(know->mNav.Input().mFeatures.size()))
+        {
+            continue;
+        }
+        const NavFeature& f = know->mNav.Input().mFeatures[stop];
+        for (const NavNode& n : know->mNav.Nodes())
+        {
+            if (n.mLiftStop == stop)
+            {
+                if (mWorld.LiftAtStop(f.mX1, f.mX2, n.mY, f.mA != 0))
+                {
+                    keepShafts.push_back(stop);
+                }
+                break;
+            }
+        }
+    }
     // (the Sligs whose beat never leaves his screen, with its ends: Zulag 9's landings onto such a beat)
     std::vector<std::array<s32, 4>> stayers;
     for (const SligAt& slig : mWorld.mSligs)
@@ -1973,7 +2014,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     const s32 mountX = mWorld.mMount.mX;
     // (on foot into the open in front of a still background Slig, too wide to run across before it shoots: Domain::ZSights)
     const std::vector<Domain::ZSight> sights = mKnow ? Domain::ZSights(mKnow->mNav, mWorld) : std::vector<Domain::ZSight>{};
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, stayers, mountX, sights](const NavEdge& e) -> s32
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -2360,6 +2401,14 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             for (const s32 y : keepLiftAt)
             {
                 if (std::abs(from.mY - y) <= 30)
+                {
+                    *refused = __LINE__;
+                    return -1;
+                }
+            }
+            for (const s32 stop : keepShafts)
+            {
+                if (NavGraph::SameShaft(know->mNav.Input().mFeatures[from.mLiftStop], know->mNav.Input().mFeatures[stop]))
                 {
                     *refused = __LINE__;
                     return -1;

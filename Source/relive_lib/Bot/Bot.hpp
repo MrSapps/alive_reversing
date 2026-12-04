@@ -62,6 +62,10 @@ struct BotMemory
     std::map<std::string, s32> mFailedActions;
     // The plan being followed, by its actions' names, and what it is for: kept while it still holds (see Replan)
     std::vector<std::string> mKeptPlan;
+    // The lift stops the kept plan needs a lift at (Key::LiftAt in its steps' needs): a lift that is there is not ridden
+    // away from on the way (EdgeCostFn). Scrabania's path 6: the lift of 4576 brought down to 1281 for the beast to come
+    // down onto, then ridden back up as his way to the beast, again and again.
+    std::vector<s32> mPlanLiftStops;
     std::vector<Goap::Fact> mKeptGoal;
     std::string mKeptGoalName;
     bool mKeptForMudokon = false;

@@ -3643,6 +3643,7 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
 }
 
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);
+static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity& slig);
 
 // AO: onto a floor from another where a Slog is awake and not yet after him, by what is seen or, where its screen
 // isn't loaded, by the map. It is angered by him coming within 100 of it, and is after him then (AO Slog::Brain_1_Idle),
@@ -4045,7 +4046,10 @@ void Domain::Builder::Crossings()
                          // the edge of your platform to land in the shadows while the Slig's back is turned", the hop from
                          // 587,340 to 487 against the drop to 562 by the Slig of 500..576)
                          (beatTo >= 0 && !nav.Nodes()[e.mTo].mHidden && !nav.Nodes()[e.mTo].mHiddenStill ? 2 : 0);
-        const auto key = std::make_tuple(rf, rt, barrier ? e.mFeature : -1);
+        // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
+        // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
+        // dropped, so the lift was brought down, and ridden back up, again and again)
+        const auto key = std::make_tuple(rf, rt, barrier ? e.mFeature : (OntoLiftAway(nav, world, e) ? -2 - nav.Nodes()[e.mTo].mLiftStop : -1));
         const auto found = cheapest.find(key);
         if (found == cheapest.end() || cost < found->second.first)
         {
@@ -4064,7 +4068,7 @@ void Domain::Builder::Crossings()
         s32 condSwitch = 0;
         s32 condValue = 0;
         const bool barrier = nav.Condition(e, &condSwitch, &condValue);
-        if (cheapest[std::make_tuple(rf, rt, barrier ? e.mFeature : -1)].second != i)
+        if (cheapest[std::make_tuple(rf, rt, barrier ? e.mFeature : (OntoLiftAway(nav, world, e) ? -2 - nav.Nodes()[e.mTo].mLiftStop : -1))].second != i)
         {
             continue;
         }
@@ -4384,7 +4388,12 @@ void Domain::Builder::Crossings()
                 // (with no Brews, where its beat is so short that he lands in it wherever it is: NarrowBeatLanding)
                 // (or a bomb in its beat to be armed for it: Scrabania's path 1, down from the bell onto the floor of
                 // the Slig at 3387 that turns to the landing, "arm the bomb ... The Slig will eventually trip the bomb")
-                if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig))
+                // (or, in AO, one that a thing dropped from the ceiling smashes (SligSmashes), down into its beat: the
+                // Scrabanian Temple's path 3, down at 1464,1295 into the beat 1280..1553 of the Slig that shoots on
+                // sight, under the orb, shot 240 times. "Sneak to the left and pull the lever to crush the foreground
+                // Slig when he approaches the X-crack.")
+                const bool smash = !nav.Input().mIsAe && SmashableSlig(nav, world, slig) && std::abs(slig.mY2 - to.mY) <= 30 && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax;
+                if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig) && !smash)
                 {
                     continue;
                 }
@@ -4396,7 +4405,7 @@ void Domain::Builder::Crossings()
                 // one from far up: the first fall down the whole shaft is the guide's way past it.)
                 const bool past = e.mKind == EdgeKind::eFall && sy > from.mY + 30 && sy - from.mY <= 150 && sy < to.mY - 30 && std::abs(sx - from.mX) <= 60;
                 const bool by = !beside && !to.mHidden && !to.mHiddenStill && at >= 0 && nav.Nodes()[at].mLine == to.mLine && std::abs(sx - to.mX) <= 75;
-                if ((by || past) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == landGuards.end())
+                if ((by || past || smash) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == landGuards.end())
                 {
                     landGuards.push_back({Key::Mud(slig.mId), 2});
                 }
@@ -8879,6 +8888,34 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         }
         return e.mCost;
     };
+}
+
+// Whether a thing a lever drops from the ceiling lands on the beat of this Slig, awake, the lever off its floor
+// (Builder::SligSmashes)
+static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity& slig)
+{
+    const s32 at = slig.mKind == EntityKind::eSlig ? Domain::SligNode(nav, slig) : -1;
+    if (at < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
+    {
+        return false;
+    }
+    for (const Entity& drop : world.mEntities)
+    {
+        if (drop.mKind != EntityKind::eDropper || drop.mGone || drop.mSwitch <= 1 || world.Switch(drop.mSwitch) != 0 || drop.mHalf != slig.mHalf || drop.CentreX() < slig.mBeatMin ||
+            drop.CentreX() > slig.mBeatMax || drop.mY1 > nav.Nodes()[at].mY)
+        {
+            continue;
+        }
+        for (const Entity& lever : world.mEntities)
+        {
+            const s32 use = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == drop.mSwitch ? Domain::UseNode(nav, lever, nullptr) : -1;
+            if (use >= 0 && nav.Nodes()[use].mLine != nav.Nodes()[at].mLine)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // A thing dropped from the ceiling by a lever onto the beat of a Slig awake under it: pulled as the Slig walks under it.
