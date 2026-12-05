@@ -5243,6 +5243,24 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             sneak = sneak || asleep;
             slogSneak = slogSneak || asleep;
         }
+        // (AO: any the map has asleep, each step he walks near one adds to what wakes it: Zulag 3's first path, "sneak to
+        // your left so you don't wake the sleeping Slog", the one at 1555)
+        for (const Entity& e : bot.GetWorld().mAoSlogsAsleep)
+        {
+            const s32 ex = e.CentreX();
+            if (e.mHalf != here.mHalf || !onWay(ex, e.mY2))
+            {
+                continue;
+            }
+            const bool shown = nav.CameraOf(ex, e.mY2 - 5) == nav.CameraOf(here.mX, here.mY - 5);
+            bool asleep = !shown;
+            for (const SlogAt& slog : bot.GetWorld().mSlogs)
+            {
+                asleep = asleep || (shown && slog.mAsleep && std::abs(slog.mX - ex) <= 60 && std::abs(slog.mY - e.mY2) <= 30);
+            }
+            sneak = sneak || asleep;
+            slogSneak = slogSneak || asleep;
+        }
         // Slurgs on the way: trodden on they are heard however he goes, so the sneak is as far as the cell
         // short of the first, and from there it is a run ("Sneak as close to the Slurgs as you can get,
         // then start running").
@@ -14719,6 +14737,31 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             {
                 slog = &g;
             }
+        }
+        // (none awake, one asleep on his screen, on his floor: called till it wakes, each call 15..22 of the 25 it sleeps
+        // through (AO's Slog.cpp, its sleeping brain). Zulag 3's first path, the Slog asleep at 1555.)
+        const SlogAt* sleeper = nullptr;
+        for (const SlogAt& g : slog ? std::vector<SlogAt>{} : world.mSlogs)
+        {
+            if (g.mAsleep && std::abs(g.mY - me.mY) <= 45 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
+            {
+                sleeper = &g;
+            }
+        }
+        if (sleeper && mSetPhase <= 1)
+        {
+            if (me.mMotion != 0)
+            {
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            if (mWakeCalls++ % 20 == 0)
+            {
+                bot.Log("the Slig wakes the Slog asleep at " + std::to_string(sleeper->mX) + ": \"Here boy\"");
+                mSetPhase = 1;
+                mSetFrames = 0;
+                return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+            }
+            return TaskStep::Do(Prim::Wait(2));
         }
         if (mSetPhase == 0)
         {

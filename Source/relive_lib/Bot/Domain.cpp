@@ -9048,7 +9048,14 @@ void Domain::Builder::SligBursts()
                 {
                     nodeOrb = nodeOrb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nodeCam);
                 }
-                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || nodeOrb || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                // (AO: nor by an electric wall, which the chant's arms reach: Zulag 3's first path, burnt chanting at 365,694 by
+                // the wall of 390)
+                bool byWall = false;
+                for (const NavFeature& f : nav.Input().mIsAe ? std::vector<NavFeature>{} : nav.Input().mFeatures)
+                {
+                    byWall = byWall || (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == node.mHalf && node.mX >= f.mX1 - 40 && node.mX <= f.mX2 + 40 && node.mY >= f.mY1 && node.mY - 40 <= f.mY2);
+                }
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || nodeOrb || byWall || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
                 {
                     continue;
                 }
@@ -9066,7 +9073,13 @@ void Domain::Builder::SligBursts()
                 // to follow you to the right. Have him attack the other Slig before you kill him and yourself": the Slig of
                 // 2577 past the tunnel of 2426..2501.)
                 const s32 setFrom = !nav.Input().mIsAe ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
-                for (const Entity& slog : setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{})
+                // (AO: and one the map has asleep, woken by the Slig's call)
+                std::vector<Entity> slogs = setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{};
+                if (setFrom >= 0 && nav.Input().mSligsPullLevers)
+                {
+                    slogs.insert(slogs.end(), world.mAoSlogsAsleep.begin(), world.mAoSlogsAsleep.end());
+                }
+                for (const Entity& slog : slogs)
                 {
                     if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mHalf != slig.mHalf || slog.mInputs[3] > slog.mInputs[2])
                     {

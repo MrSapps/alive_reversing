@@ -1149,6 +1149,7 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mNoBomb.clear();
     world.mSlogsAsleepAt.clear();
     world.mSlogAsleepTlvs.clear();
+    world.mAoSlogsAsleep.clear();
     world.mSlogsAsleepGone.clear();
     world.mFallersAt.clear();
     world.mNoFlier.clear();
@@ -1802,6 +1803,10 @@ static void BuildEntities(BinaryPath& path, World& world)
             {
                 world.mEntities.push_back(e);
                 world.mTlvs.push_back(&tlv);
+            }
+            else if (e.mKind == EntityKind::eSlog && GetGameType() == GameType::eAo)
+            {
+                world.mAoSlogsAsleep.push_back(e);
             }
         }
     }

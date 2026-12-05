@@ -144,6 +144,8 @@ private:
     s16 mStartMotion = 0;
     s32 mLastX = 0;
     s32 mStuck = 0;
+    // (AO: frames he was busy and didn't move, which aren't counted stuck at first: a door played out)
+    s32 mBusy = 0;
     std::string mWhy;
 };
 

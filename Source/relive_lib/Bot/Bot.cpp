@@ -532,9 +532,42 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             take->ShootFirst(step.mTarget);
             take->SetSlog(step.mSetSlog);
             take->Taking(step.mEntity);
-            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
-                                                                                           { return n == at; }),
-                                                  std::move(take));
+            std::unique_ptr<Task> go = std::make_unique<GoToTask>(action.mName, [at](s32 n)
+                                                                  { return n == at; });
+            // (AO: one asleep on another screen, taken over from a screen its beat comes onto: woken first, from the
+            // nearest cell of its own screen and floor, walked to and back. Zulag 3's first path: "when you see the
+            // sleeping Slig in the next room, turn and run to the right and jump to the ledge. Everyone is awake")
+            const Entity* slig = mWorld.Find(step.mEntity);
+            const NavGraph& nav = mKnow->mNav;
+            std::unique_ptr<Task> hello;
+            if (!nav.Input().mIsAe && slig && slig->mState == 1 && at >= 0)
+            {
+                const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
+                const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
+                const s32 cam = nav.CameraOf(sx, sy - 5);
+                const NavNode& from = nav.Nodes()[at];
+                s32 wake = -1;
+                for (std::size_t n = 0; cam != nav.CameraOf(from.mX, from.mY - 5) && n < nav.Nodes().size(); n++)
+                {
+                    const NavNode& c = nav.Nodes()[n];
+                    if (!c.mRide && !c.mHazard && c.mHalf == slig->mHalf && std::abs(c.mY - sy) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == cam &&
+                        (wake < 0 || std::abs(c.mX - from.mX) < std::abs(nav.Nodes()[wake].mX - from.mX)))
+                    {
+                        wake = static_cast<s32>(n);
+                    }
+                }
+                if (wake >= 0)
+                {
+                    Log("waking the Slig asleep at " + std::to_string(sx) + " from " + std::to_string(nav.Nodes()[wake].mX) + "," + std::to_string(nav.Nodes()[wake].mY) + " first");
+                    // (and woken there with a word: any it hears on its screen wakes it, AO's Slig.cpp Brain_Sleeping)
+                    go = std::make_unique<SequenceTask>(action.mName,
+                                                        std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [wake](s32 n)
+                                                                                                                                { return n == wake; }),
+                                                                                       std::make_unique<PressTask>("hello to wake the Slig", Btn::eSpeak1, 20)),
+                                                        std::move(go));
+                }
+            }
+            return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
         }
         case StepKind::eExit:
         {

@@ -1147,6 +1147,10 @@ struct World final
     // A gas countdown is running (AE: it kills all in the path when it is out)
     bool mGasClock = false;
     std::vector<RockAt> mSlogsAsleepAt;
+    // AO: the Slogs the map has asleep, which aren't entities (left out of everything else), for the Slig that sets one on
+    // another Slig: woken, it follows him. Zulag 3's first path: "have the Slog follow you to the right. Have him kill the
+    // Slig on the other side of the tunnel".
+    std::vector<Entity> mAoSlogsAsleep;
     // For each of those: the path's own record of it (as mTlvs), and whether it is dead (the map marks it so)
     std::vector<const void*> mSlogAsleepTlvs;
     std::vector<bool> mSlogsAsleepGone;

@@ -1835,6 +1835,37 @@ private:
 
 // A blind Mudokon is called from the wheel's side of it, walks until the wheel stops it, and is told to work
 // One task and then another: the first to its end, then the second (a failure of either is the whole's)
+// Buttons held a while once, then done (a word said: AO's hello that wakes a Slig asleep on the screen)
+class PressTask final : public Task
+{
+public:
+    PressTask(std::string name, u32 bits, s32 frames)
+        : mName(std::move(name))
+        , mBits(bits)
+        , mFrames(frames)
+    {
+    }
+    std::string Name() const override
+    {
+        return mName;
+    }
+    TaskStep Next(Bot&, const std::string&) override
+    {
+        if (mDone)
+        {
+            return TaskStep::Done();
+        }
+        mDone = true;
+        return TaskStep::Do(Prim::Wait(mFrames, mBits));
+    }
+
+private:
+    std::string mName;
+    u32 mBits;
+    s32 mFrames;
+    bool mDone = false;
+};
+
 class SequenceTask final : public Task
 {
 public:
@@ -2051,6 +2082,8 @@ private:
     u32 mLockId = 0;
     u32 mSetSlog = 0;
     s32 mSetPhase = 0;
+    // (calls to wake a Slog asleep)
+    s32 mWakeCalls = 0;
     s32 mSetFrames = 0;
     s32 mHereBoys = 0;
     s32 mHereWalk = 0;
