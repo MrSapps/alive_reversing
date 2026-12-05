@@ -567,6 +567,14 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                         std::move(go));
                 }
             }
+            // (AO, a pair: the first taken over is shot by the other, however that goes, and the other taken over next)
+            if (step.mPair != 0)
+            {
+                std::unique_ptr<ClearSligTask> second = ClearSligTask::Ambush();
+                second->Taking(step.mPair - 1);
+                return std::make_unique<SequenceTask>(action.mName, std::move(go),
+                                                      std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::move(second)));
+            }
             return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
         }
         case StepKind::eExit:
@@ -867,7 +875,9 @@ bool Bot::Replan(BaseMap& map)
     }
     // (in a door, AE's Motion_114_DoorEnter and Motion_115_DoorExit: he is where he was until he is out of it,
     // and in FeeCo's path 4 that was a cell of the path he had come into)
-    const bool inDoor = mIsAe && (mAbe.mMotion == 114 || mAbe.mMotion == 115);
+    // (AO's are 156 and 157: Zulag 3's path 12, come in at its door of 2602 from path 9 while still at 315,317 as he
+    // was in path 9, its door of 305 to the hub taken for where he was, and back to path 9 he went, over and over)
+    const bool inDoor = mIsAe ? (mAbe.mMotion == 114 || mAbe.mMotion == 115) : (mAbe.mMotion == 156 || mAbe.mMotion == 157);
     if (abeNode < 0 || inDoor || (mAbe.mMove == Move::eAir && !mAbe.mOnGround))
     {
         // In the air (out of a bird portal as well, which leaves him at a floor's height before he has landed), on

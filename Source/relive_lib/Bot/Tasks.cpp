@@ -13619,7 +13619,14 @@ bool ClearSligTask::Target(const World& world, const SligAt& me, const Entity* m
 {
     for (const SligAt& other : world.mSligs)
     {
-        if (!other.mPossessed && other.mHalf == me.mHalf && std::abs(other.mY - me.mY) <= 45 && std::abs(other.mX - me.mX) < 1500)
+        // (AO: not one under a claw, whose alarm the shots set off and more Sligs come: Zulag 3's path 9, the Slig of
+        // 1503 under the claw of 1348, gone after from the Sligs of 355 and 403)
+        bool claw = false;
+        for (const Entity& e : GetGameType() == GameType::eAo ? world.mEntities : std::vector<Entity>{})
+        {
+            claw = claw || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == other.mHalf && std::abs(e.mX1 - other.mX) < 400 && other.mY - e.mY1 >= 0 && other.mY - e.mY1 < 250);
+        }
+        if (!other.mPossessed && !claw && other.mHalf == me.mHalf && std::abs(other.mY - me.mY) <= 45 && std::abs(other.mX - me.mX) < 1500)
         {
             x = other.mX;
             return true;

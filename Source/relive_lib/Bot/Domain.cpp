@@ -8961,7 +8961,24 @@ void Domain::Builder::SligBursts()
             alone = alone && !(other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
                                nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam);
         }
-        if (!alone)
+        // (AO: two on a screen, the other shoots the one taken over, and is taken over next: "possess a Slig. When he gets
+        // shot, possess the other and kill him", Zulag 3's Door #3, path 9's Sligs of 355 and 403 by the lever of 305)
+        u32 pair = 0;
+        if (!alone && !nav.Input().mIsAe)
+        {
+            s32 others = 0;
+            for (const Entity& other : world.mEntities)
+            {
+                if (other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
+                    nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam && !d.mStart.Has({Key::Mud(other.mId), 2}))
+                {
+                    others++;
+                    pair = other.mId;
+                }
+            }
+            pair = others == 1 && slig.mId < pair ? pair : 0;
+        }
+        if (!alone && pair == 0)
         {
             continue;
         }
@@ -9066,6 +9083,14 @@ void Domain::Builder::SligBursts()
                 step.mKind = StepKind::eBurstSlig;
                 step.mEntity = slig.mId;
                 step.mEdge = static_cast<s32>(n);
+                if (pair != 0)
+                {
+                    step.mPair = pair + 1;
+                    pre.push_back({Key::Mud(pair), 0});
+                    add("Take over Slig#" + std::to_string(slig.mId) + " for Slig#" + std::to_string(pair) + " to shoot, then that one, from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre,
+                        {{Key::Mud(slig.mId), 2}, {Key::Mud(pair), 2}}, 900, step);
+                    continue;
+                }
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
                 const std::size_t burst = d.mActions.size() - 1;
                 // (AO: or the Slog set on another Slig it can't shoot, a wall between: "Here boy", along to that one's screen,
