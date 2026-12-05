@@ -2380,6 +2380,54 @@ static void MarkSlogMines(NavInput& in, const World& world)
     }
 }
 
+// AO: the way out of a tunnel (a wall over the floor with a gap under it to roll through) into the beat of a Slig awake
+// on that floor: he comes out crouched in front of it with no timing it from in there, so not until it is dead (its
+// hazard switch, World::Switch). Zulag 2's path 10, the tunnel of 2426..2501 and the Slig of 2577 beyond it: rolled
+// through, he was shot at 2513 twenty times. The guide has the Slog get it first.
+static void MarkAoTunnelSligs(NavInput& in, const World& world)
+{
+    if (in.mIsAe)
+    {
+        return;
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
+        {
+            continue;
+        }
+        const s32 floorY = slig.mY2;
+        const s32 scale = slig.mHalf ? 2 : 1;
+        for (const NavLine& l : in.mLines)
+        {
+            if ((l.mType != 1 && l.mType != 2) || l.mX1 != l.mX2)
+            {
+                continue;
+            }
+            const s32 x = l.mX1;
+            const s32 top = std::min(l.mY1, l.mY2);
+            const s32 bottom = std::max(l.mY1, l.mY2);
+            if (bottom < floorY - 45 / scale || bottom > floorY - 12 / scale || top > floorY - 50 / scale || x < slig.mBeatMin - 60 || x > slig.mBeatMax + 60 ||
+                x / 1024 != slig.CentreX() / 1024)
+            {
+                continue;
+            }
+            const bool right = (slig.mBeatMin + slig.mBeatMax) / 2 > x;
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = right ? x : x - 50 / scale;
+            f.mX2 = right ? x + 50 / scale : x;
+            f.mY1 = floorY - 60 / scale;
+            f.mY2 = floorY + 6;
+            f.mHalf = slig.mHalf;
+            f.mA = 1;
+            f.mId = slig.mId;
+            f.mSwitch = World::HazardSwitch(slig.mId);
+            in.mFeatures.push_back(f);
+        }
+    }
+}
+
 // Where a sentry shoots him (Domain::kSentryReach of it on its floor): nothing is crossed into that until it is gone
 static void MarkSentries(NavInput& in, const World& world)
 {
@@ -2469,6 +2517,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkGrenadeTargets(input, world);
     MarkSleeperMines(input, world);
     MarkSlogMines(input, world);
+    MarkAoTunnelSligs(input, world);
     MarkSentries(input, world);
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
@@ -3791,6 +3840,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkGrenadeTargets(in, things);
     MarkSleeperMines(in, things);
     MarkSlogMines(in, things);
+    MarkAoTunnelSligs(in, things);
     MarkSentries(in, things);
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);

@@ -1249,6 +1249,11 @@ struct World final
                 {
                     return e.mGone ? 1 : 0;
                 }
+                // (AO: a Slig that marks the way out of a tunnel into its beat, GameView's MarkAoTunnelSligs: on once it is dead)
+                if (e.mKind == EntityKind::eSlig && HazardSwitch(e.mId) == id)
+                {
+                    return e.mGone ? 1 : 0;
+                }
                 if (e.mKind == EntityKind::eSlog && HazardSwitch(e.mId) == id)
                 {
                     // (or dropped by a ring, which the map does not mark: Zulag 5's big Slog, whose pen was kept off

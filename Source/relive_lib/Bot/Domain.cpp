@@ -3626,6 +3626,25 @@ Domain Domain::Builder::Run()
             }
         }
     }
+    // (AO: what kills a Slig sets its hazard switch too, which stands for it dead on the way out of a tunnel into its beat,
+    // GameView's MarkAoTunnelSligs)
+    if (!mNav.Input().mIsAe)
+    {
+        for (Goap::Action& a : mD.mActions)
+        {
+            std::vector<Goap::Fact> more;
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                const bool mud = f.mValue == 2 && f.mKey >= Key::Mud(0) && f.mKey < Key::Mud(1000000);
+                const Entity* e = mud ? mWorld.Find(static_cast<u32>(f.mKey - Key::Mud(0))) : nullptr;
+                if (e && e->mKind == EntityKind::eSlig)
+                {
+                    more.push_back({Key::Switch(World::HazardSwitch(e->mId)), 1});
+                }
+            }
+            a.mEffects.insert(a.mEffects.end(), more.begin(), more.end());
+        }
+    }
     return mD;
 }
 
@@ -8945,7 +8964,8 @@ void Domain::Builder::SligBursts()
                         std::vector<s32> on;
                         if (!nav.FindPath(use, [&nav, tx, ty, tcam](s32 x)
                                           { const NavNode& c = nav.Nodes()[x];
-                                            return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                            return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
+                                                   (nav.Input().mIsAe || !WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
                                           SligWays(nav, world, false), on))
                         {
                             continue;
@@ -8972,7 +8992,8 @@ void Domain::Builder::SligBursts()
                     std::vector<s32> way;
                     if (!nav.FindPath(from, [&nav, tx, ty, tcam](s32 x)
                                       { const NavNode& c = nav.Nodes()[x];
-                                        return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                        return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
+                                                   (nav.Input().mIsAe || !WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
                                       SligWays(nav, world, false), way))
                     {
                         continue;
