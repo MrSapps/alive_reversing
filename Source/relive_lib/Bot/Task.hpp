@@ -1987,6 +1987,9 @@ private:
     std::unique_ptr<Task> mLockTask;
     bool mLockTried = false;
     u32 mLockId = 0;
+    u32 mSetSlog = 0;
+    s32 mSetPhase = 0;
+    s32 mSetFrames = 0;
     s32 mHereBoys = 0;
     s32 mHereWalk = 0;
     s32 mSlogShots = 0;
@@ -2016,6 +2019,11 @@ public:
     void ShootFirst(u32 sligPlusOne)
     {
         mShootSlig = sligPlusOne;
+    }
+    // AO: the Slog (+ 1) to call with "Here boy" and set on that Slig with "Get 'em", not shot till then
+    void SetSlog(u32 slogPlusOne)
+    {
+        mSetSlog = slogPlusOne;
     }
     // The Slig to take over: chanted at even asleep
     void Taking(u32 slig)

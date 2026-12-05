@@ -8890,6 +8890,46 @@ void Domain::Builder::SligBursts()
                 step.mEdge = static_cast<s32>(n);
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
                 const std::size_t burst = d.mActions.size() - 1;
+                // (AO: or the Slog set on another Slig it can't shoot, a wall between: "Here boy", along to that one's screen,
+                // "Get 'em", and the Slog called back and shot. Zulag 2's path 10: "possess the Slig and command the Slog
+                // to follow you to the right. Have him attack the other Slig before you kill him and yourself": the Slig of
+                // 2577 past the tunnel of 2426..2501.)
+                const s32 setFrom = !nav.Input().mIsAe ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                for (const Entity& slog : setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{})
+                {
+                    if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mHalf != slig.mHalf || slog.mInputs[3] > slog.mInputs[2])
+                    {
+                        continue;
+                    }
+                    for (const Entity& other : world.mEntities)
+                    {
+                        if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                        {
+                            continue;
+                        }
+                        const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                        const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                        const s32 tcam = nav.CameraOf(tx, ty - 5);
+                        std::vector<s32> way;
+                        if (!nav.FindPath(setFrom, [&nav, ty, tcam](s32 x)
+                                          { const NavNode& c = nav.Nodes()[x];
+                                            return std::abs(c.mY - ty) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                          SligWays(nav, world, false), way))
+                        {
+                            continue;
+                        }
+                        const s32 end = way.empty() ? setFrom : nav.Edges()[way.back()].mTo;
+                        if (!WallBetween(nav, nav.Nodes()[end].mX, tx, nav.Nodes()[end].mY, other.mHalf))
+                        {
+                            continue;
+                        }
+                        DomainStep set = step;
+                        set.mTarget = other.mId + 1;
+                        set.mSetSlog = slog.mId + 1;
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and set Slog#" + std::to_string(slog.mId) + " on Slig#" + std::to_string(other.mId),
+                            pre, {{Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}, {Key::kSlogLoose, 0}}, 700, set);
+                    }
+                }
                 // (AO: on a floor a Slog is loose on, it shoots that first, ClearSligTask's ambush: the Slog dealt with too.
                 // Zulag 2's path 10: "possess the Slig and command the Slog to follow you", from the hidden ledge of
                 // 1464,216 with the Slog after him below.)

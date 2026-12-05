@@ -515,6 +515,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // (with a lever for it to pull first: Domain's take-over with a lever)
             take->PullFirst(step.mOther);
             take->ShootFirst(step.mTarget);
+            take->SetSlog(step.mSetSlog);
             take->Taking(step.mEntity);
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                            { return n == at; }),

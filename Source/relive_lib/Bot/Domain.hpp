@@ -218,6 +218,8 @@ struct DomainStep final
     u32 mOther = 0;
     // eBurstSlig: a Slig (its entity + 1) the one taken over is walked to and made to shoot first
     u32 mTarget = 0;
+    // (AO: the Slog to set on mTarget's Slig with the Slig taken over, + 1: "Here boy", then "Get 'em")
+    u32 mSetSlog = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
 };

@@ -13749,13 +13749,15 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         // 862,880, by the platforms at 859 the two that kept the well out were on, and down by the lock it was
         // under them)
         // (AO: a kennel lets out up to 33, the Rupture Farms return's path 18: longer at it)
-        if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 9000))
+        if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 9000) && !(mSetSlog != 0 && mSetPhase < 4))
         {
             const SlogAt* near = nullptr;
             for (const SlogAt& slog : world.mSlogs)
             {
                 const s32 scale = me->mHalf ? 2 : 1;
-                if (std::abs(slog.mY - me->mY) * scale <= 45 && std::abs(slog.mX - me->mX) * scale < 600 && (!near || std::abs(slog.mX - me->mX) < std::abs(near->mX - me->mX)))
+                // (the Slog set on another and called back: from further, as it comes back from there)
+                const s32 reach = mSetSlog != 0 ? 1200 : 600;
+                if (std::abs(slog.mY - me->mY) * scale <= 45 && std::abs(slog.mX - me->mX) * scale < reach && (!near || std::abs(slog.mX - me->mX) < std::abs(near->mX - me->mX)))
                 {
                     near = &slog;
                 }
@@ -13780,6 +13782,18 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
                 return TaskStep::Do(Prim::Wait(2, Btn::eThrow));
+            }
+            // (AO: the Slog set on the other Slig, called back and not here yet: waited for, to be shot as it comes, not left
+            // loose after him. Zulag 2's path 10: burst at once, the Slog came after him from 3337 and drove him up onto the
+            // ledge over and over.)
+            if (mSetSlog != 0 && mSetPhase == 4 && mLever == 0 && mShootSlig == 0 && mSetFrames < 900)
+            {
+                mSetFrames += 2;
+                if (mSetFrames % 300 == 0)
+                {
+                    return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+                }
+                return TaskStep::Do(Prim::Wait(2));
             }
         }
         if (mLever != 0 || mShootSlig != 0)
@@ -14439,12 +14453,87 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     {
         bot.Log(std::string("the Slig ") + (shot ? "has shot the other" : "can't get to the other Slig") + ": on as an ambush");
         mShootSlig = 0;
+        // (AO: the Slog set on it called back, to be shot as it comes: "Have him attack the other Slig before you kill him
+        // and yourself")
+        if (mSetSlog != 0 && mSetPhase < 4)
+        {
+            mSetPhase = 4;
+            mSetFrames = 0;
+            bot.Log("the Slig calls the Slog back: \"Here boy\"");
+            return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+        }
         return TaskStep::Do(Prim::Wait(2));
+    }
+    // (AO: a Slog to set on it, a Slig behind a wall it can't shoot through: "Here boy", along after it to the other's
+    // screen, and "Get 'em" with the Slog facing it (Slog::Brain_0_ListeningToSlig; FindAbeMudOrSlig looks the way it
+    // faces). "Get 'em" is the third word of the left set in AO (speak 3 here, AO's Input.cpp). Zulag 2's path 10: "possess
+    // the Slig and command the Slog to follow you to the right. Have him attack the other Slig", the Slig of 2577 past the
+    // tunnel of 2426..2501.)
+    if (mSetSlog != 0 && mSetPhase < 4)
+    {
+        mSetFrames += 2;
+        mLeverFrames -= 1;
+        const s32 tx = targetAt ? targetAt->mX : target->mLive ? target->mLiveX : target->CentreX();
+        const s32 ty = targetAt ? targetAt->mY : target->mLive ? target->mLiveY : target->mY2;
+        const SlogAt* slog = nullptr;
+        for (const SlogAt& g : world.mSlogs)
+        {
+            if (!g.mAsleep && std::abs(g.mY - me.mY) <= 45 && std::abs(g.mX - me.mX) <= 700 && (!slog || std::abs(g.mX - me.mX) < std::abs(slog->mX - me.mX)))
+            {
+                slog = &g;
+            }
+        }
+        if (mSetPhase == 0)
+        {
+            const bool seen = slog && nav.CameraOf(slog->mX, slog->mY - 5) == nav.CameraOf(me.mX, me.mY - 5);
+            if (seen || mSetFrames > 600)
+            {
+                bot.Log("the Slig calls the Slog: \"Here boy\"");
+                mSetPhase = 1;
+                mSetFrames = 0;
+                return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+            }
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        if (mSetPhase == 1)
+        {
+            const bool there = nav.CameraOf(me.mX, me.mY - 5) == nav.CameraOf(tx, ty - 5);
+            const bool facing = slog && slog->mFacesLeft == (tx < slog->mX) && std::abs(slog->mX - me.mX) <= 150;
+            if (there && facing && me.mMotion == 0)
+            {
+                bot.Log("the Slig sets the Slog at " + std::to_string(slog->mX) + " on the one at " + std::to_string(tx) + ": \"Get 'em\"");
+                mSetPhase = 2;
+                mSetFrames = 0;
+                return TaskStep::Do(Prim::Wait(12, Btn::eSpeak3));
+            }
+            // (there, and the Slog not yet by it facing the other: stood, and called again now and then)
+            if (there && mSetFrames > 300)
+            {
+                mSetFrames = 0;
+                return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+            }
+            if (there)
+            {
+                return TaskStep::Do(Prim::Wait(2));
+            }
+        }
+        if (mSetPhase == 2)
+        {
+            if (mSetFrames > 900)
+            {
+                bot.Log("the Slog never got the other: once more");
+                mSetPhase = 1;
+                mSetFrames = 0;
+                return TaskStep::Do(Prim::Wait(12, Btn::eSpeak2));
+            }
+            return TaskStep::Do(Prim::Wait(2));
+        }
     }
     // (shot first: one awake or asleep on its floor, on its screen; not as it rides a lift past it, where letting go of the
     // way it goes stops the lift)
     const bool riding = me.mMotion == 47 || me.mMotion == 48;
-    for (const SligAt& s : riding ? std::vector<SligAt>{} : world.mSligs)
+    const bool holdFire = mSetSlog != 0 && mSetPhase < 4;
+    for (const SligAt& s : riding || holdFire ? std::vector<SligAt>{} : world.mSligs)
     {
         if (!s.mPossessed && s.mHalf == me.mHalf && std::abs(s.mY - me.mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
         {
@@ -14465,7 +14554,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     }
     // (AO: and the Slogs awake on its floor and screen, which come at it: the Rupture Farms return's path 18, "Go to the
     // right and slaughter all the Slogs as they charge out of their kennel. Pull the lever")
-    for (const SlogAt& g : riding || nav.Input().mIsAe ? std::vector<SlogAt>{} : world.mSlogs)
+    for (const SlogAt& g : riding || holdFire || nav.Input().mIsAe ? std::vector<SlogAt>{} : world.mSlogs)
     {
         if (!g.mAsleep && std::abs(g.mY - me.mY) <= 45 && std::abs(g.mX - me.mX) <= 320 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
         {
