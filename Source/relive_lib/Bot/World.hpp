@@ -645,6 +645,12 @@ struct World final
     {
         return 600000 + static_cast<s32>(id);
     }
+    // AO: a Slog kennel (mSlogSpawners[i]) has let out all it has: GameView's MarkAoKennels shuts the floor its invisible
+    // switch sets it going on until then
+    static s32 KennelSwitch(std::size_t i)
+    {
+        return 800000 + static_cast<s32>(i);
+    }
     std::vector<UxbAt> mUxbs;
     // AE's crawling Sligs that are about and alive (naked ones: at a locker they come by a gun and are Sligs)
     std::vector<RockAt> mCrawlers;
@@ -1212,6 +1218,18 @@ struct World final
             {
                 return 1;
             }
+        }
+        if (id >= 800000 && id < 800000 + static_cast<s32>(mSlogSpawnersSpent.size()))
+        {
+            // (or set going already, with none of its Slogs about: a Slig taken over has shot them as they came. The Rupture
+            // Farms return's path 18.)
+            const std::size_t i = static_cast<std::size_t>(id - 800000);
+            bool about = false;
+            for (const SlogAt& slog : mSlogs)
+            {
+                about = about || (std::abs(slog.mX - mSlogSpawners[i][0]) <= 600 && std::abs(slog.mY - mSlogSpawners[i][1]) <= 60);
+            }
+            return mSlogSpawnersSpent[i] || (Switch(mSlogSpawners[i][2], real) != 0 && !about) ? 1 : 0;
         }
         if (id >= 256)
         {

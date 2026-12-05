@@ -506,6 +506,13 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
         case StepKind::eSlogMine:
             return std::make_unique<SlogMineTask>(step.mEntity, step.mOther, step.mEdge);
+        case StepKind::eLureSlig:
+        {
+            const s32 at = step.mEdge;
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
+                                                                                           { return n == at; }),
+                                                  std::make_unique<LureSligTask>(step.mEntity, step.mOther == 1));
+        }
         case StepKind::eBurstSlig:
         {
             // (to the cell, then the chant there: ClearSligTask's ambush takes over the Slig of the screen,
@@ -5716,7 +5723,10 @@ std::unique_ptr<Task> Bot::MakeFlee()
         const s32 node = AbeNode();
         // (or stood still in a cell that hides one who does: to run from there is to come out into its sight)
         const bool hidden = node >= 0 && (nav.Nodes()[node].mHidden || (nav.Nodes()[node].mHiddenStill && mAbe.mMove == Move::eIdle));
-        for (const SligAt& slig : mWorld.mSligs)
+        // (AO: not while he is drawing one off its screen: on away from it at a run is the way. Turned back to the hoist by
+        // it, he was shot: Zulag 2's path 10.)
+        const bool luring = mTask && mTask->Name().rfind("Lure Slig#", 0) == 0;
+        for (const SligAt& slig : luring ? std::vector<SligAt>{} : mWorld.mSligs)
         {
             const s32 near = mAbe.mHalfScale ? 100 : 200;
             // (AO: or one coming down onto his floor from just over it, falling in or on a lift: Zulag 2's path 2, the Slig

@@ -10242,6 +10242,109 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
 
 CrawlerButtonTask::~CrawlerButtonTask() = default;
 
+TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    const Entity* e = world.Find(mSlig);
+    if (mFromCam < 0)
+    {
+        mFromCam = nav.CameraOf(abe.mX, abe.mY - 5);
+    }
+    // (it: the one about on his screen nearest where the map has it)
+    const SligAt* slig = nullptr;
+    for (const SligAt& s : world.mSligs)
+    {
+        const s32 ex = e ? (e->mLive ? e->mLiveX : e->CentreX()) : s.mX;
+        if (!s.mPossessed && nav.CameraOf(s.mX, s.mY - 5) == mFromCam && (!slig || std::abs(s.mX - ex) < std::abs(slig->mX - ex)))
+        {
+            slig = &s;
+        }
+    }
+    mFrames += 2;
+    if (mFrames > 3000)
+    {
+        return TaskStep::Failed("the Slig was never drawn off");
+    }
+    if (mPhase == 0)
+    {
+        if (!slig)
+        {
+            return TaskStep::Failed("no Slig to draw off");
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        // (asleep: a word wakes it)
+        if (slig->mAsleep)
+        {
+            if (mFrames % 60 == 2)
+            {
+                bot.Log("waking the Slig at " + std::to_string(slig->mX) + ": hello");
+                return TaskStep::Do(Prim::Wait(6, Btn::eSpeak1));
+            }
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (awake a while, its back to the way he runs, at the far end of its beat from it: woken and gone at once, he came
+        // down by it and was shot)
+        mAwake += 2;
+        const bool farEnd = slig->mBeatMax <= slig->mBeatMin || (mLeft ? slig->mX >= slig->mBeatMax - 30 : slig->mX <= slig->mBeatMin + 30);
+        if (mAwake > 120 && farEnd && slig->mFacingLeft != mLeft && slig->mMotion == 0)
+        {
+            bot.Log("the Slig at " + std::to_string(slig->mX) + " has its back to him: off and away");
+            mPhase = 1;
+            mRun = std::make_unique<RunOffTask>(mLeft);
+        }
+        else
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+    }
+    if (mPhase == 1)
+    {
+        const TaskStep step = mRun->Next(bot, lastFailed);
+        if (step.mKind == TaskStep::Kind::ePrim)
+        {
+            return step;
+        }
+        mPhase = 2;
+    }
+    // (on at a run to the next screen, and on along it until the Slig has come onto it after him, well behind him: the
+    // plan is made again from there, with it where it can be taken over. Done as he came onto it, he was sent back up to
+    // the ledge it had been drawn off.)
+    const s32 here = nav.CameraOf(abe.mX, abe.mY - 5);
+    if (here != mFromCam)
+    {
+        if (mEnterX < 0)
+        {
+            mEnterX = abe.mX;
+        }
+        bool followed = false;
+        for (const SligAt& s : world.mSligs)
+        {
+            followed = followed || (!s.mPossessed && nav.CameraOf(s.mX, s.mY - 5) == here && std::abs(s.mX - abe.mX) >= 250);
+        }
+        // (seen there a while first: the plan made at once still had it on the screen it was drawn off, gave the errand up)
+        mFollowed = followed ? mFollowed + 2 : 0;
+        if (followed && mFollowed < 60)
+        {
+            return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+        }
+        if (followed || std::abs(abe.mX - mEnterX) >= 400 || !abe.mOnGround)
+        {
+            if (!followed)
+            {
+                return TaskStep::Failed("the Slig did not come after him");
+            }
+            bot.Log("the Slig has come after him onto this screen");
+            return abe.Settled() || abe.mMove == Move::eRun ? TaskStep::Done() : TaskStep::Do(Prim::Wait(1));
+        }
+    }
+    return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+}
+
 TaskStep RunOffTask::Next(Bot& bot, const std::string&)
 {
     const AbeState& abe = bot.Abe();

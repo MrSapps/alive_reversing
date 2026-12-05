@@ -3626,6 +3626,38 @@ Domain Domain::Builder::Run()
             }
         }
     }
+    // (AO: a Slig taken over and walked over a kennel's invisible switch shoots the Slogs it lets out (ClearSligTask holds
+    // facing it): the kennel's floor is open after, GameView's MarkAoKennels. The Rupture Farms return's path 18.)
+    if (!mNav.Input().mIsAe)
+    {
+        for (std::size_t ai = 0; ai < mD.mActions.size() && ai < mD.mSteps.size(); ai++)
+        {
+            Goap::Action& a = mD.mActions[ai];
+            const DomainStep& st = mD.mSteps[a.mTag];
+            if (st.mKind != StepKind::eBurstSlig || (st.mOther == 0 && st.mTarget == 0))
+            {
+                continue;
+            }
+            const Entity* slig = mWorld.Find(st.mEntity);
+            const s32 from = slig ? SligNode(mNav, *slig) : -1;
+            for (std::size_t i = 0; from >= 0 && i < mWorld.mSlogSpawners.size(); i++)
+            {
+                const NavFeature* zone = nullptr;
+                for (const NavFeature& f : mNav.Input().mFeatures)
+                {
+                    zone = f.mKind == FeatureKind::eSwitchZone && f.mSwitch == mWorld.mSlogSpawners[i][2] && f.mA == 0 ? &f : zone;
+                }
+                std::vector<s32> way;
+                if (zone && mNav.FindPath(from, [&](s32 n)
+                                          { const NavNode& c = mNav.Nodes()[n];
+                                            return c.mX >= zone->mX1 && c.mX <= zone->mX2 && std::abs(c.mY - zone->mY2) <= 40; },
+                                          SligWays(mNav, mWorld, false), way))
+                {
+                    a.mEffects.push_back({Key::Switch(World::KennelSwitch(i)), 1});
+                }
+            }
+        }
+    }
     // (AO: what kills a Slig sets its hazard switch too, which stands for it dead on the way out of a tunnel into its beat,
     // GameView's MarkAoTunnelSligs)
     if (!mNav.Input().mIsAe)
@@ -3910,6 +3942,14 @@ void Domain::Builder::Start()
         if (world.mSwitches[i] || world.mGatesGone.count(static_cast<s32>(i)) != 0 ? world.Switch(static_cast<s32>(i), world.mGatesGone.count(static_cast<s32>(i)) == 0) != 0 : false)
         {
             d.mStart.Set(Key::Switch(i), 1);
+        }
+    }
+    // (AO: a Slog kennel's floor open, GameView's MarkAoKennels)
+    for (std::size_t i = 0; !nav.Input().mIsAe && i < world.mSlogSpawners.size(); i++)
+    {
+        if (world.Switch(World::KennelSwitch(i)) != 0)
+        {
+            d.mStart.Set(Key::Switch(World::KennelSwitch(i)), 1);
         }
     }
     if (abeNode >= 0)
@@ -8852,6 +8892,48 @@ void Domain::Builder::SligBursts()
                 orbs.push_back({Key::Switch(World::HazardSwitch(e.mId)), 1});
             }
         }
+        // (AO: a claw on its screen, which zaps any chant there: drawn off the screen instead, to be taken over on the next
+        // one when it has come after him (the plan made again from where it is then). From a ledge over its floor with a
+        // drop off the end of it, towards the nearer edge of the screen. Zulag 2's path 10: the Slig asleep at 4411 by the
+        // lever of the kennel, with the claw of 4401: "Wait for the Slig to turn his back (facing right) then run off the
+        // ledge and back into the other room ... You should now be in a position to safely possess the Slig below".)
+        if (!nav.Input().mIsAe && !orbs.empty() && slig.mSwitch <= 1)
+        {
+            const s32 camLeft = sx / 1024 * 1024;
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& node = nav.Nodes()[n];
+                if (node.mHalf != slig.mHalf || nav.CameraOf(node.mX, node.mY - 5) != cam || sy - node.mY < 60 || sy - node.mY > 150 || mD.mRegions[n] < 0)
+                {
+                    continue;
+                }
+                const bool left = node.mX - camLeft < camLeft + 1024 - node.mX;
+                bool drop = false;
+                for (s32 k = 0; k < node.mEdgeCount; k++)
+                {
+                    const NavEdge& e = nav.Edges()[node.mFirstEdge + k];
+                    drop = drop || (e.mKind == EdgeKind::eFall && e.mLeft == left && nav.Nodes()[e.mTo].mY > node.mY + 40);
+                }
+                // (and only one that can come after him onto the next screen that way, along its floors: not through a
+                // tunnel it can't get under, the Slig of 2577 past the one of 2426..2501, drawn off over and over)
+                const s32 from = SligNode(nav, slig);
+                const s32 nextCam = nav.CameraOf(left ? camLeft - 300 : camLeft + 1024 + 300, sy - 5);
+                std::vector<s32> follow;
+                if (!drop || from < 0 || !nav.FindPath(from, [&nav, nextCam, sy](s32 x)
+                                                        { return nav.CameraOf(nav.Nodes()[x].mX, nav.Nodes()[x].mY - 5) == nextCam && std::abs(nav.Nodes()[x].mY - sy) <= 30; },
+                                                        SligWays(nav, world, false), follow))
+                {
+                    continue;
+                }
+                DomainStep lure;
+                lure.mKind = StepKind::eLureSlig;
+                lure.mEntity = slig.mId;
+                lure.mEdge = static_cast<s32>(n);
+                lure.mOther = left ? 1 : 0;
+                add("Lure Slig#" + std::to_string(slig.mId) + " off its screen from " + std::to_string(node.mX) + "," + std::to_string(node.mY), {regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}}, orbs, 1500, lure);
+                break;
+            }
+        }
         // (from the other scale too, only where there is no cell of its own scale on its screen to do it from, and no
         // Slig of the other scale there for the chant to go to first: the chant takes one of either
         // (Abe::FindObjectToPossess; AE's would sooner have one of his scale). Scrabania's path 1: "You are now in the
@@ -8877,7 +8959,15 @@ void Domain::Builder::SligBursts()
                 const s32 nodeCam = nav.CameraOf(node.mX, node.mY - 5);
                 const bool beatCam = !nav.Input().mIsAe && slig.mBeatMax > slig.mBeatMin && std::abs(sy - node.mY) <= 150 &&
                                      (nodeCam == nav.CameraOf(slig.mBeatMin, sy - 5) || nodeCam == nav.CameraOf(slig.mBeatMax, sy - 5));
-                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                // (and not from a screen of its beat with an orb or claw of its own, unless that is gone: the orbs looked at
+                // are those of the Slig's screen. Zulag 2's path 10: drawn off onto the next screen, it was to be taken over
+                // from the ledge by the lever again, under the claw of 4401.)
+                bool nodeOrb = false;
+                for (const Entity& e : nodeCam != cam ? world.mEntities : std::vector<Entity>{})
+                {
+                    nodeOrb = nodeOrb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nodeCam);
+                }
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || nodeOrb || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
                 {
                     continue;
                 }

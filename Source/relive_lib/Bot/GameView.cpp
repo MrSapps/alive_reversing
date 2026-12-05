@@ -2428,6 +2428,42 @@ static void MarkAoTunnelSligs(NavInput& in, const World& world)
     }
 }
 
+// AO: the invisible switch that sets a Slog kennel going, on his floor: not crossed until the kennel has let out all it has
+// (World::KennelSwitch), as they come out after him there three at a time. A Slig taken over gets them (ClearSligTask
+// holds facing the kennel). Zulag 2's path 10, the kennel of 4673 by the lever of 4625 and its switch of 4499..4599: "Go
+// to the right and slaughter all the Slogs as they charge out of their kennel. Pull the lever".
+static void MarkAoKennels(NavInput& in, const World& world)
+{
+    if (in.mIsAe)
+    {
+        return;
+    }
+    const std::size_t count = in.mFeatures.size();
+    for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+    {
+        const s32 sw = world.mSlogSpawners[i][2];
+        for (std::size_t k = 0; k < count && sw > 1; k++)
+        {
+            const NavFeature z = in.mFeatures[k];
+            if (z.mKind != FeatureKind::eSwitchZone || z.mSwitch != sw || z.mA != 0 || std::abs(z.mY2 - world.mSlogSpawners[i][1]) > 40)
+            {
+                continue;
+            }
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = z.mX1;
+            f.mX2 = z.mX2;
+            f.mY1 = z.mY1 - 40;
+            f.mY2 = z.mY2 + 10;
+            f.mHalf = z.mHalf;
+            f.mAnyScale = z.mAnyScale;
+            f.mA = 1;
+            f.mSwitch = World::KennelSwitch(i);
+            in.mFeatures.push_back(f);
+        }
+    }
+}
+
 // Where a sentry shoots him (Domain::kSentryReach of it on its floor): nothing is crossed into that until it is gone
 static void MarkSentries(NavInput& in, const World& world)
 {
@@ -2518,6 +2554,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkSleeperMines(input, world);
     MarkSlogMines(input, world);
     MarkAoTunnelSligs(input, world);
+    MarkAoKennels(input, world);
     MarkSentries(input, world);
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
@@ -3841,6 +3878,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkSleeperMines(in, things);
     MarkSlogMines(in, things);
     MarkAoTunnelSligs(in, things);
+    MarkAoKennels(in, things);
     MarkSentries(in, things);
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);

@@ -526,6 +526,36 @@ private:
     bool mOff = false;
 };
 
+// AO: a Slig drawn off a screen it can't be taken over on (a claw there): at a cell over its floor, a word to wake it if it
+// sleeps, then with its back to him off the end of his floor at a run, and on onto the next screen: it comes after him
+// there. Zulag 2's path 10: "Wait for the Slig to turn his back (facing right) then run off the ledge and back into the
+// other room".
+class LureSligTask final : public Task
+{
+public:
+    LureSligTask(u32 slig, bool left)
+        : mSlig(slig)
+        , mLeft(left)
+    {
+    }
+    std::string Name() const override
+    {
+        return "lure Slig#" + std::to_string(mSlig) + " off its screen";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mSlig;
+    bool mLeft;
+    s32 mPhase = 0;
+    s32 mFrames = 0;
+    s32 mFromCam = -1;
+    s32 mAwake = 0;
+    s32 mEnterX = -1;
+    s32 mFollowed = 0;
+    std::unique_ptr<RunOffTask> mRun;
+};
+
 // Take over a naked Slig, crawl it to the button for its kind and press it. Then, with a locker for guns on that
 // floor: to the locker, where it comes by a gun and is still his, the other naked ones of the floor shot with it
 // before they come by theirs; and burst.

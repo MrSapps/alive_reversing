@@ -207,6 +207,9 @@ enum class StepKind : u8
     eBackPull,  // lever mEntity on the beat of Slig mOther pulled from the shadow at cell mEdge as it walks away
     eInvisAgain, // off the screen of ghost trap mEntity, its power given already, and back to the cell mEdge on it:
                  // the game makes it anew when its screen comes back, and it gives the power again
+    eLureSlig,  // AO: from the cell mEdge over the floor of Slig mEntity, on a screen it can't be taken over on (a claw),
+                // woken if it sleeps, and with its back to him off the end of that cell's floor at a run (mOther: 1 left) and
+                // on onto the next screen, where it comes after him and is taken over
 };
 
 // What a planned action means to the bot
