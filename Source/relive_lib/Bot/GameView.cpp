@@ -2493,6 +2493,11 @@ static void MarkGrenadeTargets(NavInput& in, const World& world)
     for (const Domain::GrenadeTarget& target : Domain::GrenadeTargets(in, world))
     {
         const Entity* slig = world.Find(target.mSlig);
+        // (AO: one asleep is gone by quietly, as ever: its floor isn't shut till it is dead)
+        if (!in.mIsAe && slig && slig->mState == 1)
+        {
+            continue;
+        }
         NavFeature f;
         f.mKind = FeatureKind::eDanger;
         f.mX1 = target.mX1;

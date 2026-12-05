@@ -10156,7 +10156,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     s32 best = 0;
     // (one that stands: from where a grenade goes off by where it stands, if there is such a place; a wait
     // anywhere else is for nothing)
-    for (s32 pass = live && live->mMotion == 0 ? 0 : 1; pass < 2 && node < 0; pass++)
+    for (s32 pass = live && (live->mMotion == 0 || live->mAsleep) ? 0 : 1; pass < 2 && node < 0; pass++)
     {
         for (const Domain::GrenadeShot& shot : target->mShots)
         {
@@ -10165,7 +10165,12 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 continue;
             }
-            const s32 score = (shot.mHidden ? 0 : 100000) + std::abs(shot.mX - abe.mX) + std::abs(shot.mY - abe.mY);
+            // (AO: one asleep wakes as the grenade lands and shoots him before it goes off, if he is on its floor: from
+            // a floor above it, if there is one. Zulag 2's path 3: the Slig asleep at 3462, the grenade from the ledge
+            // of 215, not the lift's floor.)
+            const s32 sligY = live ? live->mY : slig->mY2;
+            const bool sameFloor = !nav.Input().mIsAe && slig->mState == 1 && std::abs(shot.mY - sligY) <= 40;
+            const s32 score = (shot.mHidden ? 0 : 100000) + (sameFloor ? 50000 : 0) + std::abs(shot.mX - abe.mX) + std::abs(shot.mY - abe.mY);
             if (node < 0 || score < best)
             {
                 node = n;
@@ -10199,7 +10204,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     const s32 beatMin = beat ? live->mBeatMin : target->mX1;
     const s32 beatMax = beat ? live->mBeatMax : target->mX2;
     // (one that stands is taken to stay: the ones from a locker stand about)
-    const s32 then = live && locker && live->mMotion == 0 ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
+    const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
     for (const Domain::GrenadeShot& s : target->mShots)
     {
         if (nav.NodeAt(s.mX, s.mY, slig->mHalf, 12) == node && live && std::abs(then - s.mLandX) <= Domain::kGrenadeSure - 15 && (!shot || std::abs(then - s.mLandX) < std::abs(then - shot->mLandX)))
@@ -10236,11 +10241,140 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     mPhase = 1;
     mKind = shot->mKind;
     mLandX = shot->mLandX;
-    bot.Log("a grenade for Slig#" + std::to_string(mSlig) + " (at " + std::to_string(live->mX) + ", to be at " + std::to_string(then) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", to go off at " + std::to_string(mLandX));
-    return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    // (AO: one asleep wakes as it lands and shoots him before the fuse is out: held, the grenade's fuse runs in his hand
+    // from the press (Abe.cpp: Make_Throwable, 90 frames), so that it goes off a frame or two after it lands, whatever
+    // the 0..15 taken off as it leaves the hand. It leaves the hand some 6 frames after the second press.)
+    s32 cook = 8;
+    if (!nav.Input().mIsAe && live && live->mAsleep)
+    {
+        const ThrowArc::Flight f = ThrowArc::Grenade(nav.Input(), abe.mX, abe.mY, slig->mHalf, shot->mFaceLeft, shot->mKind);
+        s32 land = static_cast<s32>(f.mPoints.size());
+        for (std::size_t k = 0; k < f.mPoints.size(); k++)
+        {
+            if (f.mPoints[k].mY >= live->mY - 4)
+            {
+                land = static_cast<s32>(k);
+                break;
+            }
+        }
+        cook = std::clamp(90 - 15 - 6 - land - 2, 8, 60);
+    }
+    bot.Log("a grenade for Slig#" + std::to_string(mSlig) + " (at " + std::to_string(live->mX) + ", to be at " + std::to_string(then) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", to go off at " + std::to_string(mLandX) + (cook > 8 ? ", held " + std::to_string(cook) + " frames" : ""));
+    return TaskStep::Do(Prim::Wait(cook, Btn::eThrow));
 }
 
 CrawlerButtonTask::~CrawlerButtonTask() = default;
+
+TaskStep TrapGrenadeTask::Next(Bot& bot, const std::string&)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    const Entity* e = world.Find(mSlig);
+    const Entity* lever = world.Find(mLever);
+    if (!e || e->mGone)
+    {
+        bot.Log("the Slig under the trap door is dead");
+        return TaskStep::Done();
+    }
+    if (!lever)
+    {
+        return TaskStep::Failed("no lever for the trap door");
+    }
+    mFrames += 2;
+    if (mFrames > 4000)
+    {
+        return TaskStep::Failed("the grenade never got the Slig");
+    }
+    const s32 trapX = (mTrapX1 + mTrapX2) / 2;
+    const bool toTrapLeft = trapX < abe.mX;
+    // (it: the one about nearest where the map has it)
+    const SligAt* slig = nullptr;
+    for (const SligAt& s : world.mSligs)
+    {
+        if (!s.mPossessed && std::abs(s.mX - (e->mLive ? e->mLiveX : e->CentreX())) <= 400 && (!slig || std::abs(s.mX - e->mLiveX) < std::abs(slig->mX - e->mLiveX)))
+        {
+            slig = &s;
+        }
+    }
+    // (not between the two presses of the throw: let go there, it was no throw)
+    if (!abe.Settled() && mPhase != 1)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (mPhase == 0)
+    {
+        // (facing the trap door)
+        if (abe.mFacingLeft != toTrapLeft)
+        {
+            return TaskStep::Do(Prim::Wait(4, toTrapLeft ? Btn::eLeft : Btn::eRight));
+        }
+        if (!slig)
+        {
+            return TaskStep::Do(Prim::Wait(4));
+        }
+        if (slig->mAsleep)
+        {
+            if (mWaits++ % 30 == 0)
+            {
+                bot.Log("waking the Slig at " + std::to_string(slig->mX) + " under the trap door: hello");
+                return TaskStep::Do(Prim::Wait(6, Btn::eSpeak1));
+            }
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (thrown as it comes to the end of its beat nearer the door, going there: it stops there a while, turns and
+        // walks back in under the door as the grenade, on the door and dropped, is about to go off (90 frames less a
+        // little, Grenade.cpp))
+        const s32 lo = slig->mBeatMax > slig->mBeatMin ? slig->mBeatMin : slig->mX - 100;
+        const s32 hi = slig->mBeatMax > slig->mBeatMin ? slig->mBeatMax : slig->mX + 100;
+        const bool nearLo = std::abs(trapX - lo) <= std::abs(trapX - hi);
+        const bool going = nearLo ? slig->mFacingLeft : !slig->mFacingLeft;
+        const bool atEnd = nearLo ? slig->mX <= lo + 30 : slig->mX >= hi - 30;
+        if (!(going && atEnd && slig->mMotion == 2))
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        bot.Log("the Slig at " + std::to_string(slig->mX) + " is near the end of its beat: the grenade onto the trap door");
+        mPhase = 1;
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>(mKind), abe.mFacingLeft)));
+    }
+    if (mPhase == 2)
+    {
+        // (on the door, even as it settles: the lever at once, the turn and the pull taking some 24 frames of the fuse. Waited
+        // for it to settle, it went off on the door. Or not seen there after a while: pulled all the same.)
+        bool on = false;
+        for (const RockAt& g : world.mRocksFlying)
+        {
+            on = on || (g.mX >= mTrapX1 - 6 && g.mX <= mTrapX2 + 6 && std::abs(g.mY - abe.mY) <= 12);
+        }
+        if (!on && mWaits++ < 60)
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        bool faceLeft = false;
+        Domain::UseNode(nav, *lever, &faceLeft);
+        if (abe.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Wait(4, faceLeft ? Btn::eLeft : Btn::eRight));
+        }
+        bot.Log("the trap door opened under the grenade");
+        mPhase = 3;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Press(Btn::eAction));
+    }
+    // (and waited for it to go off)
+    if (mWaits++ < 90)
+    {
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    return TaskStep::Failed("the grenade went off and the Slig lived");
+}
 
 TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
 {

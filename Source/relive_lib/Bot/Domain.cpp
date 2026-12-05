@@ -5365,6 +5365,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
     // Temple's path 3, the hand stone of 3019 under the orb at 1603 with the Slig that walks 1308..1490: "Now go right and
     // kill the lone Slig then end your own miserable life".)
     std::vector<Goap::Fact> sligGuards;
+    bool wakes = false;
     {
         const NavNode& at = nav.Nodes()[node];
         const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
@@ -5380,6 +5381,15 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 nav.CameraOf(slig.mBeatMin, sy - 5) == cam && nav.CameraOf(slig.mBeatMax, sy - 5) == cam && !d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 sligGuards.push_back({Key::Mud(slig.mId), 2});
+            }
+            // (AO: one asleep right by it, which the pull wakes, and it shoots him where he stands: dead first, and no plain
+            // use at all. Zulag 2's path 3, the lever of 2500 with the Slig asleep at 2531 on it, under the claw of 2327.)
+            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+            if (!nav.Input().mIsAe && slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 &&
+                std::abs(sx - at.mX) <= 3 * NavGraph::GridStep(at.mHalf) && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                sligGuards.push_back({Key::Mud(slig.mId), 2});
+                wakes = true;
             }
         }
     }
@@ -5711,7 +5721,10 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 guarded.insert(guarded.end(), sligGuards.begin(), sligGuards.end());
                 add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on, the Slig that watches it gone", guarded, gives, useCost, step);
             }
-            add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on", pre, gives, useCost + (sligGuards.empty() ? 0 : 1500), step);
+            if (!wakes)
+            {
+                add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on", pre, gives, useCost + (sligGuards.empty() ? 0 : 1500), step);
+            }
         }
         // With Paramites loose on its floor and nothing that rids it of them: all the same, dear, so that
         // any other way is taken first. One alone keeps off him until it is cornered, and the tries
@@ -7411,6 +7424,69 @@ void Domain::Builder::Grenades()
             d.mStart.Set(Key::Switch(World::HazardSwitch(orb.mId)), 1);
         }
     }
+    // AO: a Slig on the floor under a trap door, with a boom machine in the path: a grenade thrown onto the door from by the
+    // lever that opens it, and dropped onto the Slig's floor as it walks in under (TrapGrenadeTask). Zulag 2's path 3: the
+    // Slig asleep at 2531 by the lift's lever under the claw of 2327, the trap door of 2425 and its lever of 2526.
+    bool aoMachine = false;
+    for (std::size_t k = 0; !nav.Input().mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        aoMachine = aoMachine || (world.mEntities[k].mKind == EntityKind::eRockSack && !world.mEntities[k].mGone &&
+                                  static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+    }
+    for (std::size_t fi = 0; aoMachine && fi < nav.Input().mFeatures.size(); fi++)
+    {
+        const NavFeature& trap = nav.Input().mFeatures[fi];
+        if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1)
+        {
+            continue;
+        }
+        const s32 trapX = (trap.mX1 + trap.mX2) / 2;
+        for (const Entity& lever : world.mEntities)
+        {
+            if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch != trap.mSwitch || lever.mHalf != trap.mHalf)
+            {
+                continue;
+            }
+            bool faceLeft = false;
+            const s32 use = UseNode(nav, lever, &faceLeft);
+            if (use < 0 || std::abs(nav.Nodes()[use].mY - trap.mY1) > 20)
+            {
+                continue;
+            }
+            const NavNode& at = nav.Nodes()[use];
+            const bool left = trapX < at.mX;
+            s32 kind = -1;
+            for (ThrowSpot::Kind k : {ThrowSpot::eForward, ThrowSpot::eLob, ThrowSpot::eDown})
+            {
+                const ThrowArc::Flight f = ThrowArc::Grenade(nav.Input(), at.mX, at.mY, at.mHalf, left, k);
+                const ThrowArc::Point& end = f.mPoints.back();
+                if (kind < 0 && end.mX >= trap.mX1 && end.mX <= trap.mX2 && std::abs(end.mY - at.mY) <= 6)
+                {
+                    kind = static_cast<s32>(k);
+                }
+            }
+            for (const Entity& slig : kind >= 0 ? world.mEntities : std::vector<Entity>{})
+            {
+                const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+                const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+                if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != trap.mHalf || sy - trap.mY1 < 60 || sy - trap.mY1 > 160 ||
+                    std::abs(sx - trapX) > 200 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+                {
+                    continue;
+                }
+                DomainStep drop;
+                drop.mKind = StepKind::eTrapGrenade;
+                drop.mEntity = slig.mId;
+                drop.mOther = lever.mId;
+                drop.mEdge = use;
+                // (the trap door's feature and the throw: fi * 16 + kind)
+                drop.mTarget = static_cast<u32>(fi) * 16 + static_cast<u32>(kind);
+                add("Drop a grenade through the trap door of " + std::to_string(trapX) + " on Slig#" + std::to_string(slig.mId), {regionFact(use), {Key::Mud(slig.mId), 0}},
+                    {{Key::Mud(slig.mId), 2}, {Key::Switch(World::HazardSwitch(slig.mId)), 1}}, 700, drop);
+                d.mActions.back().mSpend = {Key::kRocks, 1};
+            }
+        }
+    }
     grenadeTargets = GrenadeTargets(nav.Input(), world);
     for (const GrenadeTarget& target : grenadeTargets)
     {
@@ -7431,7 +7507,12 @@ void Domain::Builder::Grenades()
             // (a security orb over that floor is not got with it: tried in the Barracks' path 7, where the one at
             // 450,40 hangs 40 to 60 over the floor the grenade went off on at 435 and was still there. The
             // walkthrough has it thrown "on the fifth beep", to go off in the air by the orb: not built.)
-            const std::vector<Goap::Fact> blown{{Key::Switch(World::HazardSwitch(target.mSlig)), 1}};
+            // (AO: and it dead, which a lever it lies by waits on: Zulag 2's path 3, the lever of 3450)
+            std::vector<Goap::Fact> blown{{Key::Switch(World::HazardSwitch(target.mSlig)), 1}};
+            if (!nav.Input().mIsAe)
+            {
+                blown.push_back({Key::Mud(target.mSlig), 2});
+            }
             add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, shot.mHidden ? 400 : 600, toss);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
@@ -12402,10 +12483,8 @@ std::vector<Domain::SleeperMine> Domain::SleeperMines(const World& world)
 std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, const World& world)
 {
     std::vector<GrenadeTarget> targets;
-    if (!in.mIsAe)
-    {
-        return targets;
-    }
+    // (AO too: Zulag 2's path 3, the Slig asleep by the lever of 3450 under the claw of 3359: "Toss a grenade to the right to
+    // kill the Slig")
     const auto screen = [&in](s32 x, s32 y)
     {
         return std::make_pair(x / in.mCamW, y / in.mCamH);
@@ -12443,6 +12522,12 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         }
         bool machine = false;
         bool orb = lockerSligs;
+        // (AO's boom machine is a sack to the rest of the bot, mInputs[1] 0: known by its TLV)
+        for (std::size_t k = 0; !in.mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+        {
+            const Entity& e = world.mEntities[k];
+            machine = machine || (e.mKind == EntityKind::eRockSack && !e.mGone && e.mHalf == slig.mHalf && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+        }
         for (const Entity& e : world.mEntities)
         {
             machine = machine || (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 2 && !e.mGone && e.mHalf == slig.mHalf);
@@ -12482,7 +12567,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         std::vector<ThrowArc::Box> off;
         for (const Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf)
+            // (AO's claw doesn't turn one back: it only zaps a chant)
+            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf && in.mIsAe)
             {
                 off.push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, world.mOrbBox));
             }

@@ -506,6 +506,14 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
         case StepKind::eSlogMine:
             return std::make_unique<SlogMineTask>(step.mEntity, step.mOther, step.mEdge);
+        case StepKind::eTrapGrenade:
+        {
+            const s32 at = step.mEdge;
+            const NavFeature& trap = mKnow->mNav.Input().mFeatures[static_cast<std::size_t>(step.mTarget / 16)];
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
+                                                                                           { return n == at; }),
+                                                  std::make_unique<TrapGrenadeTask>(step.mEntity, step.mOther, static_cast<s32>(step.mTarget % 16), trap.mX1, trap.mX2));
+        }
         case StepKind::eLureSlig:
         {
             const s32 at = step.mEdge;

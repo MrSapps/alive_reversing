@@ -8390,8 +8390,8 @@ TEST(BotGrenadeTargets, ASligOnAFloorWithNoShadowUnderAnOrbIsOneForAGrenadeFromW
         EXPECT_LE(targets[1].mShots[i].mLandX, 525);
     }
 
-    // None with no machine in the path, with no orb on the Slig's screen (he takes it over), in AO, or of a
-    // Slig that is dead
+    // None with no machine in the path, with no orb on the Slig's screen (he takes it over), or of a Slig that is dead.
+    // AO has them too (Zulag 2's path 3: the Slig asleep by the lever of 3450, under a claw)
     World noMachine = BoomRoomsWorld();
     noMachine.mEntities[0].mInputs[1] = 0;
     EXPECT_TRUE(Domain::GrenadeTargets(in, noMachine).empty());
@@ -8400,7 +8400,7 @@ TEST(BotGrenadeTargets, ASligOnAFloorWithNoShadowUnderAnOrbIsOneForAGrenadeFromW
     EXPECT_TRUE(Domain::GrenadeTargets(in, noOrb).empty());
     NavInput ao = BoomRooms();
     ao.mIsAe = false;
-    EXPECT_TRUE(Domain::GrenadeTargets(ao, world).empty());
+    EXPECT_FALSE(Domain::GrenadeTargets(ao, world).empty());
     World dead = BoomRoomsWorld();
     dead.mEntities[1].mGone = true;
     const std::vector<Domain::GrenadeTarget> left = Domain::GrenadeTargets(in, dead);
