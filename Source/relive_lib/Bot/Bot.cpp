@@ -2927,7 +2927,23 @@ s32 Bot::AbeNode() const
     {
         return -1;
     }
-    const s32 foot = mKnow->mNav.NodeAt(mAbe.mX, mAbe.mY, mAbe.mHalfScale, 8);
+    s32 foot = mKnow->mNav.NodeAt(mAbe.mX, mAbe.mY, mAbe.mHalfScale, 8);
+    // (AO: stood on the ground past the end cell of a floor, by the screen's edge, where a way into the path puts him: the
+    // nearest cell of that floor on his screen, within two cells. Scrabania's path 6, come back in from path 7 riding at
+    // 6809,796, 50 past the cell of 6759: "Abe isn't on a floor the nav graph knows", stuck.)
+    if (foot < 0 && !mIsAe && mAbe.mOnGround && mAbe.mMove == Move::eIdle)
+    {
+        const NavGraph& nav = mKnow->mNav;
+        const s32 step = NavGraph::GridStep(mAbe.mHalfScale);
+        for (s32 d = step; foot < 0 && d <= 2 * step; d += step)
+        {
+            for (const s32 x : {mAbe.mX - d, mAbe.mX + d})
+            {
+                const s32 n = foot < 0 ? nav.NodeAt(x, mAbe.mY, mAbe.mHalfScale, 8) : -1;
+                foot = n >= 0 && nav.CameraOf(nav.Nodes()[n].mX, nav.Nodes()[n].mY - 5) == nav.CameraOf(mAbe.mX, mAbe.mY - 5) ? n : foot;
+            }
+        }
+    }
     // (riding, he is in the riding twin of the cell)
     return mAbe.mRiding && foot >= 0 ? mKnow->mNav.Nodes()[foot].mTwin : foot;
 }
