@@ -212,7 +212,12 @@ s32 Bot::PastScreenGap(s32 node, bool log)
     for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
     {
         const NavEdge& w = nav.Edges()[k];
-        if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf))
+        // (and only on, away from where he is: a gap cell on the far side of a step over from his screen is reached by that
+        // step, and sent back over it he went to and fro, the Rupture Farms return's path 11's 4336,317 from 3687 on the
+        // screen before it)
+        const s32 at = AbeNode();
+        const bool back = at >= 0 && nav.CameraOf(nav.Nodes()[w.mTo].mX, nav.Nodes()[w.mTo].mY - 5) == nav.CameraOf(nav.Nodes()[at].mX, nav.Nodes()[at].mY - 5);
+        if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf) && !back)
         {
             if (log)
             {
