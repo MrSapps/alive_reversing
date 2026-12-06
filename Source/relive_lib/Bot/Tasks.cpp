@@ -4489,6 +4489,31 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     }
 }
 
+// AO: the motion (ScrabAt::mMotion) of the nearest Scrab on the floor at (x, y) that runs at that place or is
+// in the slide that stops its run, -1 for none. (Its floor from a screen before, over AO's gap between them,
+// counts: the nest's camera 10 floor at 801 into camera 11's at 798.)
+static s32 ScrabRunsAt(const World& world, s32 x, s32 y, bool half)
+{
+    s32 motion = -1;
+    s32 nearest = 0;
+    for (const ScrabAt& scrab : world.mScrabs)
+    {
+        // (100 on from AO's own: 3 runs, 5 the slide to a stop, 11 sets off at a run)
+        const bool runs = scrab.mMotion == 103 || scrab.mMotion == 105 || scrab.mMotion == 111;
+        const s32 off = std::abs(scrab.mX - x);
+        if (!runs || scrab.mPossessed || scrab.mFighting || scrab.mHalf != half || std::abs(scrab.mY - y) > 5 || off > 800 || scrab.mFacesLeft != (scrab.mX > x))
+        {
+            continue;
+        }
+        if (motion < 0 || off < nearest)
+        {
+            motion = scrab.mMotion;
+            nearest = off;
+        }
+    }
+    return motion;
+}
+
 TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& way)
 {
     const AbeState& abe = way.mAbe;
@@ -4539,7 +4564,11 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 bot.Log("in a hurry: at a run to the hoist at " + std::to_string(foot) + ", the stop's slide under it");
                 Prim run = Prim::MoveTo(foot, Gait::eRun);
                 run.mKeen = true;
-                run.mAfter = Btn::eUp;
+                // (not up at once with a Scrab running after him on this floor: ClimbStep times it)
+                if (ScrabRunsAt(bot.GetWorld(), foot, nav.Nodes()[nav.Edges()[path[k]].mFrom].mY, abe.mHalfScale) < 0)
+                {
+                    run.mAfter = Btn::eUp;
+                }
                 mLastEdge = path[k];
                 return TaskStep::Do(run);
             }
@@ -6479,6 +6508,32 @@ TaskStep GoToTask::ClimbStep(Bot& bot, const std::string& lastFailed, const Way&
             return TaskStep::Do(Prim::Wait(3));
         }
     }
+    // AO, up a hoist with a Scrab running at him along his floor: faced the way the hoist is grabbed, and up as its
+    // run's last slide begins. The nest's camera 11, the hoist at 7483 and the floor Scrab after him from camera 10:
+    // the jump up begun 4 frames before the slide, it came in on him still crouched to jump; begun 1 to 7 frames into
+    // it, he was up and its lunge from where it stopped fell short; 9 or more, the lunge had him on the floor.
+    if (first.mKind == EdgeKind::eHoistUp && !nav.Input().mIsAe && first.mFeature >= 0 && mScrabHoistWaits < 600)
+    {
+        const NavNode& foot = nav.Nodes()[cur];
+        const s32 scrab = ScrabRunsAt(bot.GetWorld(), foot.mX, foot.mY, foot.mHalf);
+        if (scrab >= 0)
+        {
+            const s32 dir = nav.Input().mFeatures[first.mFeature].mDir;
+            if (dir != 2 && (dir == 0) != abe.mFacingLeft)
+            {
+                bot.Log("a Scrab runs at him under the hoist at " + std::to_string(foot.mX) + "," + std::to_string(foot.mY) + ": faced to it, up as it slides to a stop");
+                mSteps--;
+                return TaskStep::Do(Prim::Face(dir == 0));
+            }
+            if (scrab != 105)
+            {
+                mScrabHoistWaits++;
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+        }
+    }
+    mScrabHoistWaits = 0;
     mLastEdge = path[0];
     Prim press = Prim::Press(Btn::eUp);
     if (first.mKind == EdgeKind::eWell)

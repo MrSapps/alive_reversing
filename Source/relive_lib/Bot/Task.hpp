@@ -1407,6 +1407,8 @@ private:
     s32 mGhostWaits = 0;
     // Steps spent under a hoist until the Slig that walks the floor over it has its back to him
     s32 mSligWaits = 0;
+    // AO: frames spent under a hoist for a Scrab running at him to start its slide to a stop (ClimbStep)
+    s32 mScrabHoistWaits = 0;
     // The frames until a Slig that walks the level of this cell can be on its screen with its face to it (9999:
     // none does), from where it is, the way it goes and the ends of its beat
     // (withStand: a Slig that walks away is taken to stand at the end it walks to as long as its beat says at least)
