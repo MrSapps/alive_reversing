@@ -2547,7 +2547,10 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         if (!know->mNav.Input().mIsAe && e.mFence >= 0 && e.mClear >= 0)
         {
             const NavFeature& mine = know->mNav.Input().mFeatures[e.mClear];
-            if (mine.mKind == FeatureKind::eHazard && mine.mSwitch != condSwitch && world->Switch(mine.mSwitch) == 0)
+            // (not a moving bomb set going off its place for good, as above for one that is the condition itself: Zulag 3's
+            // Door #2, path 5, #1006 off the far ledge by the wall at 580 once the lever of 329 is pulled)
+            if (mine.mKind == FeatureKind::eHazard && mine.mSwitch != condSwitch && world->Switch(mine.mSwitch) == 0 &&
+                !(world->GoingFrom(mine.mSwitch) > 1 && world->Switch(world->GoingFrom(mine.mSwitch), true) != 0))
             {
                 *refused = __LINE__;
                 return -1;

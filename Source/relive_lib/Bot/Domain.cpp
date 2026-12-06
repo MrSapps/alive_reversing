@@ -4987,6 +4987,27 @@ void Domain::Builder::Crossings()
             add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " past the moving bomb",
                 going, {regionFact(e.mTo)}, 400 + e.mCost, step);
         }
+        // (AO: and where that bomb's place is the edge's second condition, an electric wall's beam its first: the wall's
+        // kept, the bomb's swapped the same way. Zulag 3's Door #2, path 5: the lever of 329 turns off the wall at 580 and
+        // sets #1006 going off the far ledge for good, round the gap under it; "Wait for the mine on the right to go down
+        // then jump the gap". With only the grenade for it, he came in with one, needed two more, and had no plan.)
+        else if (!nav.Input().mIsAe && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch && world.GoingFrom(nav.Input().mFeatures[e.mClear].mSwitch) > 1 &&
+                 std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1}) != pre.end())
+        {
+            const s32 hazard = nav.Input().mFeatures[e.mClear].mSwitch;
+            const Goap::Fact started{Key::Switch(world.GoingFrom(hazard)), 1};
+            std::vector<Goap::Fact> going;
+            for (const Goap::Fact& f : pre)
+            {
+                const Goap::Fact g = f == Goap::Fact{Key::Switch(hazard), 1} ? started : f;
+                if (std::find(going.begin(), going.end(), g) == going.end())
+                {
+                    going.push_back(g);
+                }
+            }
+            add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " past the moving bomb",
+                going, {regionFact(e.mTo)}, 400 + e.mCost, step);
+        }
         // Or seen, onto the Scrab's floor and straight off it: to a cell of that floor a few along which the
         // Scrab can't get to (behind a wall, or under a block too low for it), timed against the Scrab
         // (`ScrabWaryTask`). The Mudanchee trial: "once you land, run and roll to the left".
