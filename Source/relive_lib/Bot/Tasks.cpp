@@ -4567,11 +4567,14 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 run.mKeen = true;
                 // (not up at once with a Scrab on this floor, that can run after him by the time he is there: ClimbStep
                 // times it. The nest's camera 11: its floor Scrab still turned to go after him as he set off.)
+                // (then the run is only the walk to its foot, the edge it is learnt by: taken for the hoist, a stop at its
+                // foot was a hoist that "led to 7483,798, not 7483,700" and the way on was gone)
+                mLastEdge = path[k - 1];
                 if (ScrabRunsAt(bot.GetWorld(), foot, nav.Nodes()[nav.Edges()[path[k]].mFrom].mY, abe.mHalfScale, true) < 0)
                 {
                     run.mAfter = Btn::eUp;
+                    mLastEdge = path[k];
                 }
-                mLastEdge = path[k];
                 return TaskStep::Do(run);
             }
         }
