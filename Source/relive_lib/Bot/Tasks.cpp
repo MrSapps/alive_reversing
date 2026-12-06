@@ -5101,6 +5101,23 @@ static s32 ScrabRunsAt(const World& world, s32 x, s32 y, bool half, bool any = f
     return motion;
 }
 
+// AO: a cell where Abe stood still is in an invisible zone, by his idle frame's box (VGetBoundingRect, 22 either side of
+// him: 1592..1636 at 1614), which IsInInvisibleZone wants all inside the zone. Narrower than NavGraph's mHidden, which is
+// for him on the move. The Stock Yards' path 3, camera 5: the zones of 1462..1512 and 1312..1364 under the Slig's beat
+// hide him stood at 1489 and at 1339, and nowhere else between the shadow at the screen's right end and its left edge.
+static bool AoStillCover(const NavGraph& nav, const NavNode& n)
+{
+    const s32 w = n.mHalf ? 11 : 22;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eInvisibleZone && n.mX - w >= f.mX1 && n.mX + w <= f.mX2 && n.mY >= f.mY1 + 40 && n.mY <= f.mY2 + 4)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& way)
 {
     const AbeState& abe = way.mAbe;
@@ -5433,9 +5450,13 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 // 400 frames, three times, and the path was given up.)
                 const s32 beforeX = nav.Nodes()[e.mFrom].mX;
                 const s32 camX = (beforeX >= 0 ? beforeX / 1024 : (beforeX - 1023) / 1024) * 1024;
+                // (as far as over it, that is, and no further, with what follows still to say how and when: the Sligs, the
+                // shadows. Gone on at once, he walked from 2463 to 615 by the Stock Yards' path 3 Slig of 1314, out of the
+                // shadow at 1614 and into its sight.)
                 if (beforeX - camX < 256 || beforeX - camX > 624)
                 {
-                    return TaskStep::Do(Prim::MoveTo(nav.Nodes()[e.mTo].mX, Gait::eWalk));
+                    last = k;
+                    break;
                 }
                 last = k - 1;
                 break;
@@ -5561,9 +5582,13 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             }
             return nav.CameraOf(x, here.mY - 5) == sligCam || std::abs(x - slig.mX) < reach;
         };
+        // (AO: and a cell he is hidden in stood still is cover to stop in, from which the next stretch is timed again: the
+        // Stock Yards' path 3, from the shadow at 1614 to the one of 1489 as the Slig walks off left, there while it goes
+        // by him to its right end and back, to the one of 1339 as it walks off left again, and off its screen as it walks
+        // away right. Its beat leaves no time for any two of those at once.)
         const auto open = [&](const NavNode& n)
         {
-            return !n.mHidden && close(n.mX);
+            return !n.mHidden && (bot.IsAe() || slig.mAsleep || !AoStillCover(nav, n)) && close(n.mX);
         };
         bool near = close(here.mX);
         for (std::size_t i = 0; i <= last; i++)
