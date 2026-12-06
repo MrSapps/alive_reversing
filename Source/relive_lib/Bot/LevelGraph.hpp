@@ -26,6 +26,9 @@ struct PathSummary final
         s32 mSwitch = 0;
     };
     std::vector<Want> mWants;
+    // AO: its mines, and its sacks that give rocks (Bot::RockReserve)
+    s32 mMines = 0;
+    s32 mRockSacks = 0;
 };
 
 // The paths of a level and how they lead to each other
@@ -49,6 +52,8 @@ public:
     // nothing changed, if it had none or there is no other way from it.
     bool Shut(s32 path);
     s32 Mudokons(s32 path) const;
+    // What the map has of a path of this level, or null
+    const PathSummary* Summary(s32 path) const;
     // The switches a door of another path wants, where that door is the way on from its path towards the level's
     // end (a hub's door that opens once the paths around it are done): what Abe is in a side path for. Only doors
     // of paths no farther from the end than this one: the others he is past.

@@ -190,6 +190,18 @@ s32 LevelGraph::Mudokons(s32 path) const
     return 0;
 }
 
+const PathSummary* LevelGraph::Summary(s32 path) const
+{
+    for (const PathSummary& p : mPaths)
+    {
+        if (p.mPath == path)
+        {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
 std::set<s32> LevelGraph::Wanters(s32 sw) const
 {
     std::set<s32> out;

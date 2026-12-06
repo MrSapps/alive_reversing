@@ -4582,6 +4582,8 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
             {
                 sets(e.mSwitch);
             }
+            summary.mMines += e.mKind == EntityKind::eMine ? 1 : 0;
+            summary.mRockSacks += e.mKind == EntityKind::eRockSack && e.mInputs[1] == 0 ? 1 : 0;
         }
         for (auto& cam : path->GetCameras())
         {

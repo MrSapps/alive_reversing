@@ -855,6 +855,10 @@ private:
     void NoteGrenadeTargets(const PathKnowledge* know, s32 abeNode);
     Domain BuildDomain(const PathKnowledge* know, s32 abeNode);
     std::vector<Goap::Action> UsableActions(BaseMap& map, const Domain& domain);
+    // AO: the way out into a path of the level not yet been in, with mines and no sack of rocks, made to keep a rock for it
+    // where the plan out would leave him none and there is a plan that keeps one. True: wait for a rock out of his hands
+    // first (the sack gives nothing until it is gone).
+    bool RockReserve(const Domain& domain, std::vector<Goap::Action>& actions);
     Goap::Plan KeptPlan(const Domain& domain, const std::vector<Goap::Action>& actions, std::size_t openGoals);
     s32 NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan, bool errandOpen, s32& plansFound, Goap::Plan& best, std::string& bestGoal,
                  std::vector<Goap::Fact>& bestFacts, std::string& misses);
@@ -960,6 +964,10 @@ private:
     std::map<s32, s32> mStockDeaths;
     // AO: the stocks (level x 1000 + path, entity) whose way crosses the floor of a Slig that is awake, logged once (PlanAndAct)
     std::set<std::pair<s32, u32>> mStockPastSligs;
+    // AO: the paths (level x 1000 + path) a rock is kept for leaving into, logged once (RockReserve)
+    std::set<s32> mRockReserveLogged;
+    // (and the waits for a rock out of his hands before such a way out, by path)
+    std::map<s32, s32> mRockReserveWaits;
     // AO: the times the reflex off a Slig's floor has turned him back from each step of a plan, by path (level x 1000 +
     // path) and the step's name, past the rewinds (MakeReflex)
     std::map<std::pair<s32, std::string>, s32> mFleeTurns;

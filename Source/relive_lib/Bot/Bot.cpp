@@ -1717,7 +1717,14 @@ bool Bot::Replan(BaseMap& map)
     }
     mSwitchesPutBackSeen = true;
     Domain domain = BuildDomain(know, abeNode);
-    const std::vector<Goap::Action> actions = UsableActions(map, domain);
+    std::vector<Goap::Action> actions = UsableActions(map, domain);
+    if (RockReserve(domain, actions))
+    {
+        mPilot.Start(Prim::Wait(10), mAbe);
+        mPilotActive = true;
+        mPilotForTask = false;
+        return true;
+    }
     // The goals in the order they matter: the Mudokons this ending rescues (the cheapest first), then the way out
     std::vector<std::pair<std::string, std::vector<Goap::Fact>>> goals;
     u32 mudIndex = 0;
@@ -6065,6 +6072,95 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
     }
 
     return actions;
+}
+
+bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
+{
+    // (AO: a rock kept for the path the way out leads into, where it has mines and nothing to be had there to throw at them:
+    // the plan out made with that way out wanting one, and the way to more put in where the plan would spend the last. The
+    // Stock Yards' way back, path 3: the throw at the mines by its bird portal sets off only some of them as the game has
+    // them in its list, the second rock went on Mine#2004, and he came into path 2 with none for its Mine#4010, stuck.
+    // "make sure to go back and reload your rock supply. You'll want 2 rocks before you continue")
+    // (not where stocking up has killed him over and over: done without, as the stock-up before leaving is)
+    const s32 pathKey = mAbe.mLevel * 1000 + mAbe.mPath;
+    if (mIsAe || !mKnow || mWorld.CarriesMeat() || mLevel.Level() != mAbe.mLevel || mStockDeaths[pathKey] >= kStockDeaths)
+    {
+        return false;
+    }
+    // (and only where this path has a sack of rocks: what is thrown is rocks, not grenades, and there is a way to more)
+    bool sack = false;
+    for (const Entity& e : mWorld.mEntities)
+    {
+        sack = sack || (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 0 && !e.mGone);
+    }
+    if (!sack)
+    {
+        return false;
+    }
+    const NavGraph& nav = mKnow->mNav;
+    std::vector<Goap::Action> kept = actions;
+    std::set<s32> into;
+    for (Goap::Action& a : kept)
+    {
+        const DomainStep& st = domain.mSteps[a.mTag];
+        if (st.mKind != StepKind::eExit || st.mEdge < 0 || st.mEdge >= static_cast<s32>(nav.Exits().size()) || a.mSpend.mKey != 0)
+        {
+            continue;
+        }
+        const NavFeature& f = nav.Input().mFeatures[nav.Exits()[st.mEdge].mFeature];
+        if (f.mDestPath < 0 || f.mDestPath == mAbe.mPath || (f.mDestLevel >= 0 && f.mDestLevel != mAbe.mLevel) || mVisitedPaths.count({mAbe.mLevel, f.mDestPath}) != 0)
+        {
+            continue;
+        }
+        const PathSummary* next = mLevel.Summary(f.mDestPath);
+        if (!next || next->mMines == 0 || next->mRockSacks > 0)
+        {
+            continue;
+        }
+        a.mSpend = {Key::kRocks, 1};
+        into.insert(f.mDestPath);
+    }
+    if (into.empty())
+    {
+        return false;
+    }
+    // (only where the plan out as things are would leave him none, by one of those ways: what he would keep anyway sends
+    // him nowhere he would not go)
+    const Goap::Plan plain = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
+    if (!plain.mFound || plain.mSteps.empty() || Goap::Planner::Apply(domain.mStart, plain, actions).Get(Key::kRocks) > 0)
+    {
+        return false;
+    }
+    const DomainStep& last = domain.mSteps[actions[static_cast<std::size_t>(plain.mSteps.back())].mTag];
+    if (last.mKind != StepKind::eExit || last.mEdge < 0 || last.mEdge >= static_cast<s32>(nav.Exits().size()) ||
+        into.count(nav.Input().mFeatures[nav.Exits()[last.mEdge].mFeature].mDestPath) == 0)
+    {
+        return false;
+    }
+    const s32 dest = nav.Input().mFeatures[nav.Exits()[last.mEdge].mFeature].mDestPath;
+    const Goap::Plan keep = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, kept);
+    if (!keep.mFound)
+    {
+        // (a rock still out of his hands keeps a sack from giving, and its way is not offered until it is gone: waited for
+        // a while before he leaves with none. The rock that set off the last mine by the bird portal was still falling as
+        // he walked into it.)
+        if (mWorld.mThrowablesOut > 0 && mWorld.mRocks == 0 && mRockReserveWaits[pathKey] < 30)
+        {
+            if (mRockReserveWaits[pathKey]++ == 0)
+            {
+                Log("a rock is out of his hands: waiting for it before leaving for path " + std::to_string(dest) + " with none");
+            }
+            return true;
+        }
+        return false;
+    }
+    mRockReserveWaits[pathKey] = 0;
+    if (mRockReserveLogged.insert(pathKey).second)
+    {
+        Log("a rock kept for path " + std::to_string(dest) + ", which has mines and nothing to throw at them");
+    }
+    actions = std::move(kept);
+    return false;
 }
 
 // No way out of the path is known: a switch to try, a path of the level not been in, somewhere new in this one,
