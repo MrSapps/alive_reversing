@@ -478,6 +478,30 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 Log("a Scrab on the way at " + std::to_string(mKnow->mNav.Nodes()[lure.mEntry].mX) + ", a well behind at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[lure.mWell].mFrom].mX) + " that throws him back past it: it is led away to that first");
                 return std::make_unique<ScrabWellLureTask>(lure);
             }
+            // (AO: a cell by a screen's edge gone to over that edge from the screen before: only a cell of its region on its own
+            // screen will do. CellGoal takes the cell across the edge as good, which is the one he stands in then, so the
+            // crossing was made at once, over and over, 8 times a frame. The Paramonian Temple's path 1, 1639 -> 2288.)
+            if (!mIsAe && step.mOther == 0 && AbeNode() >= 0 && to >= 0 && to < static_cast<s32>(domain.mRegions.size()) && mKnow->mNav.AtScreenEdge(to))
+            {
+                const NavGraph& nav = mKnow->mNav;
+                const s32 at = AbeNode();
+                const s32 toCam = nav.CameraOf(nav.Nodes()[to].mX, nav.Nodes()[to].mY - 5);
+                bool over = false;
+                for (s32 k = nav.Nodes()[at].mFirstEdge; k < nav.Nodes()[at].mFirstEdge + nav.Nodes()[at].mEdgeCount; k++)
+                {
+                    over = over || (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mTo == to);
+                }
+                if (over && nav.CameraOf(nav.Nodes()[at].mX, nav.Nodes()[at].mY - 5) != toCam)
+                {
+                    std::vector<bool> goal(nav.Nodes().size(), false);
+                    for (std::size_t n = 0; n < nav.Nodes().size() && n < domain.mRegions.size(); n++)
+                    {
+                        goal[n] = domain.mRegions[n] == domain.mRegions[to] && nav.CameraOf(nav.Nodes()[n].mX, nav.Nodes()[n].mY - 5) == toCam;
+                    }
+                    return std::make_unique<GoToTask>(action.mName, [goal](s32 n)
+                                                      { return n >= 0 && n < static_cast<s32>(goal.size()) && goal[n]; });
+                }
+            }
             return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions));
         }
         case StepKind::eUse:
