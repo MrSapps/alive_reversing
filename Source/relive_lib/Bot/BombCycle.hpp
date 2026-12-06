@@ -61,7 +61,7 @@ public:
         bool mHalf = false;
         // A stopper of the map is on it: it waits there a while each time round
         bool mStops = false;
-        // Where on it, from its first corner, a mine going round comes to its stoppers, the least it waits once stopped,
+        // Where on its round (Round: from its first corner, or past the lines that lead into it), a mine going round comes to its stoppers, the least it waits once stopped,
         // and its top pace (x256 a frame): where its laps come from the map (NavInput::mMapLaps), so that where it goes
         // between stops is worked out as AO's MovingBomb goes (BombCycle::Hover)
         std::vector<double> mStopAt;
@@ -82,6 +82,12 @@ public:
         s32 mStartY = 0;
         s32 mStartPace = 0;
         s32 mTopPace = 0;
+
+        // The corners of its round (`v` its mXs or mYs): from mLoopFrom on, past the lines that lead into it
+        static std::vector<s32> Round(const std::vector<s32>& v, s32 loopFrom)
+        {
+            return loopFrom > 0 && static_cast<std::size_t>(loopFrom) < v.size() ? std::vector<s32>(v.begin() + loopFrom, v.end()) : v;
+        }
     };
     // The tracks of a path's flying mines, one for each mine
     static std::vector<Track> Tracks(const NavInput& in);

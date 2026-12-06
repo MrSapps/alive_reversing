@@ -3247,6 +3247,8 @@ struct Domain::Builder final
     void SligBursts();
     void SligSmashes();
     void RingMuds();
+    void FlyingMineRocks();
+    void AlarmSligs();
     void LeadBees();
     void PickUps();
     void SlogMineLures();
@@ -3542,6 +3544,8 @@ Domain Domain::Builder::Run()
     SligBursts();
     SligSmashes();
     RingMuds();
+    FlyingMineRocks();
+    AlarmSligs();
     LeadBees();
     PickUps();
     SlogMineLures();
@@ -3703,6 +3707,9 @@ static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity&
 // so the floor is one it is loose on (Key::kSlogLoose); not where a way out of the path comes first, between it and
 // where he comes on, which he takes before he is by it (Scrabania's path 9: the bird portal at 4561, the Slog at 4650).
 // On the floor of the two at 2438 and 2544 there is none: "head right and jump in the well before the Slogs can react".
+// (how far on from where he comes down a way off the floor away from the Slog may be, in cells: 8 is some 32 frames of a
+// run, well inside the time it takes to set off)
+static const s32 kSlogRunOffCells = 8;
 static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
@@ -3721,7 +3728,14 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
     }
     for (const Entity& en : world.mEntities)
     {
-        if (en.mKind == EntityKind::eSlog && !en.mGone && !en.mLive && en.mHalf == to.mHalf && std::abs(en.mY2 - to.mY) <= 30)
+        // (not one seen already: the same Slog, where the map put it, some 12 off where it stands. The Stock Yards' way back,
+        // path 3: seen at 504, put at 516, which came 49 off the drop to 565 and kept him up on the ledge)
+        bool seen = false;
+        for (const SlogAt& slog : world.mSlogs)
+        {
+            seen = seen || (std::abs(slog.mX - en.CentreX()) <= 60 && std::abs(slog.mY - en.mY2) <= 30);
+        }
+        if (en.mKind == EntityKind::eSlog && !en.mGone && !en.mLive && !seen && en.mHalf == to.mHalf && std::abs(en.mY2 - to.mY) <= 30)
         {
             xs.push_back(en.CentreX());
         }
@@ -3739,6 +3753,28 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
             const s32 fx = (f.mX1 + f.mX2) / 2;
             exitFirst = exitFirst || ((f.mKind == FeatureKind::ePortal || f.mKind == FeatureKind::ePathExit || (f.mKind == FeatureKind::eDoor && f.mDestPath >= 0)) && f.mHalf == to.mHalf &&
                                       std::abs(f.mY2 - to.mY) <= 40 && (fx - to.mX) * (x - fx) >= 0 && fx != x);
+        }
+        // (or a way along off the floor onto the next, a few cells on from where he comes down and away from it, with it two
+        // cells off or more: it takes a while to see him, turn and set off (some 75 frames from coming down 61 off it) and
+        // runs no faster than he does, so he is off its floor and on his way first. The Stock Yards' way back, path 3: the
+        // Slog at 504 on the floor he comes in on, down off the ledge's end at 565 and the screen's edge at 615, then the
+        // tunnel rolled through and the ledge of 3587 gone up onto, it some 230 behind: "There is a Slog on the next
+        // screen but we will ignore him".)
+        const s32 step = NavGraph::GridStep(to.mHalf);
+        const s32 away = to.mX > x ? 1 : -1;
+        for (s32 n = 0; !exitFirst && 2 * std::abs(to.mX - x) >= 3 * step && n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            const NavNode& on = nav.Nodes()[n];
+            if (on.mLine != to.mLine || (on.mX - to.mX) * away < 0 || std::abs(on.mX - to.mX) > kSlogRunOffCells * step)
+            {
+                continue;
+            }
+            for (s32 k = on.mFirstEdge; k < on.mFirstEdge + on.mEdgeCount; k++)
+            {
+                const NavEdge& off = nav.Edges()[k];
+                const NavNode& next = nav.Nodes()[off.mTo];
+                exitFirst = exitFirst || ((off.mKind == EdgeKind::eWalk || off.mKind == EdgeKind::eRoll) && next.mLine != to.mLine && (next.mX - on.mX) * away > 0);
+            }
         }
         if (!exitFirst)
         {
@@ -3924,7 +3960,8 @@ void Domain::Builder::Start()
                              { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
                                       RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
                                       (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
-                                      OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts); },
+                                      OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts) ||
+                                      world.mMineBlocked.count(edge) != 0; },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -3966,11 +4003,43 @@ void Domain::Builder::Start()
     }
 }
 
+// AO: a Slig spawner that a motion detector's alarm sets going (SligSpawner.cpp makes its Slig once): its Slig set going
+// first, from where the beam sees him but the Slig can't get at him, hung from the ledge over the detector's floor, and the
+// detector's floor gone onto only once it is gone. A hanging Abe trips no beam (MotionDetector.cpp: LedgeHang, like standing
+// still), but being let down into one does. The Stock Yards' way back, path 2: "lower and hang to trip the motion sensor and
+// sound the alarm. When the Slig arrives pull up when he falls into the pit". Gone into the pit first, he was there when
+// its Slig came down off the ledge onto the UXB by him.
+static bool InBeamArea(const NavNode& n, const BeamArea& area)
+{
+    return n.mHalf == area.mHalf && n.mX >= area.mX1 && n.mX <= area.mX2 && n.mY >= area.mY1 - 10 && n.mY <= area.mY2 + 10;
+}
+
+static std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(const NavGraph& nav, const World& world)
+{
+    std::vector<std::pair<const Entity*, const BeamArea*>> out;
+    for (const Entity& spawner : nav.Input().mIsAe ? std::vector<Entity>{} : world.mEntities)
+    {
+        if (spawner.mKind != EntityKind::eSlig || spawner.mSwitch <= 1 || spawner.mGone || world.Switch(World::HazardSwitch(spawner.mId)) != 0)
+        {
+            continue;
+        }
+        for (const BeamArea& area : world.mBeamAreas)
+        {
+            if (area.mAlarm == spawner.mSwitch && area.mHalf == spawner.mHalf && (area.mDisable <= 1 || world.Switch(area.mDisable) == 0))
+            {
+                out.push_back({&spawner, &area});
+            }
+        }
+    }
+    return out;
+}
+
 // From region to region: the crossings of the nav graph, with what each needs
 void Domain::Builder::Crossings()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
+    const std::vector<std::pair<const Entity*, const BeamArea*>> alarms = AlarmSpawners(nav, world);
     const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
     const std::function<bool(s32 edge)>& edgeUsable = mEdgeUsable;
     const std::vector<NavEdge>& edges = mEdges;
@@ -4481,6 +4550,25 @@ void Domain::Builder::Crossings()
         if (looseThere)
         {
             pre.push_back({Key::kSlogLoose, 0});
+        }
+        // (AO: onto the floor of a motion detector whose alarm makes a Slig, with that Slig gone first: AlarmSligs)
+        for (const auto& alarm : alarms)
+        {
+            if (InBeamArea(nav.Nodes()[e.mTo], *alarm.second) && !InBeamArea(nav.Nodes()[e.mFrom], *alarm.second))
+            {
+                pre.push_back({Key::Switch(World::HazardSwitch(alarm.first->mId)), 1});
+            }
+        }
+        // (AO: a way the flying mines leave no time for, with the moving bombs of its screen gone: World::mMineBlocked,
+        // FlyingMineRocks)
+        const auto mined = world.mMineBlocked.find(static_cast<s32>(i));
+        for (const u32 id : mined != world.mMineBlocked.end() ? mined->second : std::vector<u32>{})
+        {
+            const Entity* bomb = world.Find(id);
+            if (bomb)
+            {
+                pre.push_back({Key::Switch(bomb->mSwitch), 1});
+            }
         }
         // (onto a floor whose Sligs electric walls are there to get: with those Sligs gone, or dearly. Dearly and
         // not never: the walls may be ones he has no way to turn on, as in the Barracks' trophy room.)
@@ -6418,6 +6506,32 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
         {
             node = -1;
             break;
+        }
+    }
+    // (AO: one that hangs out past the end of a floor, over a drop: hopped into off that end, a rock comes out and falls to
+    // the floor below, where it is picked up (PickUps). The Stock Yards' way back, path 4's sack of 3540,317 past the end of
+    // 3312..3487: "enter the lower level and when it's safe, jump into the sack to free a rock". Measured: the hop
+    // 3487,317->3587,680 goes through it, and the rock lies at 3562,680 by where he lands. The rock picked up is worth the
+    // sack's rock_amount, and the sack gives again whenever he has none (AO RockSack::VUpdate).)
+    if (node < 0 && !nav.Input().mIsAe && entity.mInputs[1] != 1 && entity.mInputs[1] != 2 && entity.mInputs[1] != 3)
+    {
+        const s32 sx = entity.CentreX();
+        for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            const NavNode& a = nav.Nodes()[e.mFrom];
+            const NavNode& b = nav.Nodes()[e.mTo];
+            if ((e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump) || a.mHalf != entity.mHalf || a.mRide || b.mY < a.mY || std::abs(entity.mY1 - a.mY) > 30 ||
+                (sx - a.mX) * (b.mX - sx) <= 0 || std::abs(sx - a.mX) > 100 / (a.mHalf ? 2 : 1))
+            {
+                continue;
+            }
+            step.mKind = StepKind::eRocks;
+            step.mEdge = i;
+            step.mOther = 1;
+            add("Get rocks from " + name + " on the " + nav.EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + "->" + std::to_string(b.mX) + "," + std::to_string(b.mY),
+                {regionFact(e.mFrom), {Key::kRocks, 0}}, {regionFact(e.mTo), {Key::kRocks, entity.mInputs[0] > 0 ? entity.mInputs[0] : 1}}, 300 + e.mCost, step);
+            return;
         }
     }
     if (node >= 0)
@@ -8960,7 +9074,10 @@ void Domain::Builder::SligBursts()
     Domain& d = mD;
     for (const Entity& slig : world.mEntities)
     {
-        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+        // (AO: one a spawner has made, there now: as any other. Zulag 3's path 7, the Slig the lever of 74 sends down on the
+        // lift at 415: "OOPS! A Slig is on that elevator! ... chant and possess the Slig", taken over as it comes down.)
+        const bool made = !nav.Input().mIsAe && slig.mSwitch > 1 && slig.mLive && world.Switch(slig.mSwitch) != 0;
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || (slig.mSwitch > 1 && !made) || d.mStart.Has({Key::Mud(slig.mId), 2}))
         {
             continue;
         }
@@ -9418,6 +9535,80 @@ void Domain::Builder::PickUps()
         const std::size_t index = static_cast<std::size_t>(&rock - world.mLooseRocks.data());
         add("Pick up the rock at " + std::to_string(rock.mX) + "," + std::to_string(rock.mY), {regionFact(cell), {Key::kRocks, world.mRocks}, {Key::RockTaken(index), 0}},
             {{Key::kRocks, world.mRocks + 1}, {Key::RockTaken(index), 1}}, 150, step);
+    }
+}
+
+// AO: a way past flying mines that never leave the time for it (GoToTask, World::mMineBlocked): rocks thrown at them from
+// where he stands before it, each as one comes to where the rock goes (RockBombsTask). A rock sets one off
+// (MovingBomb::VOnThrowableHit) and its blast takes those by it. The Stock Yards' way back, path 4: "Four mines are
+// circling in a pretty cool pattern. If you are good you can take all four out with the 2 rocks you brought with you."
+// (one rock to the plan: what is left is planned for again once it has gone up)
+void Domain::Builder::FlyingMineRocks()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    // (not where what he throws is grenades: one goes through a flying mine and off where it lands. Zulag 3's Door #2,
+    // path 5, the mines of the lever of 329: 4 deaths "with rocks" that were the boom machine's grenades.)
+    if (nav.Input().mIsAe || !world.mRealRocks)
+    {
+        return;
+    }
+    std::set<std::pair<s32, std::vector<u32>>> done;
+    for (const auto& blocked : world.mMineBlocked)
+    {
+        if (blocked.first < 0 || blocked.first >= static_cast<s32>(nav.Edges().size()))
+        {
+            continue;
+        }
+        const s32 from = nav.Edges()[blocked.first].mFrom;
+        std::vector<Goap::Fact> gives;
+        std::vector<u32> live;
+        for (const u32 id : blocked.second)
+        {
+            const Entity* bomb = world.Find(id);
+            if (bomb && world.Switch(bomb->mSwitch) == 0)
+            {
+                gives.push_back({Key::Switch(bomb->mSwitch), 1});
+                live.push_back(id);
+            }
+        }
+        if (gives.empty() || !done.insert({from, live}).second)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eRockBombs;
+        step.mEdge = from;
+        add("Blow up the " + std::to_string(live.size()) + " flying mines by " + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mX) + "," + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mY) +
+                " with rocks from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY),
+            {regionFact(from)}, gives, 300, step);
+        mD.mActions.back().mSpend = {Key::kRocks, 1};
+    }
+}
+
+void Domain::Builder::AlarmSligs()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    for (const auto& alarm : AlarmSpawners(nav, world))
+    {
+        std::set<s32> regions;
+        for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            const NavNode& top = nav.Nodes()[e.mFrom];
+            if (e.mKind != EdgeKind::eHoistDown || InBeamArea(top, *alarm.second) || !InBeamArea(nav.Nodes()[e.mTo], *alarm.second) || top.mRide || !regions.insert(mD.mRegions[e.mFrom]).second)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eAlarmHang;
+            step.mEdge = e.mFrom;
+            step.mEntity = alarm.first->mId;
+            step.mOther = static_cast<u32>(alarm.second->mAlarm);
+            add("Set off the alarm for Slig#" + std::to_string(alarm.first->mId) + " hung from " + std::to_string(top.mX) + "," + std::to_string(top.mY), {regionFact(e.mFrom)},
+                {{Key::Switch(World::HazardSwitch(alarm.first->mId)), 1}}, 400, step);
+        }
     }
 }
 
@@ -12847,6 +13038,8 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         candidates.push_back(fake);
         bombAt.push_back({bx, by});
     }
+    // (the flying mines' tracks, for the bombs' throws)
+    const std::vector<BombCycle::Track> mineTracks = candidates.size() > world.mEntities.size() ? BombCycle::Tracks(in) : std::vector<BombCycle::Track>{};
     for (std::size_t ci = 0; ci < candidates.size(); ci++)
     {
         const Entity& orb = candidates[ci];
@@ -12884,6 +13077,35 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         const s32 floorType = orb.mHalf ? 4 : 0;
         const s32 cell = NavGraph::GridStep(orb.mHalf);
         const s32 scale = orb.mHalf ? 2 : 1;
+        // (for a moving bomb, not from where a mine's track goes by him: he waits there till it comes to its stopper, and
+        // a mine going round comes into him first. Zulag 3's Door #2, path 5: from 362,793 under the left mine's way down,
+        // to throw at the right one, he died 6 times.)
+        const auto onTrack = [&mineTracks, &orb, scale](s32 x, s32 y)
+        {
+            const BombCycle::Box him{x - 22 / scale, y - 55 / scale, x + 22 / scale, y};
+            for (const BombCycle::Track& track : mineTracks)
+            {
+                // (the round of one whose lines lead into one: those it goes along once, as it sets off)
+                const std::vector<s32> xs = BombCycle::Track::Round(track.mXs, track.mLoopFrom);
+                const std::vector<s32> ys = BombCycle::Track::Round(track.mYs, track.mLoopFrom);
+                for (std::size_t i = 0; track.mHalf == orb.mHalf && i < xs.size(); i++)
+                {
+                    const std::size_t j = i + 1 < xs.size() ? i + 1 : i;
+                    const s32 steps = std::max(1, std::max(std::abs(xs[j] - xs[i]), std::abs(ys[j] - ys[i])) / 2);
+                    for (s32 k = 0; k <= steps; k++)
+                    {
+                        const s32 mx = xs[i] + (xs[j] - xs[i]) * k / steps;
+                        const s32 my = ys[i] + (ys[j] - ys[i]) * k / steps;
+                        // (its box about where it is, as BombCycle's WokenWay has it)
+                        if (BombCycle::Box{mx - 13 / scale, my - 26 / scale, mx + 13 / scale, my - 2 / scale}.Meets(him))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        };
         for (const NavLine& line : in.mLines)
         {
             if (line.mType != floorType || line.mY1 != line.mY2 || std::abs(line.mY1 - orb.mY1) > 200)
@@ -12896,7 +13118,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
             {
                 // (from the orb's own screen: off it the orb is not there to be blown up. The Barracks' path 7:
                 // four grenades from 887 and 987 went off by the orb at 1175 on the next screen, and it stayed.)
-                if (x - cell / 2 < lo || x / in.mCamW != orb.mX1 / in.mCamW || (line.mY1 - 5) / in.mCamH != orb.mY1 / in.mCamH)
+                if (x - cell / 2 < lo || x / in.mCamW != orb.mX1 / in.mCamW || (line.mY1 - 5) / in.mCamH != orb.mY1 / in.mCamH || (isBomb && onTrack(x, line.mY1)))
                 {
                     continue;
                 }

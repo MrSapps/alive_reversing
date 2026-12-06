@@ -107,6 +107,18 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             {
                 next = &in.mLines[static_cast<std::size_t>(cur->mNext)];
             }
+            // (with no next of the map, the first track line that starts within 8 of its end, as Collisions::NextLine has it:
+            // Zulag 3's Door #2, path 5, the mine of 604 the lever of 329 sets going, from the end of 641..539,651 onto
+            // 545,652..529,720 and round. Taken to stop at 539, it was nowhere else: "clear for 301 frames" at 440 on the
+            // floor it comes along, and no rounds or stops worked out for it.)
+            for (std::size_t i = 0; !next && in.mMapLaps && cur->mNext < 0 && i < in.mLines.size(); i++)
+            {
+                const NavLine& l = in.mLines[i];
+                if (l.mType == kTrackLine && &l != cur && std::abs(l.mX1 - x) <= 8 && std::abs(l.mY1 - y) <= 8 && !(l.mX2 == l.mX1 && l.mY2 == l.mY1))
+                {
+                    next = &l;
+                }
+            }
             if (!next || (next->mX2 == next->mX1 && next->mY2 == next->mY1))
             {
                 break;
@@ -158,27 +170,32 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             track.mYs.insert(track.mYs.begin(), before->mY1);
             track.mLoopFrom += track.mLoopFrom > 0 ? 1 : 0;
         }
-        // (where it comes to them, on one that goes round: AO's, NavInput::mMapLaps)
-        if (in.mMapLaps && track.mLoopFrom == 0 && track.mXs.size() >= 3)
+        // (where it comes to them, on one that goes round: AO's, NavInput::mMapLaps. Along its round only, from its corner
+        // mLoopFrom, where lines lead into that: Zulag 3's Door #2, path 5, the mine of 604 the lever of 329 sets going,
+        // along 641..539 into the round by its stopper at 533,649..673, where it waits a random time each lap. Watched as
+        // a lap gone round at its pace it was never where it was taken to be, and he died by it at 565, 6 times.)
+        const std::vector<s32> roundXs = Track::Round(track.mXs, track.mLoopFrom);
+        const std::vector<s32> roundYs = Track::Round(track.mYs, track.mLoopFrom);
+        if (in.mMapLaps && track.mLoopFrom >= 0 && roundXs.size() >= 3)
         {
             track.mPace = f.mC;
             std::vector<double> round{0.0};
-            for (std::size_t i = 1; i < track.mXs.size(); i++)
+            for (std::size_t i = 1; i < roundXs.size(); i++)
             {
-                round.push_back(round.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
+                round.push_back(round.back() + std::hypot(static_cast<double>(roundXs[i] - roundXs[i - 1]), static_cast<double>(roundYs[i] - roundYs[i - 1])));
             }
             const double lap = round.back();
             const auto placeAt = [&](double s, double& x, double& y)
             {
                 std::size_t i = 0;
-                while (i + 2 < track.mXs.size() && round[i + 1] < s)
+                while (i + 2 < roundXs.size() && round[i + 1] < s)
                 {
                     i++;
                 }
                 const double span = round[i + 1] - round[i];
                 const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
-                x = track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i]);
-                y = track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i]);
+                x = roundXs[i] + t * (roundXs[i + 1] - roundXs[i]);
+                y = roundYs[i] + t * (roundYs[i + 1] - roundYs[i]);
             };
             for (const NavFeature& stop : in.mFeatures)
             {
@@ -779,11 +796,14 @@ s32 BombCycle::Locate(Bomb& bomb)
 
 void BombCycle::Hover(Bomb& bomb, const Track& track) const
 {
-    const std::size_t n = track.mXs.size();
+    // (its round: the lines that lead into it are gone along once, and Tracks' stoppers are along the round)
+    const std::vector<s32> xs = Track::Round(track.mXs, track.mLoopFrom);
+    const std::vector<s32> ys = Track::Round(track.mYs, track.mLoopFrom);
+    const std::size_t n = xs.size();
     std::vector<double> round{0.0};
     for (std::size_t i = 1; i < n; i++)
     {
-        round.push_back(round.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
+        round.push_back(round.back() + std::hypot(static_cast<double>(xs[i] - xs[i - 1]), static_cast<double>(ys[i] - ys[i - 1])));
     }
     const double lap = round.back();
     if (lap <= 0.0)
@@ -799,15 +819,15 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         double best = -1.0;
         for (std::size_t i = 0; i + 1 < n; i++)
         {
-            const double sx = track.mXs[i + 1] - track.mXs[i];
-            const double sy = track.mYs[i + 1] - track.mYs[i];
+            const double sx = xs[i + 1] - xs[i];
+            const double sy = ys[i + 1] - ys[i];
             const double len2 = sx * sx + sy * sy;
             if (len2 <= 0.0)
             {
                 continue;
             }
-            const double t = std::max(0.0, std::min(1.0, ((x - track.mXs[i]) * sx + (y - track.mYs[i]) * sy) / len2));
-            const double d = std::hypot(track.mXs[i] + t * sx - x, track.mYs[i] + t * sy - y);
+            const double t = std::max(0.0, std::min(1.0, ((x - xs[i]) * sx + (y - ys[i]) * sy) / len2));
+            const double d = std::hypot(xs[i] + t * sx - x, ys[i] + t * sy - y);
             near.push_back({d, round[i] + t * std::sqrt(len2)});
             best = best < 0.0 || d < best ? d : best;
         }
@@ -844,8 +864,26 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         }
         const double span = round[i + 1] - round[i];
         const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
-        return Pt{static_cast<s32>((track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i])) * 256.0), static_cast<s32>((track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i])) * 256.0)};
+        return Pt{static_cast<s32>((xs[i] + t * (xs[i + 1] - xs[i])) * 256.0), static_cast<s32>((ys[i] + t * (ys[i + 1] - ys[i])) * 256.0)};
     };
+    // (not yet on it: on the way in, where Place goes by what it saw)
+    double off = -1.0;
+    for (std::size_t i = 0; i + 1 < n; i++)
+    {
+        const double sx = xs[i + 1] - xs[i];
+        const double sy = ys[i + 1] - ys[i];
+        const double len2 = sx * sx + sy * sy;
+        const double t = len2 > 0.0 ? std::max(0.0, std::min(1.0, ((bomb.mNow.mX / 256.0 - xs[i]) * sx + (bomb.mNow.mY / 256.0 - ys[i]) * sy) / len2)) : 0.0;
+        const double d = std::hypot(xs[i] + t * sx - bomb.mNow.mX / 256.0, ys[i] + t * sy - bomb.mNow.mY / 256.0);
+        off = off < 0.0 || d < off ? d : off;
+    }
+    if (off > 4.0)
+    {
+        bomb.mFuture.clear();
+        bomb.mFutureStops.clear();
+        bomb.mHoverS = -1.0;
+        return;
+    }
     const double was = bomb.mHoverS;
     double s = along(bomb.mNow.mX / 256.0, bomb.mNow.mY / 256.0, was);
     bomb.mHoverS = s;

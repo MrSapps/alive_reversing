@@ -1204,6 +1204,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                 area.mX2 = tlv.mBottomRightX;
                 area.mY2 = tlv.mBottomRightY;
                 area.mDisable = detector.mDisableSwitchId;
+                area.mAlarm = detector.mAlarmSwitchId;
                 area.mHalf = detector.mScale == relive::reliveScale::eHalf;
                 world.mBeamAreas.push_back(area);
             }
@@ -2444,6 +2445,54 @@ static void MarkAoTunnelSligs(NavInput& in, const World& world)
     }
 }
 
+// AO: two Sligs awake on one floor of one screen, walking their beats: that stretch of floor is not gone onto until both are dead
+// (FeatureKind::eDanger, mA 1, each one's World::HazardSwitch), as walked through they shoot him whichever way they face. They
+// are taken over one after the other from above (Domain's pair, SligBursts): "Go to the screen on the left and possess a
+// Slig. When he gets shot, possess the other and kill him", Zulag 3's Door #3, path 7, the Sligs of 1339..1589 at 1274.
+static void MarkAoSligPairs(NavInput& in, const World& world)
+{
+    if (in.mIsAe)
+    {
+        return;
+    }
+    const auto live = [](const Entity& s)
+    { return s.mKind == EntityKind::eSlig && !s.mGone && s.mSwitch <= 1 && s.mState != 1 && s.mBeatMax > s.mBeatMin; };
+    for (const Entity& slig : world.mEntities)
+    {
+        if (!live(slig))
+        {
+            continue;
+        }
+        const Entity* pair = nullptr;
+        s32 others = 0;
+        for (const Entity& other : world.mEntities)
+        {
+            if (&other != &slig && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
+                other.CentreX() / in.mCamW == slig.CentreX() / in.mCamW && other.mY2 / in.mCamH == slig.mY2 / in.mCamH)
+            {
+                others++;
+                pair = &other;
+            }
+        }
+        if (others != 1 || !live(*pair) || std::abs(pair->mY2 - slig.mY2) > 10)
+        {
+            continue;
+        }
+        const s32 scale = slig.mHalf ? 2 : 1;
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = std::min(slig.mBeatMin, pair->mBeatMin) - 40 / scale;
+        f.mX2 = std::max(slig.mBeatMax, pair->mBeatMax) + 40 / scale;
+        f.mY1 = slig.mY2 - 60 / scale;
+        f.mY2 = slig.mY2 + 6;
+        f.mHalf = slig.mHalf;
+        f.mA = 1;
+        f.mId = slig.mId;
+        f.mSwitch = World::HazardSwitch(slig.mId);
+        in.mFeatures.push_back(f);
+    }
+}
+
 // AO: the invisible switch that sets a Slog kennel going, on his floor: not crossed until the kennel has let out all it has
 // (World::KennelSwitch), as they come out after him there three at a time. A Slig taken over gets them (ClearSligTask
 // holds facing the kennel). Zulag 2's path 10, the kennel of 4673 by the lever of 4625 and its switch of 4499..4599: "Go
@@ -2457,7 +2506,10 @@ static void MarkAoKennels(NavInput& in, const World& world)
     const std::size_t count = in.mFeatures.size();
     for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
     {
-        const s32 sw = world.mSlogSpawners[i][2];
+        // (Only a kennel that lets out more than one: a spawner of a single Slog is a Slog like any other, run from and
+        // jumped clear of. The Stock Yards' way back, path 4's Slog of 1241 on switch 88: "A Slog will chase you so run
+        // into the next room and jump to the ledge".)
+        const s32 sw = world.mSlogSpawners[i][3] > 1 ? world.mSlogSpawners[i][2] : 0;
         for (std::size_t k = 0; k < count && sw > 1; k++)
         {
             const NavFeature z = in.mFeatures[k];
@@ -2575,6 +2627,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkSleeperMines(input, world);
     MarkSlogMines(input, world);
     MarkAoTunnelSligs(input, world);
+    MarkAoSligPairs(input, world);
     MarkAoKennels(input, world);
     MarkSentries(input, world);
     MarkDrilledSlogs(input, world);
@@ -3177,6 +3230,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
+    world.mRealRocks = isAe ? gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eRock_105 : gThrowableFromOverlayIdAO[map.mOverlayId] == AOTypes::eRock_70;
     world.mLooseRocks.clear();
     for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
     {
@@ -3389,6 +3443,16 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         // (a timed mine has the same type)
         const ::MovingBomb* pBomb = isAe ? dynamic_cast<::MovingBomb*>(pObj) : nullptr;
         const AO::MovingBomb* pAoBomb = isAe ? nullptr : dynamic_cast<AO::MovingBomb*>(pObj);
+        // (AO: one that is there is not gone, whatever its TLV says: put back by a save from before a grenade got it, its
+        // TLV stays deleted. Zulag 3's Door #2, path 5: back to f=18521 from after the mine of 533,699 was blown up, it was
+        // taken for gone, and the run-jump past it planned and died at 18 times.)
+        for (std::size_t k = 0; pAoBomb && pAoBomb->mState != AO::MovingBomb::States::eBlowingUp_6 && pAoBomb->mState != AO::MovingBomb::States::eKillMovingBomb_7 && k < world.mEntities.size(); k++)
+        {
+            if (world.mEntities[k].mKind == EntityKind::eMovingBomb && k < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pAoBomb->mTlvId)
+            {
+                world.mEntities[k].mGone = false;
+            }
+        }
         // (nor one that waits with no speed to start at: a hazard where it is, Domain. One with a speed to start at is a
         // flying mine that is still for now, there in the way of what goes past it: Scrabania's path 7, the one of 52 in
         // the gap at 5607,1740, which a running jump over the gap went into.)
@@ -3899,6 +3963,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkSleeperMines(in, things);
     MarkSlogMines(in, things);
     MarkAoTunnelSligs(in, things);
+    MarkAoSligPairs(in, things);
     MarkAoKennels(in, things);
     MarkSentries(in, things);
     MarkDrilledSlogs(in, things);

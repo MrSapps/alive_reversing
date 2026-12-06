@@ -13,6 +13,9 @@ namespace Bot {
 static const u32 kModalInput = 0x80000000u;
 static const s32 kMaxCheckpoints = 8;
 static const s32 kAttemptsPerCheckpoint = 6;
+// AO: the last-resort tries from one save, each held back two frames more: 0 to 78 frames, past a Scrab's whole
+// round (Bot::SweepInstead)
+static const s32 kSweepTries = 40;
 static const u32 kCheckpointEveryFrames = 90;
 // Looking ahead: how often a save is taken with a Slig awake on the screen, and how many tries may fail without a
 // save somewhere new before being hurt is put up with (and as many again before it is given up)
@@ -464,6 +467,23 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             }
             // (a lever used from the trap door on its right: Domain)
             const bool right = step.mOther == 1;
+            // (AO: a lever that has a spawner on its screen make a Slig: pulled, and the Slig chanted at straight away, as it
+            // comes. Zulag 3's path 7, the lever of 74 and the Slig the lift brings down to it: "OOPS! A Slig is on that
+            // elevator! ... chant and possess the Slig". Left to come, it shot him by the lever.)
+            const Entity* thing = mWorld.Find(entity);
+            for (const Entity& spawner : !mIsAe && mKnow && thing && thing->mKind == EntityKind::eLever && value == 1 && thing->mSwitch > 1 ? mWorld.mEntities : std::vector<Entity>{})
+            {
+                if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == thing->mSwitch && !spawner.mLive && !spawner.mGone && spawner.mHalf == thing->mHalf &&
+                    mKnow->mNav.CameraOf(spawner.CentreX(), spawner.mY2 - 5) == mKnow->mNav.CameraOf(thing->CentreX(), thing->mY2 - 5))
+                {
+                    Log("Lever#" + std::to_string(entity) + " makes Slig#" + std::to_string(spawner.mId) + " on its screen: chanting at it as soon as it is pulled");
+                    std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
+                    take->Taking(spawner.mId);
+                    auto use = std::make_unique<UseTask>(entity, value);
+                    use->NoLiftWait();
+                    return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(take));
+                }
+            }
             return std::make_unique<ClearSligTask>(entity, [entity, value, right]() -> std::unique_ptr<Task>
                                                    {
                                                        auto use = std::make_unique<UseTask>(entity, value);
@@ -607,6 +627,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                    { return std::make_unique<KillTask>(entity); }, true);
         }
         case StepKind::eRocks:
+            if (step.mOther == 1)
+            {
+                return std::make_unique<SackHopTask>(step.mEdge);
+            }
             return std::make_unique<GetRocksTask>(step.mEntity);
         case StepKind::eBlow:
             return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge);
@@ -826,6 +850,23 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<ShrykullTask>(step.mEdge);
         case StepKind::eRingBlast:
             return std::make_unique<ShrykullTask>(step.mEdge, true);
+        case StepKind::eAlarmHang:
+            return std::make_unique<AlarmHangTask>(step.mEdge, step.mEntity, static_cast<s32>(step.mOther));
+        case StepKind::eRockBombs:
+        {
+            std::vector<u32> bombs;
+            for (const Goap::Fact& f : action.mEffects)
+            {
+                for (const Entity& e : mWorld.mEntities)
+                {
+                    if (e.mKind == EntityKind::eMovingBomb && f.mKey == Key::Switch(e.mSwitch))
+                    {
+                        bombs.push_back(e.mId);
+                    }
+                }
+            }
+            return std::make_unique<RockBombsTask>(step.mEdge, bombs);
+        }
         case StepKind::eRingMud:
             return std::make_unique<RingMudTask>(step.mEntity, step.mEdge);
         case StepKind::eLeadBees:
@@ -1199,6 +1240,10 @@ bool Bot::Replan(BaseMap& map)
             bestFacts = rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
             // (AO: with no grenades, and a boom machine here: stocked up first. Zulag 3's doors 2 and 3 want them and have
             // none to be had safely on the way in: "Enter the door on the right and stock up on grenades", path 9's)
+            // (and with no rocks, a sack of rocks hopped into off a floor's end here (Domain's RockSackThing), whose sack
+            // never runs out: the Stock Yards' way back, path 4 on into path 3, whose own sack is back past its Slog and
+            // whose bird portal has mines by it: "make sure to go back and reload your rock supply. You'll want 2 rocks
+            // before you continue")
             for (std::size_t i = 0; !mIsAe && mWorld.mRocks == 0 && !mWorld.CarriesMeat() && i < actions.size(); i++)
             {
                 const DomainStep& st = domain.mSteps[actions[i].mTag];
@@ -1211,12 +1256,16 @@ bool Bot::Replan(BaseMap& map)
                 {
                     machine = machine || (mWorld.mEntities[k].mId == st.mEntity && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
                 }
-                const Goap::Plan stock = machine ? Goap::Planner::Find(domain.mStart, actions[i].mEffects, actions) : Goap::Plan{};
+                const bool hopSack = st.mOther == 1;
+                // (a rock out of the sack and lying about already: picked up, not another hop into the sack, which gives
+                // whenever he has none, so that hop followed hop until one killed him)
+                const std::vector<Goap::Fact> want = hopSack && !mWorld.mLooseRocks.empty() ? std::vector<Goap::Fact>{{Key::kRocks, mWorld.mRocks + 1}} : actions[i].mEffects;
+                const Goap::Plan stock = machine || hopSack ? Goap::Planner::Find(domain.mStart, want, actions) : Goap::Plan{};
                 if (stock.mFound && !stock.mSteps.empty())
                 {
                     best = stock;
-                    bestGoal = "Stock up on grenades before leaving";
-                    bestFacts = actions[i].mEffects;
+                    bestGoal = machine ? "Stock up on grenades before leaving" : "Stock up on rocks before leaving";
+                    bestFacts = want;
                     break;
                 }
             }
@@ -1502,7 +1551,9 @@ bool Bot::Replan(BaseMap& map)
             // (in AO a walk goes on from one screen's floor to the next's over the gap between cameras, and the
             // first cell past the gap is no place to stop: a step back from it is a step back over the gap.
             // Rupture Farms' path 15, to and fro between 7783 and 8437 for a thousand frames.)
-            if (e.mKind != EdgeKind::eWalk || e.mLeft != firstEdge.mLeft || (mIsAe && nav.Nodes()[e.mTo].mLine != nav.Nodes()[firstEdge.mTo].mLine))
+            // (nor on past one that ends on a lift's platform: the ride is between. Zulag 3's path 7, onto the lift at
+            // 440,1274 and off it at 390,694: gone for in one, the ride was kept off and there was no way.)
+            if (e.mKind != EdgeKind::eWalk || e.mLeft != firstEdge.mLeft || (mIsAe && nav.Nodes()[e.mTo].mLine != nav.Nodes()[firstEdge.mTo].mLine) || nav.Nodes()[to].mLiftStop >= 0)
             {
                 break;
             }
@@ -1920,6 +1971,37 @@ void Bot::BanEdge(s32 edge)
     }
 }
 
+bool Bot::MineBlockEdge(s32 edge)
+{
+    if (mIsAe || !mKnow || edge < 0)
+    {
+        BanEdge(edge);
+        return false;
+    }
+    const NavGraph& nav = mKnow->mNav;
+    const NavEdge& e = nav.Edges()[edge];
+    const s32 camFrom = nav.CameraOf(nav.Nodes()[e.mFrom].mX, nav.Nodes()[e.mFrom].mY - 5);
+    const s32 camTo = nav.CameraOf(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY - 5);
+    std::vector<u32> bombs;
+    for (const Entity& bomb : mWorld.mEntities)
+    {
+        const s32 cam = nav.CameraOf(bomb.CentreX(), bomb.mY2 - 5);
+        if (bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && mWorld.Switch(bomb.mSwitch) == 0 && bomb.mHalf == nav.Nodes()[e.mFrom].mHalf && (cam == camFrom || cam == camTo))
+        {
+            bombs.push_back(bomb.mId);
+        }
+    }
+    if (bombs.empty())
+    {
+        BanEdge(edge);
+        return false;
+    }
+    Log("the way " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " wants the " +
+        std::to_string(bombs.size()) + " flying mines of its screen gone");
+    mKnow->mMineBlocked[edge] = bombs;
+    return true;
+}
+
 NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFacing) const
 {
     const PathKnowledge* know = mKnow;
@@ -2103,6 +2185,20 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             *refused = __LINE__;
             return -1;
+        }
+        // (AO: one the flying mines leave no time for, while they are about: Bot::MineBlockEdge)
+        const auto mined = know->mMineBlocked.find(idx);
+        if (mined != know->mMineBlocked.end())
+        {
+            for (const u32 id : mined->second)
+            {
+                const Entity* bomb = world->Find(id);
+                if (bomb && world->Switch(bomb->mSwitch) == 0)
+                {
+                    *refused = __LINE__;
+                    return -1;
+                }
+            }
         }
         if (e.mKind == EdgeKind::eMount)
         {
@@ -3421,6 +3517,13 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     mCheckpoints.push_back(std::move(saved));
     mLastCheckpointFrame = mAbe.mFrame;
     mAttempt = 0;
+    // (a save made on the screen swept for: he got there and lived, the race is behind him. Saves on the screens on
+    // the way in are dropped again at the next death, SweepInstead.)
+    if (mResort > 0 && (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera == mResortScreen)
+    {
+        Log("past the race swept for (" + std::to_string(mResort) + " tries)");
+        mResort = 0;
+    }
     if (look)
     {
         // Somewhere no save of this run was taken yet: the tries have got him on. (Every place is kept: with only
@@ -3906,16 +4009,39 @@ void Bot::OnDeath(BaseMap& map)
         TryFailed(map, "died");
         return;
     }
+    // (sweeping, last resort: nothing is given up on, it is all the same try again a little later. A death on
+    // another screen is another matter, for the usual ways.)
+    if (mResort > 0 && (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera != mResortScreen)
+    {
+        mResort = 0;
+    }
+    const bool sweeping = !mIsAe && mResort > 0;
     const s32 deathsHere = ++mDeathCells[{mAbe.mX / 25, mAbe.mY / 20}];
-    if (deathsHere == 6 || deathsHere == 12)
+    if (!sweeping && (deathsHere == 6 || deathsHere == 12))
     {
         // The same place again and again: what he was doing there doesn't work
         // (where there is another way to where it goes, as below: the only way ruled out leaves no plan. FeeCo's
         // Executive Offices in the run from Bonewerkz: the walk at 1209,369, the one way back along that ledge,
         // ruled out after six deaths by its flying Slig.)
+        // (AO: with a flying mine in sight on this screen, the way is one it leaves no time for after all: kept for the
+        // planner as one that wants it gone, MineBlockEdge. The Stock Yards' way back, path 4's screen the alarm sets
+        // its mine going round on: "throw the rock and take out the hovering mine. Make sure you are standing far to the
+        // left so the shockwave doesn't kill you". Timed, he died there at 3362 and 3412 over and over.)
+        // (by the map: the one that got him went up with him, and is not about to be seen. One that goes round from the
+        // start, or that its switch has set going.)
+        bool flying = false;
+        for (const Entity& bomb : mIsAe || !mKnow ? std::vector<Entity>{} : mWorld.mEntities)
+        {
+            flying = flying || (bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mHalf == mAbe.mHalfScale && (bomb.mInputs[0] <= 1 || mWorld.Switch(bomb.mInputs[0], true) != 0) &&
+                                mKnow->mNav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5));
+        }
         if (mCurrentEdge >= 0 && mKnow)
         {
-            if (OtherWayThan(mCurrentEdge))
+            if (flying && deathsHere == 6)
+            {
+                MineBlockEdge(mCurrentEdge);
+            }
+            else if (OtherWayThan(mCurrentEdge))
             {
                 BanEdge(mCurrentEdge);
             }
@@ -3926,9 +4052,13 @@ void Bot::OnDeath(BaseMap& map)
             Log("giving up on " + mTaskAction + ": Abe has died " + std::to_string(deathsHere) + " times at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY));
         }
     }
-    if (deathsHere >= 20)
+    if (!sweeping && deathsHere >= 20)
     {
-        Stuck("Abe keeps dying at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY) + (mTask ? " doing " + mTask->Name() : ""));
+        const std::string why = "Abe keeps dying at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY) + (mTask ? " doing " + mTask->Name() : "");
+        if (!SweepInstead(map, why))
+        {
+            Stuck(why);
+        }
         return;
     }
     mPilotActive = false;
@@ -3936,7 +4066,7 @@ void Bot::OnDeath(BaseMap& map)
     if (mCurrentEdge >= 0 && mKnow)
     {
         const EdgeKind kind = mKnow->mNav.Edges()[mCurrentEdge].mKind;
-        if ((kind == EdgeKind::eFall || kind == EdgeKind::eHop || kind == EdgeKind::eRunJump) && ++mEdgeDeaths[mCurrentEdge] >= 2)
+        if (!sweeping && (kind == EdgeKind::eFall || kind == EdgeKind::eHop || kind == EdgeKind::eRunJump) && ++mEdgeDeaths[mCurrentEdge] >= 2)
         {
             // (where there is another way to where it goes. The only way is tried again, a little later each
             // time, until the same cell has killed him twenty times: ruled out after two, it left no plan at
@@ -3961,6 +4091,14 @@ void Bot::OnDeath(BaseMap& map)
         Stuck("died with nothing to go back to");
         return;
     }
+    if (sweeping)
+    {
+        if (!SweepInstead(map, "died again"))
+        {
+            StuckNow("died again, at every moment tried (" + std::string(mTask ? mTask->Name() : "no task") + ")");
+        }
+        return;
+    }
     // Dead on the very frame the last try from here died on: it was settled before this checkpoint
     if (mCheckpoints.back().mLastDeathFrame == mAbe.mFrame)
     {
@@ -3978,7 +4116,11 @@ void Bot::OnDeath(BaseMap& map)
     Saved& saved = mCheckpoints.back();
     if (saved.mAttempts >= kAttemptsPerCheckpoint * 2)
     {
-        Stuck("died " + std::to_string(saved.mAttempts) + " times from the oldest checkpoint" + (mTask ? " doing " + mTask->Name() : ""));
+        const std::string why = "died " + std::to_string(saved.mAttempts) + " times from the oldest checkpoint" + (mTask ? " doing " + mTask->Name() : "");
+        if (!SweepInstead(map, why))
+        {
+            Stuck(why);
+        }
         return;
     }
     saved.mAttempts++;
@@ -3992,6 +4134,49 @@ void Bot::OnDeath(BaseMap& map)
     // ledge: the Scrab stood under it each of thirteen times, as it never did in a run of the trial alone.)
     // (from the second try on: the first is as it always was, with whatever the death taught)
     mHold = 3 * std::max(0, mAttempt - 1);
+}
+
+bool Bot::SweepInstead(BaseMap& map, const std::string& why)
+{
+    // AO only, and only where the bot would otherwise stop for good: a death that keeps coming whatever is given up
+    // on, with no rewinds for being stuck left in this path (Bot::Stuck). What is left is a race whose window is a
+    // frame or two wide, which the game being the same each time lets a sweep find where working it out can't: the
+    // newest save again, each try held back two frames more than the last, up to a Scrab's whole round. (The Scrabs'
+    // nest, camera 11: in at a run, turn and jump for the hoist at 7483 with camera 10's floor Scrab after him. By
+    // hand he lives when it comes onto the screen 32 or 33 frames after him, and dies at 21, 22, 34 and 38.)
+    // (not while a give-up still leaves another plan: Zulag 3's path 5, a running jump past a mine that no moment
+    // saves, swept from the first deaths on, never went off for the grenades that blow it up.)
+    if (mIsAe || mCheckpoints.empty() || mResort >= kSweepTries || (mAuto && LookNow()))
+    {
+        return false;
+    }
+    const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
+    if (mResort == 0)
+    {
+        if (mCheckpoints.size() >= 2 && mStuckRewinds[key] < 12)
+        {
+            return false;
+        }
+        mResortFrame = mCheckpoints.back().mCheckpoint.mFrame;
+        mResortScreen = (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera;
+    }
+    // (each try from the same save: the ones made on the way in the try before are dropped)
+    while (mCheckpoints.size() > 1 && mCheckpoints.back().mCheckpoint.mFrame > mResortFrame)
+    {
+        mCheckpoints.pop_back();
+    }
+    Saved& saved = mCheckpoints.back();
+    const s32 hold = 2 * mResort;
+    mResort++;
+    mPilotActive = false;
+    mBits = 0;
+    mCurrentEdge = -1;
+    mErrandPath = -1;
+    Log(why + ": the last resort, back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " held back " + std::to_string(hold) + " frames (" + std::to_string(mResort) + " of " +
+        std::to_string(kSweepTries) + ")");
+    RewindTo(map, saved);
+    mHold = hold;
+    return true;
 }
 
 // A Mudokon that was to work with him is dead, and he is not: nothing takes that back but the game put back to
@@ -4251,6 +4436,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
         return true;
     };
     mWorld.mExitUses = mKnow->mExitUses;
+    mWorld.mMineBlocked = mKnow->mMineBlocked;
     mWorld.mTakeOverAcross = mKnow->mAcrossScales;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
@@ -4784,6 +4970,35 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                 if (cells <= 2 && !something)
                 {
                     continue;
+                }
+                // (AO: nor a pocket, with nothing done there and every way out of it back into where he has been: there
+                // is nothing to find there, and getting back out may be the hard part. The Scrabs' nest, camera 11: the
+                // ledge of 7697..7758 over the Scrab's floor, gone to as somewhere new once the race up to the lever
+                // ledge had been given up on. Its one way on is back past that Scrab, and 400 deaths came of that walk
+                // back instead of the race, which a sweep can find the moment for, SweepInstead.)
+                if (!mIsAe && !something)
+                {
+                    bool out = false;
+                    bool onward = false;
+                    for (const Goap::Action& a : domain.mActions)
+                    {
+                        if (domain.mSteps[a.mTag].mKind != StepKind::eCross || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kRegion, region}) == a.mPre.end())
+                        {
+                            continue;
+                        }
+                        for (const Goap::Fact& e : a.mEffects)
+                        {
+                            if (e.mKey == Key::kRegion && e.mValue != region)
+                            {
+                                out = true;
+                                onward = onward || mRegionsBeen.count({pathKey, e.mValue}) == 0;
+                            }
+                        }
+                    }
+                    if (out && !onward)
+                    {
+                        continue;
+                    }
                 }
             }
             const Goap::Fact fact{Key::kRegion, region};
@@ -5399,6 +5614,37 @@ bool Bot::FlierThreat() const
     return false;
 }
 
+// AO: a floor a Slig that is awake walks, near the cell: up onto it from a Slog, it shoots him, and off it again he is back
+// down with the Slog. By what is seen and by the map (it is a screen or two off when he sets off, and seen only as he comes
+// onto it; 150 past the ends of its beat). The Stock Yards' way back, path 3: the Slig of 2588 on the ledge of 2513..2663,697
+// over the tunnel, which is the way on: "roll through the tunnel below the Slig". (Its beat ends at 3425: the ledge of 3587
+// past the gap, up out of the Slog's reach, is gone on from at once: "Run to the right before the Slig arrives".)
+static bool AoSligFloor(const NavGraph& nav, const World& world, const NavNode& node)
+{
+    if (nav.Input().mIsAe)
+    {
+        return false;
+    }
+    for (const SligAt& slig : world.mSligs)
+    {
+        if (!slig.mAsleep && !slig.mPossessed && std::abs(slig.mY - node.mY) <= 30 && std::abs(slig.mX - node.mX) < 400)
+        {
+            return true;
+        }
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        const s32 lo = slig.mBeatMax > slig.mBeatMin ? slig.mBeatMin : slig.CentreX();
+        const s32 hi = slig.mBeatMax > slig.mBeatMin ? slig.mBeatMax : slig.CentreX();
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState != 1 && slig.mSwitch <= 1 && slig.mHalf == node.mHalf && std::abs(slig.mY2 - node.mY) <= 30 && node.mX >= lo - 150 &&
+            node.mX <= hi + 150)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool& inTime, s32& fromX, s32* lastEdge) const
 {
     const NavGraph& nav = mKnow->mNav;
@@ -5413,6 +5659,12 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
     {
         const NavNode& a = graph->Nodes()[e.mFrom];
         const NavNode& b = graph->Nodes()[e.mTo];
+        // (AO: nor by way of a floor a Slig that is awake walks, AoSligFloor: the run up onto the ledge of 2513 was the way
+        // to the refuge past the tunnel at 3637)
+        if (AoSligFloor(*graph, *worldNow, b))
+        {
+            return -1;
+        }
         // (not towards it along its floor, and only by what is quick)
         if (std::abs(b.mY - floorY) <= 45 && (b.mX - a.mX) * side > 0)
         {
@@ -5512,6 +5764,11 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
                               {
                                   return false;
                               }
+                          }
+                          // (AO: nor up onto the floor of a Slig that is awake there: AoSligFloor)
+                          if (AoSligFloor(*graph, *worldNow, node))
+                          {
+                              return false;
                           }
                           return true;
                       }, awayOnly, way) || way.empty())
@@ -5802,7 +6059,14 @@ std::unique_ptr<Task> Bot::MakeFlee()
         const bool luring = mTask && mTask->Name().rfind("Lure Slig#", 0) == 0;
         for (const SligAt& slig : luring ? std::vector<SligAt>{} : mWorld.mSligs)
         {
-            const s32 near = mAbe.mHalfScale ? 100 : 200;
+            // (AO: or one level with him across a gap on his screen, facing him: it shoots across, and the way is off its
+            // screen. The Stock Yards' way back, path 3: up on the ledge of 3587..3687,697 out of the Slog's reach, the Slig
+            // of the ledge over the tunnel walks to the end of its beat at 3425 and shoots him from there: "Run to the right
+            // before the Slig arrives to kill you". Walked to the screen's edge at 3687, he was shot at 3625 each time.)
+            const s32 sligNode = !mIsAe && node >= 0 ? nav.NodeAt(slig.mX, slig.mY, slig.mHalf, 30) : -1;
+            const bool across = sligNode >= 0 && nav.Nodes()[sligNode].mLine != nav.Nodes()[node].mLine && std::abs(slig.mY - mAbe.mY) <= 10 && slig.mFacingLeft == (mAbe.mX < slig.mX) &&
+                                !Domain::WallBetween(nav, slig.mX, mAbe.mX, mAbe.mY, mAbe.mHalfScale);
+            const s32 near = (mAbe.mHalfScale ? 100 : 200) * (across ? 2 : 1);
             // (AO: or one coming down onto his floor from just over it, falling in or on a lift: Zulag 2's path 2, the Slig
             // the lever of 2513 lets fall onto the lift beside him, shot him as it stopped. Motions 7, 41 and 48.)
             const bool coming = !mIsAe && slig.mY < mAbe.mY && mAbe.mY - slig.mY <= 150 && (slig.mMotion == 7 || slig.mMotion == 41 || slig.mMotion == 48);
@@ -5930,9 +6194,11 @@ std::unique_ptr<Task> Bot::MakeFlee()
             }
             const NavGraph* graph = &nav;
             const s32 floorY = mAbe.mY;
-            const auto away = [graph, floorY](s32 n)
+            const auto away = [graph, floorY, across, cam](s32 n)
             {
-                return std::abs(graph->Nodes()[n].mY - floorY) > 45;
+                // (across a gap: off its screen only. Down off the ledge was onto the Slog's floor under it, and back over the
+                // gap onto the Slig's own: the Stock Yards' way back, path 3.)
+                return across ? graph->CameraOf(graph->Nodes()[n].mX, graph->Nodes()[n].mY - 5) != cam : std::abs(graph->Nodes()[n].mY - floorY) > 45;
             };
             std::vector<s32> way;
             // (as far as he runs in the time it takes to shoot: measured on the Mines' path 10, shot 96 frames
@@ -5964,9 +6230,9 @@ std::unique_ptr<Task> Bot::MakeFlee()
             };
             // (AO: down a hoist from where he stands, the first thing: Zulag 2's path 2, at the hoist of 2488 by the lever)
             const bool ao = !mIsAe;
-            const auto hoistDown = [ao, node](const NavEdge& e)
+            const auto hoistDown = [ao, node, across](const NavEdge& e)
             {
-                return ao && e.mKind == EdgeKind::eHoistDown && e.mFrom == node;
+                return ao && !across && e.mKind == EdgeKind::eHoistDown && e.mFrom == node;
             };
             const NavGraph::EdgeCost quickOnly = [&all, doors, &drop, &leap, &hoistDown, coming](const NavEdge& e) -> s32
             {

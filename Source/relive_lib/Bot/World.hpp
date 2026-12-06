@@ -347,6 +347,8 @@ struct BeamArea final
     s32 mY2 = 0;
     // The switch that turns it off
     s32 mDisable = 0;
+    // The switch its alarm sets (AO: a Slig spawner on it makes its Slig then)
+    s32 mAlarm = 0;
     bool mHalf = false;
 };
 
@@ -562,6 +564,10 @@ struct World final
     FlownAt mFlown;
     // Rocks Abe has on him, and those lying about
     s32 mRocks = 0;
+    // What he has on him (mRocks) and what the sacks give are rocks, not grenades, bones or meat (the level's throwable,
+    // gThrowableFromOverlayId): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
+    // grenade never calls)
+    bool mRealRocks = false;
     std::vector<RockAt> mRocksDown;
     // The ones in the air
     std::vector<RockAt> mRocksFlying;
@@ -974,6 +980,11 @@ struct World final
     // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
     // planner (see the cost of an exit)
     std::map<s32, s32> mExitUses;
+    // AO: ways (edges of the path) whose flying mines' laps never leave the time to go past them (GoToTask), and the
+    // moving bombs (their entities) of that screen: the bot's, for the planner, which has them gone first (rocks,
+    // Domain's FlyingMineRocks). The Stock Yards' way back, path 4's four mines circling by the way out at 4711:
+    // "Four mines are circling in a pretty cool pattern. If you are good you can take all four out with the 2 rocks".
+    std::map<s32, std::vector<u32>> mMineBlocked;
     // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
     // no plan without it, Bot::NoPlanAtAll)
     bool mTakeOverAcross = false;

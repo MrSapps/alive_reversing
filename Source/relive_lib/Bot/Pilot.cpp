@@ -413,7 +413,10 @@ PilotStatus Pilot::StepRunWell(const AbeState& abe, u32& bits)
             return Fail("never got to the well");
         }
         bool letGo = false;
-        if (abe.mMove == Move::eRun && abe.mMotion == 33)
+        // The run loop is AE's motion 33 and AO's 35 (AE's 35 is no run, AO's 33 is the running jump's middle);
+        // AO's stops at the same two frames. Measured in the Scrabanian Temple's path 9, the well at 1354: with only
+        // AE's number AO let go as he got to the well, and the slide took him 25 pixels past it.
+        if (abe.mMove == Move::eRun && (abe.mMotion == 33 || abe.mMotion == 35))
         {
             const s32 af = abe.mAnimFrame;
             const s32 frames = af <= 4 ? 4 - af : af <= 12 ? 12 - af : 20 - af;

@@ -154,7 +154,9 @@ public:
         // scrabania, scrabania_temple, monsaic_lines, ...) instead of the engine's old names (forest, desert, lines, ...),
         // so a level reference, e.g. where a path transition goes, reads the same everywhere.
         // 22: express wells resolve their movie against both destinations (mOnMovie1/2/3 beside mMovie1/2/3).
-        static constexpr u32 kPathVersion = 22;
+        // 23: AO local wells keep their exit/off velocities as the game has them (22 took AE's path start
+        // position off positive ones, so AO's rightward wells threw Abe left).
+        static constexpr u32 kPathVersion = 23;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.

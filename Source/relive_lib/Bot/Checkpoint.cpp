@@ -40,6 +40,14 @@ bool Checkpoint::CanSave(BaseMap& map)
         {
             return false;
         }
+        // (AO: nor with a grenade of his on its way or going off: the tries from a save taken then had the mine it was
+        // for back, and him dead in its blast. Zulag 3's Door #2, path 5, the grenade from 315,692 at the mine of 533,699:
+        // gone in the try it was thrown in, there again in every try from the saves of f=18621 and 18688, the bot sure
+        // it was gone.)
+        if (pObj && GetGameType() == GameType::eAo && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eAirExplosion) && !pObj->GetDead())
+        {
+            return false;
+        }
     }
     return sControlledCharacter && sControlledCharacter->mHealth > FP_FromInteger(0) && gNumCamSwappers == 0 && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && !map.mPendingSaveRestore && !map.GetActiveModal();
 }

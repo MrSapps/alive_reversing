@@ -306,6 +306,30 @@ private:
 };
 
 // Jump into a rock sack and pick up the rocks that fall out
+// AO: a rock sack that hangs past the end of a floor, over a drop (Domain's RockSackThing): to the cell the hop (or running
+// jump) mEdge sets off from, and that jump through it. The rock that comes out falls to the floor below, to be picked up.
+class SackHopTask final : public Task
+{
+public:
+    explicit SackHopTask(s32 edge)
+        : mEdge(edge)
+    {
+    }
+    ~SackHopTask() override;
+    std::string Name() const override
+    {
+        return "Hop into the rock sack by edge " + std::to_string(mEdge);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mEdge = -1;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mGoes = 0;
+    bool mHopped = false;
+    s32 mFrames = 0;
+};
+
 class GetRocksTask final : public Task
 {
 public:
@@ -1272,6 +1296,8 @@ private:
     bool mDropTimed = false;
     // Turned away from a running jump with a one-cell run-up, so that its run starts out of the turn
     bool mJumpTurned = false;
+    // AO: stepped back a cell for a run up to a running jump whose takeoff is where he stood (RunJumpStep)
+    bool mJumpBackedUp = false;
     // The frames waited at the top of a hoist for the Sligs below to walk away
     s32 mDropWait = 0;
     s32 mLastFrom = -1;
@@ -1597,6 +1623,11 @@ public:
         mSide = side;
         mSideChosen = true;
     }
+    // Not waiting for the lift it sends for to be there (AO: it brings a Slig, chanted at as it comes)
+    void NoLiftWait()
+    {
+        mNoLiftWait = true;
+    }
     // What to hold as he lands, where using it drops him (a lock that opens the trap door he stands on)
     void SetAfter(u32 bits)
     {
@@ -1635,6 +1666,7 @@ private:
     s32 mLookTaps = 0;
     s32 mDucks = 0;
     s32 mClockWaits = 0;
+    bool mNoLiftWait = false;
     s32 mLiftWaits = 0;
     std::function<bool(const Bot& bot)> mWhen;
     std::function<bool(const Bot& bot, s32 ahead)> mWhenAhead;
@@ -3173,6 +3205,81 @@ private:
     bool mLeft = false;
     s32 mWaits = 0;
     s32 mTries = 0;
+};
+
+// AO: rocks thrown from the cell mNode at the flying mines of a way they leave no time for (Domain's FlyingMineRocks),
+// each as a mine comes to where the rock will be: the rock's flight (ThrowArc) against where each mine will be
+// (BombCycle), the rock out of the hand some 6 frames after the second press. A rock sets one off
+// (MovingBomb::VOnThrowableHit) and its air blast takes those by it; it is thrown only where that is well away from
+// him (World::kBombClear), and only while none comes at him meanwhile.
+// AO: the alarm of a motion detector set off on purpose (Domain's AlarmSligs): at the top of the hoist down mNode over its
+// floor, let down to hang as the beam passes over him (moving in it trips it; hanging, like standing, does not), hung there
+// until the Slig the alarm makes is gone, then up again
+class AlarmHangTask final : public Task
+{
+public:
+    AlarmHangTask(s32 node, u32 spawner, s32 alarm)
+        : mNode(node)
+        , mSpawner(spawner)
+        , mAlarm(alarm)
+    {
+    }
+    ~AlarmHangTask() override;
+    std::string Name() const override
+    {
+        return "Set off the alarm hung from cell " + std::to_string(mNode);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    // The beam over where he is, or about to be in the frames it takes to be let down
+    static bool BeamComing(const World& world, s32 x, bool half);
+    s32 mNode = -1;
+    u32 mSpawner = 0;
+    s32 mAlarm = 0;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mGoes = 0;
+    bool mTripped = false;
+    s32 mFrames = 0;
+    s32 mQuiet = 0;
+};
+
+class RockBombsTask final : public Task
+{
+public:
+    RockBombsTask(s32 node, std::vector<u32> bombs)
+        : mNode(node)
+        , mBombs(std::move(bombs))
+    {
+    }
+    ~RockBombsTask() override;
+    std::string Name() const override
+    {
+        return "Rocks at the flying mines from cell " + std::to_string(mNode);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The throw (a ThrowSpot::Kind) from where he stands, facing that way, whose rock meets a mine: -1 for none now
+    static s32 ThrowNow(const Bot& bot, bool faceLeft, s32* hitX = nullptr, s32* hitY = nullptr);
+    // The frames from the second press to the rock out of the hand
+    static const s32 kRelease = 6;
+    // How far off him (along and up, added) where the rock meets a mine has to be: its air blast and those it sets off.
+    // (The Stock Yards' way back, path 4: met 146 off at 4559,148 from 4461,221 he died every time; 200 off at 4598,259
+    // it was fine.)
+    static const s32 kBlastClear = World::kBombClear + 60;
+
+private:
+    s32 GoneCount(const World& world) const;
+    s32 mNode = -1;
+    std::vector<u32> mBombs;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 getting set, 1 the rock in his hand and waiting for the moment, 2 thrown
+    s32 mPhase = 0;
+    s32 mKind = 0;
+    s32 mWait = 0;
+    s32 mGoes = 0;
+    s32 mMisses = 0;
+    s32 mGoneBefore = 0;
+    s32 mSettle = 0;
 };
 
 class ShrykullTask final : public Task

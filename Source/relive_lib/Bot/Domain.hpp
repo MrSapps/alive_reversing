@@ -212,6 +212,11 @@ enum class StepKind : u8
     eLureSlig,  // AO: from the cell mEdge over the floor of Slig mEntity, on a screen it can't be taken over on (a claw),
                 // woken if it sleeps, and with its back to him off the end of that cell's floor at a run (mOther: 1 left) and
                 // on onto the next screen, where it comes after him and is taken over
+    eAlarmHang, // AO: at the cell mEdge (the top of a hoist down over a motion detector's floor) let down to hang as the beam
+                // passes, which sets its alarm (mOther) off, and hung there out of sight until the Slig that spawner mEntity
+                // makes then is gone, then up again
+    eRockBombs, // AO: from the cell mEdge, rocks thrown at the flying mines that leave no time for the way past them
+                // (World::mMineBlocked), each as one comes to where the rock goes (BombCycle, ThrowArc)
 };
 
 // What a planned action means to the bot

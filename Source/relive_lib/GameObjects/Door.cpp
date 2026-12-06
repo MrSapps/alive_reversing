@@ -9,6 +9,8 @@
 #include "../AliveLibAE/Sfx.hpp"
 #include "../AliveLibAE/Abe.hpp"
 #include "../AliveLibAE/MusicTrigger.hpp"
+#include "../AliveLibAO/MusicTrigger.hpp"
+#include "../AliveLibAO/Midi.hpp"
 #include "../AliveLibAE/DDCheat.hpp"
 #include "../AliveLibAE/Map.hpp"
 #include "../AliveLibAE/Path.hpp"
@@ -380,15 +382,17 @@ void Door::PlaySound()
 
     if (isRuptureFarms)
     {
+        // AO only (AO's Door::PlaySound): 90 at full scale, 127 at half, and AO's own sequence number
+        // (AE's HitBottomOfDeathPit is 9, AO's is 10).
         if (GetScale() == Scale::Fg)
-        {
-            volume = 127;
-        }
-        else
         {
             volume = 90;
         }
-        SND_SEQ_Play(SeqId::HitBottomOfDeathPit_9, 1, 75, 75);
+        else
+        {
+            volume = 127;
+        }
+        AO::SND_SEQ_Play(AO::SeqId::eHitBottomOfDeathPit_10, 1, 75, 75);
     }
     else
     {
@@ -452,6 +456,31 @@ void Door::VUpdate()
                 {
                     SND_SEQ_Play(SeqId::SecretMusic_32, 1, 127, 127);
                     relive_new MusicTrigger(relive::Path_MusicTrigger::MusicTriggerMusicType::eChime, relive::Path_MusicTrigger::TriggeredBy::eTimer, 0, mResMan, mMap);
+                }
+                SwitchStates_Do_Operation(mSwitchId, relive::reliveSwitchOp::eSetTrue);
+            }
+            else
+            {
+                SwitchStates_Do_Operation(mSwitchId, relive::reliveSwitchOp::eSetFalse);
+            }
+        }
+        else if (mDoorType == relive::Path_Door::DoorTypes::eHubDoor)
+        {
+            // AO's temple hub door (AO Door::VUpdate): its switch is on while all eight torch switches are, which
+            // is what opens it. Without this the Scrabanian/Paramonian Temple's final door never opened.
+            if (SwitchStates_Get(mHubIds[0])
+                && SwitchStates_Get(mHubIds[1])
+                && SwitchStates_Get(mHubIds[2])
+                && SwitchStates_Get(mHubIds[3])
+                && SwitchStates_Get(mHubIds[4])
+                && SwitchStates_Get(mHubIds[5])
+                && SwitchStates_Get(mHubIds[6])
+                && SwitchStates_Get(mHubIds[7]))
+            {
+                if (!SwitchStates_Get(mSwitchId))
+                {
+                    AO::SND_SEQ_Play(AO::SeqId::eSecretMusic_46, 1, 127, 127);
+                    relive_new AO::MusicTrigger(relive::Path_MusicTrigger::MusicTriggerMusicType::eChime, relive::Path_MusicTrigger::TriggeredBy::eTimer, 0, 300, mResMan, mMap);
                 }
                 SwitchStates_Do_Operation(mSwitchId, relive::reliveSwitchOp::eSetTrue);
             }

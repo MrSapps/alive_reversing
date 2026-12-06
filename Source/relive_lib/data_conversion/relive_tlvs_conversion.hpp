@@ -3368,33 +3368,16 @@ public:
         r.mSwitchId = tlv.mSwitchId;
         r.mOtherWellId = tlv.mOtherWellId;
         r.mAnimId = tlv.mAnimId;
+        // AO's Abe uses these as they are (State_78_InsideWellLocal: velocity = scale * value / 100).
+        // Only AE's converter takes the path's Abe start position off positive values: doing it here
+        // used AE's path table (GetPathData is AE's) and turned AO's rightward wells round, e.g.
+        // Scrabanian Temple path 9's well at 1312 popped Abe back into itself until he hit the wall.
         r.mExitX = tlv.mExitX;
         r.mExitY = tlv.mExitY;
-
-        const relive::PathData& pathData = GetPathData(static_cast<s32>(tlvId.GetTlvInfo().levelId))[tlvId.GetTlvInfo().pathId];
-        if (tlv.mExitX > 0)
-        {
-            r.mExitX -= pathData.mAbeStartXPos;
-        }
-
-        if (tlv.mExitY > 0)
-        {
-            r.mExitY -= pathData.mAbeStartYPos;
-        }
 
         r.mOffDestX = tlv.mOffLevelOrDestX.dx;
         // TODO: union
         r.mOffDestY = tlv.mOffPathOrDestY;
-
-        if (tlv.mOffLevelOrDestX.dx > 0)
-        {
-            r.mOffDestX -= pathData.mAbeStartXPos;
-        }
-
-        if (tlv.mOffPathOrDestY > 0)
-        {
-            r.mOffDestY -= pathData.mAbeStartYPos;
-        }
 
         // Local well
         r.mOnDestX = tlv.mOnDestX;

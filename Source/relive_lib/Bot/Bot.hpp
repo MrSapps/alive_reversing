@@ -30,6 +30,8 @@ struct PathKnowledge final
 {
     NavGraph mNav;
     std::set<s32> mBannedEdges;
+    // AO: ways the flying mines leave no time for, and the moving bombs of their screen (World::mMineBlocked)
+    std::map<s32, std::vector<u32>> mMineBlocked;
     // How often each way out (an index into the graph's exits) has been gone for
     std::map<s32, s32> mExitUses;
     // With no plan otherwise, Sligs may be taken over across scales here (World::mTakeOverAcross)
@@ -477,6 +479,9 @@ public:
     // The cell Abe stands in, or -1
     s32 AbeNode() const;
     void BanEdge(s32 edge);
+    // AO: a way the flying mines leave no time for: kept for the planner as one that wants them gone (World::mMineBlocked)
+    // where there are moving bombs on its screen to throw rocks at, else banned. True when it was kept.
+    bool MineBlockEdge(s32 edge);
     // The first time only for that edge: banned as one that goes into cells of a drill not about yet
     bool BanBlindDrill(s32 edge)
     {
@@ -787,6 +792,14 @@ private:
     void RewindLoss(BaseMap& map);
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
+    // AO, the last resort of a death that would leave the bot stuck: the newest save again, each try held back two
+    // frames more (mResort tries so far, 0 while none). False when that is spent too.
+    bool SweepInstead(BaseMap& map, const std::string& why);
+    s32 mResort = 0;
+    // The save it goes back to, and the screen of the death ((level x 1000 + path) x 100 + camera): a save made on
+    // that screen is past the race and ends the sweep, a death on another screen is not swept
+    u32 mResortFrame = 0;
+    s32 mResortScreen = -1;
     void MaybeCheckpoint(BaseMap& map);
     // AE: hurt, between two things to do, and nothing about that could hurt him more where he stands: he waits
     // for his health to come back (180 frames after the last shot) before he goes on. A shot takes a third.

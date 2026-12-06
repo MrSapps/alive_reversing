@@ -10,6 +10,8 @@ namespace Bot {
 // eLineTypes
 // What going into the stretch of a flying Slig that is left alive costs over the edge's own
 static const s32 kDangerCost = 1500;
+// A hoist climbed where bats fly (AO): hung under the ledge he is set upon (NavGraph::Build, the bat boxes)
+static const s32 kBatHoistCost = 2000;
 static const s32 kFloor = 0;
 static const s32 kWallLeft = 1;
 static const s32 kWallRight = 2;
@@ -1176,6 +1178,22 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
             runLine = node >= 0 && std::abs(mNodes[node].mX - nx) <= step / 2 ? other : runLine;
         }
         const bool clearable = node >= 0 && mNodes[node].mHazard && mNodes[node].mClear >= 0 && runUpClear < 0 && !overLift;
+        // (AO: a run-up of a cell or two to the end of his floor will do: with run held from a stand he is off the floor's
+        // end the cell after. Measured on Zulag 3's Door #2, path 5's middle platform: from 440,693 running at 336 and in
+        // the air at 465 at 339, down at 566 on the far floor at 354, as far as from a full run-up. The guide: "climb to
+        // the middle platform ... then jump the gap and stand against the right edge of the screen".)
+        const bool floorEnds = node < 0 || std::abs(mNodes[node].mX - nx) > step / 2;
+        if (!mInput.mIsAe && !overLift && k >= 1 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
+        {
+            break;
+        }
+        // (and short of a mine on it the same way, a cell of run-up being enough: run on over the mine to take off past
+        // it, he was on it before he was off the ground. The Stock Yards' way back, path 2: the jump to the ledge of 515,218
+        // taken off at 465 over the mine of 453..477 killed him every time; from 415, off at 440, it catches the ledge.)
+        if (!mInput.mIsAe && !overLift && k >= 1 && !floorEnds && mNodes[node].mHazard)
+        {
+            break;
+        }
         if (node < 0 || std::abs(mNodes[node].mX - nx) > step / 2 || (mNodes[node].mHazard && !clearable) || mNodes[node].mLow || mNodes[node].mLiftStop >= 0 || WallBetween(x, x + dir * step, n.mY, n.mHalf))
         {
             return;
@@ -1293,14 +1311,21 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 }
             }
         }
-        if (k == kRunJumpCells && gap && floor && !mNodes[node].mHazard)
+        // (AO: onto a hazard that can be got rid of too, as a walk onto it is: the edge then waits for it as that does,
+        // NavGraph's mClear. Path 5's far floor of 565..615 is the zone of the mine of 604 till the lever of 329 sets it
+        // going; with none, the guide's jump over the gap from the middle platform was no way at all.)
+        const auto bars = [this](s32 at)
+        {
+            return mNodes[at].mHazard && (mInput.mIsAe || mNodes[at].mClear < 0);
+        };
+        if (k == kRunJumpCells && gap && floor && !bars(node))
         {
             // Lands and needs a cell or two to stop in
             const s32 after = NodeOnLine(mNodes[node].mLine, StepX(x, dir, n.mHalf));
             // (measured: he slides 50 on from where he comes down)
             const s32 second = after >= 0 ? NodeOnLine(mNodes[node].mLine, StepX(mNodes[after].mX, dir, n.mHalf)) : -1;
-            const bool mined = second >= 0 && second != after && mNodes[second].mHazard;
-            if (after >= 0 && after != node && !mNodes[after].mHazard && !mined && (!overLift || shaft >= 0))
+            const bool mined = second >= 0 && second != after && bars(second);
+            if (after >= 0 && after != node && !bars(after) && !mined && (!overLift || shaft >= 0))
             {
                 AddEdge(edges, from, node, EdgeKind::eRunJump, kRunJumpCost, -1, dir < 0);
                 edges.back().mShaft = overLift ? shaft : -1;
@@ -1334,6 +1359,41 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 }
             }
             return;
+        }
+        // AO: past the gap and down, off the floor's very end. Zulag 3's path 7, "making a running jump to the right
+        // then back to the left and hang": measured (rf/exp/rj.txt), off 2450,697 he came down on the floor at 736
+        // at 2563; and off 736's end at 2550, back over the gap, he fell into the hoist under the end of the floor at
+        // 797 (2402..2426, 800..906) and hung from it. Taken off sooner, both went down past it to his death.
+        if (!mInput.mIsAe && !overLift && gap && !floor && !n.mHalf && k == kRunJumpLedgeCells)
+        {
+            s32 ly = 0;
+            const s32 lowLine = FloorNear(x, y + 37, n.mHalf, 22, &ly);
+            const s32 low = lowLine >= 0 ? NodeOnLine(lowLine, x) : -1;
+            const s32 after = low >= 0 ? NodeOnLine(lowLine, StepX(x, dir, n.mHalf)) : -1;
+            if (low >= 0 && ly > y + 12 && std::abs(mNodes[low].mX - x) <= step / 2 && !mNodes[low].mHazard && after >= 0 && after != low && !mNodes[after].mHazard)
+            {
+                AddEdge(edges, from, low, EdgeKind::eRunJump, kRunJumpCost + 100, -1, dir < 0);
+                edges.back().mX = takeoff;
+                return;
+            }
+            for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
+            {
+                const NavFeature& f = mInput.mFeatures[i];
+                if (f.mKind != FeatureKind::eHoist || f.mHalf != n.mHalf || (f.mDir != 2 && (f.mDir == 0) != (dir < 0)) || x < f.mX1 - step || x > f.mX2 + step || f.mY1 - y < 40 || f.mY1 - y > 100)
+                {
+                    continue;
+                }
+                s32 hy = 0;
+                const s32 lx = (f.mX1 + f.mX2) / 2;
+                const s32 ledgeLine = FloorNear(lx, f.mY1, n.mHalf, 12, &hy);
+                const s32 ledge = ledgeLine >= 0 ? NodeOnLine(ledgeLine, lx) : -1;
+                if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard)
+                {
+                    AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 150, static_cast<s32>(i), dir < 0);
+                    edges.back().mX = takeoff;
+                    return;
+                }
+            }
         }
         if (!floor || mNodes[node].mHazard)
         {
@@ -3301,6 +3361,21 @@ void NavGraph::Build(const NavInput& input)
                                        return false;
                                    }),
                     edges.end());
+        // (a hoist climbed from a stand where they fly is kept, where it is the only way, but dear: hung under the ledge
+        // he is set upon. The Stock Yards' way back, path 3: up the hoists of 3587 to the way out at 3687,216, past the
+        // bats of 3532..3609, he died there over and over with the bird portal past the mines as the other way.)
+        for (NavEdge& e : edges)
+        {
+            const NavNode& to = mNodes[e.mTo];
+            for (const std::array<s32, 4>& box : e.mKind == EdgeKind::eHoistUp ? batBoxes : std::vector<std::array<s32, 4>>{})
+            {
+                if (to.mX >= box[0] - 30 && to.mX <= box[2] + 30 && to.mY + 60 >= box[1] && to.mY <= box[3])
+                {
+                    e.mCost += kBatHoistCost;
+                    break;
+                }
+            }
+        }
     }
     if (mInput.mRide)
     {
