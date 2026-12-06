@@ -667,7 +667,13 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
                 const s32 camX = (mPrim.mX >= 0 ? mPrim.mX / 1024 : (mPrim.mX - 1023) / 1024) * 1024;
                 const s32 local = mPrim.mX - camX;
                 const s32 abeLocal = abe.mX - camX;
-                edge = (local < 256 && abeLocal >= 256 && abeLocal - 256 <= grid2 / 2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= grid2 / 2);
+                // (and within two cells of it when the move began on another screen and carried him over onto this one: the walk
+                // on over the edge slides him a cell further in as it stops. Scrabania's path 9, a walk from 3687 to 4336, the
+                // first cell of the bird portal's screen: over the edge at 4361 it stopped at 4386, and the step back for 4336
+                // took him back over the edge to 3687, to and fro for 2,000 frames.)
+                const s32 startCamX = (mStartX >= 0 ? mStartX / 1024 : (mStartX - 1023) / 1024) * 1024;
+                const s32 near2 = startCamX != camX ? grid2 : grid2 / 2;
+                edge = (local < 256 && abeLocal >= 256 && abeLocal - 256 <= near2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= near2);
             }
             // In the cell: half a cell either side of its middle
             if (dist2 * 2 <= grid2 || edge)

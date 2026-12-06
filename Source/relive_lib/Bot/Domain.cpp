@@ -4031,7 +4031,10 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
             {
                 const NavEdge& off = nav.Edges()[k];
                 const NavNode& next = nav.Nodes()[off.mTo];
-                exitFirst = exitFirst || ((off.mKind == EdgeKind::eWalk || off.mKind == EdgeKind::eRoll) && next.mLine != to.mLine && (next.mX - on.mX) * away > 0);
+                // (not back onto the floor he comes from: that is no way on. Scrabania's path 9, the walk from 1639 over the screen's
+                // edge onto the floor of the two Slogs at 2438 and 2544, with the walk back over the edge as its way off: they were
+                // walked up to and were after him for the rest of the path, and caught him by the bird portal.)
+                exitFirst = exitFirst || ((off.mKind == EdgeKind::eWalk || off.mKind == EdgeKind::eRoll) && next.mLine != to.mLine && next.mLine != from.mLine && (next.mX - on.mX) * away > 0);
             }
         }
         if (!exitFirst)
