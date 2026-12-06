@@ -4500,6 +4500,13 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
         }
     }
     const bool shortRun = std::abs(first.mX - abe.mX) * (nav.Nodes()[cur].mHalf ? 2 : 1) <= 38;
+    // (AO: stood facing away from a short run's way already, he is as good as turned away: the jump's own run turns him at
+    // once. Off the Paramonian Temple nest's lift at 2538,2239, facing right, he was turned left and back right first, twenty
+    // frames, and the Paramites that drop there had him.)
+    if (!bot.IsAe() && shortRun && abe.mMove == Move::eIdle && abe.mFacingLeft != first.mLeft && !mJumpTurned)
+    {
+        mJumpTurned = true;
+    }
     if (shortRun && abe.mMove == Move::eIdle && abe.mFacingLeft == first.mLeft && !mJumpTurned)
     {
         mJumpTurned = true;
