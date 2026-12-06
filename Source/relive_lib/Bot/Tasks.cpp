@@ -24952,6 +24952,20 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(20, Btn::eChant));
         }
     }
+    // (AO: a way out of the path past a screen's edge, its cell in the screen's void: as near as he stops to it on his floor,
+    // and on through it from there. The pilot takes a stop by the void as there, so the walk to the cell itself never ends.
+    // Paramonia's path 5, the way to path 6 at 240,302: stopped at 265 on the beast, "walk to 240" done every frame, and
+    // after 400 steps the exit was given up and the plan went back east.)
+    if (!mArrived && !bot.IsAe() && way.mKind == FeatureKind::ePathExit && abe.Settled() && bot.AbeNode() >= 0)
+    {
+        const NavNode& cell = nav.Nodes()[exit.mNode];
+        const s32 camX = (cell.mX >= 0 ? cell.mX / 1024 : (cell.mX - 1023) / 1024) * 1024;
+        const bool inVoid = cell.mX - camX < 256 || cell.mX - camX > 624;
+        if (inVoid && nav.Nodes()[bot.AbeNode()].mLine == cell.mLine && std::abs(abe.mX - cell.mX) <= abe.Grid2())
+        {
+            mArrived = true;
+        }
+    }
     if (!mArrived)
     {
         if (!mGo)
