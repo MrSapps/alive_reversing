@@ -4092,6 +4092,12 @@ private:
     bool mSaid = false;
     u32 mWentAt = 0;
     s32 mRetreat = -1;
+    // AO: the Scrab under the ledge he waits on, as last looked at (its id, the frame, its motion), and the frame it was
+    // first seen in its turn at the end of its beat there (0: not seen from its start)
+    u32 mTurnScrab = 0;
+    u32 mTurnLook = 0;
+    s32 mTurnMotion = -1;
+    u32 mTurnFrom = 0;
     // The bot it has told to keep to the stint's edges
     Bot* mKept = nullptr;
     // On the way to where a stint starts from, kept to the edges that are out of the Scrabs' sight

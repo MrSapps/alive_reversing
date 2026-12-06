@@ -32442,6 +32442,110 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::Face(first.mLeft));
             }
         }
+        // (AO: down past the Scrab as it turns at the end of its beat under the ledge he waits on, and on at once by a running
+        // jump to the ledge across: it turns twice more as it sees him, and he is up before it is at him. The Stock Yards'
+        // path 6, the pit of 2363..2588 at 339 whose Scrab runs end to end: "Wait for the Scrab to get beneath you on the
+        // right side then jump to the bottom of the pit and immediately do a running jump to the left ledge and pull up just in
+        // time." Measured both ways (build-bot/sh3/sy): the hop begun on its turn's frames 4 to 12 got him up every time; on
+        // frames 1 to 3, or once it stood, it had him. Waited for, a moment it was far enough off never came, its beat being
+        // the whole pit, and he went anyway: 69 deaths there in the run of 12-06.)
+        if (!bot.IsAe() && !entity && mWentAt == 0 && abe.mMove == Move::eIdle && abe.Settled())
+        {
+            const NavNode& at = nav.Nodes()[cur];
+            for (s32 k = at.mFirstEdge; k < at.mFirstEdge + at.mEdgeCount; k++)
+            {
+                const NavEdge& hop = nav.Edges()[k];
+                if (hop.mKind != EdgeKind::eHop || !hot[hop.mTo] || hop.mLeft != abe.mFacingLeft)
+                {
+                    continue;
+                }
+                const NavNode& land = nav.Nodes()[hop.mTo];
+                // (the ends of the stretch of floor he comes down on, walked along within the Scrab's reach, and the one
+                // under him, behind the way he goes)
+                s32 lo = land.mX;
+                s32 hi = land.mX;
+                for (s32 dir = -1; dir <= 1; dir += 2)
+                {
+                    for (s32 n = hop.mTo, guard = 0; n >= 0 && guard < 64; guard++)
+                    {
+                        const NavNode& c = nav.Nodes()[n];
+                        lo = std::min(lo, c.mX);
+                        hi = std::max(hi, c.mX);
+                        s32 step = -1;
+                        for (s32 j = c.mFirstEdge; j < c.mFirstEdge + c.mEdgeCount; j++)
+                        {
+                            const NavEdge& w = nav.Edges()[j];
+                            const NavNode& to = nav.Nodes()[w.mTo];
+                            if (w.mKind == EdgeKind::eWalk && hot[w.mTo] && to.mLine == land.mLine && (to.mX - c.mX) * dir > 0)
+                            {
+                                step = w.mTo;
+                            }
+                        }
+                        n = step;
+                    }
+                }
+                const s32 end = hop.mLeft ? hi : lo;
+                if (std::abs(land.mX - end) < 100 / (land.mHalf ? 2 : 1))
+                {
+                    continue;
+                }
+                // (the running jump out from where he lands, on the way he goes, off its floor)
+                s32 out = -1;
+                for (s32 j = land.mFirstEdge; j < land.mFirstEdge + land.mEdgeCount && out < 0; j++)
+                {
+                    const NavEdge& jump = nav.Edges()[j];
+                    out = jump.mKind == EdgeKind::eRunJump && jump.mLeft == hop.mLeft && !hot[jump.mTo] && nav.Nodes()[jump.mTo].mY < land.mY ? j : -1;
+                }
+                // (one Scrab on that floor)
+                const ScrabAt* under = nullptr;
+                s32 count = 0;
+                for (const ScrabAt& scrab : world.mScrabs)
+                {
+                    if (!scrab.mPossessed && scrab.mHalf == land.mHalf && std::abs(scrab.mY - land.mY) <= 30 && scrab.mX >= lo - 30 && scrab.mX <= hi + 30)
+                    {
+                        under = &scrab;
+                        count++;
+                    }
+                }
+                if (out < 0 || count != 1)
+                {
+                    continue;
+                }
+                // (in its turn (AO Motion_4_Turn) at that end, from the turn's start, looked at every frame or two)
+                const bool turning = under->mMotion == 104 && std::abs(under->mX - end) <= 10;
+                if (!turning || under->mId != mTurnScrab || abe.mFrame > mTurnLook + 3)
+                {
+                    mTurnFrom = 0;
+                }
+                else if (mTurnMotion != 104)
+                {
+                    mTurnFrom = abe.mFrame;
+                }
+                mTurnScrab = under->mId;
+                mTurnLook = abe.mFrame;
+                mTurnMotion = turning ? 104 : under->mMotion == 104 ? -1 : under->mMotion;
+                if (mTurnFrom == 0 || abe.mFrame < mTurnFrom + 3 || abe.mFrame > mTurnFrom + 6)
+                {
+                    continue;
+                }
+                std::vector<s32> on{k, out};
+                const s32 up = nav.Edges()[out].mTo;
+                std::vector<s32> rest;
+                if (up != mGoal && !nav.FindPath(up, mGoal, bot.EdgeCostFn(true), rest))
+                {
+                    continue;
+                }
+                on.insert(on.end(), rest.begin(), rest.end());
+                bot.Log("the Scrab turns at " + std::to_string(under->mX) + " under him, " + std::to_string(abe.mFrame - mTurnFrom) + " frames into its turn: down past it to " +
+                        std::to_string(land.mX) + " and up across at once");
+                bot.KeepTo(std::set<s32>(on.begin(), on.end()));
+                mKept = &bot;
+                mWentAt = abe.mFrame;
+                mGo = GoToNode(mGoal);
+                mGo->SetHurry(true);
+                return next();
+            }
+        }
         // A Fleech at him where he waits: there is no waiting for the best moment, the first that will do it is
         // (the Mudanchee trial, where two are let loose on the ledge he drops from)
         bool bitten = false;
