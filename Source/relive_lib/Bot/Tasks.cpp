@@ -10578,6 +10578,36 @@ s32 GrenadeSligTask::SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 fram
     return beatMin + (at <= length ? at : 2 * length - at);
 }
 
+// AO, a grenade thrown at a Slig from off its screen (Domain::GrenadeShot::mOffScreen): the walk in onto that screen from
+// where he stands, or from a cell or two along his floor towards it (the throw is from the next screen's last two cells:
+// from the one before last there is no edge across from where he is). -1: none.
+static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half)
+{
+    if (cur < 0)
+    {
+        return -1;
+    }
+    const NavNode& at = nav.Nodes()[cur];
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    s32 best = -1;
+    for (std::size_t i = 0; i < nav.Edges().size(); i++)
+    {
+        const NavEdge& e = nav.Edges()[i];
+        const NavNode& from = nav.Nodes()[e.mFrom];
+        const NavNode& to = nav.Nodes()[e.mTo];
+        if (e.mKind != EdgeKind::eWalk || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
+            std::abs(from.mY - at.mY) > 5 || std::abs(from.mX - at.mX) > 2 * NavGraph::GridStep(half))
+        {
+            continue;
+        }
+        if (best < 0 || std::abs(from.mX - at.mX) < std::abs(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(best)].mFrom].mX - at.mX))
+        {
+            best = static_cast<s32>(i);
+        }
+    }
+    return best;
+}
+
 TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -10647,13 +10677,15 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             }
             const s32 cur = bot.AbeNode();
             const s32 sligCam = nav.CameraOf(slig->CentreX(), slig->mY2 - 5);
-            s32 in = -1;
-            for (const NavEdge& e : nav.Edges())
+            // (from the cell before the last too: along to the last first. The Rupture Farms return's path 7: thrown at Slig#8003
+            // from 2313,1275, with the way across from 2288 only, "no way in after the grenade", twice, two grenades gone, and
+            // he came into path 5 with one for its three)
+            const s32 way = WayOntoScreen(nav, cur, sligCam, slig->mHalf);
+            const s32 in = way >= 0 ? nav.Edges()[static_cast<std::size_t>(way)].mTo : -1;
+            if (way >= 0 && nav.Edges()[static_cast<std::size_t>(way)].mFrom != cur && mLost < 200)
             {
-                if (cur >= 0 && e.mFrom == cur && e.mKind == EdgeKind::eWalk && nav.CameraOf(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY - 5) == sligCam)
-                {
-                    in = e.mTo;
-                }
+                ++mLost;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(way)].mFrom].mX, Gait::eSneak));
             }
             if (in < 0 || ++mLost > 200)
             {
@@ -10819,6 +10851,13 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             mHeld = 0;
         }
         return TaskStep::Do(Prim::Wait(2));
+    }
+    // (AO, from off its screen: not thrown with no way in after it from here, which wastes it; grenades are few, a boom
+    // machine giving only to one with none)
+    if (!nav.Input().mIsAe && shot->mOffScreen && WayOntoScreen(nav, cur, nav.CameraOf(slig->CentreX(), slig->mY2 - 5), slig->mHalf) < 0)
+    {
+        bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": not thrown");
+        return TaskStep::Failed("no way in onto its screen from here");
     }
     if (abe.mFacingLeft != shot->mFaceLeft)
     {
