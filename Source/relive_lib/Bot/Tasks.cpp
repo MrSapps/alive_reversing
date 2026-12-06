@@ -4611,6 +4611,42 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(ride);
         }
     }
+    // (AO: down onto the floor of a bird portal gone into next, landing in the reach that scares it (AO
+    // BirdPortal::IsScaredAway: under 75 from its TLV's left edge, within 30 of its floor; its doves fly and it is gone
+    // until the screen is come back to): chanted open from up here first, out of that reach (the chant is heard anywhere).
+    // The Stock Yards' path 4, camera 7: the hoist down at 1489 onto the floor of the portal of 1554..1578, a wall at 1478
+    // behind it, no cell out of its reach; he landed, it was gone, and he pushed at the wall to get back from it for
+    // seven thousand frames. Hand checked (build-bot/sy4/pt2.txt): chanted from 1464,683 it opened, then down at 1489 and a
+    // hop took him in.)
+    if (!nav.Input().mIsAe && (first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eFall) && path.size() >= 2 && abe.Settled() && abe.mMove != Move::eHang)
+    {
+        const NavEdge& then = nav.Edges()[path[1]];
+        if (then.mKind == EdgeKind::ePortal && then.mFeature >= 0 && then.mFeature < static_cast<s32>(nav.Input().mFeatures.size()))
+        {
+            const NavFeature& portal = nav.Input().mFeatures[then.mFeature];
+            const NavNode& land = nav.Nodes()[first.mTo];
+            const s32 scale = land.mHalf ? 2 : 1;
+            const s32 px = (portal.mX1 + portal.mX2) / 2;
+            bool open = false;
+            for (const RockAt& at : bot.GetWorld().mPortalsOpen)
+            {
+                open = open || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+            }
+            if (!open && std::abs(land.mX - portal.mX1) * scale < 75 && std::abs(land.mY - portal.mY2) * scale <= 30 && std::abs(abe.mY - portal.mY2) * scale >= 40)
+            {
+                if (++mPortalChants > 40)
+                {
+                    return TaskStep::Failed("the bird portal did not open");
+                }
+                if (mPortalChants == 1)
+                {
+                    bot.Log("the bird portal of " + std::to_string(portal.mX1) + " chanted open from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", before down into its reach");
+                }
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+            }
+        }
+    }
     switch (first.mKind)
     {
         case EdgeKind::eMount:
