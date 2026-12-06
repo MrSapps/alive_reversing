@@ -9614,7 +9614,22 @@ void Domain::Builder::SligBursts()
                 // he can't get to himself. Scrabania's path 7: "climb the left ledges to the screen above and chant to
                 // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop
                 // to the ground and pull the lever."
-                const s32 from = nav.Input().mSligsPullLevers ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                s32 from = nav.Input().mSligsPullLevers ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                // (AO: one stood in the void past a screen's edge, where no cell is: from the nearest cell of its floor, a few
+                // cells off. Paramonia's path 9, Slig#1008 at 661 past the edge at 624 of the floor of 245..622: no cell, so it
+                // was never walked to shoot Slig#2003, and the way out that needs that one dead was never found. "Use him to
+                // kill the other Slig on the right then destroy him".)
+                for (s32 k = 1; from < 0 && !nav.Input().mIsAe && nav.Input().mSligsPullLevers && k <= 3; k++)
+                {
+                    for (const s32 side : {-1, 1})
+                    {
+                        const s32 near = nav.NodeAt(sx + side * k * NavGraph::GridStep(slig.mHalf), sy, slig.mHalf, 30);
+                        if (from < 0 && near >= 0 && !nav.Nodes()[near].mRide)
+                        {
+                            from = near;
+                        }
+                    }
+                }
                 for (const Entity& lever : from >= 0 ? world.mEntities : std::vector<Entity>{})
                 {
                     if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0 || lever.mHalf != slig.mHalf)
