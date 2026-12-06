@@ -1895,24 +1895,33 @@ bool Bot::Replan(BaseMap& map)
                 }
             }
         }
-        // (all of them if that can be done, else each on its own)
-        std::vector<std::vector<Goap::Fact>> tries{gone};
-        for (const Goap::Fact& f : gone.size() > 1 ? gone : NoneOf<Goap::Fact>())
+        // (one at a time, the one with the cheapest plan first: the left one, got from where he stands, before the lever.
+        // Planned for both at once, the lever came first, and the way down to it by the left one killed him 12 times.)
+        Goap::Plan cheapest;
+        std::vector<Goap::Fact> cheapestFacts;
+        for (const Goap::Fact& f : gone)
         {
-            tries.push_back({f});
-        }
-        for (const std::vector<Goap::Fact>& want : gone.empty() ? NoneOf<std::vector<Goap::Fact>>() : tries)
-        {
+            const std::vector<Goap::Fact> want{f};
             const Goap::Plan blowUp = Goap::Planner::Find(domain.mStart, want, actions);
-            if (!blowUp.mFound || blowUp.mSteps.empty() ||
+            // (and not by a way timed past one of them: that is what it is to spare him)
+            bool past = false;
+            for (const s32 a : blowUp.mFound ? blowUp.mSteps : NoneOf<s32>())
+            {
+                past = past || actions[static_cast<std::size_t>(a)].mName.find("past the moving bomb") != std::string::npos;
+            }
+            if (!blowUp.mFound || blowUp.mSteps.empty() || past || (cheapest.mFound && blowUp.mCost >= cheapest.mCost) ||
                 !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, blowUp, actions), bestFacts, actions).mFound)
             {
                 continue;
             }
-            best = blowUp;
+            cheapest = blowUp;
+            cheapestFacts = want;
+        }
+        if (cheapest.mFound)
+        {
+            best = cheapest;
             bestGoal = "Blow up the moving bombs first";
-            bestFacts = want;
-            break;
+            bestFacts = cheapestFacts;
         }
     }
     // (and while one of them is still to be set here, the way out is not what he wants: he looks for a way to it)
