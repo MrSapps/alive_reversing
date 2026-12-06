@@ -5915,6 +5915,19 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // (the pace the timing was worked out for)
         gait = Gait::eWalk;
     }
+    // (AO, a diagnostic: the way he goes past a Slig asleep in reach of the way's end, Zulag 3's Door #2, path 5)
+    if (!nav.Input().mIsAe)
+    {
+        for (const SligAt& slig : bot.GetWorld().Threats())
+        {
+            if (slig.mAsleep && !slig.mPossessed && nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(slig.mX, slig.mY - 5) && std::abs(to.mX - slig.mX) <= 8 * cell)
+            {
+                bot.Log("by the Slig asleep at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + (slig.mSeen ? "" : " (unseen)") + ": to " + std::to_string(to.mX) + " at " +
+                        (gait == Gait::eSneak ? "a sneak" : gait == Gait::eRun ? "a run" : gait == Gait::eRoll ? "a roll" : "a walk") + (sneak ? "" : ", no sneak called for"));
+                break;
+            }
+        }
+    }
     s32 moveX = to.mX;
     // (past a Slog asleep: a few cells at a time, and a look at what is ahead between. What is on the next
     // screen is not there to be seen from this one: the sneak that began a screen off went through the
@@ -7837,7 +7850,20 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             }
             lead++;
         }
-        if (lead == count && BombsClear(nav, bombs, path, count, true, 0))
+        // (AO: not rolled on into the waking reach of a Slig asleep on the screen it goes onto: a roll is a noise, up and at a
+        // sneak instead. Zulag 3's Door #2, path 5: rolled from 615 onto the second screen at 1289, the Slig asleep at 1364
+        // woke and shot him.)
+        bool sleeperAhead = false;
+        for (const SligAt& slig : nav.Input().mIsAe ? std::vector<SligAt>{} : bot.GetWorld().Threats())
+        {
+            const s32 wake = (slig.mWake > 0 ? slig.mWake : 6 * NavGraph::GridStep(slig.mHalf)) + 2 * NavGraph::GridStep(slig.mHalf);
+            for (std::size_t k = 0; slig.mAsleep && !slig.mPossessed && k < count && k < path.size(); k++)
+            {
+                const NavNode& n = nav.Nodes()[nav.Edges()[path[k]].mTo];
+                sleeperAhead = sleeperAhead || (nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(slig.mX, slig.mY - 5) && std::abs(n.mX - slig.mX) <= wake);
+            }
+        }
+        if (lead == count && !sleeperAhead && BombsClear(nav, bombs, path, count, true, 0))
         {
             bot.Log("rolling on under the flying mines");
             roll = count;
