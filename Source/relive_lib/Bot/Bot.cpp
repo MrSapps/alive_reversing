@@ -2711,7 +2711,9 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // (AO: with every errand given up, the ones still off are gone for again: the door that wants them is the only way on,
     // and in the path a way may show this time (AO's errands given up are planned for again there). The Scrabanian
     // Temple's hub, back from path 5 with the torches of paths 4, 6 and 9 given up: nowhere left to go, stuck for good.)
-    if (errands.empty() && !mIsAe)
+    // (only from a path with no errand of its own, the hub: from one of the paths around it, the door back to the hub was
+    // shut to him by the errand of another path off it. The Scrabanian Temple's path 4, its bells rung, held there.)
+    if (errands.empty() && !mIsAe && mLevel.Errands(mAbe.mPath).empty())
     {
         errands = mLevel.ErrandExits(mAbe.mPath, [this](s32, s32 sw)
                                      { return mWorld.Switch(sw) == 0; });
