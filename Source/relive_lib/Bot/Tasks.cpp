@@ -15153,8 +15153,19 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         }
     }
     bool faceLeft = false;
-    s32 use = lever ? Domain::UseNode(nav, *lever, &faceLeft) : -1;
     const s32 at = nav.NodeAt(me.mX, me.mY, me.mHalf, 30);
+    s32 use = lever ? Domain::UseNode(nav, *lever, &faceLeft) : -1;
+    // (AO: from the side of it it can get to, not through an electric wall that is on: Domain's take-over with a lever)
+    if (lever && !bot.IsAe() && at >= 0)
+    {
+        bool sideLeft = false;
+        const s32 side = Domain::SligUseNode(nav, world, *lever, at, 0, true, &sideLeft);
+        if (side >= 0)
+        {
+            use = side;
+            faceLeft = sideLeft;
+        }
+    }
     // (to shoot: to a cell level with it on its screen, which the shot above is fired from once it is there)
     if (!lever && at >= 0)
     {
@@ -15243,7 +15254,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         return TaskStep::Do(Prim::Wait(4, lever && mLeverStepWait ? Btn::eAction : 0));
     }
     std::vector<s32> way;
-    if (!nav.FindPath(at, use, Domain::SligWays(nav, world, true), way) || way.empty())
+    if (!nav.FindPath(at, use, Domain::SligWaysPastWalls(nav, world, true, 0), way) || way.empty())
     {
         return TaskStep::Do(Prim::Wait(4));
     }

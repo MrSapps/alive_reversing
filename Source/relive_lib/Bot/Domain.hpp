@@ -424,6 +424,12 @@ struct Domain final
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
     static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
+    // AO: SligWays, and not through an electric wall that is on, unless it is of openSwitch (one a lever pulled on the way
+    // turns off): the wall kills the Slig
+    static NavGraph::EdgeCost SligWaysPastWalls(const NavGraph& nav, const World& world, bool liveLifts, s32 openSwitch);
+    // AO: the cell a Slig taken over pulls a lever from that it can get to from the cell from that way, either side of it,
+    // or -1 (faceLeft: which way it faces there)
+    static s32 SligUseNode(const NavGraph& nav, const World& world, const Entity& lever, s32 from, s32 openSwitch, bool liveLifts, bool* faceLeft);
     // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not

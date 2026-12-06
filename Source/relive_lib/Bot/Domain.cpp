@@ -9350,48 +9350,13 @@ void Domain::Builder::SligBursts()
                 // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop
                 // to the ground and pull the lever."
                 const s32 from = nav.Input().mSligsPullLevers ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
-                // (AO: not through an electric wall that is on, unless it is one of the switch a lever it pulls on the way turns
-                // off: the wall kills it. The Rupture Farms return's path 11: sent to the lever of 113 first, past the wall of 114
-                // at 2338 that the other lever turns off, it was burnt there.)
-                const auto pastWalls = [&nav, &world](s32 openSwitch)
-                {
-                    const NavGraph::EdgeCost base = SligWays(nav, world, false);
-                    return NavGraph::EdgeCost([&nav, &world, base, openSwitch](const NavEdge& e) -> s32
-                                              {
-                                                  s32 sw = 0;
-                                                  s32 value = 0;
-                                                  if (!nav.Input().mIsAe && nav.BeamOf(e) >= 0 && nav.Condition(e, &sw, &value) && sw != openSwitch && world.Switch(sw) != value)
-                                                  {
-                                                      return -1;
-                                                  }
-                                                  return base(e);
-                                              });
-                };
                 for (const Entity& lever : from >= 0 ? world.mEntities : std::vector<Entity>{})
                 {
                     if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0 || lever.mHalf != slig.mHalf)
                     {
                         continue;
                     }
-                    // (from either side of it that it can get to: ClearSligTask pulls it from wherever in its box it comes to. The
-                    // Rupture Farms return's path 11: the lever of 114 by the wall of 2338 is Abe's from the wall's side, the
-                    // Slig's from the other)
-                    const auto reachable = [&](const Entity& which, s32 start, s32 openSwitch)
-                    {
-                        for (s32 side = -1; side <= 1; side += 2)
-                        {
-                            const s32 cell = UseNode(nav, which, nullptr, side);
-                            std::vector<s32> toCell;
-                            if (cell >= 0 && nav.FindPath(start, [cell](s32 x)
-                                                          { return x == cell; },
-                                                          pastWalls(openSwitch), toCell))
-                            {
-                                return cell;
-                            }
-                        }
-                        return -1;
-                    };
-                    const s32 use = reachable(lever, from, 0);
+                    const s32 use = SligUseNode(nav, world, lever, from, 0, false, nullptr);
                     if (use < 0)
                     {
                         continue;
@@ -9410,7 +9375,7 @@ void Domain::Builder::SligBursts()
                         {
                             continue;
                         }
-                        if (reachable(next, use, lever.mSwitch) < 0)
+                        if (SligUseNode(nav, world, next, use, lever.mSwitch, false, nullptr) < 0)
                         {
                             continue;
                         }
@@ -9524,6 +9489,47 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         }
         return e.mCost;
     };
+}
+
+NavGraph::EdgeCost Domain::SligWaysPastWalls(const NavGraph& nav, const World& world, bool liveLifts, s32 openSwitch)
+{
+    // (AO: an electric wall that is on kills it, and the plain way doesn't know walls. The Rupture Farms return's path 11: sent
+    // to the lever of 113 first, past the wall of 114 at 2338 that the other lever turns off, it was burnt there.)
+    const NavGraph::EdgeCost base = SligWays(nav, world, liveLifts);
+    return [&nav, &world, base, openSwitch](const NavEdge& e) -> s32
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        if (!nav.Input().mIsAe && nav.BeamOf(e) >= 0 && nav.Condition(e, &sw, &value) && sw != openSwitch && world.Switch(sw) != value)
+        {
+            return -1;
+        }
+        return base(e);
+    };
+}
+
+s32 Domain::SligUseNode(const NavGraph& nav, const World& world, const Entity& lever, s32 from, s32 openSwitch, bool liveLifts, bool* faceLeft)
+{
+    // (either side of it that it can get to: ClearSligTask pulls it from wherever in its box it comes to. The Rupture Farms
+    // return's path 11: the lever of 114 by the wall of 2338 is Abe's from the wall's side, the Slig's from the other; walked
+    // to the wall's side, it stepped into the wall.)
+    for (s32 side = -1; side <= 1; side += 2)
+    {
+        bool left = false;
+        const s32 cell = UseNode(nav, lever, &left, side);
+        std::vector<s32> toCell;
+        if (cell >= 0 && (cell == from || nav.FindPath(from, [cell](s32 x)
+                                                       { return x == cell; },
+                                                       SligWaysPastWalls(nav, world, liveLifts, openSwitch), toCell)))
+        {
+            if (faceLeft)
+            {
+                *faceLeft = left;
+            }
+            return cell;
+        }
+    }
+    return -1;
 }
 
 // Whether a thing a lever drops from the ceiling lands on the beat of this Slig, awake, the lever off its floor
