@@ -434,6 +434,21 @@ struct Domain final
     // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
     // floor the jump lands on, on the far side of the mine and out of its blast, or -1
     static s32 SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge, bool asNow = true);
+    // AO: a Slog run past (SlogMine::mRunPast) the walkthrough's way, by a ledge on its floor the other way from the mine:
+    // set on him by a word from mBait on its screen, he runs from it to the hoist mFoot under the ledge, at a slide that
+    // stops him there, and up onto mTop, its end over the floor (the Slog leaps under it); then from mRunUp, three cells
+    // back on the ledge, he runs and jumps off it over the Slog as a leap of its begins, and on at a run and over the mine,
+    // and it comes after him onto it. The Stock Yards' path 4, the Slog at 2428 and the mine at 2388: "When you anger him
+    // enough that he is chasing you retreat to the right and jump to the ledge. Now jump off the ledge and over the dog and
+    // run to the left and when you switch screens jump over the bomb. Too bad Fido can't jump." All -1: none.
+    struct SlogLedge final
+    {
+        s32 mBait = -1;
+        s32 mFoot = -1;
+        s32 mTop = -1;
+        s32 mRunUp = -1;
+    };
+    static SlogLedge SlogMineLedge(const NavGraph& nav, const World& world, const SlogMine& lure);
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).

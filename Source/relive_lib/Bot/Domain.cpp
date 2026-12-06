@@ -9931,6 +9931,97 @@ void Domain::Builder::Sentries()
     }
 }
 
+// (the floor walked from the Slog the other way from the mine, a cell at a time and over the gap to the next screen, to the
+// first hoist up onto the end of a ledge with three cells of it behind; the cell it is set on him from on its screen, out of
+// its reach, with an even number of cells to the hoist, at least four, the gap counted as none: a run from a stand let go of
+// four cells short slides to a stop on such a cell, Prim::mSlide. Measured from 2638 the slide stopped at 3587, under the
+// ledge; from 2663 it stopped at 3562 or 3612, never there, and the walk of the last cell let the Slog have him.)
+Domain::SlogLedge Domain::SlogMineLedge(const NavGraph& nav, const World& world, const SlogMine& lure)
+{
+    SlogLedge out;
+    const Entity* slog = LureSlog(world, lure.mSlog);
+    if (nav.Input().mIsAe || !lure.mRunPast || !slog)
+    {
+        return out;
+    }
+    const s32 scale = lure.mHalf ? 2 : 1;
+    const s32 cell = NavGraph::GridStep(lure.mHalf);
+    const s32 sx = slog->mLive ? slog->mLiveX : slog->CentreX();
+    const s32 cam = nav.CameraOf(sx, lure.mFloorY - 5);
+    // (the next cell of n's floor the way dir: a step, or over a screen's gap (gap set); -1 at its end)
+    const auto next = [&nav, scale, cell](s32 n, s32 dir, bool& gap)
+    {
+        const NavNode& at = nav.Nodes()[n];
+        for (s32 k = 0; k < at.mEdgeCount; k++)
+        {
+            const NavEdge& e = nav.Edges()[at.mFirstEdge + k];
+            const NavNode& to = nav.Nodes()[e.mTo];
+            if (e.mKind == EdgeKind::eWalk && to.mHalf == at.mHalf && !to.mRide && std::abs(to.mY - at.mY) * scale <= 10 && (to.mX - at.mX) * dir > 0)
+            {
+                gap = std::abs(to.mX - at.mX) > 2 * cell;
+                return e.mTo;
+            }
+        }
+        return -1;
+    };
+    const s32 away = -lure.mDir;
+    s32 n = nav.NodeAt(sx, lure.mFloorY, lure.mHalf, 12);
+    std::vector<std::pair<s32, s32>> walked; // (cell, cells from the Slog's)
+    for (s32 cells = 0, k = 0; n >= 0 && k < 64 && !nav.Nodes()[n].mHazard; k++)
+    {
+        walked.push_back({n, cells});
+        const NavNode& at = nav.Nodes()[n];
+        for (s32 i = 0; i < at.mEdgeCount && out.mFoot < 0; i++)
+        {
+            const NavEdge& e = nav.Edges()[at.mFirstEdge + i];
+            const NavNode& top = nav.Nodes()[e.mTo];
+            bool gap = false;
+            if (e.mKind != EdgeKind::eHoistUp || top.mHalf != at.mHalf || (at.mY - top.mY) * scale < 90 || next(e.mTo, lure.mDir, gap) >= 0)
+            {
+                continue;
+            }
+            // (its end over the floor, towards the Slog, and three cells of it the other way, no gap between)
+            s32 back = e.mTo;
+            for (s32 j = 0; j < 3 && back >= 0; j++)
+            {
+                back = next(back, away, gap);
+                back = gap ? -1 : back;
+            }
+            if (back < 0)
+            {
+                continue;
+            }
+            out.mFoot = n;
+            out.mTop = e.mTo;
+            out.mRunUp = back;
+        }
+        if (out.mFoot >= 0)
+        {
+            break;
+        }
+        bool gap = false;
+        n = next(n, away, gap);
+        cells += gap ? 0 : 1;
+    }
+    if (out.mFoot < 0)
+    {
+        return SlogLedge{};
+    }
+    const s32 footCells = walked.back().second;
+    for (const auto& w : walked)
+    {
+        const NavNode& at = nav.Nodes()[w.first];
+        const s32 toFoot = footCells - w.second;
+        // (out of the 100 that angers it, with a little to spare: from 2638, 210 off, it only barked as he turned to go)
+        if (nav.CameraOf(at.mX, at.mY - 5) == cam && (at.mX - sx) * away * scale >= 200 && toFoot >= 4 && toFoot % 2 == 0)
+        {
+            out.mBait = w.first;
+            break;
+        }
+    }
+    return out.mBait >= 0 ? out : SlogLedge{};
+}
+
 // Where a Slog is called from to be lured onto a mine (SlogMines): the end of its floor nearer the mine, on its screen,
 // past where it is kept off from (-1: nowhere, or no jump over the mine)
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure)
@@ -9940,6 +10031,12 @@ static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::S
     if (!slog || !mine || (Domain::MineJump(nav, *mine, lure.mDir) < 0 && (nav.Input().mIsAe || Domain::MineJump(nav, *mine, lure.mDir, true) < 0)))
     {
         return -1;
+    }
+    // (AO, run past: by a ledge the other way, where there is one, SlogMineLedge)
+    const Domain::SlogLedge ledge = Domain::SlogMineLedge(nav, world, lure);
+    if (ledge.mBait >= 0)
+    {
+        return ledge.mBait;
     }
     const s32 scale = lure.mHalf ? 2 : 1;
     const s32 sx = slog->mLive ? slog->mLiveX : slog->CentreX();

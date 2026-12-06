@@ -465,6 +465,12 @@ private:
     s32 mWaits = 0;
     // AO: frames stayed crouched since the mine went up (phase 3)
     s32 mAfterBlast = 0;
+    // AO, run past by a ledge (Domain::SlogMineLedge), phases 10 on: the Slog's motion the step before, to see a leap of
+    // its begin
+    s32 mSlogMotion = -1;
+    Domain::SlogLedge mLedge;
+    s32 mLedgeDir = 0;
+    TaskStep NextLedge(Bot& bot, const Domain::SlogLedge& ledge, const Entity& mine, s32 dir, const std::string& lastFailed);
 };
 
 // Jump into a rock sack and pick up the rocks that fall out
