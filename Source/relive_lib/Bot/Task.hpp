@@ -2202,6 +2202,7 @@ public:
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
     static Prim TurnOrShoot(const SligAt& me, bool left);
+    static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX);
     u32 mLever = 0;
     u32 mLever2 = 0;
     u32 mShootSlig = 0;

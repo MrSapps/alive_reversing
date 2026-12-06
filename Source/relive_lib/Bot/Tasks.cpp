@@ -14328,6 +14328,21 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 return TaskStep::Do(Prim::Wait(2, Btn::eThrow));
             }
+            // (AO: and while a kennel by it that its lever set going still has Slogs to let out: held there facing it, not on
+            // to the next lever nor burst, in the gaps between them. The Rupture Farms return's path 11: on to the lever of 113
+            // with the kennel of 99 at 2660 still letting them out, the Slig was got from behind there by those that came on.)
+            s32 kennelX = 0;
+            if (!nav.Input().mIsAe && KennelGoing(world, *me, &kennelX))
+            {
+                if (mLeverShotAt != -2 - kennelX)
+                {
+                    mLeverShotAt = -2 - kennelX;
+                    bot.Log("the Slig holds facing the Slog kennel at " + std::to_string(kennelX) + " till it has let them all out");
+                }
+                mSlogShots += 1;
+                const bool left = kennelX < me->mX;
+                return TaskStep::Do(me->mFacingLeft == left ? Prim::Wait(2) : TurnOrShoot(*me, left));
+            }
             // (AO: the Slog set on the other Slig, called back and not here yet: waited for, to be shot as it comes, not left
             // loose after him. Zulag 2's path 10: burst at once, the Slog came after him from 3337 and drove him up onto the
             // ledge over and over.)
@@ -14960,6 +14975,23 @@ bool ClearSligTask::FindRaid(Bot& bot, std::function<bool(s32)>& spot) const
         if (bot.AbeNode() >= 0 && nav.FindPath(bot.AbeNode(), spot, bot.EdgeCostFn(), way))
         {
             bot.Log("a Slig at " + std::to_string(x) + "," + std::to_string(y) + " can be taken over and has a teleporter on its floor: going for it");
+            return true;
+        }
+    }
+    return false;
+}
+
+// AO: a Slog kennel of more than one Slog on the level of the Slig he is in, near it, set going and not done letting them out:
+// where (kennelX)
+bool ClearSligTask::KennelGoing(const World& world, const SligAt& me, s32* kennelX)
+{
+    for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+    {
+        const std::array<s32, 4>& sp = world.mSlogSpawners[i];
+        const bool spent = i < world.mSlogSpawnersSpent.size() && world.mSlogSpawnersSpent[i];
+        if (!spent && sp[3] > 1 && std::abs(sp[1] - me.mY) <= 40 && std::abs(sp[0] - me.mX) <= 700 && world.Switch(sp[2], true) != 0)
+        {
+            *kennelX = sp[0];
             return true;
         }
     }
