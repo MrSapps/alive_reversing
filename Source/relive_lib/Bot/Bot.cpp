@@ -1872,6 +1872,49 @@ bool Bot::Replan(BaseMap& map)
             bestFacts = facts;
         }
     }
+    // (AO: the moving bombs a grenade can get at their stoppers, got first where the door's errand is still to be had after
+    // it: Zulag 3's Door #2, path 5, "throw a grenade to blow up a mine ... When both mines are gone, continue to the right".
+    // Timed past them instead, the mine of the left gap (#1008, always going) killed him on every way up and down by the
+    // lever, and the one the lever sets going (#1006) on the jump over the right gap; the bans that left gave the errand up,
+    // and he went back and forth into path 13 till that was the end. From the ledge he comes in on, the left one is got
+    // before the lever, and the right one after it, from there too.)
+    for (s32 once = 0; once < 1 && best.mFound && bestGoal.rfind("Set switch ", 0) == 0 && !mIsAe; once++)
+    {
+        std::vector<Goap::Fact> gone;
+        for (const Goap::Action& a : actions)
+        {
+            if (domain.mSteps[a.mTag].mKind != StepKind::eGrenadeOrb || a.mName.rfind("Burst a grenade by the moving bomb #", 0) != 0)
+            {
+                continue;
+            }
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (!domain.mStart.Has(f) && std::find(gone.begin(), gone.end(), f) == gone.end())
+                {
+                    gone.push_back(f);
+                }
+            }
+        }
+        // (all of them if that can be done, else each on its own)
+        std::vector<std::vector<Goap::Fact>> tries{gone};
+        for (const Goap::Fact& f : gone.size() > 1 ? gone : NoneOf<Goap::Fact>())
+        {
+            tries.push_back({f});
+        }
+        for (const std::vector<Goap::Fact>& want : gone.empty() ? NoneOf<std::vector<Goap::Fact>>() : tries)
+        {
+            const Goap::Plan blowUp = Goap::Planner::Find(domain.mStart, want, actions);
+            if (!blowUp.mFound || blowUp.mSteps.empty() ||
+                !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, blowUp, actions), bestFacts, actions).mFound)
+            {
+                continue;
+            }
+            best = blowUp;
+            bestGoal = "Blow up the moving bombs first";
+            bestFacts = want;
+            break;
+        }
+    }
     // (and while one of them is still to be set here, the way out is not what he wants: he looks for a way to it)
     bool errandOpen = false;
     for (const s32 sw : mLevel.Errands(mAbe.mPath))
