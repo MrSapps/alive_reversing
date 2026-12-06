@@ -10012,8 +10012,9 @@ Domain::SlogLedge Domain::SlogMineLedge(const NavGraph& nav, const World& world,
     {
         const NavNode& at = nav.Nodes()[w.first];
         const s32 toFoot = footCells - w.second;
-        // (out of the 100 that angers it, with a little to spare: from 2638, 210 off, it only barked as he turned to go)
-        if (nav.CameraOf(at.mX, at.mY - 5) == cam && (at.mX - sx) * away * scale >= 200 && toFoot >= 4 && toFoot % 2 == 0)
+        // (out of the 100 that angers it, with a little to spare: from 2638, 210 off, it only barked as he turned to go. Not
+        // 200: where it stands idle moves, and at 2440 that cell was 198 off and none would do)
+        if (nav.CameraOf(at.mX, at.mY - 5) == cam && (at.mX - sx) * away * scale >= 175 && toFoot >= 4 && toFoot % 2 == 0)
         {
             out.mBait = w.first;
             break;
