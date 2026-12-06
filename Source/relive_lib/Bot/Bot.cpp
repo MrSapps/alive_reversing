@@ -2757,7 +2757,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             {
                 // (unseen as well: the power runs out, and the climb is what there is no time for. The Mudomo
                 // vaults' path 10.)
-                if (!para.mPossessed && !para.Hidden() && para.mHalf == from.mHalf && std::abs(para.mY - from.mY) <= 40 && std::abs(para.mX - from.mX) < 700)
+                // (AO: two together only, Domain::ParamitePack. One on its own backs off from him and is no matter to a
+                // climb: with that rule the Paramonian Temple's path 4 went to and fro under the hoist of 2438,1760 for the
+                // run-up to a jump, the one Paramite of that floor eating at 2263.)
+                if (!para.mPossessed && !para.Hidden() && para.mHalf == from.mHalf && std::abs(para.mY - from.mY) <= 40 && std::abs(para.mX - from.mX) < 700 &&
+                    (know->mNav.Input().mIsAe || Domain::ParamitePack(know->mNav, *world, from.mX, from.mY, from.mHalf)))
                 {
                     return 20;
                 }
