@@ -14966,6 +14966,19 @@ bool ClearSligTask::FindRaid(Bot& bot, std::function<bool(s32)>& spot) const
     return false;
 }
 
+// AO: the Slig he is in faced towards x's side (left) and fired, the turn pressed only while it stands and let go while it
+// turns or ends what it was at: held on to the turn's end, the press is a step that way. The Rupture Farms return's path 11:
+// turned from the lever of 114 to the Slogs with right held through the pull and the turn, it stepped towards them and the
+// first got it.
+Prim ClearSligTask::TurnOrShoot(const SligAt& me, bool left)
+{
+    if (me.mFacingLeft == left)
+    {
+        return Prim::Wait(2, Btn::eThrow);
+    }
+    return me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, left ? Btn::eLeft : Btn::eRight);
+}
+
 TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
 {
     // The Slig he is in walked to the lever by its floors, lifts and drops (Domain::SligWays), what is on its floor in
@@ -15127,7 +15140,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             // 275 off, it was held at 2413 by the stopper there and never fired: Zulag 2's path 10, the Slig of 2577.)
             if (!bot.IsAe())
             {
-                return TaskStep::Do(Prim::Wait(2, me.mFacingLeft == (x < me.mX) ? Btn::eThrow : (x < me.mX ? Btn::eLeft : Btn::eRight)));
+                return TaskStep::Do(TurnOrShoot(me, x < me.mX));
             }
             return TaskStep::Do(Prim::Wait(2, AsSlig(me, &x)));
         }
@@ -15145,7 +15158,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                 bot.Log("the Slig shoots the Slog at " + std::to_string(g.mX) + "," + std::to_string(g.mY));
             }
             // (stood and fired as it comes: walked at, the Slig goes on into it)
-            return TaskStep::Do(Prim::Wait(2, me.mFacingLeft == (x < me.mX) ? Btn::eThrow : (x < me.mX ? Btn::eLeft : Btn::eRight)));
+            return TaskStep::Do(TurnOrShoot(me, x < me.mX));
         }
     }
     // (a lift ride under way: the way held till it is at the stop it is for, Slig::Motion_48_LiftDown)
@@ -15367,7 +15380,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                 mLeverShotAt = -1 - sp[0];
                 bot.Log("the Slig holds facing the Slog kennel at " + std::to_string(sp[0]) + " while it lets them out");
             }
-            return TaskStep::Do(me.mFacingLeft != left ? Prim::Wait(2, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(4));
+            return TaskStep::Do(me.mFacingLeft == left ? Prim::Wait(4) : me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
         }
         mLeverStepWait = !mLeverStepWait;
         return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));

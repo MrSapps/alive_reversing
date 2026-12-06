@@ -2207,7 +2207,10 @@ s16 Slog::Brain_2_ChasingAbe()
         }
     }
 
-    if (pTarget && pTarget->GetDead())
+    // (or freed already: the original held a reference to it, so a target that had gone was still there, dead. By id it is
+    // not found, and the case below went on with a null target: the Rupture Farms return's path 11, a Slog after the Slig
+    // that was taken over and burst.)
+    if ((pTarget && pTarget->GetDead()) || (!pTarget && mTargetId.IsValid()))
     {
         mTargetId = Guid {};
         mAngerLevel = 0;
