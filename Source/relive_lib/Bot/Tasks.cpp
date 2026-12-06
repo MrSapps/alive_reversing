@@ -6203,6 +6203,29 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         const NavEdge& e = nav.Edges()[path[i]];
         return e.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[e.mTo].mX - nav.Nodes()[e.mFrom].mX) > 3 * NavGraph::GridStep(nav.Nodes()[cur].mHalf);
     };
+    // (AO: nor on over the edge of the screen of a Slig in the background that shoots into the foreground (Domain::ZShotScreen)
+    // where a cover is the first or second cell in: walked into it and stopped there (the rule below takes him one cell on),
+    // and ZWatched times the open from there. Run in, he is on its screen before ZWatched sees one, and slides on past the
+    // cover into the open. Scrabania's path 6, from the lift at 4611,1757 to the well of 3562: run in over 3687, he slid to
+    // 3587 and was shot at 3645 by the Slig of 3603 going back for the cover of 3662, 30 deaths and stuck. Walked
+    // in, the guide's "walk behind the rock".)
+    if (!bot.IsAe() && !abe.mRiding && !Domain::ZShotScreen(nav, bot.GetWorld(), cur))
+    {
+        for (std::size_t i = 0; i < last && i + 1 < path.size(); i++)
+        {
+            const NavEdge& in = nav.Edges()[path[i]];
+            const NavEdge& next = nav.Edges()[path[i + 1]];
+            if (!jump(i) || in.mLeft != first.mLeft || !Domain::ZShotScreen(nav, bot.GetWorld(), in.mTo))
+            {
+                continue;
+            }
+            if (nav.Nodes()[in.mTo].mZCover || (next.mKind == EdgeKind::eWalk && next.mLeft == first.mLeft && nav.Nodes()[next.mTo].mZCover))
+            {
+                last = i;
+            }
+            break;
+        }
+    }
     if (!bot.IsAe() && last + 1 < path.size() && !jump(last) && jump(last + 1) && nav.Edges()[path[last + 1]].mLeft == first.mLeft)
     {
         last++;
