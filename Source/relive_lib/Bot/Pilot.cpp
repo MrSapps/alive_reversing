@@ -716,19 +716,6 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
         case Move::eWalk:
         case Move::eSneak:
         {
-            // (AO: a cell in a screen's void and him at that edge of its screen, as the stand above has it: let go there,
-            // not on over the edge, which puts him on the next screen with the cell behind him, and back. The Stock Yards'
-            // way back, path 2: a sneak to 665 to and fro over the edge between 615 and 1264 till it timed out.)
-            if (GetGameType() == GameType::eAo)
-            {
-                const s32 camX = (mPrim.mX >= 0 ? mPrim.mX / 1024 : (mPrim.mX - 1023) / 1024) * 1024;
-                const s32 local = mPrim.mX - camX;
-                const s32 abeLocal = abe.mX - camX;
-                if ((local < 256 && abeLocal >= 256 && abeLocal - 256 <= grid2 / 2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= grid2 / 2))
-                {
-                    return PilotStatus::eRunning;
-                }
-            }
             const bool movingLeft = abe.mFacingLeft;
             const s32 stop2 = (abe.mMove == Move::eSneak ? mKin.mSneakStop2 : mKin.mWalkStop2) * grid2 / 2;
             if (movingLeft == left && dist2 > stop2 + grid2 / 4)

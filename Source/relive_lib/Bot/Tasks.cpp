@@ -5933,22 +5933,20 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 const s32 camX = (x >= 0 ? x / 1024 : (x - 1023) / 1024) * 1024;
                 return x - camX < 256 || x - camX > 624;
             };
-            const NavNode* at = &to;
-            for (s32 k = 0; k < 4 && inVoid(at->mX); k++)
+            // (the way itself on past it: the walks after that cell, the same way, to the first out of the void)
+            for (std::size_t k = last + 1; inVoid(toX) && k < path.size() && k <= last + 8; k++)
             {
-                const NavNode* next = nullptr;
-                for (s32 e = at->mFirstEdge; e < at->mFirstEdge + at->mEdgeCount && !next; e++)
-                {
-                    const NavEdge& w = nav.Edges()[e];
-                    next = w.mKind == EdgeKind::eWalk && w.mLeft == first.mLeft ? &nav.Nodes()[w.mTo] : nullptr;
-                }
-                if (!next)
+                const NavEdge& w = nav.Edges()[path[k]];
+                if (w.mKind != EdgeKind::eWalk || w.mLeft != first.mLeft)
                 {
                     break;
                 }
-                at = next;
+                toX = nav.Nodes()[w.mTo].mX;
             }
-            toX = inVoid(at->mX) ? toX : at->mX;
+            if (inVoid(toX))
+            {
+                toX = to.mX;
+            }
         }
         return TaskStep::Do(Prim::MoveTo(toX, Gait::eSneak));
     }
