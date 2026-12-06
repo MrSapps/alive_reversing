@@ -1220,6 +1220,9 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     std::unique_ptr<GoToTask> run = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                { return n == at; });
                     run->SetChased(true);
+                    // (and in a hurry: a run all the way, whatever sleeps on the way. Chased alone, he sneaked it for the
+                    // Slog asleep at 1555 by the ledge, the Slig slept on, and he stood on the ledge and went back for ever.)
+                    run->SetHurry(true);
                     go = std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [wake](s32 n)
                                                                                                  { return n == wake; }),
                                                         std::move(run));
