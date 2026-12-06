@@ -13062,12 +13062,9 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
 static const Entity* LureSlog(const World& world, u32 id)
 {
     const Entity* slog = world.Find(id);
-    for (const Entity& e : slog ? std::vector<Entity>{} : world.mAoSlogsAsleep)
+    for (std::size_t i = 0; !slog && i < world.mAoSlogsAsleep.size(); i++)
     {
-        if (e.mId == id)
-        {
-            return &e;
-        }
+        slog = world.mAoSlogsAsleep[i].mId == id ? &world.mAoSlogsAsleep[i] : nullptr;
     }
     return slog;
 }
@@ -13083,9 +13080,10 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
     {
         slogs.push_back(&e);
     }
-    for (const Entity& e : isAe ? std::vector<Entity>{} : world.mAoSlogsAsleep)
+    // (by the World's own list: not a copy of it, whose entries are gone after the loop)
+    for (std::size_t i = 0; !isAe && i < world.mAoSlogsAsleep.size(); i++)
     {
-        slogs.push_back(&e);
+        slogs.push_back(&world.mAoSlogsAsleep[i]);
     }
     for (const Entity* slogAt : slogs)
     {
