@@ -4775,7 +4775,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     {
                         mRunOnTo = nav.Nodes()[e.mTo].mX;
                         over = true;
-                        if (!zShot)
+                        // (not a cell at a screen's edge come to over it: past the stop there he comes back onto
+                        // it and over the edge again, below)
+                        if (!zShot && !nav.AtScreenEdge(e.mTo))
                         {
                             break;
                         }
@@ -4800,7 +4802,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 const bool zShot = Domain::ZShotScreen(nav, bot.GetWorld(), e.mTo);
                 runTo = nav.Nodes()[e.mTo].mX;
-                if (over && !zShot)
+                // (nor to a cell at a screen's edge, the first cell past such a screen over its edge: the run's slide took
+                // him on past it and he walked back onto it, over the edge and back onto the Slig's screen. Scrabania's path
+                // 6, to 2288 from 1539: slid to 2388, back to 2288 and over to 1639, and off the beast there. On to the
+                // next cell, 2313.)
+                if (over && !zShot && !nav.AtScreenEdge(e.mTo))
                 {
                     break;
                 }
