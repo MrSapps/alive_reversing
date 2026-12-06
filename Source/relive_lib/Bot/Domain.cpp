@@ -9640,7 +9640,11 @@ void Domain::Builder::SligBursts()
                 const NavNode& node = nav.Nodes()[n];
                 // (nor a cell by a screen's edge where the floor goes on far off: stopped at, the stop slides him over onto
                 // the other screen, and back for it he goes over again. Monsaic Lines' path 1, the take-over from 9456,1172.)
-                const bool atEdge = nav.AtScreenEdge(n);
+                // (AO: nor a cell in a screen's void, past its first or last cell he can stand in: told to stop there, he stops
+                // short of it and the task waits for him to be on it for good. Paramonia's path 9, the take-over from 245,266, 11
+                // into the void of the ledge of 245..323 and the way back to path 8: stood at 258, "too many steps", twice.)
+                const s32 nodeLocal = node.mX - (node.mX >= 0 ? node.mX / 1024 : (node.mX - 1023) / 1024) * 1024;
+                const bool atEdge = nav.AtScreenEdge(n) || (!nav.Input().mIsAe && (nodeLocal < 256 || nodeLocal > 624));
                 // (AO: or a screen the rest of its beat takes it onto, where it comes by under him: the Rupture Farms return's
                 // path 18, the Slig of 2305..3651 seen first off on the right, taken over from the ledge of 2363,215 on the left)
                 const s32 nodeCam = nav.CameraOf(node.mX, node.mY - 5);
