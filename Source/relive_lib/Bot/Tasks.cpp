@@ -60,6 +60,25 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
             }
         }
     }
+    // (AO: with neither beside nor across in its region, the cell over the edge all the same, where the walk there of its own
+    // goes on to: on from there the plan is made again. Stopped at a cell by the edge he can't stop in from either side, he
+    // went to and fro over it. The Rupture Farms return's path 11: the run to 2288,316, the edge to camera 1, chained from
+    // the wall's cells by 2338, came out at 1639 and walked back, and then stood at 2338 waiting to stop going to and fro,
+    // 1300 frames, and gave the path up.)
+    if (target >= 0 && beside < 0 && across < 0 && !nav.Input().mIsAe && nav.AtScreenEdge(target))
+    {
+        const NavNode& t = nav.Nodes()[target];
+        for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
+        {
+            const NavEdge& w = nav.Edges()[k];
+            s32 sw = 0;
+            s32 value = 0;
+            if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf) && !nav.Condition(w, &sw, &value))
+            {
+                across = w.mTo;
+            }
+        }
+    }
     // (and then not the cell itself, which the way there would end at, and there he is told to stop where he can't)
     return [target, beside, across](s32 node)
     { return ((node == target && across < 0) || node == beside || node == across) && target >= 0; };
@@ -15328,7 +15347,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             const bool face = !fromLeft;
             if (me.mFacingLeft != face)
             {
-                return TaskStep::Do(Prim::Wait(4, face ? Btn::eLeft : Btn::eRight));
+                return TaskStep::Do(!bot.IsAe() && me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(bot.IsAe() ? 4 : 2, face ? Btn::eLeft : Btn::eRight));
             }
             // (pressed afresh, let go between: see below)
             mLeverStepWait = !mLeverStepWait;
@@ -15341,9 +15360,11 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     if (at == use || (std::abs(me.mX - goal.mX) <= half && std::abs(me.mY - goal.mY) <= 12))
     {
         // (facing it: the turn first; then the lever pulled, or the Slig to shoot waited for to be level with it)
+        // (AO: the turn pressed only while it stands, see TurnOrShoot: held on to the turn's end it was a step, and at the
+        // lever of 113 in the Rupture Farms return's path 11 it went to and fro between 1439 and 1464 for 7000 frames)
         if (me.mFacingLeft != faceLeft)
         {
-            return TaskStep::Do(Prim::Wait(4, faceLeft ? Btn::eLeft : Btn::eRight));
+            return TaskStep::Do(!bot.IsAe() && me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(bot.IsAe() ? 4 : 2, faceLeft ? Btn::eLeft : Btn::eRight));
         }
         // (pressed afresh, and let go between: a press held on from the walk in is never a new one, which the Slig's
         // lever pull wants (Input().IsAnyPressed). The Rupture Farms return's path 18: held at 8732 by the lever of 8718
