@@ -1358,6 +1358,27 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     }
                 }
             }
+            // AO: down on the last cell of a floor, he runs on off its end and down onto the floor under it, two cells on
+            // from where he came down. The Boardroom's camera 7, "jump over the bombs ... Drop down": measured
+            // (rf/exp/br_h2.txt), from 1414,1654 run and off at 1439 over the mines of 1453..1527, he came down at 1538,
+            // ran off the floor's end at 1552 and landed unhurt at 1589 on the floor at 1755.
+            else if (!mInput.mIsAe && !overLift && !n.mHalf && (after < 0 || after == node) && !WallBetween(x, x + dir * step, y, n.mHalf))
+            {
+                const s32 outX = x + dir * 2 * step;
+                s32 ly = 0;
+                const s32 lowLine = FloorBelow(outX, mNodes[node].mY + 2, n.mHalf, &ly);
+                const s32 low = lowLine >= 0 ? NodeOnLine(lowLine, outX) : -1;
+                bool deadly = low < 0 || ly - mNodes[node].mY >= kDeadlyFall || ly - mNodes[node].mY < 20;
+                for (const NavFeature& f : mInput.mFeatures)
+                {
+                    deadly = deadly || (f.mKind == FeatureKind::eDeathDrop && outX >= f.mX1 - step && outX <= f.mX2 + step && f.mY1 <= ly && f.mY2 >= mNodes[node].mY);
+                }
+                if (!deadly && std::abs(mNodes[low].mX - outX) <= step / 2 && !bars(low))
+                {
+                    AddEdge(edges, from, low, EdgeKind::eRunJump, kRunJumpCost + 100, -1, dir < 0);
+                    edges.back().mX = takeoff;
+                }
+            }
             return;
         }
         // AO: past the gap and down, off the floor's very end. Zulag 3's path 7, "making a running jump to the right

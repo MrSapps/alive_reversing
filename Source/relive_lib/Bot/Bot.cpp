@@ -2425,6 +2425,17 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             *refused = __LINE__;
             return -1;
         }
+        // (AO: nor into a mine that is still there where the condition is an electric wall's beam that reaches its cell
+        // too, as Domain has it: the Boardroom's camera 4, the mine of 1527..1551 by the wall at 1552)
+        if (!know->mNav.Input().mIsAe && e.mFence >= 0 && e.mClear >= 0)
+        {
+            const NavFeature& mine = know->mNav.Input().mFeatures[e.mClear];
+            if (mine.mKind == FeatureKind::eHazard && mine.mSwitch != condSwitch && world->Switch(mine.mSwitch) == 0)
+            {
+                *refused = __LINE__;
+                return -1;
+            }
+        }
         // Off a trap door that keeps opening: rolled off to hang from the ledge beyond, out of sight, rather than a
         // hop out onto a floor (Zulag 1's second door: hopping off it onto the Slig's floor he waited for the Slig
         // on the door, and it opened under him)
@@ -6585,6 +6596,20 @@ void Bot::Think(BaseMap& map)
     if (mState == BotState::eRunning && mAbe.mFrame - mLastLogFrame > 600)
     {
         Log(std::string("quiet for a while: task ") + (mTask ? mTask->Name() : "none") + (mReflex ? ", reflex " + mReflex->Name() : "") + ", last did " + mPilot.Current().Text() + (mPilotActive ? "" : " (over)") + (mLastPrimFailed.empty() ? "" : ", which failed: " + mLastPrimFailed) + (mAbe.mTransition ? ", in a transition" : "") + (mRestoring ? ", restoring" : "") + ", abe " + std::to_string(static_cast<s32>(mAbe.mMove)) + " node " + std::to_string(AbeNode()));
+    }
+    // AO: switch 70 on is the end of the game, done (Key::kGameEnded). GameEnderController plays the ending 50 frames on
+    // whatever has become of him: measured in the Boardroom (rf/exp/br_h1.txt), the lever pulled on landing, he was shot
+    // by the Sligs it brings 30 frames later and the movie (DRAG, BADEND) began 30 frames after that. Being shot there is
+    // the story ("they come in and knock you out"), not a death to take back: the bot took it back every time.
+    if (!mIsAe && mAuto && mState == BotState::eRunning && mWorld.Switch(70, true) != 0)
+    {
+        Log("switch 70 is on: the game is ending");
+        mState = BotState::eDone;
+        mReflex.reset();
+        mTask.reset();
+        mPilotActive = false;
+        mBits = 0;
+        return;
     }
     if (mTryFailed)
     {

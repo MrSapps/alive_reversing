@@ -4420,6 +4420,13 @@ void Domain::Builder::Crossings()
         {
             pre.push_back({Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1});
         }
+        // (AO: and so does a step into a mine that an electric wall's beam reaches too: the wall's is the one it carries,
+        // and the mine's was lost. The Boardroom's camera 4: the wall of 61 at 1552 and the mine of 1527..1551 in the cell
+        // beside it; with the wall off, the walk from 1564 onto the mine was planned, six times, six deaths.)
+        if (!nav.Input().mIsAe && e.mFence >= 0 && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eHazard && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch)
+        {
+            pre.push_back({Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1});
+        }
         // A teleporter whose switch is made of others (the Mudanchee trial's last: on when three locks are slapped
         // and its plate is stood on): those that nothing in it sets have to be on first
         if (e.mKind == EdgeKind::eTeleport && e.mFeature >= 0)
