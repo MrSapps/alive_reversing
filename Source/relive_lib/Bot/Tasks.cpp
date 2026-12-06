@@ -15345,13 +15345,14 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
             const bool away = backTurned && slig.mMotion != 0 && slig.mMotion != 5;
             if (fromHang)
             {
-                // (turning, or setting off, at most three cells from him: a Slig walks 2.77 a frame, three cells is
-                // what can be spared of the 90)
+                // (as it turns at the near end, no later. Up as it walked at 3464, 15 frames after its turn began, the
+                // Slig turned back as he rolled for the edge, and shot him off it. Hung only as it turned, that turn
+                // is let go and the next one waited for, a beat later.)
                 const bool near = std::abs(slig.mX - abe.mX) <= 3 * NavGraph::GridStep(mHalf);
                 sligs++;
                 sligX = slig.mX;
                 allAway = allAway && (away || (backTurned && slig.mMotion == 5));
-                window = window && backTurned && near && (slig.mMotion == 5 || slig.mMotion == 1 || slig.mMotion == 2);
+                window = window && backTurned && near && slig.mMotion == 5;
                 continue;
             }
             if (!away && mArmWaits < 3000)
