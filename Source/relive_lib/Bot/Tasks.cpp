@@ -14313,6 +14313,15 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     bot.Log("Slogs on the Slig's level: shot first");
                 }
                 mSlogShots += 2;
+                // (AO: none in sight now: not fired at nothing, stood ready, so that it can turn at once for the next. Two
+                // kennels either side: "shoot the Slog coming in from the left with a SINGLE shot. Turn and shoot the Slog now
+                // coming from behind you", the Rupture Farms return's path 11, the lever of 113. Still firing left at the one
+                // it had shot, it turned for the one from the right too late and that one got it.)
+                if (!near && !nav.Input().mIsAe)
+                {
+                    mFireFrames = 0;
+                    return TaskStep::Do(Prim::Wait(2));
+                }
                 const bool left = mSlogLastX < me->mX;
                 if (me->mFacingLeft != left)
                 {
