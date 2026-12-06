@@ -6544,8 +6544,13 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : std::vector<Entity>{})
     {
         const NavNode& at = nav.Nodes()[node];
-        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && slig.mHalf == at.mHalf && std::abs(slig.mY2 - at.mY) <= 30 &&
-            std::abs(slig.CentreX() - at.mX) <= 150 && !mD.mStart.Has({Key::Mud(slig.mId), 2}))
+        // (where it lies now, or a cell more off its TLV's middle while its screen isn't loaded: Paramonia's path 1, the
+        // sack of 2351 and the Slig asleep at 2513 of the TLV 2524..2548, which hears to 6 cells, woke as he came down
+        // from the jump into it at 2363 and shot him)
+        const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+        const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 &&
+            std::abs(sx - at.mX) <= 150 + (slig.mLive ? 0 : NavGraph::GridStep(at.mHalf)) && !mD.mStart.Has({Key::Mud(slig.mId), 2}))
         {
             node = -1;
             break;
