@@ -106,9 +106,28 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
             }
         }
     }
+    // (AO: and where the cell over the edge is itself by that screen's edge, the cells beside it on its screen too: he comes
+    // out a cell or two in from it and can't stop in it from there, the stop sliding him back over. Zulag 3's Door #2, path
+    // 5: the walk to 615,694 went on over to 1264, came out at 1289, walked on to 1314 and back to 1264, out at 615 again,
+    // 12,000 frames to and fro.)
+    std::vector<s32> overBy;
+    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across))
+    {
+        const NavNode& a = nav.Nodes()[across];
+        const s32 cam = nav.CameraOf(a.mX, a.mY - 5);
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (static_cast<s32>(n) != across && c.mLine == a.mLine && c.mHalf == a.mHalf && std::abs(c.mX - a.mX) <= 2 * NavGraph::GridStep(a.mHalf) &&
+                nav.CameraOf(c.mX, c.mY - 5) == cam && !nav.AtScreenEdge(static_cast<s32>(n)))
+            {
+                overBy.push_back(static_cast<s32>(n));
+            }
+        }
+    }
     // (and then not the cell itself, which the way there would end at, and there he is told to stop where he can't)
-    return [target, beside, across](s32 node)
-    { return ((node == target && across < 0) || node == beside || node == across) && target >= 0; };
+    return [target, beside, across, overBy](s32 node)
+    { return ((node == target && across < 0) || node == beside || node == across || std::find(overBy.begin(), overBy.end(), node) != overBy.end()) && target >= 0; };
 }
 
 std::unique_ptr<GoToTask> GoToTask::To(Bot& bot, s32 x, s32 y, bool half)
@@ -10734,13 +10753,11 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             // (from the cell before the last too: along to the last first. The Rupture Farms return's path 7: thrown at Slig#8003
             // from 2313,1275, with the way across from 2288 only, "no way in after the grenade", twice, two grenades gone, and
             // he came into path 5 with one for its three)
+            // (straight on over the edge to the cell in, not to the last cell first: that one, by the screen's edge, he can't
+            // stand in, and a move to it from the one before is taken as done there (Pilot's StepMoveTo); stood still, the
+            // grenade went off on a screen with no Slig loaded)
             const s32 way = WayOntoScreen(nav, cur, sligCam, slig->mHalf);
             const s32 in = way >= 0 ? nav.Edges()[static_cast<std::size_t>(way)].mTo : -1;
-            if (way >= 0 && nav.Edges()[static_cast<std::size_t>(way)].mFrom != cur && mLost < 200)
-            {
-                ++mLost;
-                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(way)].mFrom].mX, Gait::eSneak));
-            }
             if (in < 0 || ++mLost > 200)
             {
                 bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " after the grenade");
