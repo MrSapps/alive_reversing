@@ -9123,7 +9123,21 @@ s32 Domain::SleeperWoken(const NavGraph& nav, const World& world, s32 node)
             continue;
         }
         const s32 wake = std::max(1, slig.mInputs[2]) * NavGraph::GridStep(slig.mHalf);
-        if (std::abs(slig.CentreX() - at.mX) <= wake + NavGraph::GridStep(slig.mHalf))
+        if (std::abs(slig.CentreX() - at.mX) > wake + NavGraph::GridStep(slig.mHalf))
+        {
+            continue;
+        }
+        // (not where the path's way out is a few cells along the floor from the landing, away from it: he is gone by the time
+        // it is up. Rupture Farms' path 20: down at 340,715 by the Slig asleep at 590, out at 240, "Lower yourself down to
+        // the next two ledges and roll left off of this screen"; by hand, down and rolled left, he was in the Stock Yards.
+        // With it to be dead first, the plan threw grenades at the Slig of the floor below for a way to it, shot 61 times.)
+        bool out = false;
+        for (const NavExit& x : nav.Exits())
+        {
+            const NavNode* by = x.mNode >= 0 ? &nav.Nodes()[x.mNode] : nullptr;
+            out = out || (by && by->mLine == at.mLine && std::abs(by->mX - at.mX) <= 4 * NavGraph::GridStep(at.mHalf) && (by->mX - at.mX) * (slig.CentreX() - at.mX) < 0);
+        }
+        if (!out)
         {
             return static_cast<s32>(slig.mId);
         }
