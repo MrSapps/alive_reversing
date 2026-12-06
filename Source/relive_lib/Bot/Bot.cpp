@@ -217,7 +217,14 @@ s32 Bot::PastScreenGap(s32 node, bool log)
         // screen before it)
         const s32 at = AbeNode();
         const bool back = at >= 0 && nav.CameraOf(nav.Nodes()[w.mTo].mX, nav.Nodes()[w.mTo].mY - 5) == nav.CameraOf(nav.Nodes()[at].mX, nav.Nodes()[at].mY - 5);
-        if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf) && !back)
+        // (or, the cell being the first one of its screen, 240 into it, the next cell on along that screen: walked to from the
+        // screen before, he comes out of the gap past it, and back to it he went over the gap again, to and fro for good. The
+        // Paramonian Temple's path 2, 3687 to 4336 and on to the meat sack at 4536.)
+        const NavNode& wTo = nav.Nodes()[w.mTo];
+        const s32 wLocal = wTo.mX - (wTo.mX >= 0 ? wTo.mX / 1024 : (wTo.mX - 1023) / 1024) * 1024;
+        const bool onAlong = w.mKind == EdgeKind::eWalk && !back && at >= 0 && nav.CameraOf(wTo.mX, wTo.mY - 5) == nav.CameraOf(t.mX, t.mY - 5) && wLocal >= 256 && wLocal <= 624 &&
+                             std::abs(wTo.mX - t.mX) <= NavGraph::GridStep(t.mHalf) && (wTo.mX - t.mX) * (t.mX - nav.Nodes()[at].mX) > 0;
+        if (onAlong || (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf) && !back))
         {
             if (log)
             {
