@@ -4084,6 +4084,15 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             {
                 return e.mCost + bySleeper;
             }
+            // (AO: nor on the screen of a Slig in the background that shoots into the foreground, as the plan has it
+            // (Domain's crossings): the way there is ridden on to a dismount off that screen. Scrabania's path 6, the
+            // plan's "Cross dismount 2313": its region takes the floor of 1539..1639 too, so he got off at 1614 under the
+            // Slig of 1321 and was shot off the beast, 12 deaths. Hand checked (build-bot/full3/hp3.txt): ridden on at a
+            // run over the screen's edge, let go at 2326, stopped at 2388 and off there unhurt.)
+            if (Domain::ZShotScreen(know->mNav, *world, e.mTo))
+            {
+                return e.mCost + 3000;
+            }
         }
         // Along a floor past an awake Slig that stands on it, or walks his way: dear. Past it he is in front of it,
         // and it hears him come up behind it (an awake Slig turns to a footstep, Slig::Brain_*). One that walks away
