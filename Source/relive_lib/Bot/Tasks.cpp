@@ -8654,9 +8654,58 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("past the Slog at a run from " + std::to_string(abe.mX) + " and over Mine #" + std::to_string(mMine) + " just behind it");
             return TaskStep::Do(Prim::RunJump(nav.Nodes()[takeoff].mX, dir < 0));
         }
+        // (AO: from a floor over its own: a chant wakes it, and he goes down past the mine to a cell out of its blast and
+        // crouches there as it runs onto the mine. The Stock Yards' way back, path 2, hand checked: chanted from 1314,218, the
+        // Slog asleep at 1407 came and set off Mine#4013 at 514 as he crouched at 365 in the pit.)
+        if (!bot.IsAe() && (mine->mY2 - nav.Nodes()[mBait].mY) * (mine->mHalf ? 2 : 1) >= 60)
+        {
+            mPhase = 3;
+            mGo.reset();
+            bot.Log("a chant from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " to wake the Slog, then down past Mine #" + std::to_string(mMine));
+            return TaskStep::Do(Prim::Wait(60, Btn::eChant));
+        }
         mPhase = 1;
         bot.Log("a word to set the Slog after him, from " + std::to_string(abe.mX) + ", then over Mine #" + std::to_string(mMine));
         return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+    }
+    if (mPhase == 3)
+    {
+        s32 dir = 0;
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world, bot.IsAe()))
+        {
+            dir = lure.mSlog == mSlog && lure.mMine == mMine ? lure.mDir : dir;
+        }
+        const s32 refuge = Domain::SlogMineRefuge(nav, *mine, Domain::MineJumpEdge(nav, *mine, dir, true));
+        if (refuge < 0)
+        {
+            return TaskStep::Failed("no cell out of the mine's blast");
+        }
+        if (bot.AbeNode() != refuge)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(refuge);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != refuge)
+            {
+                return step.mKind == TaskStep::Kind::eFailed ? step : TaskStep::Failed("not down past the mine");
+            }
+        }
+        // (crouched: a blast on the screen knocks one standing over, onto a mine a cell or two off)
+        if (abe.mMove != Move::eCrouch)
+        {
+            return abe.Settled() ? TaskStep::Do(Prim::Press(Btn::eDown)) : TaskStep::Do(Prim::Wait(1));
+        }
+        if (++mWaits > 120)
+        {
+            return TaskStep::Failed("the Slog didn't run onto the mine");
+        }
+        return TaskStep::Do(Prim::Wait(5));
     }
     if (mPhase == 1)
     {

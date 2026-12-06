@@ -300,7 +300,8 @@ private:
     u32 mMine;
     s32 mBait;
     std::unique_ptr<GoToTask> mGo;
-    // 0 on the way to the cell, 1 the word said, 2 the jump made
+    // 0 on the way to the cell, 1 the word said, 2 the jump made; AO, called from a floor over its own: 3 the chant made,
+    // on the way down past the mine to the cell out of its blast
     s32 mPhase = 0;
     s32 mWaits = 0;
 };

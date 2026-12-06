@@ -9072,25 +9072,62 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
     return any;
 }
 
-s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir)
+s32 Domain::MineJump(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove)
+{
+    const s32 edge = MineJumpEdge(nav, mine, dir, fromAbove);
+    return edge >= 0 ? nav.Edges()[edge].mFrom : -1;
+}
+
+// (fromAbove, AO: a hop or a fall down from a floor over the mine's, past it onto the mine's floor. The Stock Yards' way
+// back, path 2: the hop from the ledge's end at 515,218 down into the pit at 415, past Mine#4013 at 514.)
+s32 Domain::MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove)
 {
     const s32 scale = mine.mHalf ? 2 : 1;
     const s32 mx = mine.CentreX();
-    s32 takeoff = -1;
-    for (const NavEdge& e : nav.Edges())
+    s32 best = -1;
+    for (std::size_t i = 0; i < nav.Edges().size(); i++)
     {
+        const NavEdge& e = nav.Edges()[i];
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];
-        if ((e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump) || from.mHalf != mine.mHalf || std::abs(from.mY - mine.mY2) * scale > 10 || (mx - from.mX) * dir <= 0 || (to.mX - mx) * dir <= 0)
+        const bool kind = e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump || (fromAbove && e.mKind == EdgeKind::eFall);
+        const bool height = fromAbove ? (mine.mY2 - from.mY) * scale >= 60 && (mine.mY2 - from.mY) * scale <= 160 && std::abs(to.mY - mine.mY2) * scale <= 10
+                                      : std::abs(from.mY - mine.mY2) * scale <= 10;
+        if (!kind || from.mHalf != mine.mHalf || !height || (mx - from.mX) * dir < 0 || (to.mX - mx) * dir <= 0 || (fromAbove && nav.Input().mIsAe) || (!fromAbove && (mx - from.mX) * dir == 0))
         {
             continue;
         }
-        if (takeoff < 0 || std::abs(from.mX - mx) < std::abs(nav.Nodes()[takeoff].mX - mx))
+        if (best < 0 || std::abs(from.mX - mx) < std::abs(nav.Nodes()[nav.Edges()[best].mFrom].mX - mx))
         {
-            takeoff = e.mFrom;
+            best = static_cast<s32>(i);
         }
     }
-    return takeoff;
+    return best;
+}
+
+s32 Domain::SlogMineRefuge(const NavGraph& nav, const Entity& mine, s32 edge)
+{
+    if (edge < 0)
+    {
+        return -1;
+    }
+    const s32 scale = mine.mHalf ? 2 : 1;
+    const NavNode& land = nav.Nodes()[nav.Edges()[edge].mTo];
+    const s32 side = land.mX < mine.CentreX() ? -1 : 1;
+    s32 best = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& at = nav.Nodes()[n];
+        if (at.mLine != land.mLine || at.mHazard || (at.mX - mine.CentreX()) * side * scale <= ThrowArc::kBlastX)
+        {
+            continue;
+        }
+        if (best < 0 || std::abs(at.mX - mine.CentreX()) < std::abs(nav.Nodes()[best].mX - mine.CentreX()))
+        {
+            best = static_cast<s32>(n);
+        }
+    }
+    return best;
 }
 
 // AO's bells (ChimeLock): taken over with the chant from anywhere on their screen, and their code rung on them. The song
@@ -9206,7 +9243,7 @@ static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::S
 {
     const Entity* slog = world.Find(lure.mSlog);
     const Entity* mine = world.Find(lure.mMine);
-    if (!slog || !mine || Domain::MineJump(nav, *mine, lure.mDir) < 0)
+    if (!slog || !mine || (Domain::MineJump(nav, *mine, lure.mDir) < 0 && (nav.Input().mIsAe || Domain::MineJump(nav, *mine, lure.mDir, true) < 0)))
     {
         return -1;
     }
@@ -9237,6 +9274,26 @@ static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::S
         if (bait < 0 || (at.mX - sx) * lure.mDir > (nav.Nodes()[bait].mX - sx) * lure.mDir)
         {
             bait = static_cast<s32>(n);
+        }
+    }
+    // (AO: none on its floor: from a floor over it on its screen, out of its leap, with a way down past the mine and a
+    // cell out of its blast on the far side (MineJumpEdge, SlogMineRefuge). The Stock Yards' way back, path 2: the Slog
+    // asleep at 1407 and Mine#4013 at 514 a screen off: "Move to the right and chant to wake the Slog then head back left and
+    // make your way back down to the floor ... the Slog comes running in to dispose of the mine below you". Hand checked:
+    // the chant from 1314,218 woke it, he hopped down from 515,218 into the pit and crouched at 365, and it ran onto 514.)
+    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, *mine, Domain::MineJumpEdge(nav, *mine, lure.mDir, true)) >= 0)
+    {
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            if (at.mHalf != lure.mHalf || at.mHazard || at.mRide || (lure.mFloorY - at.mY) * scale < 90 || nav.CameraOf(at.mX, at.mY - 5) != cam)
+            {
+                continue;
+            }
+            if (bait < 0 || std::abs(at.mX - sx) < std::abs(nav.Nodes()[bait].mX - sx))
+            {
+                bait = static_cast<s32>(n);
+            }
         }
     }
     return bait;

@@ -395,7 +395,12 @@ struct Domain final
     static std::vector<SlogMine> SlogMines(const World& world, bool isAe);
     // The jump over a mine on its floor that leads on the way dir (1 right, -1 left): the cell it is made from, the
     // one nearest the mine, or -1
-    static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir);
+    static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove = false);
+    // AO: the edge (by its place) of MineJump(fromAbove), or -1
+    static s32 MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove);
+    // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
+    // floor the jump lands on, on the far side of the mine and out of its blast, or -1
+    static s32 SlogMineRefuge(const NavGraph& nav, const Entity& mine, s32 edge);
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
