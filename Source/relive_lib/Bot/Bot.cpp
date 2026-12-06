@@ -6272,6 +6272,25 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         mFailedTotal = kept;
         return ThinkAgain() ? 1 : 0;
     }
+    // (AO: not for an action given up once only for want of a moment, with no death (ScrabWaryTask::kNoMoment): that was
+    // to try what else there is first, and there is nothing else. Allowed again with its count kept, it is gone for
+    // anyway. The Scrabanian Temple's path 9, the lever of 1007 past the Scrab at 1425,716: given up at once and left.)
+    if (!best.mFound && errandOpen && !mIsAe)
+    {
+        bool again = false;
+        for (const auto& kept : FailuresKept(mFailedActions, mActionDeaths, mFailedTotal))
+        {
+            if (kept.second == 1 && mFailedActions.erase(kept.first) != 0)
+            {
+                again = true;
+                Log("no way to the errand but " + kept.first + ", given up for want of a moment: that anyway");
+            }
+        }
+        if (again)
+        {
+            return ThinkAgain() ? 1 : 0;
+        }
+    }
     if (!best.mFound && errandOpen)
     {
         // No way to what the door elsewhere wants: that is given up, and the path is left like any other
