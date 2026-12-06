@@ -2210,6 +2210,53 @@ bool Bot::Replan(BaseMap& map)
                     break;
                 }
             }
+            // (AO: with no grenades, a boom machine of the path kept from by a Slig asleep by it (Domain's RockSackThing: the
+            // grenade coming out wakes it) got rid of first, and stocked up from after that. The Rupture Farms return's path 7,
+            // Zulag 3's Door #3: its two grenades went on the orbs of 2007 and 3000, the Slig asleep at 1453 by the boom
+            // machine of 1404 was never taken over, and he left for Door #2, path 5, with none for its two moving bombs:
+            // stuck there timing them, "throw a grenade to blow up a mine ... When both mines are gone, continue to the right")
+            for (std::size_t k = 0; !mIsAe && !stockKills && mWorld.mRocks == 0 && !mWorld.CarriesMeat() && bestGoal.rfind("Stock up", 0) != 0 && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+            {
+                const Entity& machine = mWorld.mEntities[k];
+                if (machine.mKind != EntityKind::eRockSack || machine.mGone || static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType != ReliveTypes::eBoomMachine)
+                {
+                    continue;
+                }
+                bool offered = false;
+                for (const Goap::Action& a : actions)
+                {
+                    offered = offered || (domain.mSteps[a.mTag].mKind == StepKind::eRocks && domain.mSteps[a.mTag].mEntity == machine.mId);
+                }
+                if (offered)
+                {
+                    continue;
+                }
+                bool done = false;
+                for (const Entity& slig : mWorld.mEntities)
+                {
+                    const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+                    const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+                    if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState != 1 || slig.mSwitch > 1 || slig.mHalf != machine.mHalf || std::abs(sy - machine.mY2) > 40 ||
+                        std::abs(sx - machine.CentreX()) > 200 || domain.mStart.Has({Key::Mud(slig.mId), 2}))
+                    {
+                        continue;
+                    }
+                    const std::vector<Goap::Fact> rid{{Key::Mud(slig.mId), 2}};
+                    const Goap::Plan first = Goap::Planner::Find(domain.mStart, rid, actions);
+                    if (first.mFound && !first.mSteps.empty())
+                    {
+                        best = first;
+                        bestGoal = "Get rid of the Slig asleep by the boom machine, to stock up";
+                        bestFacts = rid;
+                        done = true;
+                        break;
+                    }
+                }
+                if (done)
+                {
+                    break;
+                }
+            }
             // (AO: with none in hand, where a sack of rocks is: one lying about picked up first, the one thrown last as like
             // as not, which keeps the sack from giving while it lies there. The Stock Yards' way back, path 3: the last rock
             // went on Mine#2004 by the bird portal, and he left for path 2 with none for its Mine#4010.)
