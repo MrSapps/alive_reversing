@@ -10471,9 +10471,14 @@ void Domain::Builder::SligBursts()
                 // (AO: and the Slogs the map has asleep on the screen chanted on dead first: the chant wakes them, and they
                 // come for him. The Rupture Farms return's path 8, the Slog of 3449 under the Slig of 3512: chanted at from
                 // 3337, it woke and had him. "When you reach the next sleeping Slog do the same thing you did before".)
+                // (not one whose floor is below a ledge he chants from: woken, it jumps up at him under the ledge and gets
+                // nowhere. Zulag 3's first path, "turn and run to the right and jump to the ledge. Everyone is awake ...
+                // Possess the Slig and have the Slog follow you": measured by hand (rfr/h13c.txt), chanting at 1514,694 the
+                // Slog of 1555,796 woke and did Slog_JumpUpwards under him, and the Slig was his.)
                 for (const Entity& slog : world.mAoSlogsAsleep)
                 {
-                    if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == node.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nodeCam && !d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+                    if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == node.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nodeCam && !d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}) &&
+                        node.mY >= slog.mY2 - 60)
                     {
                         pre.push_back({Key::Switch(World::HazardSwitch(slog.mId)), 1});
                     }
