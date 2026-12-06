@@ -4032,8 +4032,17 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 px = (portal.mX1 + portal.mX2) / 2;
             // (a cell more than the three: the stop slides him on a cell. The walk to 4561, 99 off it, ended at 4586, 74 off,
             // and the doves were gone.)
-            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != next.mHalf || std::abs(portal.mY2 - next.mY) > 30 || std::abs(px - next.mX) >= 4 * cell ||
-                std::abs(px - here.mX) < 3 * cell || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(here.mX, here.mY - 5))
+            // (the nearest the way comes to it over the walks ahead on this floor, not the next cell only: a walk of several
+            // cells is one move. And from three and a half cells off at least: the portal is a little short of its middle, and
+            // stood at 1514, 76 off the middle of the one of 1590, its doves flew off. The Stock Yards' way back, path 2.)
+            s32 nearest = std::abs(px - next.mX);
+            for (std::size_t k = 1; k < path.size() && k < 8 && nav.Edges()[path[k]].mKind == EdgeKind::eWalk; k++)
+            {
+                const NavNode& on = nav.Nodes()[nav.Edges()[path[k]].mTo];
+                nearest = on.mLine == next.mLine ? std::min(nearest, std::abs(px - on.mX)) : nearest;
+            }
+            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != next.mHalf || std::abs(portal.mY2 - next.mY) > 30 || nearest >= 4 * cell ||
+                std::abs(px - here.mX) < 3 * cell + cell / 2 || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(here.mX, here.mY - 5))
             {
                 continue;
             }
