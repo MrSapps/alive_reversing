@@ -4752,7 +4752,11 @@ void Domain::Builder::Crossings()
             add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
         }
-        const s32 facingCost = facingGuards.empty() || sligFloor ? 0 : kFacingLandCost;
+        // (AO: in over a screen's edge in front of one, twice that: it has him in its sight as soon as he has it in his, and
+        // a way down off its floor elsewhere is the better. The Rupture Farms return's path 4: in at 2313,675 in front of the
+        // Slig of 2651 across the claw's gap, shot over and over, with the floor of 774 under it the guide's way on.)
+        const bool overEdge = !facingGuards.empty() && !nav.Input().mIsAe && !LandsBySlig(nav, world, e);
+        const s32 facingCost = facingGuards.empty() || sligFloor ? 0 : overEdge ? 2 * kFacingLandCost : kFacingLandCost;
         if (!landGuards.empty() && !sligFloor)
         {
             std::vector<Goap::Fact> unseenPre = pre;
