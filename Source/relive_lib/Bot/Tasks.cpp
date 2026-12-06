@@ -14352,7 +14352,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     const bool lastLeft = mSlogLastX < me->mX;
                     if (KennelGoing(world, *me, &otherX, lastLeft ? 1 : -1) && me->mFacingLeft != (otherX < me->mX))
                     {
-                        return TaskStep::Do(me->mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, otherX < me->mX ? Btn::eLeft : Btn::eRight));
+                        return TaskStep::Do(TurnPress(*me, otherX < me->mX));
                     }
                     return TaskStep::Do(Prim::Wait(2));
                 }
@@ -14363,9 +14363,10 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     // end, the press is a step that way. The Rupture Farms return's path 11: turned from the lever of 114 to
                     // the Slogs with right held through the pull and the turn, it stepped towards them instead of shooting and
                     // the first got it.)
-                    if (!nav.Input().mIsAe && me->mMotion != 0)
+                    // (and held through a lever's pull, to turn the moment it is done: TurnPress)
+                    if (!nav.Input().mIsAe)
                     {
-                        return TaskStep::Do(Prim::Wait(1));
+                        return TaskStep::Do(TurnPress(*me, left));
                     }
                     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
@@ -15054,6 +15055,19 @@ Prim ClearSligTask::TurnOrShoot(const SligAt& me, bool left)
         return Fire();
     }
     mFireFrames = 0;
+    return TurnPress(me, left);
+}
+
+// AO: the press for a turn of the Slig he is in: while it stands; and while it pulls a lever (State_46_PullLever), held so that
+// it turns the frame the pull is done, let go once it turns. The Rupture Farms return's path 11, the lever of 113 from 1439: the
+// pull takes 19 frames, the first Slog comes out of the kennel of 1231 at the 11th and leaps at it 24 later; turned after the
+// pull, it fired as the Slog leapt.
+Prim ClearSligTask::TurnPress(const SligAt& me, bool left)
+{
+    if (me.mMotion == 46)
+    {
+        return Prim::Wait(1, left ? Btn::eLeft : Btn::eRight);
+    }
     return me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, left ? Btn::eLeft : Btn::eRight);
 }
 

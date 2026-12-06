@@ -2202,6 +2202,7 @@ public:
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
     Prim TurnOrShoot(const SligAt& me, bool left);
+    static Prim TurnPress(const SligAt& me, bool left);
     Prim Fire();
     // (AO: the frames fire has been held in this burst, Fire)
     s32 mFireFrames = 0;
