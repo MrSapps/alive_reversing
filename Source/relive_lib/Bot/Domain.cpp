@@ -3716,6 +3716,22 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);
 static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity& slig);
 
+// AO: a lever that sets a Slog kennel of more than one Slog going on its own floor, near it: the Rupture Farms return's
+// path 11, the lever of 114 at 2363,337 and the kennel of 99 at 2660, the lever of 113 at 1466,340 and the kennel of 13 at
+// 1243. "Possessing that Slig. Pull the lever to turn off the electricity and start an almost endless stampede of Slogs
+// coming at you from the right. Turn and let 'em have it." Pulled by Abe, they came after him without end.
+static bool SetsKennel(const World& world, const Entity& lever)
+{
+    for (const std::array<s32, 4>& spawner : lever.mKind == EntityKind::eLever && lever.mSwitch > 1 ? world.mSlogSpawners : std::vector<std::array<s32, 4>>{})
+    {
+        if (spawner[2] == lever.mSwitch && spawner[3] > 1 && std::abs(spawner[1] - lever.mY2) <= 40 && std::abs(spawner[0] - lever.CentreX()) <= 640)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // AO: onto a floor from another where a Slog is awake and not yet after him, by what is seen or, where its screen
 // isn't loaded, by the map. It is angered by him coming within 100 of it, and is after him then (AO Slog::Brain_1_Idle),
 // so the floor is one it is loose on (Key::kSlogLoose); not where a way out of the path comes first, between it and
@@ -5756,6 +5772,12 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 sligs = sligs || (e.mKind == EntityKind::eSlig && !e.mGone && e.mHalf == at.mHalf && nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(at.mX, at.mY - 5));
             }
             useCost += glukkon && sligs ? 2000 : 0;
+        }
+        // (AO: dear, a lever that sets a Slog kennel going by it: that is for a Slig taken over to pull, and shoot what
+        // comes out, Builder::SligBursts' pull. Not never: there may be no Slig for it.)
+        if (!nav.Input().mIsAe && SetsKennel(world, entity))
+        {
+            useCost += 3000;
         }
         // A lever that makes a Slig level with him on a floor of its own: pulled, then at a run off his
         // floor to the hoist up to the Slig's and up to hang from it, unseen, until the Slig has walked
@@ -9346,6 +9368,29 @@ void Domain::Builder::SligBursts()
                     pull.mOther = lever.mId + 1;
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
                         pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
+                    // (AO: and on from a lever that sets a Slog kennel going to another such, once the first has let out all it
+                    // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
+                    // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog
+                    // coming in from the left", the lever of 114 and then the one of 113 past the wall 114 turns off.)
+                    for (const Entity& next : !nav.Input().mIsAe && SetsKennel(world, lever) ? world.mEntities : std::vector<Entity>{})
+                    {
+                        if (next.mId == lever.mId || next.mGone || next.mHalf != slig.mHalf || world.Switch(next.mSwitch) != 0 || !SetsKennel(world, next))
+                        {
+                            continue;
+                        }
+                        const s32 nextUse = UseNode(nav, next, nullptr);
+                        std::vector<s32> on;
+                        if (nextUse < 0 || !nav.FindPath(use, [nextUse](s32 x)
+                                                         { return x == nextUse; },
+                                                         SligWays(nav, world, false), on))
+                        {
+                            continue;
+                        }
+                        DomainStep both = pull;
+                        both.mLever2 = next.mId + 1;
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " and then Lever#" + std::to_string(next.mId) + " sw" + std::to_string(next.mSwitch) + " with it",
+                            pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Switch(next.mSwitch), 1}}, 950, both);
+                    }
                     // (and on from the lever to where another Slig is level with it on its screen, and shoot that, a little cheaper
                     // than the pull alone: the Slig taken over is spent either way, and a Slig the plan has no use for dead
                     // now may well be in the way of what comes after, which a plan for the lever alone doesn't see: the

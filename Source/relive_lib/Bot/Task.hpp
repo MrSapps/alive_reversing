@@ -2176,6 +2176,12 @@ public:
     {
         mLever = leverPlusOne;
     }
+    // AO: a second lever (+ 1) it is walked to and made to pull after that one, its Slogs shot first (Domain's take-over with
+    // two kennel levers)
+    void PullNext(u32 leverPlusOne)
+    {
+        mLever2 = leverPlusOne;
+    }
     // The Slig (its entity + 1) it is walked to and made to shoot first (Domain's take-over with a Slig to shoot)
     void ShootFirst(u32 sligPlusOne)
     {
@@ -2194,6 +2200,7 @@ public:
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
     u32 mLever = 0;
+    u32 mLever2 = 0;
     u32 mShootSlig = 0;
     u32 mTaking = 0;
     // (the last Slog on its level it shot at: where, and when it was seen)

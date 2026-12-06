@@ -14224,8 +14224,9 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         // (the Slogs on its level near it first, while it is up there with them: Zulag 12's woke on the ledge at
         // 862,880, by the platforms at 859 the two that kept the well out were on, and down by the lock it was
         // under them)
-        // (AO: a kennel lets out up to 33, the Rupture Farms return's path 18: longer at it)
-        if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 9000) && !(mSetSlog != 0 && mSetPhase < 4))
+        // (AO: a kennel lets out up to 33, the Rupture Farms return's path 18: longer at it; and up to 99 and then 24 more,
+        // the Rupture Farms return's path 11's two kennel levers: longer still)
+        if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 30000) && !(mSetSlog != 0 && mSetPhase < 4))
         {
             const SlogAt* near = nullptr;
             for (const SlogAt& slog : world.mSlogs)
@@ -14919,6 +14920,16 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         }
     }
     const bool shot = target && (target->mGone || (!targetAt && target->mLive));
+    if (mLever != 0 && mLever2 != 0 && lever && world.Switch(lever->mSwitch, true) != 0)
+    {
+        // (AO: the second lever next, Domain's take-over with two kennel levers; what the first let out is shot on the way,
+        // the ambush above, which keeps it here while they come)
+        bot.Log("the Slig has pulled the lever: on to Lever#" + std::to_string(mLever2 - 1));
+        mLever = mLever2;
+        mLever2 = 0;
+        mLeverFrames = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
     if (mLever != 0 && (!lever || world.Switch(lever->mSwitch, true) != 0 || mLeverFrames > 3000))
     {
         bot.Log(std::string("the Slig ") + (lever && world.Switch(lever->mSwitch, true) != 0 ? "has pulled the lever" : "can't get to the lever") + ": on as an ambush");

@@ -234,6 +234,8 @@ struct DomainStep final
     u32 mSetSlog = 0;
     // (AO, eBurstSlig: the other Slig of its screen + 1, which shoots it as it is taken over and is taken over next)
     u32 mPair = 0;
+    // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
+    u32 mLever2 = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
 };
