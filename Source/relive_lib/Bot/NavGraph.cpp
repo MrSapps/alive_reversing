@@ -1508,11 +1508,12 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             {
                 // (the one over a floor dear but off a lift's platform, where the way along the floor is what waits for him: it
                 // is the way off the nest's lift before its Paramites are down)
-                // (and off a lift's platform cheaper than the walk to a hoist and up it: it is the quick way off a lift that
-                // arrives among what waits for him, and the walk and the turns of the other killed him there 50 times in a run)
+                // (and off a lift's platform cheaper than stepping off it at all: it is the quick way off a lift that arrives
+                // among what waits for him, and the walk to the hoist and the turns killed him there 50 times in a run. The
+                // planner weighs the crossing off the lift's cells, not the hoist after it, so it is cheaper than a walk.)
                 const bool overFloor = beyond >= 0 && n.mLiftStop < 0;
                 const bool offLift = beyond >= 0 && n.mLiftStop >= 0;
-                AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kHopCost : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
+                AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kWalkCost - 1 : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
             }
         }
