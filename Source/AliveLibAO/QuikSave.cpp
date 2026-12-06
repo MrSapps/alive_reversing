@@ -221,6 +221,10 @@ void QuikSave::LoadActive(BaseMap& map)
     }
     EventsReset();
     gSkipGameObjectUpdates = true;
+    // A door the old world was part way through must not make the screen change that follows play its transition:
+    // the restored Abe never reaches the door state that clears it, and the next path change then looked for a door
+    // in a camera that has none
+    map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
 
     RestoreWorldInfo(gActiveQuicksaveData.mWorldInfo);
     RestoreWorldStatics(gActiveQuicksaveData.mObjectsStateData);
@@ -925,6 +929,8 @@ void QuikSave::RestoreCheckpoint(ResourceManager& resMan, BaseMap& map)
     // fresh from the checkpoint snapshot instead of leaving stale/dead
     // instances (e.g. an already-exploded bomb) sitting around forever.
     DestroyObjects();
+    // As in LoadActive: a door the old world was part way through is not the checkpoint's
+    map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
 
     gSwitchStates = gActiveQuicksaveData.mRestartPathSwitchStates;
     RestoreWorldStatics(gActiveQuicksaveData.mRestartPathObjectData.mObjectsStateData);
