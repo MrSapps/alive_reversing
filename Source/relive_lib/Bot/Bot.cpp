@@ -8159,8 +8159,9 @@ void Bot::Think(BaseMap& map)
                 Log("done: " + mTask->Name());
                 // (AO: the same done at once in the same frames, over and over, with nothing moving: given up as failed, so
                 // that it is not planned again for good. The Stock Yards' path 4, camera 6: "Cross hop 1314,215->615,218"
-                // done 8 times a frame for 33,000 frames; the stall check is kept off by those very lines.)
-                if (!mIsAe && mAuto && mTask->Name() == mDoneAgainName && mAbe.mFrame - mDoneAgainFrame <= 1 && mAbe.mX == mDoneAgainX && mAbe.mY == mDoneAgainY)
+                // done 8 times a frame for 33,000 frames; the stall check is kept off by those very lines.) (Only a planned
+                // action's own task: "wait to land" as a path is come into is done at once a few frames running, rightly.)
+                if (!mIsAe && mAuto && mTask->Name() == mTaskAction && mTask->Name() == mDoneAgainName && mAbe.mFrame - mDoneAgainFrame <= 1 && mAbe.mX == mDoneAgainX && mAbe.mY == mDoneAgainY)
                 {
                     mDoneAgain++;
                 }
