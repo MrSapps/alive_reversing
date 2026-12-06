@@ -6071,7 +6071,10 @@ std::unique_ptr<Task> Bot::MakeFlee()
         // (AO: not while he is drawing one off its screen: on away from it at a run is the way. Turned back to the hoist by
         // it, he was shot: Zulag 2's path 10.)
         const bool luring = mTask && mTask->Name().rfind("Lure Slig#", 0) == 0;
-        for (const SligAt& slig : luring ? std::vector<SligAt>{} : mWorld.mSligs)
+        // (AO: nor while he takes over the Slig a lever has let out onto him, from behind it: its first shots go the other
+        // way, and run from, it turned and shot him. Domain's SpawnedSligTakeOvers, the Rupture Farms return's path 4.)
+        const bool spawnTake = !mIsAe && mTaskAction.find(" it lets out and shoot ") != std::string::npos;
+        for (const SligAt& slig : luring || spawnTake ? std::vector<SligAt>{} : mWorld.mSligs)
         {
             // (AO: or one level with him across a gap on his screen, facing him: it shoots across, and the way is off its
             // screen. The Stock Yards' way back, path 3: up on the ledge of 3587..3687,697 out of the Slog's reach, the Slig
