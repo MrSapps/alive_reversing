@@ -27486,12 +27486,15 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
                     const World* w = &bot.GetWorld();
                     const s32 cam = nav.CameraOf(px, way.mY2 - 5);
                     const bool half = way.mHalf;
+                    // (AO: not the cell at the screen's edge, in its void: walked to, he goes on through onto the screen
+                    // before, and back, and stops there. Monsaic Lines' path 6 after the Shrykull, the portal to the
+                    // Stock Yards at 4642: to 4341 and back to 3694, then nothing.)
                     mPortalGo = std::make_unique<GoToTask>("to where the bird portal is chanted open from", [g, w, cam, half, px](s32 n)
                                                            {
                                                                const NavNode& at = g->Nodes()[n];
                                                                const s32 cell = NavGraph::GridStep(half);
                                                                return at.mHalf == half && !at.mLow && !at.mHazard && g->CameraOf(at.mX, at.mY - 5) == cam && std::abs(at.mX - px) >= 4 * cell &&
-                                                                      !Domain::ParamitePack(*g, *w, at.mX, at.mY, at.mHalf);
+                                                                      !Domain::ParamitePack(*g, *w, at.mX, at.mY, at.mHalf) && (g->Input().mIsAe || !g->AtScreenEdge(n));
                                                            });
                 }
                 TaskStep step;
