@@ -14326,7 +14326,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
-                return TaskStep::Do(Prim::Wait(2, Btn::eThrow));
+                return TaskStep::Do(nav.Input().mIsAe ? Prim::Wait(2, Btn::eThrow) : Fire());
             }
             // (AO: and while a kennel by it that its lever set going still has Slogs to let out: held there facing it, not on
             // to the next lever nor burst, in the gaps between them. The Rupture Farms return's path 11: on to the lever of 113
@@ -15006,9 +15006,25 @@ Prim ClearSligTask::TurnOrShoot(const SligAt& me, bool left)
 {
     if (me.mFacingLeft == left)
     {
-        return Prim::Wait(2, Btn::eThrow);
+        return Fire();
     }
+    mFireFrames = 0;
     return me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, left ? Btn::eLeft : Btn::eRight);
+}
+
+// AO: fire held in bursts, let go a moment every 40 frames: held on, the Slig is pushed back a step with each shot once it has
+// fired for 60 frames (Slig::Motion_6_Shoot's recoil, its timer set when it starts to shoot). "Remember the 3 second burst rule
+// or you will definitely get kicked off this screen": the Rupture Farms return's path 11, shooting the kennel of 114's Slogs,
+// it was pushed back from the lever at 2388 off its screen to 1639.
+Prim ClearSligTask::Fire()
+{
+    mFireFrames += 2;
+    if (mFireFrames > 40)
+    {
+        mFireFrames = 0;
+        return Prim::Wait(6);
+    }
+    return Prim::Wait(2, Btn::eThrow);
 }
 
 TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
