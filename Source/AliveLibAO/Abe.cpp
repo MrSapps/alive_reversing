@@ -8176,10 +8176,12 @@ void Abe::Motion_127_SlapBomb()
 {
     if (gAbe->GetAnimation().GetCurrentFrame() >= 6)
     {
-        auto pUxb = static_cast<UXB*>(sObjectIds.Find(field_15C_pThrowable, ReliveTypes::eUXB));
-        if (pUxb)
+        // (a timed mine is slapped the same way as a UXB, the crouched pick-up search sends both here: looked up as a UXB
+        // only, slapping the Rupture Farms return's path 4 timed mine at 3587 was a fatal error)
+        auto pBomb = sObjectIds.Find_Impl(field_15C_pThrowable);
+        if (pBomb && (pBomb->Type() == ReliveTypes::eUXB || pBomb->Type() == ReliveTypes::eTimedMine))
         {
-            pUxb->VOnAbeInteraction();
+            static_cast<::BaseAnimatedWithPhysicsGameObject*>(pBomb)->VOnAbeInteraction();
             field_15C_pThrowable = Guid{};
         }
     }
