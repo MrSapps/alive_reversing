@@ -6985,19 +6985,32 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // (AO: to the way's own cells, the furthest within the three, or the first over a screen's edge when the way
         // crosses it at once. Three cells on from the first cell of a screen are in the gap between the cameras, and a
         // move to there is no move at all: Zulag 3's path 13, from 1289 to 1214 on the way to 515 by the Slog asleep at
-        // 1555, stood at 1289 for 400 frames at a time.)
+        // 1555, stood at 1289 for 400 frames at a time. Nor to a screen's first or last cell (the one that walks over the
+        // edge): a move from 1289 to 1264 is none either (rfr/t1.txt). Over the edge it is the first cell past those.)
         if (!nav.Input().mIsAe)
         {
             s32 best = -1;
             for (std::size_t k = 0; k <= last; k++)
             {
-                const s32 x = nav.Nodes()[nav.Edges()[path[k]].mTo].mX;
+                const s32 n = nav.Edges()[path[k]].mTo;
+                const s32 x = nav.Nodes()[n].mX;
                 if (std::abs(x - here.mX) > 3 * cell)
                 {
-                    best = best < 0 ? x : best;
+                    if (best < 0)
+                    {
+                        best = x;
+                        for (std::size_t j = k; j <= last; j++)
+                        {
+                            if (!nav.AtScreenEdge(nav.Edges()[path[j]].mTo))
+                            {
+                                best = nav.Nodes()[nav.Edges()[path[j]].mTo].mX;
+                                break;
+                            }
+                        }
+                    }
                     break;
                 }
-                best = x;
+                best = nav.AtScreenEdge(n) ? best : x;
             }
             moveX = best < 0 ? moveX : best;
         }
