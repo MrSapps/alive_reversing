@@ -2578,7 +2578,12 @@ void NavGraph::Build(const NavInput& input)
                         // ledge to the right", 417 down from 440,299 to the floor at 716)
                         const s32 down = gy - n.mY;
                         const bool lived = mInput.mFallForgive > 0 && down > mInput.mFallForgive && (down - mInput.mFallForgive) * scale < kDeadlyFall;
-                        if (k >= kDropFloor && well < 0 && !lived && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170))
+                        // (AO: nor where the drop is short of the fall that kills, 180 (Abe.cpp, the land after Motion_3_Fall):
+                        // Paramonia's path 5, the hop off the top of the tower at 8757,671 left over the lift's shaft, measured:
+                        // down at 8657,815 on the floor of the Slig of 816, 145 down, and on his feet. The only way down from
+                        // there with the lift away, as the walkthrough's "make your way back down the tower".)
+                        const bool shortAo = !mInput.mIsAe && down * scale < kDeadlyFall - 20;
+                        if (k >= kDropFloor && well < 0 && !lived && !shortAo && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170))
                         {
                             break;
                         }
