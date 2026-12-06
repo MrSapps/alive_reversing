@@ -1,6 +1,7 @@
 #include "Pilot.hpp"
 #include <cstdlib>
 #include "../GameType.hpp"
+#include "../logger.hpp"
 
 namespace Bot {
 
@@ -641,6 +642,11 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             // In the cell: half a cell either side of its middle
             if (dist2 * 2 <= grid2 || edge)
             {
+                // (DIAG, path 11's stall at 2338: the move taken as done)
+                if (mStill == 0)
+                {
+                    LOG_INFO("[bot] DIAG pilot: move to %d taken as done at %d (dist2 %d grid2 %d edge %d)", mPrim.mX, abe.mX, dist2, grid2, edge ? 1 : 0);
+                }
                 // (the next move's buttons as he comes to a stand there, and done: AO's hoist starts on the first frame
                 // he stands with up held, the turn it needs first and all. The Scrabs' nest's camera 11, frames short.)
                 if (mPrim.mAfter != 0 && mPrim.mGait != Gait::eRoll)

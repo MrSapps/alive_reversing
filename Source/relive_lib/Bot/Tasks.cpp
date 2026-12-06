@@ -4846,6 +4846,16 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     if (!bot.IsAe())
     {
         const s32 step = NavGraph::GridStep(nav.Nodes()[cur].mHalf);
+        // (DIAG, path 11's stall at 2338: what the way is here, every 50 steps)
+        if (mSteps % 50 == 1)
+        {
+            std::string way = "DIAG walk step at " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " last=" + std::to_string(last) + " path:";
+            for (std::size_t k = 0; k < path.size() && k < 8; k++)
+            {
+                way += " " + std::string(EdgeKindName(nav.Edges()[path[k]].mKind)) + "->" + std::to_string(nav.Nodes()[nav.Edges()[path[k]].mTo].mX) + "," + std::to_string(nav.Nodes()[nav.Edges()[path[k]].mTo].mY);
+            }
+            bot.Log(way);
+        }
         for (std::size_t k = 0; k <= last; k++)
         {
             const NavEdge& e = nav.Edges()[path[k]];
@@ -6028,6 +6038,11 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         gait = Gait::eRun;
     }
     Prim move = Prim::MoveTo(moveX, gait);
+    // (DIAG, path 11's stall at 2338: the walk handed to the pilot)
+    if (mSteps % 50 == 1)
+    {
+        bot.Log("DIAG walk: move to " + std::to_string(moveX) + " gait " + std::to_string(static_cast<s32>(gait)) + " abe " + std::to_string(abe.mX) + " last " + std::to_string(last) + " to " + std::to_string(to.mX));
+    }
     // (and into the run from the turn, Abe::Motion_2_StandingTurn's fifth frame with run held: five frames
     // sooner out than the whole turn and a step, which is what the crates of Bonewerkz' path 3 leave)
     const bool outFromUnder = mFallerUnder && bot.IsAe() && abe.mMove == Move::eIdle && abe.Settled() && abe.mFacingLeft != first.mLeft;
