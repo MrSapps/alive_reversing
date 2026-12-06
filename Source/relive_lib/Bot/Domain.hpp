@@ -400,7 +400,7 @@ struct Domain final
     static s32 MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove);
     // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
     // floor the jump lands on, on the far side of the mine and out of its blast, or -1
-    static s32 SlogMineRefuge(const NavGraph& nav, const Entity& mine, s32 edge);
+    static s32 SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge);
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).

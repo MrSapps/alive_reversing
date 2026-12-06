@@ -3752,6 +3752,7 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
 }
 
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);
+static const Entity* LureSlog(const World& world, u32 id);
 static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity& slig);
 
 // AO: a lever that sets a Slog kennel of more than one Slog going on its own floor, near it: the Rupture Farms return's
@@ -4620,7 +4621,7 @@ void Domain::Builder::Crossings()
                 {
                     for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
                     {
-                        const Entity* slog = world.Find(lure.mSlog);
+                        const Entity* slog = LureSlog(world, lure.mSlog);
                         const s32 bait = slog ? SlogMineBait(nav, world, lure) : -1;
                         if (bait < 0 || std::abs((slog->mLive ? slog->mLiveX : slog->CentreX()) - it->second.first) > 30)
                         {
@@ -9105,7 +9106,7 @@ s32 Domain::MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool 
     return best;
 }
 
-s32 Domain::SlogMineRefuge(const NavGraph& nav, const Entity& mine, s32 edge)
+s32 Domain::SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge)
 {
     if (edge < 0)
     {
@@ -9118,7 +9119,17 @@ s32 Domain::SlogMineRefuge(const NavGraph& nav, const Entity& mine, s32 edge)
     for (std::size_t n = 0; n < nav.Nodes().size(); n++)
     {
         const NavNode& at = nav.Nodes()[n];
-        if (at.mLine != land.mLine || at.mHazard || (at.mX - mine.CentreX()) * side * scale <= ThrowArc::kBlastX)
+        if (at.mLine != land.mLine || at.mRide || (at.mX - mine.CentreX()) * side * scale <= ThrowArc::kBlastX)
+        {
+            continue;
+        }
+        // (a mine's cell once that mine is gone is a cell like any other: the pit's at 365 was blown up before)
+        bool live = false;
+        for (const Entity& m : world.mEntities)
+        {
+            live = live || (m.mKind == EntityKind::eMine && !m.mGone && m.mHalf == mine.mHalf && std::abs(m.CentreX() - at.mX) * scale <= 12 && std::abs(m.mY2 - at.mY) * scale <= 15);
+        }
+        if (live)
         {
             continue;
         }
@@ -9241,7 +9252,7 @@ void Domain::Builder::Sentries()
 // past where it is kept off from (-1: nowhere, or no jump over the mine)
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure)
 {
-    const Entity* slog = world.Find(lure.mSlog);
+    const Entity* slog = LureSlog(world, lure.mSlog);
     const Entity* mine = world.Find(lure.mMine);
     if (!slog || !mine || (Domain::MineJump(nav, *mine, lure.mDir) < 0 && (nav.Input().mIsAe || Domain::MineJump(nav, *mine, lure.mDir, true) < 0)))
     {
@@ -9281,7 +9292,7 @@ static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::S
     // asleep at 1407 and Mine#4013 at 514 a screen off: "Move to the right and chant to wake the Slog then head back left and
     // make your way back down to the floor ... the Slog comes running in to dispose of the mine below you". Hand checked:
     // the chant from 1314,218 woke it, he hopped down from 515,218 into the pit and crouched at 365, and it ran onto 514.)
-    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, *mine, Domain::MineJumpEdge(nav, *mine, lure.mDir, true)) >= 0)
+    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, world, *mine, Domain::MineJumpEdge(nav, *mine, lure.mDir, true)) >= 0)
     {
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
@@ -9308,7 +9319,7 @@ void Domain::Builder::SlogMineLures()
     Domain& d = mD;
     for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
     {
-        const Entity* slog = world.Find(lure.mSlog);
+        const Entity* slog = LureSlog(world, lure.mSlog);
         const Entity* mine = world.Find(lure.mMine);
         if (!slog || !mine || d.mStart.Has({Key::Switch(World::HazardSwitch(lure.mSlog)), 1}))
         {
@@ -13047,11 +13058,38 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
     return true;
 }
 
+// The Slog of a lure (SlogMines): one of the map, or AO's asleep at the start (World::mAoSlogsAsleep)
+static const Entity* LureSlog(const World& world, u32 id)
+{
+    const Entity* slog = world.Find(id);
+    for (const Entity& e : slog ? std::vector<Entity>{} : world.mAoSlogsAsleep)
+    {
+        if (e.mId == id)
+        {
+            return &e;
+        }
+    }
+    return slog;
+}
+
 std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
 {
     std::vector<SlogMine> out;
-    for (const Entity& slog : world.mEntities)
+    // (AO: and one asleep at the start, kept out of World::mEntities: woken by him, it runs onto a mine as well. The Stock
+    // Yards' way back, path 2: the Slog asleep at 1407 and Mine#4013 at 514, "chant to wake the Slog ... the Slog comes
+    // running in to dispose of the mine below you".)
+    std::vector<const Entity*> slogs;
+    for (const Entity& e : world.mEntities)
     {
+        slogs.push_back(&e);
+    }
+    for (const Entity& e : isAe ? std::vector<Entity>{} : world.mAoSlogsAsleep)
+    {
+        slogs.push_back(&e);
+    }
+    for (const Entity* slogAt : slogs)
+    {
+        const Entity& slog = *slogAt;
         // (one awake, of no stretch it keeps to with others: pens are SlogPens')
         if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[3] > slog.mInputs[2] || world.mFleechKilled.count(slog.mId) != 0)
         {

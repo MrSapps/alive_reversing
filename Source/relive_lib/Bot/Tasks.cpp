@@ -8675,7 +8675,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         {
             dir = lure.mSlog == mSlog && lure.mMine == mMine ? lure.mDir : dir;
         }
-        const s32 refuge = Domain::SlogMineRefuge(nav, *mine, Domain::MineJumpEdge(nav, *mine, dir, true));
+        const s32 refuge = Domain::SlogMineRefuge(nav, world, *mine, Domain::MineJumpEdge(nav, *mine, dir, true));
         if (refuge < 0)
         {
             return TaskStep::Failed("no cell out of the mine's blast");
