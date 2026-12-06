@@ -885,6 +885,12 @@ private:
     // AO: the frame of the last thing said other than "quiet for a while", and whether that is being said: a task that has
     // gone 2,000 frames with nothing else said fails (Think)
     u32 mLastRealLog = 0;
+    // AO: the task last done, where and when, and how many times in a row at once (a done that goes nowhere)
+    std::string mDoneAgainName;
+    u32 mDoneAgainFrame = 0;
+    s32 mDoneAgainX = 0;
+    s32 mDoneAgainY = 0;
+    s32 mDoneAgain = 0;
     bool mQuietLogging = false;
     bool mMissRewind = false;
     bool mLossRewind = false;

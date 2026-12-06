@@ -1016,7 +1016,24 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 return std::make_unique<BeatWayTask>(action.mName, to);
             }
-            return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions, AbeNode()));
+            // (AO: not where the cell he stands in already meets the goal though it is of another region than where the
+            // crossing ends: done at once, and planned again, over and over in the same frame for good. The Stock Yards'
+            // path 4, camera 6: "Cross hop 1314,215->615,218", stood at 1314 by the screen's edge, 33,000 frames. Any cell of
+            // that region then.)
+            std::function<bool(s32)> goal = GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions, AbeNode());
+            const s32 here = AbeNode();
+            if (!mIsAe && step.mOther == 0 && here >= 0 && to >= 0 && goal(here) && here < static_cast<s32>(domain.mRegions.size()) && to < static_cast<s32>(domain.mRegions.size()) &&
+                domain.mRegions[here] != domain.mRegions[to])
+            {
+                Log("the cell he stands in is taken for the end of " + action.mName + ", but is of another region: to that region's cells");
+                const std::vector<s32> regions = domain.mRegions;
+                const s32 region = regions[to];
+                goal = [regions, region](s32 n)
+                {
+                    return n >= 0 && n < static_cast<s32>(regions.size()) && regions[n] == region;
+                };
+            }
+            return std::make_unique<GoToTask>(action.mName, goal);
         }
         case StepKind::eUse:
         {
@@ -8119,6 +8136,29 @@ void Bot::Think(BaseMap& map)
                 break;
             case TaskStep::Kind::eDone:
                 Log("done: " + mTask->Name());
+                // (AO: the same done at once in the same frames, over and over, with nothing moving: given up as failed, so
+                // that it is not planned again for good. The Stock Yards' path 4, camera 6: "Cross hop 1314,215->615,218"
+                // done 8 times a frame for 33,000 frames; the stall check is kept off by those very lines.)
+                if (!mIsAe && mAuto && mTask->Name() == mDoneAgainName && mAbe.mFrame - mDoneAgainFrame <= 1 && mAbe.mX == mDoneAgainX && mAbe.mY == mDoneAgainY)
+                {
+                    mDoneAgain++;
+                }
+                else
+                {
+                    mDoneAgain = 0;
+                }
+                mDoneAgainName = mTask->Name();
+                mDoneAgainFrame = mAbe.mFrame;
+                mDoneAgainX = mAbe.mX;
+                mDoneAgainY = mAbe.mY;
+                if (mDoneAgain >= 24)
+                {
+                    Log("action_failed: " + mTask->Name() + ": done at once over and over, going nowhere");
+                    mDoneAgain = 0;
+                    mFailedActions[mTaskAction] = 2;
+                    mFailedTotal[mTaskAction]++;
+                    mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
+                }
                 mTask.reset();
                 break;
             case TaskStep::Kind::eFailed:
