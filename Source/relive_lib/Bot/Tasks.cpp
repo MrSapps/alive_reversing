@@ -10566,7 +10566,10 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     if (locker ? (about < mAbout && mPhase == 2) || about == 0 : slig->mGone)
     {
         // Let the blast die down, and up off his knees
-        if (mSettle++ < 4)
+        // (AO: and until the grenade is gone from the game's throwables, which keeps a boom machine from giving (World::
+        // mThrowablesOut, Domain's RockSackThing): done at once, the stock-up before leaving was not offered and he went
+        // into the Rupture Farms return's path 8 with none, for the Slog its door's zone wakes)
+        if (mSettle++ < 4 || (!nav.Input().mIsAe && world.mThrowablesOut > 0 && mSettle < 20))
         {
             return TaskStep::Do(Prim::Wait(10));
         }
