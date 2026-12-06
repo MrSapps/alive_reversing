@@ -6312,7 +6312,17 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     fall.mAfter = LandingBits(bot, nav, path);
     // (in a hurry, on at a run as he lands, the landing skipped, when the way goes on along the floor: the nest's
     // camera 10, down off the ledge at 6559 in front of its Scrab, whose lead decides the hoist of camera 11)
-    if (mHurry && fall.mAfter == 0 && path.size() >= 2 && !bot.IsAe())
+    // (AO: and down onto a floor a pack of Paramites is on, ParamitePack: rolled off from under something low, which
+    // the run off above is not for (or with no fall after it). The Paramonian Temple's escape, cam 5: rolled off the ledge of 1179 at 4486 onto
+    // the floor of the two at 4500/4524, he stood up out of the landing at 4411 and they had him; on at a run as he
+    // lands, they were 30 behind him at the screen's edge.)
+    const NavNode& landOn = nav.Nodes()[first.mTo];
+    const bool packBelow = !bot.IsAe() && Domain::ParamitePack(nav, bot.GetWorld(), landOn.mX, landOn.mY, landOn.mHalf);
+    if (packBelow)
+    {
+        bot.Log("Paramites on the floor below: rolled off, and on at a run as he lands");
+    }
+    if ((mHurry || packBelow) && fall.mAfter == 0 && path.size() >= 2 && !bot.IsAe())
     {
         const NavEdge& next = nav.Edges()[path[1]];
         if ((next.mKind == EdgeKind::eWalk || next.mKind == EdgeKind::eRoll || next.mKind == EdgeKind::eRunJump) && next.mLeft == first.mLeft)
