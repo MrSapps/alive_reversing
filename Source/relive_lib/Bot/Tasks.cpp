@@ -3975,7 +3975,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         for (const NavFeature& portal : nav.Input().mFeatures)
         {
             const s32 px = (portal.mX1 + portal.mX2) / 2;
-            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != next.mHalf || std::abs(portal.mY2 - next.mY) > 30 || std::abs(px - next.mX) >= 3 * cell ||
+            // (a cell more than the three: the stop slides him on a cell. The walk to 4561, 99 off it, ended at 4586, 74 off,
+            // and the doves were gone.)
+            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != next.mHalf || std::abs(portal.mY2 - next.mY) > 30 || std::abs(px - next.mX) >= 4 * cell ||
                 std::abs(px - here.mX) < 3 * cell || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(here.mX, here.mY - 5))
             {
                 continue;
