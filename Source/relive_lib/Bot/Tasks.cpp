@@ -1678,6 +1678,27 @@ static bool AoSwingHold(Bot& bot, const NavGraph& nav, const NavEdge& first, s32
     {
         return false;
     }
+    // (AO: a walk on along his floor with every bat behind him: on at once, away from them. Held there for their rounds they
+    // came on along their tracks to him, and one in his box sets them all on him (Bat.cpp). The Scrabanian Temple's path 5,
+    // pulled up onto the ledge of 2613,1178 with the bats of camera 2 at 2509..2587 behind him: "jumping to the ledge and
+    // exiting the screen before those bats cause a problem". Not with one ahead: paramonia_temple path 3, held at 1289,777
+    // before the walk to 1314 with the bats of 1407 and 1486.)
+    bool allBehind = balls.empty() && first.mKind == EdgeKind::eWalk && !nav.Input().mIsAe;
+    for (std::size_t i : bats)
+    {
+        const s32 dir = first.mLeft ? -1 : 1;
+        allBehind = allBehind && (w.mBats[i][0] - from.mX) * dir < 0 && std::abs(w.mBats[i][0] - to.mX) > std::abs(w.mBats[i][0] - from.mX);
+    }
+    if (allBehind)
+    {
+        why = "every bat is behind him: on at once, away from them";
+        if (abe.mMove == Move::eCrouch)
+        {
+            step = TaskStep::Do(Prim::Press(Btn::eUp));
+            return true;
+        }
+        return false;
+    }
     // The step begun after a delay held as he is now: what comes before it (up from a crouch, a turn), then him moving (a
     // hop's wind-up first)
     const bool crouched = abe.mMove == Move::eCrouch;
