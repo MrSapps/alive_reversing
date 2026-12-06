@@ -4058,6 +4058,16 @@ void Domain::Builder::Start()
             d.mStart.Set(Key::Switch(World::KennelSwitch(i)), 1);
         }
     }
+    // (AO: a Slog the map has asleep, dead: its hazard switch, which the zone that wakes it (GameView's MarkZoneSlogs) and the
+    // take-overs on its screen wait on. Without it the Rupture Farms return's path 8 kept the zone by the door of 390 shut after
+    // the Slog of 291 was dead, and there was no way back out.)
+    for (std::size_t i = 0; !nav.Input().mIsAe && i < world.mAoSlogsAsleep.size(); i++)
+    {
+        if (world.mAoSlogsAsleep[i].mGone)
+        {
+            d.mStart.Set(Key::Switch(World::HazardSwitch(world.mAoSlogsAsleep[i].mId)), 1);
+        }
+    }
     if (abeNode >= 0)
     {
         d.mStart.Set(Key::kRegion, d.mRegions[abeNode] + 1);
@@ -9618,8 +9628,22 @@ void Domain::Builder::SligBursts()
                     }
                     DomainStep pull = step;
                     pull.mOther = lever.mId + 1;
+                    // (AO: with the Slogs the map has asleep on the lever's screen dead too: its shots there wake them, and they are
+                    // loose on the floors he goes back by. The Rupture Farms return's path 8: the Slig pulled lever 46 at 2462 and
+                    // woke the Slog asleep at 2428 below; on his way back to lever 85 it had him six times.)
+                    std::vector<Goap::Fact> pullPre = pre;
+                    const s32 leverCam = nav.CameraOf(lever.CentreX(), lever.mY2 - 5);
+                    for (const Entity& slog : world.mAoSlogsAsleep)
+                    {
+                        const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog.mId)), 1};
+                        if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == lever.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == leverCam && !d.mStart.Has(dead) &&
+                            std::find(pullPre.begin(), pullPre.end(), dead) == pullPre.end())
+                        {
+                            pullPre.push_back(dead);
+                        }
+                    }
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
-                        pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
+                        pullPre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
                     // (AO: and on from a lever that sets a Slog kennel going to another such, once the first has let out all it
                     // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
                     // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog
