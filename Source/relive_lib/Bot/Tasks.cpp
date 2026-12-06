@@ -6933,6 +6933,25 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     if (slogSneak && !slurgRun && std::abs(moveX - here.mX) > 3 * cell)
     {
         moveX = here.mX + (first.mLeft ? -1 : 1) * 3 * cell;
+        // (AO: to the way's own cells, the furthest within the three, or the first over a screen's edge when the way
+        // crosses it at once. Three cells on from the first cell of a screen are in the gap between the cameras, and a
+        // move to there is no move at all: Zulag 3's path 13, from 1289 to 1214 on the way to 515 by the Slog asleep at
+        // 1555, stood at 1289 for 400 frames at a time.)
+        if (!nav.Input().mIsAe)
+        {
+            s32 best = -1;
+            for (std::size_t k = 0; k <= last; k++)
+            {
+                const s32 x = nav.Nodes()[nav.Edges()[path[k]].mTo].mX;
+                if (std::abs(x - here.mX) > 3 * cell)
+                {
+                    best = best < 0 ? x : best;
+                    break;
+                }
+                best = x;
+            }
+            moveX = best < 0 ? moveX : best;
+        }
     }
     if (sneak && !slurgRun && slurgStop >= 0)
     {
