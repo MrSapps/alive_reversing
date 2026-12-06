@@ -6549,6 +6549,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
 {
     const NavGraph& nav = mNav;
     s32 node = UseNode(nav, entity, nullptr);
+    bool sleeper = false;
     // (AO: not by a Slig asleep on its floor, which the grenade coming out wakes, and it shoots him as he takes it: Zulag
     // 3's Door #3, path 7, the boom machine of 1404 and the Slig asleep at 1453. Grenades from another path for that one.)
     for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : std::vector<Entity>{})
@@ -6563,6 +6564,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
             std::abs(sx - at.mX) <= 150 + (slig.mLive ? 0 : NavGraph::GridStep(at.mHalf)) && !mD.mStart.Has({Key::Mud(slig.mId), 2}))
         {
             node = -1;
+            sleeper = true;
             break;
         }
     }
@@ -6571,7 +6573,10 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     // 3312..3487: "enter the lower level and when it's safe, jump into the sack to free a rock". Measured: the hop
     // 3487,317->3587,680 goes through it, and the rock lies at 3562,680 by where he lands. The rock picked up is worth the
     // sack's rock_amount, and the sack gives again whenever he has none (AO RockSack::VUpdate).)
-    if (node < 0 && !nav.Input().mIsAe && entity.mInputs[1] != 1 && entity.mInputs[1] != 2 && entity.mInputs[1] != 3)
+    // (nor that, by the Slig asleep that kept him from it on foot: the rock comes down by it, and its fall and his walk
+    // to it wake it. Paramonia's path 1, the hop off 2413,705 through the sack of 2351: the rock at 2387, 126 from the
+    // Slig asleep at 2513, and shot as he went for it.)
+    if (node < 0 && !sleeper && !nav.Input().mIsAe && entity.mInputs[1] != 1 && entity.mInputs[1] != 2 && entity.mInputs[1] != 3)
     {
         const s32 sx = entity.CentreX();
         for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)

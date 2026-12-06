@@ -1893,6 +1893,27 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 {
                     shortJumps.push_back({back, n.mX, line, lx, left});
                 }
+                // (and off the cell past the floor's end: the beast holds its line by where it was a cell back
+                // (Elum::MoveOnLine's look behind), so its run reaches that cell and the jump is asked for there.
+                // Paramonia's path 1, the gap of 3475..3600: off the last cell at 3462 it comes down a pixel short
+                // of 3600 (measured), off 3487 it is over. "When the Elum reaches the very edge of the gap jump".)
+                if (!floorOn && !clear)
+                {
+                    const s32 lx2 = RideFlight(nx, n.mY, dir, 1143, -400, 80, 180, 110, &landY);
+                    const s32 line2 = lx2 == kNoLanding ? -1 : floorLine(lx2, landY);
+                    const s32 stop2 = lx2 + dir * kRideJumpRunOut;
+                    const s32 to2 = line2 >= 0 ? rideAt(line2, stop2) : -1;
+                    bool clear2 = to2 >= 0 && to2 != from && !WallBetween(lx2, stop2, landY, false, kRideWallHeight);
+                    for (s32 x = lx2; clear2 && (x - stop2) * dir <= 0; x += dir * step)
+                    {
+                        clear2 = rideAt(line2, x) >= 0;
+                    }
+                    if (clear2)
+                    {
+                        AddEdge(edges, back, to2, EdgeKind::eRunJump, kRideJumpCost, -1, left);
+                        edges.back().mX = nx;
+                    }
+                }
             }
         }
     }
