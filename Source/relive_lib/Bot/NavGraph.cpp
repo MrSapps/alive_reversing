@@ -3256,6 +3256,36 @@ void NavGraph::Build(const NavInput& input)
         }
     }
 
+    // (AO: onto a trap door that starts shut, from a cell in the zone that opens it: it is open by the time he is at it,
+    // whatever its switch was when the way was planned. The Paramonian Temple's nest, camera 3: the invisible switch of
+    // 3375..3526 opens the trap door of 3476 under the way; run on over it, he went down it to the Paramites under it.)
+    if (!mInput.mIsAe)
+    {
+        edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const NavEdge& e)
+                                   {
+                                       if ((e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRoll) || mNodes[e.mTo].mTrapDoor < 0)
+                                       {
+                                           return false;
+                                       }
+                                       const NavFeature& door = mInput.mFeatures[mNodes[e.mTo].mTrapDoor];
+                                       const NavNode& from = mNodes[e.mFrom];
+                                       if (!door.mStartClosed || door.mSwitch <= 1 || door.mB > 0)
+                                       {
+                                           return false;
+                                       }
+                                       for (const NavFeature& z : mInput.mFeatures)
+                                       {
+                                           if (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == door.mSwitch && z.mA == 0 && (z.mAnyScale || z.mHalf == from.mHalf) &&
+                                               from.mX >= z.mX1 && from.mX <= z.mX2 && from.mY - 10 >= z.mY1 && from.mY - 10 <= z.mY2)
+                                           {
+                                               return true;
+                                           }
+                                       }
+                                       return false;
+                                   }),
+                    edges.end());
+    }
+
     // Into a cell with a mine, or out of one: not until the mine is gone
     for (NavEdge& e : edges)
     {
