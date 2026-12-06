@@ -4647,7 +4647,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // behind it, no cell out of its reach; he landed, it was gone, and he pushed at the wall to get back from it for
     // seven thousand frames. Hand checked (build-bot/sy4/pt2.txt): chanted from 1464,683 it opened, then down at 1489 and a
     // hop took him in.)
-    if (!nav.Input().mIsAe && (first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eFall) && path.size() >= 2 && abe.Settled() && abe.mMove != Move::eHang)
+    if (!nav.Input().mIsAe && (first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eFall) && path.size() >= 2 && abe.mMove != Move::eHang)
     {
         const NavEdge& then = nav.Edges()[path[1]];
         if (then.mKind == EdgeKind::ePortal && then.mFeature >= 0 && then.mFeature < static_cast<s32>(nav.Input().mFeatures.size()))
@@ -4663,6 +4663,12 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             if (!open && std::abs(land.mX - portal.mX1) * scale < 75 && std::abs(land.mY - portal.mY2) * scale <= 30 && std::abs(abe.mY - portal.mY2) * scale >= 40)
             {
+                // (the chant played out first: down pressed as it ended was no hoist, and the hoist was banned)
+                if (!abe.Settled())
+                {
+                    mSteps--;
+                    return TaskStep::Do(Prim::Wait(2));
+                }
                 if (++mPortalChants > 40)
                 {
                     return TaskStep::Failed("the bird portal did not open");
