@@ -385,6 +385,26 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     }
                 }
             }
+            // (AO: a cell in the gap past a screen's edge, where he can't stand, is gone on over to the cell the walk from it on
+            // the next screen comes out at: told to stop there, he stood two cells short of it for good, the pilot taking the
+            // walk as done (the Rupture Farms return's path 11, 2288,316, 240 into its screen: from 2338 three times 400 steps,
+            // and the path given up). Not through ScrabWaryTask and the rest, which go for the cell itself.)
+            if (!mIsAe && to >= 0 && step.mOther == 0)
+            {
+                const NavGraph& nav = mKnow->mNav;
+                const NavNode& t = nav.Nodes()[to];
+                const s32 camX = (t.mX >= 0 ? t.mX / 1024 : (t.mX - 1023) / 1024) * 1024;
+                for (s32 k = t.mFirstEdge; (t.mX - camX < 256 || t.mX - camX > 624) && k < t.mFirstEdge + t.mEdgeCount; k++)
+                {
+                    const NavEdge& w = nav.Edges()[k];
+                    if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf))
+                    {
+                        Log("the cell at " + std::to_string(t.mX) + "," + std::to_string(t.mY) + " is past the screen's edge: on over it to " + std::to_string(nav.Nodes()[w.mTo].mX) + "," + std::to_string(nav.Nodes()[w.mTo].mY));
+                        to = w.mTo;
+                        break;
+                    }
+                }
+            }
             std::string note;
             bool wary = ScrabWaryTask::Wanted(*this, to, 0, &note, step.mOther != 0);
             // (with Fleeches awake a Scrab's floor is not waited at, unless there is no other way at all)

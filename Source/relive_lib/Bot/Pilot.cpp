@@ -1,7 +1,6 @@
 #include "Pilot.hpp"
 #include <cstdlib>
 #include "../GameType.hpp"
-#include "../logger.hpp"
 
 namespace Bot {
 
@@ -631,22 +630,20 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             // (AO: a cell in a screen's void, past its edge, where he can't stand: a step into it puts him on the next
             // screen. As near as he gets on this one will do. Monsaic Lines' path 6, a walk to 4341 that went to 4364,
             // back over the edge to 3695, and on and on.)
+            // (within a cell of the edge, the last cell he can stand in: grid2 is two cells' worth of pixels. Two cells off it
+            // counted as near enough: the Rupture Farms return's path 11, a walk to 2288,316, 240 into its screen, taken as done
+            // from 2338 every frame, and he stood there until the step failed, three times, and the path was given up.)
             bool edge = false;
             if (GetGameType() == GameType::eAo)
             {
                 const s32 camX = (mPrim.mX >= 0 ? mPrim.mX / 1024 : (mPrim.mX - 1023) / 1024) * 1024;
                 const s32 local = mPrim.mX - camX;
                 const s32 abeLocal = abe.mX - camX;
-                edge = (local < 256 && abeLocal >= 256 && abeLocal - 256 <= grid2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= grid2);
+                edge = (local < 256 && abeLocal >= 256 && abeLocal - 256 <= grid2 / 2) || (local > 624 && abeLocal <= 624 && 624 - abeLocal <= grid2 / 2);
             }
             // In the cell: half a cell either side of its middle
             if (dist2 * 2 <= grid2 || edge)
             {
-                // (DIAG, path 11's stall at 2338: the move taken as done)
-                if (mStill == 0)
-                {
-                    LOG_INFO("[bot] DIAG pilot: move to %d taken as done at %d (dist2 %d grid2 %d edge %d)", mPrim.mX, abe.mX, dist2, grid2, edge ? 1 : 0);
-                }
                 // (the next move's buttons as he comes to a stand there, and done: AO's hoist starts on the first frame
                 // he stands with up held, the turn it needs first and all. The Scrabs' nest's camera 11, frames short.)
                 if (mPrim.mAfter != 0 && mPrim.mGait != Gait::eRoll)
