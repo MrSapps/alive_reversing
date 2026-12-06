@@ -3522,6 +3522,15 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                 }
             }
         }
+        // (AO: a running jump whose run-up starts on the first or last cell of a screen's floor where the walk goes on onto
+        // another screen: dear. No stop is made there: come onto it from the other screen he is a cell or two past it before he
+        // stands, and a walk back onto it takes him over the edge again. The Rupture Farms return's path 3, the jump over the
+        // mines of 1477..1526 from 1264, the first cell of the second screen: from 1314 back to 1264, out at 615, and in again at
+        // 1289, for ever. From 1314 he runs and is off at 1439, over them onto 1589.)
+        if (!know->mNav.Input().mIsAe && e.mKind == EdgeKind::eRunJump && e.mCost < NavGraph::kRunBackCost && know->mNav.AtScreenEdge(e.mFrom))
+        {
+            return e.mCost + 100;
+        }
         // Under a thing that falls again before he is through: dear, so that the hop over where it comes down is
         // what is taken (Bonewerkz' path 3, the crates of 1618 and 1671 every 18 frames: "hop over the impact
         // point of the right-most falling crate, then hop again from where you land"). Domain::FallersBar.
