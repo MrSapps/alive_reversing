@@ -3048,7 +3048,27 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     const s32 mountX = mWorld.mMount.mX;
     // (on foot into the open in front of a still background Slig, too wide to run across before it shoots: Domain::ZSights)
     const std::vector<Domain::ZSight> sights = mKnow ? Domain::ZSights(mKnow->mNav, mWorld) : std::vector<Domain::ZSight>{};
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights](const NavEdge& e) -> s32
+    // (AO: the switches of the Sligs that walk a floor of one screen in pairs, GameView's MarkAoSligPairs: their stretch is
+    // walked dearly with them alive, as Domain plans it (kSligPairWalkCost). The Stock Yards' path 1, the pair of
+    // 1289..1639,796 on the only way to the exit: planned through, the way there was refused, "no route", and he stood on
+    // the floor of the woken Slig at 4586,218 until it came back and shot him.)
+    std::set<s32> sligPairs;
+    for (const Entity& slig : !mIsAe && mKnow ? mWorld.mEntities : NoneOf<Entity>())
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone)
+        {
+            continue;
+        }
+        for (const Entity& other : mWorld.mEntities)
+        {
+            if (&other != &slig && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf && std::abs(other.mY2 - slig.mY2) <= 10 &&
+                other.CentreX() / mKnow->mNav.Input().mCamW == slig.CentreX() / mKnow->mNav.Input().mCamW && other.mY2 / mKnow->mNav.Input().mCamH == slig.mY2 / mKnow->mNav.Input().mCamH)
+            {
+                sligPairs.insert(World::HazardSwitch(slig.mId));
+            }
+        }
+    }
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -3296,6 +3316,10 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
             !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0))
         {
+            if (condValue == 1 && sligPairs.count(condSwitch) != 0)
+            {
+                return e.mCost + Domain::kSligPairWalkCost;
+            }
             *refused = __LINE__;
             return -1;
         }
