@@ -15821,13 +15821,16 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         const NavFeature* bomb = nullptr;
         for (const NavFeature& m : in.mFeatures)
         {
+            // (the nearest of them, gone or not: one gone, its stopper is no other's. Zulag 3's Door #2, path 5: with the
+            // left mine got, its stopper went to the right one, and four grenades went off where that one never comes.)
             if (m.mKind == FeatureKind::eFlyingMine && m.mHalf == stop.mHalf && std::abs(m.mX1 - stop.mX1) < 300 && std::abs(m.mY1 - stop.mY1) < 200 &&
-                world.Find(m.mId) && !world.Find(m.mId)->mGone && (!bomb || std::abs(m.mX1 - stop.mX1) < std::abs(bomb->mX1 - stop.mX1)))
+                world.Find(m.mId) &&
+                (!bomb || std::abs(m.mX1 - stop.mX1) < std::abs(bomb->mX1 - stop.mX1)))
             {
                 bomb = &m;
             }
         }
-        if (!bomb)
+        if (!bomb || world.Find(bomb->mId)->mGone)
         {
             continue;
         }
