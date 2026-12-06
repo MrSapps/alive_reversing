@@ -294,6 +294,11 @@ public:
         return "Lure Slog #" + std::to_string(mSlog) + " onto Mine #" + std::to_string(mMine);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The mine it is lured onto: a Slog after him with that mine between it and him is the lure working
+    u32 Mine() const
+    {
+        return mMine;
+    }
 
 private:
     u32 mSlog;

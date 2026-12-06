@@ -5915,6 +5915,15 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         {
             continue;
         }
+        // (AO: nor one lured onto a mine that lies between it and him (SlogMineTask): it is to run onto it. The Stock Yards'
+        // way back, path 2: woken from 1414,218 and down in the pit past Mine#4013, he ran from it up to 315,218 instead of
+        // crouching out of the blast, and the blast took him on the way.)
+        const SlogMineTask* lure = !mIsAe ? dynamic_cast<const SlogMineTask*>(mTask.get()) : nullptr;
+        const Entity* lureMine = lure ? mWorld.Find(lure->Mine()) : nullptr;
+        if (lureMine && !lureMine->mGone && (lureMine->CentreX() - slog.mX) * (mAbe.mX - lureMine->CentreX()) > 0 && std::abs(lureMine->mY2 - slog.mY) <= 20)
+        {
+            continue;
+        }
         if (mAbe.mOnGround)
         {
             // One that is up, or about to be, on his floor
