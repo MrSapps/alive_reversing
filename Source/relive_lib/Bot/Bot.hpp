@@ -695,6 +695,9 @@ public:
     // A cell that is no place to stop on: on a trap door of such a switch, or within reach of an electric wall of
     // one (Zulag 6)
     bool NoStopAt(s32 node) const;
+    // AO: a cell in the gap past a screen's edge, where he can't stand, that a walk goes on from to the next screen: the cell
+    // that walk comes out at. Any other: the cell itself.
+    s32 PastScreenGap(s32 node, bool log);
     // Only the time a bone thrown to Slogs is eaten in (RunFor)
     bool BoneRunOn() const
     {
