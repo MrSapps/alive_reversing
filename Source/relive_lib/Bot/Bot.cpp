@@ -2261,6 +2261,34 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             *refused = __LINE__;
             return -1;
         }
+        // (AO: no fall down to within three cells of a bird portal of his that isn't open: landing there its doves fly
+        // off, and it is gone (AO BirdPortal::IsScaredAway, 75 off). A walk there is chanted open first (GoToTask); a fall
+        // can't be stopped. The Stock Yards' way back, path 2: off the floor's end at 1464,315 he landed at 1514,722, 74 off
+        // the portal of 1590, and it was gone; the hoist down at 1464 lands out of its reach.)
+        if (!know->mNav.Input().mIsAe && e.mKind == EdgeKind::eFall)
+        {
+            const NavNode& to = know->mNav.Nodes()[e.mTo];
+            const NavNode& from = know->mNav.Nodes()[e.mFrom];
+            for (const NavFeature& portal : know->mNav.Input().mFeatures)
+            {
+                const s32 px = (portal.mX1 + portal.mX2) / 2;
+                const s32 near = (to.mHalf ? 38 : 76) + NavGraph::GridStep(to.mHalf);
+                if (portal.mKind != FeatureKind::ePortal || portal.mHalf != to.mHalf || std::abs(portal.mY2 - to.mY) > 30 || std::abs(px - to.mX) >= near || std::abs(from.mY - to.mY) <= 30)
+                {
+                    continue;
+                }
+                bool open = false;
+                for (const RockAt& at : world->mPortalsOpen)
+                {
+                    open = open || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+                }
+                if (!open)
+                {
+                    *refused = __LINE__;
+                    return -1;
+                }
+            }
+        }
         // (AO: one the flying mines leave no time for, while they are about: Bot::MineBlockEdge)
         const auto mined = know->mMineBlocked.find(idx);
         if (mined != know->mMineBlocked.end())
