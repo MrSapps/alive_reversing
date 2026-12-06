@@ -7312,7 +7312,22 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
             {
                 continue;
             }
-            const std::vector<s32> met = ThrowArc::RockMinesSure(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+            // (not one taken back already: World::mBadGroupThrows)
+            if (world.mBadGroupThrows.count({static_cast<s32>(i), static_cast<s32>(kind)}) != 0)
+            {
+                continue;
+            }
+            std::vector<s32> met = ThrowArc::RockMinesSure(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+            // (or, dearer, one that takes them on half the tries or more: what it does depends on the order the game has the
+            // mines in, and one that takes only some of them is taken back (BlowMineTask). The Stock Yards' way back, path 3:
+            // the sure throw from 4436 took only two of the three as the mines were after the run in from the left, and the
+            // forward throw from 4411, or the up throw from 4386, took the three.)
+            bool sure = true;
+            if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
+            {
+                met = ThrowArc::RockMinesLikely(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+                sure = false;
+            }
             if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
             {
                 continue;
@@ -7329,7 +7344,9 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
                 }
             }
             std::sort(also.begin(), also.end());
-            if (near || !done.insert({d.mRegions[i], also}).second)
+            std::vector<s32> key = also;
+            key.push_back(sure ? -1 : -2);
+            if (near || !done.insert({d.mRegions[i], key}).second)
             {
                 continue;
             }
@@ -7344,7 +7361,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
                 blow += (k == 0 ? " and with it the mines of switch " : ", ") + std::to_string(also[k]);
                 gives.push_back({Key::Switch(also[k]), 1});
             }
-            add(blow, {regionFact(static_cast<s32>(i))}, gives, 300, step);
+            add(blow, {regionFact(static_cast<s32>(i))}, gives, sure ? 300 : 450, step);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
@@ -11631,6 +11648,81 @@ void Domain::Builder::FlyingMineRocks()
         step.mEdge = from;
         add("Blow up the " + std::to_string(live.size()) + " flying mines by " + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mX) + "," + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mY) +
                 " with rocks from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY),
+            {regionFact(from)}, gives, 300, step);
+        mD.mActions.back().mSpend = {Key::kRocks, 1};
+    }
+    // (and a flying mine going round the screen of a sack hopped into (RockSackThing), while it goes: from the cell of the
+    // floor hopped off that is farthest from it on that screen, step.mOther 3, which Bot::Replan sees to before stocking up
+    // there. Timed, the hops and the ways to and from the sack died to it again and again, and he left with a rock short.
+    // The Stock Yards' way back, path 4: "Pick up the rock and climb back up on the left. You can now throw the rock and take
+    // out the hovering mine. Make sure you are standing far to the left so the shockwave doesn't kill you.")
+    std::set<s32> sackEdges;
+    for (const DomainStep& sack : mD.mSteps)
+    {
+        if (sack.mKind == StepKind::eRocks && (sack.mOther == 1 || sack.mOther == 2) && sack.mEdge >= 0 && sack.mEdge < static_cast<s32>(nav.Edges().size()))
+        {
+            sackEdges.insert(sack.mEdge);
+        }
+    }
+    for (const s32 edge : sackEdges)
+    {
+        const s32 offNode = nav.Edges()[edge].mFrom;
+        const NavNode& off = nav.Nodes()[offNode];
+        const s32 cam = nav.CameraOf(off.mX, off.mY - 5);
+        bool going = false;
+        for (const BombCycle::Seen& seen : world.mBombs)
+        {
+            going = going || (seen.mHalf == off.mHalf && nav.CameraOf(seen.mX / 256, seen.mY / 256 - 5) == cam);
+        }
+        std::vector<Goap::Fact> gives;
+        std::vector<u32> live;
+        s32 bombX = 0;
+        s32 bombY = 0;
+        for (const Entity& bomb : going ? world.mEntities : NoneOf<Entity>())
+        {
+            if (bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && world.Switch(bomb.mSwitch) == 0 && bomb.mHalf == off.mHalf && nav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == cam)
+            {
+                gives.push_back({Key::Switch(bomb.mSwitch), 1});
+                live.push_back(bomb.mId);
+                bombX = bomb.CentreX();
+                bombY = bomb.mY2;
+            }
+        }
+        if (gives.empty())
+        {
+            continue;
+        }
+        // (the farthest on the floor hopped off, else in its region)
+        s32 from = -1;
+        s32 fromDist = -1;
+        for (s32 pass = 0; pass < 2 && from < 0; pass++)
+        {
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& at = nav.Nodes()[n];
+                if (at.mHalf != off.mHalf || at.mHazard || at.mRide || at.mLow || nav.AtScreenEdge(n) || nav.CameraOf(at.mX, at.mY - 5) != cam || mD.mRegions[n] != mD.mRegions[offNode] ||
+                    (pass == 0 && at.mLine != off.mLine))
+                {
+                    continue;
+                }
+                const s32 dist = std::abs(at.mX - bombX) + std::abs(at.mY - bombY);
+                if (dist > fromDist)
+                {
+                    from = n;
+                    fromDist = dist;
+                }
+            }
+        }
+        if (from < 0 || !done.insert({from, live}).second)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eRockBombs;
+        step.mEdge = from;
+        step.mOther = 3;
+        add("Blow up the " + std::to_string(live.size()) + " flying mines by the rock sack hopped into off " + std::to_string(off.mX) + "," + std::to_string(off.mY) + " with rocks from " +
+                std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY),
             {regionFact(from)}, gives, 300, step);
         mD.mActions.back().mSpend = {Key::kRocks, 1};
     }

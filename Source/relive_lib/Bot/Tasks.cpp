@@ -11820,6 +11820,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             }
             bot.Log("the throw at the group of the mine at " + std::to_string(mine->CentreX()) + (mine->mGone ? " left " + std::to_string(left) + " of the others" : " missed that one") + ": taken back");
             bot.ThrowMissed();
+            bot.GroupThrowBad(mFrom, mKind);
             bot.WantMissRewind();
             mGroupTakenBack = true;
             return TaskStep::Do(Prim::Wait(1));
@@ -32440,6 +32441,11 @@ TaskStep RockBombsTask::Next(Bot& bot, const std::string& lastFailed)
         if (++mWait > 200 || clear <= 30)
         {
             bot.Log(clear <= 30 ? "a flying mine comes at him with the rock in his hand: down" : "no flying mine came to where a rock goes");
+            // (AO: not for ever: three times with no throw that meets one, and it is no place to throw from)
+            if (clear > 30 && ++mNoChance >= 3)
+            {
+                return TaskStep::Failed("no flying mine comes to where a rock goes from here");
+            }
             mPhase = 0;
             mWait = 0;
             return TaskStep::Do(Prim::Wait(1));

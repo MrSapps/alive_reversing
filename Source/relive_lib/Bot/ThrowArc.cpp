@@ -133,6 +133,7 @@ struct ThrowMemo final
     // AO's rocks at mines: x, y, half, left, kind, the mines (x, y each)
     using MinesKey = std::tuple<s32, s32, bool, bool, s32, std::vector<s32>>;
     std::map<MinesKey, std::vector<s32>> mRockMines;
+    std::map<MinesKey, std::vector<s32>> mRockMinesLikely;
 };
 
 std::vector<s32> ThrowArc::RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase)
@@ -256,6 +257,46 @@ std::vector<s32> ThrowArc::RockMinesSure(const NavGraph& nav, s32 x, s32 y, bool
     }
     memo.emplace(key, sure);
     return sure;
+}
+
+std::vector<s32> ThrowArc::RockMinesLikely(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines)
+{
+    std::vector<s32> at;
+    for (const Point& m : mines)
+    {
+        at.push_back(m.mX);
+        at.push_back(m.mY);
+    }
+    std::map<ThrowMemo::MinesKey, std::vector<s32>>& memo = nav.Throws().mRockMinesLikely;
+    const ThrowMemo::MinesKey key{x, y, half, left, static_cast<s32>(kind), at};
+    auto it = memo.find(key);
+    if (it != memo.end())
+    {
+        return it->second;
+    }
+    std::vector<Point> reversed(mines.rbegin(), mines.rend());
+    std::vector<s32> count(mines.size(), 0);
+    for (s32 phase = 0; phase < 8; phase++)
+    {
+        for (const s32 m : RockMines(nav.Input(), x, y, half, left, kind, mines, phase))
+        {
+            count[static_cast<std::size_t>(m)]++;
+        }
+        for (const s32 m : RockMines(nav.Input(), x, y, half, left, kind, reversed, phase))
+        {
+            count[mines.size() - 1 - static_cast<std::size_t>(m)]++;
+        }
+    }
+    std::vector<s32> likely;
+    for (std::size_t m = 0; m < count.size(); m++)
+    {
+        if (count[m] >= 8)
+        {
+            likely.push_back(static_cast<s32>(m));
+        }
+    }
+    memo.emplace(key, likely);
+    return likely;
 }
 
 ThrowMemo& NavGraph::Throws() const

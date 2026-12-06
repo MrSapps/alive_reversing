@@ -38,6 +38,8 @@ struct PathKnowledge final
     bool mAcrossScales = false;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
+    // AO: throws at a group of mines (the cell thrown from, how) taken back for taking only some of them (World::mBadGroupThrows)
+    std::set<std::pair<s32, s32>> mBadGroupThrows;
     // Edges kept off once as they go into cells of a drill whose screen was not about yet (GoToTask)
     std::set<s32> mBlindDrillEdges;
 };
@@ -658,6 +660,15 @@ public:
     bool mBeamRolling = false;
     s32 mBeamToX = 0;
     void ThrowMissed();
+    // AO: the throw at a group of mines from that cell, that way, took only some of them: not planned again in this path
+    // (whichever of its mines it was aimed at: it is the same throw)
+    void GroupThrowBad(s32 node, s32 kind)
+    {
+        if (mKnow)
+        {
+            mKnow->mBadGroupThrows.insert({node, kind});
+        }
+    }
     void ThrowHit();
     bool ThrowIsBad(u32 mine, const ThrowSpot& spot) const;
     // The edge Abe is on his way along (-1: none), so a death can be laid at its door: two and it is banned

@@ -3609,6 +3609,8 @@ private:
     s32 mWait = 0;
     s32 mGoes = 0;
     s32 mMisses = 0;
+    // (AO: holds of the rock with no throw that meets one)
+    s32 mNoChance = 0;
     s32 mGoneBefore = 0;
     s32 mSettle = 0;
 };

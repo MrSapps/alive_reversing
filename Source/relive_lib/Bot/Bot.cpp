@@ -2231,6 +2231,26 @@ bool Bot::Replan(BaseMap& map)
                     bestFacts = pick;
                 }
             }
+            // (AO: with a rock in hand, a flying mine going round the screen of the sack hopped into here blown up first, from
+            // as far off it as that floor goes: Domain's FlyingMineRocks. The hops into the sack and the ways to and from it are
+            // safe from then on. The Stock Yards' way back, path 4: timed against it, he died at the sack, at 3362 and 3512
+            // again and again, gave the stock-up up and left with one rock: "throw the rock and take out the hovering mine")
+            for (std::size_t i = 0; !mIsAe && mWorld.mRocks > 0 && !mWorld.CarriesMeat() && i < actions.size(); i++)
+            {
+                const DomainStep& st = domain.mSteps[actions[i].mTag];
+                if (st.mKind != StepKind::eRockBombs || st.mOther != 3)
+                {
+                    continue;
+                }
+                const Goap::Plan first = Goap::Planner::Find(domain.mStart, actions[i].mEffects, actions);
+                if (first.mFound && !first.mSteps.empty())
+                {
+                    best = first;
+                    bestGoal = "Blow up the flying mine by the rock sack first";
+                    bestFacts = actions[i].mEffects;
+                    break;
+                }
+            }
         }
         else
         {
@@ -5719,6 +5739,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     };
     mWorld.mExitUses = mKnow->mExitUses;
     mWorld.mMineBlocked = mKnow->mMineBlocked;
+    mWorld.mBadGroupThrows = mKnow->mBadGroupThrows;
     mWorld.mTakeOverAcross = mKnow->mAcrossScales;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
@@ -5823,9 +5844,9 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             mFailedActions.erase(failed);
         }
         const DomainStep& step = domain.mSteps[a.mTag];
-        // (AO: nor a throw at a group of mines from a cell it has been taken back from, for taking only some of them or
-        // missing: BlowMineTask. Planned again, it was the same throw that did the same.)
-        if (!mIsAe && mKnow && step.mKind == StepKind::eBlow && step.mOther > 0 && mKnow->mBadThrows.count(std::make_tuple(step.mEntity, step.mEdge, static_cast<s32>(step.mOther) - 1)) != 0)
+        // (AO: nor a throw at a group of mines from a cell, that way, it has been taken back from, for taking only some of them
+        // or missing, whichever of them it is aimed at: BlowMineTask. Planned again, the same throw did the same.)
+        if (!mIsAe && mKnow && step.mKind == StepKind::eBlow && step.mOther > 0 && mKnow->mBadGroupThrows.count({step.mEdge, static_cast<s32>(step.mOther) - 1}) != 0)
         {
             continue;
         }
