@@ -1735,6 +1735,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // what it sees)
                     e.mInputs[2] = t.mNoiseWakeUpDistance;
                     e.mInputs[3] = t.mShootOnSightDelay;
+                    // (mInputs[1]: AO, 1 for one that comes after him onto the next screen when he goes off its own once seen,
+                    // Slig::Brain_SpottedEnemy's ToChase: Domain's lure from its own floor)
+                    e.mInputs[1] = GetGameType() != GameType::eAe && t.mChaseAbeWhenSpotted ? 1 : 0;
                     // (mInputs[5]: one that shoots from the background and stands listening where it is, its wait to
                     // shoot, + 1: Domain::ZSights)
                     e.mInputs[5] = e.mHalf && t.mCanZShoot && t.mStartState == relive::Path_Slig::StartState::Listening ? t.mZShootDelay + 1 : 0;

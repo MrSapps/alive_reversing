@@ -10947,6 +10947,10 @@ TaskStep TrapGrenadeTask::Next(Bot& bot, const std::string&)
 
 TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
 {
+    if (mHide >= 0)
+    {
+        return Seen(bot, lastFailed);
+    }
     const World& world = bot.GetWorld();
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
@@ -11046,6 +11050,104 @@ TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
         }
     }
     return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+}
+
+// (from its own floor: towards it until it says "Freeze" (AO's Motion_31_SpeakAIFreeze) and waits to shoot, then back off its
+// screen at a run before that wait is up, then to the cell to take it over from, off its floor, until it has come onto that
+// screen. Gone off it once it shoots, it is let go with the screen instead of coming after him. The Paramonian Temple's
+// path 1: seen at 2313, run back over 1639 and into the well at 1339 to 1607,230 in the background, where it stands still
+// at some 1290..1590 a hundred frames on.)
+TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    if (mHide >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no cell to wait in");
+    }
+    if (mFromCam < 0)
+    {
+        mFromCam = nav.CameraOf(abe.mX, abe.mY - 5);
+    }
+    mFrames += 2;
+    if (mFrames > 2000)
+    {
+        return TaskStep::Failed("the Slig was never drawn off");
+    }
+    const s32 here = nav.CameraOf(abe.mX, abe.mY - 5);
+    if (mPhase == 0)
+    {
+        const SligAt* slig = nullptr;
+        for (const SligAt& s : world.mSligs)
+        {
+            if (!s.mPossessed && s.mSeen && nav.CameraOf(s.mX, s.mY - 5) == mFromCam && (!slig || std::abs(s.mX - abe.mX) < std::abs(slig->mX - abe.mX)))
+            {
+                slig = &s;
+            }
+        }
+        if (!slig)
+        {
+            return TaskStep::Failed("no Slig to draw off");
+        }
+        if (slig->mMotion == 31 || slig->mMotion == 6)
+        {
+            bot.Log("seen by the Slig at " + std::to_string(slig->mX) + ": back off its screen");
+            mPhase = 1;
+        }
+        else if (std::abs(slig->mX - abe.mX) > 150 && here == mFromCam && (mAwake += 2) < 300)
+        {
+            // (a step at a time towards it, until it has seen him)
+            return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eRight : Btn::eLeft)));
+        }
+        else
+        {
+            return TaskStep::Failed("the Slig did not see him");
+        }
+    }
+    if (mPhase == 1)
+    {
+        if (here == mFromCam || !abe.mOnGround)
+        {
+            return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+        }
+        mPhase = 2;
+        const s32 hide = mHide;
+        mGo = std::make_unique<GoToTask>("to " + std::to_string(nav.Nodes()[hide].mX) + "," + std::to_string(nav.Nodes()[hide].mY) + " for the Slig", [hide](s32 n)
+                                         { return n == hide; });
+    }
+    if (mPhase == 2)
+    {
+        const TaskStep step = mGo->Next(bot, lastFailed);
+        if (step.mKind == TaskStep::Kind::ePrim)
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        mPhase = 3;
+        mFollowed = 0;
+    }
+    // Waited for in that cell, until it has come onto this screen and stopped
+    const s32 hideCam = nav.CameraOf(nav.Nodes()[mHide].mX, nav.Nodes()[mHide].mY - 5);
+    bool followed = false;
+    for (const SligAt& s : world.mSligs)
+    {
+        followed = followed || (!s.mPossessed && s.mSeen && nav.CameraOf(s.mX, s.mY - 5) == hideCam && s.mMotion != 4);
+    }
+    mFollowed = followed ? mFollowed + 2 : 0;
+    if (mFollowed >= 10)
+    {
+        bot.Log("the Slig has come after him onto this screen");
+        return TaskStep::Done();
+    }
+    if ((mWaited += 2) > 400)
+    {
+        return TaskStep::Failed("the Slig did not come after him");
+    }
+    return TaskStep::Do(Prim::Wait(2));
 }
 
 TaskStep RunOffTask::Next(Bot& bot, const std::string&)

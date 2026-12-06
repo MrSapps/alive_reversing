@@ -213,7 +213,9 @@ enum class StepKind : u8
                   // the lever opens, and the door opened as Slig mEntity walks in under it
     eLureSlig,  // AO: from the cell mEdge over the floor of Slig mEntity, on a screen it can't be taken over on (a claw),
                 // woken if it sleeps, and with its back to him off the end of that cell's floor at a run (mOther: 1 left) and
-                // on onto the next screen, where it comes after him and is taken over
+                // on onto the next screen, where it comes after him and is taken over. mTarget (a cell + 1): from its own
+                // floor instead, the cell mEdge the last of its screen: towards it until it has seen him, back off the
+                // screen at a run, and to the cell mTarget - 1 off its floor on the next one, until it has come onto it
     eAlarmHang, // AO: at the cell mEdge (the top of a hoist down over a motion detector's floor) let down to hang as the beam
                 // passes, which sets its alarm (mOther) off, and hung there out of sight until the Slig that spawner mEntity
                 // makes then is gone, then up again

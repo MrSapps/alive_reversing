@@ -581,7 +581,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             const s32 at = step.mEdge;
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                                            { return n == at; }),
-                                                  std::make_unique<LureSligTask>(step.mEntity, step.mOther == 1));
+                                                  std::make_unique<LureSligTask>(step.mEntity, step.mOther == 1, static_cast<s32>(step.mTarget) - 1));
         }
         case StepKind::eBurstSlig:
         {

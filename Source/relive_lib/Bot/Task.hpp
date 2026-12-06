@@ -607,9 +607,11 @@ private:
 class LureSligTask final : public Task
 {
 public:
-    LureSligTask(u32 slig, bool left)
+    // hide >= 0: seen on its own floor, and waited for in the cell hide (Domain's lure from its own floor)
+    LureSligTask(u32 slig, bool left, s32 hide = -1)
         : mSlig(slig)
         , mLeft(left)
+        , mHide(hide)
     {
     }
     std::string Name() const override
@@ -628,6 +630,10 @@ private:
     s32 mEnterX = -1;
     s32 mFollowed = 0;
     std::unique_ptr<RunOffTask> mRun;
+    s32 mHide = -1;
+    s32 mWaited = 0;
+    std::unique_ptr<Task> mGo;
+    TaskStep Seen(Bot& bot, const std::string& lastFailed);
 };
 
 // Take over a naked Slig, crawl it to the button for its kind and press it. Then, with a locker for guns on that
