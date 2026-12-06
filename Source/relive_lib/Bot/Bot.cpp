@@ -3243,7 +3243,13 @@ void Bot::EnsureKnowledge(BaseMap& map)
         // death puts him back and he comes in again as he did): back and forth between paths is all there is, and that is
         // the end, not more of it till the time runs out. Paramonia's path 2 with the beast at the honey and no plan: back
         // out to path 1, whose way out is into path 2, and so on 298 times.
-        if (mRestores == mPathEntryRestores)
+        // (any death between starts the count over: put back to before he came in, he comes in again as he did, and that is
+        // a try, not a going back and forth. Zulag 9, path 12 come into again after five deaths there, was taken for it.)
+        if (mRestores != mPathEntryRestores)
+        {
+            mPathEntries.clear();
+        }
+        else
         {
             u64 seen = 1469598103934665603ull;
             for (s32 sw = 0; sw < 256; sw++)
