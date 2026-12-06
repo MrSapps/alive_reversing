@@ -2644,11 +2644,22 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
             if (!nav.Input().mIsAe && drop > 40 && drop <= 150 && nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(mount.mX, mount.mY - 5) &&
                 std::abs(mount.mX - (stop.mX1 + stop.mX2) / 2) <= 125)
             {
+                // (the ends of its own floor: the line of the cell nearest it, not another at that height across the shaft. The
+                // floor of 8315..8619,2152 on the far side of the shaft had the ends of 8746..9001,2150 taken for 8557..8957.)
+                s32 near = -1;
+                for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+                {
+                    const NavNode& n = nav.Nodes()[i];
+                    if (!n.mRide && !n.mHalf && std::abs(n.mY - mount.mY) <= 12 && (near < 0 || std::abs(n.mX - mount.mX) < std::abs(nav.Nodes()[near].mX - mount.mX)))
+                    {
+                        near = static_cast<s32>(i);
+                    }
+                }
                 s32 lo = 1000000;
                 s32 hi = -1000000;
                 for (const NavNode& n : nav.Nodes())
                 {
-                    if (!n.mRide && !n.mHalf && std::abs(n.mY - mount.mY) <= 12 && std::abs(n.mX - mount.mX) <= 200)
+                    if (near >= 0 && !n.mRide && n.mLine == nav.Nodes()[near].mLine)
                     {
                         lo = std::min(lo, n.mX);
                         hi = std::max(hi, n.mX);
