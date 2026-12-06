@@ -12598,7 +12598,12 @@ void Domain::Builder::RingMuds()
             {
                 if (e->mKind == EntityKind::eMovingBomb && !started && e->mInputs[0] > 1 && world.Switch(e->mInputs[0], true) == 0)
                 {
-                    byStill = byStill || std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY) < World::kBombClear;
+                    // (and as far as a mine's blast on the floor: Scrabania's path 2, from 2413,1658, 71 along and 31 down from
+                    // the still one of 2305..2379,1689 by the bottom lift (102, just past kBombClear), he went up with it every
+                    // time, 30 deaths. "When both mines are together on the right furthest from you chant": set going first.)
+                    const s32 scale = at.mHalf ? 2 : 1;
+                    byStill = byStill || std::abs(e->CentreX() - at.mX) + std::abs(e->mY2 - at.mY) < World::kBombClear ||
+                              (std::abs(e->CentreX() - at.mX) <= 116 / scale && std::abs(e->mY2 - at.mY) <= 53 / scale);
                 }
                 else if (e->mKind != EntityKind::eMovingBomb)
                 {
