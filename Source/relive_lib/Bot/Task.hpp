@@ -3922,6 +3922,51 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
+// AO: two Scrabs on one floor that runs from screen to screen fight each other as soon as both are on the screen he is
+// on (Scrab::FindScrabToFight), and leave him be meanwhile. With more than one on the floor a way leads over, the one
+// on his screen is set on the next: from where it can't get at him he waits until it is a little behind the way, runs
+// to the place it can't get at him on the next one's screen with it after him, and waits there while they fight. The
+// Scrabanian Temple's door 7 (path 6): "Watch the Scrabs fight and when the remaining one moves to the right then run
+// off to the left and onto the next screen jumping to the ledge while the Scrabs battle below."
+class ScrabFightTask final : public Task
+{
+public:
+    struct Fight final
+    {
+        // The one after him (its entity) and the one it is to fight
+        u32 mScrab = 0;
+        u32 mOther = 0;
+        // The first cell of their floor on the way, the place on the other's screen, and the way there
+        s32 mLanding = -1;
+        s32 mRefuge = -1;
+        std::set<s32> mWay;
+        // The way runs right
+        bool mRight = false;
+    };
+    explicit ScrabFightTask(Fight fight)
+        : mFight(std::move(fight))
+    {
+    }
+    ~ScrabFightTask() override;
+    std::string Name() const override
+    {
+        return "Set Scrab#" + std::to_string(mFight.mScrab) + " on Scrab#" + std::to_string(mFight.mOther);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // One for the way to `to`, if it leads over the floor of a Scrab on his screen and another is on that floor
+    static bool Find(const Bot& bot, s32 to, Fight& fight);
+
+private:
+    Fight mFight;
+    // 0 waiting for the moment, 1 on to the place, 2 there while they fight
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+    // The Scrabs dead when he set out
+    std::size_t mKilled = 0;
+    Bot* mKept = nullptr;
+    std::unique_ptr<GoToTask> mGo;
+};
+
 class ScrabPenTask final : public Task
 {
 public:

@@ -950,6 +950,18 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 to = PastScreenGap(to, true);
             }
+            // (AO: more than one Scrab on the floor the way leads over: the one on his screen set on the next first,
+            // ScrabFightTask)
+            if (!mIsAe)
+            {
+                ScrabFightTask::Fight fight;
+                s32& fights = mScrabFights[{mAbe.mLevel, mAbe.mPath}];
+                if (fights < kScrabFights && ScrabFightTask::Find(*this, to, fight))
+                {
+                    fights++;
+                    return std::make_unique<ScrabFightTask>(fight);
+                }
+            }
             std::string note;
             bool wary = ScrabWaryTask::Wanted(*this, to, 0, &note, step.mOther != 0);
             // (with Fleeches awake a Scrab's floor is not waited at, unless there is no other way at all)
@@ -1059,6 +1071,19 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             if (!note.empty())
             {
                 Log(note + (wary ? "" : ": not enough, so by the old way"));
+            }
+            // (AO: more than one Scrab on the floor the way to it leads over: ScrabFightTask, as for a crossing)
+            if (!mIsAe && mKnow)
+            {
+                const Entity* thing = mWorld.Find(entity);
+                const s32 at = thing ? Domain::UseNode(mKnow->mNav, *thing, nullptr) : -1;
+                ScrabFightTask::Fight fight;
+                s32& fights = mScrabFights[{mAbe.mLevel, mAbe.mPath}];
+                if (at >= 0 && fights < kScrabFights && ScrabFightTask::Find(*this, at, fight))
+                {
+                    fights++;
+                    return std::make_unique<ScrabFightTask>(fight);
+                }
             }
             // (AO: on the way to it past a Scrab that strikes at once, or one on a ledge over the way: a dash first,
             // ScrabWellLureTask, to where it can't get at him, and thought again from there. The nest's lever of 121.)
@@ -4454,7 +4479,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
         Log("level graph:\n" + mLevel.Text());
         // What a path of this level may still be allowed is per visit: FeeCo Depot is come to three times, and by
         // the third its path 9 had no backing out left in it, and that was the end
-        for (auto* counts : {&mBackOuts, &mLastChances, &mNoPlanWaits})
+        for (auto* counts : {&mBackOuts, &mLastChances, &mNoPlanWaits, &mScrabFights})
         {
             for (auto it = counts->begin(); it != counts->end();)
             {
@@ -6447,6 +6472,30 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                         continue;
                     }
                 }
+                // (AO: nor a trap, a region no known way leads out of, by a crossing or an exit: there he can only be stuck.
+                // The Scrabanian Temple's path 6: the bird portal at 3437,308 into its secret area, whose way out is timed
+                // by a mine the graph knows nothing of. Gone to as somewhere new while the door under the bells waited
+                // for its Scrab, he stood at 1339,213 until the bot went back past the newest save to the path's start.)
+                if (!mIsAe)
+                {
+                    bool leaves = false;
+                    for (const Goap::Action& a : domain.mActions)
+                    {
+                        const StepKind kind = domain.mSteps[a.mTag].mKind;
+                        if ((kind != StepKind::eCross && kind != StepKind::eExit) || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kRegion, region}) == a.mPre.end())
+                        {
+                            continue;
+                        }
+                        for (const Goap::Fact& e : a.mEffects)
+                        {
+                            leaves = leaves || kind == StepKind::eExit || (e.mKey == Key::kRegion && e.mValue != region);
+                        }
+                    }
+                    if (!leaves)
+                    {
+                        continue;
+                    }
+                }
             }
             const Goap::Fact fact{Key::kRegion, region};
             const Goap::Plan sub = Goap::Planner::Find(domain.mStart, {fact}, actions);
@@ -7434,7 +7483,7 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
     // what is quick, not towards it. (The Scrabanian Temple's door 8: the Scrab the lift of 32 brings up as he walks into
     // the zone of 31, "turn and run back to the right and roll under the stone wall as another Scrab chases you".)
     // (not from the Scrab being led away: that is the running from it, ScrabWellLureTask)
-    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12 || dynamic_cast<const ScrabWellLureTask*>(mTask.get()))
+    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12 || dynamic_cast<const ScrabWellLureTask*>(mTask.get()) || dynamic_cast<const ScrabFightTask*>(mTask.get()))
     {
         return nullptr;
     }

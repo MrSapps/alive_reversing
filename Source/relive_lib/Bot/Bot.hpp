@@ -112,6 +112,9 @@ struct BotMemory
     std::map<std::pair<s32, s32>, s32> mLastChances;
     // Times he stood a while with no plan at all before the end (the level, the path)
     std::map<std::pair<s32, s32>, s32> mNoPlanWaits;
+    // Scrabs set on each other (ScrabFightTask) in a path (the level, the path), and the most a visit
+    std::map<std::pair<s32, s32>, s32> mScrabFights;
+    static constexpr s32 kScrabFights = 6;
     u32 mRingDueBy = 0;
     bool mInvisSaved = false;
     bool mInvisChantNow = false;

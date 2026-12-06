@@ -27993,6 +27993,237 @@ TaskStep ScrabLiftTask::Next(Bot& bot, const std::string& lastFailed)
     return scrabOn ? TaskStep::Failed("the Scrab stays on the lift") : TaskStep::Done();
 }
 
+ScrabFightTask::~ScrabFightTask()
+{
+    if (mKept)
+    {
+        mKept->KeepTo({});
+    }
+}
+
+// The cells a Scrab on a floor can come to: along it and over the gaps it jumps, and down off it (Bot::MakeScrabFlee)
+static std::set<s32> ScrabFloorCells(const NavGraph& nav, s32 start)
+{
+    std::set<s32> its{start};
+    std::vector<s32> open{start};
+    while (!open.empty())
+    {
+        const s32 n = open.back();
+        open.pop_back();
+        const NavNode& node = nav.Nodes()[n];
+        for (s32 k = node.mFirstEdge; k < node.mFirstEdge + node.mEdgeCount; k++)
+        {
+            const NavEdge& e = nav.Edges()[k];
+            const bool level = (e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump) && std::abs(nav.Nodes()[e.mTo].mY - node.mY) <= 10;
+            const bool goes = (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || level) && !nav.Nodes()[e.mTo].mLow && !node.mLow;
+            if (goes && its.insert(e.mTo).second)
+            {
+                open.push_back(e.mTo);
+            }
+        }
+    }
+    return its;
+}
+
+bool ScrabFightTask::Find(const Bot& bot, s32 to, Fight& fight)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const s32 here = bot.AbeNode();
+    if (bot.IsAe() || here < 0 || to < 0 || !bot.Abe().mOnGround || world.mInvisible)
+    {
+        return false;
+    }
+    const NavNode& at = nav.Nodes()[here];
+    const s32 screen = nav.CameraOf(at.mX, at.mY - 5);
+    std::vector<s32> way;
+    if (!nav.FindPath(here, to, bot.EdgeCostFn(true), way) || way.empty())
+    {
+        return false;
+    }
+    for (const ScrabAt& scrab : world.mScrabs)
+    {
+        if (scrab.mId == 0 || scrab.mPossessed || scrab.mFighting || scrab.mHalf != at.mHalf || nav.CameraOf(scrab.mX, scrab.mY - 5) != screen)
+        {
+            continue;
+        }
+        const s32 start = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+        if (start < 0)
+        {
+            continue;
+        }
+        const std::set<s32> its = ScrabFloorCells(nav, start);
+        // (he is where it can't get at him, and the way leads onto its floor)
+        if (its.count(here))
+        {
+            continue;
+        }
+        s32 landing = -1;
+        for (const s32 e : way)
+        {
+            if (its.count(nav.Edges()[e].mTo))
+            {
+                landing = nav.Edges()[e].mTo;
+                break;
+            }
+        }
+        if (landing < 0)
+        {
+            continue;
+        }
+        // The others on that floor, on other screens: the map's while their screen isn't loaded
+        s32 bestCost = 0;
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind != EntityKind::eScrab || e.mId == scrab.mId || e.mGone || e.mHalf != at.mHalf || world.mScrabsKilled.count(e.mId) || world.mScrabParked.count(e.mId))
+            {
+                continue;
+            }
+            const ScrabAt* own = world.ScrabOf(e.mId);
+            if (own && own->mPossessed)
+            {
+                continue;
+            }
+            const s32 ox = own ? own->mX : e.CentreX();
+            const s32 oy = own ? own->mY : e.mY2;
+            const s32 otherAt = nav.NodeAt(ox, oy, e.mHalf, 30);
+            const s32 otherScreen = nav.CameraOf(ox, oy - 5);
+            if (otherAt < 0 || !its.count(otherAt) || otherScreen == screen)
+            {
+                continue;
+            }
+            // A place on its screen it can't get at, up from their floor
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& r = nav.Nodes()[n];
+                if (r.mRide || r.mLow || r.mHalf != at.mHalf || its.count(n) || nav.CameraOf(r.mX, r.mY - 5) != otherScreen)
+                {
+                    continue;
+                }
+                bool up = false;
+                for (const s32 f : its)
+                {
+                    const NavNode& from = nav.Nodes()[f];
+                    for (s32 k = from.mFirstEdge; k < from.mFirstEdge + from.mEdgeCount && !up; k++)
+                    {
+                        const NavEdge& edge = nav.Edges()[k];
+                        up = edge.mTo == n && (edge.mKind == EdgeKind::eHoistUp || edge.mKind == EdgeKind::eRunJump || edge.mKind == EdgeKind::eHop) && r.mY < from.mY - 30;
+                    }
+                    if (up)
+                    {
+                        break;
+                    }
+                }
+                std::vector<s32> there;
+                s32 cost = 0;
+                if (!up || !nav.FindPath(here, n, bot.EdgeCostFn(true), there, &cost) || there.empty())
+                {
+                    continue;
+                }
+                // (by way of their floor, from the landing on)
+                bool by = false;
+                for (const s32 k : there)
+                {
+                    by = by || nav.Edges()[k].mTo == landing;
+                }
+                if (!by || (fight.mRefuge >= 0 && cost >= bestCost))
+                {
+                    continue;
+                }
+                bestCost = cost;
+                fight = Fight{};
+                fight.mScrab = scrab.mId;
+                fight.mOther = e.mId;
+                fight.mLanding = landing;
+                fight.mRefuge = n;
+                fight.mRight = r.mX > at.mX;
+                fight.mWay.insert(there.begin(), there.end());
+            }
+        }
+        if (fight.mRefuge >= 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const NavNode& landing = nav.Nodes()[mFight.mLanding];
+    const NavNode& refuge = nav.Nodes()[mFight.mRefuge];
+    const s32 scale = landing.mHalf ? 2 : 1;
+    switch (mPhase)
+    {
+        case 0:
+        {
+            // The moment: it on their floor a little behind the way, so that it comes after him close behind (a ledge
+            // over it hides him until he is down). Gone at with it 140 behind, door 7's first fight was had; with it
+            // 250 off and him gone, it didn't come before the one on the next screen had him.
+            const ScrabAt* scrab = world.ScrabOf(mFight.mScrab);
+            if (!scrab || scrab->mFighting || std::abs(scrab->mY - landing.mY) * scale > 30)
+            {
+                return TaskStep::Failed("the Scrab to set on the other is not on its floor");
+            }
+            const s32 behind = (landing.mX - scrab->mX) * (mFight.mRight ? 1 : -1) * scale;
+            if (behind < 90 || behind > 220)
+            {
+                if (++mWaits > 900)
+                {
+                    return TaskStep::Failed("no moment the Scrab is just behind the way");
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log("the Scrab at " + std::to_string(scrab->mX) + " is " + std::to_string(behind) + " behind the way: off to " + std::to_string(refuge.mX) + "," + std::to_string(refuge.mY) +
+                    " with it after him, onto the screen of Scrab#" + std::to_string(mFight.mOther));
+            mKilled = world.mScrabsKilled.size();
+            mPhase = 1;
+            mWaits = 0;
+            return Next(bot, lastFailed);
+        }
+        case 1:
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mFight.mRefuge);
+                mGo->SetHurry(true);
+                mGo->SetPastScrabs(true);
+                bot.KeepTo(mFight.mWay);
+                mKept = &bot;
+            }
+            const TaskStep step = mGo->Next(bot, lastFailed);
+            if (step.mKind != TaskStep::Kind::eDone)
+            {
+                return step;
+            }
+            mGo.reset();
+            bot.KeepTo({});
+            mKept = nullptr;
+            mPhase = 2;
+            mWaits = 0;
+            return Next(bot, lastFailed);
+        }
+        default:
+        {
+            // Until one of them is dead and the other done with it, or a while
+            bool fighting = false;
+            for (const ScrabAt& scrab : world.mScrabs)
+            {
+                fighting = fighting || scrab.mFighting;
+            }
+            const bool over = world.mScrabsKilled.size() > mKilled && !fighting;
+            if (!over && ++mWaits < 600)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log(over ? "the Scrabs have fought: one is dead" : "the Scrabs have not fought");
+            return TaskStep::Done();
+        }
+    }
+}
+
 ScrabPenTask::~ScrabPenTask() = default;
 
 FleechPenTask::~FleechPenTask() = default;
