@@ -4998,6 +4998,13 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         {
             continue;
         }
+        // (AO: nor a Paramite's corner, World::ParamiteCornerSwitch: it is not a switch of the game, meat draws it off for a
+        // while and that is all, and it is never done with. The Paramonian Temple's path 4: its corners tried in turn for
+        // 13,000 frames, and the bells of 203, the way out, not gone for.)
+        if (fact.mKey >= Key::Switch(World::ParamiteCornerSwitch(0, 0)) && fact.mKey < Key::Switch(800000))
+        {
+            continue;
+        }
         // (a UXB is turned off where the way goes through it, not to see what that does: it does nothing else)
         bool uxb = false;
         for (const Entity& e : mWorld.mEntities)
