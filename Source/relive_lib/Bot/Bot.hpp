@@ -522,6 +522,12 @@ public:
     {
         return !mOnlyEdges.empty();
     }
+    // AO: nothing held while the camera changes, so he comes onto the next screen standing (ScrabWellLureTask's dash
+    // to a hoist he turns for, just past the screen's edge)
+    void LetGoOnScreenChange(bool letGo)
+    {
+        mLetGoOnScreenChange = letGo;
+    }
     // The power to go unseen is not chanted for on the way: the task at hand does that itself, where it wants it
     void HoldInvis(bool hold)
     {
@@ -1100,6 +1106,7 @@ private:
     std::string mTraceMove;
     std::string mLog;
     std::set<s32> mOnlyEdges;
+    bool mLetGoOnScreenChange = false;
     mutable s32 mRefusedAt = 0;
 };
 

@@ -3870,6 +3870,8 @@ public:
         bool mJumper = false;
         // ... from one that strikes at once (no waiting before it does)
         bool mFast = false;
+        // ... whose refuge is up a hoist just over the screen's edge that he turns for: onto that screen standing
+        bool mLetGo = false;
         // The ways back to the well and on from where it puts him, edge by edge
         std::set<s32> mBack;
         std::set<s32> mOn;
@@ -3900,6 +3902,8 @@ private:
     // Frames stood at a dash's refuge
     s32 mRested = 0;
     Bot* mKept = nullptr;
+    // Told to let go while the camera changes (Lure::mLetGo), till the refuge
+    Bot* mLetGoBot = nullptr;
     std::unique_ptr<GoToTask> mGo;
 };
 

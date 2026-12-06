@@ -30103,6 +30103,10 @@ ScrabWellLureTask::~ScrabWellLureTask()
     {
         mKept->KeepTo({});
     }
+    if (mLetGoBot)
+    {
+        mLetGoBot->LetGoOnScreenChange(false);
+    }
 }
 
 bool ScrabWellLureTask::Find(const Bot& bot, s32 to, Lure& lure)
@@ -30240,14 +30244,18 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
     // (by running jumps, not hops from a stand: the stop for one is where it has him)
     const NavGraph::EdgeCost all = bot.EdgeCostFn(true);
     const NavGraph* graph = &nav;
-    const NavGraph::EdgeCost cost = [graph, all](const NavEdge& e) -> s32
+    const s32 wayDir = nav.Nodes()[to].mX > nav.Nodes()[cur].mX ? 1 : -1;
+    const NavGraph::EdgeCost cost = [graph, all, wayDir](const NavEdge& e) -> s32
     {
         const s32 c = all(e);
         const NavNode& a = graph->Nodes()[e.mFrom];
         const NavNode& b = graph->Nodes()[e.mTo];
         // (and up a hoist with a running jump, not a stop under it: "jump again to grab another ledge and climb up to a
-        // safe zone", the Scrabs' nest at 3612)
-        if (c >= 0 && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && graph->Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && e.mCost <= 402)
+        // safe zone", the Scrabs' nest at 3612. One the way he goes: a jump back the way he came wants a stop, a turn and
+        // a run-up with the Scrab behind him. The nest's camera 11, the jump from 7533 back up to the lever's ledge at
+        // 7483: stopped at 7533 for it, the Scrab had him every time.)
+        if (c >= 0 && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && graph->Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && e.mCost <= 402 &&
+            (b.mX - a.mX) * wayDir >= 0)
         {
             return 20;
         }
@@ -30385,6 +30393,34 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         lure.mWell = -1;
         lure.mRefuge = refuge;
         lure.mTo = to;
+        // (up a hoist on the next screen that he turns for, a few cells over its edge: let go as the camera changes, onto
+        // that screen standing. Run on through the change, he stopped under the hoist with the Scrab a few frames too near:
+        // the nest's camera 11, the hoist at 7483 to the lever's ledge, the Scrab coming from 6509 on camera 10.)
+        {
+            const NavEdge& up = nav.Edges()[way.back()];
+            const NavNode& under = nav.Nodes()[up.mFrom];
+            if (up.mKind == EdgeKind::eHoistUp && up.mFeature >= 0 && nav.CameraOf(under.mX, under.mY - 5) != nav.CameraOf(scrab.mX, scrab.mY - 5))
+            {
+                const NavFeature& hoist = nav.Input().mFeatures[up.mFeature];
+                const bool turns = (dir > 0 && hoist.mDir == 0) || (dir < 0 && hoist.mDir == 1);
+                // (the edge onto that screen, and how far past it the hoist is)
+                s32 over = -1;
+                for (std::size_t i = 0; i + 1 < way.size(); i++)
+                {
+                    const NavNode& a = nav.Nodes()[nav.Edges()[way[i]].mFrom];
+                    const NavNode& b = nav.Nodes()[nav.Edges()[way[i]].mTo];
+                    if (nav.CameraOf(a.mX, a.mY - 5) != nav.CameraOf(b.mX, b.mY - 5))
+                    {
+                        over = static_cast<s32>(i);
+                    }
+                }
+                if (turns && over >= 0)
+                {
+                    const NavNode& in = nav.Nodes()[nav.Edges()[way[over]].mTo];
+                    lure.mLetGo = nav.CameraOf(in.mX, in.mY - 5) == nav.CameraOf(under.mX, under.mY - 5) && std::abs(under.mX - in.mX) * scale <= 125;
+                }
+            }
+        }
         // (the whole way to it, from where he is)
         for (std::size_t i = 0; i < path.size(); i++)
         {
@@ -30498,10 +30534,21 @@ TaskStep ScrabWellLureTask::Next(Bot& bot, const std::string& lastFailed)
         }
         case 4:
         {
+            if (mLure.mLetGo && !mLetGoBot)
+            {
+                bot.Log("onto the screen of the hoist at " + std::to_string(nav.Nodes()[mLure.mRefuge].mX) + " standing: let go as the camera changes");
+                bot.LetGoOnScreenChange(true);
+                mLetGoBot = &bot;
+            }
             const TaskStep step = go(mLure.mRefuge, mLure.mOn, true);
             if (step.mKind != TaskStep::Kind::eDone)
             {
                 return step;
+            }
+            if (mLetGoBot)
+            {
+                mLetGoBot->LetGoOnScreenChange(false);
+                mLetGoBot = nullptr;
             }
             mPhase = 5;
             return Next(bot, lastFailed);
