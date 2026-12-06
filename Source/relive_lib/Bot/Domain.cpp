@@ -2637,6 +2637,31 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
             {
                 return 0;
             }
+            // (AO: or on a floor just over the platform, whose end is over it: told to follow him there, it walks off that end
+            // and comes down onto the platform by him. Paramonia's path 5: "lower the elevator to the bottom. Call your Elum
+            // and head to the top"; measured, from the lift at 8707,2247 the Elum at 8757,2150 came down to 8707,2246.)
+            const s32 drop = at.mY - mount.mY;
+            if (!nav.Input().mIsAe && drop > 40 && drop <= 150 && nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(mount.mX, mount.mY - 5) &&
+                std::abs(mount.mX - (stop.mX1 + stop.mX2) / 2) <= 125)
+            {
+                s32 lo = 1000000;
+                s32 hi = -1000000;
+                for (const NavNode& n : nav.Nodes())
+                {
+                    if (!n.mRide && !n.mHalf && std::abs(n.mY - mount.mY) <= 12 && std::abs(n.mX - mount.mX) <= 200)
+                    {
+                        lo = std::min(lo, n.mX);
+                        hi = std::max(hi, n.mX);
+                    }
+                }
+                const s32 step = NavGraph::GridStep(false);
+                const bool overLeftEnd = lo <= hi && lo - step <= stop.mX2 && lo - step >= stop.mX1 - step;
+                const bool overRightEnd = lo <= hi && hi + step >= stop.mX1 && hi + step <= stop.mX2 + step;
+                if (overLeftEnd || overRightEnd)
+                {
+                    return 0;
+                }
+            }
         }
         if (mount.mRidden || mount.mPath != nav.Input().mPath || nav.CameraOf(at.mX, at.mY - 5) != nav.CameraOf(mount.mX, mount.mY - 5) || std::abs(at.mY - mount.mY) > 12)
         {
@@ -7998,7 +8023,10 @@ void Domain::Builder::VoiceLocks()
             DomainStep ride;
             ride.mKind = StepKind::eCross;
             ride.mEdge = static_cast<s32>(i);
-            add("Bring the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY), {regionFact(e.mFrom)}, {regionFact(e.mTo), {Key::LiftAt(to.mLiftStop), 1}}, 150 + e.mCost, ride);
+            // (and gone from the stop it was at: it can't be at both. Paramonia's path 5: brought down to 2247 and then planned to be
+            // stood on at 1782 still, for the drop from there to the ledge of the beast)
+            add("Bring the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY), {regionFact(e.mFrom)},
+                {regionFact(e.mTo), {Key::LiftAt(to.mLiftStop), 1}, {Key::LiftAt(from.mLiftStop), 0}}, 150 + e.mCost, ride);
         }
     }
 }
