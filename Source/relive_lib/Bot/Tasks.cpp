@@ -4855,6 +4855,16 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 {
                     return TaskStep::Do(Prim::MoveTo(nav.Nodes()[nav.Edges()[path[last]].mTo].mX, Gait::eWalk));
                 }
+                // (and where the cell before the step over is in the screen's void past its edge, where the pilot takes a walk
+                // to it as done as soon as he is by it (Pilot's MoveTo): on over the edge at a walk. The Rupture Farms return's
+                // path 11: told to walk to 2288,316, 240 into its screen, he stood at 2338 with the walk done every frame for
+                // 400 frames, three times, and the path was given up.)
+                const s32 beforeX = nav.Nodes()[e.mFrom].mX;
+                const s32 camX = (beforeX >= 0 ? beforeX / 1024 : (beforeX - 1023) / 1024) * 1024;
+                if (beforeX - camX < 256 || beforeX - camX > 624)
+                {
+                    return TaskStep::Do(Prim::MoveTo(nav.Nodes()[e.mTo].mX, Gait::eWalk));
+                }
                 last = k - 1;
                 break;
             }
