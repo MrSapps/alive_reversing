@@ -2364,22 +2364,51 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     if (mRideLiftEdge >= 0 && !abe.mRiding && cur >= 0)
     {
         const NavEdge& e = nav.Edges()[mRideLiftEdge];
-        if ((cur == nav.Nodes()[e.mFrom].mTwin || cur == nav.Nodes()[e.mTo].mTwin) && mRideLiftSteps++ < 400)
+        if ((cur == nav.Nodes()[e.mFrom].mTwin || cur == nav.Nodes()[e.mTo].mTwin || (cur == mRideLiftOff && mRideLiftOff >= 0)) && mRideLiftSteps++ < 400)
         {
             const NavNode& to = nav.Nodes()[e.mTo];
             if (std::abs(abe.mY - to.mY) > 12)
             {
                 return abe.Settled() ? TaskStep::Do(Prim::Lift(to.mY)) : TaskStep::Do(Prim::Wait(1));
             }
+            // (not on the platform itself: up there works the lift, Abe's lift controls, and he never gets on. A cell off it
+            // first, and on there, the beast called over. Scrabania's path 2, at the bottom stop of 2388,1658 up pressed
+            // over and over, the lift going nowhere; the 12-03 run got on at 2413, a cell off, and jumped from there.)
+            const s32 stop = nav.Nodes()[e.mTo].mTwin;
+            if (mRideLiftOff < 0 && cur == stop && nav.Nodes()[stop].mLiftStop >= 0)
+            {
+                const NavNode& at = nav.Nodes()[stop];
+                for (s32 k = at.mFirstEdge; k < at.mFirstEdge + at.mEdgeCount && mRideLiftOff < 0; k++)
+                {
+                    const NavEdge& w = nav.Edges()[k];
+                    const NavNode& by = nav.Nodes()[w.mTo];
+                    if (w.mKind == EdgeKind::eWalk && by.mTwin >= 0 && !by.mHazard && !by.mRide && std::abs(by.mX - at.mX) <= NavGraph::GridStep(at.mHalf) && !nav.AtScreenEdge(w.mTo))
+                    {
+                        mRideLiftOff = w.mTo;
+                    }
+                }
+            }
+            if (mRideLiftOff >= 0 && cur != mRideLiftOff)
+            {
+                return abe.Settled() ? TaskStep::Do(Prim::MoveTo(nav.Nodes()[mRideLiftOff].mX, Gait::eWalk)) : TaskStep::Do(Prim::Wait(1));
+            }
             std::vector<s32> lift{mRideLiftEdge};
             const Way way{abe, nav, cur, lift, false, false, false, 0, false, 0, false, e, false};
-            return MountStep(bot, way);
+            const TaskStep on = MountStep(bot, way);
+            // (got on a cell off the stop: the lift edge is not judged by where that left him)
+            if (mRideLiftOff >= 0)
+            {
+                mLastEdge = -1;
+            }
+            return on;
         }
         mRideLiftEdge = -1;
+        mRideLiftOff = -1;
     }
     if (abe.mRiding)
     {
         mRideLiftEdge = -1;
+        mRideLiftOff = -1;
         mRideLiftSteps = 0;
     }
     if (cur < 0)
@@ -4708,6 +4737,7 @@ TaskStep GoToTask::RideLiftStep(Bot& bot, const Way& way)
         }
         // (off, and on with it on foot from there: GoToTask::Next keeps to this edge till he is on again)
         mRideLiftEdge = way.mPath[0];
+        mRideLiftOff = -1;
         mRideLiftSteps = 0;
         return TaskStep::Do(Prim::Press(Btn::eDown, 4));
     }

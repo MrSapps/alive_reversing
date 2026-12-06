@@ -1514,6 +1514,8 @@ private:
     // A lift ridden with the beast (RideLiftStep) that he has got off on to work: its edge, kept to until he is on again
     s32 mRideLiftEdge = -1;
     s32 mRideLiftSteps = 0;
+    // (and the cell off its platform he gets on again from, where it stops at a floor: on the platform up works the lift)
+    s32 mRideLiftOff = -1;
     // The last walk begun, from and to which cell and when, and how often one has gone straight back on it: see
     // GoToTask::Next, to and fro
     s32 mWalkedFrom = -1;
