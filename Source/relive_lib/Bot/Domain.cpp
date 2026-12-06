@@ -9350,6 +9350,23 @@ void Domain::Builder::SligBursts()
                 // possess the Slig. Have him go to the right and kill the sleeping Slig. Take the elevator down then drop
                 // to the ground and pull the lever."
                 const s32 from = nav.Input().mSligsPullLevers ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                // (AO: not through an electric wall that is on, unless it is one of the switch a lever it pulls on the way turns
+                // off: the wall kills it. The Rupture Farms return's path 11: sent to the lever of 113 first, past the wall of 114
+                // at 2338 that the other lever turns off, it was burnt there.)
+                const auto pastWalls = [&nav, &world](s32 openSwitch)
+                {
+                    const NavGraph::EdgeCost base = SligWays(nav, world, false);
+                    return NavGraph::EdgeCost([&nav, &world, base, openSwitch](const NavEdge& e) -> s32
+                                              {
+                                                  s32 sw = 0;
+                                                  s32 value = 0;
+                                                  if (!nav.Input().mIsAe && nav.BeamOf(e) >= 0 && nav.Condition(e, &sw, &value) && sw != openSwitch && world.Switch(sw) != value)
+                                                  {
+                                                      return -1;
+                                                  }
+                                                  return base(e);
+                                              });
+                };
                 for (const Entity& lever : from >= 0 ? world.mEntities : std::vector<Entity>{})
                 {
                     if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0 || lever.mHalf != slig.mHalf)
@@ -9360,7 +9377,7 @@ void Domain::Builder::SligBursts()
                     std::vector<s32> way;
                     if (use < 0 || !nav.FindPath(from, [use](s32 x)
                                                  { return x == use; },
-                                                 SligWays(nav, world, false), way))
+                                                 pastWalls(0), way))
                     {
                         continue;
                     }
@@ -9382,7 +9399,7 @@ void Domain::Builder::SligBursts()
                         std::vector<s32> on;
                         if (nextUse < 0 || !nav.FindPath(use, [nextUse](s32 x)
                                                          { return x == nextUse; },
-                                                         SligWays(nav, world, false), on))
+                                                         pastWalls(lever.mSwitch), on))
                         {
                             continue;
                         }

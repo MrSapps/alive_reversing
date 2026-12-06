@@ -1351,6 +1351,16 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 {
                     const s32 nx = n.mX + dir * near * step;
                     const s32 nearNode = NodeOnLine(n.mLine, nx);
+                    // (not from one with a mine in the cell ahead: from a stand he is off the ground a cell on, not where he
+                    // starts. Measured (rf/exp/br_h2.txt): stood at 1414,1654 he was in the air at 1439. The Boardroom's
+                    // camera 4: from 1489,1294, the take-off of the run-up from the mine cell at 1464, he ran onto the mine of
+                    // 1503..1527 and was in the air on it, forty times.)
+                    const s32 aheadNode = NodeOnLine(n.mLine, nx + dir * step);
+                    const bool mineAhead = aheadNode >= 0 && aheadNode != nearNode && std::abs(mNodes[aheadNode].mX - (nx + dir * step)) <= step / 2 && mNodes[aheadNode].mHazard;
+                    if (mineAhead)
+                    {
+                        continue;
+                    }
                     if (nearNode >= 0 && std::abs(mNodes[nearNode].mX - nx) <= step / 2 && !mNodes[nearNode].mHazard && !mNodes[nearNode].mLow)
                     {
                         AddEdge(edges, nearNode, node, EdgeKind::eRunJump, kRunBackCost, -1, dir < 0);
