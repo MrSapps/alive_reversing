@@ -606,6 +606,16 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
         return Fail("move timed out");
     }
 
+    // AO: carried over a screen's edge, onto the next screen, from by where he was going: as far as it goes. The game put
+    // him across, and that is where the way is thought again from. Kept going for it, he turned and went back over the edge.
+    // Paramonia's path 5 on the beast: a running jump west came down at 3311 and over onto 2663; "run to 3337", it slid to
+    // 2590, turned and ran back east off the floor's end; and the run to 2288 that came out at 1639 went back the same way.
+    if (GetGameType() == GameType::eAo && std::abs(abe.mX - mLastX) > 300 && std::abs(mPrim.mX - mLastX) <= abe.Grid2() &&
+        (mPrim.mX - abe.mX) * (abe.mX - mLastX) < 0)
+    {
+        return PilotStatus::eDone;
+    }
+
     // No progress while trying: a wall, a closed door, the end of the floor. (AO: not while he can't move at all, a door
     // he comes out of playing out: the walk on from Zulag 2's door of 1439 from path 18 was banned so, and he went back
     // and forth through it.)

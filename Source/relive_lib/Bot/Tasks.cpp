@@ -78,6 +78,34 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
             }
         }
     }
+    // (AO: and a cell beside the one by a screen's edge, in the same region: the cell over that edge is as good too. What
+    // comes down there from a running jump on the beast, or slides there from a run, goes over the edge onto the next
+    // screen, and walked back from there, he went back over it and off the floor he came from. Paramonia's path 5, the
+    // jump planned onto 3337 came down at 3311 and out at 2663.)
+    if (target >= 0 && across < 0 && regions && !nav.Input().mIsAe && !nav.AtScreenEdge(target))
+    {
+        const NavNode& t = nav.Nodes()[target];
+        for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount && across < 0; k++)
+        {
+            const NavEdge& w = nav.Edges()[k];
+            const NavNode& by = nav.Nodes()[w.mTo];
+            if (w.mKind != EdgeKind::eWalk || by.mLine != t.mLine || std::abs(by.mX - t.mX) > NavGraph::GridStep(t.mHalf) || !nav.AtScreenEdge(w.mTo))
+            {
+                continue;
+            }
+            for (s32 q = by.mFirstEdge; q < by.mFirstEdge + by.mEdgeCount; q++)
+            {
+                const NavEdge& over = nav.Edges()[q];
+                if (over.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[over.mTo].mX - by.mX) > 3 * NavGraph::GridStep(t.mHalf) && over.mTo < static_cast<s32>(regions->size()) &&
+                    target < static_cast<s32>(regions->size()) && (*regions)[over.mTo] == (*regions)[target])
+                {
+                    across = over.mTo;
+                    // (the cell itself is still as good: he may stop short of the edge)
+                    beside = target;
+                }
+            }
+        }
+    }
     // (and then not the cell itself, which the way there would end at, and there he is told to stop where he can't)
     return [target, beside, across](s32 node)
     { return ((node == target && across < 0) || node == beside || node == across) && target >= 0; };
@@ -1788,6 +1816,13 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // catch him: Scrabania's path 7, come down off the running jumps past 4436 with the mine of 98 behind)
         // (AO: nor in a hurry, off the floor of a Slig about to shoot: Zulag 2's path 2, held back 17 frames and shot)
         s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() && !(mHurry && !bot.IsAe()) ? bot.RetryDelay() : 0;
+        // (AO: nor on the beast at a run, which let go slides on, nor with bees after him or on the screen of a Slig in the
+        // background that shoots into the foreground: Paramonia's path 5, held back as the beast came down on the floor of
+        // 3450..3548 it slid off the end of, six times; and held back at 4411 as the Slig of camera 5 shot him)
+        if (!bot.IsAe() && abe.mRiding && (!abe.Settled() || !bot.GetWorld().mBeesAfter.empty() || (bot.AbeNode() >= 0 && Domain::ZShotScreen(nav, bot.GetWorld(), bot.AbeNode()))))
+        {
+            delay = 0;
+        }
         // (nor longer than where he stands is clear of the mines going round, with time over to get out of their way
         // after: Scrabania's path 9, the ring Mudokon's room, held back at 1614 as the mine came down onto him there)
         const s32 at = bot.AbeNode();
