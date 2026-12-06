@@ -2672,6 +2672,14 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // around it): that way, and no other while there is one
     std::set<s32> errands = mLevel.ErrandExits(mAbe.mPath, [this](s32 path, s32 sw)
                                                { return mWorld.Switch(sw) == 0 && mErrandsLeft.count({mAbe.mLevel * 1000 + path, sw}) == 0; });
+    // (AO: with every errand given up, the ones still off are gone for again: the door that wants them is the only way on,
+    // and in the path a way may show this time (AO's errands given up are planned for again there). The Scrabanian
+    // Temple's hub, back from path 5 with the torches of paths 4, 6 and 9 given up: nowhere left to go, stuck for good.)
+    if (errands.empty() && !mIsAe)
+    {
+        errands = mLevel.ErrandExits(mAbe.mPath, [this](s32, s32 sw)
+                                     { return mWorld.Switch(sw) == 0; });
+    }
     // (not by a door that is shut for good, one that a switch on has shut: Hub 2's doors to the Zulags it has done.
     // With none left, the errand is no bar to the other ways out.)
     // (nor by one given up as no way out at all: Brewery path 18, the door Abe falls in by. Only that way back to
