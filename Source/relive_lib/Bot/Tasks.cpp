@@ -15314,7 +15314,11 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (in reach of the lever where it stands already: within its rectangle and a cell of its side it faces, AO's
     // Slig::Brain_Possessed's action, which pulls it from there; the Scrabanian Temple's path 3, the lever of 4009 at
     // 409, the half-scale Slig at 424..427 walked to and fro for 414 and never stood within half a cell of it)
-    if (lever && !bot.IsAe() && me.mX >= lever->mX1 && me.mX <= lever->mX2 && me.mY >= lever->mY1 - 12 && me.mY <= lever->mY2 + 12)
+    // (not with Slog kennels either side of it: from the side that leaves their Slogs as far to run as can be, walked to, see
+    // Domain::KennelsAround)
+    s32 kennelsMid = 0;
+    const bool kennelsAround = lever && !bot.IsAe() && Domain::KennelsAround(world, *lever, &kennelsMid);
+    if (lever && !bot.IsAe() && me.mX >= lever->mX1 && me.mX <= lever->mX2 && me.mY >= lever->mY1 - 12 && me.mY <= lever->mY2 + 12 && (!kennelsAround || at == use))
     {
         const s32 grid = NavGraph::GridStep(me.mHalf);
         const bool fromLeft = me.mX - lever->mX1 < grid;
