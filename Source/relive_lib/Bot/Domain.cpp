@@ -4020,6 +4020,18 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
         // screen but we will ignore him".)
         const s32 step = NavGraph::GridStep(to.mHalf);
         const s32 away = to.mX > x ? 1 : -1;
+        // (back onto the floor he comes from is a way off after all where the Slog is one lured onto a mine (SlogMines): that
+        // run back is the lure. The Stock Yards' path 4: the walk from 5360 over the screen's edge to 4711, where the word
+        // to the Slog at 4389 is given; split off as a crossing of its own, it was walked to and fro until he died at 4749.)
+        bool lureSlog = false;
+        if (!exitFirst)
+        {
+            for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
+            {
+                const Entity* slog = LureSlog(world, lure.mSlog);
+                lureSlog = lureSlog || (slog && std::abs((slog->mLive ? slog->mLiveX : slog->CentreX()) - x) <= 30);
+            }
+        }
         for (s32 n = 0; !exitFirst && 2 * std::abs(to.mX - x) >= 3 * step && n < static_cast<s32>(nav.Nodes().size()); n++)
         {
             const NavNode& on = nav.Nodes()[n];
@@ -4034,7 +4046,7 @@ static bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const N
                 // (not back onto the floor he comes from: that is no way on. Scrabania's path 9, the walk from 1639 over the screen's
                 // edge onto the floor of the two Slogs at 2438 and 2544, with the walk back over the edge as its way off: they were
                 // walked up to and were after him for the rest of the path, and caught him by the bird portal.)
-                exitFirst = exitFirst || ((off.mKind == EdgeKind::eWalk || off.mKind == EdgeKind::eRoll) && next.mLine != to.mLine && next.mLine != from.mLine && (next.mX - on.mX) * away > 0);
+                exitFirst = exitFirst || ((off.mKind == EdgeKind::eWalk || off.mKind == EdgeKind::eRoll) && next.mLine != to.mLine && (lureSlog || next.mLine != from.mLine) && (next.mX - on.mX) * away > 0);
             }
         }
         if (!exitFirst)
