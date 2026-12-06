@@ -788,6 +788,13 @@ PilotStatus Pilot::StepWalkOff(const AbeState& abe, u32& bits)
             mStill = 0;
             mPhase++;
         }
+        // (with the next move held, on out of the last landing into it: LandsInto. Done at the landing, the next step
+        // held nothing while he got up, and the landing played out in full.)
+        if (mPhase >= mPrim.mRunOff && mPrim.mAfter != 0 && !(mPrim.mToHang && abe.mMove == Move::eHang) && abe.mOnGround && abe.mMove == Move::eBusy && mFrames <= 300)
+        {
+            bits = mPrim.mAfter;
+            return PilotStatus::eRunning;
+        }
         if (mPhase >= mPrim.mRunOff || (mPrim.mToHang && abe.mMove == Move::eHang))
         {
             return PilotStatus::eDone;

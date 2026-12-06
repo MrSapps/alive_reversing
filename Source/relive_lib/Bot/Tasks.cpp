@@ -6340,6 +6340,12 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
             mLastEdge = -1;
             Prim run = Prim::WalkOff(first.mLeft);
             run.mRunOff = falls;
+            // (AO: and on at a run out of the last landing, Pilot::StepWalkOff: let go as he landed, he stood through the
+            // long landing and they had him. The Paramonian Temple's escape, cam 5, at 4411,1279.)
+            if (!bot.IsAe())
+            {
+                run.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
+            }
             return TaskStep::Do(run);
         }
     }
@@ -6377,6 +6383,13 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     if (packBelow)
     {
         bot.Log("Paramites on the floor below: rolled off, and on at a run as he lands");
+    }
+    // (where the crossing ends as he lands, the next one goes on from there: the run held all the same, so as not to
+    // stand through the landing with them coming. Measured there: the crossing "fall 4486,1179->4436,1280" ends at the
+    // landing, and with nothing held he stood 14 frames.)
+    if (packBelow && fall.mAfter == 0 && path.size() == 1)
+    {
+        fall.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
     }
     if ((mHurry || packBelow) && fall.mAfter == 0 && path.size() >= 2 && !bot.IsAe())
     {
