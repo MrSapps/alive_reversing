@@ -6481,6 +6481,11 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         mFailedActions.clear();
         mActionDeaths.clear();
         mFailedTotal = kept;
+        // (and the plan in hand let go: it was made for somewhere new for want of a way to the errand, and with what was
+        // given up allowed again the errand is planned for first. Zulag 4's path 8: kept on for region 14 by the cheaper way
+        // the allowed roll at Slog#4002 made, it took over Slig#4003 and burst it, the one Slig that can pull lever 46's
+        // lever, and the errand was gone for good.)
+        mKeptPlan.clear();
         return ThinkAgain() ? 1 : 0;
     }
     // (AO: not for an action given up once only for want of a moment, with no death (ScrabWaryTask::kNoMoment): that was

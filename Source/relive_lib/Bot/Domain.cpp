@@ -11190,6 +11190,11 @@ void Domain::Builder::ZoneSlogs()
     // Slog is sleeping so get a grenade ready and crouch and roll it right after 3 beeps while you back to the previous
     // screen". Measured by hand (rf/exp/z4v_m2, m3): from 1314 at the Slog of 1417, back to 590 on the screen before; it woke,
     // came for the grenade and was gone when he went back in.)
+    // (held 40, not 48: the grenade stops short of the Slog, its bounce wakes it, it runs on the way it faces and turns back
+    // for the grenade, and the blast is to get it on the way back. Held 48 it went off too soon for that, and a Slog that ran
+    // further first lived to chase him down: Zulag 4's path 8, rolled from 3337 at the Slog of 3449, 25 of 32 tries killed
+    // it, and from 2338 at the Slog of 2440, 24 of 32. Held 36, 40 or 44 every one of 32 did (z48/t, a wait of 2..95
+    // frames before each), and 52..60 fewer than 48.)
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
         if (nav.Input().mIsAe || slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
@@ -11220,7 +11225,7 @@ void Domain::Builder::ZoneSlogs()
         step.mKind = StepKind::eZoneSlog;
         step.mEntity = slog.mId;
         step.mEdge = best;
-        step.mOther = 48;
+        step.mOther = 40;
         add("Roll a grenade at Slog#" + std::to_string(slog.mId) + " asleep from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY) + " and roll off its screen",
             {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 400, step);
         d.mActions.back().mSpend = {Key::kRocks, 1};
