@@ -2822,6 +2822,36 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             why += listed ? ")" : "";
             why += liftAway ? std::string(kLiftAway) : "";
+            // (and whether the goal is to be got to at all, and where its cells are: a goal no cell of which can be got to by any
+            // way is not a matter of what the costs refuse)
+            s32 goals = 0;
+            s32 reached = 0;
+            std::string cells;
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                if (mIsGoal(static_cast<s32>(n)))
+                {
+                    goals++;
+                    reached += got[n] ? 1 : 0;
+                    cells += (goals <= 4 ? " " + std::to_string(nav.Nodes()[n].mX) + "," + std::to_string(nav.Nodes()[n].mY) : "");
+                }
+            }
+            why += " [goal cells " + std::to_string(goals) + cells + ", " + std::to_string(reached) + " got to]";
+            // (the edges out of what the way's own costs get to that they refuse, where those are not the ones above)
+            std::vector<char> gotGo(nav.Nodes().size(), 0);
+            nav.FindPath(cur, [&gotGo](s32 n)
+                         {
+                             gotGo[n] = 1;
+                             return false;
+                         }, goCost, none);
+            s32 refusedGo = 0;
+            for (const NavEdge& e : nav.Edges())
+            {
+                if (gotGo[e.mFrom] && !gotGo[e.mTo] && got[e.mTo] && goCost(e) < 0 && refusedGo++ < 8)
+                {
+                    why += " [way's costs refuse " + std::string(EdgeKindName(e.mKind)) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " @" + std::to_string(bot.RefusedAt()) + "]";
+                }
+            }
         }
         return TaskStep::Failed("no route from " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + why);
     }
