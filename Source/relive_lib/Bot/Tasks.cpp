@@ -28072,7 +28072,7 @@ bool ScrabFightTask::Find(const Bot& bot, s32 to, Fight& fight)
             continue;
         }
         // The others on that floor, on other screens: the map's while their screen isn't loaded
-        s32 bestCost = 0;
+        std::vector<std::pair<s32, Option>> options;
         for (const Entity& e : world.mEntities)
         {
             if (e.mKind != EntityKind::eScrab || e.mId == scrab.mId || e.mGone || e.mHalf != at.mHalf || world.mScrabsKilled.count(e.mId) || world.mScrabParked.count(e.mId))
@@ -28092,7 +28092,9 @@ bool ScrabFightTask::Find(const Bot& bot, s32 to, Fight& fight)
             {
                 continue;
             }
-            // A place on its screen it can't get at, up from their floor
+            // A place on its screen it can't get at, up from their floor: the nearest
+            Option best;
+            s32 bestCost = 0;
             for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
             {
                 const NavNode& r = nav.Nodes()[n];
@@ -28126,22 +28128,33 @@ bool ScrabFightTask::Find(const Bot& bot, s32 to, Fight& fight)
                 {
                     by = by || nav.Edges()[k].mTo == landing;
                 }
-                if (!by || (fight.mRefuge >= 0 && cost >= bestCost))
+                if (!by || (best.mRefuge >= 0 && cost >= bestCost))
                 {
                     continue;
                 }
                 bestCost = cost;
-                fight = Fight{};
-                fight.mScrab = scrab.mId;
-                fight.mOther = e.mId;
-                fight.mLanding = landing;
-                fight.mRefuge = n;
-                fight.mRight = r.mX > at.mX;
-                fight.mWay.insert(there.begin(), there.end());
+                best = Option{};
+                best.mOther = e.mId;
+                best.mLanding = landing;
+                best.mRefuge = n;
+                best.mRight = r.mX > at.mX;
+                best.mWay.insert(there.begin(), there.end());
+            }
+            if (best.mRefuge >= 0)
+            {
+                options.push_back({bestCost, best});
             }
         }
-        if (fight.mRefuge >= 0)
+        if (!options.empty())
         {
+            std::stable_sort(options.begin(), options.end(), [](const std::pair<s32, Option>& a, const std::pair<s32, Option>& b)
+                             { return a.first < b.first; });
+            fight = Fight{};
+            fight.mScrab = scrab.mId;
+            for (const auto& o : options)
+            {
+                fight.mOptions.push_back(o.second);
+            }
             return true;
         }
     }
@@ -28152,23 +28165,35 @@ TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
-    const NavNode& landing = nav.Nodes()[mFight.mLanding];
-    const NavNode& refuge = nav.Nodes()[mFight.mRefuge];
-    const s32 scale = landing.mHalf ? 2 : 1;
+    const Option& going = mFight.mOptions[std::min(mGoing, mFight.mOptions.size() - 1)];
+    const NavNode& refuge = nav.Nodes()[going.mRefuge];
+    const s32 scale = refuge.mHalf ? 2 : 1;
     switch (mPhase)
     {
         case 0:
         {
             // The moment: it on their floor a little behind the way, so that it comes after him close behind (a ledge
             // over it hides him until he is down). Gone at with it 140 behind, door 7's first fight was had; with it
-            // 250 off and him gone, it didn't come before the one on the next screen had him.
+            // 250 off and him gone, it didn't come before the one on the next screen had him. Whichever screen it is
+            // behind the way to first: the one under door 7's lever ledge walks no further than 50 past where he comes
+            // down off it to the left.
             const ScrabAt* scrab = world.ScrabOf(mFight.mScrab);
-            if (!scrab || scrab->mFighting || std::abs(scrab->mY - landing.mY) * scale > 30)
+            if (!scrab || scrab->mFighting)
             {
-                return TaskStep::Failed("the Scrab to set on the other is not on its floor");
+                return TaskStep::Failed("the Scrab to set on another is not about");
             }
-            const s32 behind = (landing.mX - scrab->mX) * (mFight.mRight ? 1 : -1) * scale;
-            if (behind < 90 || behind > 220)
+            s32 behind = 0;
+            mGoing = mFight.mOptions.size();
+            for (std::size_t i = 0; i < mFight.mOptions.size() && mGoing == mFight.mOptions.size(); i++)
+            {
+                const NavNode& landing = nav.Nodes()[mFight.mOptions[i].mLanding];
+                behind = (landing.mX - scrab->mX) * (mFight.mOptions[i].mRight ? 1 : -1) * scale;
+                if (std::abs(scrab->mY - landing.mY) * scale <= 30 && behind >= 40 && behind <= 220)
+                {
+                    mGoing = i;
+                }
+            }
+            if (mGoing == mFight.mOptions.size())
             {
                 if (++mWaits > 900)
                 {
@@ -28176,8 +28201,9 @@ TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 return TaskStep::Do(Prim::Wait(1));
             }
-            bot.Log("the Scrab at " + std::to_string(scrab->mX) + " is " + std::to_string(behind) + " behind the way: off to " + std::to_string(refuge.mX) + "," + std::to_string(refuge.mY) +
-                    " with it after him, onto the screen of Scrab#" + std::to_string(mFight.mOther));
+            const Option& chosen = mFight.mOptions[mGoing];
+            bot.Log("the Scrab at " + std::to_string(scrab->mX) + " is " + std::to_string(behind) + " behind the way: off to " + std::to_string(nav.Nodes()[chosen.mRefuge].mX) + "," +
+                    std::to_string(nav.Nodes()[chosen.mRefuge].mY) + " with it after him, onto the screen of Scrab#" + std::to_string(chosen.mOther));
             mKilled = world.mScrabsKilled.size();
             mPhase = 1;
             mWaits = 0;
@@ -28187,10 +28213,10 @@ TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
         {
             if (!mGo)
             {
-                mGo = GoToNode(mFight.mRefuge);
+                mGo = GoToNode(going.mRefuge);
                 mGo->SetHurry(true);
                 mGo->SetPastScrabs(true);
-                bot.KeepTo(mFight.mWay);
+                bot.KeepTo(going.mWay);
                 mKept = &bot;
             }
             const TaskStep step = mGo->Next(bot, lastFailed);

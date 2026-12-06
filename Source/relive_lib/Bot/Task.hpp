@@ -3931,17 +3931,22 @@ private:
 class ScrabFightTask final : public Task
 {
 public:
-    struct Fight final
+    // A screen it can be led onto: the other Scrab there, the first cell of their floor on the way, the place on
+    // that screen it can't get at, and the way there
+    struct Option final
     {
-        // The one after him (its entity) and the one it is to fight
-        u32 mScrab = 0;
         u32 mOther = 0;
-        // The first cell of their floor on the way, the place on the other's screen, and the way there
         s32 mLanding = -1;
         s32 mRefuge = -1;
         std::set<s32> mWay;
         // The way runs right
         bool mRight = false;
+    };
+    struct Fight final
+    {
+        // The one after him (its entity), and the screens it can be led onto, the nearest first
+        u32 mScrab = 0;
+        std::vector<Option> mOptions;
     };
     explicit ScrabFightTask(Fight fight)
         : mFight(std::move(fight))
@@ -3950,7 +3955,7 @@ public:
     ~ScrabFightTask() override;
     std::string Name() const override
     {
-        return "Set Scrab#" + std::to_string(mFight.mScrab) + " on Scrab#" + std::to_string(mFight.mOther);
+        return "Set Scrab#" + std::to_string(mFight.mScrab) + " on another";
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // One for the way to `to`, if it leads over the floor of a Scrab on his screen and another is on that floor
@@ -3958,6 +3963,8 @@ public:
 
 private:
     Fight mFight;
+    // The option gone for
+    std::size_t mGoing = 0;
     // 0 waiting for the moment, 1 on to the place, 2 there while they fight
     s32 mPhase = 0;
     s32 mWaits = 0;

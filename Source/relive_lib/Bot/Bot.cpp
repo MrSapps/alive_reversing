@@ -7573,6 +7573,15 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
             continue;
         }
         const s32 refuge = nav.Edges()[way.back()].mTo;
+        // (only a refuge the run there can be made to: the way above may lead down onto a Scrab's floor, which the run
+        // (GoToTask, not past Scrabs) won't take. The Scrabanian Temple's path 5, on the ledge of 4586,1181 with the
+        // Scrab coming up below on its lift: off to 3412,1178 by a drop onto its floor, refused, and fled to again and
+        // again in the same frame until the bot stopped there.)
+        std::vector<s32> run;
+        if (!nav.FindPath(here, refuge, EdgeCostFn(), run))
+        {
+            continue;
+        }
         mScrabFlees++;
         Log("a Scrab after him at " + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + ": off to " + std::to_string(nav.Nodes()[refuge].mX) + "," + std::to_string(nav.Nodes()[refuge].mY) + ", where it can't get at him");
         mWorld.mFleeing = true;
