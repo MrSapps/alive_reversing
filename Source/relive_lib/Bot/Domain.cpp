@@ -9835,13 +9835,28 @@ void Domain::Builder::RingMuds()
         {
             continue;
         }
-        const s32 at = nav.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf, 12);
+        // (the lift kind stands on a ledge a little over its TLV's foot: Paramonia's path 2, the one of 289..315,1174 on
+        // the floor at 1151)
+        const s32 at = nav.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf, mud.mInputs[0] == 2 ? 30 : 12);
         if (at < 0)
         {
             continue;
         }
         std::vector<Goap::Fact> gives;
-        if (mud.mInputs[0] == 1)
+        if (mud.mInputs[0] == 2)
+        {
+            // (AO: the lift it brings down, to its bottom stop. Paramonia's path 2, measured: its code said back, the lift of
+            // 35 came down from 994 to 1275)
+            for (s32 f = 0; f < static_cast<s32>(nav.Input().mFeatures.size()); f++)
+            {
+                const NavFeature& stop = nav.Input().mFeatures[f];
+                if (stop.mKind == FeatureKind::eLiftStop && stop.mB == mud.mInputs[1] && stop.mC == 2)
+                {
+                    gives.push_back({Key::LiftAt(f), 1});
+                }
+            }
+        }
+        else if (mud.mInputs[0] == 1)
         {
             gives.push_back({Key::kRing, 1});
         }
@@ -9902,7 +9917,7 @@ void Domain::Builder::RingMuds()
             {
                 needs.push_back({Key::kRing, 1});
             }
-            add(std::string(mud.mInputs[0] == 1 ? "Get the ring from" : "Have pull its lever") + " RingMud#" + std::to_string(mud.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY),
+            add(std::string(mud.mInputs[0] == 1 ? "Get the ring from" : mud.mInputs[0] == 2 ? "Have bring down its lift" : "Have pull its lever") + " RingMud#" + std::to_string(mud.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY),
                 needs, gives, 200, step);
         }
     }

@@ -1279,6 +1279,19 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = t.mAction == relive::reliveSwitchOp::eSetTrue ? 0 : 1;
                     break;
                 }
+                case ReliveTypes::eLiftMudokon:
+                {
+                    // (AO's Mudokon by a lift: given its code back, it brings the lift down, Mudokon::Brain_5. Paramonia's
+                    // path 2: "listen and repeat his whistles to get him to lower the elevator")
+                    const auto& t = static_cast<const relive::Path_LiftMudokon&>(tlv);
+                    e.mKind = EntityKind::eRingMud;
+                    keep = GetGameType() == GameType::eAo;
+                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    e.mOp = t.mFacing == relive::Path_LiftMudokon::Direction::eLeft ? 1 : 0;
+                    e.mInputs[0] = 2;
+                    e.mInputs[1] = t.mLiftSwitchId;
+                    break;
+                }
                 case ReliveTypes::eUXB:
                 {
                     const auto& t = static_cast<const relive::Path_UXB&>(tlv);

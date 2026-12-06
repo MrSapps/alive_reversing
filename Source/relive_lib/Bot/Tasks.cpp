@@ -8485,7 +8485,8 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     const World::ListenerAt* live = nullptr;
     for (const World::ListenerAt& at : world.mListeners)
     {
-        if (at.mHalf == mud->mHalf && std::abs(at.mX - mud->CentreX()) <= 40 && std::abs(at.mY - mud->mY2) <= 40)
+        // (the lift kind walks in off its TLV first, Mudokon::Brain_0_ComingIn: Paramonia's path 2, from 302 to 365)
+        if (at.mHalf == mud->mHalf && std::abs(at.mX - mud->CentreX()) <= (mud->mInputs[0] == 2 ? 100 : 40) && std::abs(at.mY - mud->mY2) <= 40)
         {
             live = &at;
         }
@@ -8556,7 +8557,7 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Done();
     }
-    if (mSaid && live && !live->mListens && mud->mInputs[0] == 0 && ++mAfter > 90)
+    if (mSaid && live && !live->mListens && mud->mInputs[0] != 1 && ++mAfter > 90)
     {
         return TaskStep::Done();
     }

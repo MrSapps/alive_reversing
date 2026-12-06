@@ -96,7 +96,8 @@ enum class EntityKind : u8
     // its TLV's box, mInputs[0] its fall interval
     eDropper,
     // AO's Mudokon that sings its code (or wants the password) after his hello, and given it back gives him the ring
-    // (mInputs[0] 1) or pulls the lever by it (mInputs[0] 0): RingMudokon
+    // (mInputs[0] 1) or pulls the lever by it (mInputs[0] 0): RingMudokon. Or brings down the lift whose id is
+    // mInputs[1] (mInputs[0] 2): LiftMudokon
     eRingMud,
     // AO's moving bomb: goes to and fro along its floor and off as he nears it; gone (mSwitch, its hazard switch) only
     // by the ring's pulse, an explosion or the Shrykull. mInputs[0]: the switch that sets it going, for one that waits
