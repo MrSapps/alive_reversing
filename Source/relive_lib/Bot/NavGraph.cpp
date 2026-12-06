@@ -1524,7 +1524,15 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
         }
         x = nx;
         s32 fy = 0;
-        const s32 line = FloorNear(x, y, n.mHalf, 12, &fy);
+        s32 line = FloorNear(x, y, n.mHalf, 12, &fy);
+        // AO: a hoist's ledge up to 26 higher than the floor he jumps from is caught too. Measured in the Paramonian
+        // Temple escape's path 9 (cam 12): off 4486,1659 he caught the hoist at 4611,1638 (its ledge 1639), the
+        // walkthrough's "jump to the left ledge then jump back to the right ledge and climb up".
+        const bool aoUp = k == kRunJumpLedgeCells && !mInput.mIsAe && !n.mHalf;
+        if (line < 0 && aoUp)
+        {
+            line = FloorNear(x, y - 19, n.mHalf, 7, &fy);
+        }
         const s32 node = line >= 0 ? NodeOnLine(line, x) : -1;
         const bool floor = node >= 0 && std::abs(mNodes[node].mX - x) <= step / 2;
         if (k < kRunJumpLedgeCells)
@@ -1538,7 +1546,8 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
         }
         s32 hoistIdx = -1;
         const NavFeature* hoist = FeatureAt(FeatureKind::eHoist, x, y + 16, n.mHalf, &hoistIdx);
-        if (floor && !mNodes[node].mHazard && hoist && (hoist->mDir == 2 || (hoist->mDir == 0) == (dir < 0)) && std::abs(hoist->mY1 - y) <= 12)
+        if (floor && !mNodes[node].mHazard && hoist && (hoist->mDir == 2 || (hoist->mDir == 0) == (dir < 0)) &&
+            (std::abs(hoist->mY1 - y) <= 12 || (aoUp && hoist->mY1 < y && hoist->mY1 >= y - 26)))
         {
             // (dear: he ends hung from the ledge and has to pull himself up, some 60 frames more than a jump that
             // lands, and it is the way only where there is no other. The Mines' path 6: chosen over stepping off
