@@ -2095,7 +2095,11 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             const NavLine& line = mInput.mLines[static_cast<std::size_t>(n.mLine)];
             for (const BombCycle::Track& track : mineTracks)
             {
-                if (track.mXs.size() < 2)
+                // (AO: not a moving bomb that waits for a switch: it is blown up before he goes by, and the jump is had
+                // on that, by the hazard its box clears, below. Scrabania's path 2, "When both mines are together on the
+                // right furthest from you chant to blow them up ... Mount the Elum and jump the gap to the right": the
+                // round of the two by the bottom lift lies over the lift's floor, and the jump off it was never had.)
+                if (track.mXs.size() < 2 || (!mInput.mIsAe && track.mWakeSwitch > 1))
                 {
                     continue;
                 }
