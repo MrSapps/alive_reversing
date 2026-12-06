@@ -32449,6 +32449,9 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         // time." Measured both ways (build-bot/sh3/sy): the hop begun on its turn's frames 4 to 12 got him up every time; on
         // frames 1 to 3, or once it stood, it had him. Waited for, a moment it was far enough off never came, its beat being
         // the whole pit, and he went anyway: 69 deaths there in the run of 12-06.)
+        // (and while there is such a moment to wait for, no going anyway at another for a good while: the Stock Yards' path 6,
+        // gone anyway before the Scrab came to turn under him, it saw him and was at him as he came down)
+        bool guideArmed = false;
         if (!bot.IsAe() && !entity && mWentAt == 0 && abe.mMove == Move::eIdle && abe.Settled())
         {
             const NavNode& at = nav.Nodes()[cur];
@@ -32511,6 +32514,7 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     continue;
                 }
+                guideArmed = true;
                 // (in its turn (AO Motion_4_Turn) at that end, from the turn's start, looked at every frame or two)
                 const bool turning = under->mMotion == 104 && std::abs(under->mX - end) <= 10;
                 if (!turning || under->mId != mTurnScrab || abe.mFrame > mTurnLook + 3)
@@ -32524,7 +32528,10 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
                 mTurnScrab = under->mId;
                 mTurnLook = abe.mFrame;
                 mTurnMotion = turning ? 104 : under->mMotion == 104 ? -1 : under->mMotion;
-                if (mTurnFrom == 0 || abe.mFrame < mTurnFrom + 3 || abe.mFrame > mTurnFrom + 6)
+                // (as early in it as is safe: from the hop's start to his pull up is some 60 frames, and a Scrab that has seen
+                // him before is at him sooner. Gone at frames 3 to 6 of the turn, the hop began at its frame 8 and he was taken
+                // as he pulled up.)
+                if (mTurnFrom == 0 || abe.mFrame < mTurnFrom + 2 || abe.mFrame > mTurnFrom + 5)
                 {
                     continue;
                 }
@@ -32566,7 +32573,7 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         // good. The Scrabanian Temple's path 2, at 1539,798 with the Scrab of 1464 facing him: 9000 frames a wait, over and
         // over, for 600,000 frames.)
         const bool afterForGood = after && mWaits >= 3 * GoAnywayAfter(bot);
-        const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && (!after || afterForGood) && !bitten && nearBest;
+        const bool goAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && (!after || afterForGood) && !bitten && nearBest && (!guideArmed || mWaits >= 3 * GoAnywayAfter(bot));
         // (but only once what else there is has been tried: the first time, the action is given up on for now. The
         // Scrabanian Temple's path 2: back over the Scrab's floor from under it, the Scrab stood at the enemy stopper
         // in the way of the jump, gone for anyway six times and killed each time, when rocks from the sack opened the
