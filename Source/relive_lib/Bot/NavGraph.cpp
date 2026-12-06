@@ -2048,6 +2048,35 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             mExits.push_back({mNodes[x.mNode].mTwin, x.mFeature});
         }
     }
+    // (AO: on a background floor, at half size, the beast is only got off: a way into a path can put him there riding, and
+    // nothing ridden goes on from there. Paramonia's path 9, "You appear on the next screen hidden in the shadows ... Tell
+    // your Elum to wait then hop in the well": come in at 258,265 on the ledge of 245..323, off the nav graph, stuck.)
+    if (!mInput.mIsAe)
+    {
+        for (std::size_t i = 0; i < footCount; i++)
+        {
+            const NavNode& n = mNodes[i];
+            if (!n.mHalf || n.mTwin >= 0 || (n.mHazard && n.mClear < 0) || n.mTrapDoor >= 0 || n.mLiftStop >= 0)
+            {
+                continue;
+            }
+            NavNode r;
+            r.mX = n.mX;
+            r.mY = n.mY;
+            r.mLine = n.mLine;
+            r.mHalf = true;
+            r.mRide = true;
+            r.mTwin = static_cast<s32>(i);
+            r.mHazard = n.mHazard;
+            r.mClear = n.mClear;
+            r.mHidden = n.mHidden;
+            r.mHiddenStill = n.mHiddenStill;
+            r.mZCover = n.mZCover;
+            mNodes[i].mTwin = static_cast<s32>(mNodes.size());
+            mNodes.push_back(r);
+            AddEdge(edges, mNodes[i].mTwin, static_cast<s32>(i), EdgeKind::eDismount, kDismountCost, -1, false);
+        }
+    }
 }
 
 void NavGraph::Build(const NavInput& input)

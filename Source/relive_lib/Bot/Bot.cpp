@@ -1120,7 +1120,11 @@ bool Bot::Replan(BaseMap& map)
     // is done here on foot may be what lets it on. Scrabania's path 6, ridden into: down its well back to path 4 over
     // and over, where the guide goes on foot to the right for a ring and Sligs, and comes back for the beast.)
     const bool withMount = mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath);
-    const bool lookFirst = withMount && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
+    // (AO: not for a beast on a background floor, at half size: nothing is ridden from there, and what is looked into on foot
+    // first can take him where the way out no longer is. Paramonia's path 9, come in riding on the ledge of 245..323,266:
+    // off it to look round, down the well to 1321, and the Slig of the ledge to be taken over from it was left behind.)
+    const bool mountOnHalf = !mIsAe && withMount && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, false, 8) < 0 && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, true, 8) >= 0;
+    const bool lookFirst = withMount && !mountOnHalf && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
     // (AO: where the game ends, that before any way out: the Boardroom's only door goes back the way he came)
     const Goap::Plan endGame = mIsAe || keptOn ? Goap::Plan{} : Goap::Planner::Find(domain.mStart, {{Key::kGameEnded, 1}}, actions);
     const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : endGame.mFound ? endGame : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
