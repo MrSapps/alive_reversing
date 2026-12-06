@@ -268,7 +268,6 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
 
     // Add short cuts to the tool bar.
     m_ui->toolBar->setIconSize(QSize(32, 32));
-    m_ui->toolBar->addAction(m_ui->action_open_path);
     m_ui->toolBar->addAction(m_ui->action_save_path);
     m_ui->toolBar->addAction(m_ui->actionSave_all);
     m_ui->toolBar->addSeparator();
@@ -534,41 +533,30 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         {
             connect(menu, &QMenu::aboutToShow, this, &EditorMainWindow::RebuildRecentMenus);
         }
-        // The welcome page (nothing open): the same lists with their full paths
+        // The welcome page (nothing open): no lists (the recent mods are in File > Recent mods), a line saying so and the two actions of the File menu, the same actions (no second copy of their logic)
         QWidget* area = new QWidget(m_ui->page);
+        area->setObjectName("welcomeArea");
         auto* vbox = new QVBoxLayout(area);
         m_ui->horizontalLayout_3->removeWidget(m_ui->lblStatus);
         vbox->addWidget(m_ui->lblStatus);
-        auto* hbox = new QHBoxLayout();
-        vbox->addLayout(hbox);
-        const auto column = [&](const QString& title, QListWidget*& list, const char* name)
+        auto* line = new QLabel(tr("No mod is open. A mod is the unit of work: make one or open one to edit its levels and paths."), area);
+        line->setObjectName("welcomeNoMod");
+        line->setWordWrap(true);
+        vbox->addWidget(line);
+        auto* buttons = new QHBoxLayout();
+        for (QAction* action : {m_ui->actionNewMod, m_ui->actionOpenMod})
         {
-            auto* col = new QVBoxLayout();
-            col->addWidget(new QLabel(title, area));
-            list = new QListWidget(area);
-            list->setObjectName(name);
-            list->setMinimumWidth(120);
-            list->setTextElideMode(Qt::ElideMiddle);
-            col->addWidget(list);
-            hbox->addLayout(col);
-        };
-        column(tr("Recent mods"), mWelcomeMods, "welcomeRecentMods");
-        column(tr("Recent paths"), mWelcomePaths, "welcomeRecentPaths");
+            auto* button = new QPushButton(action->text(), area);
+            button->setObjectName(action == m_ui->actionNewMod ? "welcomeNewMod" : "welcomeOpenMod");
+            connect(button, &QPushButton::clicked, action, &QAction::trigger);
+            buttons->addWidget(button);
+        }
+        buttons->addStretch(1);
+        vbox->addLayout(buttons);
+        vbox->addStretch(1);
         m_ui->horizontalLayout_3->addWidget(area);
-        connect(mWelcomeMods, &QListWidget::itemActivated, this, [this](QListWidgetItem* item)
-            {
-                if (item->flags() & Qt::ItemIsEnabled)
-                {
-                    OpenModDirectory(item->data(Qt::UserRole).toString());
-                }
-            });
-        connect(mWelcomePaths, &QListWidget::itemActivated, this, [this](QListWidgetItem* item)
-            {
-                if (item->flags() & Qt::ItemIsEnabled)
-                {
-                    onOpenPath(item->data(Qt::UserRole).toString());
-                }
-            });
+        // an older ini may still have the recent paths: ignored, and the key is dropped
+        m_Settings.remove("recent/paths");
         RebuildRecentMenus();
     }
 
@@ -2546,7 +2534,7 @@ bool EditorMainWindow::GoForward()
 }
 
 
-// ---- Recent mods and paths ----
+// ---- Recent mods (File menu only) ----
 
 QStringList EditorMainWindow::RecentList(const QString& kind) const
 {
@@ -2574,14 +2562,14 @@ void EditorMainWindow::ClearRecent(const QString& kind)
     RebuildRecentMenus();
 }
 
-static bool RecentExists(const QString& kind, const QString& path)
+static bool RecentExists(const QString& path)
 {
-    return kind == QLatin1String("mods") ? QFileInfo(path + QStringLiteral("/modinfo.json")).isFile() : QFileInfo(path).isFile() && !EditorMainWindow::EnclosingModDir(path).isEmpty();
+    return QFileInfo(path + QStringLiteral("/modinfo.json")).isFile();
 }
 
 void EditorMainWindow::RebuildRecentMenus()
 {
-    if (!mRecentModsMenu || !mWelcomeMods)
+    if (!mRecentModsMenu)
     {
         return; // the window is still being built (a last mod is reopened before the menus exist; they are filled when they are made)
     }
@@ -2592,7 +2580,7 @@ void EditorMainWindow::RebuildRecentMenus()
         int i = 0;
         for (const QString& path : list)
         {
-            const bool exists = RecentExists(kind, path);
+            const bool exists = RecentExists(path);
             QString text = path;
             text.replace(QLatin1Char('&'), QStringLiteral("&&"));
             QAction* a = menu->addAction(text);
@@ -2601,16 +2589,9 @@ void EditorMainWindow::RebuildRecentMenus()
             a->setToolTip(exists ? path : tr("%1 (no longer there)").arg(path));
             a->setStatusTip(path);
             a->setData(path);
-            connect(a, &QAction::triggered, this, [this, kind, path]()
+            connect(a, &QAction::triggered, this, [this, path]()
                 {
-                    if (kind == QLatin1String("mods"))
-                    {
-                        OpenModDirectory(path);
-                    }
-                    else
-                    {
-                        onOpenPath(path);
-                    }
+                    OpenModDirectory(path);
                 });
         }
         if (list.isEmpty())
@@ -2631,27 +2612,6 @@ void EditorMainWindow::RebuildRecentMenus()
         menu->setToolTipsVisible(true);
     };
     fill(mRecentModsMenu, QStringLiteral("mods"));
-    const auto fillList = [&](QListWidget* list, const QString& kind)
-    {
-        list->clear();
-        for (const QString& path : RecentList(kind))
-        {
-            if (kind == QLatin1String("paths") && EnclosingModDir(path).isEmpty())
-            {
-                continue; // (an entry of an older session whose path lies in no mod: not offered; the file is untouched)
-            }
-            auto* item = new QListWidgetItem(path, list);
-            item->setData(Qt::UserRole, path);
-            const bool exists = RecentExists(kind, path);
-            item->setToolTip(exists ? path : tr("%1 (no longer there)").arg(path));
-            if (!exists)
-            {
-                item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
-            }
-        }
-    };
-    fillList(mWelcomeMods, QStringLiteral("mods"));
-    fillList(mWelcomePaths, QStringLiteral("paths"));
 }
 
 bool EditorMainWindow::OpenModDirectory(const QString& dir)
@@ -3084,10 +3044,6 @@ bool EditorMainWindow::OpenPathFile(QString fullFileName)
             {
                 m_ui->tabWidget->setTabToolTip(m_ui->tabWidget->indexOf(opened), tr("Path id %1 is not a valid path id (1 to 99)").arg(openedId));
             }
-        }
-        if (!EnclosingModDir(fullFileName).isEmpty())
-        {
-            AddRecent(QStringLiteral("paths"), fullFileName); // (only a path of a mod is remembered)
         }
 
         return true;

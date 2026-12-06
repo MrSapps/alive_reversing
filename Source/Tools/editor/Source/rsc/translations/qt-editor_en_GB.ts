@@ -264,6 +264,10 @@ Do you want to overwrite it?</source>
         <source>Tint of %1 (white is 127: no change; the numbers in the table can go past it)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Left: reference colours as they are; right: after this colour change</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>DeleteCameraCommand</name>
@@ -462,10 +466,6 @@ Do you want to overwrite it?</source>
 </context>
 <context>
     <name>EditorMainWindow</name>
-    <message>
-        <source>Choose File &gt; Open to start editing</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message>
         <source>File</source>
         <translation type="unfinished"></translation>
@@ -1094,10 +1094,6 @@ Its last lines:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Recent paths</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Find what leads here</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1223,14 +1219,6 @@ Its last lines:
     </message>
     <message>
         <source>Game*</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>This mod has no game_config.json of its own yet: these are the game&apos;s values. Saving writes the mod&apos;s own file, which then replaces the game&apos;s lists for this mod.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The game config of this mod (game_config.json): saved with Save while this panel is current.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1366,6 +1354,46 @@ Make a new mod from this path? It is copied in; the file itself is not changed.<
     </message>
     <message>
         <source>Path id %1 is not a valid path id (1 to 99)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose File &gt; New Mod or Open Mod to start editing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove override (use the game&apos;s file)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save the level&apos;s changes first: the file is only removed when nothing is unsaved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Animate objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pictures that move or glow in the game (lights, boards, flames) step through their frames here. Nothing in the path changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No mod is open. A mod is the unit of work: make one or open one to edit its levels and paths.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This mod&apos;s own level_info.json, a full copy of the game&apos;s file with the changes (the game uses a mod&apos;s file whole, it does not add its own: music, sound and the other values are in the copy). Remove override to use the game&apos;s file again; if the game&apos;s file changes later this copy does not follow it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>These are the game&apos;s values: the mod has no level_info.json of its own for this level. The first change you save makes the mod&apos;s own full copy of the game&apos;s file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This mod has no game_config.json of its own yet: the game&apos;s sections are inherited. Override a page to change it; saving writes only the mod&apos;s own sections.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game config of this mod (game_config.json: only its own sections; the rest is the game&apos;s): saved with Save while this panel is current.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1650,6 +1678,102 @@ Overwrite them with the ones of this path?</source>
     </message>
     <message>
         <source>Change %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Override in this mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove override (inherit from the game)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The selected rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add a global switch to the list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Details of the selected ending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  (from the game)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game does not read this for a %1 rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game&apos;s switch names are inherited: they are listed after yours, cannot be renamed or removed here, and every rule and drop-down can use them. Your own names are added.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From the game: this page shows what the game does (read-only). Override it in this mod to change it; the mod&apos;s file then holds its own copy of %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Part of this page is from the game (%1) and part is this mod&apos;s own; changing a field of an inherited part overrides it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This mod&apos;s own section: it replaces the game&apos;s (an empty one means none in the game). Remove the override to inherit the game&apos;s again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This rule: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a rule to edit it. Only the fields the game reads for its trigger are shown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>+ switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not used by the game for this trigger, kept in the file: %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change the trigger of rule %1 to %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate rule %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move rule %1 %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>down</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3001,11 +3125,6 @@ The game counts the bottles left while it runs, from the number in the object (%
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Colourful meter (%1 meters in the group): %2
-The gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>start filled: full, and it drains when its switch comes on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3106,6 +3225,27 @@ A start-filled meter never shows the countdown.</source>
     <message>
         <source>Gas countdown %1
 The game counts it down while it runs, from the time in the object (%2 frames, 30 a second: %3 seconds).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Override %1 in this mod</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the override of %1 (inherit from the game)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colourful meter (%1 meters in the group): %2
+The gauge is what the game draws once all the switches of the group are on; it fills a few bars at a time as each switch comes on. A meter that starts empty shows nothing in the game at the start (checked against a run of mines path 6 camera 2): its gauge is drawn faded here, as what it will be.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No lift point uses this pulley: the game&apos;s lookup (a lift looks up its column of cameras for a pulley whose x is over the lift&apos;s platform) finds no lift under it, so nothing draws a wheel here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There are pulleys in this lift&apos;s column of cameras but none is over the lift&apos;s platform (x between its left and right, a half grid cell in): the lift has no pulley and its ropes go to the top of the screen</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

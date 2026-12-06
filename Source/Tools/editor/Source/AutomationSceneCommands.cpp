@@ -965,14 +965,14 @@ namespace Automation
         }
         if (cmd == "recent_lists")
         {
-            // The recent mods and paths with whether each is still there (the menus are rebuilt first); "clear": "mods"|"paths" clears one
+            // The recent mods with whether each is still there (the menu is rebuilt first); "clear": "mods" clears the list
             if (request.contains("clear"))
             {
                 mainWindow->ClearRecent(QString::fromStdString(request.at("clear").get<std::string>()));
             }
             mainWindow->RebuildRecentMenus();
             nlohmann::json r = nlohmann::json::object();
-            for (const char* kind : {"mods", "paths"})
+            for (const char* kind : {"mods"})
             {
                 nlohmann::json list = nlohmann::json::array();
                 for (const QString& p : mainWindow->RecentList(kind))

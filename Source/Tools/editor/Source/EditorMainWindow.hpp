@@ -141,8 +141,8 @@ public:
     // "Find what leads here" for an arrival object (door, well, teleporter, bird portal exit): scans the path files of the mod, the folder the path is in and the game's data between events and lists the exits
     bool FindLeadsHere(EditorTab* tab, MapObjectBase* object);
     bool FollowLead(EditorTab* tab, const LeadSource& source);
-    // Recent mods and paths (File and Mod menus, and the welcome page): full paths, most recent first, about 10 each, kept in the editor's ini (relive-editor.ini in the working directory):
-    //   [recent]  mods=<dir>, <dir>, ...   paths=<file>, <file>, ...
+    // Recent mods (File > Recent mods only): full paths, most recent first, about 10, kept in the editor's ini (relive-editor.ini in the working directory):
+    //   [recent]  mods=<dir>, <dir>, ...  (an old paths= key is ignored and dropped)
     QStringList RecentList(const QString& kind) const;
     void AddRecent(const QString& kind, const QString& path);
     void ClearRecent(const QString& kind);
@@ -329,8 +329,6 @@ private:
     int mForegroundMode = 1;
     bool mShowSwitchesPanel = false;
     QMenu* mRecentModsMenu = nullptr;
-    QListWidget* mWelcomeMods = nullptr;
-    QListWidget* mWelcomePaths = nullptr;
     QAction* mShowLinksAction = nullptr;
     QAction* mShowAllLinksAction = nullptr;
     QAction* mShowSwitchesPanelAction = nullptr;
