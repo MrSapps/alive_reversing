@@ -931,6 +931,8 @@ private:
     // AO: deaths while stocking up before leaving, by path (level x 1000 + path), past the rewinds: a stock that keeps
     // killing him is done without (PlanAndAct). And whether the goal in hand is such a stock.
     std::map<s32, s32> mStockDeaths;
+    // AO: the stocks (level x 1000 + path, entity) whose way crosses the floor of a Slig that is awake, logged once (PlanAndAct)
+    std::set<std::pair<s32, u32>> mStockPastSligs;
     // AO: the times the reflex off a Slig's floor has turned him back from each step of a plan, by path (level x 1000 +
     // path) and the step's name, past the rewinds (MakeReflex)
     std::map<std::pair<s32, std::string>, s32> mFleeTurns;

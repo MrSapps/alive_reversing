@@ -2117,6 +2117,47 @@ bool Bot::Replan(BaseMap& map)
                     want = {{Key::kRocks, gives}};
                     stock = Goap::Planner::Find(domain.mStart, want, actions);
                 }
+                // (AO: a boom machine or plain sack, which is only a hedge, not one whose way crosses the floor of a Slig
+                // that is awake: done without. The Rupture Farms return's path 16, come in at 6759,214 with its way out to
+                // path 18 right there: the way to the boom machine of RockSack#10004 went down onto the floor of the Slig
+                // walking its beat at 6509,314, which woke and kept him from that way out for good, 492 deaths and stuck.)
+                if (!hopSack && stock.mFound && mKnow)
+                {
+                    const NavGraph& nav = mKnow->mNav;
+                    // (and the ones whose camera is not loaded yet, where they start)
+                    const std::vector<SligAt> threats = mWorld.Threats();
+                    const SligAt* past = nullptr;
+                    for (const s32 a : stock.mSteps)
+                    {
+                        const DomainStep& step = domain.mSteps[actions[static_cast<std::size_t>(a)].mTag];
+                        if (step.mKind != StepKind::eCross || step.mEdge < 0)
+                        {
+                            continue;
+                        }
+                        const NavEdge& edge = nav.Edges()[step.mEdge];
+                        for (const s32 n : {edge.mFrom, edge.mTo})
+                        {
+                            const NavNode& at = nav.Nodes()[n];
+                            for (const SligAt& slig : threats)
+                            {
+                                const bool beat = slig.mBeatMax > slig.mBeatMin;
+                                const bool onBeat = beat ? at.mX >= slig.mBeatMin - 100 && at.mX <= slig.mBeatMax + 100 : std::abs(at.mX - slig.mX) <= 400;
+                                if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == at.mHalf && std::abs(slig.mY - at.mY) <= 30 && onBeat)
+                                {
+                                    past = past ? past : &slig;
+                                }
+                            }
+                        }
+                    }
+                    if (past)
+                    {
+                        if (mStockPastSligs.insert({pathKey, st.mEntity}).second)
+                        {
+                            Log("not stocking up from #" + std::to_string(st.mEntity) + ": its way crosses the floor of the Slig awake at " + std::to_string(past->mX) + "," + std::to_string(past->mY));
+                        }
+                        continue;
+                    }
+                }
                 if (stock.mFound && !stock.mSteps.empty())
                 {
                     best = stock;
