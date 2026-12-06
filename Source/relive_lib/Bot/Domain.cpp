@@ -7336,6 +7336,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
             step.mKind = StepKind::eBlow;
             step.mEdge = static_cast<s32>(i);
             step.mOther = 1 + static_cast<u32>(kind);
+            step.mAlso = also;
             std::string blow = "Blow up " + name + " from " + std::to_string(n.mX) + "," + std::to_string(n.mY);
             std::vector<Goap::Fact> gives{{Key::Switch(entity.mSwitch), 1}};
             for (std::size_t k = 0; k < also.size(); k++)
@@ -7348,6 +7349,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
         }
     }
     step.mOther = 0;
+    step.mAlso.clear();
 }
 
 void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name, DomainStep& step)

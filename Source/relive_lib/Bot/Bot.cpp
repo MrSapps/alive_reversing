@@ -1289,7 +1289,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             }
             return std::make_unique<GetRocksTask>(step.mEntity);
         case StepKind::eBlow:
-            return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge, step.mOther > 0 ? static_cast<s32>(step.mOther) - 1 : -1);
+            return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge, step.mOther > 0 ? static_cast<s32>(step.mOther) - 1 : -1, step.mAlso);
         case StepKind::eSmashSlig:
         {
             const u32 lever = step.mEntity;
@@ -5823,6 +5823,12 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             mFailedActions.erase(failed);
         }
         const DomainStep& step = domain.mSteps[a.mTag];
+        // (AO: nor a throw at a group of mines from a cell it has been taken back from, for taking only some of them or
+        // missing: BlowMineTask. Planned again, it was the same throw that did the same.)
+        if (!mIsAe && mKnow && step.mKind == StepKind::eBlow && step.mOther > 0 && mKnow->mBadThrows.count(std::make_tuple(step.mEntity, step.mEdge, static_cast<s32>(step.mOther) - 1)) != 0)
+        {
+            continue;
+        }
         if (step.mKind == StepKind::eExit)
         {
             const NavFeature& f = mKnow->mNav.Input().mFeatures[mKnow->mNav.Exits()[step.mEdge].mFeature];

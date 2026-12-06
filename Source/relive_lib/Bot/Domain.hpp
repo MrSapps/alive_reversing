@@ -269,6 +269,8 @@ struct DomainStep final
     s32 mLure = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
+    // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
+    std::vector<s32> mAlso;
 };
 
 // A place to throw a rock at something from, and how

@@ -11771,7 +11771,24 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Failed("no such entity");
     }
-    if (mine->mGone)
+    // AO, the plan's throw at a group of mines (Domain's MineGroupThrows): done once it has taken them all, and taken
+    // back for another place to throw from when it took only some. Which of two mines the rock meets at once is the one
+    // first in the game's list (Rock::OnCollision), and that order is the order things were made and died in, which a
+    // plan can't know. The Stock Yards' way back, path 3: from 4436,697 the forward throw at the mines by the bird portal
+    // took 4565, 4589 and 4612 when the mines were made on their own screen, and only 4589 and 4565 after the run in
+    // from the left; from 4411 it took the three then, and he came into path 2 with a rock for its Mine#4010.
+    const bool group = !bot.IsAe() && mKind >= 0 && mFrom >= 0 && !mAlso.empty();
+    if (group && mGroupTakenBack)
+    {
+        mGroupTakenBack = false;
+        if (world.mRocks >= mRocksAtThrow)
+        {
+            return TaskStep::Failed("the throw at the group from there took only some of it: from another place");
+        }
+        // (not put back, with no save from before it: what it did is kept)
+        bot.ThrowOver();
+    }
+    if (mine->mGone && !(group && mPhase == 2))
     {
         bot.ThrowHit();
         // Let the blast die down before walking into it
@@ -11790,6 +11807,23 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(5));
         }
         mPhase = 0;
+        if (group)
+        {
+            s32 left = 0;
+            for (const Entity& e : world.mEntities)
+            {
+                left += e.mKind == EntityKind::eMine && !e.mGone && std::find(mAlso.begin(), mAlso.end(), e.mSwitch) != mAlso.end() ? 1 : 0;
+            }
+            if (mine->mGone && left == 0)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log("the throw at the group of the mine at " + std::to_string(mine->CentreX()) + (mine->mGone ? " left " + std::to_string(left) + " of the others" : " missed that one") + ": taken back");
+            bot.ThrowMissed();
+            bot.WantMissRewind();
+            mGroupTakenBack = true;
+            return TaskStep::Do(Prim::Wait(1));
+        }
         // (AO, with one rock or none left: not kept, taken back as a miss, for a throw that gets the one aimed at and the
         // mines with it. The Stock Yards' way back, path 3: the throw from 4436 at the mine of 4612 by the bird portal set
         // off the one at 4565 instead, the next rock went on the mine of 4635 left over, and he came into path 2 with none for
@@ -11973,6 +12007,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         mPhase = 1;
         mThrows++;
         mLiveBefore = LiveMines(world);
+        mRocksAtThrow = world.mRocks;
         bot.ThrowBegun(mMine, *spot);
         bot.Log("throwing a rock at the mine at " + std::to_string(mine->CentreX()) + "," + std::to_string(mine->mY2) + " from " + std::to_string(spot->mCells) + " cells" + (spot->mLevel < 0 ? " below" : spot->mLevel > 0 ? " above" : "") + ", throw " + std::to_string(static_cast<s32>(spot->mKind)));
         return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
