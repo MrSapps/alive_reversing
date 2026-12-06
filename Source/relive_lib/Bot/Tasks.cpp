@@ -60,20 +60,19 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
             }
         }
     }
-    // (AO: with neither beside nor across in its region, the cell over the edge all the same, where the walk there of its own
-    // goes on to: on from there the plan is made again. Stopped at a cell by the edge he can't stop in from either side, he
-    // went to and fro over it. The Rupture Farms return's path 11: the run to 2288,316, the edge to camera 1, chained from
-    // the wall's cells by 2338, came out at 1639 and walked back, and then stood at 2338 waiting to stop going to and fro,
-    // 1300 frames, and gave the path up.)
-    if (target >= 0 && beside < 0 && across < 0 && !nav.Input().mIsAe && nav.AtScreenEdge(target))
+    // (AO: with no cell across in its region, the cell over the edge all the same, whatever its region or what the way there
+    // waits on: the stop at the edge slides him there of its own, and from there the plan is made again. Stopped at a cell by
+    // the edge he can't stop in from either side, he went to and fro over it. The Rupture Farms return's path 11: the run to
+    // 2288,316, the edge to camera 1, chained from the wall's cells by 2338, came out at 1639 and walked back, then stood at
+    // 2338 waiting to stop going to and fro, 1300 frames, and gave the path up; twice, with the walk over the edge taken as
+    // one with a condition the second time.)
+    if (target >= 0 && across < 0 && !nav.Input().mIsAe && nav.AtScreenEdge(target))
     {
         const NavNode& t = nav.Nodes()[target];
         for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
         {
             const NavEdge& w = nav.Edges()[k];
-            s32 sw = 0;
-            s32 value = 0;
-            if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf) && !nav.Condition(w, &sw, &value))
+            if (w.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[w.mTo].mX - t.mX) > 3 * NavGraph::GridStep(t.mHalf))
             {
                 across = w.mTo;
             }
