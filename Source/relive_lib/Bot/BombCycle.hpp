@@ -82,6 +82,10 @@ public:
         s32 mStartY = 0;
         s32 mStartPace = 0;
         s32 mTopPace = 0;
+        // Its mine (NavFeature::mId), and whether that has gone off: it is nowhere on its track from then on (AO,
+        // SetGone)
+        u32 mId = 0;
+        bool mGone = false;
 
         // The corners of its round (`v` its mXs or mYs): from mLoopFrom on, past the lines that lead into it
         static std::vector<s32> Round(const std::vector<s32>& v, s32 loopFrom)
@@ -93,6 +97,9 @@ public:
     static std::vector<Track> Tracks(const NavInput& in);
     // The tracks of the path `key`
     void SetTracks(s32 key, const std::vector<Track>& tracks);
+    // Each frame: whether the mine of the track (its NavFeature::mId) has gone off for good. AO: Scrabania's path 6, the
+    // one the ring blew up was still waited for on the beast under the fire of the Sligs in the background.
+    void SetGone(u32 id, bool gone);
     bool HasTracks(s32 key) const
     {
         return mTrackKey == key;

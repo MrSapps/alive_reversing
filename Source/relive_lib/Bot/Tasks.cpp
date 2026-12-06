@@ -602,6 +602,13 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
     {
         return false;
     }
+    // (AO, on the beast: no crouching in a cover, down gets him off it, nor stopping under their fire. Such a screen is ridden
+    // over at a run, Next. Scrabania's path 6: walked into the cover at 3437 riding and down there, off the beast, then
+    // calling it from 3387 for 15,000 frames.)
+    if (!nav.Input().mIsAe && abe.mRiding)
+    {
+        return false;
+    }
     const s32 cam = nav.CameraOf(here.mX, here.mY - 5);
     bool any = ZShooterAbout(nav, bot.GetWorld(), here.mX, here.mY);
     // (with a bone out for Slogs they are not waited for: it is eaten in less time than that. What it was
@@ -4673,6 +4680,35 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             ride.mRunOut = true;
             mLastEdge = -1;
             return TaskStep::Do(ride);
+        }
+        // (and over such a screen with no jump on the way: at a run held from here to the first cell past it. Scrabania's
+        // path 6, the floor of 3312..3687 under the two Sligs at 1690, its circling mine blown up: ridden at a run from 2588
+        // to 4386 and not shot (measured, build-bot/sc6/h6.txt); walked on to its cover and stopped there, he was.)
+        if (first.mKind == EdgeKind::eWalk && takeoffs.empty())
+        {
+            s32 runTo = -1;
+            bool over = false;
+            for (std::size_t k = 0; k < path.size(); k++)
+            {
+                const NavEdge& e = nav.Edges()[path[k]];
+                if (e.mKind != EdgeKind::eWalk || !nav.Nodes()[e.mFrom].mRide || !nav.Nodes()[e.mTo].mRide || e.mLeft != first.mLeft)
+                {
+                    break;
+                }
+                const bool zShot = Domain::ZShotScreen(nav, bot.GetWorld(), e.mTo);
+                runTo = nav.Nodes()[e.mTo].mX;
+                if (over && !zShot)
+                {
+                    break;
+                }
+                over = over || zShot;
+            }
+            if (over && runTo >= 0 && runTo != abe.mX)
+            {
+                bot.Log("riding over the screen of the Slig in the background without a stop: at a run to " + std::to_string(runTo));
+                mLastEdge = -1;
+                return TaskStep::Do(Prim::MoveTo(runTo, Gait::eRun));
+            }
         }
     }
     // (AO: down onto the floor of a bird portal gone into next, landing in the reach that scares it (AO

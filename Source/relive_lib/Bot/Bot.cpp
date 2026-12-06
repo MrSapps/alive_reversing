@@ -8377,6 +8377,15 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             mBombCycle.SetTracks(mAbe.mLevel * 1000 + mAbe.mPath, BombCycle::Tracks(mKnow->mNav.Input()));
         }
+        // (AO: one that has gone off is on its track no more. Scrabania's path 6: the circling mine the ring blew up was
+        // "missing" from its track, and waited for on the beast under the fire of the Sligs in the background)
+        for (const Entity& e : mKnow && !mKnow->mNav.Input().mIsAe ? mWorld.mEntities : NoneOf<Entity>())
+        {
+            if (e.mKind == EntityKind::eMovingBomb)
+            {
+                mBombCycle.SetGone(e.mId, e.mGone);
+            }
+        }
         // (not one still where it waits for a switch that a zone of the way sets: that is gone along with from the frame
         // the zone sets it going, BombCycle::Sleepers. Scrabania's path 7, the one of 35 over the floor by the first gap.)
         std::vector<BombCycle::Seen> bombs;

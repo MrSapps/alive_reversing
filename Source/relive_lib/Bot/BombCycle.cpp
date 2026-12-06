@@ -66,6 +66,7 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
         }
         Track track;
         track.mHalf = f.mHalf;
+        track.mId = f.mId;
         if (!first)
         {
             // (on no track: it stays where it is put)
@@ -387,6 +388,14 @@ bool BombCycle::WokenHits(s32 sw, bool half, s32 frames, const Box& box) const
         }
     }
     return false;
+}
+
+void BombCycle::SetGone(u32 id, bool gone)
+{
+    for (Track& track : mTracks)
+    {
+        track.mGone = track.mId == id ? gone : track.mGone;
+    }
 }
 
 void BombCycle::SetTracks(s32 key, const std::vector<Track>& tracks)
@@ -1127,7 +1136,7 @@ bool BombCycle::Known(u32 id) const
 
 bool BombCycle::TrackMeets(std::size_t track, bool half, const Box& box, bool loopOnly) const
 {
-    if (mTracks[track].mHalf != half)
+    if (mTracks[track].mHalf != half || mTracks[track].mGone)
     {
         return false;
     }

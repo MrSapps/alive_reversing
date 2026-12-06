@@ -2162,6 +2162,58 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             }
         }
     }
+    // AO: on a screen where Sligs in the background shoot into the foreground (one with cover from them), a ridden way
+    // under the round of a flying mine is not had until the mine has gone off (its switch, GameView). On the beast he can
+    // neither duck nor stand and wait there for the mine to come round: stopped to time it he was shot, and ridden on the
+    // mine met the beast. Scrabania's path 6, the mine of 3474..3628,1715..1752 over the floor of 3312..3687 under the
+    // two Sligs at 1690, 8 deaths at 3412..3437 riding and the run stuck: "Chant to blow up the circling mine and the
+    // Anti-Chant Droid ... hop in the well and join up with your Elum. Jump the gap and keep going right".
+    if (!mInput.mIsAe)
+    {
+        for (const BombCycle::Track& track : mineTracks)
+        {
+            s32 mine = -1;
+            for (std::size_t fi = 0; fi < mInput.mFeatures.size(); fi++)
+            {
+                const NavFeature& f = mInput.mFeatures[fi];
+                mine = f.mKind == FeatureKind::eFlyingMine && f.mId == track.mId && f.mSwitch > 0 ? static_cast<s32>(fi) : mine;
+            }
+            if (mine < 0 || track.mHalf || track.mXs.size() < 2)
+            {
+                continue;
+            }
+            // (the beast's box is some 70 wide about him and 69 tall, the mine's some 20 about its place)
+            const s32 tx1 = *std::min_element(track.mXs.begin(), track.mXs.end()) - 50;
+            const s32 tx2 = *std::max_element(track.mXs.begin(), track.mXs.end()) + 50;
+            const s32 ty1 = *std::min_element(track.mYs.begin(), track.mYs.end()) - 25;
+            const s32 ty2 = *std::max_element(track.mYs.begin(), track.mYs.end()) + 5;
+            const auto under = [&](const NavNode& n)
+            {
+                if (!n.mRide || n.mX < tx1 || n.mX > tx2 || ty2 < n.mY - 69 || ty1 > n.mY)
+                {
+                    return false;
+                }
+                const s32 cam = CameraOf(n.mX, n.mY - 5);
+                for (const NavFeature& cover : mInput.mFeatures)
+                {
+                    if (cover.mKind == FeatureKind::eZCover && CameraOf((cover.mX1 + cover.mX2) / 2, (cover.mY1 + cover.mY2) / 2) == cam)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            for (std::size_t i = footEdges; i < edges.size(); i++)
+            {
+                NavEdge& e = edges[i];
+                if (e.mClear < 0 && (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eFall) &&
+                    (under(mNodes[e.mFrom]) || under(mNodes[e.mTo])))
+                {
+                    e.mClear = mine;
+                }
+            }
+        }
+    }
     // The ways out of the path that are walked into are ridden into as well
     const std::size_t exits = mExits.size();
     for (std::size_t i = 0; i < exits; i++)

@@ -733,6 +733,13 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         f.mX1 -= f.mHalf ? 13 : 25;
                         f.mX2 += f.mHalf ? 13 : 25;
                     }
+                    // (AO: a flying mine has the switch the world gives once it has gone off, as a still one has: what a ridden
+                    // way under its round waits for where the beast can't stop for it, NavGraph's ride layer. Scrabania's path 6,
+                    // the one by the rock at 3474..3628,1715..1752.)
+                    if (!isAe && f.mKind == FeatureKind::eFlyingMine)
+                    {
+                        f.mSwitch = World::HazardSwitch(id);
+                    }
                     in.mFeatures.push_back(f);
                     // (a flying mine that waits for its switch is a hazard where it waits until then, as the ones above:
                     // Scrabania's path 7, the one of 52 in the gap at 5607,1740 that its lever sends off ("pull the lever.
