@@ -9126,30 +9126,40 @@ s32 Domain::SlogMineRefuge(const NavGraph& nav, const World& world, const Entity
     const s32 scale = mine.mHalf ? 2 : 1;
     const NavNode& land = nav.Nodes()[nav.Edges()[edge].mTo];
     const s32 side = land.mX < mine.CentreX() ? -1 : 1;
-    s32 best = -1;
-    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    // (a mine's cell once that mine is gone is a cell like any other: the pit's at 365 was blown up before)
+    const auto live = [&](s32 x)
     {
-        const NavNode& at = nav.Nodes()[n];
-        if (at.mLine != land.mLine || at.mRide || (at.mX - mine.CentreX()) * side * scale <= ThrowArc::kBlastX)
-        {
-            continue;
-        }
-        // (a mine's cell once that mine is gone is a cell like any other: the pit's at 365 was blown up before)
-        bool live = false;
+        bool any = false;
         for (const Entity& m : world.mEntities)
         {
-            live = live || (m.mKind == EntityKind::eMine && !m.mGone && m.mHalf == mine.mHalf && std::abs(m.CentreX() - at.mX) * scale <= 12 && std::abs(m.mY2 - at.mY) * scale <= 15);
+            any = any || (m.mKind == EntityKind::eMine && !m.mGone && m.mHalf == mine.mHalf && std::abs(m.CentreX() - x) * scale <= 12 && std::abs(m.mY2 - land.mY) * scale <= 15);
         }
-        if (live)
+        return any;
+    };
+    // (the nearest cell out of the blast he can walk to from where he lands, with no live mine on the way; a cell further
+    // than that if he can: nearer, the Slog leaps at him over the mine and misses it. Hand checked: crouched at 365, 149
+    // off, it ran onto Mine#4013 at 514; at 390 and 415, stood, it leapt over it at him.)
+    s32 best = -1;
+    s32 farther = -1;
+    const s32 cell = NavGraph::GridStep(mine.mHalf);
+    for (s32 x = land.mX, k = 0; k < 24; x += side * cell, k++)
+    {
+        const s32 n = nav.NodeAt(x, land.mY, land.mHalf, 12);
+        if (n < 0 || nav.Nodes()[n].mLine != land.mLine || nav.Nodes()[n].mRide || live(nav.Nodes()[n].mX))
         {
-            continue;
+            break;
         }
-        if (best < 0 || std::abs(at.mX - mine.CentreX()) < std::abs(nav.Nodes()[best].mX - mine.CentreX()))
+        const s32 off = (nav.Nodes()[n].mX - mine.CentreX()) * side * scale;
+        if (off > ThrowArc::kBlastX && best < 0)
         {
-            best = static_cast<s32>(n);
+            best = n;
+        }
+        if (off > ThrowArc::kBlastX + NavGraph::GridStep(false) && farther < 0)
+        {
+            farther = n;
         }
     }
-    return best;
+    return farther >= 0 ? farther : best;
 }
 
 // AO's bells (ChimeLock): taken over with the chant from anywhere on their screen, and their code rung on them. The song

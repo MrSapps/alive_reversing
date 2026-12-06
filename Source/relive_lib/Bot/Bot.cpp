@@ -3750,6 +3750,12 @@ bool Bot::BeamHolds() const
             }
         }
     }
+    // (AO: nor while a Slog is lured onto a mine (SlogMineTask): it is on its way, and kept still for a beam in the pit he
+    // was stood at 415 for 33 frames as it came, short of the cell out of the blast. The Stock Yards' way back, path 2.)
+    if (!mIsAe && dynamic_cast<const SlogMineTask*>(mTask.get()) != nullptr)
+    {
+        return false;
+    }
     // Only where holding still is a thing he can do: standing, crouched, or walking (he stops at the next cell)
     const bool still = mAbe.mMove == Move::eIdle || mAbe.mMove == Move::eCrouch;
     if (!still && mAbe.mMove != Move::eWalk && mAbe.mMove != Move::eSneak)
