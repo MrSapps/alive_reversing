@@ -7312,21 +7312,48 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
             {
                 continue;
             }
-            // (not one taken back already: World::mBadGroupThrows)
-            if (world.mBadGroupThrows.count({static_cast<s32>(i), static_cast<s32>(kind)}) != 0)
+            // What it does: what it did when last thrown (World::mGroupThrowsSeen), else what it is sure to do, else, dearer, what
+            // it does on half the tries or more, else, dearer still, on any. What it does depends on the order the game has the
+            // mines in, which a plan can't know, and one that takes only some of them is taken back (BlowMineTask) and planned
+            // again as it went. The Stock Yards' way back, path 3: the sure throw from 4436 took only two of the three as the
+            // mines were after the run in from the left, and the forward throw from 4411, or the up throw from 4386, took the
+            // three; worked out, neither of those took them.
+            std::vector<s32> met;
+            s32 cost = 300;
+            const auto seen = world.mGroupThrowsSeen.find({static_cast<s32>(i), static_cast<s32>(kind)});
+            if (seen != world.mGroupThrowsSeen.end())
             {
-                continue;
+                for (std::size_t m = 0; m < switches.size(); m++)
+                {
+                    if (std::find(seen->second.begin(), seen->second.end(), switches[m]) != seen->second.end())
+                    {
+                        met.push_back(static_cast<s32>(m));
+                    }
+                }
             }
-            std::vector<s32> met = ThrowArc::RockMinesSure(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
-            // (or, dearer, one that takes them on half the tries or more: what it does depends on the order the game has the
-            // mines in, and one that takes only some of them is taken back (BlowMineTask). The Stock Yards' way back, path 3:
-            // the sure throw from 4436 took only two of the three as the mines were after the run in from the left, and the
-            // forward throw from 4411, or the up throw from 4386, took the three.)
-            bool sure = true;
-            if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
+            else
             {
-                met = ThrowArc::RockMinesLikely(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
-                sure = false;
+                met = ThrowArc::RockMinesSure(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+                if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
+                {
+                    const std::vector<s32> counts = ThrowArc::RockMinesCounts(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+                    for (const s32 least : {8, 1})
+                    {
+                        met.clear();
+                        for (std::size_t m = 0; m < counts.size(); m++)
+                        {
+                            if (counts[m] >= least)
+                            {
+                                met.push_back(static_cast<s32>(m));
+                            }
+                        }
+                        cost = least == 8 ? 450 : 550;
+                        if (met.size() >= 2 && std::find(met.begin(), met.end(), target) != met.end())
+                        {
+                            break;
+                        }
+                    }
+                }
             }
             if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
             {
@@ -7345,7 +7372,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
             }
             std::sort(also.begin(), also.end());
             std::vector<s32> key = also;
-            key.push_back(sure ? -1 : -2);
+            key.push_back(-cost);
             if (near || !done.insert({d.mRegions[i], key}).second)
             {
                 continue;
@@ -7361,7 +7388,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
                 blow += (k == 0 ? " and with it the mines of switch " : ", ") + std::to_string(also[k]);
                 gives.push_back({Key::Switch(also[k]), 1});
             }
-            add(blow, {regionFact(static_cast<s32>(i))}, gives, sure ? 300 : 450, step);
+            add(blow, {regionFact(static_cast<s32>(i))}, gives, cost, step);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }

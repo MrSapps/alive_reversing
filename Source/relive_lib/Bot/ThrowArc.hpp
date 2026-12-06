@@ -68,11 +68,11 @@ public:
     static std::vector<s32> RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase);
     // The mines it sets off whatever the phase (worked out once per path for each set of mines: NavGraph::Throws)
     static std::vector<s32> RockMinesSure(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
-    // The mines it sets off on at least half of the tries: each phase, with the mines in their order and the other way round.
-    // Of two mines the rock meets at once the game sets off the one first in its list of things (Rock::OnCollision), and
-    // that list's order is not the map's: it is the order things were made in, shuffled as others die. (Memoized as
+    // Of 16 tries (each phase, with the mines in their order and the other way round), how many set off each mine. Of two
+    // mines the rock meets at once the game sets off the one first in its list of things (Rock::OnCollision), and that
+    // list's order is not the map's: it is the order things were made in, shuffled as others die. (Memoized as
     // RockMinesSure is.)
-    static std::vector<s32> RockMinesLikely(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
+    static std::vector<s32> RockMinesCounts(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
 
     // Whether a rock there sets off a mine at (x, floor y): sure is on any frame of the mine's light, not sure is
     // on some

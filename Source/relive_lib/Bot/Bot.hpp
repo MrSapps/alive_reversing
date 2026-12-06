@@ -38,8 +38,9 @@ struct PathKnowledge final
     bool mAcrossScales = false;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
-    // AO: throws at a group of mines (the cell thrown from, how) taken back for taking only some of them (World::mBadGroupThrows)
-    std::set<std::pair<s32, s32>> mBadGroupThrows;
+    // AO: throws at a group of mines (the cell thrown from, how) and the mines (their switches) each set off when last
+    // thrown (World::mGroupThrowsSeen)
+    std::map<std::pair<s32, s32>, std::vector<s32>> mGroupThrowsSeen;
     // Edges kept off once as they go into cells of a drill whose screen was not about yet (GoToTask)
     std::set<s32> mBlindDrillEdges;
 };
@@ -660,13 +661,13 @@ public:
     bool mBeamRolling = false;
     s32 mBeamToX = 0;
     void ThrowMissed();
-    // AO: the throw at a group of mines from that cell, that way, took only some of them: not planned again in this path
-    // (whichever of its mines it was aimed at: it is the same throw)
-    void GroupThrowBad(s32 node, s32 kind)
+    // AO: the throw at a group of mines from that cell, that way, set off the mines of these switches: what it is planned
+    // to do from then on in this path (whichever of its mines it is aimed at: it is the same throw)
+    void GroupThrowSeen(s32 node, s32 kind, std::vector<s32> gone)
     {
         if (mKnow)
         {
-            mKnow->mBadGroupThrows.insert({node, kind});
+            mKnow->mGroupThrowsSeen[{node, kind}] = std::move(gone);
         }
     }
     void ThrowHit();

@@ -1098,9 +1098,9 @@ struct World final
     // Domain's FlyingMineRocks). The Stock Yards' way back, path 4's four mines circling by the way out at 4711:
     // "Four mines are circling in a pretty cool pattern. If you are good you can take all four out with the 2 rocks".
     std::map<s32, std::vector<u32>> mMineBlocked;
-    // AO: the throws at a group of mines (cell, ThrowSpot::Kind) that have been taken back for taking only some of them
-    // (BlowMineTask): the bot's, for the planner, which throws at the group from elsewhere (Domain's MineGroupThrows)
-    std::set<std::pair<s32, s32>> mBadGroupThrows;
+    // AO: the throws at a group of mines (cell, ThrowSpot::Kind) that have been made, and the mines (their switches) each
+    // set off (BlowMineTask): the bot's, for the planner, which takes that over what it works out (Domain's MineGroupThrows)
+    std::map<std::pair<s32, s32>, std::vector<s32>> mGroupThrowsSeen;
     // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
     // no plan without it, Bot::NoPlanAtAll)
     bool mTakeOverAcross = false;

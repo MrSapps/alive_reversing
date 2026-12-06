@@ -5739,7 +5739,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     };
     mWorld.mExitUses = mKnow->mExitUses;
     mWorld.mMineBlocked = mKnow->mMineBlocked;
-    mWorld.mBadGroupThrows = mKnow->mBadGroupThrows;
+    mWorld.mGroupThrowsSeen = mKnow->mGroupThrowsSeen;
     mWorld.mTakeOverAcross = mKnow->mAcrossScales;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
@@ -5844,12 +5844,6 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             mFailedActions.erase(failed);
         }
         const DomainStep& step = domain.mSteps[a.mTag];
-        // (AO: nor a throw at a group of mines from a cell, that way, it has been taken back from, for taking only some of them
-        // or missing, whichever of them it is aimed at: BlowMineTask. Planned again, the same throw did the same.)
-        if (!mIsAe && mKnow && step.mKind == StepKind::eBlow && step.mOther > 0 && mKnow->mBadGroupThrows.count({step.mEdge, static_cast<s32>(step.mOther) - 1}) != 0)
-        {
-            continue;
-        }
         if (step.mKind == StepKind::eExit)
         {
             const NavFeature& f = mKnow->mNav.Input().mFeatures[mKnow->mNav.Exits()[step.mEdge].mFeature];

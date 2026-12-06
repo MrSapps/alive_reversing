@@ -11809,6 +11809,17 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         mPhase = 0;
         if (group)
         {
+            // (what it did, kept for the planner: the same throw does the same while the mines are as they were)
+            std::vector<s32> gone;
+            for (const Entity& e : world.mEntities)
+            {
+                if (e.mKind == EntityKind::eMine && e.mGone && std::find(mLiveAtThrow.begin(), mLiveAtThrow.end(), e.mSwitch) != mLiveAtThrow.end())
+                {
+                    gone.push_back(e.mSwitch);
+                }
+            }
+            std::sort(gone.begin(), gone.end());
+            bot.GroupThrowSeen(mFrom, mKind, gone);
             s32 left = 0;
             for (const Entity& e : world.mEntities)
             {
@@ -11820,7 +11831,6 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             }
             bot.Log("the throw at the group of the mine at " + std::to_string(mine->CentreX()) + (mine->mGone ? " left " + std::to_string(left) + " of the others" : " missed that one") + ": taken back");
             bot.ThrowMissed();
-            bot.GroupThrowBad(mFrom, mKind);
             bot.WantMissRewind();
             mGroupTakenBack = true;
             return TaskStep::Do(Prim::Wait(1));
@@ -12009,6 +12019,14 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         mThrows++;
         mLiveBefore = LiveMines(world);
         mRocksAtThrow = world.mRocks;
+        mLiveAtThrow.clear();
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eMine && !e.mGone)
+            {
+                mLiveAtThrow.push_back(e.mSwitch);
+            }
+        }
         bot.ThrowBegun(mMine, *spot);
         bot.Log("throwing a rock at the mine at " + std::to_string(mine->CentreX()) + "," + std::to_string(mine->mY2) + " from " + std::to_string(spot->mCells) + " cells" + (spot->mLevel < 0 ? " below" : spot->mLevel > 0 ? " above" : "") + ", throw " + std::to_string(static_cast<s32>(spot->mKind)));
         return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
