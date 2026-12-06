@@ -866,6 +866,10 @@ private:
     // Stuck, and to go back past the newest save rather than stop (why it was stuck, and how often per path)
     std::string mStuckRewind;
     std::map<s32, s32> mStuckRewinds;
+    // Each coming into a path not after a death (level, path, and what is set then: the switches and his rocks), with how
+    // often: the same again and again is going back and forth between paths with nothing done (EnterPath)
+    std::map<std::tuple<s32, s32, u64>, s32> mPathEntries;
+    s32 mPathEntryRestores = -1;
     // What he was at when the Mudokon was lost: taken back, it has not failed
     std::string mLossAction;
     s32 mLossRewinds = 0;

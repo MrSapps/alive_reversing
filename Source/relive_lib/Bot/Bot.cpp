@@ -3219,6 +3219,25 @@ void Bot::EnsureKnowledge(BaseMap& map)
         }
         mErrandPath = mAbe.mPath;
         mErrandLevel = mAbe.mLevel;
+        // Into a path again with nothing changed since he last came into it, a sixth time and with no death between (a
+        // death puts him back and he comes in again as he did): back and forth between paths is all there is, and that is
+        // the end, not more of it till the time runs out. Paramonia's path 2 with the beast at the honey and no plan: back
+        // out to path 1, whose way out is into path 2, and so on 298 times.
+        if (mRestores == mPathEntryRestores)
+        {
+            u64 seen = 1469598103934665603ull;
+            for (s32 sw = 0; sw < 256; sw++)
+            {
+                seen = (seen ^ static_cast<u64>(mWorld.Switch(sw) & 0xff)) * 1099511628211ull;
+            }
+            seen = (seen ^ static_cast<u64>(mWorld.mRocks + 1)) * 1099511628211ull;
+            const s32 times = ++mPathEntries[std::make_tuple(mAbe.mLevel, mAbe.mPath, seen)];
+            if (times >= 6 && mAuto && mState == BotState::eRunning)
+            {
+                Stuck("back and forth between paths: into path " + std::to_string(mAbe.mPath) + " a " + std::to_string(times) + "th time with nothing changed");
+            }
+        }
+        mPathEntryRestores = mRestores;
         // (a path he looks ahead in, or the first that he does not: the saves so far were made the other way
         // and are not gone back to)
         // (not where looking ahead was given up: those saves are what the play without it goes back to)
