@@ -1718,6 +1718,7 @@ bool Bot::Replan(BaseMap& map)
     mSwitchesPutBackSeen = true;
     Domain domain = BuildDomain(know, abeNode);
     std::vector<Goap::Action> actions = UsableActions(map, domain);
+    mRockReserveOn = false;
     if (RockReserve(domain, actions))
     {
         mPilot.Start(Prim::Wait(10), mAbe);
@@ -3439,22 +3440,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
     }
-    // AO: a Scrab that waits before it strikes, stood facing him with a wall between them on his floor: it is after him
-    // and stopped by the wall, and has him at once past it (its wait was spent waiting there). The Scrabanian Temple's
-    // path 2: by the torch's lever at 1589,798, behind the wall at 1553, the Scrab stood at 1489 facing him; walked on
-    // into the low way under the wall to the hoist at 1514, he was had there 57 times. The guide goes round instead.
-    std::vector<std::array<s32, 3>> guards;
-    for (const ScrabAt& scrab : mIsAe || !mKnow ? NoneOf<ScrabAt>() : mWorld.mScrabs)
-    {
-        const Entity* en = scrab.mId != 0 ? mWorld.Find(scrab.mId) : nullptr;
-        const bool stood = scrab.mMotion == 0 || scrab.mMotion == 26 || scrab.mMotion == 122;
-        if (en && en->mInputs[0] >= 30 && stood && !scrab.mPossessed && !scrab.mFighting && scrab.mHalf == mAbe.mHalfScale && std::abs(scrab.mY - mAbe.mY) <= 30 &&
-            scrab.mFacesLeft == (scrab.mX > mAbe.mX) && std::abs(scrab.mX - mAbe.mX) < 300 && Domain::WallBetween(mKnow->mNav, scrab.mX, mAbe.mX, mAbe.mY, mAbe.mHalfScale))
-        {
-            guards.push_back({scrab.mX, scrab.mY, scrab.mHalf ? 1 : 0});
-        }
-    }
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, guards](const NavEdge& e) -> s32
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -3749,27 +3735,6 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             *refused = __LINE__;
             return -1;
-        }
-        // (nor past the wall that stops a Scrab after him, to within its reach, see guards)
-        if (!pastScrabs && only->empty() && !guards.empty())
-        {
-            const auto guarded = [&guards, know](const NavNode& at)
-            {
-                for (const std::array<s32, 3>& g : guards)
-                {
-                    const s32 scale = g[2] != 0 ? 2 : 1;
-                    if ((g[2] != 0) == at.mHalf && std::abs(g[1] - at.mY) * scale <= 30 && std::abs(g[0] - at.mX) * scale <= 75 && !Domain::WallBetween(know->mNav, g[0], at.mX, at.mY, at.mHalf))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            };
-            if (guarded(to) && !guarded(from))
-            {
-                *refused = __LINE__;
-                return -1;
-            }
         }
         // Onto a floor Sligs watch with no shadow to go by (Domain::SligWatched): only unseen
         // (with the power in hand too, whatever step it is kept for: the chant comes before he is on it,
@@ -5394,7 +5359,9 @@ void Bot::OnDeath(BaseMap& map)
     {
         mDeaths++;
     }
-    if (mStockGoal && !look)
+    // (AO: and so does one while the rock reserve shaped the plan, so that after kStockDeaths it is given up there: the
+    // Stock Yards' path 4, a rock kept for path 5 made the plan blow up Mine#6004 from 1514, and that killed him 151 times)
+    if ((mStockGoal || mRockReserveOn) && !look)
     {
         mStockDeaths[mAbe.mLevel * 1000 + mAbe.mPath]++;
     }
@@ -6202,6 +6169,7 @@ bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
         Log("a rock kept for path " + std::to_string(dest) + ", which has mines and nothing to throw at them");
     }
     actions = std::move(kept);
+    mRockReserveOn = true;
     return false;
 }
 

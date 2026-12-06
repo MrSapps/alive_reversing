@@ -968,6 +968,8 @@ private:
     std::set<s32> mRockReserveLogged;
     // (and the waits for a rock out of his hands before such a way out, by path)
     std::map<s32, s32> mRockReserveWaits;
+    // AO: whether the rock reserve shaped the plan of the moment (a death then counts as one of the stock-up's)
+    bool mRockReserveOn = false;
     // AO: the times the reflex off a Slig's floor has turned him back from each step of a plan, by path (level x 1000 +
     // path) and the step's name, past the rewinds (MakeReflex)
     std::map<std::pair<s32, std::string>, s32> mFleeTurns;
