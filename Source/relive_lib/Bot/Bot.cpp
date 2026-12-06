@@ -6448,8 +6448,21 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     // (to where that quick way ends: left to find any way off the floor, it took the hoist down
                     // behind him in the Barracks' first path, with the well three cells on past the guard)
                     const s32 end = nav.Edges()[way.back()].mTo;
-                    auto go = std::make_unique<GoToTask>("off the floor of the Slig that woke", [end](s32 n)
-                                                         { return n == end; });
+                    // (or, where that is a cell by a screen's edge, a cell or two on along its floor: a stop there slides him
+                    // over the edge and back, and he went to and fro over it for 24,000 frames. The Rupture Farms return's hub,
+                    // from the Slig of 1364,316 to 2288 past the edge of 1639.)
+                    const NavGraph* graph = &nav;
+                    const bool edgeEnd = nav.AtScreenEdge(end);
+                    auto go = std::make_unique<GoToTask>("off the floor of the Slig that woke", [end, edgeEnd, graph](s32 n)
+                                                         {
+                                                             if (n == end)
+                                                             {
+                                                                 return true;
+                                                             }
+                                                             const NavNode& a = graph->Nodes()[n];
+                                                             const NavNode& b = graph->Nodes()[end];
+                                                             return edgeEnd && a.mLine == b.mLine && a.mHalf == b.mHalf && std::abs(a.mX - b.mX) <= 2 * NavGraph::GridStep(b.mHalf);
+                                                         });
                     // (no creeping: it is awake already, and has him in a second or two)
                     go->SetHurry(true);
                     return go;
