@@ -8671,6 +8671,13 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
     const Entity* mine = world.Find(mMine);
     if (!mine || mine->mGone || world.Switch(World::HazardSwitch(mSlog)) != 0)
     {
+        // (AO, crouched out of the blast: down till it has played out. Up at once as the mine went, the blast knocked him
+        // onto the mine of 367 a cell off. The Stock Yards' way back, path 2.)
+        if (mPhase == 3 && abe.mMove == Move::eCrouch && mAfterBlast < 45)
+        {
+            mAfterBlast += 5;
+            return TaskStep::Do(Prim::Wait(5));
+        }
         return TaskStep::Done();
     }
     if (mPhase == 0)

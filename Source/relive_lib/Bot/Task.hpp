@@ -309,6 +309,8 @@ private:
     // on the way down past the mine to the cell out of its blast
     s32 mPhase = 0;
     s32 mWaits = 0;
+    // AO: frames stayed crouched since the mine went up (phase 3)
+    s32 mAfterBlast = 0;
 };
 
 // Jump into a rock sack and pick up the rocks that fall out
