@@ -208,17 +208,16 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
     const bool left = dx < 0;
     const u32 dirBit = left ? Btn::eLeft : Btn::eRight;
     const bool there = dist2 * 2 <= grid2;
-    // (AO: a cell in a screen's void, past its edge, as StepMoveTo has it: rolled into, it puts him on the next screen. At
-    // that edge, or over on the next screen, is as far as it goes. The Stock Yards' way back, path 4: a roll to 3312 went on
-    // to 2663 on the next screen, rolled back for 3312 to 3337, and so to and fro until a mine had him.)
+    // (AO: a cell in a screen's void, past its edge, as StepMoveTo has it: rolled into, it puts him on the next screen, and
+    // over there is as far as it goes. The Stock Yards' way back, path 4: a roll to 3312 went on to 2663 on the next screen,
+    // rolled back for 3312 to 3337, and so to and fro until a mine had him. At the edge on this screen he rolls on over it.)
     bool edge = false;
     if (GetGameType() == GameType::eAo)
     {
         const s32 camX = (mPrim.mX >= 0 ? mPrim.mX / 1024 : (mPrim.mX - 1023) / 1024) * 1024;
         const s32 local = mPrim.mX - camX;
         const s32 abeLocal = abe.mX - camX;
-        edge = (local < 256 && ((abeLocal >= 256 && abeLocal - 256 <= grid2) || (abeLocal < 0 && abeLocal >= -1024))) ||
-               (local > 624 && ((abeLocal <= 624 && 624 - abeLocal <= grid2) || (abeLocal >= 1024 && abeLocal < 2048)));
+        edge = (local < 256 && abeLocal < 0 && abeLocal >= -1024) || (local > 624 && abeLocal >= 1024 && abeLocal < 2048);
     }
 
     if (mFrames > 1500)
