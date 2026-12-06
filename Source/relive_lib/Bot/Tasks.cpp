@@ -11784,7 +11784,11 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(5));
         }
         mPhase = 0;
-        if (LiveMines(world) < mLiveBefore)
+        // (AO, with one rock or none left: not kept, taken back as a miss, for a throw that gets the one aimed at and the
+        // mines with it. The Stock Yards' way back, path 3: the throw from 4436 at the mine of 4612 by the bird portal set
+        // off the one at 4565 instead, the next rock went on the mine of 4635 left over, and he came into path 2 with none for
+        // its Mine#4010. "Throw a rock to take out 3 of the bombs by the portal.")
+        if (LiveMines(world) < mLiveBefore && (bot.IsAe() || world.mRocks > 1))
         {
             // Not the one aimed at, but one less all the same: that is kept. It was in the rock's way, so the
             // same throw may well do for this one now.
