@@ -6643,6 +6643,13 @@ std::unique_ptr<Task> Bot::MakeReflex()
     }
     if (std::unique_ptr<Task> flee = MakeFlee())
     {
+        // (AO: a stock-up turned back by a Slig awake on the way counts as one that killed him: after kStockDeaths it is
+        // given up. The Rupture Farms return's hub: the way to lever 140's boom machine went past the Slig of 1364, the
+        // reflex took him off its floor, and the stock-up sent him back, every 132 frames with no death to end it.)
+        if (!mIsAe && mStockGoal)
+        {
+            mStockDeaths[mAbe.mLevel * 1000 + mAbe.mPath]++;
+        }
         return flee;
     }
     // Sligs awake on his screen, all of them on another level than his (they can't see him there), and no
