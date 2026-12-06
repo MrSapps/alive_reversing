@@ -4194,6 +4194,32 @@ void Bot::EnsureKnowledge(BaseMap& map)
             }
             seen = (seen ^ static_cast<u64>(mWorld.mRocks + 1)) * 1099511628211ull;
             const s32 times = ++mPathEntries[std::make_tuple(mAbe.mLevel, mAbe.mPath, seen)];
+            // (AO: from the third time, what was given up and ruled out in it is tried again first: it was so in a path that
+            // has been put back as it was on coming in. Zulag 3's Door #2, path 5: the lever's floor ruled out by the flying
+            // mines in a few frames, switch 138 given up, and back and forth into path 13 till that was the end, with the
+            // mines back at their start each time he came in.)
+            if (!mIsAe && times >= 3 && times < 6 && mAuto && mState == BotState::eRunning)
+            {
+                const auto here = mKnowledge.find({mAbe.mLevel, mAbe.mPath});
+                const std::size_t banned = here != mKnowledge.end() ? here->second.mBannedEdges.size() : 0;
+                bool left = false;
+                for (const s32 sw : mLevel.Errands(mAbe.mPath))
+                {
+                    left = mErrandsLeft.erase({mAbe.mLevel * 1000 + mAbe.mPath, sw}) != 0 || left;
+                }
+                if (banned > 0 || left || !mFailedActions.empty())
+                {
+                    Log("into path " + std::to_string(mAbe.mPath) + " again with nothing changed: its " + std::to_string(banned) + " ways ruled out, " + std::to_string(mFailedActions.size()) +
+                        " things given up" + (left ? " and its errand" : "") + " are tried again");
+                    if (here != mKnowledge.end())
+                    {
+                        here->second.mBannedEdges.clear();
+                    }
+                    mFailedActions.clear();
+                    mActionDeaths.clear();
+                    mFailedTotal.clear();
+                }
+            }
             if (times >= 6 && mAuto && mState == BotState::eRunning)
             {
                 Stuck("back and forth between paths: into path " + std::to_string(mAbe.mPath) + " a " + std::to_string(times) + "th time with nothing changed");
