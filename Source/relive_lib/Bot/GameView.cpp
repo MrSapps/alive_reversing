@@ -2183,6 +2183,41 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
         const s32 y = (floor->mY1 + floor->mY2) / 2;
         s32 x1 = std::min(floor->mX1, floor->mX2);
         s32 x2 = std::max(floor->mX1, floor->mX2);
+        // (a line that ends in a screen's void, past what is shown, goes on as the floor at its height on the next screen:
+        // it backs off along it over the gap, as he walks. The Paramonian Temple's path 4, camera 9: the one of 4327 ran on
+        // ahead of him onto camera 8's floor, to 3387.)
+        const auto shown = [](s32 at)
+        {
+            const s32 local = at - (at >= 0 ? at / 1024 : (at - 1023) / 1024) * 1024;
+            return local >= 240 && local <= 615;
+        };
+        for (s32 guard = 0; guard < 4; guard++)
+        {
+            bool on = false;
+            for (const NavLine& line : lines.mLines)
+            {
+                const s32 lx1 = std::min(line.mX1, line.mX2);
+                const s32 lx2 = std::max(line.mX1, line.mX2);
+                if (line.mType != floor->mType || std::abs((line.mY1 + line.mY2) / 2 - y) > 10)
+                {
+                    continue;
+                }
+                if (!shown(x1) && lx2 < x1 && lx2 >= x1 - 700)
+                {
+                    x1 = lx1;
+                    on = true;
+                }
+                if (!shown(x2) && lx1 > x2 && lx1 <= x2 + 700)
+                {
+                    x2 = lx2;
+                    on = true;
+                }
+            }
+            if (!on)
+            {
+                break;
+            }
+        }
         for (const NavLine& line : lines.mLines)
         {
             const bool wall = half ? (line.mType == 5 || line.mType == 6) : (line.mType == 1 || line.mType == 2);
