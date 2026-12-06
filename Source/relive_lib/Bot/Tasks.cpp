@@ -123,10 +123,13 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     {
         const NavNode& a = nav.Nodes()[across];
         const s32 cam = nav.CameraOf(a.mX, a.mY - 5);
+        // (on foot or on the beast as the cell over the edge is: a ridden cell is the twin of the cell on foot, of the same
+        // line and place. Paramonia's path 8, the dismount at 2638,324 with 3312 over the edge from 2663: he rode to 3362,
+        // the ridden twin of a cell beside 3312, and that was taken for the goal, 8 times a frame, still on the beast.)
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
             const NavNode& c = nav.Nodes()[n];
-            if (static_cast<s32>(n) != across && c.mLine == a.mLine && c.mHalf == a.mHalf && std::abs(c.mX - a.mX) <= 2 * NavGraph::GridStep(a.mHalf) &&
+            if (static_cast<s32>(n) != across && c.mRide == a.mRide && c.mLine == a.mLine && c.mHalf == a.mHalf && std::abs(c.mX - a.mX) <= 2 * NavGraph::GridStep(a.mHalf) &&
                 nav.CameraOf(c.mX, c.mY - 5) == cam && !nav.AtScreenEdge(static_cast<s32>(n)))
             {
                 overBy.push_back(static_cast<s32>(n));
