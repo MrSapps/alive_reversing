@@ -2582,6 +2582,18 @@ static void MarkGrenadeTargets(NavInput& in, const World& world)
         {
             continue;
         }
+        // (AO: nor one thrown at from off its screen, Domain::GrenadeShot::mOffScreen: he goes onto its floor for the boom
+        // machine there, and the way out it stands on waits on it dead. The Rupture Farms return's path 4, the Slig on the
+        // door of 4636 with the machine of 4400 by the way in.)
+        bool offScreen = !target.mShots.empty();
+        for (const Domain::GrenadeShot& shot : target.mShots)
+        {
+            offScreen = offScreen && shot.mOffScreen;
+        }
+        if (offScreen)
+        {
+            continue;
+        }
         NavFeature f;
         f.mKind = FeatureKind::eDanger;
         f.mX1 = target.mX1;

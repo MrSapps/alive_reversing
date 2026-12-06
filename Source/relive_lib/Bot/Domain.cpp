@@ -7234,6 +7234,17 @@ void Domain::Builder::Exits()
                 pre.push_back({Key::Mud(fl.mId), 2});
             }
         }
+        // AO: a Slig awake that stands on the way out, a door: dead first (it doesn't make way). The Rupture Farms return's
+        // path 4, the Slig on the door of 4636 to path 8: gone for with it there, Abe was shot twelve times over.
+        for (const Entity& guard : world.mEntities)
+        {
+            const NavNode& at = nav.Nodes()[x.mNode];
+            if (!nav.Input().mIsAe && f.mKind == FeatureKind::eDoor && guard.mKind == EntityKind::eSlig && !guard.mGone && guard.mState != 1 && guard.mSwitch <= 1 && guard.mHalf == at.mHalf &&
+                std::abs(guard.CentreX() - at.mX) <= NavGraph::GridStep(at.mHalf) && std::abs(guard.mY2 - at.mY) <= 20 && !d.mStart.Has({Key::Mud(guard.mId), 2}))
+            {
+                pre.push_back({Key::Mud(guard.mId), 2});
+            }
+        }
         if (packBars(x.mNode))
         {
             pre.push_back({Key::kPackFed, 1});
@@ -13250,7 +13261,17 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf && e.mY1 / in.mCamH == (floor->mY1 - 5) / in.mCamH &&
                           e.mX1 / in.mCamW >= std::min(floor->mX1, floor->mX2) / in.mCamW && e.mX1 / in.mCamW <= std::max(floor->mX1, floor->mX2) / in.mCamW);
         }
-        if (!orb)
+        // AO: or one awake on a screen with no orb that he can't take over (it shoots as he chants) and that sees him
+        // anywhere on its screen: thrown at from the screen before, over the gap between the screens, and in after it
+        // before it goes off. An AO Slig is not there while its screen is not the one he is on (Slig::ShouldStillBeAlive)
+        // and is put back where the map has it as he comes in, so it is there for the blast only if he is too, and has
+        // not yet turned to him. The Rupture Farms return's path 4, the Slig on the door of 4636 to path 8 ("Ready your
+        // grenade and after 4 beeps throw it straight up to surprise and kill the Slig on duty here"): thrown from 3687,774
+        // it went over to 4655 and went off 44 frames after he was in, the Slig still with its back to him (it turns
+        // 57..71 frames after he comes in, and shoots some 50 after that). Thrown from in its screen it went off 5..10
+        // frames before the shot.
+        const bool offScreen = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState != 1;
+        if (!orb && !offScreen)
         {
             continue;
         }
@@ -13285,7 +13306,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         {
             shadow = hidden(x, target.mFloorY, slig.mHalf);
         }
-        if (shadow)
+        // (but not for one thrown at from off its screen: it sees him in its shadow as well, and he goes in after the throw)
+        if (shadow && !offScreen)
         {
             continue;
         }
@@ -13295,11 +13317,23 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             {
                 continue;
             }
-            const s32 lo = std::max(std::min(line.mX1, line.mX2), target.mX1 - 300);
-            const s32 hi = std::min(std::max(line.mX1, line.mX2), target.mX2 + 300);
+            // (off its screen: the floors of the screens either side, over the gap)
+            const s32 reach = offScreen ? 300 + in.mCamW - 368 : 300;
+            const s32 lo = std::max(std::min(line.mX1, line.mX2), target.mX1 - reach);
+            const s32 hi = std::min(std::max(line.mX1, line.mX2), target.mX2 + reach);
             for (s32 x = (lo / cell) * cell + cell / 2; x + cell / 2 <= hi; x += cell)
             {
                 if (x - cell / 2 < lo)
+                {
+                    continue;
+                }
+                // (off its screen: from the next screen's last two cells on the side of the Slig's, thrown that way, so
+                // that he is in on its screen well before the grenade goes off: 76 frames of flight from the throw)
+                const s32 inCam = x % in.mCamW;
+                const s32 sligCam = slig.CentreX() / in.mCamW;
+                const bool fromLeft = x / in.mCamW == sligCam - 1 && inCam >= 615 - cell && inCam <= 615 + cell / 2;
+                const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 240 - cell / 2;
+                if (offScreen && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
                 {
                     continue;
                 }
@@ -13311,6 +13345,10 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     shot.mY = line.mY1;
                     shot.mFaceLeft = way % 2 == 1;
                     shot.mKind = way / 2 == 0 ? ThrowSpot::eLob : way / 2 == 1 ? ThrowSpot::eUp : way / 2 == 2 ? ThrowSpot::eForward : ThrowSpot::eDown;
+                    if (offScreen && shot.mFaceLeft != fromRight)
+                    {
+                        continue;
+                    }
                     // Where it goes off, and from a little to either side of the cell's middle much the same:
                     // he does not stand to the pixel
                     bool good = true;
@@ -13324,11 +13362,13 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     }
                     good = good && std::abs(ends[0] - ends[1]) <= 15 && std::abs(ends[2] - ends[1]) <= 15;
                     shot.mLandX = ends[1];
-                    if (!good || std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX)
+                    if (!good || std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX ||
+                        (offScreen && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15))
                     {
                         continue;
                     }
-                    shot.mHidden = hidden(x, line.mY1, slig.mHalf);
+                    shot.mHidden = hidden(x, line.mY1, slig.mHalf) || offScreen;
+                    shot.mOffScreen = offScreen;
                     target.mShots.push_back(shot);
                 }
             }

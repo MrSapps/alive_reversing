@@ -89,6 +89,27 @@ static ThrowArc::Point Whole(double x, double y)
     return {static_cast<s32>(std::floor(x)), static_cast<s32>(std::floor(y))};
 }
 
+// AO: Grid.cpp's CamX_VoidSkipper, as AO's Grenade::InTheAir has it (margin 8): a grenade that flies off the side of a
+// screen into the gap between screens is put on at the near side of the next one. Thrown from 3687,774 in the Rupture
+// Farms return's path 4 it went from 3713 to 4344 and on to 4655 on camera 6's floor of 733 (traced).
+static double AoVoidSkipX(double x, double velX)
+{
+    const s32 margin = 8;
+    const s32 v1 = static_cast<s32>(std::floor(x)) - 256;
+    const s32 xDiv = v1 / 512;
+    const s32 xMod = v1 % 512;
+    const s32 xDivEven = xDiv % 2;
+    if ((!xDivEven || xMod >= 512 - margin) && (xDivEven || xMod <= margin + 368))
+    {
+        return x;
+    }
+    if (velX <= 0.0)
+    {
+        return (xDiv * 512) + margin + 112;
+    }
+    return xDivEven ? (xDiv * 512) - margin + 768 : (xDiv * 512) - margin + 1280;
+}
+
 ThrowArc::Flight ThrowArc::Throw(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine)
 {
     // A frame on which the rock is sure to set the mine off, whatever came of the frames it only may have
@@ -445,6 +466,11 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             velY += 1.0;
             px += velX;
             py += velY;
+            // (AO: over the gap to the next screen; the floors met are looked for from where it was, as the game does)
+            if (!in.mIsAe)
+            {
+                px = AoVoidSkipX(px, velX);
+            }
             const double py0 = py;
             double landY = 0.0;
             // (AE's comes back down off a floor it flies up under, as fast along; AO's goes through it)

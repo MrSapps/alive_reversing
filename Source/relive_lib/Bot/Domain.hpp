@@ -341,6 +341,8 @@ struct Domain final
         s32 mLandX = 0;
         // He isn't seen in that cell (an invisible zone)
         bool mHidden = false;
+        // AO: thrown from the screen before the Slig's, over the gap between them, and in after it (GrenadeTargets)
+        bool mOffScreen = false;
     };
     struct GrenadeTarget final
     {

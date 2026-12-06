@@ -379,6 +379,10 @@ private:
     // is had from another sack of that level while it eats (mBaitX: the first sack)
     bool mBaited = false;
     s32 mBaitX = 0;
+    // AO: a boom machine on the screen of a Slig awake that sees him anywhere there (AoGuard): the cell off that screen
+    // he goes in from at a sneak and back out to (-1: none)
+    s32 AoGuard(const Bot& bot, const Entity& sack, s32 under) const;
+    s32 mAoOut = 0;
 };
 
 // Get into a mine car, drive it to a cell and get out. A direction held carries the car on round corners, up
@@ -532,6 +536,8 @@ private:
     // The throw chosen: how, and where it goes off
     ThrowSpot::Kind mKind = ThrowSpot::eUp;
     s32 mLandX = 0;
+    // AO: thrown from the screen before the Slig's (Domain::GrenadeShot::mOffScreen): in onto its screen after the throw
+    bool mOffScreen = false;
 };
 
 // AO: run off the end of the floor he faces, the run held from a stand until he is off it, and done once he has landed:

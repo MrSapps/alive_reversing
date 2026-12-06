@@ -9209,6 +9209,45 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Do(Prim::Wait(8, mKey));
 }
 
+s32 GetRocksTask::AoGuard(const Bot& bot, const Entity& sack, s32 under) const
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    if (nav.Input().mIsAe || under < 0)
+    {
+        return -1;
+    }
+    bool machine = false;
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        machine = machine || (&world.mEntities[k] == &sack && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+    }
+    const NavNode& at = nav.Nodes()[under];
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    bool guard = false;
+    for (const Entity& e : world.mEntities)
+    {
+        guard = guard || (e.mKind == EntityKind::eSlig && !e.mGone && e.mState != 1 && e.mSwitch <= 1 && e.mHalf == at.mHalf && std::abs(e.mY2 - at.mY) <= 45 &&
+                          nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam && world.mFleechKilled.count(e.mId) == 0);
+    }
+    if (!machine || !guard)
+    {
+        return -1;
+    }
+    // (the cell of another screen a walk goes in from onto the machine's floor, the nearest)
+    s32 best = -1;
+    for (const NavEdge& e : nav.Edges())
+    {
+        const NavNode& from = nav.Nodes()[e.mFrom];
+        if (e.mKind == EdgeKind::eWalk && nav.Nodes()[e.mTo].mLine == at.mLine && nav.CameraOf(from.mX, from.mY - 5) != cam && !from.mHazard &&
+            (best < 0 || std::abs(from.mX - at.mX) < std::abs(nav.Nodes()[best].mX - at.mX)))
+        {
+            best = e.mFrom;
+        }
+    }
+    return best;
+}
+
 TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -9221,6 +9260,17 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (world.mRocks > 0)
     {
+        // AO: picked up on the screen of a Slig that sees him anywhere there (AoGuard): back off that screen, at a roll from
+        // his knees, before it has turned
+        {
+            const s32 under = Domain::UseNode(nav, *sack, nullptr);
+            const s32 outside = AoGuard(bot, *sack, under);
+            if (outside >= 0 && nav.CameraOf(abe.mX, abe.mY - 5) == nav.CameraOf(nav.Nodes()[under].mX, nav.Nodes()[under].mY - 5) && mAoOut++ < 3)
+            {
+                bot.Log("the grenade from the boom machine at " + std::to_string(sack->CentreX()) + " in hand: off the Slig's screen to " + std::to_string(nav.Nodes()[outside].mX));
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[outside].mX, abe.mMove == Move::eCrouch ? Gait::eRoll : Gait::eRun));
+            }
+        }
         // Picked up out in the open with a Slig awake on that floor and screen: into the nearest shadow before
         // anything else (the walkthrough: "crouch over it to pick it up, and stand and sneak back to the shadows")
         const s32 at = bot.AbeNode();
@@ -9423,6 +9473,28 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::MoveTo(nav.Nodes()[to].mX, Gait::eSneak));
             }
         }
+        // AO: the grenade of a boom machine on the screen of a Slig that sees him anywhere there (AoGuard), left lying as he
+        // ran off: in again at a sneak from the screen before to the cell beside it on the far side (where the sneak
+        // stops), turned to it, down and picked up, and off again (GetRocksTask's start). The Rupture Farms return's
+        // path 4: in from 3687 to 4386, the grenade at 4365 picked up facing left, back at a roll; the Slig still had its
+        // back to him. A grenade lying there is kept while he is off the screen.
+        const s32 machineUnder = Domain::UseNode(nav, *sack, nullptr);
+        const s32 outside = AoGuard(bot, *sack, machineUnder);
+        if (outside >= 0 && (left >= 0 || right >= 0) && cur != left && cur != right)
+        {
+            const s32 machineCam = nav.CameraOf(nav.Nodes()[machineUnder].mX, nav.Nodes()[machineUnder].mY - 5);
+            const s32 far = left < 0 ? right : right < 0 ? left : std::abs(nav.Nodes()[left].mX - nav.Nodes()[outside].mX) > std::abs(nav.Nodes()[right].mX - nav.Nodes()[outside].mX) ? left : right;
+            if (nav.CameraOf(abe.mX, abe.mY - 5) != machineCam && cur != outside)
+            {
+                mGo = GoToNode(outside);
+                return Next(bot, "");
+            }
+            if (abe.mMove == Move::eCrouch)
+            {
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
+            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[far].mX, Gait::eSneak));
+        }
         if (cur != left && cur != right)
         {
             if (left < 0 && right < 0)
@@ -9527,6 +9599,26 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::Wait(1));
             }
         }
+    }
+    // AO: a boom machine on the screen of a Slig awake that sees him anywhere there (AoGuard): in from the screen before at
+    // a sneak (a walk is heard: it turns at once), the button, and off that screen at a run at once, the grenade left to
+    // lie (it is had on the next visit). Its back is to him for 57..71 frames from when he comes in: in from 3687 to the
+    // button at 4411 and out again at 3687 took 80, and it had not shot (the Rupture Farms return's path 4). Walked in,
+    // he was shot at the machine.
+    const s32 outside = AoGuard(bot, *sack, under);
+    if (outside >= 0 && cur != under)
+    {
+        const NavNode& at = nav.Nodes()[under];
+        if (nav.CameraOf(abe.mX, abe.mY - 5) != nav.CameraOf(at.mX, at.mY - 5) && cur != outside)
+        {
+            mGo = GoToNode(outside);
+            return Next(bot, "");
+        }
+        if (abe.mMove == Move::eCrouch)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eUp));
+        }
+        return TaskStep::Do(Prim::MoveTo(at.mX, Gait::eSneak));
     }
     if (cur != under)
     {
@@ -9673,6 +9765,13 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("the button of the boom machine at " + std::to_string(sack->CentreX()) + ", and off its screen to " + std::to_string(mRetreatX) + " before the Slig there has turned");
             return TaskStep::Do(Prim::Press(Btn::eUp, 6));
         }
+    }
+    if (outside >= 0)
+    {
+        mRetreat = true;
+        mRetreatX = nav.Nodes()[outside].mX;
+        bot.Log("the button of the boom machine at " + std::to_string(sack->CentreX()) + " with a Slig on its screen, and off it at once to " + std::to_string(mRetreatX) + "; the grenade is had after");
+        return TaskStep::Do(Prim::Press(Btn::eUp, 30));
     }
     bot.Log("jumping into the rock sack at " + std::to_string(sack->CentreX()));
     return TaskStep::Do(Prim::Press(Btn::eUp, 30));
@@ -10450,6 +10549,45 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             mSeenX = r.mX;
             mSeenY = r.mY;
         }
+        // (AO, thrown from the screen before: in onto the Slig's screen at a sneak (a walk is heard, and it turns at once)
+        // as soon as the throw is done, and stood there until it goes off; it is there to be got only while he is. Proven:
+        // sneaked in from 3687 to 4386 after the throw, in 44 frames before the blast, which knocked him down and nothing
+        // more.)
+        if (mOffScreen && nav.CameraOf(abe.mX, abe.mY - 5) != nav.CameraOf(slig->CentreX(), slig->mY2 - 5))
+        {
+            // (the throw played out first; the wait for the blast is counted from when he is in)
+            mWait = 0;
+            if (!abe.Settled())
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            const s32 cur = bot.AbeNode();
+            const s32 sligCam = nav.CameraOf(slig->CentreX(), slig->mY2 - 5);
+            s32 in = -1;
+            for (const NavEdge& e : nav.Edges())
+            {
+                if (cur >= 0 && e.mFrom == cur && e.mKind == EdgeKind::eWalk && nav.CameraOf(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY - 5) == sligCam)
+                {
+                    in = e.mTo;
+                }
+            }
+            if (in < 0 || ++mLost > 200)
+            {
+                bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " after the grenade");
+                return TaskStep::Failed("no way in after the grenade");
+            }
+            const s32 dir = slig->CentreX() > abe.mX ? 1 : -1;
+            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[in].mX + dir * NavGraph::GridStep(slig->mHalf), Gait::eSneak));
+        }
+        if (mOffScreen)
+        {
+            if (mWait < 130)
+            {
+                return TaskStep::Do(Prim::Wait(5));
+            }
+            bot.Log("the grenade thrown in from the screen before did not get Slig#" + std::to_string(mSlig));
+            return TaskStep::Failed("the grenade missed");
+        }
         // (not where down is the way down off the end of a ledge: he would hang there in sight. The Barracks'
         // path 7, at 537,100: shot on his way down it by the Slig the grenade was for.)
         bool edge = false;
@@ -10568,7 +10706,10 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
     for (const Domain::GrenadeShot& s : target->mShots)
     {
-        if (nav.NodeAt(s.mX, s.mY, slig->mHalf, 12) == node && live && std::abs(then - s.mLandX) <= Domain::kGrenadeSure - 15 && (!shot || std::abs(then - s.mLandX) < std::abs(then - shot->mLandX)))
+        // (AO, from off its screen: it is put back where the map has it as he comes in, and is there for the blast)
+        const s32 at = s.mOffScreen ? slig->CentreX() : then;
+        if (nav.NodeAt(s.mX, s.mY, slig->mHalf, 12) == node && (live || s.mOffScreen) && std::abs(at - s.mLandX) <= Domain::kGrenadeSure - 15 &&
+            (!shot || std::abs(at - s.mLandX) < std::abs(at - shot->mLandX)))
         {
             shot = &s;
         }
@@ -10602,6 +10743,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     mPhase = 1;
     mKind = shot->mKind;
     mLandX = shot->mLandX;
+    mOffScreen = shot->mOffScreen;
     // (AO: one asleep wakes as it lands and shoots him before the fuse is out: held, the grenade's fuse runs in his hand
     // from the press (Abe.cpp: Make_Throwable, 90 frames), so that it goes off a frame or two after it lands, whatever
     // the 0..15 taken off as it leaves the hand. It leaves the hand some 6 frames after the second press.)
@@ -10620,7 +10762,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         }
         cook = std::clamp(90 - 15 - 6 - land - 2, 8, 60);
     }
-    bot.Log("a grenade for Slig#" + std::to_string(mSlig) + " (at " + std::to_string(live->mX) + ", to be at " + std::to_string(then) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", to go off at " + std::to_string(mLandX) + (cook > 8 ? ", held " + std::to_string(cook) + " frames" : ""));
+    bot.Log("a grenade for Slig#" + std::to_string(mSlig) + (mOffScreen ? " (on the next screen, at " + std::to_string(slig->CentreX()) + ")" : " (at " + std::to_string(live->mX) + ", to be at " + std::to_string(then) + ")") + ": from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", to go off at " + std::to_string(mLandX) + (cook > 8 ? ", held " + std::to_string(cook) + " frames" : ""));
     return TaskStep::Do(Prim::Wait(cook, Btn::eThrow));
 }
 
