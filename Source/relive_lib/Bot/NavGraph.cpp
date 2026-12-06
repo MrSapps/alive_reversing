@@ -1486,10 +1486,17 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
     {
         s32 ny = 0;
         const s32 beyond = FloorNear(takeoff + dir * step, y, n.mHalf, 12, &ny);
-        for (std::size_t fi = 0; beyond < 0 && fi < mInput.mFeatures.size(); fi++)
+        for (std::size_t fi = 0; fi < mInput.mFeatures.size(); fi++)
         {
             const NavFeature& f = mInput.mFeatures[fi];
             if (!CatchesUp(f, takeoff, y, n.mHalf, dir))
+            {
+                continue;
+            }
+            // (AO: a hoist high over a floor that goes on under it is caught all the same, the jump going up past it. The
+            // Paramonian Temple's nest, off the lift at 2538,2239 left to hang from 2413,2138 a hundred up, wherever on
+            // 2538..2476 the jump was asked for: "Ride the elevator up and run and jump to the left ledge immediately")
+            if (beyond >= 0 && !(!mInput.mIsAe && f.mKind == FeatureKind::eHoist && (y - f.mY1) * (n.mHalf ? 2 : 1) >= kHighLedge))
             {
                 continue;
             }
@@ -1499,7 +1506,10 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             const s32 ledge = line >= 0 ? NodeOnLine(line, lx) : -1;
             if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard)
             {
-                AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 10, static_cast<s32>(fi), dir < 0);
+                // (the one over a floor dear but off a lift's platform, where the way along the floor is what waits for him: it
+                // is the way off the nest's lift before its Paramites are down)
+                const bool overFloor = beyond >= 0 && n.mLiftStop < 0;
+                AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
             }
         }
