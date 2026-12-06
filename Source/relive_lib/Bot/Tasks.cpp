@@ -15314,6 +15314,25 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     if (mArm && mStand >= 0 && (abe.mMove == Move::eHang || under))
     {
         const s32 side = nav.Nodes()[mStand].mX > mX ? 1 : -1;
+        // AO: hung from the ledge first, and up from the hang the moment the Slig turns its back at the near end of its
+        // beat. Its walk away, its stand at the far end and its turn are some 90 frames; the climb from the hang is 18,
+        // the sneak to the bomb, the crouch, the slap, the turn and the roll off some 60 more, and the Slig that sees him
+        // says "freeze" before it shoots (some 14 frames). Jumped up from under the ledge (42 frames) after the Slig had
+        // turned and set off (8 more), he was still on its floor when it shot: Scrabania's path 1, the UXB at 3439, all
+        // six tries died at 3487, and the way without the bomb cost 140 deaths more. A hanging Abe is not on its level
+        // (Slig::VOnSameYLevel): the Slig stood over him at 3487 facing him and did nothing.
+        const s32 here = bot.AbeNode();
+        bool hoist = false;
+        for (const NavEdge& e : !bot.IsAe() && under && here >= 0 ? nav.Edges() : NoneOf<NavEdge>())
+        {
+            hoist = hoist || (e.mFrom == here && e.mKind == EdgeKind::eHoistUp);
+        }
+        const bool hung = abe.mMove == Move::eHang;
+        const bool fromHang = !bot.IsAe() && (hung || hoist) && mArmWaits < 3000;
+        s32 sligs = 0;
+        bool allAway = true;
+        bool window = true;
+        s32 sligX = 0;
         for (const SligAt& slig : bot.GetWorld().mSligs)
         {
             if (slig.mAsleep || slig.mPossessed || slig.mHalf != mHalf || std::abs(slig.mY - mY) > 30)
@@ -15322,7 +15341,19 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
             }
             // (one turning round faces the way it turns to; one stood still at the end of its beat is about to turn)
             const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
-            const bool away = (facesLeft ? -1 : 1) == -side && slig.mMotion != 0 && slig.mMotion != 5;
+            const bool backTurned = (facesLeft ? -1 : 1) == -side;
+            const bool away = backTurned && slig.mMotion != 0 && slig.mMotion != 5;
+            if (fromHang)
+            {
+                // (turning, or setting off, at most three cells from him: a Slig walks 2.77 a frame, three cells is
+                // what can be spared of the 90)
+                const bool near = std::abs(slig.mX - abe.mX) <= 3 * NavGraph::GridStep(mHalf);
+                sligs++;
+                sligX = slig.mX;
+                allAway = allAway && (away || (backTurned && slig.mMotion == 5));
+                window = window && backTurned && near && (slig.mMotion == 5 || slig.mMotion == 1 || slig.mMotion == 2);
+                continue;
+            }
             if (!away && mArmWaits < 3000)
             {
                 if (mArmWaits++ == 0)
@@ -15331,6 +15362,24 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 return TaskStep::Do(Prim::Wait(1));
             }
+        }
+        if (fromHang && sligs > 0)
+        {
+            if (hung && window)
+            {
+                bot.Log("arming the UXB at " + std::to_string(mX) + ": up from the hang as the Slig at " + std::to_string(sligX) + " turns its back");
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
+            if (!hung && allAway)
+            {
+                bot.Log("arming the UXB at " + std::to_string(mX) + ": hung from the ledge while the Slig at " + std::to_string(sligX) + " is turned away");
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
+            if (mArmWaits++ == 0)
+            {
+                bot.Log("arming the UXB at " + std::to_string(mX) + ": " + (hung ? "hung" : "under the ledge") + " till the Slig at " + std::to_string(sligX) + " turns its back");
+            }
+            return TaskStep::Do(Prim::Wait(1));
         }
     }
 
