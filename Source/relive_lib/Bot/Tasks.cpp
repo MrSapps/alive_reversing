@@ -13975,7 +13975,38 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             mPulled = mRunOff != 0;
             return TaskStep::Do(Prim::Press(Btn::eAction));
         case EntityKind::ePullRing:
+        {
+            // AO: with a Slog asleep on his floor, which the pull wakes: facing away from it, and the way that way and
+            // the run held as he comes down, so that he lands into a run, and on at a run off the end of the floor
+            // (mRunOff). Faced to it, the landing was 15 frames stood and it had him at 1477 every time
+            // (paramonia_temple path 3, the ring of 201 over 1439 and the Slog of 1303). Measured: pulled facing right
+            // with right and run held, he ran from 1439 as he landed, off the end at 2350 and hung from the ledge at
+            // 2413; the Slog stopped at 2339. The walkthrough: "Face to the right and jump and pull the ring then take off
+            // running as the Slog chases you. Run off the end of the platform to hang from the opposite edge."
+            const Entity* slog = nullptr;
+            for (const Entity& s : bot.GetWorld().mAoSlogsAsleep)
+            {
+                if (!bot.IsAe() && !s.mGone && s.mHalf == abe.mHalfScale && std::abs(s.mY2 - abe.mY) <= 30 && std::abs(s.CentreX() - abe.mX) < 400)
+                {
+                    slog = &s;
+                }
+            }
+            if (slog)
+            {
+                const bool left = slog->CentreX() > abe.mX;
+                if (abe.mFacingLeft != left)
+                {
+                    return TaskStep::Do(Prim::Face(left));
+                }
+                bot.Log("the ring of #" + std::to_string(mEntity) + " wakes the Slog asleep at " + std::to_string(slog->CentreX()) + ": pulled facing away, and off at a run");
+                mRunOff = left ? -1 : 1;
+                mPulled = true;
+                Prim pull = Prim::Press(Btn::eUp);
+                pull.mAfter = static_cast<u32>(left ? Btn::eLeft : Btn::eRight) | Btn::eRun;
+                return TaskStep::Do(pull);
+            }
             return TaskStep::Do(Prim::Press(Btn::eUp));
+        }
         case EntityKind::eHandStone:
             mLooking = true;
             return TaskStep::Do(Prim::Wait(3, Btn::eUp));
