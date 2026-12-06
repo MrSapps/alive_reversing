@@ -9373,11 +9373,26 @@ void Domain::Builder::SligBursts()
                     {
                         continue;
                     }
-                    const s32 use = UseNode(nav, lever, nullptr);
-                    std::vector<s32> way;
-                    if (use < 0 || !nav.FindPath(from, [use](s32 x)
-                                                 { return x == use; },
-                                                 pastWalls(0), way))
+                    // (from either side of it that it can get to: ClearSligTask pulls it from wherever in its box it comes to. The
+                    // Rupture Farms return's path 11: the lever of 114 by the wall of 2338 is Abe's from the wall's side, the
+                    // Slig's from the other)
+                    const auto reachable = [&](const Entity& which, s32 start, s32 openSwitch)
+                    {
+                        for (s32 side = -1; side <= 1; side += 2)
+                        {
+                            const s32 cell = UseNode(nav, which, nullptr, side);
+                            std::vector<s32> toCell;
+                            if (cell >= 0 && nav.FindPath(start, [cell](s32 x)
+                                                          { return x == cell; },
+                                                          pastWalls(openSwitch), toCell))
+                            {
+                                return cell;
+                            }
+                        }
+                        return -1;
+                    };
+                    const s32 use = reachable(lever, from, 0);
+                    if (use < 0)
                     {
                         continue;
                     }
@@ -9395,11 +9410,7 @@ void Domain::Builder::SligBursts()
                         {
                             continue;
                         }
-                        const s32 nextUse = UseNode(nav, next, nullptr);
-                        std::vector<s32> on;
-                        if (nextUse < 0 || !nav.FindPath(use, [nextUse](s32 x)
-                                                         { return x == nextUse; },
-                                                         pastWalls(lever.mSwitch), on))
+                        if (reachable(next, use, lever.mSwitch) < 0)
                         {
                             continue;
                         }
