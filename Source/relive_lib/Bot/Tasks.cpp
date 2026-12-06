@@ -32462,8 +32462,12 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
     // waited for at a cell back along the floor that no mine comes to. The Stock Yards' way back, path 4: the alarm's flying
     // mine comes round by the sack, 3538,320 on its lap; hopped into as it came, he died in the air at 3517,313, and waiting
     // at 3487 he was in its way himself.)
+    // (the throw down for the sack timed too, from that cell back: the throw and the step back off the floor's end after it
+    // clear of the mine, 70 frames at its end. Thrown untimed, he stood on at 3487 after it and the alarm's mine came round onto him,
+    // six times, the stock-up was given up and he left for path 3 with one rock.)
     const BombCycle& bombs = bot.GetBombCycle();
-    const bool timed = !mThrowAway && !bot.IsAe() && bombs.Any();
+    const bool timed = !bot.IsAe() && bombs.Any();
+    const s32 dwell = mThrowAway ? 70 : 0;
     if (timed && mSafe == -2)
     {
         mSafe = -1;
@@ -32488,7 +32492,10 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 mSafe = cur;
                 mWay = walks;
-                mWay.push_back(mEdge);
+                if (!mThrowAway)
+                {
+                    mWay.push_back(mEdge);
+                }
             }
         }
     }
@@ -32509,7 +32516,7 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Wait(2));
         }
-        if (!GoToTask::BombsClear(nav, bombs, mWay, mWay.size(), false, 0) && ++mBombWaits < 1200)
+        if (!GoToTask::BombsClear(nav, bombs, mWay, mWay.size(), false, 0, 0, false, -1, dwell) && ++mBombWaits < 1200)
         {
             if (mBombWaits == 1)
             {
@@ -32529,7 +32536,7 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Do(Prim::Wait(2));
     }
     // (no such cell: waited for where the hop sets off)
-    if (timed && mSafe < 0 && !GoToTask::BombsClear(nav, bombs, std::vector<s32>{mEdge}, 1, false, 0) && ++mBombWaits < 600)
+    if (timed && !mThrowAway && mSafe < 0 && !GoToTask::BombsClear(nav, bombs, std::vector<s32>{mEdge}, 1, false, 0) && ++mBombWaits < 600)
     {
         if (mBombWaits == 1)
         {
