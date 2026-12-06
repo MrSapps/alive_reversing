@@ -15239,6 +15239,35 @@ bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead)
 
 TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
 {
+    // (AO: pulled from under the hoist by a lever that sets a flying mine going round its floor: up it at once, and up the
+    // one over it, before the mine is round, not timed against the mine's lap. Scrabania's path 7, the lever of 34 at 1414,2218:
+    // timed, the climb was never clear, he fled along the floor to 1339 and the mine had him at 1364, 2 deaths and the
+    // way given up. "Flip the lever. Climb up to avoid the mine you just activated and get back on your Elum.")
+    if (mClimbing)
+    {
+        const AbeState& abe = bot.Abe();
+        if (!abe.Settled() && ++mClimbFrames < 400)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        const s32 here = bot.AbeNode();
+        bool up = false;
+        for (const NavEdge& e : here >= 0 && mClimbs > 0 ? bot.Nav().Edges() : NoneOf<NavEdge>())
+        {
+            up = up || (e.mFrom == here && e.mKind == EdgeKind::eHoistUp);
+        }
+        if (up && ++mClimbFrames < 400)
+        {
+            if (mClimbs == 2)
+            {
+                bot.Log("the lever of #" + std::to_string(mEntity) + " sets a flying mine going: up the hoist at once");
+            }
+            mClimbs--;
+            return TaskStep::Do(Prim::Press(Btn::eUp));
+        }
+        const Entity* lever = bot.GetWorld().Find(mEntity);
+        return lever && bot.GetWorld().Switch(lever->mSwitch) != 0 ? TaskStep::Done() : TaskStep::Failed("the lever was not pulled");
+    }
     // (pulled, with a chasing Slig on its way: run held from now, through the end of the pull. Run after the pull had
     // ended, he was shot in the air off the ledge: Zulag 2's path 2.)
     if (mPulled)
@@ -15377,6 +15406,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                     if (at >= 0 && e.mFrom == at && e.mKind == EdgeKind::eHoistUp && (bot.Nav().Nodes()[at].mX > entity->CentreX()) == (side > 0))
                     {
                         mSide = side;
+                        mClimbs = 2;
                     }
                 }
             }
@@ -15739,6 +15769,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                 }
             }
             mPulled = mRunOff != 0;
+            mClimbing = !bot.IsAe() && mClimbs > 0 && !mPulled && mWant == 1;
             return TaskStep::Do(Prim::Press(Btn::eAction));
         case EntityKind::ePullRing:
         {

@@ -1908,6 +1908,11 @@ private:
     // (AO: a lever that lets a chasing Slig out beside it: off at a run that way at once after the pull, -1 left, 1 right)
     s32 mRunOff = 0;
     bool mPulled = false;
+    // (AO: a lever that sets a flying mine going round its floor, pulled from under a hoist: the hoists to climb at once
+    // after the pull, and whether the pull is done)
+    s32 mClimbs = 0;
+    bool mClimbing = false;
+    s32 mClimbFrames = 0;
     std::unique_ptr<RunOffTask> mRunning;
     u32 mAfter = 0;
     std::unique_ptr<GoToTask> mGo;
