@@ -1591,6 +1591,8 @@ private:
     // The frames waited in cover for them with no period known, and what was last said of it
     s32 mZWaits = 0;
     s32 mZSaid = -1;
+    // (AO: the cell where the ride past a flying mine before a screen of Sligs in the background was last said to be timed)
+    s32 mMinesFirstSaid = -1;
     std::string mZWhat;
     // The next roll as last worked out: for which cell, cover and periods, the frame to make it on and where to
     s32 mZFrom = -1;

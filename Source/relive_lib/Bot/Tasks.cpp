@@ -4648,7 +4648,51 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // (and with bees after him: stopped between the steps they sting him. Paramonia's path 5, the ride west from the
         // top of the tower with the swarm of the nest of 7594 behind: "The bees will be in hot pursuit until you reach the
         // safety of the tent", and he died at 6759,301 stopped before the jump over 6547..6674.)
-        shot = shot || !bot.GetWorld().mBeesAfter.empty();
+        // (AO: but not blind over a flying mine going round where the ride goes before it comes to such a screen, with none of
+        // them on his own: that is timed step by step first, BombStep. Scrabania's path 7: from the beast at 265 the jumps of
+        // 1414, 2463 and 3387 in one run for the Slig in the background at 3513, and the first went into the mine the lever
+        // of 34 had set going round over the gap of 1414..1539, 6 deaths. "Wait until the mine is on the right then jump
+        // the gap and continue to the right.")
+        bool minesFirst = false;
+        if (shot && !Domain::ZShotScreen(nav, bot.GetWorld(), first.mFrom))
+        {
+            const World& world = bot.GetWorld();
+            const std::vector<BombCycle::Track> tracks = BombCycle::Tracks(nav.Input());
+            for (std::size_t k = 0; k < path.size() && !minesFirst; k++)
+            {
+                const NavEdge& e = nav.Edges()[path[k]];
+                const NavNode& to = nav.Nodes()[e.mTo];
+                if (!nav.Nodes()[e.mFrom].mRide || !to.mRide || e.mLeft != first.mLeft || Domain::ZShotScreen(nav, world, e.mTo) ||
+                    (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHop))
+                {
+                    break;
+                }
+                for (const BombCycle::Track& track : tracks)
+                {
+                    bool gone = false;
+                    for (const Entity& bomb : world.mEntities)
+                    {
+                        gone = gone || (bomb.mKind == EntityKind::eMovingBomb && bomb.mId == track.mId && bomb.mGone);
+                    }
+                    // (one still waiting for its switch is no matter here: it comes after him once he sets it going)
+                    if (gone || track.mHalf || track.mXs.empty() || (track.mWakeSwitch > 1 && world.Switch(track.mWakeSwitch, true) == 0))
+                    {
+                        continue;
+                    }
+                    const s32 x1 = *std::min_element(track.mXs.begin(), track.mXs.end()) - 50;
+                    const s32 x2 = *std::max_element(track.mXs.begin(), track.mXs.end()) + 50;
+                    const s32 y1 = *std::min_element(track.mYs.begin(), track.mYs.end()) - 25;
+                    const s32 y2 = *std::max_element(track.mYs.begin(), track.mYs.end()) + 5;
+                    minesFirst = minesFirst || (to.mX >= x1 && to.mX <= x2 && y2 >= to.mY - 69 && y1 <= to.mY);
+                }
+            }
+            if (minesFirst && mMinesFirstSaid != cur)
+            {
+                mMinesFirstSaid = cur;
+                bot.Log("a flying mine goes round on the ride before the screen of the Slig in the background: timed step by step to there, not ridden blind");
+            }
+        }
+        shot = (shot && !minesFirst) || !bot.GetWorld().mBeesAfter.empty();
         // (and any ridden run-up to a running jump that is two cells or more off, at a run held through from where he is:
         // run to its back cell as a step of its own, the beast stops there and its slide takes it on over the floor's end.
         // Paramonia's path 5, the jump of 5710 west over 5599..5676: run from 6484, let go at 5722 for the back cell, it slid
@@ -4669,7 +4713,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 runUp = runUp && !(b.mX / 256 >= lo && b.mX / 256 <= hi && std::abs(b.mY / 256 - abe.mY) <= 150);
             }
         }
-        if ((shot || runUp) && !takeoffs.empty())
+        if ((shot || (runUp && !minesFirst)) && !takeoffs.empty())
         {
             bot.Log(std::string(shot ? "riding over the screen of the Slig in the background, or with bees after him," : "riding at a run") + " without a stop: " + std::to_string(takeoffs.size()) + " jumps, the first at " +
                     std::to_string(takeoffs[0]));
@@ -4703,7 +4747,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 over = over || zShot;
             }
-            if (over && runTo >= 0 && runTo != abe.mX)
+            if (over && !minesFirst && runTo >= 0 && runTo != abe.mX)
             {
                 bot.Log("riding over the screen of the Slig in the background without a stop: at a run to " + std::to_string(runTo));
                 mLastEdge = -1;
