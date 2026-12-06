@@ -15796,6 +15796,25 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         {
             continue;
         }
+        // (not one that lets out nothing for a long while with none of its Slogs about: AO's SlogSpawner lets one out only
+        // while there are fewer Slogs in the game than it lets out at a time, the ones asleep on other screens counted. The
+        // Rupture Farms return's path 8, the kennel of 2390 whose switch 83 lets out one, one at a time: with the Slogs asleep
+        // at 1405 and 2428 it never did, and the Slig held facing it for 20,000 frames.)
+        bool about = false;
+        for (const SlogAt& slog : world.mSlogs)
+        {
+            about = about || (!slog.mAsleep && std::abs(slog.mY - sp[1]) <= 40 && std::abs(slog.mX - sp[0]) <= 600);
+        }
+        mKennelIdle = about ? 0 : mKennelIdle + 1;
+        if (world.Switch(sp[2], true) != 0 && mKennelIdle > 150)
+        {
+            if (mLeverShotAt != -100000 - sp[0])
+            {
+                mLeverShotAt = -100000 - sp[0];
+                bot.Log("the Slog kennel at " + std::to_string(sp[0]) + " has let none out for a while: on past it");
+            }
+            continue;
+        }
         if (world.Switch(sp[2], true) != 0)
         {
             mLeverFrames -= 2;

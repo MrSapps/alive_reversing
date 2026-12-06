@@ -2233,6 +2233,9 @@ private:
     s32 mSlogLastFrame = -1;
     s32 mLeverFrames = 0;
     bool mLeverStepWait = false;
+    // (AO: the hold facing a kennel with none of its Slogs about: AO's SlogSpawner lets one out only while fewer Slogs than
+    // its at-a-time are in the game, the ones asleep elsewhere counted too)
+    s32 mKennelIdle = 0;
     s32 mLiftHold = 0;
     s32 mLiftTargetY = 0;
     s32 mLiftHoldFrames = 0;
