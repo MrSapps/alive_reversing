@@ -5922,7 +5922,35 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     }
     if (mQuiet && !dash && !bot.GetWorld().mInvisible)
     {
-        return TaskStep::Do(Prim::MoveTo(to.mX, Gait::eSneak));
+        // (AO: not to a cell in a screen's void past its edge, which the pilot takes as reached two cells short of it on
+        // its own screen: on the way's way to the first cell out of the void. The Stock Yards' way back, path 2: a sneak to
+        // 665 between 615 and 1264, stood at 615 with it done, and "too many steps".)
+        s32 toX = to.mX;
+        if (!bot.IsAe())
+        {
+            const auto inVoid = [](s32 x)
+            {
+                const s32 camX = (x >= 0 ? x / 1024 : (x - 1023) / 1024) * 1024;
+                return x - camX < 256 || x - camX > 624;
+            };
+            const NavNode* at = &to;
+            for (s32 k = 0; k < 4 && inVoid(at->mX); k++)
+            {
+                const NavNode* next = nullptr;
+                for (s32 e = at->mFirstEdge; e < at->mFirstEdge + at->mEdgeCount && !next; e++)
+                {
+                    const NavEdge& w = nav.Edges()[e];
+                    next = w.mKind == EdgeKind::eWalk && w.mLeft == first.mLeft ? &nav.Nodes()[w.mTo] : nullptr;
+                }
+                if (!next)
+                {
+                    break;
+                }
+                at = next;
+            }
+            toX = inVoid(at->mX) ? toX : at->mX;
+        }
+        return TaskStep::Do(Prim::MoveTo(toX, Gait::eSneak));
     }
     // (behind a Slig in the background: no nearer than a cell and a half behind it; in front of it: at a run)
     if (overhead && !zRun)
