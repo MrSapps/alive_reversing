@@ -4597,6 +4597,43 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     const bool sweepWalk = way.mSweepWalk;
     const std::size_t sweepRoll = way.mSweepRoll;
     const NavEdge& first = way.mFirst;
+    // AO: over a foot switch whose rock comes down on the way on (World::mAoPlates, the dropper of its switch ahead of it
+    // the way he goes, within 220): to the cell past the switch and no further, so that the wait for a thing that falls
+    // times the rest once it is set going. Walked on in one, the rock of 2503 had him at 2513 after the switch of 2589 that
+    // he had led a Paramite over (paramonia_temple path 5, Domain's PlateLures).
+    if (!bot.IsAe() && abe.mOnGround && abe.Settled())
+    {
+        const s32 dir = first.mLeft ? -1 : 1;
+        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+        std::size_t k = 0;
+        while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
+        {
+            k++;
+        }
+        const s32 endX = k > 0 ? nav.Nodes()[nav.Edges()[path[k - 1]].mTo].mX : abe.mX;
+        for (const Entity& plate : bot.GetWorld().mAoPlates)
+        {
+            const s32 px = plate.CentreX();
+            if (plate.mInputs[0] != 1 || plate.mSwitch <= 1 || plate.mHalf != abe.mHalfScale || std::abs(plate.mY2 - abe.mY) > 30 || (px - abe.mX) * dir <= 0 ||
+                (endX - px) * dir <= cell)
+            {
+                continue;
+            }
+            bool rock = false;
+            for (const Entity& drop : bot.GetWorld().mEntities)
+            {
+                const s32 ahead = (drop.CentreX() - px) * dir;
+                rock = rock || (drop.mKind == EntityKind::eDropper && !drop.mGone && drop.mSwitch == plate.mSwitch && drop.mHalf == plate.mHalf && ahead >= 0 && ahead <= 220 &&
+                                (drop.CentreX() - endX) * dir <= 30);
+            }
+            const s32 stop = rock ? nav.NodeAt(px + dir * cell, abe.mY, abe.mHalfScale, 12) : -1;
+            if (stop >= 0 && stop != cur && (nav.Nodes()[stop].mX - abe.mX) * dir > 0)
+            {
+                bot.Log("over the foot switch at " + std::to_string(px) + " that drops a rock on the way on: to " + std::to_string(nav.Nodes()[stop].mX) + " first");
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[stop].mX, Gait::eWalk));
+            }
+        }
+    }
     // (AO: back a cell for a run up to a running jump (RunJumpStep): the walk to its takeoff and the jump in one, at a run)
     if (mJumpBackedUp && !bot.IsAe() && path.size() >= 2 && nav.Edges()[path[1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[1]].mLeft == first.mLeft)
     {
