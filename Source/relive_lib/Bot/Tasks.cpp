@@ -14316,6 +14316,14 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                 const bool left = mSlogLastX < me->mX;
                 if (me->mFacingLeft != left)
                 {
+                    // (AO: pressed only while it stands, and let go while it turns or ends what it was at: held on to the turn's
+                    // end, the press is a step that way. The Rupture Farms return's path 11: turned from the lever of 114 to
+                    // the Slogs with right held through the pull and the turn, it stepped towards them instead of shooting and
+                    // the first got it.)
+                    if (!nav.Input().mIsAe && me->mMotion != 0)
+                    {
+                        return TaskStep::Do(Prim::Wait(1));
+                    }
                     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
                 return TaskStep::Do(Prim::Wait(2, Btn::eThrow));
