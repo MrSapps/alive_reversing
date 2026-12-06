@@ -8539,6 +8539,25 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                     unknown = unknown || bombs.Watching(b.mHalf, BombBody(b));
                 }
             }
+            // (not where one of them as it is worked out comes onto him first: the way given up at once, as ever. The Stock
+            // Yards' return, path 4, at 3362,217 on his way back from the rock sack: watched there, the mine of the screen's
+            // lap 151 came down on him 30 frames later, and with the hop to 3437 never banned he went that way again and
+            // again, 40 deaths)
+            if (unknown)
+            {
+                Body stand;
+                stand.mX = here.mX;
+                stand.mY = here.mY;
+                stand.mHalf = here.mHalf;
+                stand.mBack = 18;
+                stand.mFront = 18;
+                stand.mUp = kStandUp;
+                const BombCycle::Box box = BombBody(stand);
+                for (s32 t = 0; unknown && t <= 30; t++)
+                {
+                    unknown = !bombs.HitsAnyWait(stand.mHalf, t, box);
+                }
+            }
             if (unknown && mBombUnknownWaits++ < 600)
             {
                 if (mBombUnknownWaits == 1)
