@@ -2202,12 +2202,15 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
                 {
                     continue;
                 }
-                if (!shown(x1) && lx2 < x1 && lx2 >= x1 - 700)
+                // (and a gap it hops, three cells or less: the Paramonian Temple's path 4, the one of 2577 on 2451..2884 was
+                // over the gap at 2405..2451 on 2155..2405 later, and struck him there as he came onto that screen)
+                const s32 hop = 3 * NavGraph::GridStep(floor->mType == 4);
+                if (lx2 < x1 && lx2 >= x1 - (shown(x1) ? hop : 700))
                 {
                     x1 = lx1;
                     on = true;
                 }
-                if (!shown(x2) && lx1 > x2 && lx1 <= x2 + 700)
+                if (lx1 > x2 && lx1 <= x2 + (shown(x2) ? hop : 700))
                 {
                     x2 = lx2;
                     on = true;
