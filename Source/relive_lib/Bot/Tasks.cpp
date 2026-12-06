@@ -2357,6 +2357,31 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     mLiftGlide = 0;
 
     const s32 cur = bot.AbeNode();
+    // A ridden lift begun (RideLiftStep): got off on its platform, he is on foot there, and the way from that cell on foot
+    // is not the lift with the beast on it. It is worked on foot and he gets on again where it stops, whatever else the way
+    // from where he stands would be. Scrabania's path 2: off at 2388,798 for the ride down to the jump off 2388,1658, he
+    // walked back to 2363 to get on, rode onto the lift and got off again, over and over ("too many steps").
+    if (mRideLiftEdge >= 0 && !abe.mRiding && cur >= 0)
+    {
+        const NavEdge& e = nav.Edges()[mRideLiftEdge];
+        if ((cur == nav.Nodes()[e.mFrom].mTwin || cur == nav.Nodes()[e.mTo].mTwin) && mRideLiftSteps++ < 400)
+        {
+            const NavNode& to = nav.Nodes()[e.mTo];
+            if (std::abs(abe.mY - to.mY) > 12)
+            {
+                return abe.Settled() ? TaskStep::Do(Prim::Lift(to.mY)) : TaskStep::Do(Prim::Wait(1));
+            }
+            std::vector<s32> lift{mRideLiftEdge};
+            const Way way{abe, nav, cur, lift, false, false, false, 0, false, 0, false, e, false};
+            return MountStep(bot, way);
+        }
+        mRideLiftEdge = -1;
+    }
+    if (abe.mRiding)
+    {
+        mRideLiftEdge = -1;
+        mRideLiftSteps = 0;
+    }
     if (cur < 0)
     {
         if (abe.mMove == Move::eCrouch)
@@ -4645,6 +4670,9 @@ TaskStep GoToTask::RideLiftStep(Bot& bot, const Way& way)
         {
             return TaskStep::Do(Prim::Wait(1));
         }
+        // (off, and on with it on foot from there: GoToTask::Next keeps to this edge till he is on again)
+        mRideLiftEdge = way.mPath[0];
+        mRideLiftSteps = 0;
         return TaskStep::Do(Prim::Press(Btn::eDown, 4));
     }
     if (std::abs(abe.mY - to.mY) > 12)
