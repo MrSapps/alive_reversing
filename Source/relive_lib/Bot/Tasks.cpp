@@ -1859,7 +1859,9 @@ static bool AoSwingHold(Bot& bot, const NavGraph& nav, const NavEdge& first, s32
             for (std::size_t n = 0; n < nav.Nodes().size(); n++)
             {
                 const NavNode& c = nav.Nodes()[n];
-                if (c.mLine == from.mLine && !c.mHazard && trackFree(c) && std::abs(c.mX - from.mX) <= 8 * NavGraph::GridStep(from.mHalf) &&
+                // (not one by a screen's edge: he can't stop there, and the walk to it ends a cell short, where he stood till
+                // the bat had him. paramonia_temple path 1, at 3337,1203 for 3312 by the bat of camera 7, 12 deaths.)
+                if (c.mLine == from.mLine && !c.mHazard && !c.mRide && !nav.AtScreenEdge(static_cast<s32>(n)) && trackFree(c) && std::abs(c.mX - from.mX) <= 8 * NavGraph::GridStep(from.mHalf) &&
                     (best < 0 || std::abs(c.mX - from.mX) < std::abs(nav.Nodes()[best].mX - from.mX)))
                 {
                     best = static_cast<s32>(n);
@@ -1870,6 +1872,14 @@ static bool AoSwingHold(Bot& bot, const NavGraph& nav, const NavEdge& first, s32
                 why = "a bat's round is not known yet: back out of its way to " + std::to_string(nav.Nodes()[best].mX);
                 step = abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::MoveTo(nav.Nodes()[best].mX, Gait::eWalk));
                 return true;
+            }
+            // (no such cell on his floor: no waiting there in the bat's way, crouched or not (it flies down past the floor's
+            // height): on at once. paramonia_temple path 1, "by the time you read it you will have already died so just take
+            // my word for it and drop down as soon as possible".)
+            if (balls.empty())
+            {
+                why = "a bat's round is not known yet and nowhere on this floor is out of its way: on at once";
+                return false;
             }
         }
         else
