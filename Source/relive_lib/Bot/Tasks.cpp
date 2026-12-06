@@ -4647,7 +4647,21 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // Paramonia's path 5, the jump of 5710 west over 5599..5676: run from 6484, let go at 5722 for the back cell, it slid
         // from 5710 off 5676 and down at 5607,464, three deaths; held at a run over the screen's edge it is over.)
         const s32 dir = first.mLeft ? -1 : 1;
-        const bool runUp = !takeoffs.empty() && (takeoffs[0] - abe.mX) * dir >= 2 * NavGraph::GridStep(false);
+        bool runUp = !takeoffs.empty() && (takeoffs[0] - abe.mX) * dir >= 2 * NavGraph::GridStep(false);
+        // (not a run-up past flying mines that go round where he goes, not woken by him nor after him: one long run is
+        // no step BombStep can time, and it went on the frame he came onto their screen. Scrabania's path 3, in from path 2
+        // at 245,322 under the three that go round over 360..611: run into at once, dead at 340, and the way back from
+        // the rewind lost in path 2. "Get the timing down then run across the screen". Step by step, BombStep times them.)
+        const BombCycle& cycle = bot.GetBombCycle();
+        if (runUp && !shot && cycle.Sleepers().empty() && !cycle.Chasing())
+        {
+            const s32 lo = std::min(abe.mX, takeoffs.back()) - 100;
+            const s32 hi = std::max(abe.mX, takeoffs.back()) + 100;
+            for (const BombCycle::Seen& b : bot.GetWorld().mBombs)
+            {
+                runUp = runUp && !(b.mX / 256 >= lo && b.mX / 256 <= hi && std::abs(b.mY / 256 - abe.mY) <= 150);
+            }
+        }
         if ((shot || runUp) && !takeoffs.empty())
         {
             bot.Log(std::string(shot ? "riding over the screen of the Slig in the background, or with bees after him," : "riding at a run") + " without a stop: " + std::to_string(takeoffs.size()) + " jumps, the first at " +
