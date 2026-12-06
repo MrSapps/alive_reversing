@@ -110,8 +110,13 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // out a cell or two in from it and can't stop in it from there, the stop sliding him back over. Zulag 3's Door #2, path
     // 5: the walk to 615,694 went on over to 1264, came out at 1289, walked on to 1314 and back to 1264, out at 615 again,
     // 12,000 frames to and fro.)
+    // (only where the cell over the edge is of the target's region, or no regions are known: one of another region is the
+    // side he comes from, over the edge onto the target's screen, and the cells by it on that screen are where he stands
+    // before he crosses. paramonia_temple path 7, the walk 3312 -> 2663 onto the Sligs' floor: 3312 was the cell over the
+    // edge from 2663, and 3362 beside it, where he stood after the hop down, was taken for the goal, 8 times a frame.)
     std::vector<s32> overBy;
-    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across))
+    const bool overOurs = !regions || (across >= 0 && across < static_cast<s32>(regions->size()) && target < static_cast<s32>(regions->size()) && (*regions)[across] == (*regions)[target]);
+    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across) && overOurs)
     {
         const NavNode& a = nav.Nodes()[across];
         const s32 cam = nav.CameraOf(a.mX, a.mY - 5);
