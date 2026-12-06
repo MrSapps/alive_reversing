@@ -4583,7 +4583,6 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
                 sets(e.mSwitch);
             }
             summary.mMines += e.mKind == EntityKind::eMine ? 1 : 0;
-            summary.mRockSacks += e.mKind == EntityKind::eRockSack && e.mInputs[1] == 0 ? 1 : 0;
         }
         for (auto& cam : path->GetCameras())
         {
@@ -4594,6 +4593,8 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
             for (auto& tlv : cam->mTlvs.mTlvs)
             {
                 summary.mMudokons += tlv->mTlvType == ReliveTypes::eMudokon ? 1 : 0;
+                // (AO's boom machines are rock sacks to the bot: by the TLV)
+                summary.mRockSacks += tlv->mTlvType == ReliveTypes::eRockSack ? 1 : 0;
                 // (a tasks door sets its own switch once all its hubs are on)
                 if (tlv->mTlvType == ReliveTypes::eDoor && GetGameType() == GameType::eAe)
                 {

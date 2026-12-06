@@ -6123,13 +6123,19 @@ bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
     {
         return false;
     }
-    // (and only where this path has a sack of rocks: what is thrown is rocks, not grenades, and there is a way to more)
+    // (and only where this path has a sack of rocks and no boom machine: what is thrown is rocks, not grenades, and there is a
+    // way to more. AO's boom machines are rock sacks to the bot, told apart by the TLV: the Rupture Farms return's path 8,
+    // a grenade kept for path 11 sent him back past the Sligs to its boom machine, 13 more deaths there.)
     bool sack = false;
-    for (const Entity& e : mWorld.mEntities)
+    bool machine = false;
+    for (std::size_t k = 0; k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
     {
-        sack = sack || (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 0 && !e.mGone);
+        const Entity& e = mWorld.mEntities[k];
+        const ReliveTypes type = static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType;
+        sack = sack || (e.mKind == EntityKind::eRockSack && type == ReliveTypes::eRockSack && !e.mGone);
+        machine = machine || type == ReliveTypes::eBoomMachine;
     }
-    if (!sack)
+    if (!sack || machine)
     {
         return false;
     }
