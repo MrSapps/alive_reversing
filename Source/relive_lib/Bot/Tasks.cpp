@@ -4020,7 +4020,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // three cells off or more on its screen. Come within three cells, its doves fly off and it is gone until its screen is come
     // back to (ExitTask). The Stock Yards' way back, path 3: walked up to it over the cells of the mines he had blown up, then
     // chanted at from back there, it never opened: "Chant to open the bird portal then throw a rock".)
-    if (!bot.IsAe() && abe.Settled() && mNearPortalChants < 40)
+    // (and on with the chant once begun, he is not settled in it: the way went on to 1539, 51 off the bird portal of 1590, as
+    // the chant from 1514 began, and its doves flew off. The Stock Yards' way back, path 2.)
+    if (!bot.IsAe() && (abe.Settled() || (mNearPortalChants > 0 && abe.mMove == Move::eBusy)) && mNearPortalChants < 40)
     {
         const NavNode& here = nav.Nodes()[first.mFrom];
         const NavNode& next = nav.Nodes()[first.mTo];
