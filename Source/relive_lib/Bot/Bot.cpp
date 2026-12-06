@@ -1197,6 +1197,29 @@ bool Bot::Replan(BaseMap& map)
             best = plan;
             bestGoal = rideOut.mFound ? "Leave the path riding" : "Leave the path";
             bestFacts = rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
+            // (AO: with no grenades, and a boom machine here: stocked up first. Zulag 3's doors 2 and 3 want them and have
+            // none to be had safely on the way in: "Enter the door on the right and stock up on grenades", path 9's)
+            for (std::size_t i = 0; !mIsAe && mWorld.mRocks == 0 && !mWorld.CarriesMeat() && i < actions.size(); i++)
+            {
+                const DomainStep& st = domain.mSteps[actions[i].mTag];
+                if (st.mKind != StepKind::eRocks)
+                {
+                    continue;
+                }
+                bool machine = false;
+                for (std::size_t k = 0; k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+                {
+                    machine = machine || (mWorld.mEntities[k].mId == st.mEntity && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+                }
+                const Goap::Plan stock = machine ? Goap::Planner::Find(domain.mStart, actions[i].mEffects, actions) : Goap::Plan{};
+                if (stock.mFound && !stock.mSteps.empty())
+                {
+                    best = stock;
+                    bestGoal = "Stock up on grenades before leaving";
+                    bestFacts = actions[i].mEffects;
+                    break;
+                }
+            }
         }
         else
         {

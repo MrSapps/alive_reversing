@@ -5310,6 +5310,26 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             sneak = sneak || (std::abs(e.CentreX() - on.mX) <= reach && std::abs(e.mY2 - on.mY) <= 200 / (here.mHalf ? 2 : 1) && nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(on.mX, on.mY - 5));
         }
     }
+    // (AO: and a Slig asleep, which a step heard within its TLV's wake distance wakes (Slig::Brain_Sleeping, a walk's
+    // noise): Zulag 3's Door #3, path 7, walked past the one at 1453 on the way back to the door, woken, and shot there)
+    for (const Entity& e : nav.Input().mIsAe ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+    {
+        if (e.mKind != EntityKind::eSlig || e.mGone || e.mState != 1 || e.mHalf != here.mHalf || e.mSwitch > 1)
+        {
+            continue;
+        }
+        bool asleep = true;
+        for (const SligAt& live : bot.GetWorld().mSligs)
+        {
+            asleep = asleep && !(live.mHalf == e.mHalf && !live.mAsleep && std::abs(live.mX - e.CentreX()) < 120 && std::abs(live.mY - e.mY2) <= 45);
+        }
+        const s32 reach = (std::max(1, static_cast<s32>(e.mInputs[2])) * NavGraph::GridStep(here.mHalf) + 40);
+        for (std::size_t i = 0; asleep && i <= last; i++)
+        {
+            const NavNode& on = nav.Nodes()[nav.Edges()[path[i]].mTo];
+            sneak = sneak || (std::abs(e.CentreX() - on.mX) <= reach && std::abs(e.mY2 - on.mY) <= 60 && nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(on.mX, on.mY - 5));
+        }
+    }
     // A flying Slig about and no shadow to stand in (the reflex takes him to one if there is): at a run
     bool flier = false;
     for (const FlierAt& f : bot.GetWorld().mFliers)
@@ -7243,7 +7263,7 @@ s32 GoToTask::HangGap(const NavGraph& nav, const std::vector<s32>& path, std::si
     return -1;
 }
 
-bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later, bool ran, s32 hang)
+bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later, bool ran, s32 hang, s32 dwell)
 {
     std::vector<Body> bodies;
     s32 hangX = 0;
@@ -7267,7 +7287,7 @@ bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std
     }
     if (gap < 0)
     {
-        Bodies(nav, path, 0, count, rolled, true, bodies, ran);
+        Bodies(nav, path, 0, count, rolled, true, bodies, ran, dwell);
     }
     else
     {
@@ -7504,6 +7524,9 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         return false;
     }
     const NavNode& here = nav.Nodes()[cur];
+    // (AO: and the while he stands at the end for what he is there for, a lever's pull: Zulag 3's Door #2, path 5, the
+    // lever of 329 under the mine whose track's foot is along his floor, met as he pulled it; its pull is 20 frames there)
+    const s32 dwell = nav.Input().mIsAe ? 0 : std::min(mStand, 22);
     // The last place before it that none reaches: up to there as ever
     bool duck = false;
     bool found = false;
@@ -7540,7 +7563,14 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // ahead is known, and he waits where he is while it doesn't come there. Scrabania's path 7: the floor from
         // 2563 to 3412 is all under the mine that goes round the gap at its end.)
         const bool waits = nav.Nodes()[cur].mRide || nav.Input().mMapLaps;
-        if (waits && span > 0 && abe.Settled() && !BombsClear(nav, bombs, path, span, false, 0, 0, walks > 0 && nav.Nodes()[cur].mRide))
+        // (AO: clear if it starts a few frames late too, as a run from a stand does: Zulag 3's Door #2, path 5, the run
+        // jump from the lever of 329..404 under the mine whose track's foot is along his floor, met at 365)
+        bool clear = true;
+        for (s32 late = 0; clear && waits && span > 0 && abe.Settled() && late <= (nav.Input().mIsAe ? 0 : 6); late++)
+        {
+            clear = BombsClear(nav, bombs, path, span, false, 0, late, walks > 0 && nav.Nodes()[cur].mRide);
+        }
+        if (waits && span > 0 && abe.Settled() && !clear)
         {
             Body still;
             still.mX = nav.Nodes()[cur].mX;
@@ -7719,7 +7749,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             roll = count;
             go = true;
         }
-        else if ((mBombUp == cur && abe.mFrame < mBombUpAt) || BombsClear(nav, bombs, path, count, false, before))
+        else if ((mBombUp == cur && abe.mFrame < mBombUpAt) || BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0))
         {
             // Up first: what comes next is done standing
             if (mBombUp != cur || abe.mFrame >= mBombUpAt)
@@ -7744,7 +7774,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     }
     else
     {
-        go = BombsClear(nav, bombs, path, count, false, before);
+        go = BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0);
         if (go && before > 0)
         {
             mBombUp = cur;
@@ -12359,12 +12389,14 @@ TaskStep GrenadeOrbTask::Next(Bot& bot, const std::string& lastFailed)
     const s32 want = mFrom >= 0 && mFrom < static_cast<s32>(regions.size()) ? regions[mFrom] : -1;
     s32 node = -1;
     s32 best = 0;
+    const Domain::OrbTarget* target = nullptr;
     for (const Domain::OrbTarget& t : targets)
     {
         if (t.mOrb != mOrb)
         {
             continue;
         }
+        target = &t;
         // The cell to throw from: on the stretch of floor planned, where he isn't seen first, the nearest
         for (const Domain::OrbShot& s : t.mShots)
         {
@@ -12403,6 +12435,31 @@ TaskStep GrenadeOrbTask::Next(Bot& bot, const std::string& lastFailed)
     if (abe.mFacingLeft != shot->mFaceLeft)
     {
         return TaskStep::Do(Prim::Face(shot->mFaceLeft));
+    }
+    // (AO: a moving bomb, waited for at its stopper: there, still, it waits 30 frames at least, and the grenade's flight is
+    // timed to that)
+    if (target && target->mBomb)
+    {
+        bool there = false;
+        for (const BombCycle::Seen& b : world.mBombs)
+        {
+            const s32 bx = b.mX / 256;
+            const s32 by = b.mY / 256;
+            if (std::abs(bx - target->mBombX) <= 25 && std::abs(by - target->mBombY) <= 25)
+            {
+                there = bx == mBombLastX && by == mBombLastY;
+                mBombLastX = bx;
+                mBombLastY = by;
+            }
+        }
+        if (!there)
+        {
+            if (++mBombWaits > 900)
+            {
+                return TaskStep::Failed("the moving bomb never stopped there");
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
     }
     mPhase = 1;
     mKind = shot->mKind;

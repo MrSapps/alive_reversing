@@ -407,6 +407,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::vector<std::pair<s32, s32>> liftStarts;
     // (AO's moving bombs that wait for a switch to set them going: their feature, that switch, and their own box)
     std::vector<std::array<s32, 6>> stillBombs;
+    std::vector<NavFeature> aoTracks;
     // (the hazards of flying mines that wait for a switch: their feature, and that switch)
     std::vector<std::array<s32, 2>> sleeperHazards;
     // (the points a lift only starts at, between its stops: x, y, id)
@@ -693,6 +694,15 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         if (t.mStartSpeed == 0 && t.mStartMovingSwitchId > 1 && SwitchStates_Get(t.mStartMovingSwitchId) == 0)
                         {
                             stillBombs.push_back({static_cast<s32>(in.mFeatures.size()), t.mStartMovingSwitchId, f.mX1, f.mX2, f.mY1, f.mY2});
+                            // (and its track for BombCycle, for when its switch sets it going: Zulag 3's Door #2, path 5,
+                            // the mine of 604 that the lever of 329 sets going round the ledge of 565, where it was taken
+                            // to be still)
+                            NavFeature track = MakeFeature(FeatureKind::eFlyingMine, tlv, camera, id);
+                            track.mHalf = f.mHalf;
+                            track.mA = t.mStartMovingSwitchId;
+                            track.mB = t.mStartSpeed;
+                            track.mC = t.mSpeed;
+                            aoTracks.push_back(track);
                         }
                         for (const NavLine& line : in.mLines)
                         {
@@ -934,6 +944,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             f.mY2 = bomb[5] + (f.mHalf ? 30 : 60);
         }
     }
+    in.mFeatures.insert(in.mFeatures.end(), aoTracks.begin(), aoTracks.end());
     // (one a zone sets going is gone along with instead: no hazard)
     for (const std::array<s32, 2>& sleeper : sleeperHazards)
     {

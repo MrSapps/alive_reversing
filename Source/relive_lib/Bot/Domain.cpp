@@ -6407,7 +6407,19 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
 void Domain::Builder::RockSackThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
-    const s32 node = UseNode(nav, entity, nullptr);
+    s32 node = UseNode(nav, entity, nullptr);
+    // (AO: not by a Slig asleep on its floor, which the grenade coming out wakes, and it shoots him as he takes it: Zulag
+    // 3's Door #3, path 7, the boom machine of 1404 and the Slig asleep at 1453. Grenades from another path for that one.)
+    for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : std::vector<Entity>{})
+    {
+        const NavNode& at = nav.Nodes()[node];
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && slig.mHalf == at.mHalf && std::abs(slig.mY2 - at.mY) <= 30 &&
+            std::abs(slig.CentreX() - at.mX) <= 150 && !mD.mStart.Has({Key::Mud(slig.mId), 2}))
+        {
+            node = -1;
+            break;
+        }
+    }
     if (node >= 0)
     {
         step.mKind = StepKind::eRocks;
@@ -10001,6 +10013,20 @@ void Domain::Builder::Orbs()
     for (const OrbTarget& target : OrbTargets(nav.Input(), world))
     {
         const Entity* orb = world.Find(target.mOrb);
+        // (AO: not with a Slig asleep at its level on the blast's screen, which the bang wakes, and it shoots him
+        // where he threw from. Zulag 2's path 2, the claw of 2327 and the Slig asleep at 2538: taken over instead.)
+        bool sleeper = false;
+        const s32 blastX = target.mBomb ? target.mBombX : orb ? orb->CentreX() : 0;
+        const s32 blastY = target.mBomb ? target.mBombY : orb ? orb->mY2 : 0;
+        for (const Entity& slig : !nav.Input().mIsAe && (orb || target.mBomb) ? world.mEntities : std::vector<Entity>{})
+        {
+            sleeper = sleeper || (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && std::abs(slig.mY2 - blastY) <= 120 &&
+                nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == nav.CameraOf(blastX, blastY - 5) && !d.mStart.Has({Key::Mud(slig.mId), 2}));
+        }
+        if (sleeper)
+        {
+            continue;
+        }
         std::set<s32> from;
         for (const OrbShot& shot : target.mShots)
         {
@@ -10022,7 +10048,15 @@ void Domain::Builder::Orbs()
                     pre.push_back({Key::Switch(World::HazardSwitch(slig.mSlig)), 1});
                 }
             }
-            add("Burst a grenade by SecurityOrb#" + std::to_string(target.mOrb) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), pre, {{Key::Switch(World::HazardSwitch(target.mOrb)), 1}}, shot.mHidden ? 450 : 700, toss);
+            // (a bomb its switch sets going: that on, or it never comes to the stopper)
+            for (const NavFeature& m : target.mBomb ? nav.Input().mFeatures : std::vector<NavFeature>{})
+            {
+                if (m.mKind == FeatureKind::eFlyingMine && m.mId == target.mOrb && m.mA > 1)
+                {
+                    pre.push_back({Key::Switch(m.mA), 1});
+                }
+            }
+            add(std::string(target.mBomb ? "Burst a grenade by the moving bomb #" : "Burst a grenade by SecurityOrb#") + std::to_string(target.mOrb) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), pre, {{Key::Switch(World::HazardSwitch(target.mOrb)), 1}}, shot.mHidden ? 450 : 700, toss);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
@@ -12743,21 +12777,25 @@ bool Domain::CrawlerFor(const NavInput& in, const World& world, const Entity& bu
     return false;
 }
 
-bool Domain::BlastGetsOrb(s32 atX, s32 atY, s32 orbX, s32 orbY, bool half)
+bool Domain::BlastGetsOrb(s32 atX, s32 atY, s32 orbX, s32 orbY, bool half, bool aoClaw)
 {
     const s32 scale = half ? 2 : 1;
     const s32 dx = std::abs(atX - orbX) * scale;
     const s32 dy = (atY - orbY) * scale;
+    // (AO's claw: the air explosion's last box is 60 either side, 60 up and 30 down (AirExplosion.cpp), and any of it
+    // that touches the claw does for it; some of that kept back for the claw's swing)
+    if (aoClaw)
+    {
+        return dx <= 60 && dy >= -20 && dy <= 60;
+    }
     return dx <= 40 && dy >= -50 && dy <= 50;
 }
 
 std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const World& world)
 {
     std::vector<OrbTarget> targets;
-    if (!in.mIsAe)
-    {
-        return targets;
-    }
+    // (AO too: a claw goes at any blow, AO's SecurityClaw::VTakeDamage. Zulag 3's Door #3, path 7: "throw another grenade
+    // after 4 beeps to destroy the anti-chant droid on this screen", the claw of 2602)
     // (as NavGraph has it: all of him in the zone)
     const auto hidden = [&in](s32 x, s32 y, bool half)
     {
@@ -12770,32 +12808,79 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         }
         return false;
     };
-    for (const Entity& orb : world.mEntities)
+    // (AO: and the moving bombs where they wait at their stoppers, a grenade timed to go off by one there: Zulag 3's Door #2,
+    // path 5, "throw a grenade to blow up a mine ... Wait for the left mine to stop briefly then hit it with a grenade".
+    // As an orb of their own there, its id the bomb's.)
+    std::vector<Entity> candidates = world.mEntities;
+    std::vector<std::pair<s32, s32>> bombAt(candidates.size(), {0, 0});
+    for (const NavFeature& stop : in.mIsAe ? std::vector<NavFeature>{} : in.mFeatures)
     {
+        if (stop.mKind != FeatureKind::eBombStopper)
+        {
+            continue;
+        }
+        const NavFeature* bomb = nullptr;
+        for (const NavFeature& m : in.mFeatures)
+        {
+            if (m.mKind == FeatureKind::eFlyingMine && m.mHalf == stop.mHalf && std::abs(m.mX1 - stop.mX1) < 300 && std::abs(m.mY1 - stop.mY1) < 200 &&
+                world.Find(m.mId) && !world.Find(m.mId)->mGone && (!bomb || std::abs(m.mX1 - stop.mX1) < std::abs(bomb->mX1 - stop.mX1)))
+            {
+                bomb = &m;
+            }
+        }
+        if (!bomb)
+        {
+            continue;
+        }
+        Entity fake;
+        fake.mKind = EntityKind::eSecurityOrb;
+        fake.mId = bomb->mId;
+        fake.mHalf = stop.mHalf;
+        // (it stops with its foot some 10 under the stopper's bottom, its box 24 up from there: Door #2's at 533,649..673
+        // held the mine at 537,683)
+        const s32 bx = (stop.mX1 + stop.mX2) / 2;
+        const s32 by = stop.mY2 + 10;
+        fake.mX1 = bx;
+        fake.mY1 = by - 24;
+        fake.mX2 = bx;
+        fake.mY2 = by;
+        candidates.push_back(fake);
+        bombAt.push_back({bx, by});
+    }
+    for (std::size_t ci = 0; ci < candidates.size(); ci++)
+    {
+        const Entity& orb = candidates[ci];
+        const bool isBomb = ci >= world.mEntities.size();
         if (orb.mKind != EntityKind::eSecurityOrb || orb.mGone)
         {
             continue;
         }
         bool machine = false;
-        for (const Entity& e : world.mEntities)
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
         {
-            machine = machine || (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 2 && !e.mGone && e.mHalf == orb.mHalf);
+            const Entity& e = world.mEntities[k];
+            // (AO's boom machine is a sack to the rest of the bot, mInputs[1] 0: known by its TLV)
+            const bool aoMachine = !in.mIsAe && k < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine;
+            machine = machine || (e.mKind == EntityKind::eRockSack && (in.mIsAe ? e.mInputs[1] == 2 : aoMachine) && !e.mGone && e.mHalf == orb.mHalf);
         }
         if (!machine)
         {
             continue;
         }
-        // (it comes back off the orb itself, and off the others there are)
+        // (it comes back off the orb itself, and off the others there are; AO's claw is no wall to it)
         std::vector<ThrowArc::Box> off;
         for (const Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == orb.mHalf)
+            if (in.mIsAe && e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == orb.mHalf)
             {
                 off.push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, world.mOrbBox));
             }
         }
         OrbTarget target;
         target.mOrb = orb.mId;
+        target.mBomb = isBomb;
+        target.mBombX = bombAt[ci].first;
+        target.mBombY = bombAt[ci].second;
         const s32 floorType = orb.mHalf ? 4 : 0;
         const s32 cell = NavGraph::GridStep(orb.mHalf);
         const s32 scale = orb.mHalf ? 2 : 1;
@@ -12838,7 +12923,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
                         for (s32 k = 0; k < 9 && good; k++)
                         {
                             const ThrowArc::Point& end = flights[k % 3].mPoints[ThrowArc::kFuse - hold + (k / 3 - 1) * 2];
-                            good = BlastGetsOrb(end.mX, end.mY, orb.mX1, orb.mY1, orb.mHalf);
+                            good = BlastGetsOrb(end.mX, end.mY, orb.mX1, orb.mY1, orb.mHalf, !in.mIsAe);
                         }
                         const ThrowArc::Point at = flights[1].mPoints[ThrowArc::kFuse - hold];
                         // (not from where it goes off by him: his box is in the blast 85 from it, and under it)

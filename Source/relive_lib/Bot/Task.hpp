@@ -1021,6 +1021,10 @@ private:
     s32 mSettle = 0;
     s32 mLost = 0;
     ThrowSpot::Kind mKind = ThrowSpot::eUp;
+    // (AO, a moving bomb: where it was last seen by its stopper, and the frames waited for it to stop there)
+    s32 mBombLastX = -1;
+    s32 mBombLastY = -1;
+    s32 mBombWaits = 0;
 };
 
 // Walk, hop, climb... to a cell the goal accepts, by the nav graph
@@ -1068,7 +1072,7 @@ public:
     // (ran: the walks of it at a run)
     // (hang: run off into the gap of the first jump of it and hung from its far edge that many frames, then up: HangGap)
     // A mine that a zone of the way sets going (BombCycle::Sleepers) is gone along with from the frame it is.
-    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false, s32 hang = -1);
+    static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false, s32 hang = -1, s32 dwell = 0);
     // Of the first `count` edges of a way: a hop or running jump over a gap at his own height with an edge to catch
     // hold of on its far side, after nothing but walks that way (-1: none). He runs off the end of the floor into it
     // and is caught there (as AO's Abe catches an edge he falls past: Scrabania's path 7, "a mine will start coming

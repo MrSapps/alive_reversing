@@ -455,6 +455,10 @@ struct Domain final
     {
         u32 mOrb = 0;
         std::vector<OrbShot> mShots;
+        // (AO: not an orb but a moving bomb as it waits at a stopper on its track: mOrb is its id, and where it waits)
+        bool mBomb = false;
+        s32 mBombX = 0;
+        s32 mBombY = 0;
     };
     static std::vector<OrbTarget> OrbTargets(const NavInput& in, const World& world);
     // Whether a naked Slig is on the floor of a button for them with nothing shut between the two: taken over,
@@ -482,7 +486,7 @@ struct Domain final
     // Whether a grenade that goes off there gets an orb at (x, y). By what was seen: one that lay on the floor 60
     // under it did not, one that went off in the air a little over that floor did. The blast is 60 up and 30 down
     // from 5 over the grenade.
-    static bool BlastGetsOrb(s32 atX, s32 atY, s32 orbX, s32 orbY, bool half);
+    static bool BlastGetsOrb(s32 atX, s32 atY, s32 orbX, s32 orbY, bool half, bool aoClaw = false);
     // How near where a grenade goes off a Slig is sure to be in its blast (the blast is 60 to each side and a
     // Slig 24), and how far from it a cell has to be to throw from (ThrowArc::kGrenadeKillX)
     static const s32 kGrenadeSure = 60;

@@ -1109,6 +1109,20 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
         // (each stop it comes to before then may be up to that much longer than the least: as late as that; and the
         // stop it is at may end a little sooner than worked out, it isn't seen to stop the frame it does)
         const bool stops = track && k >= 0 && !b.mFuture.empty();
+        // (AO: one a switch has set going that hasn't been round its track yet, its way on not worked out: anywhere on that
+        // track (not one that goes from the start: its laps are worked out as they go). Zulag 3's
+        // Door #2, path 5, the mine of 604 that the lever of 329 sets going, worked out to stay where it was, and up onto
+        // the ledge of 565 he came into it)
+        if (mMapLaps && track && track->mWakeSwitch > 1 && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), track->mWakeSwitch) != mSwitchesOn.end() && !b.mLapped && !track->mXs.empty())
+        {
+            Box area{*std::min_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mLeft, *std::min_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mTop,
+                     *std::max_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mRight, *std::max_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mBottom};
+            if (area.Meets(box))
+            {
+                return true;
+            }
+            continue;
+        }
         const s32 spread = stops ? (track->mMaxStop - track->mMinStop) * b.mFutureStops[static_cast<std::size_t>(k)] : 0;
         const s32 early = stops && b.mFutureStops[static_cast<std::size_t>(k)] > 0 ? 10 : 0;
         for (s32 d = -early; d <= std::max(0, spread) && frames - d >= 0; d++)
