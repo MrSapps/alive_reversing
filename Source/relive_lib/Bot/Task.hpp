@@ -3127,6 +3127,12 @@ private:
     s32 mOnto = -1;
     s32 mDir = 0;
     bool mLeft = false;
+    // The side the meat goes (-1 left), and where they have to be past on that side to be off after it
+    s32 mMeatSide = 0;
+    s32 mPastX = 0;
+    // As many pieces as there are Paramites on that level, while he has them: thrown so far, and to throw
+    s32 mThrown = 0;
+    s32 mWant = 1;
     ThrowSpot::Kind mKind = ThrowSpot::eUp;
     std::unique_ptr<GoToTask> mGo;
 };

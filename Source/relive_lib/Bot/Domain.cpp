@@ -7263,6 +7263,38 @@ void Domain::Builder::ParamitePacks()
         }
         d.mStart.Set(Key::kPackFed, meatOut ? 1 : 0);
     }
+    // AO: and a door or well out of his part of the path that is on their level: meat for them first too. The Paramonian
+    // Temple's escape, cam 11: down off the ledge of 219 to the door at 440,319, between the two of 305 and 379. The
+    // walkthrough: "throw BOTH pieces of meat to the right and jump down and enter the door". Measured: from 290,219 both
+    // thrown up to the right came down at 565, the two ate there, and he hopped down from 340 and went in at 440.
+    if (!packAt.empty() && !nav.Input().mIsAe)
+    {
+        std::set<s32> fed;
+        const std::size_t count = d.mActions.size();
+        for (std::size_t i = 0; i < count; i++)
+        {
+            const DomainStep s = d.mSteps[d.mActions[i].mTag];
+            if (s.mKind != StepKind::eCross || s.mOther != 0 || s.mEdge < 0)
+            {
+                continue;
+            }
+            const NavEdge& e = nav.Edges()[s.mEdge];
+            if ((e.mKind != EdgeKind::eDoor && e.mKind != EdgeKind::eWell) || !packAt[e.mFrom])
+            {
+                continue;
+            }
+            d.mActions[i].mPre.push_back({Key::kPackFed, 1});
+            if (fed.insert(e.mFrom).second)
+            {
+                DomainStep feed;
+                feed.mKind = StepKind::eMeatFeed;
+                feed.mEdge = e.mFrom;
+                add("Throw meat for the Paramites on the way to the " + nav.EdgeName(e) + " at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY),
+                    {regionFact(e.mFrom), {Key::kMeat, 1}}, {{Key::kPackFed, 1}}, 300, feed);
+                d.mActions.back().mSpend = {Key::kMeat, 1};
+            }
+        }
+    }
 }
 
 // The ways out of the path
