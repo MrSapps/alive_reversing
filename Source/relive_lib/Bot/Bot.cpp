@@ -22,6 +22,9 @@ static const s32 kStockDeaths = 6;
 static const s32 kFleeTurns = 3;
 static const s32 kStockRounds = 3;
 static const s32 kStockHops = 8;
+// AO: fewer grenades than this in hand on the way out of a path with a boom machine: spent, and stocked up from it.
+// (Zulag 3's Door #2, path 5, wants two for its moving bombs, and more for its Sligs and orbs past them.)
+static const s32 kFewGrenades = 3;
 
 // AO: a sack of rocks in the path (any kind, hopped into or not)
 static bool RockSackHere(const World& world)
@@ -2166,7 +2169,14 @@ bool Bot::Replan(BaseMap& map)
                     plainRocks = plainRocks || (it && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eRockSack);
                 }
                 const bool hopSack = st.mOther == 1;
-                if ((!hopSack && mWorld.mRocks > 0) || (hopSack && mWorld.mRocks >= std::max(1, gives)))
+                // (AO: and with fewer grenades than kFewGrenades, where the boom machine gives more: the ones left spent
+                // first where the plan has a use for them, for it gives only to one who has none (BoomMachine::VUpdate).
+                // Zulag 3's Door #3, path 7: come in with three, the Slig asleep by the boom machine and the orb of 3000
+                // took two, and he left for Door #2, path 5, with one. It went on the moving bomb #1008, and #1006 was
+                // timed past instead, onto the floor of the Slig asleep at 1364 with no grenade for it: it woke, the way
+                // on was shut, and the way back past #1006 killed him 800 times. "When both mines are gone, continue")
+                const bool few = machine && mWorld.mRocks > 0 && mWorld.mRocks < kFewGrenades && gives > mWorld.mRocks;
+                if ((!hopSack && mWorld.mRocks > 0 && !few) || (hopSack && mWorld.mRocks >= std::max(1, gives)))
                 {
                     continue;
                 }
