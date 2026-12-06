@@ -1593,6 +1593,8 @@ private:
     s32 mZSaid = -1;
     // (AO: the cell where the ride past a flying mine before a screen of Sligs in the background was last said to be timed)
     s32 mMinesFirstSaid = -1;
+    // (AO: where to run on to from the landing of a ridden jump over a screen of Sligs in the background, 0: none)
+    s32 mRunOnTo = 0;
     std::string mZWhat;
     // The next roll as last worked out: for which cell, cover and periods, the frame to make it on and where to
     s32 mZFrom = -1;

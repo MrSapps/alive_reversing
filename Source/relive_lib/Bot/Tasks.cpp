@@ -2087,6 +2087,21 @@ static bool OnCyclingDoor(const Bot& bot, const NavGraph& nav, s32 node);
 
 TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
 {
+    // (AO: landed at a run from a ridden jump over a screen of a Slig in the background, with more of that screen to ride:
+    // on at a run from the landing, not let go to slide to a stop there. Scrabania's path 6, in from path 4: over the gap
+    // of 1414 at a run, down at 1539, slid to 1611 under the Slig of 1321 and shot, six times.)
+    if (mRunOnTo != 0)
+    {
+        const AbeState& abe = bot.Abe();
+        const s32 to = mRunOnTo;
+        if (!bot.IsAe() && abe.mRiding && abe.mOnGround && abe.mMove == Move::eRun && to != abe.mX)
+        {
+            mRunOnTo = 0;
+            bot.Log("on at a run from the landing to " + std::to_string(to));
+            return TaskStep::Do(Prim::MoveTo(to, Gait::eRun));
+        }
+        mRunOnTo = abe.mMove == Move::eAir ? mRunOnTo : 0;
+    }
     if (const SligAt* hush = bot.IsAe() ? HushSlig(bot) : nullptr)
     {
         const s32 facing = hush->mFacingLeft ? 1 : 0;
@@ -4733,6 +4748,40 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             ride.mX4 = takeoffs.size() > 3 ? takeoffs[3] : 0;
             ride.mRunOut = true;
             mLastEdge = -1;
+            // (and the walks after the last jump while they are on such a screen: run on to the first cell past it, GoToTask::Next)
+            mRunOnTo = 0;
+            if (shot && !bot.IsAe())
+            {
+                s32 jumps = 0;
+                bool over = false;
+                for (std::size_t k = 0; k < path.size(); k++)
+                {
+                    const NavEdge& e = nav.Edges()[path[k]];
+                    if (!nav.Nodes()[e.mFrom].mRide || !nav.Nodes()[e.mTo].mRide || e.mLeft != first.mLeft)
+                    {
+                        break;
+                    }
+                    if (e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop)
+                    {
+                        jumps++;
+                        continue;
+                    }
+                    if (e.mKind != EdgeKind::eWalk || jumps > 4)
+                    {
+                        break;
+                    }
+                    const bool zShot = Domain::ZShotScreen(nav, bot.GetWorld(), e.mTo);
+                    if (jumps == static_cast<s32>(takeoffs.size()) && (zShot || over))
+                    {
+                        mRunOnTo = nav.Nodes()[e.mTo].mX;
+                        over = true;
+                        if (!zShot)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
             return TaskStep::Do(ride);
         }
         // (and over such a screen with no jump on the way: at a run held from here to the first cell past it. Scrabania's
