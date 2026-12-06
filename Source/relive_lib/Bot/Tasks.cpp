@@ -15102,7 +15102,12 @@ TaskStep GrenadeOrbTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 continue;
             }
-            const s32 score = (s.mHidden ? 0 : 100000) + std::abs(s.mX - abe.mX) + std::abs(s.mY - abe.mY);
+            // (AO: not a cell at a screen's edge, where the next screen's camera takes him on over it if there is another
+            // cell to throw from: Zulag 3's Door #3, path 7, SecurityOrb#2007 from 1262,317. Sent there from 1314, he walked
+            // over the edge into 615 and back, to and fro for 2000 frames before the task was given up.)
+            const s32 local = nav.Nodes()[n].mX - (nav.Nodes()[n].mX >= 0 ? nav.Nodes()[n].mX / 1024 : (nav.Nodes()[n].mX - 1023) / 1024) * 1024;
+            const bool atEdge = !nav.Input().mIsAe && (local < 256 || local > 624);
+            const s32 score = (s.mHidden ? 0 : 100000) + (atEdge ? 50000 : 0) + std::abs(s.mX - abe.mX) + std::abs(s.mY - abe.mY);
             if (node < 0 || score < best)
             {
                 node = n;
