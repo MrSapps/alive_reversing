@@ -15185,7 +15185,10 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (and before the lever, to the floor of another Slig it can get to near it, to shoot it there: one asleep by the way
     // wakes as it goes by, and shoots. Scrabania's path 7: "go to the right and kill the sleeping Slig. Take the elevator
     // down".)
-    for (const SligAt& s : at >= 0 && use >= 0 ? world.mSligs : std::vector<SligAt>{})
+    // (not with a Slig to shoot instead of a lever: that one is what it goes to. The Rupture Farms return's path 4, on its
+    // way to the Slig of 2651 across the claw's gap, the one walked to and fro by the lift of 1439,675 for 3000 frames for
+    // those on the floor under it.)
+    for (const SligAt& s : at >= 0 && use >= 0 && (lever || bot.IsAe()) ? world.mSligs : std::vector<SligAt>{})
     {
         if (s.mPossessed || s.mHalf != me.mHalf || std::abs(s.mY - me.mY) <= 45 || std::abs(s.mX - me.mX) > 640)
         {
