@@ -634,7 +634,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             }
             return std::make_unique<GetRocksTask>(step.mEntity);
         case StepKind::eBlow:
-            return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge);
+            return std::make_unique<BlowMineTask>(step.mEntity, step.mEdge, step.mOther > 0 ? static_cast<s32>(step.mOther) - 1 : -1);
         case StepKind::eSmashSlig:
         {
             const u32 lever = step.mEntity;

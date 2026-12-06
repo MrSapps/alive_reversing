@@ -55,6 +55,16 @@ public:
     static Box BoxOf(s32 orbX, s32 orbY, bool half, const s32* about);
     static Flight Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr);
 
+    // AO: the mines (each its x and y as the game has it) a rock thrown from a cell (its middle, its floor) sets off, by
+    // their place in mines, in the order it meets them: as AO's Rock flies once thrown (Rock::InTheAir in its bouncing
+    // state: off a floor at half the speed if it comes down at 5 or more, else on down through it; off a wall at half the
+    // speed) and comes back off each mine it meets (Rock::OnCollision: back along if it came from beside it, else back up,
+    // at half the speed), which sets that one off. The mines blink between two shapes, four frames each, all together
+    // (AO's Mine): phase is where in that eight-frame round the throw starts.
+    static std::vector<s32> RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase);
+    // The mines it sets off whatever the phase (worked out once per path for each set of mines: NavGraph::Throws)
+    static std::vector<s32> RockMinesSure(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
+
     // Whether a rock there sets off a mine at (x, floor y): sure is on any frame of the mine's light, not sure is
     // on some
     static bool SetsOff(const Point& rock, s32 mineX, s32 mineY, bool half, bool sure);

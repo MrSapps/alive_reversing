@@ -1,6 +1,7 @@
 #include "ThrowArc.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <tuple>
 
@@ -108,7 +109,133 @@ struct ThrowMemo final
     // x, y, half, left, kind, whether there is a mine, the mine's x and y
     using Key = std::tuple<s32, s32, bool, bool, s32, bool, s32, s32>;
     std::map<Key, ThrowArc::Flight> mFlights;
+    // AO's rocks at mines: x, y, half, left, kind, the mines (x, y each)
+    using MinesKey = std::tuple<s32, s32, bool, bool, s32, std::vector<s32>>;
+    std::map<MinesKey, std::vector<s32>> mRockMines;
 };
+
+std::vector<s32> ThrowArc::RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase)
+{
+    std::vector<s32> met;
+    const ThrowStart& start = kThrows[static_cast<s32>(kind)];
+    const double scale = half ? 0.5 : 1.0;
+    const s32 floorType = half ? eBgFloor : eFloor;
+    const s32 wallLeft = half ? eBgWallLeft : eWallLeft;
+    const s32 wallRight = half ? eBgWallRight : eWallRight;
+    double vx = (left ? -start.mVelX : start.mVelX) * scale;
+    double vy = start.mVelY * scale;
+    double px = x + (left ? -start.mX : start.mX) * scale;
+    double py = y + start.mY * scale;
+    double hitX = 0.0;
+    double hitY = 0.0;
+    if (FirstCrossed(in, x, py, px, py, wallLeft, wallRight, &hitX, &hitY))
+    {
+        px = hitX;
+        vx = -vx;
+    }
+    std::vector<bool> gone(mines.size(), false);
+    for (s32 f = 0; f < 150 && vy <= 30.0; f++)
+    {
+        const double fx = px;
+        const double fy = py;
+        vy += 1.0;
+        px += vx;
+        py += vy;
+        // (a floor met on the way, or one it starts on: not one it only comes to at the end of the frame, measured)
+        const NavLine* line = vy > 0.0 ? FirstCrossed(in, fx, fy, px, py, floorType, floorType, &hitX, &hitY) : nullptr;
+        if (line && !(std::fabs(hitY - py) < 1e-6 && std::fabs(hitY - fy) > 1e-6))
+        {
+            if (vy < 5.0)
+            {
+                // (on down through it, and nothing more to meet)
+                break;
+            }
+            py = hitY;
+            vy = -vy / 2.0;
+            vx = vx / 2.0;
+        }
+        line = FirstCrossed(in, fx, fy, px, py, wallLeft, wallRight, &hitX, &hitY);
+        if (line && ((line->mType == wallLeft && vx < 0.0) || (line->mType == wallRight && vx > 0.0)))
+        {
+            vx = -vx / 2.0;
+            px = hitX;
+            py = hitY;
+        }
+        // (its box, read from the game: 8 to its left and 7 to its right (the other way round thrown left), 9 to 3 over
+        // it, looked for 5 lower (BaseThrowable's platform look). A mine's: 4 left to 5 right and 5 left to 7 right in
+        // turn, 8 to 3 over it. The Stock Yards' way back, path 3, traced frame by frame: from 4361,697 the rock came back
+        // off 4635, 4612 and 4589 and set off all three; from 4386 only 4612.)
+        const s32 ix = static_cast<s32>(std::floor(px));
+        const s32 iy = static_cast<s32>(std::floor(py));
+        const s32 rx1 = ix - static_cast<s32>((left ? 7 : 8) * scale);
+        const s32 rx2 = ix + static_cast<s32>((left ? 8 : 7) * scale);
+        const s32 ry1 = iy - static_cast<s32>(9 * scale) + 5;
+        const s32 ry2 = iy - static_cast<s32>(3 * scale) + 5;
+        const bool wide = ((f + phase) / 4) % 2 == 1;
+        for (std::size_t m = 0; m < mines.size(); m++)
+        {
+            if (gone[m])
+            {
+                continue;
+            }
+            const s32 bx1 = mines[m].mX - static_cast<s32>((wide ? 5 : 4) * scale);
+            const s32 bx2 = mines[m].mX + static_cast<s32>((wide ? 7 : 5) * scale);
+            const s32 by1 = mines[m].mY - static_cast<s32>(8 * scale);
+            const s32 by2 = mines[m].mY - static_cast<s32>(3 * scale);
+            if (rx1 > bx2 || rx2 < bx1 || ry1 > by2 || ry2 < by1)
+            {
+                continue;
+            }
+            if (fx < bx1 || fx > bx2)
+            {
+                px -= vx;
+                vx = -vx / 2.0;
+            }
+            else
+            {
+                py -= vy;
+                vy = -vy / 2.0;
+            }
+            gone[m] = true;
+            met.push_back(static_cast<s32>(m));
+            break;
+        }
+    }
+    return met;
+}
+
+std::vector<s32> ThrowArc::RockMinesSure(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines)
+{
+    std::vector<s32> at;
+    for (const Point& m : mines)
+    {
+        at.push_back(m.mX);
+        at.push_back(m.mY);
+    }
+    std::map<ThrowMemo::MinesKey, std::vector<s32>>& memo = nav.Throws().mRockMines;
+    const ThrowMemo::MinesKey key{x, y, half, left, static_cast<s32>(kind), at};
+    auto it = memo.find(key);
+    if (it != memo.end())
+    {
+        return it->second;
+    }
+    std::vector<s32> sure;
+    for (s32 phase = 0; phase < 8; phase++)
+    {
+        std::vector<s32> met = RockMines(nav.Input(), x, y, half, left, kind, mines, phase);
+        std::sort(met.begin(), met.end());
+        if (phase == 0)
+        {
+            sure = met;
+            continue;
+        }
+        std::vector<s32> both;
+        std::set_intersection(sure.begin(), sure.end(), met.begin(), met.end(), std::back_inserter(both));
+        sure = both;
+    }
+    memo.emplace(key, sure);
+    return sure;
+}
 
 ThrowMemo& NavGraph::Throws() const
 {

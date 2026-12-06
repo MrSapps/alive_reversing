@@ -3261,6 +3261,8 @@ struct Domain::Builder final
     void PantsLockerThing(const Entity& entity, const std::string& name, DomainStep& step);
     void UxbThing(const Entity& entity, const std::string& name, DomainStep& step);
     void MineThing(const Entity& entity, const std::string& name, DomainStep& step);
+    // AO: throws at a group of mines that set off several at once
+    void MineGroupThrows(const Entity& entity, const std::string& name, DomainStep& step);
     void MudokonThing(const Entity& entity, const std::string& name, DomainStep& step);
     // The parts of the path's problem, in the order Run works them out
     void Start();
@@ -6821,6 +6823,100 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
+    MineGroupThrows(entity, name, step);
+}
+
+// AO, rocks: a throw that sets this mine off and others of its group with it, whatever their blink (ThrowArc::RockMinesSure):
+// from that very cell with that very throw (BlowMineTask's kind). The Stock Yards' way back, path 3, the four mines by the
+// bird portal: "throw a rock to take out 3 of the bombs by the portal ... stand on the left edge of the screen and throw the
+// rock straight up". One rock each, he had none left for path 2's Mine#4010; the up throw from 4361,697 takes three.
+void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& name, DomainStep& step)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (nav.Input().mIsAe || !world.mRealRocks)
+    {
+        return;
+    }
+    const s32 scale = entity.mHalf ? 2 : 1;
+    std::vector<ThrowArc::Point> mines;
+    std::vector<s32> switches;
+    bool group = false;
+    for (const Entity& m : world.mEntities)
+    {
+        if (m.mKind != EntityKind::eMine || m.mGone || m.mHalf != entity.mHalf)
+        {
+            continue;
+        }
+        mines.push_back({m.CentreX(), m.mY2});
+        switches.push_back(m.mSwitch);
+        group = group || (m.mId != entity.mId && std::abs(m.CentreX() - entity.CentreX()) * scale <= 120 && std::abs(m.mY2 - entity.mY2) * scale <= 20);
+    }
+    if (!group)
+    {
+        return;
+    }
+    const s32 target = static_cast<s32>(std::find(switches.begin(), switches.end(), entity.mSwitch) - switches.begin());
+    const s32 cam = nav.CameraOf(entity.CentreX(), entity.mY2 - 5);
+    static const ThrowSpot::Kind kKinds[] = {ThrowSpot::eUp, ThrowSpot::eDown, ThrowSpot::eForward, ThrowSpot::eLob, ThrowSpot::eCrouched};
+    std::set<std::pair<s32, std::vector<s32>>> done;
+    for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        // (as ThrowSpots has it: not from a mine's cell or a screen's edge, on the mine's screen)
+        if (n.mHalf != entity.mHalf || n.mHazard || n.mRide || nav.AtScreenEdge(static_cast<s32>(i)) || nav.CameraOf(n.mX, n.mY - 5) != cam ||
+            std::abs(n.mX - entity.CentreX()) * scale > 450 || std::abs(n.mY - entity.mY2) * scale > 200)
+        {
+            continue;
+        }
+        bool hoistTop = false;
+        for (s32 e = n.mFirstEdge; e < n.mFirstEdge + n.mEdgeCount; e++)
+        {
+            hoistTop = hoistTop || nav.Edges()[e].mKind == EdgeKind::eHoistDown;
+        }
+        for (const ThrowSpot::Kind kind : kKinds)
+        {
+            if ((n.mLow && kind != ThrowSpot::eCrouched) || (hoistTop && kind == ThrowSpot::eCrouched))
+            {
+                continue;
+            }
+            const std::vector<s32> met = ThrowArc::RockMinesSure(nav, n.mX, n.mY, n.mHalf, entity.CentreX() < n.mX, kind, mines);
+            if (met.size() < 2 || std::find(met.begin(), met.end(), target) == met.end())
+            {
+                continue;
+            }
+            // (none of them going up by him)
+            bool near = false;
+            std::vector<s32> also;
+            for (const s32 m : met)
+            {
+                near = near || (std::abs(mines[static_cast<std::size_t>(m)].mX - n.mX) * scale <= ThrowArc::kBlastX && std::abs(mines[static_cast<std::size_t>(m)].mY - n.mY) * scale <= ThrowArc::kBlastY);
+                if (m != target)
+                {
+                    also.push_back(switches[static_cast<std::size_t>(m)]);
+                }
+            }
+            std::sort(also.begin(), also.end());
+            if (near || !done.insert({d.mRegions[i], also}).second)
+            {
+                continue;
+            }
+            step.mKind = StepKind::eBlow;
+            step.mEdge = static_cast<s32>(i);
+            step.mOther = 1 + static_cast<u32>(kind);
+            std::string blow = "Blow up " + name + " from " + std::to_string(n.mX) + "," + std::to_string(n.mY);
+            std::vector<Goap::Fact> gives{{Key::Switch(entity.mSwitch), 1}};
+            for (std::size_t k = 0; k < also.size(); k++)
+            {
+                blow += (k == 0 ? " and with it the mines of switch " : ", ") + std::to_string(also[k]);
+                gives.push_back({Key::Switch(also[k]), 1});
+            }
+            add(blow, {regionFact(static_cast<s32>(i))}, gives, 300, step);
+            d.mActions.back().mSpend = {Key::kRocks, 1};
+        }
+    }
+    step.mOther = 0;
 }
 
 void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name, DomainStep& step)

@@ -9713,7 +9713,16 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     }
 
     // The place to throw from: one the rock is sure to hit from first
-    const std::vector<ThrowSpot> spots = Domain::ThrowSpots(nav, mine->CentreX(), mine->mY2, mine->mHalf, &bot.GetWorld());
+    std::vector<ThrowSpot> spots = Domain::ThrowSpots(nav, mine->CentreX(), mine->mY2, mine->mHalf, &bot.GetWorld());
+    // (the plan's throw at a group of mines first, from its very cell: ThrowSpots' own flights know of one mine only)
+    if (mKind >= 0 && mFrom >= 0 && mFrom < static_cast<s32>(nav.Nodes().size()))
+    {
+        ThrowSpot group;
+        group.mNode = mFrom;
+        group.mKind = static_cast<ThrowSpot::Kind>(mKind);
+        group.mSure = true;
+        spots.insert(spots.begin(), group);
+    }
     const ThrowSpot* spot = nullptr;
     // From where he can get back from before anywhere else: a drop to a lower ledge is one way, and there may be
     // nothing to throw from down there
@@ -9723,10 +9732,14 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     // Why there was nowhere, for the log: spots thrown from already, not got to, with a mine too near, and
     // those and the ones with a mine in the way
     s32 why[4] = {0, 0, 0, 0};
-    for (s32 pass = 0; pass < 8 && !spot; pass++)
+    for (s32 pass = mKind >= 0 && mFrom >= 0 ? -1 : 0; pass < 8 && !spot; pass++)
     {
         for (const ThrowSpot& s : spots)
         {
+            if (pass < 0 && (s.mNode != mFrom || static_cast<s32>(s.mKind) != mKind))
+            {
+                continue;
+            }
             if (pass == 7)
             {
                 why[0] += bot.ThrowIsBad(mMine, s) ? 1 : 0;

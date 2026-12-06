@@ -445,9 +445,12 @@ class BlowMineTask final : public Task
 {
 public:
     // from: a cell of the stretch of floor the plan throws from (its region), or -1 for where Abe is
-    explicit BlowMineTask(u32 mine, s32 from = -1)
+    // kind: AO, the throw from that very cell (from) that sets off others of its group with it (Domain's MineGroupThrows),
+    // or -1
+    explicit BlowMineTask(u32 mine, s32 from = -1, s32 kind = -1)
         : mMine(mine)
         , mFrom(from)
+        , mKind(kind)
     {
     }
     ~BlowMineTask() override;
@@ -467,6 +470,7 @@ private:
     s32 mLiveBefore = 0;
     u32 mMine;
     s32 mFrom = -1;
+    s32 mKind = -1;
     std::unique_ptr<GoToTask> mGo;
     // Cells that couldn't be got to
     std::vector<s32> mNoWay;
