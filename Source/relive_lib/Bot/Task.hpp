@@ -2205,7 +2205,7 @@ private:
     Prim Fire();
     // (AO: the frames fire has been held in this burst, Fire)
     s32 mFireFrames = 0;
-    static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX);
+    static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX, s32 side = 0);
     u32 mLever = 0;
     u32 mLever2 = 0;
     u32 mShootSlig = 0;
