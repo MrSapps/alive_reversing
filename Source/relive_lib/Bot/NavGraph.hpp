@@ -33,7 +33,8 @@ enum class FeatureKind : u8
     eDeathDrop,
     eSoftLanding,
     eHazard,      // a mine or the like on the floor: never stood on, hopped over (mB 1: a moving bomb that waits for its
-                  // switch, AO's, which a jump over the gap it hangs in goes through)
+                  // switch, AO's, which a jump over the gap it hangs in goes through; 3: what lets an AO rolling ball go,
+                  // hopped over only from a cell and more off it)
     ePathExit,    // walking into it leaves the path, mDest*
     eInvisibleZone, // standing wholly inside it Abe isn't seen
     eLiftStop,    // a floor a lift stops at: its rectangle's top is the floor, as wide as the platform. mA: the
@@ -65,6 +66,8 @@ enum class FeatureKind : u8
                   // way goes through. Hung from a ledge there he is knocked off (the bats in the pits of Scrabania).
     eBombStopper, // where a flying mine that comes to it stops a while (MovingBombStopper): its lap is no steady one
                   // (mA, mB: the frames it waits, at least and at most)
+    eStartController, // AO: where a character walked over a camera's edge is put when there is no floor within 40 of
+                      // his height there: the first floor in its rectangle's height (BaseAliveGameObject::VSetXSpawn)
 };
 
 // Something in the map that changes where Abe can go. From the path's TLVs, see GameView.
@@ -294,6 +297,14 @@ public:
     // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
     // first cell). Stopped at, the stop slides him over onto the other screen.
     bool AtScreenEdge(s32 node) const;
+    // AO: hung under the ledge of this cell he is where bats fly (the boxes of their track lines): a hoist up to it is
+    // one they knock him off (Build's bat boxes)
+    bool BatHung(s32 node) const;
+    // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
+    const std::vector<std::array<s32, 4>>& BatBoxes() const
+    {
+        return mBatBoxes;
+    }
     // Two lift stops of one shaft
     static bool SameShaft(const NavFeature& a, const NavFeature& b);
 

@@ -30,7 +30,7 @@ GoToTask::GoToTask(std::string name, std::function<bool(s32 node)> isGoal)
 {
 }
 
-std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions)
+std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions, s32 from)
 {
     // (a cell by a screen's edge is one he can't stop in coming from inside the screen: the stop slides him over onto
     // the other screen, and back he walks. The cell beside it, on that screen, is as good. Scrabania's path 1: a fall
@@ -116,7 +116,10 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // edge from 2663, and 3362 beside it, where he stood after the hop down, was taken for the goal, 8 times a frame.)
     std::vector<s32> overBy;
     const bool overOurs = !regions || (across >= 0 && across < static_cast<s32>(regions->size()) && target < static_cast<s32>(regions->size()) && (*regions)[across] == (*regions)[target]);
-    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across) && overOurs)
+    // (or, of another region, where he sets off from another screen than its: it is then the side he goes over to, not the
+    // one he comes from. Zulag 3's Door #2, path 5: 615 is region 10 and 1264 over its edge region 11, and he comes from 590.)
+    const bool goesOver = from >= 0 && across >= 0 && nav.CameraOf(nav.Nodes()[from].mX, nav.Nodes()[from].mY - 5) != nav.CameraOf(nav.Nodes()[across].mX, nav.Nodes()[across].mY - 5);
+    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across) && (overOurs || goesOver))
     {
         const NavNode& a = nav.Nodes()[across];
         const s32 cam = nav.CameraOf(a.mX, a.mY - 5);
@@ -1608,6 +1611,322 @@ s32 GoToTask::SligComes(const Bot& bot, const NavGraph& nav, const NavNode& at, 
 }
 
 // The Slig that hears what Abe does where he is: awake, on his screen and on his level
+// AO: whether to hold back from the next step, a hop or a walk between floors of one height, for the swinging balls
+// (World::mZBalls) and the bats (World::BatAhead) about it; into step what to do meanwhile. A ball hits what is in its box
+// as it swings through his plane (twice a swing); a bat sets upon what its track goes through (Bat.cpp), and all of them
+// then come for him. The step is begun only when, from what each ball's swing and each bat's last round say, nothing will
+// be in his box from now until he is down where it takes him and could be crouched again. Waiting, he crouches where a bat
+// could reach him standing: crouched he is 34 high, and a bat's track comes no lower than that over a floor (measured in
+// paramonia_temple path 3, camera 2: his box crouched y 742..776, the bats no lower than 740). Measured there too: up from
+// a crouch takes 8 frames, a hop's wind-up 10 before he moves, 9 in the air, a walk of a cell 10; a ball's box is x -7..17
+// of its x, y -80..-20 of its y. The walkthrough: "Note the circling pattern and wait to jump the gaps when the bats are
+// flying up", "jump the gap when the boulder is at the apex of its swing. Crouch while waiting for the bats to move away".
+static bool AoSwingHold(Bot& bot, const NavGraph& nav, const NavEdge& first, s32 cur, std::string& why, TaskStep& step)
+{
+    const World& w = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const NavNode& from = nav.Nodes()[cur];
+    const NavNode& to = nav.Nodes()[first.mTo];
+    const s32 scale = from.mHalf ? 2 : 1;
+    // (or down: a hop or a drop to a floor below, where the bats are timed as he goes down. paramonia_temple path 3, the hop
+    // from the ledge of 2538,688 down to 2438,779 under the bat of camera 3, set upon in the air as he went down.)
+    const bool drop = (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall) && (to.mY - from.mY) * scale > 12 && (to.mY - from.mY) * scale <= 150;
+    if (((first.mKind != EdgeKind::eHop && first.mKind != EdgeKind::eWalk) || std::abs(to.mY - from.mY) * scale > 12) && !drop)
+    {
+        return false;
+    }
+    if (!abe.mOnGround || (w.mZBalls.empty() && w.mBats.empty()))
+    {
+        return false;
+    }
+    const s32 floorY = from.mY;
+    const s32 halfW = 22 / scale;
+    const s32 crouchW = 19 / scale;
+    const s32 tall = 62 / scale;
+    const s32 jumpTall = 68 / scale;
+    const s32 low = 36 / scale;
+    const s32 lo = std::min(from.mX, to.mX) - halfW;
+    const s32 hi = std::max(from.mX, to.mX) + halfW;
+    std::vector<const World::ZBallAt*> balls;
+    for (const World::ZBallAt& b : w.mZBalls)
+    {
+        if (b.mHalf == from.mHalf && b.mX + 17 / scale >= lo && b.mX - 7 / scale <= hi && floorY >= b.mY - 80 / scale && floorY - jumpTall <= b.mY - 20 / scale)
+        {
+            balls.push_back(&b);
+        }
+    }
+    // (bats only where a track's box comes down to where he goes)
+    bool batWay = false;
+    for (const std::array<s32, 4>& box : nav.BatBoxes())
+    {
+        batWay = batWay || (box[0] <= hi + 4 && box[2] >= lo - 4 && box[1] <= std::max(floorY, to.mY) + 4 && box[3] >= floorY - jumpTall - 4);
+    }
+    std::vector<std::size_t> bats;
+    bool unknown = false;
+    for (std::size_t i = 0; batWay && i < w.mBats.size(); i++)
+    {
+        if (std::abs(w.mBats[i][0] - from.mX) < 500 && std::abs(w.mBats[i][1] - floorY) < 300)
+        {
+            bats.push_back(i);
+            unknown = unknown || i >= w.mBatLaps.size() || (w.mBatLaps[i].mPeriod <= 0 && w.mBatLaps[i].mTrack < 0);
+        }
+    }
+    if (balls.empty() && bats.empty())
+    {
+        return false;
+    }
+    // The step begun after a delay held as he is now: what comes before it (up from a crouch, a turn), then him moving (a
+    // hop's wind-up first)
+    const bool crouched = abe.mMove == Move::eCrouch;
+    const bool facing = abe.mFacingLeft == first.mLeft;
+    const bool hop = first.mKind == EdgeKind::eHop && !drop;
+    const s32 dir = first.mLeft ? -1 : 1;
+    // (and a step begun from the middle of getting up or down: the rest of that first)
+    const s32 rising = crouched ? 9 : abe.Settled() ? 0 : 8;
+    struct Plan final
+    {
+        s32 hold = 0;
+        s32 up = 0;
+        s32 lead = 0;
+        s32 moveFrom = 0;
+        s32 moveTo = 0;
+        s32 horizon = 0;
+    };
+    const auto plan = [&](s32 delay)
+    {
+        Plan pl;
+        pl.hold = delay;
+        pl.up = delay + rising;
+        pl.lead = pl.up + (facing ? 0 : 10) + 2;
+        pl.moveFrom = pl.lead + (hop ? 10 : 0);
+        pl.moveTo = pl.moveFrom + (hop ? 9 : 10);
+        pl.horizon = pl.moveTo + (hop ? 8 : 14);
+        if (drop)
+        {
+            // (measured, that hop down: pressed, 10 frames' wind-up, 12 in the air, then 15 stood landing)
+            pl.moveFrom = pl.lead + (first.mKind == EdgeKind::eHop ? 10 : 2);
+            pl.moveTo = pl.moveFrom + 12;
+            pl.horizon = pl.moveTo + 18;
+        }
+        return pl;
+    };
+    // (a hop frame by frame from its wind-up, as measured from 1314 to 1389 in that camera: how far on he is of the 75, and how
+    // far his box reaches behind him and ahead of him. Wound up, it reaches 45 ahead for a frame (the ball of 1352 got him
+    // there, still at 1314); in the air up to 44 behind; landed, 26 behind for a few frames.)
+    static const s32 kHopOn[19] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 30, 44, 57, 71, 75, 75, 75, 75};
+    static const s32 kHopBack[19] = {14, 15, 18, 22, 23, 22, 19, 14, 8, 9, 25, 36, 43, 44, 40, 26, 23, 24, 23};
+    static const s32 kHopAhead[19] = {15, 16, 17, 17, 18, 19, 21, 24, 28, 45, 37, 26, 20, 15, 6, 7, 9, 12, 15};
+    const auto xAt = [&](const Plan& pl, s32 t)
+    {
+        if (hop)
+        {
+            const s32 k = t - pl.lead;
+            return k < 0 ? from.mX : k >= 19 ? to.mX : from.mX + (to.mX - from.mX) * kHopOn[k] / 75;
+        }
+        return t <= pl.moveFrom ? from.mX : t >= pl.moveTo ? to.mX : from.mX + (to.mX - from.mX) * (t - pl.moveFrom) / (pl.moveTo - pl.moveFrom);
+    };
+    // (how far his box reaches behind him and ahead of him at t, the way he goes, and how high. Measured over a hop from
+    // 1314 in that camera: winding up it reaches 45 ahead (the ball of 1352 got him there, still at 1314); in the air 44
+    // behind and 26 ahead; landed, 26 behind; stood, 22 either way; crouched, 19 either way and 34 high. Getting up, he
+    // is taken as stood from its third frame.)
+    const auto boxAt = [&](const Plan& pl, s32 t, s32* x1, s32* x2, s32* high)
+    {
+        const bool down = (crouched && t < pl.hold) || (rising > 0 && t < pl.hold + 3 && crouched);
+        s32 back = down ? crouchW : halfW;
+        s32 ahead = back;
+        *high = down ? low : tall;
+        if (hop && t >= pl.lead && t - pl.lead < 19)
+        {
+            const s32 k = t - pl.lead;
+            back = (kHopBack[k] + 1) / scale;
+            ahead = (kHopAhead[k] + 1) / scale;
+            *high = k >= 10 && k <= 14 ? jumpTall : tall;
+        }
+        if (drop && t >= pl.moveFrom && t <= pl.moveTo)
+        {
+            back = 30 / scale;
+            ahead = 30 / scale;
+            *high = jumpTall;
+        }
+        const s32 x = xAt(pl, t);
+        *x1 = dir > 0 ? x - back : x - ahead;
+        *x2 = dir > 0 ? x + ahead : x + back;
+    };
+    // Whether something is in his box at some frame of the plan (still: held as he is throughout)
+    const auto hit = [&](const Plan& pl, s32 frames, bool still, std::string* what)
+    {
+        const auto box = [&](s32 t, s32* x1, s32* x2, s32* high)
+        {
+            if (still)
+            {
+                *x1 = from.mX - (crouched ? crouchW : halfW);
+                *x2 = from.mX + (crouched ? crouchW : halfW);
+                *high = crouched ? low : tall;
+                return;
+            }
+            boxAt(pl, t, x1, x2, high);
+        };
+        std::vector<s32> hits;
+        for (const World::ZBallAt* b : balls)
+        {
+            b->HitsWithin(frames, hits);
+            for (s32 t : hits)
+            {
+                for (s32 dt = -2; dt <= 2; dt++)
+                {
+                    s32 x1 = 0;
+                    s32 x2 = 0;
+                    s32 high = 0;
+                    box(std::max(0, t + dt), &x1, &x2, &high);
+                    if (x2 >= b->mX - 7 / scale && x1 <= b->mX + 17 / scale)
+                    {
+                        if (what)
+                        {
+                            *what = "the ball at " + std::to_string(b->mX) + " swings through in " + std::to_string(t);
+                        }
+                        return true;
+                    }
+                }
+            }
+        }
+        for (std::size_t i : bats)
+        {
+            for (s32 t = 0; t <= frames; t++)
+            {
+                s32 bx = 0;
+                s32 by = 0;
+                if (!w.BatAhead(i, t, &bx, &by))
+                {
+                    if (what)
+                    {
+                        *what = "the round of the bat at " + std::to_string(w.mBats[i][0]) + "," + std::to_string(w.mBats[i][1]) + " is not known yet";
+                    }
+                    return true;
+                }
+                s32 x1 = 0;
+                s32 x2 = 0;
+                s32 high = 0;
+                box(t, &x1, &x2, &high);
+                const s32 footY = still || !drop || t <= pl.moveFrom ? floorY : t >= pl.moveTo ? to.mY : floorY + (to.mY - floorY) * (t - pl.moveFrom) / (pl.moveTo - pl.moveFrom);
+                if (bx >= x1 - 10 && bx <= x2 + 10 && by >= footY - high - 8 && by <= footY + 3)
+                {
+                    if (what)
+                    {
+                        *what = "a bat comes by in " + std::to_string(t) + " (" + std::to_string(bx) + "," + std::to_string(by) + ")";
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    if (!unknown && !hit(plan(0), plan(0).horizon, false, &why))
+    {
+        if (crouched)
+        {
+            why = "clear: up";
+            step = TaskStep::Do(Prim::Press(Btn::eUp));
+            return true;
+        }
+        return false;
+    }
+    // (a bat's round not known yet: held where no bat's track comes, going back to such a cell of his floor if he isn't in
+    // one, stood. Where it does, crouched or not, he was set upon while he waited for it to be known: paramonia_temple path
+    // 3, at 2538,688 by the bat of camera 3, back on its screen from the ring.)
+    if (unknown && abe.Settled())
+    {
+        // (by the bats' track lines themselves: a bat box (NavGraph::BatBoxes) is only the lines by where the bat starts,
+        // and that of camera 3 there stops short of 2538)
+        const auto trackFree = [&](const NavNode& n)
+        {
+            for (const NavLine& line : nav.Input().mLines)
+            {
+                // (Collisions.hpp eTrackLine_8, the lines bats fly along)
+                if (line.mType == 8 && std::min(line.mX1, line.mX2) <= n.mX + halfW + 10 && std::max(line.mX1, line.mX2) >= n.mX - halfW - 10 &&
+                    std::min(line.mY1, line.mY2) <= n.mY + 5 && std::max(line.mY1, line.mY2) >= n.mY - tall - 10)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!trackFree(from))
+        {
+            s32 best = -1;
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mLine == from.mLine && !c.mHazard && trackFree(c) && std::abs(c.mX - from.mX) <= 8 * NavGraph::GridStep(from.mHalf) &&
+                    (best < 0 || std::abs(c.mX - from.mX) < std::abs(nav.Nodes()[best].mX - from.mX)))
+                {
+                    best = static_cast<s32>(n);
+                }
+            }
+            if (best >= 0)
+            {
+                why = "a bat's round is not known yet: back out of its way to " + std::to_string(nav.Nodes()[best].mX);
+                step = abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::MoveTo(nav.Nodes()[best].mX, Gait::eWalk));
+                return true;
+            }
+        }
+        else
+        {
+            step = abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::Wait(4));
+            return true;
+        }
+    }
+    // Held back: the soonest the step would be clear, begun after a hold as he is now (a wait of that many frames, in
+    // one: the tasks this runs under count their turns)
+    s32 soonest = -1;
+    for (s32 d = 1; !unknown && d <= 90 && soonest < 0; d++)
+    {
+        if (!hit(plan(d), plan(d).horizon, false, nullptr))
+        {
+            soonest = d;
+        }
+    }
+    if (!crouched && abe.Settled())
+    {
+        // (stood, while nothing comes by him till then; else down, where that is safe for as long as getting down takes)
+        const Plan still = plan(soonest > 0 ? soonest : 40);
+        const bool danger = unknown || hit(still, still.hold + 2, true, nullptr);
+        if (!facing && !unknown && !hit(plan(0), 14, true, nullptr))
+        {
+            step = TaskStep::Do(Prim::Face(first.mLeft));
+            return true;
+        }
+        // (not at the end of a ledge, where down is the way down the hoist there: paramonia_temple path 3, at 2538,688 over
+        // the mine of 2527, "down" hung him from the ledge and then let him go onto the mine)
+        bool hoist = false;
+        for (s32 k = from.mFirstEdge; k < from.mFirstEdge + from.mEdgeCount; k++)
+        {
+            hoist = hoist || nav.Edges()[k].mKind == EdgeKind::eHoistDown;
+        }
+        if (danger && !hoist)
+        {
+            step = TaskStep::Do(Prim::Press(Btn::eDown));
+            return true;
+        }
+        // (there, a cell back from the edge the way he came, where he can get down; at 2538,688 he stood waiting and the
+        // bat had him)
+        if (danger && hoist)
+        {
+            const s32 backCell = nav.NodeAt(from.mX - dir * NavGraph::GridStep(from.mHalf), from.mY, from.mHalf, 10);
+            if (backCell >= 0 && nav.Nodes()[backCell].mLine == from.mLine)
+            {
+                step = TaskStep::Do(Prim::MoveTo(nav.Nodes()[backCell].mX, Gait::eWalk));
+                return true;
+            }
+        }
+    }
+    if (soonest > 0)
+    {
+        why += ": clear in " + std::to_string(soonest);
+    }
+    step = TaskStep::Do(Prim::Wait(soonest > 1 ? soonest - 1 : 1));
+    return true;
+}
+
 static const SligAt* HushSlig(const Bot& bot)
 {
     const SligAt* best = nullptr;
@@ -1866,6 +2185,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // Hanging from a ledge: let go if that's the way down, else climb up
         // (not where the way down a hoist ends hung from the ledge it leads to: thrown there by a well under it)
         bool down = mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown && bot.AbeNode() != nav.Edges()[mLastEdge].mTo;
+        // (AO: a hop that ends hung from a ledge and let go of onto the floor under it, NavGraph's hop to a floor below)
+        down = down || (!nav.Input().mIsAe && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop && nav.Edges()[mLastEdge].mHung &&
+                        nav.Nodes()[nav.Edges()[mLastEdge].mTo].mY > abe.mY + 30);
         // (or caught hold of it in a fall past it, with the way on down from its top: the Mudanchee trial, rolled
         // off the well's ledge at 1337,340 into the hoist at 1412)
         if (!down && bot.AbeNode() >= 0)
@@ -2568,7 +2890,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // Crouched after a roll: up again, unless there's more to roll or no room to stand, or what comes next is done
     // crouched (SetStayDown)
     // (up from under a mine's track is for BombStep, which times it)
-    if (abe.mMove == Move::eCrouch && !(atGoal && mStayDown) && !nav.Nodes()[cur].mLow && !((mSweepDuck || mBombDuck) && !atGoal) && !MinesOverhead(bot, cur) && (atGoal || (nav.Edges()[path[0]].mKind != EdgeKind::eRoll && !nav.Edges()[path[0]].mCrouched)))
+    if (abe.mMove == Move::eCrouch && !mSwingDuck && !(atGoal && mStayDown) && !nav.Nodes()[cur].mLow && !((mSweepDuck || mBombDuck) && !atGoal) && !MinesOverhead(bot, cur) && (atGoal || (nav.Edges()[path[0]].mKind != EdgeKind::eRoll && !nav.Edges()[path[0]].mCrouched)))
     {
         // (not up into a drill: rolled under it as it rose, he is clear only crouched until it is up out of reach of
         // him standing. Where the way ends he stays down, and what comes next starts from a crouch. The final
@@ -2681,7 +3003,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // as they are (a walk of 9 frames a cell). The final Zulag: "Bring the Mudokon with you back to the left.
         // Run under the drills"; timed for him alone, the one behind him was drilled at 1703,1500.
         s32 followLag = -1;
-        for (const Entity& e : mLeading ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& e : mLeading ? world.mEntities : NoneOf<Entity>())
         {
             if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && e.mHalf == abe.mHalfScale && std::abs(e.mLiveY - abe.mY) <= 30)
             {
@@ -3408,6 +3730,78 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         mRunOn = false;
         return TaskStep::Do(Prim::MoveTo(nav.Nodes()[nav.Edges()[path[sweepRoll - 1]].mTo].mX, run ? Gait::eRun : Gait::eRoll));
     }
+    // AO: over a foot switch whose rock comes down on the way on (World::mAoPlates, the dropper of its switch ahead of it
+    // the way he goes, within 220): to the cell past the switch and no further, so that the wait for a thing that falls
+    // times the rest once it is set going. Walked on in one, the rock of 2503 had him at 2513 after the switch of 2589 that
+    // he had led a Paramite over (paramonia_temple path 5, Domain's PlateLures).
+    // (and there until the rock is down: the switch is under him by then, and it falls some 30 frames after. Measured, a stop
+    // asked for at the cell past it slid him on into the rock's way at 2538, and a walk on at once was under it at 2513.)
+    if (mPlateStopX != 0)
+    {
+        if (abe.mFrame - mPlateStopFrame < 100 && std::abs(abe.mX - mPlateStopX) <= 2 * NavGraph::GridStep(abe.mHalfScale))
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        if (abe.mFrame - mPlateStopFrame >= 100)
+        {
+            mPlateStopX = 0;
+        }
+    }
+    if (!bot.IsAe() && abe.mOnGround && abe.Settled())
+    {
+        const s32 dir = first.mLeft ? -1 : 1;
+        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+        std::size_t k = 0;
+        while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
+        {
+            k++;
+        }
+        const s32 endX = k > 0 ? nav.Nodes()[nav.Edges()[path[k - 1]].mTo].mX : abe.mX;
+        for (const Entity& plate : bot.GetWorld().mAoPlates)
+        {
+            const s32 px = plate.CentreX();
+            if (plate.mInputs[0] != 1 || plate.mSwitch <= 1 || plate.mHalf != abe.mHalfScale || std::abs(plate.mY2 - abe.mY) > 30 || (px - abe.mX) * dir <= 0 ||
+                (endX - px) * dir <= cell)
+            {
+                continue;
+            }
+            bool rock = false;
+            for (const Entity& drop : bot.GetWorld().mEntities)
+            {
+                const s32 ahead = (drop.CentreX() - px) * dir;
+                rock = rock || (drop.mKind == EntityKind::eDropper && !drop.mGone && drop.mSwitch == plate.mSwitch && drop.mHalf == plate.mHalf && ahead >= 0 && ahead <= 220 &&
+                                (drop.CentreX() - endX) * dir <= 30);
+            }
+            // (onto the switch itself: a walk's stop slides him on a cell)
+            const s32 stop = rock ? nav.NodeAt(px, abe.mY, abe.mHalfScale, 12) : -1;
+            if (stop >= 0 && stop != cur && (nav.Nodes()[stop].mX - abe.mX) * dir > 0)
+            {
+                bot.Log("over the foot switch at " + std::to_string(px) + " that drops a rock on the way on: onto it, and a wait there for the rock");
+                mPlateStopX = nav.Nodes()[stop].mX;
+                mPlateStopFrame = abe.mFrame;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[stop].mX, Gait::eWalk));
+            }
+        }
+    }
+    // AO: swinging balls and bats about the next step: held back, crouched if need be, until it is clear (AoSwingHold).
+    // paramonia_temple paths 3 and 7.
+    if (!bot.IsAe() && mSwingWaits < 3000)
+    {
+        std::string why;
+        TaskStep hold;
+        const bool held = AoSwingHold(bot, nav, first, cur, why, hold);
+        mSwingDuck = held && why != "clear: up";
+        if (held)
+        {
+            if (mSwingWaits++ % 300 == 0)
+            {
+                bot.Log("holding back at " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " before the " + EdgeKindName(first.mKind) + " to " +
+                        std::to_string(nav.Nodes()[first.mTo].mX) + ": " + why);
+            }
+            mSteps--;
+            return hold;
+        }
+    }
     // A thing that comes down from the ceiling over and over, on the stretch he is about to go along (FallingItem:
     // its interval, then down at up to 20 pixels a frame, and it kills what it meets on the way). Gone under when
     // he is past it before it is down to his head: just after it has smashed there is the most of that. Where he
@@ -3709,7 +4103,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // (one that keeps turning over, or whose lever an angry Mudokon stands at: it pulls it as he comes near,
         // and again and again)
         bool angryLever = false;
-        for (const Entity& lever : sw > 1 ? bot.GetWorld().mEntities : std::vector<Entity>{})
+        for (const Entity& lever : sw > 1 ? bot.GetWorld().mEntities : NoneOf<Entity>())
         {
             if (lever.mKind != EntityKind::eLever || lever.mSwitch != sw)
             {
@@ -4089,6 +4483,64 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::Face(px < abe.mX));
             }
             return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+        }
+    }
+    // AO, riding onto or over the screen of a Slig in the background that shoots into the foreground (Domain::ZShotScreen):
+    // the ridden walks and jumps that follow one way are taken in one, at a run held all the way, a hop at each take-off
+    // and on at a run from each landing (Prim::RunJump's mX2.., mRunOut), not step by step: each step's end let go, and
+    // the beast slid to a stop. Paramonia's path 2, camera 7: stopped at 4433 short of the gap, or at 4661 past it, he was
+    // shot over and over; held at a run from 3412 with a hop at 3437 and at 4461, the beast was on camera 8 and he alive
+    // (measured). "Don't stop or even pause or you will be dead. Keep running and jumping".
+    if (!bot.IsAe() && abe.mRiding && nav.Nodes()[first.mFrom].mRide &&
+        (first.mKind == EdgeKind::eWalk || first.mKind == EdgeKind::eRunJump || first.mKind == EdgeKind::eHop))
+    {
+        std::vector<s32> takeoffs;
+        bool shot = false;
+        for (std::size_t k = 0; k < path.size() && takeoffs.size() < 4; k++)
+        {
+            const NavEdge& e = nav.Edges()[path[k]];
+            if (!nav.Nodes()[e.mFrom].mRide || !nav.Nodes()[e.mTo].mRide || e.mLeft != first.mLeft ||
+                (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHop))
+            {
+                break;
+            }
+            if (e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop)
+            {
+                takeoffs.push_back(e.mKind == EdgeKind::eRunJump && e.mX != 0 ? e.mX : nav.Nodes()[e.mFrom].mX);
+                // (and the jumps a ridden one is taken on into from where it comes down, NavGraph's mX2 and mX3: Paramonia's path
+                // 5, the jump of 3437 west comes down on the floor of 3166..3376 too short to run out on and is taken on into the
+                // next; done as one jump only, the beast slid to a stop over the screen's edge at 2590 and he went back)
+                for (const s32 more : {e.mX2, e.mX3})
+                {
+                    if (e.mKind == EdgeKind::eRunJump && more != 0)
+                    {
+                        takeoffs.push_back(more);
+                    }
+                }
+            }
+            shot = shot || Domain::ZShotScreen(nav, bot.GetWorld(), e.mTo);
+        }
+        // (and with bees after him: stopped between the steps they sting him. Paramonia's path 5, the ride west from the
+        // top of the tower with the swarm of the nest of 7594 behind: "The bees will be in hot pursuit until you reach the
+        // safety of the tent", and he died at 6759,301 stopped before the jump over 6547..6674.)
+        shot = shot || !bot.GetWorld().mBeesAfter.empty();
+        // (and any ridden run-up to a running jump that is two cells or more off, at a run held through from where he is:
+        // run to its back cell as a step of its own, the beast stops there and its slide takes it on over the floor's end.
+        // Paramonia's path 5, the jump of 5710 west over 5599..5676: run from 6484, let go at 5722 for the back cell, it slid
+        // from 5710 off 5676 and down at 5607,464, three deaths; held at a run over the screen's edge it is over.)
+        const s32 dir = first.mLeft ? -1 : 1;
+        const bool runUp = !takeoffs.empty() && (takeoffs[0] - abe.mX) * dir >= 2 * NavGraph::GridStep(false);
+        if ((shot || runUp) && !takeoffs.empty())
+        {
+            bot.Log(std::string(shot ? "riding over the screen of the Slig in the background, or with bees after him," : "riding at a run") + " without a stop: " + std::to_string(takeoffs.size()) + " jumps, the first at " +
+                    std::to_string(takeoffs[0]));
+            Prim ride = Prim::RunJump(takeoffs[0], first.mLeft);
+            ride.mX2 = takeoffs.size() > 1 ? takeoffs[1] : 0;
+            ride.mX3 = takeoffs.size() > 2 ? takeoffs[2] : 0;
+            ride.mX4 = takeoffs.size() > 3 ? takeoffs[3] : 0;
+            ride.mRunOut = true;
+            mLastEdge = -1;
+            return TaskStep::Do(ride);
         }
     }
     switch (first.mKind)
@@ -4630,43 +5082,6 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     const bool sweepWalk = way.mSweepWalk;
     const std::size_t sweepRoll = way.mSweepRoll;
     const NavEdge& first = way.mFirst;
-    // AO: over a foot switch whose rock comes down on the way on (World::mAoPlates, the dropper of its switch ahead of it
-    // the way he goes, within 220): to the cell past the switch and no further, so that the wait for a thing that falls
-    // times the rest once it is set going. Walked on in one, the rock of 2503 had him at 2513 after the switch of 2589 that
-    // he had led a Paramite over (paramonia_temple path 5, Domain's PlateLures).
-    if (!bot.IsAe() && abe.mOnGround && abe.Settled())
-    {
-        const s32 dir = first.mLeft ? -1 : 1;
-        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
-        std::size_t k = 0;
-        while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
-        {
-            k++;
-        }
-        const s32 endX = k > 0 ? nav.Nodes()[nav.Edges()[path[k - 1]].mTo].mX : abe.mX;
-        for (const Entity& plate : bot.GetWorld().mAoPlates)
-        {
-            const s32 px = plate.CentreX();
-            if (plate.mInputs[0] != 1 || plate.mSwitch <= 1 || plate.mHalf != abe.mHalfScale || std::abs(plate.mY2 - abe.mY) > 30 || (px - abe.mX) * dir <= 0 ||
-                (endX - px) * dir <= cell)
-            {
-                continue;
-            }
-            bool rock = false;
-            for (const Entity& drop : bot.GetWorld().mEntities)
-            {
-                const s32 ahead = (drop.CentreX() - px) * dir;
-                rock = rock || (drop.mKind == EntityKind::eDropper && !drop.mGone && drop.mSwitch == plate.mSwitch && drop.mHalf == plate.mHalf && ahead >= 0 && ahead <= 220 &&
-                                (drop.CentreX() - endX) * dir <= 30);
-            }
-            const s32 stop = rock ? nav.NodeAt(px + dir * cell, abe.mY, abe.mHalfScale, 12) : -1;
-            if (stop >= 0 && stop != cur && (nav.Nodes()[stop].mX - abe.mX) * dir > 0)
-            {
-                bot.Log("over the foot switch at " + std::to_string(px) + " that drops a rock on the way on: to " + std::to_string(nav.Nodes()[stop].mX) + " first");
-                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[stop].mX, Gait::eWalk));
-            }
-        }
-    }
     // (AO: back a cell for a run up to a running jump (RunJumpStep): the walk to its takeoff and the jump in one, at a run)
     if (mJumpBackedUp && !bot.IsAe() && path.size() >= 2 && nav.Edges()[path[1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[1]].mLeft == first.mLeft)
     {
@@ -4966,7 +5381,11 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // AO: a step from one screen's floor to the next's (the game puts him across what lies between) that
     // leaves fewer than four cells to where this ends is no place for a run: he comes out of it at
     // speed with no room to stop, and off a ledge's end. Up to it as ever, and over it at a walk.
-    if (!bot.IsAe())
+    // (not where he is not to stop at all, chased on into a running jump after it: the Paramonian Temple's escape, cams 6
+    // and 9, over 4336 -> 3687 into the jump over the gap at 3612, over 1264 -> 615 into the jump up to the ledge at 440.
+    // Walked over, he stopped past the edge, and the Paramites after him or below had him.)
+    const bool runOnInto = mChased && last + 1 < path.size() && nav.Edges()[path[last + 1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[last + 1]].mLeft == first.mLeft;
+    if (!bot.IsAe() && !runOnInto)
     {
         const s32 step = NavGraph::GridStep(nav.Nodes()[cur].mHalf);
         for (std::size_t k = 0; k <= last; k++)
@@ -5043,7 +5462,7 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // over the switch and on. Snuck up to it, he was caught as he got going. Zulag 2's path 10, the Slog on the ledge
     // over the door and the switch of 453..578: "Run to the right and jump to a hidden ledge above the Employee
     // Status Screen".)
-    for (const Entity& slog : nav.Input().mIsAe ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+    for (const Entity& slog : nav.Input().mIsAe ? NoneOf<Entity>() : bot.GetWorld().mEntities)
     {
         if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[5] <= 1 || bot.GetWorld().Switch(slog.mInputs[5]) != 0)
         {
@@ -5579,7 +5998,7 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     }
     // (AO: and a Slig asleep, which a step heard within its TLV's wake distance wakes (Slig::Brain_Sleeping, a walk's
     // noise): Zulag 3's Door #3, path 7, walked past the one at 1453 on the way back to the door, woken, and shot there)
-    for (const Entity& e : nav.Input().mIsAe ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+    for (const Entity& e : nav.Input().mIsAe ? NoneOf<Entity>() : bot.GetWorld().mEntities)
     {
         if (e.mKind != EntityKind::eSlig || e.mGone || e.mState != 1 || e.mHalf != here.mHalf || e.mSwitch > 1)
         {
@@ -5745,6 +6164,12 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // (and through something that shuts by itself, TimedDoorTask: the trap door of FeeCo's path 9 was
     // missed by ten frames, walked to and walked off)
     chased = chased || bot.TimedRunOn();
+    // (or told to be: ScrabLureTask's way into the hang from a ledge web Paramites come down onto)
+    if (mChased && !sneak)
+    {
+        fleech = true;
+        chased = true;
+    }
     // A pack of Paramites on this floor in the way, a few cells on: over them at a running jump, and on beyond.
     // (The second Mudomo vault: "Jump over the Paramites, go left and stop on the first pressure plate beside the
     // Ghost Lock". Walked or run at they had him, every time.) A running jump is some 16 frames in the air at 7.6 a
@@ -6364,6 +6789,12 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
         {
             const NavEdge& e = nav.Edges()[path[i]];
             if ((e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eFall) || e.mLeft != first.mLeft)
+            {
+                break;
+            }
+            // (not down through a trap door: the escape's cam 3, the way past the one of 3476 is the running jump over
+            // it; run off through it, he came down on the Paramite of 3537 under it)
+            if (e.mKind == EdgeKind::eFall && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eTrapDoor)
             {
                 break;
             }
@@ -7170,6 +7601,12 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                                             (nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eEdge || nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist));
         const s32 flight = hopCatches ? 8 : 16;
         const s32 offX = hopCatches ? a.mX : e.mX;
+        // (AO: a running jump from floor to floor, as one to a ledge but down on the far floor: run to the take-off, 16
+        // frames in the air up to 31 over it, and some 10 to come down. Measured on Zulag 3's path 5, 440 to 566 over the
+        // gap by the electric wall, in the air at 465 three frames after setting off and down at 566 fifteen frames after
+        // that. Taken as its edge's cost, some 60 frames along a straight line, he was worked out to be at 390 some 30
+        // frames after he was: dead in the left mine as it left its top stop, on the jump back to 315.)
+        const bool lands = !last && !nav.Input().mIsAe && kind == EdgeKind::eRunJump && !grabs && !catches && e.mFeature < 0 && std::abs(a.mY - b.mY) * scale <= 20;
         if (grabs)
         {
             frames = run + 35;
@@ -7177,6 +7614,10 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
         else if (catches)
         {
             frames = run + flight + 26;
+        }
+        else if (lands)
+        {
+            frames = run + 16 + 10;
         }
         else if (falls)
         {
@@ -7271,6 +7712,33 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                 body.mY = f < 7 ? a.mY : a.mY + (b.mY - a.mY) * (f - 7) / (frames - 7);
                 body.mBack = 23;
                 body.mFront = 23;
+            }
+            else if (lands)
+            {
+                const s32 k = f - run;
+                body.mY = a.mY;
+                if (k < 0)
+                {
+                    body.mX = a.mX + (e.mX - a.mX) * f / run;
+                    body.mBack = 25;
+                    body.mFront = 27;
+                }
+                else if (k < 16)
+                {
+                    // (the same arc as the jump that catches a ledge: up to 31 over the floor at its middle)
+                    body.mX = e.mX + (b.mX - e.mX) * (k + 1) / 16;
+                    body.mY = a.mY + (k >= 13 ? 0 : (k - 8) * (k - 8) * 31 / 64 - 31) / scale;
+                    body.mUp = 61;
+                    body.mBack = 33;
+                    body.mFront = 33;
+                }
+                else
+                {
+                    body.mX = b.mX;
+                    body.mY = b.mY;
+                    body.mBack = 26;
+                    body.mFront = 26;
+                }
             }
             else if (catches)
             {
@@ -7951,7 +8419,19 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // (when that and what comes after it on his screen is clear of them: now, or when it will be, so long as they
         // don't come to where he waits first. Scrabania's path 3, onto the island of 2502..2578 and off it again)
         const bool jumps = walks < path.size() && (nav.Edges()[path[walks]].mKind == EdgeKind::eHop || nav.Edges()[path[walks]].mKind == EdgeKind::eRunJump);
-        const std::size_t span = std::min(path.size(), walks + (jumps ? 1 : 0));
+        std::size_t span = std::min(path.size(), walks + (jumps ? 1 : 0));
+        // (AO, on foot: a climb or drop from there is timed too, with what comes after it up to the next place out of their
+        // way, not gone on with blind. Zulag 3's Door #2, path 5: from the lever of 329 back up at 340 and over to 415 as the
+        // mine of 393,652 came down there, 23 deaths; it never leaves the time for that, and the way up at 465 does.)
+        if (!nav.Input().mIsAe && !nav.Nodes()[cur].mRide && walks == 0 && !jumps && !path.empty())
+        {
+            span = 1;
+            bool stopDuck = false;
+            while (span < path.size() && span < 8 && !BombStop(nav, bombs, nav.Edges()[path[span - 1]].mTo, stopDuck))
+            {
+                span++;
+            }
+        }
         // (on foot too where their laps are known from the map at once (NavInput::mMapLaps): where one of them is
         // ahead is known, and he waits where he is while it doesn't come there. Scrabania's path 7: the floor from
         // 2563 to 3412 is all under the mine that goes round the gap at its end.)
@@ -8006,8 +8486,83 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             mBombWait = 0;
         }
         // (and on foot no further than that: what comes after it is looked at from there)
+        // (AO, on foot: a climb, drop or jump the mines leave no time for from here, with nowhere to wait or run to, is not
+        // gone on with blind but given up, and another way looked for: Zulag 3's Door #2, path 5, after the lever of 329,
+        // "on by hoist_up over 3 edges, not clear, no wait or way off found" and up at 340 into the mine of 393,652, 23
+        // deaths. The way up at 465 has the time.)
+        // (not a drop: the one down at 340 is the only way to the lever of 329, and banned at 340,693 the lever was given up)
+        // (a running jump or hop from there too: after the climb at 340 was given up, the running jump from the lever's floor
+        // went on blind the same way, "on by runjump over 1 edges, not clear, no wait or way off found", and onto the far
+        // floor at 565 into the mine of 604, 11 deaths)
+        if (!nav.Input().mIsAe && waits && !nav.Nodes()[cur].mRide && span > 0 && abe.Settled() && !clear && walks == 0 &&
+            (nav.Edges()[path[0]].mKind == EdgeKind::eHoistUp || nav.Edges()[path[0]].mKind == EdgeKind::eRunJump || nav.Edges()[path[0]].mKind == EdgeKind::eHop))
+        {
+            // (first off to where they are longest in coming, if anywhere is better than here: given up with bans alone, every
+            // way from the lever's floor at 340..465 was banned in turn and he stood there with no plan as the mine came, 31
+            // deaths)
+            s32 longest = 0;
+            bool rolledOff = false;
+            const s32 off = MineRefuge(nav, bombs, cur, 1, &longest, &rolledOff);
+            const s32 hereClear = MinesClearFor(nav, bombs, cur, 0, 300);
+            // (nor banned while where he is stays clear a while: waited out there, looked at again each frame. Banned at once,
+            // the ways off the lever's floor of 465 went one by one in a few frames, and with no plan left he stood there
+            // until the mine came, 35 deaths "with no task".)
+            if (hereClear > 30 && (off < 0 || longest <= hereClear))
+            {
+                if (mBombWait++ == 0)
+                {
+                    bot.Log("mines: no time from " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " for the " + EdgeKindName(nav.Edges()[path[0]].mKind) + " yet: waiting, clear here for " +
+                            std::to_string(hereClear) + " frames");
+                }
+                mSteps--;
+                step = TaskStep::Do(Prim::Wait(1));
+                return true;
+            }
+            if (off >= 0 && longest > hereClear)
+            {
+                bot.Log("mines: no time from " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " for the " + EdgeKindName(nav.Edges()[path[0]].mKind) + ": off to " +
+                        std::to_string(nav.Nodes()[off].mX) + "," + std::to_string(nav.Nodes()[off].mY) + ", clear for " + std::to_string(longest) + " frames there");
+                mSteps--;
+                step = TaskStep::Do(Prim::MoveTo(nav.Nodes()[off].mX, rolledOff ? Gait::eRoll : Gait::eRun));
+                return true;
+            }
+            // (nor while where the mines on that step go is not known yet: their laps watched first, from where he is. The
+            // Stock Yards' path 6, at 1439,235 by the mines of the screen he had just come onto, "unknown lap": the hop to 1339
+            // and every way on from there banned in turn, he went back over the Scrab's floor and died there; watched, the
+            // mines let him by.)
+            bool unknown = false;
+            {
+                std::vector<Body> stepBodies;
+                Bodies(nav, path, 0, 1, false, path.size() == 1, stepBodies);
+                for (const Body& b : stepBodies)
+                {
+                    unknown = unknown || bombs.Watching(b.mHalf, BombBody(b));
+                }
+            }
+            if (unknown && mBombUnknownWaits++ < 600)
+            {
+                if (mBombUnknownWaits == 1)
+                {
+                    bot.Log("mines: no time from " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " for the " + EdgeKindName(nav.Edges()[path[0]].mKind) + " by what is known of them: watching their laps first");
+                }
+                mSteps--;
+                step = TaskStep::Do(Prim::Wait(1));
+                return true;
+            }
+            bot.Log("mines: no time from " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " for the " + EdgeKindName(nav.Edges()[path[0]].mKind) + " and nowhere to wait: another way");
+            bot.BanEdge(path[0]);
+            step = TaskStep::Failed("the flying mines leave no time for that from here");
+            return true;
+        }
         if (waits && !nav.Nodes()[cur].mRide && span > 0)
         {
+            // (AO: a diagnostic, Zulag 3's Door #2, path 5: what the way on from where they come went by)
+            if (!nav.Input().mIsAe && abe.Settled())
+            {
+                const NavEdge& first = nav.Edges()[path[0]];
+                bot.Log(std::string("mines: in their way at ") + std::to_string(here.mX) + "," + std::to_string(here.mY) + ", on by " + EdgeKindName(first.mKind) + " over " + std::to_string(span) +
+                        " edges, " + (clear ? "clear" : "not clear, no wait or way off found"));
+            }
             mBombWait = 0;
             stop = std::min(stop, span);
         }
@@ -8148,7 +8703,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // sneak instead. Zulag 3's Door #2, path 5: rolled from 615 onto the second screen at 1289, the Slig asleep at 1364
         // woke and shot him.)
         bool sleeperAhead = false;
-        for (const SligAt& slig : nav.Input().mIsAe ? std::vector<SligAt>{} : bot.GetWorld().Threats())
+        for (const SligAt& slig : nav.Input().mIsAe ? NoneOf<SligAt>() : bot.GetWorld().Threats())
         {
             const s32 wake = (slig.mWake > 0 ? slig.mWake : 6 * NavGraph::GridStep(slig.mHalf)) + 2 * NavGraph::GridStep(slig.mHalf);
             for (std::size_t k = 0; slig.mAsleep && !slig.mPossessed && k < count && k < path.size(); k++)
@@ -8185,6 +8740,10 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     {
         // (set to go: no second thoughts)
         go = true;
+        if (!nav.Input().mIsAe)
+        {
+            bot.Log("mines: set to go at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " till f=" + std::to_string(mBombUpAt));
+        }
     }
     else
     {
@@ -8273,6 +8832,29 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     }
     if (go)
     {
+        // (AO, to see what the timing went by: each mine's box worked out for the frames ahead, as the way is set off on.
+        // A diagnostic for Zulag 3's Door #2, path 5, where clear moments that were not killed him.)
+        if (!nav.Input().mIsAe && bombs.Count() > 0)
+        {
+            const NavEdge& first = nav.Edges()[path[0]];
+            std::string what = "mines clear for " + std::string(EdgeKindName(first.mKind)) + " " + std::to_string(nav.Nodes()[first.mFrom].mX) + "," + std::to_string(nav.Nodes()[first.mFrom].mY) + "->" +
+                               std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) + " edges " + std::to_string(count) + " before " + std::to_string(before) +
+                               " bodies " + std::to_string(bodies.size()) + ":";
+            for (const BombCycle::Seen& b : bot.GetWorld().mBombs)
+            {
+                what += " #" + std::to_string(b.mId) + " at " + std::to_string(b.mX / 256) + "," + std::to_string(b.mY / 256) + " wait " + std::to_string(b.mWaitLeft) + (bombs.Known(b.mId) ? " known" : " unknown") + " lap " +
+                        std::to_string(bombs.Lap256(b.mId) / 256) + " then";
+                for (s32 t = 0; t <= 80; t += 10)
+                {
+                    BombCycle::Box box;
+                    if (bombs.At(b.mId, t, box))
+                    {
+                        what += " " + std::to_string(t) + ":" + std::to_string((box.mX1 + box.mX2) / 2) + "," + std::to_string(box.mY2);
+                    }
+                }
+            }
+            bot.Log(what);
+        }
         if (mBombWait > 0)
         {
             bot.Log("the flying mines are out of the way for " + std::to_string(count) + " edges: on");
@@ -8563,7 +9145,84 @@ TaskStep PickUpTask::Next(Bot& bot, const std::string& lastFailed)
     if (world.mRocks > mRocksBefore)
     {
         // (and up again)
-        return abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Done();
+        return abe.mMove == Move::eCrouch && !(mBeside >= 0 && bot.Nav().Nodes()[mBeside].mLow) ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Done();
+    }
+    // AO: one under a low ceiling, where he can't stand to crouch over it: from the cell beside it, crouched and facing it,
+    // with the action button (Abe::Motion_19_CrouchIdle picks up what lies a cell ahead of him). The Stock Yards' way back,
+    // path 3: the rock of the sack by the Slog lies at 466,698 under the ledge's low end; rolled onto it, he pressed up to
+    // stand again and again and never picked it up.
+    const NavGraph& nav = bot.Nav();
+    if (mBeside == -2)
+    {
+        mBeside = -1;
+        if (!bot.IsAe() && mAt >= 0 && nav.Nodes()[mAt].mLow)
+        {
+            const NavNode& rock = nav.Nodes()[mAt];
+            const s32 cell = NavGraph::GridStep(rock.mHalf);
+            const s32 first = abe.mX < rock.mX ? -1 : 1;
+            for (s32 k = 0; k < 2 && mBeside < 0; k++)
+            {
+                const s32 side = k == 0 ? first : -first;
+                const s32 n = nav.NodeAt(rock.mX + side * cell, rock.mY, rock.mHalf, 12);
+                if (n >= 0 && n != mAt && nav.Nodes()[n].mLine == rock.mLine && !nav.Nodes()[n].mHazard && std::abs(nav.Nodes()[n].mX - (rock.mX + side * cell)) <= cell / 2)
+                {
+                    mBeside = n;
+                }
+            }
+        }
+    }
+    if (mBeside >= 0)
+    {
+        const NavNode& rock = nav.Nodes()[mAt];
+        if (bot.AbeNode() != mBeside)
+        {
+            if (abe.mMove == Move::eCrouch && bot.AbeNode() == mAt)
+            {
+                // (on it already: off it to the cell beside, a crouched turn first if he faces the other way, then a roll)
+                if (++mTries > 6)
+                {
+                    return TaskStep::Failed("the rock wasn't picked up");
+                }
+                return TaskStep::Do(Prim::Press(nav.Nodes()[mBeside].mX < rock.mX ? Btn::eLeft : Btn::eRight));
+            }
+            if (!mGo)
+            {
+                mGo = GoToNode(mBeside);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed)
+            {
+                return step;
+            }
+            mGo.reset();
+            if (bot.AbeNode() != mBeside)
+            {
+                return TaskStep::Failed("can't get to the rock");
+            }
+        }
+        if (!abe.Settled() && abe.mMove != Move::eCrouch)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (abe.mMove != Move::eCrouch)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eDown));
+        }
+        if (++mTries > 8)
+        {
+            return TaskStep::Failed("the rock wasn't picked up");
+        }
+        const bool left = rock.mX < abe.mX;
+        if (abe.mFacingLeft != left)
+        {
+            // (a crouched turn)
+            return TaskStep::Do(Prim::Press(left ? Btn::eLeft : Btn::eRight));
+        }
+        return TaskStep::Do(Prim::Press(Btn::eAction));
     }
     if (bot.AbeNode() != mAt && abe.mMove != Move::eCrouch)
     {
@@ -8600,6 +9259,463 @@ TaskStep PickUpTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Do(Prim::Wait(1));
     }
     return TaskStep::Do(Prim::Press(Btn::eDown));
+}
+
+KnockSackTask::~KnockSackTask() = default;
+
+TaskStep KnockSackTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* sack = world.Find(mSack);
+    if (!sack)
+    {
+        return TaskStep::Failed("no such entity");
+    }
+    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>(mThrow / 2);
+    const bool faceLeft = (mThrow & 1) != 0;
+    if (mPhase == 0)
+    {
+        if (sack->mGone)
+        {
+            return TaskStep::Done();
+        }
+        if (world.mRocks <= 0)
+        {
+            return TaskStep::Failed("out of rocks");
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mAt);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
+            {
+                return TaskStep::Failed("not at the cell the sack is hit from");
+            }
+        }
+        if (abe.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Face(faceLeft));
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (the rock comes to hand over a few frames, and goes when a direction is held as well, as BlowMineTask's)
+        mPhase = 1;
+        bot.Log("throwing a rock at the honey sack at " + std::to_string(sack->mX1) + "," + std::to_string(sack->mY1) + ", throw " + std::to_string(static_cast<s32>(kind)));
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        mWaits = 0;
+        mGo.reset();
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+    }
+    if (mPhase == 2)
+    {
+        // (it falls some 70 frames after the hit, HoneySack's eSetFallAnimation_1: off at once, the bees come out of it at
+        // him when it lands. Measured: stood still at 1539,322 he was stung to death; off at a run to the next screen
+        // he was not, and the beast was set upon and gave the honey up.)
+        // (to any cell of another screen at his height, by the way there: the floor he throws from may end on the sack's
+        // screen, Paramonia's path 2, thrown from 1439,322 left of the lift with the way off over its platform)
+        if (!mGo)
+        {
+            const s32 cam = nav.CameraOf(sack->mX1, sack->mY1);
+            const s32 fromY = abe.mY;
+            const NavGraph* graph = &nav;
+            mGo = std::make_unique<GoToTask>("off the honey sack's screen", [graph, cam, fromY](s32 n)
+                                             {
+                                                 const NavNode& c = graph->Nodes()[n];
+                                                 // (not a cell by a screen's edge, where a stop slides him over and back: Paramonia's path 2,
+                                                 // "run to 2288 (over) ... move timed out" for 4,000 frames)
+                                                 return !c.mRide && !c.mHazard && std::abs(c.mY - fromY) <= 30 && graph->CameraOf(c.mX, c.mY - 5) != cam &&
+                                                        !graph->AtScreenEdge(n);
+                                             });
+            mGo->SetHurry(true);
+            bot.Log("off the honey sack's screen at a run from the bees");
+        }
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return TaskStep::Failed("nowhere off the sack's screen to run to");
+        }
+        mPhase = 3;
+        mWaits = 0;
+    }
+    // Waited out where he is: until no bees are after him and the sack is down (seen fallen, or the beast off the honey:
+    // off its screen he no longer sees the sack)
+    const bool down = sack->mGone || (world.mMount.mLive && !world.mMount.mEating);
+    if (++mWaits > 900 || (mWaits > 120 && world.mBeesAfter.empty()))
+    {
+        return down ? TaskStep::Done() : TaskStep::Failed("the rock missed the honey sack");
+    }
+    return TaskStep::Do(Prim::Wait(2));
+}
+
+MeatCornerTask::~MeatCornerTask() = default;
+
+TaskStep MeatCornerTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>((mThrow & 0xFF) / 2);
+    const bool faceLeft = (mThrow & 1) != 0;
+    const s32 sw = World::ParamiteCornerSwitch(mParamite, static_cast<s32>(mThrow >> 8));
+    if (mPhase == 0)
+    {
+        if (world.Switch(sw) != 0)
+        {
+            return TaskStep::Done();
+        }
+        if (world.mRocks <= 0)
+        {
+            return TaskStep::Failed("no meat");
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mAt);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
+            {
+                return TaskStep::Failed("not at the cell the meat is thrown from");
+            }
+        }
+        if (abe.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Face(faceLeft));
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (it comes to hand over a few frames, and goes when a direction is held as well, as KnockSackTask's)
+        mPhase = 1;
+        bot.Log("meat for Paramite #" + std::to_string(mParamite) + " from " + std::to_string(abe.mX) + ", throw " + std::to_string(static_cast<s32>(kind)));
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+    }
+    // Until it is after the meat (or the corner is no more to be feared)
+    if (world.Switch(sw) != 0)
+    {
+        bot.Log("Paramite #" + std::to_string(mParamite) + " is off its corner");
+        return TaskStep::Done();
+    }
+    if (++mWaits > 120)
+    {
+        return TaskStep::Failed("the Paramite did not go for the meat");
+    }
+    return TaskStep::Do(Prim::Wait(1));
+}
+
+RollBallTask::~RollBallTask() = default;
+
+TaskStep RollBallTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* ball = world.Find(mBall);
+    if (!ball || mUp < 0 || mUp >= static_cast<s32>(nav.Edges().size()))
+    {
+        return TaskStep::Failed("no such entity");
+    }
+    const NavEdge& up = nav.Edges()[mUp];
+    const NavNode& foot = nav.Nodes()[up.mFrom];
+    const NavNode& top = nav.Nodes()[up.mTo];
+    const NavNode& before = nav.Nodes()[mBefore];
+    const s32 dir = ball->mInputs[0];
+    const s32 plateX = before.mX - dir * NavGraph::GridStep(before.mHalf);
+    if (mPhase == 0)
+    {
+        if (world.Switch(ball->mSwitch, true) != 0)
+        {
+            return TaskStep::Failed("the ball is gone already");
+        }
+        if (bot.AbeNode() != mBefore)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mBefore);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mBefore)
+            {
+                return TaskStep::Failed("not at the cell before the plate");
+            }
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mPhase = 1;
+        bot.Log("onto the plate at " + std::to_string(plateX) + " for the rolling ball at " + std::to_string(ball->CentreX()));
+        return TaskStep::Do(Prim::MoveTo(plateX, Gait::eWalk));
+    }
+    if (mPhase == 1)
+    {
+        // At a run to the hoist's foot, let go to slide to a stop there, and up held as he stands (Pilot's slide)
+        mPhase = 2;
+        bot.Log("at a run from the ball to " + std::to_string(foot.mX) + " and up the hoist");
+        Prim run = Prim::MoveTo(foot.mX, Gait::eRun);
+        run.mSlide = true;
+        run.mAfter = Btn::eUp;
+        return TaskStep::Do(run);
+    }
+    if (mPhase == 2)
+    {
+        if (abe.mY <= top.mY + 5 && abe.Settled())
+        {
+            return TaskStep::Done();
+        }
+        if (abe.mY > foot.mY - 5 && abe.Settled() && ++mWaits > 4)
+        {
+            // (stood at its foot without going up: up again)
+            mWaits = 0;
+            return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        }
+        if (++mWaits > 200)
+        {
+            return TaskStep::Failed("not up out of the ball's way");
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    return TaskStep::Failed("lost its place");
+}
+
+MeatDashTask::~MeatDashTask() = default;
+
+TaskStep MeatDashTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    if (mUp < 0 || mUp >= static_cast<s32>(nav.Edges().size()) || mAt < 0 || mAt >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no such cells");
+    }
+    const NavEdge& up = nav.Edges()[mUp];
+    const NavNode& foot = nav.Nodes()[up.mFrom];
+    const NavNode& top = nav.Nodes()[up.mTo];
+    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>(mThrow / 2);
+    const bool faceLeft = (mThrow & 1) != 0;
+    if (mPhase == 0)
+    {
+        if (world.mRocks <= 0)
+        {
+            return TaskStep::Failed("no meat");
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mAt);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
+            {
+                return TaskStep::Failed("not at the cell the meat is thrown from");
+            }
+        }
+        if (abe.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Face(faceLeft));
+        }
+        // (stood up: thrown crouched, it goes a cell or two. Measured, from 2488,1760 in the Paramonian Temple's path 4.)
+        if (abe.mMove == Move::eCrouch)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (it comes to hand over a few frames, and goes when a direction is held as well, as MeatCornerTask's)
+        mPhase = 1;
+        bot.Log("meat over to the Paramites by " + std::to_string(foot.mX) + " from " + std::to_string(abe.mX) + ", throw " + std::to_string(static_cast<s32>(kind)));
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+    }
+    if (mPhase == 2)
+    {
+        // (the throw played out)
+        if (abe.mMove != Move::eIdle && ++mWaits < 60)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        // At a run to the hoist's foot, let go to slide to a stop there, and up held as he stands (Pilot's slide, as
+        // RollBallTask's)
+        mPhase = 3;
+        mWaits = 0;
+        bot.Log("at a run to " + std::to_string(foot.mX) + " and up the hoist as they eat");
+        Prim run = Prim::MoveTo(foot.mX, Gait::eRun);
+        run.mSlide = true;
+        run.mAfter = Btn::eUp;
+        return TaskStep::Do(run);
+    }
+    if (abe.mY <= top.mY + 5 && abe.Settled() && abe.mMove != Move::eHang)
+    {
+        return TaskStep::Done();
+    }
+    if (abe.mMove == Move::eHang)
+    {
+        // (hung from the ledge: up again to climb onto it)
+        return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+    }
+    if (abe.mY > foot.mY - 5 && abe.Settled() && ++mWaits > 4)
+    {
+        // (stood at its foot without going up: up again)
+        mWaits = 0;
+        return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+    }
+    if (++mWaits > 200)
+    {
+        return TaskStep::Failed("not up the hoist");
+    }
+    return TaskStep::Do(Prim::Wait(1));
+}
+
+SmashParamiteTask::~SmashParamiteTask() = default;
+
+TaskStep SmashParamiteTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* lever = world.Find(mLever);
+    if (!lever)
+    {
+        return TaskStep::Failed("no such entity");
+    }
+    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>(mThrow / 2);
+    const bool faceLeft = (mThrow & 1) != 0;
+    // (the dropper: the one of the lever's switch)
+    s32 dropX = 0;
+    for (const Entity& e : world.mEntities)
+    {
+        dropX = e.mKind == EntityKind::eDropper && e.mSwitch == lever->mSwitch ? e.CentreX() : dropX;
+    }
+    const ParamiteAt* para = nullptr;
+    for (const ParamiteAt& p : world.mParamites)
+    {
+        para = p.mId == mParamite ? &p : para;
+    }
+    if (mPhase == 0)
+    {
+        if (world.mRocks <= 0)
+        {
+            return TaskStep::Failed("no meat");
+        }
+        if (bot.AbeNode() != mAt)
+        {
+            if (!mGo)
+            {
+                mGo = GoToNode(mAt);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
+            {
+                return TaskStep::Failed("not at the lever");
+            }
+        }
+        if (abe.mFacingLeft != faceLeft)
+        {
+            return TaskStep::Do(Prim::Face(faceLeft));
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        mPhase = 1;
+        bot.Log("meat under the dropper at " + std::to_string(dropX) + " for Paramite #" + std::to_string(mParamite) + ", throw " + std::to_string(static_cast<s32>(kind)));
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        mWaits = 0;
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+    }
+    if (mPhase == 2)
+    {
+        // Until it eats under the dropper (Motion_23_Eating, AO's)
+        // (whichever: another may have come for the meat. Measured: thrown up from 2638 facing left it came down at 2390, the
+        // Paramite ate at 2413, and the rock of 2386..2410 killed it)
+        const ParamiteAt* eats = nullptr;
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            eats = p.mBrain == 5 && p.mMotion == 23 && std::abs(p.mX - dropX) <= 30 ? &p : eats;
+        }
+        if (eats)
+        {
+            bot.Log("Paramite #" + std::to_string(eats->mId) + " eats at " + std::to_string(eats->mX) + ": the lever");
+            mPhase = 3;
+            mUse = std::make_unique<UseTask>(mLever, 1);
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (++mWaits > 250)
+        {
+            return TaskStep::Failed("the Paramite did not eat under the dropper");
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (mPhase == 3)
+    {
+        const TaskStep step = mUse->Next(bot, lastFailed);
+        if (step.mKind != TaskStep::Kind::eDone)
+        {
+            return step;
+        }
+        mPhase = 4;
+        mWaits = 0;
+    }
+    // (until it has come down)
+    if (++mWaits > 60 || !para)
+    {
+        return TaskStep::Done();
+    }
+    return TaskStep::Do(Prim::Wait(2));
 }
 
 LeadBeesTask::~LeadBeesTask() = default;
@@ -8895,7 +10011,10 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         {
             if (!mGo)
             {
+                // (at a run, not sneaked: the Slog is awake and on its way)
                 mGo = GoToNode(refuge);
+                mGo->SetHurry(true);
+                mGo->SetQuiet(false);
             }
             TaskStep step;
             if (!RunGo(mGo, bot, lastFailed, step))
@@ -9313,7 +10432,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         }
         s32 stopD = nearD;
         u32 uxbId = 0;
-        for (const Entity& uxb : near ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& uxb : near ? world.mEntities : NoneOf<Entity>())
         {
             const s32 d = (uxb.CentreX() - x) * dir;
             if (uxb.mKind == EntityKind::eUxb && !uxb.mGone && std::abs(uxb.mY2 - y) <= 25 && d > 0 && d <= nearD && d < stopD)
@@ -9840,6 +10959,13 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
         mGo = GoToNode(under);
         return Next(bot, "");
     }
+    // AO: a sack gives nothing while some of what it gave is out of his hands (MeatSack.cpp: the throwables' count):
+    // meat thrown for a Paramite is gone once eaten, or after 600 frames lying (Meat.cpp). Waited out at the sack.
+    if (!bot.IsAe() && sack->mInputs[1] == 1 && world.mThrowablesOut > 0 && world.mRocks == 0 && mOutWaits < 700)
+    {
+        mOutWaits += 5;
+        return TaskStep::Do(Prim::Wait(5));
+    }
     if (mJumps >= 3)
     {
         return TaskStep::Failed("nothing came out of the sack");
@@ -10342,7 +11468,7 @@ TaskStep ZapWaitTask::Next(Bot& bot, const std::string&)
     {
         me = g.mPossessed ? &g : me;
     }
-    for (const SligAt& s : me ? world.mSligs : std::vector<SligAt>{})
+    for (const SligAt& s : me ? world.mSligs : NoneOf<SligAt>())
     {
         const SligAt* live = &s;
         if (live->mAsleep || live->mPossessed || std::abs(live->mY - me->mY) > 20 || nav.CameraOf(live->mX, live->mY - 5) != nav.CameraOf(me->mX, me->mY - 5))
@@ -10533,7 +11659,7 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mStepFailed = mStepFailed || !lastFailed.empty();
         bool onStandFloor = slogAbout && !mStepFailed && here >= 0 && here != mStand && feedNav.Nodes()[here].mLine == feedNav.Nodes()[mStand].mLine && !mInHand;
-        for (const NavNode& n : onStandFloor ? feedNav.Nodes() : std::vector<NavNode>{})
+        for (const NavNode& n : onStandFloor ? feedNav.Nodes() : NoneOf<NavNode>())
         {
             // (with nothing on the way: a mine, say, is the way's business)
             const s32 lo = std::min(abe.mX, feedNav.Nodes()[mStand].mX);
@@ -10693,6 +11819,87 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
 }
 
 GrenadeSligTask::~GrenadeSligTask() = default;
+ZoneSlogTask::~ZoneSlogTask() = default;
+
+TaskStep ZoneSlogTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const Entity* slog = nullptr;
+    for (const Entity& e : world.mAoSlogsAsleep)
+    {
+        slog = e.mId == mSlog ? &e : slog;
+    }
+    if (!slog || mFrom < 0 || mFrom >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no such Slog");
+    }
+    if (slog->mGone)
+    {
+        bot.Log("the grenade got Slog#" + std::to_string(mSlog));
+        return TaskStep::Done();
+    }
+    const bool left = slog->CentreX() < nav.Nodes()[mFrom].mX;
+    if (mPhase == 0)
+    {
+        if (world.mRocks <= 0)
+        {
+            return TaskStep::Failed("no grenade");
+        }
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        if (bot.AbeNode() != mFrom)
+        {
+            if (abe.mMove == Move::eCrouch)
+            {
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
+            mGo = GoToNode(mFrom);
+            return Next(bot, "");
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (abe.mFacingLeft != left)
+        {
+            return TaskStep::Do(abe.mMove == Move::eCrouch ? Prim::Press(Btn::eUp) : Prim::Face(left));
+        }
+        if (abe.mMove != Move::eCrouch)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eDown));
+        }
+        mPhase = 1;
+        bot.Log("a grenade for Slog#" + std::to_string(mSlog) + " asleep at " + std::to_string(slog->CentreX()) + ": held " + std::to_string(mCook) + " frames from " +
+                std::to_string(abe.mX) + ", rolled at it, and a roll away");
+        return TaskStep::Do(Prim::Wait(mCook, Btn::eThrow));
+    }
+    if (mPhase == 1)
+    {
+        mPhase = 2;
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow | (left ? Btn::eLeft : Btn::eRight)));
+    }
+    if (mPhase == 2)
+    {
+        // (from his knees: the way away held turns him and rolls him, measured 40 frames to 150 off)
+        mPhase = 3;
+        return TaskStep::Do(Prim::Wait(40, left ? Btn::eRight : Btn::eLeft));
+    }
+    if (++mWait < 30)
+    {
+        return TaskStep::Do(Prim::Wait(4));
+    }
+    bot.Log("the grenade did not get Slog#" + std::to_string(mSlog));
+    return TaskStep::Failed("the grenade missed the Slog");
+}
 
 s32 GrenadeSligTask::SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 frames)
 {
@@ -13246,7 +14453,57 @@ TaskStep GrenadeOrbTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (AO: a moving bomb, waited for at its stopper: there, still, it waits 30 frames at least, and the grenade's flight is
     // timed to that)
-    if (target && target->mBomb)
+    // (AO: and timed by where the mine is worked out to be: the grenade goes off some 90 frames from the first press of
+    // throw (held, then thrown, then its flight), and a mine waits at its stopper 30 to 60. So the press is when it is to
+    // come to the stopper and be 15 frames into its wait as the grenade goes off. Zulag 3's Door #2, path 5: pressed as
+    // the mine of 533,699 sat there, it had gone on 40 frames later, and the grenade went off where it had been.)
+    if (target && target->mBomb && !nav.Input().mIsAe)
+    {
+        const BombCycle& bombs = bot.GetBombCycle();
+        const s32 fuse = 8 + 6 + ThrowArc::kFuse;
+        s32 arrive = -1;
+        for (const BombCycle::Seen& b : world.mBombs)
+        {
+            bool wasThere = true;
+            for (s32 t = 0; t <= 400 && arrive < 0; t++)
+            {
+                BombCycle::Box box;
+                if (!bombs.At(b.mId, t, box))
+                {
+                    break;
+                }
+                const bool there = std::abs((box.mX1 + box.mX2) / 2 - target->mBombX) <= 10 && std::abs(box.mY2 - target->mBombY) <= 14;
+                // (a coming to it, not the stay it is in now: that ends before the grenade can be there)
+                if (there && !wasThere && t >= fuse - 15)
+                {
+                    arrive = t;
+                }
+                wasThere = there;
+            }
+        }
+        // (and nothing comes to where he stands the while: his box as he throws reaches some 32 to a side)
+        GoToTask::Body stance;
+        stance.mX = abe.mX;
+        stance.mY = abe.mY;
+        stance.mHalf = abe.mHalfScale;
+        stance.mBack = 32;
+        stance.mFront = 32;
+        stance.mUp = 55;
+        bool safe = true;
+        for (s32 t = 0; t <= fuse + 5 && safe; t++)
+        {
+            safe = !bombs.HitsAnyWait(stance.mHalf, t, GoToTask::BombBody(stance));
+        }
+        if (arrive < 0 || arrive + 15 - fuse > 0 || !safe)
+        {
+            if (++mBombWaits > 900)
+            {
+                return TaskStep::Failed("the moving bomb never came to its stopper with time for the grenade");
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
+    }
+    else if (target && target->mBomb)
     {
         bool there = false;
         for (const BombCycle::Seen& b : world.mBombs)
@@ -13300,6 +14557,18 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         {
             uxb = &u;
         }
+    }
+    // (AO: when its light goes green, looked at on every turn, the waits for a beam to pass among them: a green seen
+    // first after a wait may be all but over. The Stock Yards' way back, path 2, UXB#4016 at 441: the beam over him
+    // passed, and on the first frame clear he slapped a green that had come on during the wait; it was red by the
+    // slap, eight frames on, twenty deaths.)
+    if (!bot.IsAe() && uxb && !mArm)
+    {
+        if (uxb->mGreen && !mWasGreen)
+        {
+            mGreenAt = abe.mFrame;
+        }
+        mWasGreen = uxb->mGreen;
     }
     if (!uxb)
     {
@@ -13452,12 +14721,17 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Failed("no green light to slap it on");
     }
     // (arming one that is off wants one slap, at any time)
-    const bool fresh = mArm ? mSlaps == 0 : uxb->mGreen && !mWasGreen;
+    const bool fresh = mArm ? mSlaps == 0 : bot.IsAe() ? uxb->mGreen && !mWasGreen : uxb->mGreen && mGreenAt != 0 && abe.mFrame - mGreenAt <= 1;
     mWasGreen = uxb->mGreen;
     if (fresh)
     {
         mSlaps++;
-        return TaskStep::Do(Prim::Wait(14, Btn::eAction));
+        // (AO: pressed till the slap begins, not held on for a time: a wait for a motion detector's beam holds the moves
+        // back (Bot::BeamHolds) and lets them go on after, and the action button held on so came again after the UXB was
+        // off, which turns it on again (AO UXB::VOnAbeInteraction). The Stock Yards' way back, path 2, UXB#4016 at 441:
+        // off at 12223, the beam held him till 12258, the press came again at 12259, it went on, and the next slap blew him
+        // up.)
+        return TaskStep::Do(bot.IsAe() ? Prim::Wait(14, Btn::eAction) : Prim::Press(Btn::eAction));
     }
     return TaskStep::Do(Prim::Wait(1));
 }
@@ -13623,7 +14897,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         // (AO: from the side the Slig comes from, his back to it as he faces the lever, to run on past the lever off
         // its floor at once: turned round first, he was shot. Zulag 2's path 2, the lever of 2513,694 and the Slig of
         // the spawner at 2613 that comes down the lift beside it: pulled from 2538, and run off the ledge at 2476.)
-        for (const Entity& slig : bot.IsAe() ? std::vector<Entity>{} : bot.GetWorld().mEntities)
+        for (const Entity& slig : bot.IsAe() ? NoneOf<Entity>() : bot.GetWorld().mEntities)
         {
             if (entity->mKind != EntityKind::eLever || slig.mKind != EntityKind::eSlig || slig.mSwitch != entity->mSwitch || slig.mSwitch <= 1 || slig.mInputs[0] != 1 || mWant != 1 ||
                 bot.Nav().CameraOf(slig.CentreX(), slig.mY2) != bot.Nav().CameraOf(entity->CentreX(), entity->mY2 - 5))
@@ -14518,7 +15792,7 @@ bool ClearSligTask::Target(const World& world, const SligAt& me, const Entity* m
         // (AO: not one under a claw, whose alarm the shots set off and more Sligs come: Zulag 3's path 9, the Slig of
         // 1503 under the claw of 1348, gone after from the Sligs of 355 and 403)
         bool claw = false;
-        for (const Entity& e : GetGameType() == GameType::eAo ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& e : GetGameType() == GameType::eAo ? world.mEntities : NoneOf<Entity>())
         {
             claw = claw || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == other.mHalf && std::abs(e.mX1 - other.mX) < 400 && other.mY - e.mY1 >= 0 && other.mY - e.mY1 < 250);
         }
@@ -14957,6 +16231,22 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     return TaskStep::Do(Prim::Wait(2));
                 }
                 const bool left = mSlogLastX < me->mX;
+                // (AO: one that is not coming at it, a kennel set going close on its other side: first away from the kennel,
+                // towards the one that waits, so that what the kennel lets out has as far to run once that one is shot,
+                // as the one shot is what lets the next out. The Rupture Farms return's path 11, camera 3: taken over at
+                // 3612, 100 from the kennel of 3709, with the Slog waiting under the ledge at 3369; walked to 3362 first
+                // by hand (rf/exp/br_k10.txt), it shot all 33.)
+                s32 kennelX = 0;
+                if (!nav.Input().mIsAe && near && near->mMotion != 2 && near->mMotion != 7 && std::abs(near->mX - me->mX) > 120 &&
+                    KennelGoing(world, *me, &kennelX, left ? 1 : -1) && std::abs(kennelX - me->mX) < 250)
+                {
+                    mFireFrames = 0;
+                    if (me->mFacingLeft != left)
+                    {
+                        return TaskStep::Do(TurnPress(*me, left));
+                    }
+                    return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
+                }
                 if (me->mFacingLeft != left)
                 {
                     // (AO: pressed only while it stands, and let go while it turns or ends what it was at: held on to the turn's
@@ -15001,8 +16291,49 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 return TaskStep::Do(Prim::Wait(2));
             }
+            // (AO: one awake off along its level, out of its shot: "Here boy" from where it stands, and it comes to the Slig
+            // (AO Slog::Brain_1_Idle: it listens to whoever says it), to be shot as it comes. The Paramonian Temple's path 1:
+            // the Slog of 2526 ran after him onto the screen before, and left loose there it met him at the foot of the well
+            // at 1389 over and over.)
+            if (!nav.Input().mIsAe && mSetSlog == 0 && mFarCalls < 600)
+            {
+                // (and only one it could walk to along its floors: not one in a pen or on a floor of its own)
+                bool far = false;
+                const s32 meAt = nav.NodeAt(me->mX, me->mY, me->mHalf, 30);
+                for (const SlogAt& slog : world.mSlogs)
+                {
+                    // (the nearest cell of its level: one off a screen's edge stands in the gap between the cells of two
+                    // screens, as the one at 640 between 615 and 1264)
+                    s32 slogAt = -1;
+                    for (std::size_t c = 0; c < nav.Nodes().size(); c++)
+                    {
+                        const NavNode& n = nav.Nodes()[c];
+                        if (n.mHalf == me->mHalf && std::abs(n.mY - slog.mY) <= 30 && std::abs(n.mX - slog.mX) <= 100 &&
+                            (slogAt < 0 || std::abs(n.mX - slog.mX) < std::abs(nav.Nodes()[slogAt].mX - slog.mX)))
+                        {
+                            slogAt = static_cast<s32>(c);
+                        }
+                    }
+                    std::vector<s32> way;
+                    far = far || (!slog.mAsleep && meAt >= 0 && slogAt >= 0 && std::abs(slog.mY - me->mY) * (me->mHalf ? 2 : 1) <= 45 &&
+                                  nav.FindPath(meAt, slogAt, Domain::SligWays(nav, world, false), way));
+                }
+                if (far)
+                {
+                    if (mFarCalls == 0)
+                    {
+                        bot.Log("a Slog awake off along the Slig's level: \"Here boy\", to be shot as it comes");
+                    }
+                    mFarCalls += 2;
+                    if (mFarCalls % 120 == 2)
+                    {
+                        return TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
+                    }
+                    return TaskStep::Do(Prim::Wait(2));
+                }
+            }
         }
-        if (mLever != 0 || mShootSlig != 0)
+        if (mLever != 0 || mShootSlig != 0 || mLiftReturning)
         {
             return LeverStep(bot, *me);
         }
@@ -15667,6 +16998,113 @@ bool ClearSligTask::KennelGoing(const World& world, const SligAt& me, s32* kenne
     return false;
 }
 
+TaskStep LureKennelTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    // As by hand (rf/exp/br_k8.txt): down off the ledge by its hoist, a walk into the zone as far as the cell the jump back
+    // goes from, a turn there, run with jump within the first frames, and up from hanging. Left to GoToTask, the way down
+    // was a jump off the ledge to 3462, deeper in, and the turn and run after it too late: the Slog had him at 3423 each time.
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    if (mTrigger < 0 || mLedge < 0 || mTrigger >= static_cast<s32>(nav.Nodes().size()) || mLedge >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no such cells");
+    }
+    const NavNode& t = nav.Nodes()[mTrigger];
+    const NavNode& l = nav.Nodes()[mLedge];
+    const bool left = l.mX < t.mX;
+    const u32 dir = left ? Btn::eLeft : Btn::eRight;
+    // (the zone's own danger let through on the way in: the kennel is what this is for)
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch > 1 && t.mX >= f.mX1 && t.mX <= f.mX2 && t.mY >= f.mY1 && t.mY <= f.mY2)
+        {
+            bot.LetDanger(f.mSwitch, abe.mFrame + 3);
+        }
+    }
+    // (the cells to go to, in turn: under the ledge by its hoist down, then the trigger cell)
+    const auto goTo = [&](s32 node, bool hurry) -> TaskStep
+    {
+        if (!mGo)
+        {
+            mGo = std::make_unique<GoToTask>(Name(), [node](s32 n)
+                                             { return n == node; });
+            mGo->SetHurry(hurry);
+        }
+        const TaskStep step = mGo->Next(bot, lastFailed);
+        if (step.mKind != TaskStep::Kind::eDone)
+        {
+            return step;
+        }
+        mGo.reset();
+        return TaskStep::Do(Prim::Wait(1));
+    };
+    if (mPhase == 0)
+    {
+        s32 under = -1;
+        for (const NavEdge& e : nav.Edges())
+        {
+            under = e.mFrom == mLedge && e.mKind == EdgeKind::eHoistDown ? e.mTo : under;
+        }
+        if (under < 0 || bot.AbeNode() == under)
+        {
+            mGo.reset();
+            mPhase = 1;
+        }
+        else
+        {
+            return goTo(under, false);
+        }
+    }
+    if (mPhase == 1)
+    {
+        // (the walk in held by hand, let go 23 short of the cell: he comes to a stand in it, as in br_k8 (let go at 3414, stood
+        // at 3437). A GoToTask there turned him to face the Slog the zone let out and walked him on to 3462 into it.)
+        const s32 toward = t.mX > abe.mX ? 1 : -1;
+        const u32 walkDir = toward > 0 ? Btn::eRight : Btn::eLeft;
+        if (abe.mMove == Move::eIdle && abe.Settled() && std::abs(abe.mX - t.mX) <= 6)
+        {
+            mPhase = 2;
+            bot.Log("the kennel's zone walked into at " + std::to_string(t.mX) + ": back up to " + std::to_string(l.mX) + "," + std::to_string(l.mY) + " by a running jump at once");
+        }
+        else if ((t.mX - abe.mX) * toward > 23)
+        {
+            return TaskStep::Do(Prim::Wait(1, walkDir));
+        }
+        else
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+    }
+    if (mPhase == 2)
+    {
+        if (abe.mFacingLeft != left)
+        {
+            return TaskStep::Do(Prim::Face(left));
+        }
+        mPhase = 3;
+        return TaskStep::Do(Prim::Wait(3, dir | Btn::eRun));
+    }
+    if (mPhase == 3)
+    {
+        mPhase = 4;
+        return TaskStep::Do(Prim::Wait(2, dir | Btn::eRun | Btn::eHop));
+    }
+    // (hung from the ledge, or on it: up)
+    if (bot.AbeNode() == mLedge && abe.Settled() && abe.mMove == Move::eIdle)
+    {
+        return TaskStep::Done();
+    }
+    if (abe.mMove == Move::eHang)
+    {
+        return TaskStep::Do(Prim::Wait(6, Btn::eUp));
+    }
+    if (!abe.mOnGround || !abe.Settled())
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    return goTo(mLedge, true);
+}
+
 // AO: a Slog kennel of more than one Slog on that side (1 right, -1 left) of the Slig he is in, on its level and near it,
 // whether set going yet or not
 bool ClearSligTask::KennelOnSide(const World& world, const SligAt& me, s32 side)
@@ -15750,7 +17188,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     mLeverFrames += 2;
     // (the Slig to shoot: where it is now, on the floor of where it was seen last, and whether it is still about)
     const SligAt* targetAt = nullptr;
-    for (const SligAt& s : target ? world.mSligs : std::vector<SligAt>{})
+    for (const SligAt& s : target ? world.mSligs : NoneOf<SligAt>())
     {
         const s32 tx = target->mLive ? target->mLiveX : target->CentreX();
         const s32 ty = target->mLive ? target->mLiveY : target->mY2;
@@ -15782,7 +17220,35 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         mLever = 0;
         return TaskStep::Do(Prim::Wait(2));
     }
-    if (mLever == 0 && (!target || shot || mLeverFrames > 3000))
+    // (AO: back at the stop it took the lift away from, or no getting there: done with it)
+    if (mLiftReturning && (mLiftBack < 0 || (std::abs(me.mY - nav.Nodes()[mLiftBack].mY) <= 12 && me.mMotion != 47 && me.mMotion != 48) || mLeverFrames > 3000))
+    {
+        bot.Log(std::string("the Slig ") + (mLeverFrames > 3000 ? "can't get the lift back" : "has brought the lift back") + ": on as an ambush");
+        mLiftReturning = false;
+        mLiftBack = -1;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (mLever == 0 && (!target || shot || mLeverFrames > 3000) && !mShootNext.empty())
+    {
+        // (AO: on to the second, Domain's SpawnedSligTakeOvers)
+        bot.Log(std::string("the Slig ") + (shot ? "has shot the other" : "can't get to the other Slig") + ": on to Slig#" + std::to_string(mShootNext.front() - 1));
+        mShootSlig = mShootNext.front();
+        mShootNext.erase(mShootNext.begin());
+        mLeverFrames = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    // (AO: and with all shot, the lift it rode away from Abe's level ridden back there first: he has no other way down. The
+    // Rupture Farms return's path 4, the lift of 1439 and its lever of 44 beyond the wall at 1627: "Take the elevator down
+    // to the next floor and kill the Slig here".)
+    if (mLever == 0 && !mLiftReturning && mLiftBack >= 0 && (!target || shot) && mShootNext.empty() && std::abs(me.mY - nav.Nodes()[mLiftBack].mY) > 12)
+    {
+        bot.Log("the Slig rides the lift back to " + std::to_string(nav.Nodes()[mLiftBack].mX) + "," + std::to_string(nav.Nodes()[mLiftBack].mY) + " for him");
+        mShootSlig = 0;
+        mLiftReturning = true;
+        mLeverFrames = 0;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (mLever == 0 && !mLiftReturning && (!target || shot || mLeverFrames > 3000))
     {
         bot.Log(std::string("the Slig ") + (shot ? "has shot the other" : "can't get to the other Slig") + ": on as an ambush");
         mShootSlig = 0;
@@ -15819,7 +17285,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         // (none awake, one asleep on his screen, on his floor: called till it wakes, each call 15..22 of the 25 it sleeps
         // through (AO's Slog.cpp, its sleeping brain). Zulag 3's first path, the Slog asleep at 1555.)
         const SlogAt* sleeper = nullptr;
-        for (const SlogAt& g : slog ? std::vector<SlogAt>{} : world.mSlogs)
+        for (const SlogAt& g : slog ? NoneOf<SlogAt>() : world.mSlogs)
         {
             if (g.mAsleep && std::abs(g.mY - me.mY) <= 45 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
             {
@@ -15891,7 +17357,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // way it goes stops the lift)
     const bool riding = me.mMotion == 47 || me.mMotion == 48;
     const bool holdFire = mSetSlog != 0 && mSetPhase < 4;
-    for (const SligAt& s : riding || holdFire ? std::vector<SligAt>{} : world.mSligs)
+    for (const SligAt& s : riding || holdFire ? NoneOf<SligAt>() : world.mSligs)
     {
         if (!s.mPossessed && s.mHalf == me.mHalf && std::abs(s.mY - me.mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
         {
@@ -15912,7 +17378,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     }
     // (AO: and the Slogs awake on its floor and screen, which come at it: the Rupture Farms return's path 18, "Go to the
     // right and slaughter all the Slogs as they charge out of their kennel. Pull the lever")
-    for (const SlogAt& g : riding || holdFire || nav.Input().mIsAe ? std::vector<SlogAt>{} : world.mSlogs)
+    for (const SlogAt& g : riding || holdFire || nav.Input().mIsAe ? NoneOf<SlogAt>() : world.mSlogs)
     {
         if (!g.mAsleep && std::abs(g.mY - me.mY) <= 45 && std::abs(g.mX - me.mX) <= 320 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
         {
@@ -15953,7 +17419,12 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         }
     }
     // (to shoot: to a cell level with it on its screen, which the shot above is fired from once it is there)
-    if (!lever && at >= 0)
+    if (mLiftReturning && at >= 0)
+    {
+        use = mLiftBack;
+        faceLeft = me.mFacingLeft;
+    }
+    else if (!lever && target && at >= 0)
     {
         const s32 tx = targetAt ? targetAt->mX : target->mLive ? target->mLiveX : target->CentreX();
         const s32 ty = targetAt ? targetAt->mY : target->mLive ? target->mLiveY : target->mY2;
@@ -15974,7 +17445,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (not with a Slig to shoot instead of a lever: that one is what it goes to. The Rupture Farms return's path 4, on its
     // way to the Slig of 2651 across the claw's gap, the one walked to and fro by the lift of 1439,675 for 3000 frames for
     // those on the floor under it.)
-    for (const SligAt& s : at >= 0 && use >= 0 && (lever || bot.IsAe()) ? world.mSligs : std::vector<SligAt>{})
+    for (const SligAt& s : at >= 0 && use >= 0 && (lever || bot.IsAe()) ? world.mSligs : NoneOf<SligAt>())
     {
         if (s.mPossessed || s.mHalf != me.mHalf || std::abs(s.mY - me.mY) <= 45 || std::abs(s.mX - me.mX) > 640)
         {
@@ -16077,6 +17548,11 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             mLeverStepWait = !mLeverStepWait;
             return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, me.mX > middle ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
         }
+        // (AO: the first lift it rides away from his level, to be brought back for him: above)
+        if (!bot.IsAe() && !lever && !mLiftReturning && mLiftBack < 0 && std::abs(bot.Abe().mY - nav.Nodes()[e.mFrom].mY) <= 30)
+        {
+            mLiftBack = e.mFrom;
+        }
         mLiftHold = to.mY > me.mY ? 1 : -1;
         mLiftTargetY = to.mY;
         mLiftHoldFrames = 0;
@@ -16099,7 +17575,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // (AO: under a meat saw (a sweep, GameView) only when it won't come down while it is there: stopped short of it until
     // then. It grinds what has its middle within its box, MeatSaw::GrindUpObjects; a Slig walks some 2.8 a frame. The
     // Rupture Farms return's path 18, the saws of 6471 and 6673 on the way to the lever of 8755: the Slig ground up.)
-    for (const SweepAt& saw : e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe ? world.mSweeps : std::vector<SweepAt>{})
+    for (const SweepAt& saw : e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe ? world.mSweeps : NoneOf<SweepAt>())
     {
         s32 x1 = 0;
         s32 y1 = 0;
@@ -23085,7 +24561,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
     // (AO: none to what it was taken over for, and a shut lock it can get to: on to that instead, it is his and spent
     // either way. Zulag 2's path 2: come after him down off the lift's ledge, the Slig could not get back up to the lever
     // of 2427,231; "have him go to the left to the voice print machine".)
-    for (const Entity& other : way.empty() && !hunt && !bot.IsAe() ? world.mEntities : std::vector<Entity>{})
+    for (const Entity& other : way.empty() && !hunt && !bot.IsAe() ? world.mEntities : NoneOf<Entity>())
     {
         if (other.mKind == EntityKind::eSligLock && other.mId != mLock && other.mSwitch > 1 && world.Switch(other.mSwitch) == 0 && world.mLockCodes.count(other.mId) != 0 &&
             !Domain::SligWay(nav, node, [&nav, &other](s32 n)
@@ -25370,6 +26846,25 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (!mArrived)
     {
+        // (AO: a Slig level with him on his screen, and the exit a few cells along his floor the other way from it
+        // (Domain::ExitAway): rolled out at once. Rupture Farms' path 20: down at 340,715 by the Slig asleep at 590, which
+        // the landing woke; sneaked to 290, 31 frames, and run from back to the hoist, he was shot. By hand, crouched and
+        // rolled left as he landed, he was in the Stock Yards: "roll left off of this screen".)
+        for (const SligAt& slig : !bot.IsAe() && bot.AbeNode() >= 0 ? bot.GetWorld().mSligs : NoneOf<SligAt>())
+        {
+            if (slig.mPossessed || slig.mHalf != abe.mHalfScale || std::abs(slig.mY - abe.mY) > 45 || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(abe.mX, abe.mY - 5) ||
+                Domain::ExitAway(nav, bot.AbeNode(), slig.mX) != mExit)
+            {
+                continue;
+            }
+            if (!abe.Settled())
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            mGo.reset();
+            bot.Log("the exit at " + std::to_string(nav.Nodes()[exit.mNode].mX) + " is a few cells from him, away from the Slig at " + std::to_string(slig.mX) + ": rolled out");
+            return TaskStep::Do(Prim::MoveTo(nav.Nodes()[exit.mNode].mX, Gait::eRoll));
+        }
         if (!mGo)
         {
             mGo = GoToNode(exit.mNode);
@@ -25423,6 +26918,36 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(40, abe.mX > f.mX2 ? Btn::eLeft : Btn::eRight));
         }
         return TaskStep::Do(Prim::Wait(40, abe.mFacingLeft ? Btn::eLeft : Btn::eRight));
+    }
+    if (f.mKind == FeatureKind::ePortal && !bot.IsAe())
+    {
+        // (AO: from three cells off, at a running jump: a step back for its run up first, where the cell behind is clear,
+        // and the jump pressed within three cells of it, which the game takes into it (NavGraph's portal exits))
+        const s32 px = (f.mX1 + f.mX2) / 2;
+        const NavNode& at = nav.Nodes()[exit.mNode];
+        const s32 cell = NavGraph::GridStep(at.mHalf);
+        const s32 dir = f.mDir != 0 ? -1 : 1;
+        if ((std::abs(px - at.mX) + cell / 2) / cell >= 3)
+        {
+            if (!abe.Settled())
+            {
+                mTries--;
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            if (!mPortalRunUp)
+            {
+                mPortalRunUp = true;
+                const s32 back = nav.NodeAt(at.mX - dir * cell, at.mY, at.mHalf, 12);
+                if (back >= 0 && nav.Nodes()[back].mLine == at.mLine && !nav.Nodes()[back].mHazard && std::abs(nav.Nodes()[back].mX - (at.mX - dir * cell)) <= cell / 2)
+                {
+                    mTries--;
+                    bot.Log("a cell back from " + std::to_string(at.mX) + " for a running jump into the bird portal");
+                    return TaskStep::Do(Prim::MoveTo(nav.Nodes()[back].mX, Gait::eWalk));
+                }
+            }
+            bot.Log("a running jump into the bird portal at " + std::to_string(px));
+            return TaskStep::Do(Prim::RunJump(px - dir * (3 * cell - 12), dir < 0));
+        }
     }
     if (f.mKind == FeatureKind::ePortal)
     {
@@ -26361,6 +27886,41 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
         const bool runs = live && (bot.IsAe() ? (live->mMotion == 2 || live->mMotion == 10 || live->mMotion == 16) : (live->mMotion == 103 || live->mMotion == 111));
         coming = coming || (runs && live->mFacesLeft == (top.mX < live->mX));
     }
+    // Web Paramites (Domain::ParamiteWebHoist): the ones still to come down over the ledge, or down and on it or over
+    // it on their way (they come down the web onto it and run off it past him and down)
+    if (mParamites)
+    {
+        upThere = 0;
+        const s32 topCam = nav.CameraOf(top.mX, top.mY - 5);
+        // (only those of the top's own floor, or up a web over it: one coming down onto another floor is no matter, and
+        // waited for, it walked on ahead of him. The escape's cam 2: the second of sw3 comes down 60 frames after the
+        // first, on the ledge of 2488..2663; hung 900 frames for it, he met it again at the trap door of cam 3.)
+        const auto overTop = [&](s32 x, s32 y)
+        {
+            const s32 under = nav.NodeAt(x, y, top.mHalf, 12);
+            return under >= 0 && nav.Nodes()[under].mLine == top.mLine;
+        };
+        for (const Entity& p : world.mEntities)
+        {
+            upThere += p.mKind == EntityKind::eParamite && !p.mGone && p.mInputs[0] != 0 && p.mInputs[1] > 1 && world.Switch(p.mInputs[1]) == 0 && p.mHalf == top.mHalf &&
+                               std::abs(p.CentreX() - top.mX) <= 250 && p.mY2 <= top.mY && nav.CameraOf(p.CentreX(), p.mY2 - 5) == topCam && overTop(p.CentreX(), top.mY)
+                           ? 1
+                           : 0;
+        }
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            upThere += !p.mPossessed && p.mHalf == top.mHalf && std::abs(p.mX - top.mX) <= 300 && p.mY <= top.mY + 10 && p.mY >= top.mY - 300 && nav.CameraOf(p.mX, p.mY - 5) == topCam &&
+                               overTop(p.mX, p.Hidden() ? top.mY : p.mY)
+                           ? 1
+                           : 0;
+        }
+    }
+    // (none to wait for where waiting lets one down onto the way on: up at once, Domain::ParamiteWebElsewhere)
+    const bool upAtOnce = mParamites && Domain::ParamiteWebElsewhere(nav, world, mTop);
+    if (upAtOnce)
+    {
+        upThere = 0;
+    }
     const bool hanging = abe.mMove == Move::eHang;
     const bool onTop = abe.mMove == Move::eIdle && std::abs(abe.mY - top.mY) <= 5 && std::abs(abe.mX - top.mX) <= 8;
     switch (mPhase)
@@ -26369,13 +27929,106 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
         {
             if (upThere == 0)
             {
+                if (upAtOnce && !mGo)
+                {
+                    bot.Log("web Paramites over the ledge at " + std::to_string(top.mX) + "," + std::to_string(top.mY) + " and over the way on: up at once and on, no hang");
+                }
                 return TaskStep::Done();
+            }
+            if (mParamites && !mGo)
+            {
+                bot.Log("web Paramites over the ledge at " + std::to_string(top.mX) + "," + std::to_string(top.mY) + ": up to hang from it until they have run off past him");
             }
             // AO: where the foot of the hoist is where it comes down, a ledge level with its own on the same screen that
             // it can't get onto from either: it sees him there, runs at him, off the end of its ledge and down, and he
             // waits there for that. The Scrabanian Temple's path 7: its ledge has a wall at the right and comes down at
             // the left, over the hoist, where it had him; from the ledge at 696 across the gap it is lured down safe.
-            if (!bot.IsAe())
+            // Paramites: up to hang by the running jump that catches the hoist, where there is one: no stop under it
+            if (mParamites && mJump == -2)
+            {
+                mJump = -1;
+                const NavGraph::EdgeCost cost = bot.EdgeCostFn();
+                // (of those, the one off a cell or two short of the hoist: measured, the Paramonian Temple's escape, cam 9,
+                // off 515 and 540 he hung from the ledge of 440 (its hoist 430..454), off 565 he came down short of it)
+                s32 bestNear = 0;
+                for (std::size_t i = 0; i < nav.Edges().size(); i++)
+                {
+                    const NavEdge& e = nav.Edges()[i];
+                    if (e.mKind == EdgeKind::eRunJump && e.mTo == mTop && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && cost(e) >= 0)
+                    {
+                        const NavFeature& hoist = nav.Input().mFeatures[e.mFeature];
+                        const s32 near = e.mLeft ? e.mX - hoist.mX2 : hoist.mX1 - e.mX;
+                        if (mJump < 0 || std::abs(near - 55) < std::abs(bestNear - 55))
+                        {
+                            mJump = static_cast<s32>(i);
+                            bestNear = near;
+                        }
+                    }
+                }
+            }
+            // (from another floor: a chased GoTo to the top itself, which runs on into the jump that catches the hoist
+            // with no stop on the way (GoToTask's chase); taken off it as soon as he hangs. Stopped at the cell the jump
+            // sets off from, at 3512 on cam 6 and 615 on cam 9 (the screen's edge), the Paramites below had him.)
+            if (mParamites && mJump >= 0 && hanging)
+            {
+                mGo.reset();
+                mPhase = 2;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            if (mParamites && mJump >= 0 && (mUpGo || (bot.AbeNode() >= 0 && nav.Nodes()[bot.AbeNode()].mLine != nav.Nodes()[nav.Edges()[mJump].mFrom].mLine)))
+            {
+                if (!mUpGo)
+                {
+                    mUpGo = true;
+                    const s32 topNode = mTop;
+                    mGo = std::make_unique<GoToTask>("GoTo the ledge", [topNode](s32 n)
+                                                     { return n == topNode; });
+                    mGo->SetChased(true);
+                    // (and on through the jumps one after another: over cam 6's gap and straight into the one up to the ledge)
+                    mGo->SetHurry(true);
+                    bot.Log("at a run to the ledge at " + std::to_string(top.mX) + "," + std::to_string(top.mY) + ", into the hang with no stop");
+                }
+                TaskStep step;
+                if (!RunGo(mGo, bot, lastFailed, step))
+                {
+                    return step;
+                }
+                if (step.mKind == TaskStep::Kind::eFailed)
+                {
+                    return step;
+                }
+                // (up on it without hanging: then on with what is up there)
+                return TaskStep::Done();
+            }
+            if (mParamites && mJump >= 0)
+            {
+                const NavEdge& jump = nav.Edges()[mJump];
+                // (on the floor it is run along, two cells and more back from where it sets off: off at a run from here, no
+                // stop. Stopped on the way in at 615 on the Paramonian Temple's escape's cam 9, the Paramites below had him.)
+                const s32 cur = bot.AbeNode();
+                const NavNode& from = nav.Nodes()[jump.mFrom];
+                const bool behind = cur >= 0 && nav.Nodes()[cur].mLine == from.mLine && (jump.mX - nav.Nodes()[cur].mX) * (jump.mLeft ? -1 : 1) >= 2 * NavGraph::GridStep(from.mHalf) &&
+                                    !Domain::WallBetween(nav, nav.Nodes()[cur].mX, jump.mX, from.mY, from.mHalf);
+                if (!mGo && cur != jump.mFrom && !behind)
+                {
+                    mGo = GoToNode(jump.mFrom);
+                }
+                TaskStep step;
+                if (!RunGo(mGo, bot, lastFailed, step))
+                {
+                    return step;
+                }
+                if (step.mKind == TaskStep::Kind::eFailed)
+                {
+                    return step;
+                }
+                mGo.reset();
+                bot.Log("a running jump off " + std::to_string(jump.mX) + " up to hang from the ledge at " + std::to_string(top.mX) + "," + std::to_string(top.mY));
+                mPhase = 1;
+                mJumped = true;
+                return TaskStep::Do(Prim::RunJump(jump.mX, jump.mLeft));
+            }
+            if (!bot.IsAe() && !mParamites)
             {
                 s32 watch = -1;
                 const s32 topCam = nav.CameraOf(top.mX, top.mY - 5);
@@ -26437,6 +28090,15 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return TaskStep::Do(Prim::Wait(1));
             }
+            // (the jump came down short of the ledge: to the foot of the hoist, and up)
+            if (mJumped)
+            {
+                bot.Log("the jump did not catch the ledge: to the foot of the hoist");
+                mJumped = false;
+                mJump = -1;
+                mPhase = 0;
+                return TaskStep::Do(Prim::Wait(1));
+            }
             if (++mTries > 8)
             {
                 return TaskStep::Failed("could not get up to hang from the ledge");
@@ -26452,6 +28114,19 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
             // runs 7.6 pixels a frame
             if (!hanging)
             {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            // (Paramites: hung on until they have gone, and a little more for the last to be down past him. Measured
+            // there: they come down as he hangs in the zone, and some 80 frames later run at him and off the edge.)
+            if (mParamites)
+            {
+                if (upThere == 0 ? ++mWaits > 2 : ++mTries > 900)
+                {
+                    bot.Log(upThere == 0 ? "the Paramites have run off the ledge: up" : "the Paramites stay on the ledge: up all the same");
+                    mPhase = 5;
+                    mWaits = 0;
+                    return TaskStep::Do(Prim::Press(Btn::eUp));
+                }
                 return TaskStep::Do(Prim::Wait(1));
             }
             if (upThere == 0)
@@ -26510,7 +28185,7 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
         default:
             if (onTop)
             {
-                if (upThere != 0)
+                if (upThere != 0 && !mParamites)
                 {
                     mPhase = 3;
                     mWaits = 0;
@@ -27309,7 +28984,7 @@ TaskStep ShrykullTask::Next(Bot& bot, const std::string& lastFailed)
         {
             // (with the ring: the moving bombs on his screen gone, or it didn't reach them, and that is no way to do it)
             s32 left = 0;
-            for (const RockAt& bomb : mRing ? world.mMovingBombs : std::vector<RockAt>{})
+            for (const RockAt& bomb : mRing ? world.mMovingBombs : NoneOf<RockAt>())
             {
                 left += bot.Nav().CameraOf(bomb.mX, bomb.mY) == bot.Nav().CameraOf(abe.mX, abe.mY - 5) ? 1 : 0;
             }
@@ -27366,7 +29041,7 @@ TaskStep ShrykullTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (with the ring, a moving bomb on his screen out of its reach is waited for a while to come, then chanted at all
     // the same)
-    for (const RockAt& bomb : mRing && mBombWaits < 1200 ? world.mMovingBombs : std::vector<RockAt>{})
+    for (const RockAt& bomb : mRing && mBombWaits < 1200 ? world.mMovingBombs : NoneOf<RockAt>())
     {
         if (bomb.mHalf == abe.mHalfScale && bot.Nav().CameraOf(bomb.mX, bomb.mY) == bot.Nav().CameraOf(abe.mX, abe.mY - 5))
         {
@@ -27449,7 +29124,7 @@ TaskStep ShrykullTask::Chant(Bot& bot)
         return TaskStep::Do(Prim::Wait(1));
     }
     mBombsBefore = 0;
-    for (const RockAt& bomb : mRing ? world.mMovingBombs : std::vector<RockAt>{})
+    for (const RockAt& bomb : mRing ? world.mMovingBombs : NoneOf<RockAt>())
     {
         mBombsBefore += bot.Nav().CameraOf(bomb.mX, bomb.mY) == bot.Nav().CameraOf(abe.mX, abe.mY - 5) ? 1 : 0;
     }
@@ -29786,20 +31461,35 @@ s32 RockBombsTask::ThrowNow(const Bot& bot, bool faceLeft, s32* hitX, s32* hitY)
                 // (its blast, and that of each mine by it that goes up with it, well away from him)
                 const s32 bx = (at.mX1 + at.mX2) / 2;
                 const s32 by = (at.mY1 + at.mY2) / 2;
-                bool near = std::abs(bx - abe.mX) + std::abs(by - (abe.mY - 25 / scale)) < kBlastClear / scale;
-                for (const BombCycle::Seen& other : world.mBombs)
+                // (and of each that goes up with it, one blast setting off the next (MovingBomb::VTakeDamage from an
+                // AirExplosion): the lot of them, as far as the chain goes, not only those by the one hit. The Stock Yards'
+                // way back, path 4: the four that circle by the way out, hit 190 off him, went up round the circle to the
+                // one by him, and he died 40 frames after each throw)
+                std::vector<std::pair<s32, s32>> chain{{bx, by}};
+                std::vector<bool> taken(world.mBombs.size(), false);
+                for (std::size_t c = 0; c < chain.size(); c++)
                 {
-                    BombCycle::Box o;
-                    if (other.mId == seen.mId || other.mHalf != half || !bombs.At(other.mId, t, o))
+                    for (std::size_t k = 0; k < world.mBombs.size(); k++)
                     {
-                        continue;
+                        const BombCycle::Seen& other = world.mBombs[k];
+                        BombCycle::Box o;
+                        if (taken[k] || other.mId == seen.mId || other.mHalf != half || !bombs.At(other.mId, t, o))
+                        {
+                            continue;
+                        }
+                        const s32 ox = (o.mX1 + o.mX2) / 2;
+                        const s32 oy = (o.mY1 + o.mY2) / 2;
+                        if (std::abs(ox - chain[c].first) <= 80 / scale && std::abs(oy - chain[c].second) <= 80 / scale)
+                        {
+                            taken[k] = true;
+                            chain.push_back({ox, oy});
+                        }
                     }
-                    const s32 ox = (o.mX1 + o.mX2) / 2;
-                    const s32 oy = (o.mY1 + o.mY2) / 2;
-                    if (std::abs(ox - bx) <= 80 / scale && std::abs(oy - by) <= 80 / scale)
-                    {
-                        near = near || std::abs(ox - abe.mX) + std::abs(oy - (abe.mY - 25 / scale)) < kBlastClear / scale;
-                    }
+                }
+                bool near = false;
+                for (const std::pair<s32, s32>& blast : chain)
+                {
+                    near = near || std::abs(blast.first - abe.mX) + std::abs(blast.second - (abe.mY - 25 / scale)) < kBlastClear / scale;
                 }
                 if (near)
                 {
@@ -29938,8 +31628,23 @@ TaskStep RockBombsTask::Next(Bot& bot, const std::string& lastFailed)
     // (phase 1: the rock in his hand. Let go, it is no throw: TrapGrenadeTask)
     s32 hitX = 0;
     s32 hitY = 0;
-    // (not with a mine at him before the throw is over)
-    const s32 kind = clear > kRelease + 15 ? ThrowNow(bot, abe.mFacingLeft, &hitX, &hitY) : -1;
+    // (not with a mine at him before the throw is over: in his box as he throws, which is much wider than as he stands,
+    // some 34 behind him and 44 in front, measured at the four that circle by the Stock Yards' way back's exit at 4711, where
+    // one came into it 10 frames into the throw, 21 frames clear by his box as he stands)
+    GoToTask::Body arm;
+    arm.mX = abe.mX;
+    arm.mY = abe.mY;
+    arm.mHalf = abe.mHalfScale;
+    arm.mLeft = abe.mFacingLeft;
+    arm.mBack = 36 / (abe.mHalfScale ? 2 : 1);
+    arm.mFront = 46 / (abe.mHalfScale ? 2 : 1);
+    arm.mUp = 56 / (abe.mHalfScale ? 2 : 1);
+    bool armClear = !bombs.Watching(arm.mHalf, GoToTask::BombBody(arm));
+    for (s32 t = 0; t <= kRelease + 24 && armClear; t++)
+    {
+        armClear = !bombs.HitsAnyWait(arm.mHalf, t, GoToTask::BombBody(arm));
+    }
+    const s32 kind = clear > kRelease + 15 && armClear ? ThrowNow(bot, abe.mFacingLeft, &hitX, &hitY) : -1;
     if (kind < 0)
     {
         if (++mWait > 200 || clear <= 30)
@@ -29970,6 +31675,21 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Failed("no such edge");
     }
     const NavEdge& e = nav.Edges()[mEdge];
+    if (mThrowAway && mHopped)
+    {
+        // (the throw's second press, then until the rock is out of his hand)
+        if (mFrames++ == 0)
+        {
+            // (up, the high arc that comes down a few cells off: into the drop below, by where the sack's rock lies, where it is
+            // picked up with it. Thrown forward, it flew on past that floor and was lost.)
+            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Btn::eUp));
+        }
+        if (bot.GetWorld().mRocks < mRocksBefore || mFrames > 40)
+        {
+            return TaskStep::Done();
+        }
+        return TaskStep::Do(Prim::Wait(2));
+    }
     if (mHopped)
     {
         // (down on the floor below: done, the rock is picked up from there)
@@ -29993,14 +31713,67 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return step;
     }
-    if (bot.AbeNode() != e.mFrom)
+    // (AO: not into the way of a flying mine: the walk up to the floor's end and the hop and fall after it, all clear,
+    // waited for at a cell back along the floor that no mine comes to. The Stock Yards' way back, path 4: the alarm's flying
+    // mine comes round by the sack, 3538,320 on its lap; hopped into as it came, he died in the air at 3517,313, and waiting
+    // at 3487 he was in its way himself.)
+    const BombCycle& bombs = bot.GetBombCycle();
+    const bool timed = !mThrowAway && !bot.IsAe() && bombs.Any();
+    if (timed && mSafe == -2)
+    {
+        mSafe = -1;
+        std::vector<s32> walks;
+        s32 cur = e.mFrom;
+        for (s32 k = 0; k < 8 && mSafe < 0; k++)
+        {
+            s32 edge = -1;
+            for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()) && edge < 0; i++)
+            {
+                const NavEdge& w = nav.Edges()[i];
+                edge = w.mKind == EdgeKind::eWalk && w.mTo == cur && w.mLeft == e.mLeft ? i : -1;
+            }
+            if (edge < 0)
+            {
+                break;
+            }
+            walks.insert(walks.begin(), edge);
+            cur = nav.Edges()[edge].mFrom;
+            bool duck = false;
+            if (GoToTask::BombStop(nav, bombs, cur, duck) && !duck)
+            {
+                mSafe = cur;
+                mWay = walks;
+                mWay.push_back(mEdge);
+            }
+        }
+    }
+    const bool fromSafe = timed && mSafe >= 0 && !mCommitted;
+    const s32 target = fromSafe ? mSafe : e.mFrom;
+    if (bot.AbeNode() != target)
     {
         if (++mGoes > 6)
         {
             return TaskStep::Failed("can't get to where the hop into the sack sets off");
         }
-        mGo = GoToNode(e.mFrom);
+        mGo = GoToNode(target);
         return Next(bot, "");
+    }
+    if (fromSafe)
+    {
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        if (!GoToTask::BombsClear(nav, bombs, mWay, mWay.size(), false, 0) && ++mBombWaits < 1200)
+        {
+            if (mBombWaits == 1)
+            {
+                bot.Log("a flying mine comes by the rock sack: waiting at " + std::to_string(nav.Nodes()[mSafe].mX) + " till the way and the hop into it are clear");
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mCommitted = true;
+        return TaskStep::Do(Prim::MoveTo(nav.Nodes()[e.mFrom].mX, Gait::eWalk));
     }
     if (abe.mFacingLeft != e.mLeft)
     {
@@ -30010,8 +31783,28 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Do(Prim::Wait(2));
     }
+    // (no such cell: waited for where the hop sets off)
+    if (timed && mSafe < 0 && !GoToTask::BombsClear(nav, bombs, std::vector<s32>{mEdge}, 1, false, 0) && ++mBombWaits < 600)
+    {
+        if (mBombWaits == 1)
+        {
+            bot.Log("a flying mine comes by the rock sack: waiting to hop into it");
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
     mHopped = true;
+    if (mThrowAway)
+    {
+        if (bot.GetWorld().mRocks <= 0)
+        {
+            return TaskStep::Done();
+        }
+        mRocksBefore = bot.GetWorld().mRocks;
+        bot.Log("throwing a rock down off " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + " for the sack to give again");
+        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+    }
     bot.Log("hopping into the rock sack off " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY));
+    bot.NoteSackHop();
     if (e.mKind == EdgeKind::eRunJump)
     {
         return TaskStep::Do(Prim::Wait(12, Btn::eRun | Btn::eHop | (e.mLeft ? Btn::eLeft : Btn::eRight)));

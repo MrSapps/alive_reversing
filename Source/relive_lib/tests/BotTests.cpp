@@ -5395,7 +5395,9 @@ static const ThrowSpot::Kind kAllThrows[] = {ThrowSpot::eUp, ThrowSpot::eLob, Th
 TEST(BotThrowArc, AnAoGrenadeFliesAndLiesOutItsFuseOnTheFloor)
 {
     NavInput in = AoInput();
-    in.mLines.push_back(Line(0, 460, 1500, 460, 0));
+    // (on past the next screen: one that flies into the gap between screens is put on at the near side of the next one, as
+    // AO's grenades are, and a forward throw from 512 does)
+    in.mLines.push_back(Line(0, 460, 3000, 460, 0));
     for (ThrowSpot::Kind kind : kAllThrows)
     {
         const ThrowArc::Flight flight = ThrowArc::Throw(in, 512, 460, false, false, kind);
@@ -5406,8 +5408,10 @@ TEST(BotThrowArc, AnAoGrenadeFliesAndLiesOutItsFuseOnTheFloor)
         EXPECT_EQ(flight.mPoints.back().mY, 460);
         EXPECT_LE(std::abs(flight.mPoints.back().mX - flight.mPoints[flight.mPoints.size() - 2].mX), 1);
     }
-    // As measured on the floor of the test: a crouched throw lies at 666
-    EXPECT_EQ(ThrowArc::Throw(in, 512, 460, false, false, ThrowSpot::eCrouched).mPoints.back().mX, 666);
+    // A crouched throw bounces past 632, into the gap between screens (CamX_VoidSkipper: 256..632 is camera 0's floor), so
+    // it is put on at the near side of the next screen and lies at 1304. (Before the skip was modelled it lay at 666, in
+    // the gap, where the game never leaves one.)
+    EXPECT_EQ(ThrowArc::Throw(in, 512, 460, false, false, ThrowSpot::eCrouched).mPoints.back().mX, 1304);
 }
 
 TEST(BotThrowArc, AThrowIsAGrenadeInAoAndARockInAe)

@@ -133,6 +133,8 @@ private:
     s32 mRollOffs = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mWasGreen = true;
+    // AO: the frame its light was last seen to go green (0: not seen), looked at on every turn
+    u32 mGreenAt = 0;
     s32 mFrames = 0;
     s32 mSlaps = 0;
     s32 mBeamWaits = 0;
@@ -189,6 +191,8 @@ private:
     std::unique_ptr<GoToTask> mGo;
     s32 mRocksBefore = -1;
     s32 mTries = 0;
+    // AO: the cell beside a rock under a low ceiling it is picked up from (-2: not looked for yet)
+    s32 mBeside = -2;
 };
 
 // AO: with bees after him, to the cell `at` past the beast eating honey `honey`, at a run: they set upon it, and it gives
@@ -212,6 +216,156 @@ private:
     u32 mHoney;
     s32 mAt;
     std::unique_ptr<GoToTask> mGo;
+    s32 mWaits = 0;
+};
+
+// AO: a rock thrown from a cell at a honey sack hung over honey the beast eats, and off that screen at a run from the bees
+// that come out of it: they set upon the beast on their way, and it gives the honey up (Domain: eKnockSack). Paramonia's
+// path 2: "Toss a rock into the bee hive then run to the right".
+class KnockSackTask final : public Task
+{
+public:
+    // throw: ThrowSpot::Kind * 2, + 1 facing left
+    KnockSackTask(u32 sack, s32 at, s32 throwKind)
+        : mSack(sack)
+        , mAt(at)
+        , mThrow(throwKind)
+    {
+    }
+    ~KnockSackTask() override;
+    std::string Name() const override
+    {
+        return "Knock down HoneySack#" + std::to_string(mSack);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mSack;
+    s32 mAt;
+    s32 mThrow;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 getting there, 1 the rock in hand, 2 thrown, 3 off at a run, 4 waiting the bees out
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+};
+
+// AO: meat thrown from the cell at to draw a Paramite off the corner of its floor, and until it is after it
+// (Domain: eMeatCorner, World::ParamiteCornerSwitch)
+class MeatCornerTask final : public Task
+{
+public:
+    // throw: ThrowSpot::Kind * 2, + 1 facing left; from bit 8 up the side of the corner
+    MeatCornerTask(u32 paramite, s32 at, u32 throwKind)
+        : mParamite(paramite)
+        , mAt(at)
+        , mThrow(throwKind)
+    {
+    }
+    ~MeatCornerTask() override;
+    std::string Name() const override
+    {
+        return "Meat to draw Paramite#" + std::to_string(mParamite) + " off its corner";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mParamite;
+    s32 mAt;
+    u32 mThrow;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 getting there, 1 the meat in hand, 2 thrown, 3 until it is after it
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+};
+
+// AO: onto the plate that lets a rolling ball go, from the cell before it, and at a run ahead of the ball to the hoist up of
+// the edge up, let go to slide to a stop at its foot and up it (Domain: eRollBall)
+class RollBallTask final : public Task
+{
+public:
+    RollBallTask(u32 ball, s32 up, s32 before)
+        : mBall(ball)
+        , mUp(up)
+        , mBefore(before)
+    {
+    }
+    ~RollBallTask() override;
+    std::string Name() const override
+    {
+        return "Set off RollingBall#" + std::to_string(mBall);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mBall;
+    s32 mUp;
+    s32 mBefore;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 to the cell before the plate, 1 onto the plate, 2 away, 3 up
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+};
+
+// AO: from the cell at, meat thrown over the screen's edge onto the floor of the Paramites by the hoist up of edge up, and
+// at a run past them as they eat to that hoist, and up it (Domain: eMeatDash)
+class MeatDashTask final : public Task
+{
+public:
+    // throw: ThrowSpot::Kind * 2, + 1 facing left
+    MeatDashTask(s32 at, s32 up, u32 throwKind)
+        : mAt(at)
+        , mUp(up)
+        , mThrow(throwKind)
+    {
+    }
+    ~MeatDashTask() override;
+    std::string Name() const override
+    {
+        return "Meat over to the Paramites and up the hoist";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mAt;
+    s32 mUp;
+    u32 mThrow;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 to the cell, 1 the throw, 2 till it is gone, 3 the run and up
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+};
+
+class UseTask;
+
+// AO: from the cell at by a lever, meat thrown under the thing it drops, and the lever pulled as a Paramite eats there
+// (Domain: eSmashParamite)
+class SmashParamiteTask final : public Task
+{
+public:
+    // throw: ThrowSpot::Kind * 2, + 1 facing left
+    SmashParamiteTask(u32 lever, u32 paramite, s32 at, u32 throwKind)
+        : mLever(lever)
+        , mParamite(paramite)
+        , mAt(at)
+        , mThrow(throwKind)
+    {
+    }
+    ~SmashParamiteTask() override;
+    std::string Name() const override
+    {
+        return "Flatten Paramite#" + std::to_string(mParamite) + " with Lever#" + std::to_string(mLever);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mLever;
+    u32 mParamite;
+    s32 mAt;
+    u32 mThrow;
+    std::unique_ptr<GoToTask> mGo;
+    std::unique_ptr<UseTask> mUse;
+    // 0 getting there, 1 the meat in hand, 2 thrown, 3 until it eats under the dropper, 4 the lever
+    s32 mPhase = 0;
     s32 mWaits = 0;
 };
 
@@ -319,8 +473,10 @@ private:
 class SackHopTask final : public Task
 {
 public:
-    explicit SackHopTask(s32 edge)
+    // throwAway: no hop, a rock in hand thrown down off the end the hop sets off from instead, so that the sack gives again
+    explicit SackHopTask(s32 edge, bool throwAway = false)
         : mEdge(edge)
+        , mThrowAway(throwAway)
     {
     }
     ~SackHopTask() override;
@@ -332,10 +488,18 @@ public:
 
 private:
     s32 mEdge = -1;
+    bool mThrowAway = false;
+    s32 mRocksBefore = -1;
     std::unique_ptr<GoToTask> mGo;
     s32 mGoes = 0;
     bool mHopped = false;
     s32 mFrames = 0;
+    s32 mBombWaits = 0;
+    // AO, with flying mines about: a cell back along the floor no mine comes to (-2: not looked for), the walks from it to
+    // where the hop sets off and the hop, and whether he has set off from it
+    s32 mSafe = -2;
+    std::vector<s32> mWay;
+    bool mCommitted = false;
 };
 
 class GetRocksTask final : public Task
@@ -374,6 +538,8 @@ private:
     u32 mSack;
     std::unique_ptr<GoToTask> mGo;
     s32 mJumps = 0;
+    // (AO: frames waited at a meat sack for the meat out of his hands to be gone)
+    s32 mOutWaits = 0;
     s32 mWaits = 0;
     s32 mPicks = 0;
     // Lying rocks that would not be picked up (where they lie): left be, and the sack jumped at instead
@@ -500,6 +666,34 @@ private:
 // from, there until the Slig is where the grenade will go off, thrown, and down on his knees until it has (who
 // stands by a blast is thrown over, and that is heard).
 class GoToTask;
+// AO: from the cell mFrom, crouched facing the Slog asleep mSlog (World::mAoSlogsAsleep), a grenade held mCook frames and rolled
+// at it, then a roll away the other way, and until it is dead (Domain's ZoneSlogs)
+class ZoneSlogTask final : public Task
+{
+public:
+    ZoneSlogTask(u32 slog, s32 from, s32 cook)
+        : mSlog(slog)
+        , mFrom(from)
+        , mCook(cook)
+    {
+    }
+    ~ZoneSlogTask() override;
+    std::string Name() const override
+    {
+        return "Roll a grenade at Slog#" + std::to_string(mSlog);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mSlog;
+    s32 mFrom;
+    s32 mCook;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 to the cell and down, 1 held, 2 thrown, 3 rolled away
+    s32 mPhase = 0;
+    s32 mWait = 0;
+};
+
 class GrenadeSligTask final : public Task
 {
 public:
@@ -1164,7 +1358,8 @@ public:
     static std::unique_ptr<GoToTask> To(Bot& bot, s32 x, s32 y, bool half);
     // Got to the cell, or to the one beside it on its screen for a cell by a screen's edge (NavGraph::AtScreenEdge).
     // regions: the plan's (Domain::mRegions), when the cell is a crossing's end: the one beside it only in the same one
-    static std::function<bool(s32 node)> CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions = nullptr);
+    // from: where he sets off from, if known (AO: whether the cell over a screen's edge is the side he goes to)
+    static std::function<bool(s32 node)> CellGoal(const NavGraph& nav, s32 target, const std::vector<s32>* regions = nullptr, s32 from = -1);
 
     std::string Name() const override
     {
@@ -1247,6 +1442,11 @@ public:
     {
         mHurry = hurry;
     }
+    // As if chased all the way: at a run, and into the running jumps, rolls and drops from the run with no stop
+    void SetChased(bool chased)
+    {
+        mChased = chased;
+    }
     // Over the floors of Scrabs too, the way being by them or none (Bot::EdgeCostFn's pastScrabs)
     void SetPastScrabs(bool past)
     {
@@ -1319,6 +1519,7 @@ private:
     s32 mReflexes = -1;
     bool mPastScrabs = false;
     bool mHurry = false;
+    bool mChased = false;
     bool mDropTimed = false;
     // Turned away from a running jump with a one-cell run-up, so that its run starts out of the turn
     bool mJumpTurned = false;
@@ -1427,6 +1628,13 @@ private:
     bool mFallerUnder = false;
     bool mFleechAwakeHere = false;
     s32 mLandWaits = 0;
+    // Frames held back for AO's swinging balls and bats (AoSwingHold)
+    s32 mSwingWaits = 0;
+    // (down on purpose for them: not stood up again by the way on, AoSwingHold says when)
+    bool mSwingDuck = false;
+    // (AO: stopped on a foot switch whose rock comes down on the way on: where, and when the stop was asked for, WalkStep)
+    s32 mPlateStopX = 0;
+    u32 mPlateStopFrame = 0;
     // Steps spent at a door waiting for a lock's ghost to open it
     s32 mGhostWaits = 0;
     // Steps spent under a hoist until the Slig that walks the floor over it has its back to him
@@ -1596,6 +1804,8 @@ private:
     // Flying mines: frames spent watching them and waiting for them, and crouched where one goes over his head
     s32 mBombWatch = 0;
     s32 mBombWait = 0;
+    // (AO: and waiting for their laps to be known before a way they leave no time for is given up)
+    s32 mBombUnknownWaits = 0;
     bool mBombDuck = false;
     // Hung from a far edge for the flying mines to go over (HangGap): up when they leave the time
     bool mMineHang = false;
@@ -1902,6 +2112,30 @@ private:
 // A blind Mudokon is called from the wheel's side of it, walks until the wheel stops it, and is told to work
 // One task and then another: the first to its end, then the second (a failure of either is the whole's)
 // Buttons held a while once, then done (a word said: AO's hello that wakes a Slig asleep on the screen)
+// AO: into a Slog kennel's trigger zone as far as the cell mTrigger, and back up at once by the running jump from there to the
+// ledge cell mLedge, pulled up (Domain's KennelLure): the Slog it lets out is under the ledge when he is up
+class LureKennelTask final : public Task
+{
+public:
+    LureKennelTask(s32 trigger, s32 ledge)
+        : mTrigger(trigger)
+        , mLedge(ledge)
+    {
+    }
+    std::string Name() const override
+    {
+        return "Set off the kennel and back up";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mTrigger;
+    s32 mLedge;
+    // 0 to the trigger cell, 1 the jump, 2 up onto the ledge
+    s32 mPhase = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
 class PressTask final : public Task
 {
 public:
@@ -2180,6 +2414,8 @@ private:
     s32 mHereBoys = 0;
     s32 mHereWalk = 0;
     s32 mSlogShots = 0;
+    // (AO: frames spent calling an awake Slog off along its level to it, to be shot)
+    s32 mFarCalls = 0;
     u32 mEntity;
     bool mShootIt;
     s32 mShootFrames = 0;
@@ -2213,6 +2449,14 @@ public:
     {
         mShootSlig = sligPlusOne;
     }
+    // AO: and then this one (+ 1), walked on to from there, after any given before
+    void ShootNext(u32 sligPlusOne)
+    {
+        if (sligPlusOne != 0)
+        {
+            mShootNext.push_back(sligPlusOne);
+        }
+    }
     // AO: the Slog (+ 1) to call with "Here boy" and set on that Slig with "Get 'em", not shot till then
     void SetSlog(u32 slogPlusOne)
     {
@@ -2235,6 +2479,11 @@ private:
     u32 mLever = 0;
     u32 mLever2 = 0;
     u32 mShootSlig = 0;
+    std::vector<u32> mShootNext;
+    // AO: the lift stop the Slig first rode a lift away from, on Abe's level (a node, -1: none), and whether it is riding
+    // it back there for him before it is burst
+    s32 mLiftBack = -1;
+    bool mLiftReturning = false;
     u32 mTaking = 0;
     // (the last Slog on its level it shot at: where, and when it was seen)
     s32 mSlogLastX = 0;
@@ -3473,8 +3722,11 @@ private:
 class ScrabLureTask final : public Task
 {
 public:
-    explicit ScrabLureTask(s32 top)
+    // paramites: the web Paramites that come down onto the ledge (Domain::ParamiteWebHoist), not Scrabs: hung from it
+    // until they have run off past him, then up
+    explicit ScrabLureTask(s32 top, bool paramites = false)
         : mTop(top)
+        , mParamites(paramites)
     {
     }
     ~ScrabLureTask() override;
@@ -3486,6 +3738,13 @@ public:
 
 private:
     s32 mTop;
+    bool mParamites = false;
+    // Paramites: the running jump along the floor below that catches the hoist (-2: not looked for, -1: none), taken
+    // in place of the stop under it (they may be after him), and whether he is off on it
+    s32 mJump = -2;
+    bool mJumped = false;
+    // Paramites: on the way to the top by a chased GoTo (from another floor than the jump's)
+    bool mUpGo = false;
     // 0 to the foot of the hoist, 1 up to hang, 2 hanging until they are far off, 3 on top until one runs at him,
     // 4 hanging until it has gone over, 5 up again
     s32 mPhase = 0;
@@ -3942,6 +4201,10 @@ public:
         return "Exit " + std::to_string(mExit);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    s32 ExitIndex() const
+    {
+        return mExit;
+    }
 
 private:
     s32 mExit;
@@ -3953,6 +4216,8 @@ private:
     std::unique_ptr<GoToTask> mPortalGo;
     bool mAtChant = false;
     s32 mPortalChants = 0;
+    // (AO: a bird portal gone into at a running jump from three cells off: stepped back a cell for its run up)
+    bool mPortalRunUp = false;
     s32 mStartPath = -1;
     s32 mStartLevel = -1;
 };

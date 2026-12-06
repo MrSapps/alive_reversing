@@ -866,7 +866,60 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
         const double t = span > 0.0 ? (s - round[i]) / span : 0.0;
         return Pt{static_cast<s32>((xs[i] + t * (xs[i + 1] - xs[i])) * 256.0), static_cast<s32>((ys[i] + t * (ys[i + 1] - ys[i])) * 256.0)};
     };
-    // (not yet on it: on the way in, where Place goes by what it saw)
+    const double top = track.mPace / 256.0;
+    const double accel = track.mHalf ? 0.25 : 0.5;
+    // Gone on from a place on the round with a pace and a state (0 going, 1 slowing, 2 stopped), for the frames left
+    const auto run = [&](double s, double v, s32 state, s32 wait, s32 stops)
+    {
+        while (bomb.mFuture.size() <= 700)
+        {
+            bomb.mFuture.push_back(place(s));
+            bomb.mFutureStops.push_back(stops);
+            if (state == 2)
+            {
+                if (wait-- <= 0)
+                {
+                    state = 0;
+                    v = 0.0;
+                }
+                continue;
+            }
+            if (state == 1)
+            {
+                v -= accel;
+                if (v <= 0.0)
+                {
+                    state = 2;
+                    wait = track.mMinStop;
+                    stops++;
+                    continue;
+                }
+                s += bomb.mDir * v;
+                continue;
+            }
+            v = std::min(top, v + accel);
+            const double from = s;
+            s += bomb.mDir * v;
+            for (const double stop : bomb.mDir >= 0 ? track.mStopAt : track.mStopAtBack)
+            {
+                // (past one this frame, round the lap either way)
+                for (s32 wrap = -1; wrap <= 1 && state == 0; wrap++)
+                {
+                    const double at = stop + wrap * lap;
+                    if ((from - at) * (s - at) <= 0.0 && from != at)
+                    {
+                        state = 1;
+                    }
+                }
+            }
+        }
+    };
+    bomb.mFuture.clear();
+    bomb.mFutureStops.clear();
+    // (not yet on it: on the lines that lead into it, gone along at its pace into the round at its first corner. Zulag 3's
+    // Door #2, path 5: the mine the lever of 329 sets going is on 641..539,651 for its first 20 frames or so, and with
+    // where it went from there not worked out, every cell its track comes near counted as never clear: there was nowhere
+    // to run to from under the other mine, and he went on into it.)
     double off = -1.0;
     for (std::size_t i = 0; i + 1 < n; i++)
     {
@@ -879,9 +932,58 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
     }
     if (off > 4.0)
     {
-        bomb.mFuture.clear();
-        bomb.mFutureStops.clear();
         bomb.mHoverS = -1.0;
+        const std::size_t leadCorners = track.mLoopFrom > 0 ? static_cast<std::size_t>(track.mLoopFrom) + 1 : 0;
+        if (leadCorners < 2 || leadCorners > track.mXs.size())
+        {
+            return;
+        }
+        std::vector<double> lead{0.0};
+        for (std::size_t i = 1; i < leadCorners; i++)
+        {
+            lead.push_back(lead.back() + std::hypot(static_cast<double>(track.mXs[i] - track.mXs[i - 1]), static_cast<double>(track.mYs[i] - track.mYs[i - 1])));
+        }
+        double sl = 0.0;
+        double dl = -1.0;
+        for (std::size_t i = 0; i + 1 < leadCorners; i++)
+        {
+            const double sx = track.mXs[i + 1] - track.mXs[i];
+            const double sy = track.mYs[i + 1] - track.mYs[i];
+            const double len2 = sx * sx + sy * sy;
+            const double t = len2 > 0.0 ? std::max(0.0, std::min(1.0, ((bomb.mNow.mX / 256.0 - track.mXs[i]) * sx + (bomb.mNow.mY / 256.0 - track.mYs[i]) * sy) / len2)) : 0.0;
+            const double d = std::hypot(track.mXs[i] + t * sx - bomb.mNow.mX / 256.0, track.mYs[i] + t * sy - bomb.mNow.mY / 256.0);
+            if (dl < 0.0 || d < dl)
+            {
+                dl = d;
+                sl = lead[i] + t * std::sqrt(len2);
+            }
+        }
+        if (dl > 8.0)
+        {
+            return;
+        }
+        const auto placeLead = [&](double at)
+        {
+            std::size_t i = 0;
+            while (i + 2 < leadCorners && lead[i + 1] < at)
+            {
+                i++;
+            }
+            const double span = lead[i + 1] - lead[i];
+            const double t = span > 0.0 ? std::min(1.0, (at - lead[i]) / span) : 0.0;
+            return Pt{static_cast<s32>((track.mXs[i] + t * (track.mXs[i + 1] - track.mXs[i])) * 256.0), static_cast<s32>((track.mYs[i] + t * (track.mYs[i + 1] - track.mYs[i])) * 256.0)};
+        };
+        // (it sets off from a stand, up half a pixel a frame to its pace: AO's MovingBomb, eMoving_2)
+        double v = bomb.mLastStep / 256.0;
+        while (sl < lead.back() && bomb.mFuture.size() <= 700)
+        {
+            bomb.mFuture.push_back(placeLead(sl));
+            bomb.mFutureStops.push_back(0);
+            v = std::min(top, v + accel);
+            sl += v;
+        }
+        bomb.mDir = 1;
+        run(sl - lead.back(), v, 0, 0, 0);
         return;
     }
     const double was = bomb.mHoverS;
@@ -898,59 +1000,28 @@ void BombCycle::Hover(Bomb& bomb, const Track& track) const
             bomb.mDir = ds >= 0.0 ? 1 : -1;
         }
     }
-    const double top = track.mPace / 256.0;
-    const double accel = track.mHalf ? 0.25 : 0.5;
     double v = bomb.mLastStep / 256.0;
     // (0 going, 1 slowing, 2 stopped)
-    s32 state = bomb.mStill > 0 || bomb.mNow.mWaitLeft >= 0 ? 2 : bomb.mSlowing ? 1 : 0;
+    // (slowing only past a stopper it has come into, within the way it takes to stop from its top pace: AO's MovingBomb
+    // slows only there (eStopMoving_3). Round a corner it moves less as the crow flies too, which was taken for slowing:
+    // Zulag 3's Door #2, path 5, the mine of 393,652 worked out to stop for 30 frames at each corner of its bottom, and
+    // up its right side half a lap late. The lever of 329 and the climbs by it timed to that killed him.)
+    bool nearStop = false;
+    {
+        const double reach = top * top / (2.0 * accel) + 8.0;
+        for (const double stop : bomb.mDir >= 0 ? track.mStopAt : track.mStopAtBack)
+        {
+            double past = (s - stop) * (bomb.mDir >= 0 ? 1.0 : -1.0);
+            past = std::fmod(std::fmod(past, lap) + lap, lap);
+            nearStop = nearStop || past <= reach;
+        }
+    }
+    s32 state = bomb.mStill > 0 || bomb.mNow.mWaitLeft >= 0 ? 2 : bomb.mSlowing && nearStop ? 1 : 0;
     // (the wait at the stop it is at as it is seen to be, else the least it can be, and that it can be longer)
     const bool knownWait = state == 2 && bomb.mNow.mWaitLeft >= 0;
     s32 wait = knownWait ? bomb.mNow.mWaitLeft : state == 2 ? std::max(0, track.mMinStop - bomb.mStill) : 0;
     s32 stops = state == 2 && !knownWait ? 1 : 0;
-    bomb.mFuture.clear();
-    bomb.mFutureStops.clear();
-    for (s32 k = 0; k <= 700; k++)
-    {
-        bomb.mFuture.push_back(place(s));
-        bomb.mFutureStops.push_back(stops);
-        if (state == 2)
-        {
-            if (wait-- <= 0)
-            {
-                state = 0;
-                v = 0.0;
-            }
-            continue;
-        }
-        if (state == 1)
-        {
-            v -= accel;
-            if (v <= 0.0)
-            {
-                state = 2;
-                wait = track.mMinStop;
-                stops++;
-                continue;
-            }
-            s += bomb.mDir * v;
-            continue;
-        }
-        v = std::min(top, v + accel);
-        const double from = s;
-        s += bomb.mDir * v;
-        for (const double stop : bomb.mDir >= 0 ? track.mStopAt : track.mStopAtBack)
-        {
-            // (past one this frame, round the lap either way)
-            for (s32 wrap = -1; wrap <= 1 && state == 0; wrap++)
-            {
-                const double at = stop + wrap * lap;
-                if ((from - at) * (s - at) <= 0.0 && from != at)
-                {
-                    state = 1;
-                }
-            }
-        }
-    }
+    run(s, v, state, wait, stops);
 }
 
 BombCycle::Pt BombCycle::Place(const Bomb& bomb, s32 frames)
@@ -1151,7 +1222,9 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
         // track (not one that goes from the start: its laps are worked out as they go). Zulag 3's
         // Door #2, path 5, the mine of 604 that the lever of 329 sets going, worked out to stay where it was, and up onto
         // the ledge of 565 he came into it)
-        if (mMapLaps && track && track->mWakeSwitch > 1 && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), track->mWakeSwitch) != mSwitchesOn.end() && !b.mLapped && !track->mXs.empty())
+        // (not once Hover has worked out where it goes from here, along the lines into its round too)
+        if (mMapLaps && track && track->mWakeSwitch > 1 && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), track->mWakeSwitch) != mSwitchesOn.end() && !b.mLapped && !track->mXs.empty() &&
+            b.mFuture.empty())
         {
             Box area{*std::min_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mLeft, *std::min_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mTop,
                      *std::max_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mRight, *std::max_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mBottom};

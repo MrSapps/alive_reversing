@@ -16,6 +16,7 @@
 #include "../../AliveLibAE/Input.hpp"
 #include "../../AliveLibAO/Abe.hpp"
 #include "../../AliveLibAO/Bat.hpp"
+#include "../../AliveLibAO/ZBall.hpp"
 #include "../../AliveLibAO/FallingItem.hpp"
 #include "../../AliveLibAO/MovingBomb.hpp"
 #include "../../AliveLibAO/Rock.hpp"
@@ -35,6 +36,7 @@
 #include "../../AliveLibAE/FlyingSlig.hpp"
 #include "../../AliveLibAE/Slog.hpp"
 #include "../GameObjects/BaseThrowable.hpp"
+#include "../GameObjects/ThrowableArray.hpp"
 #include "../../AliveLibAE/Fleech.hpp"
 #include "../../AliveLibAE/Paramite.hpp"
 #include "../../AliveLibAE/SlapLock.hpp"
@@ -45,6 +47,7 @@
 #include "../../AliveLibAO/DDCheat.hpp"
 #include "../../AliveLibAO/MotionDetector.hpp"
 #include "../../AliveLibAO/Scrab.hpp"
+#include "../../AliveLibAO/Paramite.hpp"
 #include "../../AliveLibAO/SlingMudokon.hpp"
 #include "../../AliveLibAO/ChimeLock.hpp"
 #include "../../AliveLibAO/Elum.hpp"
@@ -628,6 +631,12 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 case ReliveTypes::eDeathDrop:
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eDeathDrop, tlv, camera, id));
                     break;
+                case ReliveTypes::eStartController:
+                    if (!in.mIsAe)
+                    {
+                        in.mFeatures.push_back(MakeFeature(FeatureKind::eStartController, tlv, camera, id));
+                    }
+                    break;
                 case ReliveTypes::eBat:
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eBat, tlv, camera, id));
                     break;
@@ -1152,6 +1161,49 @@ static void MarkGlukkonHelp(World& world)
     }
 }
 
+// AO: what lets each rolling ball go (EntityKind::eRollingBall): a stopper in its way that lowers when its own switch is
+// set (RollingBallStopper), and the plate or the invisible switch that sets that switch. The Paramonian Temple's path 2:
+// the plate of 119 at 5474, the stopper's ball switch 120, the ball at 5677.
+static void LinkRollingBalls(BinaryPath& path, World& world)
+{
+    for (Entity& ball : world.mEntities)
+    {
+        if (ball.mKind != EntityKind::eRollingBall)
+        {
+            continue;
+        }
+        ball.mInputs[1] = ball.mSwitch;
+        for (s32 pass = 0; pass <= 1; pass++)
+        {
+            for (auto& cam : path.GetCameras())
+            {
+                if (!cam)
+                {
+                    continue;
+                }
+                for (auto& upTlv : cam->mTlvs.mTlvs)
+                {
+                    const relive::Path_TLV& tlv = *upTlv;
+                    if (pass == 0 && tlv.mTlvType == ReliveTypes::eRollingBallStopper && ball.mSwitch > 1 &&
+                        static_cast<const relive::Path_RollingBallStopper&>(tlv).mBallSwitchId == ball.mSwitch)
+                    {
+                        ball.mInputs[1] = static_cast<const relive::Path_RollingBallStopper&>(tlv).mStopperSwitchId;
+                    }
+                    const bool plate = tlv.mTlvType == ReliveTypes::eFootSwitch && static_cast<const relive::Path_FootSwitch&>(tlv).mSwitchId == ball.mInputs[1];
+                    const bool zone = tlv.mTlvType == ReliveTypes::eInvisibleSwitch && static_cast<const relive::Path_InvisibleSwitch&>(tlv).mSwitchId == ball.mInputs[1];
+                    if (pass == 1 && ball.mInputs[1] > 1 && (plate || zone))
+                    {
+                        ball.mInputs[2] = tlv.mTopLeftX;
+                        ball.mInputs[3] = tlv.mBottomRightX;
+                        ball.mInputs[4] = tlv.mBottomRightY;
+                        ball.mInputs[6] = plate ? 1 : 2;
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void BuildEntities(BinaryPath& path, World& world)
 {
     const bool isAe = GetGameType() == GameType::eAe;
@@ -1165,6 +1217,9 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mSlogsAsleepAt.clear();
     world.mSlogAsleepTlvs.clear();
     world.mAoSlogsAsleep.clear();
+    world.mAoSlogAsleepTlvs.clear();
+    world.mAoPlates.clear();
+    world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
     world.mFallersAt.clear();
     world.mNoFlier.clear();
@@ -1275,6 +1330,26 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mSwitch = World::HazardSwitch(e.mId);
                     keep = GetGameType() == GameType::eAo;
                     break;
+                case ReliveTypes::eHoneySack:
+                    e.mKind = EntityKind::eHoneySack;
+                    e.mHalf = static_cast<const relive::Path_HoneySack&>(tlv).mScale == relive::reliveScale::eHalf;
+                    keep = GetGameType() == GameType::eAo;
+                    break;
+                case ReliveTypes::eRollingBall:
+                {
+                    const auto& t = static_cast<const relive::Path_RollingBall&>(tlv);
+                    e.mKind = EntityKind::eRollingBall;
+                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    e.mSwitch = t.mReleaseSwitchId;
+                    e.mInputs[0] = t.mRollDirection == relive::reliveXDirection::eLeft ? -1 : 1;
+                    keep = GetGameType() == GameType::eAo;
+                    break;
+                }
+                case ReliveTypes::eBeeSwarmHole:
+                    e.mKind = EntityKind::eBeeHole;
+                    e.mInputs[0] = static_cast<s32>(static_cast<const relive::Path_BeeSwarmHole&>(tlv).mMovementType);
+                    keep = GetGameType() == GameType::eAo;
+                    break;
                 case ReliveTypes::eBeeNest:
                     e.mKind = EntityKind::eBeeNest;
                     e.mSwitch = static_cast<const relive::Path_BeeNest&>(tlv).mSwitchId;
@@ -1310,6 +1385,13 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mSwitch = World::HazardSwitch(e.mId);
                     break;
                 }
+                case ReliveTypes::eTimedMine:
+                    e.mKind = EntityKind::eTimedMine;
+                    keep = GetGameType() == GameType::eAo;
+                    e.mHalf = static_cast<const relive::Path_TimedMine&>(tlv).mScale == relive::reliveScale::eHalf;
+                    // (mInputs[0]: the frames it ticks for once slapped)
+                    e.mInputs[0] = static_cast<const relive::Path_TimedMine&>(tlv).mTicksUntilExplosion;
+                    break;
                 case ReliveTypes::eMine:
                     e.mKind = EntityKind::eMine;
                     e.mHalf = static_cast<const relive::Path_Mine&>(tlv).mScale == relive::reliveScale::eHalf;
@@ -1471,7 +1553,6 @@ static void BuildEntities(BinaryPath& path, World& world)
                 case ReliveTypes::eMeatSack:
                     // (a sack like the other: what it gives is meat)
                     e.mKind = EntityKind::eRockSack;
-                    keep = GetGameType() == GameType::eAe;
                     e.mHalf = static_cast<const relive::Path_MeatSack&>(tlv).mScale == relive::reliveScale::eHalf;
                     e.mInputs[0] = static_cast<const relive::Path_MeatSack&>(tlv).mMeatAmount;
                     e.mInputs[1] = 1;
@@ -1648,7 +1729,6 @@ static void BuildEntities(BinaryPath& path, World& world)
                 {
                     const auto& t = static_cast<const relive::Path_Paramite&>(tlv);
                     e.mKind = EntityKind::eParamite;
-                    keep = GetGameType() == GameType::eAe;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mInputs[0] = static_cast<s32>(t.mEntranceType);
                     e.mInputs[1] = t.mSurpriseWebSwitchId;
@@ -1745,6 +1825,8 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (mInputs[6]: 1 for one the map has stand and listen where it is, AO's Slig::Brain_Idle: it walks no beat, and
                     // turns only to a noise or a word)
                     e.mInputs[6] = t.mStartState == relive::Path_Slig::StartState::Listening ? 1 : 0;
+                    // (mInputs[7]: 1 for one in the background that shoots into the foreground, whatever it starts as)
+                    e.mInputs[7] = e.mHalf && t.mCanZShoot ? 1 : 0;
                     SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax);
                     break;
                 }
@@ -1848,10 +1930,16 @@ static void BuildEntities(BinaryPath& path, World& world)
             else if (e.mKind == EntityKind::eSlog && GetGameType() == GameType::eAo)
             {
                 world.mAoSlogsAsleep.push_back(e);
+                world.mAoSlogAsleepTlvs.push_back(&tlv);
+            }
+            else if (e.mKind == EntityKind::eFootSwitch && GetGameType() == GameType::eAo)
+            {
+                world.mAoPlates.push_back(e);
             }
         }
     }
     MarkGlukkonHelp(world);
+    LinkRollingBalls(path, world);
 }
 
 // Which flying Sligs are to be got rid of before their stretch is gone into (FeatureKind::eDanger with mA 1)
@@ -2183,44 +2271,6 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
         const s32 y = (floor->mY1 + floor->mY2) / 2;
         s32 x1 = std::min(floor->mX1, floor->mX2);
         s32 x2 = std::max(floor->mX1, floor->mX2);
-        // (a line that ends in a screen's void, past what is shown, goes on as the floor at its height on the next screen:
-        // it backs off along it over the gap, as he walks. The Paramonian Temple's path 4, camera 9: the one of 4327 ran on
-        // ahead of him onto camera 8's floor, to 3387.)
-        const auto shown = [](s32 at)
-        {
-            const s32 local = at - (at >= 0 ? at / 1024 : (at - 1023) / 1024) * 1024;
-            return local >= 240 && local <= 615;
-        };
-        for (s32 guard = 0; guard < 4; guard++)
-        {
-            bool on = false;
-            for (const NavLine& line : lines.mLines)
-            {
-                const s32 lx1 = std::min(line.mX1, line.mX2);
-                const s32 lx2 = std::max(line.mX1, line.mX2);
-                if (line.mType != floor->mType || std::abs((line.mY1 + line.mY2) / 2 - y) > 10)
-                {
-                    continue;
-                }
-                // (and a gap it hops, three cells or less: the Paramonian Temple's path 4, the one of 2577 on 2451..2884 was
-                // over the gap at 2405..2451 on 2155..2405 later, and struck him there as he came onto that screen)
-                const s32 hop = 3 * NavGraph::GridStep(floor->mType == 4);
-                if (lx2 < x1 && lx2 >= x1 - (shown(x1) ? hop : 700))
-                {
-                    x1 = lx1;
-                    on = true;
-                }
-                if (lx1 > x2 && lx1 <= x2 + (shown(x2) ? hop : 700))
-                {
-                    x2 = lx2;
-                    on = true;
-                }
-            }
-            if (!on)
-            {
-                break;
-            }
-        }
         for (const NavLine& line : lines.mLines)
         {
             const bool wall = half ? (line.mType == 5 || line.mType == 6) : (line.mType == 1 || line.mType == 2);
@@ -2341,6 +2391,261 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
                 in->mFeatures.push_back(f);
             }
         }
+    }
+}
+
+// AO: the ends of each Paramite's floor (from wall to wall, or the line's end) where it can be cornered: Paramite.cpp,
+// Brain_0_Patrol, one on its own backs off from him while he is within six cells of it, turns at the end of its floor
+// (two cells from it) and strikes once he is within three. Where it stands, or two cells in from an end, and three cells
+// and a half on from there, is a stretch nothing is gone into while it is to be feared there (FeatureKind::eDanger,
+// World::ParamiteCornerSwitch): meat thrown away from that end draws it off. Paramonian Temple's path 2, the hoist down
+// at 1514,1280 with the Paramite at 1537: "Toss the meat back to your right to distract the Paramite and continue left and
+// lower yourself down". In mInputs[3] and [4] the inner ends of the two stretches (0: none), [5] the floor's height,
+// [6] and [7] its ends. Only those that patrol from the start: one up a web comes down where Abe is.
+static void MarkParamiteCorners(NavInput* in, World& world)
+{
+    const NavInput& lines = *in;
+    if (lines.mIsAe)
+    {
+        return;
+    }
+    for (Entity& e : world.mEntities)
+    {
+        if (e.mKind != EntityKind::eParamite || e.mInputs[0] != 0)
+        {
+            continue;
+        }
+        const s32 x = e.mX1;
+        const NavLine* floor = nullptr;
+        for (const NavLine& line : lines.mLines)
+        {
+            if ((line.mType == 0 || line.mType == 4) && std::min(line.mX1, line.mX2) <= x && std::max(line.mX1, line.mX2) >= x && std::abs((line.mY1 + line.mY2) / 2 - e.mY2) <= 25 &&
+                (!floor || line.mType == (e.mHalf ? 4 : 0)))
+            {
+                floor = &line;
+            }
+        }
+        if (!floor)
+        {
+            continue;
+        }
+        const bool half = floor->mType == 4;
+        const s32 y = (floor->mY1 + floor->mY2) / 2;
+        s32 x1 = std::min(floor->mX1, floor->mX2);
+        s32 x2 = std::max(floor->mX1, floor->mX2);
+        // (a line that ends in a screen's void, past what is shown, goes on as the floor at its height on the next screen:
+        // it backs off along it over the gap, as he walks. The Paramonian Temple's path 4, camera 9: the one of 4327 ran on
+        // ahead of him onto camera 8's floor, to 3387.)
+        const auto shown = [](s32 at)
+        {
+            const s32 local = at - (at >= 0 ? at / 1024 : (at - 1023) / 1024) * 1024;
+            return local >= 240 && local <= 615;
+        };
+        for (s32 guard = 0; guard < 4; guard++)
+        {
+            bool on = false;
+            for (const NavLine& line : lines.mLines)
+            {
+                const s32 lx1 = std::min(line.mX1, line.mX2);
+                const s32 lx2 = std::max(line.mX1, line.mX2);
+                if (line.mType != floor->mType || std::abs((line.mY1 + line.mY2) / 2 - y) > 10)
+                {
+                    continue;
+                }
+                // (and a gap it hops, three cells or less: the Paramonian Temple's path 4, the one of 2577 on 2451..2884 was
+                // over the gap at 2405..2451 on 2155..2405 later, and struck him there as he came onto that screen)
+                const s32 hop = 3 * NavGraph::GridStep(floor->mType == 4);
+                if (lx2 < x1 && lx2 >= x1 - (shown(x1) ? hop : 700))
+                {
+                    x1 = lx1;
+                    on = true;
+                }
+                if (lx1 > x2 && lx1 <= x2 + (shown(x2) ? hop : 700))
+                {
+                    x2 = lx2;
+                    on = true;
+                }
+            }
+            if (!on)
+            {
+                break;
+            }
+        }
+        for (const NavLine& line : lines.mLines)
+        {
+            const bool wall = half ? (line.mType == 5 || line.mType == 6) : (line.mType == 1 || line.mType == 2);
+            if (!wall || std::min(line.mY1, line.mY2) > y - 10 || std::max(line.mY1, line.mY2) < y - 10)
+            {
+                continue;
+            }
+            const s32 wx = (line.mX1 + line.mX2) / 2;
+            if (wx < x && wx >= x1)
+            {
+                x1 = wx;
+            }
+            else if (wx > x && wx <= x2)
+            {
+                x2 = wx;
+            }
+        }
+        // (one with another on its screen and floor is no lone one: Paramite.cpp's AnotherParamiteNear sets them both after
+        // him, and they follow him off the screen. The Paramonian Temple's escape, camera 3: the two of 3462 and 3537 ran on
+        // after him into camera 4, and a corner at the line's end at 3804 cut the only way on.)
+        bool pack = false;
+        for (const Entity& o : world.mEntities)
+        {
+            pack = pack || (&o != &e && o.mKind == EntityKind::eParamite && !o.mGone && o.mHalf == e.mHalf && std::abs(o.mY2 - e.mY2) <= 30 && std::abs(o.mX1 - e.mX1) <= 400);
+        }
+        // (it is put at its TLV's left edge: the Paramonian Temple's path 2, at 1525 for the TLV of 1525..1549. Stopped at
+        // 1614 he was not struck.)
+        const s32 cell = NavGraph::GridStep(half);
+        const s32 reach = 3 * cell + cell / 2;
+        e.mInputs[3] = !pack ? std::min(x2, std::min(e.mX1, x1 + 2 * cell) + reach) : 0;
+        e.mInputs[4] = !pack ? std::max(x1, std::max(e.mX1, x2 - 2 * cell) - reach) : 0;
+        e.mInputs[5] = y;
+        e.mInputs[6] = x1;
+        e.mInputs[7] = x2;
+        if (e.mGone)
+        {
+            continue;
+        }
+        for (s32 side = 0; side <= 1; side++)
+        {
+            if (e.mInputs[3 + side] == 0)
+            {
+                continue;
+            }
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = side == 0 ? x1 : e.mInputs[4];
+            f.mX2 = side == 0 ? e.mInputs[3] : x2;
+            f.mY1 = y - 60;
+            f.mY2 = y + 6;
+            f.mHalf = half;
+            f.mA = 2;
+            f.mId = e.mId;
+            f.mSwitch = World::ParamiteCornerSwitch(e.mId, side);
+            in->mFeatures.push_back(f);
+            // (come down onto the floor's own end, the corner is behind him and it backs off from him along the floor, the
+            // other way: only along the floor is that end gone into with it there. The Paramonian Temple's path 6, the lever
+            // floor of 528..770: hung and dropped onto 540 with the Paramite of camera 1 at 590, it ran off right into camera
+            // 1 (d23/hd1.txt). Not an end cell that is all of the stretch.)
+            if (side == 0)
+            {
+                f.mX1 = x1 + cell + 1;
+            }
+            else
+            {
+                f.mX2 = x2 - cell - 1;
+            }
+            if (f.mX1 <= f.mX2)
+            {
+                f.mA = 3;
+                in->mFeatures.push_back(f);
+            }
+        }
+    }
+}
+
+// AO: the way the swarms of a bee hole go up along its track (BeeSwarmHole's follow_path kind: one every so often
+// along the track lines from the hole, BeeSwarm setting upon whatever it passes): nothing above the hole's own floor
+// by the track is gone into while it is open (FeatureKind::eDanger). A rolling ball stops one up for good: the engine
+// puts the Paramonian Temple's path 2's in its hole once it has fallen (RollingBall.cpp), its switch then on. That path:
+// the hole at 2511,1270 and the ledge of the bell stone at 2413..2513,1174 over it, stung to death six times over.
+static void MarkBeeHoles(NavInput& in, World& world, bool ballFillsHole)
+{
+    for (Entity& hole : world.mEntities)
+    {
+        if (hole.mKind != EntityKind::eBeeHole || hole.mInputs[0] != static_cast<s32>(relive::Path_BeeSwarmHole::MovementType::eFollowPath))
+        {
+            continue;
+        }
+        hole.mSwitch = 0;
+        for (const Entity& ball : world.mEntities)
+        {
+            hole.mSwitch = ballFillsHole && ball.mKind == EntityKind::eRollingBall && ball.mSwitch > 1 ? ball.mSwitch : hole.mSwitch;
+        }
+        if (hole.mSwitch <= 1)
+        {
+            continue;
+        }
+        // (the track: from the line that starts in the hole, on by each one's next)
+        s32 at = -1;
+        for (std::size_t i = 0; i < in.mLines.size() && at < 0; i++)
+        {
+            const NavLine& l = in.mLines[i];
+            if (l.mType == 8 && ((l.mX1 >= hole.mX1 - 10 && l.mX1 <= hole.mX2 + 10 && l.mY1 >= hole.mY1 - 10 && l.mY1 <= hole.mY2 + 40) ||
+                                 (l.mX2 >= hole.mX1 - 10 && l.mX2 <= hole.mX2 + 10 && l.mY2 >= hole.mY1 - 10 && l.mY2 <= hole.mY2 + 40)))
+            {
+                at = static_cast<s32>(i);
+            }
+        }
+        // (back to its first line: the one found may be any of those by the hole)
+        for (s32 guard = 0; at >= 0 && guard < 100; guard++)
+        {
+            s32 before = -1;
+            for (std::size_t i = 0; i < in.mLines.size(); i++)
+            {
+                before = in.mLines[i].mType == 8 && in.mLines[i].mNext == at ? static_cast<s32>(i) : before;
+            }
+            if (before < 0)
+            {
+                break;
+            }
+            at = before;
+        }
+        if (at < 0)
+        {
+            continue;
+        }
+        s32 x1 = 100000;
+        s32 x2 = -100000;
+        s32 y1 = 100000;
+        for (s32 guard = 0; at >= 0 && at < static_cast<s32>(in.mLines.size()) && guard < 200; guard++)
+        {
+            const NavLine& l = in.mLines[at];
+            x1 = std::min(x1, std::min(l.mX1, l.mX2));
+            x2 = std::max(x2, std::max(l.mX1, l.mX2));
+            y1 = std::min(y1, std::min(l.mY1, l.mY2));
+            at = l.mNext;
+        }
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = x1 - 25;
+        f.mX2 = x2 + 25;
+        f.mY1 = y1;
+        f.mY2 = hole.mY1 - 40;
+        f.mHalf = false;
+        f.mA = 1;
+        f.mId = hole.mId;
+        f.mSwitch = hole.mSwitch;
+        in.mFeatures.push_back(f);
+    }
+}
+
+// AO: the invisible switch that lets a rolling ball go (EntityKind::eRollingBall, mInputs[6] 2) is never stood in, and is
+// hopped over (FeatureKind::eHazard, mB 3: NavGraph hops over it only from far enough off it). The Paramonian Temple's
+// path 4, lever 43 at 405..479,717 with the switch of 163 at 455..479 under its right half and the ball at 284: "As you
+// approach you will trip a plate which will cause a boulder to start chasing you". Measured: hopped over from 515 to
+// 440, and back from 415 to 490, the ball stayed; from 490, in the air over 459, it was let go.
+static void MarkBallTriggers(NavInput& in, const World& world)
+{
+    for (const Entity& ball : world.mEntities)
+    {
+        if (ball.mKind != EntityKind::eRollingBall || ball.mInputs[6] != 2 || ball.mInputs[3] <= ball.mInputs[2])
+        {
+            continue;
+        }
+        NavFeature f;
+        f.mKind = FeatureKind::eHazard;
+        f.mX1 = ball.mInputs[2];
+        f.mX2 = ball.mInputs[3];
+        f.mY1 = ball.mInputs[4] - 24;
+        f.mY2 = ball.mInputs[4];
+        f.mHalf = ball.mHalf;
+        f.mB = 3;
+        f.mId = ball.mId;
+        in.mFeatures.push_back(f);
     }
 }
 
@@ -2623,6 +2928,105 @@ static void MarkSentries(NavInput& in, const World& world)
     }
 }
 
+// AO: the floor of the invisible switch that wakes a Slog the map has asleep (its anger switch), Domain::ZoneSlogs: nothing is
+// crossed onto it until that Slog is dead (its World::HazardSwitch). The Rupture Farms return's path 8: the zone of 406..507 by
+// the door of 390 sets the Slog of 291 on him; walked or rolled through, he was had at 483.
+static void MarkZoneSlogs(NavInput& in, const World& world)
+{
+    for (std::size_t i = 0; !in.mIsAe && i < world.mAoSlogsAsleep.size(); i++)
+    {
+        const Entity& slog = world.mAoSlogsAsleep[i];
+        const relive::Path_TLV* pTlv = i < world.mAoSlogAsleepTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mAoSlogAsleepTlvs[i]) : nullptr;
+        const bool gone = pTlv && pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
+        if (gone || slog.mInputs[5] <= 1 || world.Switch(slog.mInputs[5], true) != 0)
+        {
+            continue;
+        }
+        std::vector<NavFeature> zones;
+        for (const NavFeature& z : in.mFeatures)
+        {
+            if (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == slog.mInputs[5] && z.mA == 0 && (z.mAnyScale || z.mHalf == slog.mHalf) && z.mY1 <= slog.mY2 + 20 &&
+                z.mY2 >= slog.mY2 - 20)
+            {
+                zones.push_back(z);
+            }
+        }
+        for (const NavFeature& z : zones)
+        {
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = z.mX1;
+            f.mX2 = z.mX2;
+            f.mY1 = std::min(z.mY1, slog.mY2 - 40);
+            f.mY2 = std::max(z.mY2, slog.mY2 + 10);
+            f.mHalf = slog.mHalf;
+            f.mA = 1;
+            f.mId = slog.mId;
+            f.mSwitch = World::HazardSwitch(slog.mId);
+            in.mFeatures.push_back(f);
+        }
+    }
+}
+
+// AO: the Paramites up webs over a floor that a foot switch's rocks can be dropped on (Domain's PlateAmbushes): that floor,
+// and the ledges over it, aren't gone onto till they are dead (World::HazardSwitch of each). paramonia_temple path 5: run in
+// past them and up to the lever of 153 at once, he pulled it with all three under him, and every way down was into them.
+static void MarkPlateWebs(NavInput& in, const World& world)
+{
+    for (const Entity& plate : in.mIsAe ? NoneOf<Entity>() : world.mAoPlates)
+    {
+        if (plate.mGone || plate.mInputs[0] != 1 || plate.mSwitch <= 1)
+        {
+            continue;
+        }
+        const s32 px = plate.CentreX();
+        s32 dir = 0;
+        s32 far = 0;
+        for (const Entity& drop : world.mEntities)
+        {
+            if (drop.mKind != EntityKind::eDropper || drop.mGone || drop.mSwitch != plate.mSwitch || drop.mHalf != plate.mHalf || drop.mY2 >= plate.mY2)
+            {
+                continue;
+            }
+            const s32 off = drop.CentreX() - px;
+            if (std::abs(off) < 50 || std::abs(off) > 220 || (dir != 0 && (off > 0 ? 1 : -1) != dir))
+            {
+                dir = 99;
+                break;
+            }
+            dir = off > 0 ? 1 : -1;
+            far = dir > 0 ? std::max(far, drop.CentreX()) : (far == 0 ? drop.CentreX() : std::min(far, drop.CentreX()));
+        }
+        if (dir != 1 && dir != -1)
+        {
+            continue;
+        }
+        for (const Entity& web : world.mEntities)
+        {
+            const s32 wx = web.CentreX();
+            if (web.mKind != EntityKind::eParamite || web.mGone || web.mInputs[0] == 0 || web.mHalf != plate.mHalf || (wx - far) * dir <= 300 || (wx - far) * dir >= 1500)
+            {
+                continue;
+            }
+            // (from a little short of it on, the way from the switch, to well past it: the ledges over its floor, not the floor,
+            // whose ways in carry the corners of the Paramite that patrols it (MarkParamiteCorners) and take one condition
+            // each. The lever of 153 is on the ledge at 1177 over the floor of 1278, under webs at 1085: run in under them
+            // and up there, he was got on the way down.)
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = dir > 0 ? wx - 75 : wx - 400;
+            f.mX2 = dir > 0 ? wx + 400 : wx + 75;
+            f.mY1 = web.mY2 - 50;
+            f.mY2 = web.mY2 + 140;
+            f.mHalf = web.mHalf;
+            f.mA = 1;
+            f.mId = web.mId;
+            f.mSwitch = World::HazardSwitch(web.mId);
+            in.mFeatures.push_back(f);
+        }
+    }
+}
+
 static void MarkGrenadeTargets(NavInput& in, const World& world)
 {
     for (const Domain::GrenadeTarget& target : Domain::GrenadeTargets(in, world))
@@ -2703,6 +3107,8 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkFlierTargets(input, world);
     MarkRingSligs(input, world);
     MarkGrenadeTargets(input, world);
+    MarkZoneSlogs(input, world);
+    MarkPlateWebs(input, world);
     MarkSleeperMines(input, world);
     MarkSlogMines(input, world);
     MarkAoTunnelSligs(input, world);
@@ -2713,6 +3119,9 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
     MarkSlogPens(&input, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkParamiteCorners(&input, world);
+    MarkBeeHoles(input, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && pathId == 2);
+    MarkBallTriggers(input, world);
     return true;
 }
 
@@ -2750,6 +3159,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         {
             NavInput scratch = BuildNavInput(map);
             MarkRingSligs(scratch, world);
+        }
+        // (AO: the corners of the Paramites' floors, kept in their mInputs)
+        if (GetGameType() != GameType::eAe)
+        {
+            NavInput scratch = BuildNavInput(map);
+            MarkParamiteCorners(&scratch, world);
+            MarkBeeHoles(scratch, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
         }
         if (slogs && !fliers && !lockers)
         {
@@ -2820,6 +3236,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     {
         const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mSlogAsleepTlvs[i]);
         world.mSlogsAsleepGone[i] = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
+    }
+    for (std::size_t i = 0; i < world.mAoSlogAsleepTlvs.size() && i < world.mAoSlogsAsleep.size(); i++)
+    {
+        const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mAoSlogAsleepTlvs[i]);
+        world.mAoSlogsAsleep[i].mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
     }
     for (std::size_t i = 0; i < world.mSlogSpawnerTlvs.size(); i++)
     {
@@ -3034,6 +3455,122 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         {
             const AO::Bat* bat = static_cast<const AO::Bat*>(pObj);
             world.mBats.push_back({FP_GetExponent(bat->mXPos), FP_GetExponent(bat->mYPos), static_cast<s32>(bat->mBatState)});
+        }
+    }
+    // (and the round each flies, World::BatLap: from what it did a round ago, where it will be)
+    if (world.mBatLaps.size() != world.mBats.size())
+    {
+        world.mBatLaps.assign(world.mBats.size(), World::BatLap());
+    }
+    for (std::size_t i = 0; i < world.mBats.size(); i++)
+    {
+        World::BatLap& lap = world.mBatLaps[i];
+        const std::array<s32, 3>& bat = world.mBats[i];
+        const s32 now = static_cast<s32>(sGnFrame);
+        // (a rewind: what came after it never happened)
+        while (!lap.mSeen.empty() && lap.mSeen.back()[2] >= now)
+        {
+            lap.mSeen.pop_back();
+        }
+        // (off its track, or a jump: another bat, another path, or a gap in what was seen. Started over.)
+        if (bat[2] != 3 || (!lap.mSeen.empty() && (std::abs(lap.mSeen.back()[0] - bat[0]) > 30 || std::abs(lap.mSeen.back()[1] - bat[1]) > 30 || now - lap.mSeen.back()[2] > 2)))
+        {
+            lap.mSeen.clear();
+            lap.mPeriod = 0;
+        }
+        if (bat[2] != 3)
+        {
+            continue;
+        }
+        lap.mSeen.push_back({bat[0], bat[1], now});
+        if (lap.mSeen.size() > 900)
+        {
+            lap.mSeen.erase(lap.mSeen.begin(), lap.mSeen.begin() + 300);
+        }
+        // (the round: the one that the last 30 frames repeat at best, to within 5. A round is not a whole number of frames:
+        // a round on, a bat is up to a frame's flight (3 or 4) off where it was.)
+        const s32 n = static_cast<s32>(lap.mSeen.size());
+        if (lap.mPeriod == 0 && n >= 120)
+        {
+            s32 best = 0;
+            s32 bestOff = 6;
+            for (s32 period = 60; period + 30 <= n - 1; period++)
+            {
+                s32 off = 0;
+                for (s32 k = 0; k < 30 && off < bestOff; k++)
+                {
+                    const std::array<s32, 3>& a = lap.mSeen[static_cast<std::size_t>(n - 1 - k)];
+                    const std::array<s32, 3>& b = lap.mSeen[static_cast<std::size_t>(n - 1 - k - period)];
+                    off = a[2] - b[2] != period ? 99 : std::max(off, std::max(std::abs(a[0] - b[0]), std::abs(a[1] - b[1])));
+                }
+                if (off < bestOff)
+                {
+                    best = period;
+                    bestOff = off;
+                }
+            }
+            lap.mPeriod = best;
+            // (and kept for the path, unless one kept already has where it is now)
+            bool known = false;
+            for (const std::vector<std::array<s32, 2>>& track : world.mBatTracks)
+            {
+                for (const std::array<s32, 2>& p : track)
+                {
+                    known = known || (std::abs(p[0] - bat[0]) <= 2 && std::abs(p[1] - bat[1]) <= 2);
+                }
+            }
+            if (best > 0 && !known)
+            {
+                std::vector<std::array<s32, 2>> track;
+                for (s32 k = n - best; k < n; k++)
+                {
+                    track.push_back({lap.mSeen[static_cast<std::size_t>(k)][0], lap.mSeen[static_cast<std::size_t>(k)][1]});
+                }
+                world.mBatTracks.push_back(track);
+            }
+        }
+        // (its round not known yet: on one known from before, by where it has been the last three frames)
+        lap.mTrack = -1;
+        if (lap.mPeriod == 0 && n >= 3)
+        {
+            for (std::size_t t = 0; t < world.mBatTracks.size() && lap.mTrack < 0; t++)
+            {
+                const std::vector<std::array<s32, 2>>& track = world.mBatTracks[t];
+                const s32 size = static_cast<s32>(track.size());
+                for (s32 j = 0; j < size && lap.mTrack < 0; j++)
+                {
+                    bool same = true;
+                    for (s32 k = 0; k < 3 && same; k++)
+                    {
+                        const std::array<s32, 2>& p = track[static_cast<std::size_t>((j - k + size) % size)];
+                        const std::array<s32, 3>& s = lap.mSeen[static_cast<std::size_t>(n - 1 - k)];
+                        same = std::abs(p[0] - s[0]) <= 4 && std::abs(p[1] - s[1]) <= 4;
+                    }
+                    if (same)
+                    {
+                        lap.mTrack = static_cast<s32>(t);
+                        lap.mTrackAt = j;
+                    }
+                }
+            }
+        }
+    }
+    world.mZBalls.clear();
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eZBall)
+        {
+            AO::ZBall* ball = static_cast<AO::ZBall*>(pObj);
+            World::ZBallAt at;
+            at.mX = FP_GetExponent(ball->mXPos);
+            at.mY = FP_GetExponent(ball->mYPos);
+            at.mFrame = ball->GetAnimation().GetCurrentFrame();
+            at.mCounter = static_cast<s32>(ball->GetAnimation().GetFrameChangeCounter());
+            at.mDelay = static_cast<s32>(ball->GetAnimation().GetFrameDelay());
+            at.mFrames = static_cast<s32>(ball->GetAnimation().mAnimRes.mJsonPtr->mFrames.size());
+            at.mHalf = ball->GetSpriteScale() != FP_FromInteger(1);
+            world.mZBalls.push_back(at);
         }
     }
     world.mParamites.clear();
@@ -3262,6 +3799,49 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         world.mScrabs.push_back(scrab);
     }
 
+    // AO's Paramites, as AE's above. AO's brains are put in AE's numbers (AO's 0 patrol, 1 up its web, 2 stung by
+    // bees, 3 dead, 4 after him, 5 after meat): 0, 3, 1, 1, 2, 5. Its sub states and motions are AO's own.
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        // (one dead is gone, while it still lies there dying: its TLV is only marked when the object goes, a while after,
+        // and till then it was taken for where the map puts it, at its floor's corner (World::ParamiteCornerSwitch).
+        // paramonia_temple path 5: the Paramite of 465 crushed at 2477 by the rock of foot switch 8, and the plan was for
+        // leading it off again.)
+        if (pObj && pObj->Type() == ReliveTypes::eParamite && !pObj->GetDead() && pObj->mHealth <= FP_FromInteger(0))
+        {
+            for (std::size_t k = 0; k < world.mEntities.size(); k++)
+            {
+                if (world.mEntities[k].mKind == EntityKind::eParamite && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == static_cast<const AO::Paramite*>(pObj)->field_12C_tlvInfo)
+                {
+                    world.mEntities[k].mGone = true;
+                }
+            }
+        }
+        if (!pObj || pObj->Type() != ReliveTypes::eParamite || pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0))
+        {
+            continue;
+        }
+        const AO::Paramite* game = static_cast<const AO::Paramite*>(pObj);
+        ParamiteAt paramite;
+        // (AO's Paramite keeps the TLV it came from in a field of its own)
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+        {
+            if (world.mEntities[k].mKind == EntityKind::eParamite && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == game->field_12C_tlvInfo)
+            {
+                paramite.mId = world.mEntities[k].mId;
+            }
+        }
+        paramite.mX = FP_GetExponent(pObj->mXPos);
+        paramite.mY = FP_GetExponent(pObj->mYPos);
+        paramite.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+        paramite.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
+        paramite.mFacesLeft = pObj->GetAnimation().GetFlipX();
+        paramite.mBrain = game->mBrainState == &AO::Paramite::Brain_1_SurpriseWeb ? 3 : game->mBrainState == &AO::Paramite::Brain_2_Struggling || game->mBrainState == &AO::Paramite::Brain_3_Death ? 1 : game->mBrainState == &AO::Paramite::Brain_4_ChasingAbe ? 2 : game->mBrainState == &AO::Paramite::Brain_5_SpottedMeat ? 5 : 0;
+        paramite.mSub = game->mBrainSubState;
+        world.mParamites.push_back(paramite);
+    }
+
     // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
     world.mPortalsOpen.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -3344,7 +3924,10 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 
     world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
+    world.mAbeX = isAe ? (gAbe ? FP_GetExponent(gAbe->mXPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mXPos) : 0);
+    world.mAbeY = isAe ? (gAbe ? FP_GetExponent(gAbe->mYPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
     world.mRealRocks = isAe ? gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eRock_105 : gThrowableFromOverlayIdAO[map.mOverlayId] == AOTypes::eRock_70;
+    world.mThrowablesOut = !isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
     world.mLooseRocks.clear();
     for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
     {
@@ -3395,7 +3978,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             bone.mShown = map.Is_Point_In_Current_Camera(pObj->mCurrentLevel, pObj->mCurrentPath, pObj->mXPos, pObj->mYPos, 0) != 0;
             world.mBones.push_back(bone);
         }
-        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock || (isAe && (pObj->Type() == ReliveTypes::eMeat || pObj->Type() == ReliveTypes::eBone))))
+        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock || pObj->Type() == ReliveTypes::eMeat || (isAe && pObj->Type() == ReliveTypes::eBone)))
         {
             RockAt rock;
             rock.mX = FP_GetExponent(pObj->mXPos);
@@ -3732,6 +4315,24 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         world.mSentries.push_back(sentry);
     }
 
+    // AO's honey sacks: one that lies well under where it hung has been knocked down (HoneySack's eFallOnGround_2 on)
+    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eHoneySack)
+        {
+            continue;
+        }
+        const BaseAnimatedWithPhysicsGameObject* pSack = static_cast<const BaseAnimatedWithPhysicsGameObject*>(pObj);
+        for (Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eHoneySack && std::abs(FP_GetExponent(pSack->mXPos) - e.mX1) <= 30 && FP_GetExponent(pSack->mYPos) > e.mY1 + 30)
+            {
+                e.mGone = true;
+            }
+        }
+    }
+
     world.mBeesAfter.clear();
     for (s32 i = 0; !isAe && AO::gAbe && i < gBaseGameObjects->Size(); i++)
     {
@@ -4032,7 +4633,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
                     want.mLevel = f.mDestLevel < 0 ? static_cast<s32>(map.mCurrentLevel) : f.mDestLevel;
                     want.mPath = f.mDestPath;
                     // (the hub door's own: the path of a way out on the camera it leads to, Zulag 2's path 13)
-                    for (const NavFeature& on : aoHub ? in.mFeatures : std::vector<NavFeature>{})
+                    for (const NavFeature& on : aoHub ? in.mFeatures : NoneOf<NavFeature>())
                     {
                         if (on.mCamera == f.mDestCamera && on.mDestPath >= 0 && &on != &f)
                         {
@@ -4074,6 +4675,8 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkFlierTargets(in, things);
     MarkRingSligs(in, things);
     MarkGrenadeTargets(in, things);
+    MarkZoneSlogs(in, things);
+    MarkPlateWebs(in, things);
     MarkSleeperMines(in, things);
     MarkSlogMines(in, things);
     MarkAoTunnelSligs(in, things);
@@ -4084,6 +4687,9 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);
     MarkSlogPens(&in, things, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkParamiteCorners(&in, things);
+    MarkBeeHoles(in, things, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
+    MarkBallTriggers(in, things);
     return in;
 }
 

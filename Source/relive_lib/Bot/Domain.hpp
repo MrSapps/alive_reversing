@@ -174,6 +174,8 @@ enum class StepKind : u8
     eFlierLock, // the same, and fly it to Slig lock mOther and say the lock's code back to it
                 // with it
     eGrenade,   // throw a grenade at Slig mEntity from the stretch of floor of the cell mEdge
+    eZoneSlog,  // AO: from the cell mEdge, crouched, roll a grenade held mOther frames at the Slog asleep mEntity (World::mAoSlogsAsleep)
+                // that an invisible switch beside it wakes, and roll away from it (ZoneSlogTask)
                 // (Domain::GrenadeTargets)
     eCrawlerButton, // from the cell mEdge take over a naked Slig and press the button mEntity with it
     eSligLever,     // the Glukkon he is in goes to the cell mEdge and has a Slig it calls pull the lever mEntity
@@ -221,6 +223,27 @@ enum class StepKind : u8
                 // makes then is gone, then up again
     eRockBombs, // AO: from the cell mEdge, rocks thrown at the flying mines that leave no time for the way past them
                 // (World::mMineBlocked), each as one comes to where the rock goes (BombCycle, ThrowArc)
+    eRunPast,   // AO: from a cell before the cell mEdge, at a run without a stop over the screen's edge past Slig mEntity, off
+                // the end of the floor there and on to the cell mOther (Domain's RunPasts)
+    eArmMine,   // AO: to the cell mEdge beside timed mine mEntity, crouched, slapped to set it ticking, and rolled back to the
+                // cell mOther out of its blast while it gets the Slig by it (Domain::TimedMineFor). With mSetSlog (a Slog + 1): for
+                // a Slog the map has asleep beyond it, sneaked in to it and off at a run, the Slog woken to come after him into the blast
+    eKnockSack, // AO: from the cell mEdge, a rock thrown (mOther: its ThrowSpot::Kind * 2, + 1 facing left) at honey sack
+                // mEntity, and off that screen at a run from its bees, which set upon the beast eating the honey under it
+    eMeatCorner, // AO: from the cell mEdge, meat thrown (mOther: its ThrowSpot::Kind * 2, + 1 facing left; from bit 8 up the side)
+                 // to draw Paramite mEntity off that corner of its floor (World::ParamiteCornerSwitch)
+    eRollBall,   // AO: from the cell mOther onto the plate that lets rolling ball mEntity go, and at a run ahead of it to the
+                 // hoist up of the edge mEdge, out of its way
+    eSmashParamite, // AO: from the cell mEdge by lever mEntity, meat thrown (mOther: its ThrowSpot::Kind * 2, + 1 facing left)
+                    // under the thing the lever drops, and the lever pulled as the Paramite eats it there (from bit 8 up its id)
+    eMeatDash,   // AO: from the cell mOther >> 8, meat thrown over the screen's edge (mOther & 0xFF: its ThrowSpot::Kind * 2,
+                 // + 1 facing left) onto the floor of the Paramites by the hoist up of the edge mEdge, and at a run past them
+                 // as they eat to that hoist, and up it (Domain's MeatDashes)
+    ePlateAmbush, // AO: Paramites up webs over a floor, set coming down by a run past them from the cell mEdge (to the cell
+                  // mOther & 0xFFFF), back over foot switch mEntity (its rocks behind him) at a roll, off it and on again as
+                  // they come for him: its rocks come down on them (Domain's PlateAmbushes)
+    ePlateLure,  // AO: from the cell mEdge by Paramite mEntity, which follows him as he walks off, at a walk without a stop over
+                 // the foot switch that drops a rock behind him, on to the cell mOther: the rock comes down on the Paramite
 };
 
 // What a planned action means to the bot
@@ -230,14 +253,20 @@ struct DomainStep final
     s32 mEdge = -1;
     u32 mEntity = 0;
     u32 mOther = 0;
-    // eBurstSlig: a Slig (its entity + 1) the one taken over is walked to and made to shoot first
+    // eBurstSlig: a Slig (its entity + 1) the one taken over is walked to and made to shoot first (AO, eUse: the one that
+    // the Slig the lever lets out is made to shoot, Domain's SpawnedSligTakeOvers)
     u32 mTarget = 0;
+    // (AO, eUse: the ones it is walked on to and made to shoot after mTarget, in that order, each + 1)
+    std::vector<u32> mTargetsAfter;
     // (AO: the Slog to set on mTarget's Slig with the Slig taken over, + 1: "Here boy", then "Get 'em")
     u32 mSetSlog = 0;
     // (AO, eBurstSlig: the other Slig of its screen + 1, which shoots it as it is taken over and is taken over next)
     u32 mPair = 0;
     // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
     u32 mLever2 = 0;
+    // (AO, eBurstSlig: a cell + 1 in the trigger zone of the Slog kennel whose Slig a spawner makes: walked into first, and back
+    // up to the take-over cell mEdge at once by a running jump, LureKennelTask)
+    s32 mLure = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
 };
@@ -404,11 +433,26 @@ struct Domain final
     static s32 MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove);
     // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
     // floor the jump lands on, on the far side of the mine and out of its blast, or -1
-    static s32 SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge);
+    static s32 SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge, bool asNow = true);
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
-    static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr);
+    // AO: the Slig asleep that a way down on foot (a hop, a fall, a running jump, a drop) lands in the waking reach of, on its
+    // screen: the landing is a noise that wakes it (Slig::Brain_Sleeping). 0: none.
+    static s32 SleeperWokenLanding(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AO: the exit of the path (its index in NavGraph::Exits) a few cells along the floor of a cell, the other way from x (a
+    // Slig's), which he rolls out by before a Slig that wakes there is up; -1: none
+    static s32 ExitAway(const NavGraph& nav, s32 node, s32 x);
+    // overEdge (AO): a walk over a screen's edge onto a screen where such a Slig faces where he comes in from its height,
+    // no wall between, counts too (the Slig of that screen not seen from the one before)
+    static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr, bool overEdge = false);
+    // AO: the cell a lever is pulled from that the chasing Slig its spawner lets out comes down onto (it shoots the way it
+    // faces as it lands), with a cell beside it behind the Slig; or -1. side: the lever's side that is (UseTask::FixSide),
+    // aside: that cell behind.
+    // AO: the timed mine that gets Slig slig when set off, the cell beside it on the side away from the Slig it is slapped
+    // from (arm) and the cell along that way out of its blast he rolls back to (retreat); or null
+    static const Entity* TimedMineFor(const NavGraph& nav, const World& world, const Entity& slig, s32* arm, s32* retreat);
+    static s32 SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity& slig, s32* side, s32* aside = nullptr);
     // The open floor in front of a Slig that shoots from the background and keeps to where it is (Slig::Brain_Idle:
     // what it faces on its screen, out of cover, is shot at its z_shoot_delay and the aim after), where that is too
     // wide to run across on foot before it shoots: on its screen, from x1 to x2
@@ -427,8 +471,14 @@ struct Domain final
     static s32 SleeperWoken(const NavGraph& nav, const World& world, s32 node);
     // What getting off the beast by edge e costs over its own, by a Slig asleep there (0: nothing)
     static s32 DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AO: the Sligs of the map awake on the floors a lift ride goes past or to, by the shaft: a lift stops at each of its
+    // stops on the way and stands there, and he is shot from that floor (the Slig ids, into sligs; true if any)
+    static bool LiftPastSligs(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs);
     // Whether a cell he stands in on foot is in one
     static bool InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s32 node);
+    // AO: whether the screen of a full size cell has a Slig of the map in the background that shoots into the foreground
+    // and is not asleep, whatever it starts as (one that walks a beat too): what stops there is shot
+    static bool ZShotScreen(const NavGraph& nav, const World& world, s32 node);
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
@@ -633,6 +683,17 @@ struct Domain final
     // others with it, over a gap as well (measured: the Mudomo vault's path 4, up the hoist at 862,400 between
     // two of them a lift shaft apart, dead 20 frames later).
     static bool PackLevel(const NavGraph& nav, const World& world, s32 node);
+    // AO: a hoist up into the zone that drops web Paramites onto the ledge at its top (or with ones that have come
+    // down off a web on that ledge): a way of its own, taken by hanging from the ledge until they have run off it
+    // past him (ScrabLureTask). The Paramonian Temple's escape, cam 12: "climb down and hang and the Paramites will
+    // run off the edge in a rabid frenzy". Pulled up into them, he was eaten.
+    static bool ParamiteWebHoist(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AO: the switch that lets web Paramites down over the ledge at top lets one down onto another floor of that screen too:
+    // hung on there, that one comes down meanwhile, on his way on. Up at once and on instead (ScrabLureTask). The escape's
+    // cam 2: sw3's first over the ledge of 2413, its second over the ledge of 2488..2663 he hops onto and runs along.
+    // Hung 240 frames for the first, he met the second at cam 3's trap door. The walkthrough: "Turn and jump and run to
+    // the right as Paramites close in from all directions".
+    static bool ParamiteWebElsewhere(const NavGraph& nav, const World& world, s32 topNode);
     // A lever that wakes Fleeches, with a gate on its floor that one foot switch beyond it opens and one on the
     // lever's side of it shuts: the Fleeches follow him to the first and are shut in as he comes back over the
     // second (the walkthrough's way with the fifth Mudomo vault: "Walk right off the top level onto the pressure
@@ -721,6 +782,10 @@ struct Domain final
     // What a way down in front of a Slig that faces it (LandsBySlig) costs more with the Slig alive: more than a Slig taken
     // over and burst, so that that is done where it can be, and the way is still there where it can't
     static const s32 kFacingLandCost = 700;
+    // AO: coming down where it wakes a Slig asleep there (SleeperWokenLanding), with it alive: there may be no other way
+    static const s32 kSleeperWokenCost = 3000;
+    // AO: onto the stretch of a pair of Sligs awake with them alive (GameView's MarkAoSligPairs): there may be no other way
+    static const s32 kSligPairWalkCost = 3000;
     // Whether the cell at (x, y) is on a floor a Slig that is awake watches, with no shadow on that floor on its
     // screen to go by: there he is shot wherever he stands, so it is a place to be only unseen. (A Slig sees who
     // is on its floor and its screen.) Only in a path where the power to go unseen is to be had: elsewhere such a

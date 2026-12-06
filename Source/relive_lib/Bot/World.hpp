@@ -10,6 +10,16 @@
 
 namespace Bot {
 
+// An empty list to loop over instead of the real one, as an lvalue: `for (const T& x : cond ? list : NoneOf<T>())` loops over
+// `list` itself. Written `cond ? list : std::vector<T>{}`, the conditional copies `list` into a temporary that dies with the
+// loop, so any pointer kept to an element dangles (three bugs on 2026-12-06: z4q, sy39, AlarmSpawners).
+template <typename T>
+const std::vector<T>& NoneOf()
+{
+    static const std::vector<T> sNone;
+    return sNone;
+}
+
 enum class EntityKind : u8
 {
     eLever,
@@ -108,6 +118,20 @@ enum class EntityKind : u8
     eHoney,
     // AO's bee nest: its swarm comes out as its switch mSwitch is on and chases him (BeeNest, BeeSwarm)
     eBeeNest,
+    // AO's honey sack, hung over honey: a rock knocks it down, and the swarm that comes out of it chases him, setting
+    // upon the beast at the honey on its way (HoneySack::VOnThrowableHit). mGone once it lies on the floor
+    eHoneySack,
+    // AO's rolling ball: let go when its switch mSwitch is on, it rolls mInputs[0] (-1 left, 1 right) along its floor,
+    // crushing what is on it. What lets it go (mInputs[1], the switch: a stopper's that lowers in its way, else its own)
+    // is a plate or an invisible switch (mInputs[6] 1 or 2) at mInputs[2]..[3] on the floor at mInputs[4] (GameView's
+    // LinkRollingBalls)
+    eRollingBall,
+    // AO's bee hole (BeeSwarmHole): a swarm out of it every so often. mSwitch: on while a rolling ball stops it up (the
+    // Paramonian Temple's path 2, RollingBall.cpp), else 0
+    eBeeHole,
+    // AO's timed mine: a slap from the cell beside it, crouched, sets it ticking, and it goes off mInputs[0] frames later,
+    // killing what is near (TimedMine, GroundExplosion). mGone once it has gone off
+    eTimedMine,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -569,6 +593,10 @@ struct World final
     // gThrowableFromOverlayId): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
+    // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
+    // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
+    // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount
+    s32 mThrowablesOut = 0;
     std::vector<RockAt> mRocksDown;
     // The ones in the air
     std::vector<RockAt> mRocksFlying;
@@ -946,6 +974,87 @@ struct World final
     std::vector<ScrabAt> mScrabs;
     // AO's bats about: x, y, state (Bat::BatStates: 3 flies its track, 4 after something it touched)
     std::vector<std::array<s32, 3>> mBats;
+    // AO: where each of mBats has been, a frame at a time while it flies its track (x, y, game frame), and once it has been
+    // seen to come round to where it was, how many frames a round takes (0: not yet). A bat flies a closed track at one
+    // speed (Bat.cpp: MoveOnLine along its track lines), so where it will be is where it was a round ago. Kept from frame
+    // to frame (GameView::ReadWorld adds to it); a rewind takes back what came after it.
+    struct BatLap final
+    {
+        std::vector<std::array<s32, 3>> mSeen;
+        s32 mPeriod = 0;
+        // (while its own round is not known: a round known from before (mBatTracks) it is seen to be on, and where on it)
+        s32 mTrack = -1;
+        s32 mTrackAt = 0;
+    };
+    std::vector<BatLap> mBatLaps;
+    // AO: the rounds known on this path, a frame at a time: a bat is made again each time its screen is come to, and flies
+    // the same round, so one seen on it again is known at once (paramonia_temple path 3: back on the screen of the UXB of
+    // 2477, the bat's round was not known yet, and it had him while he waited crouched)
+    std::vector<std::vector<std::array<s32, 2>>> mBatTracks;
+    // Where bat i will be that many frames from now, from its last round: false while its round is not known
+    bool BatAhead(std::size_t i, s32 ahead, s32* x, s32* y) const
+    {
+        if (i < mBatLaps.size() && mBatLaps[i].mPeriod <= 0 && mBatLaps[i].mTrack >= 0 && mBatLaps[i].mTrack < static_cast<s32>(mBatTracks.size()) && ahead >= 0)
+        {
+            const std::vector<std::array<s32, 2>>& track = mBatTracks[static_cast<std::size_t>(mBatLaps[i].mTrack)];
+            if (track.empty() || ahead > static_cast<s32>(track.size()))
+            {
+                return false;
+            }
+            const std::array<s32, 2>& at = track[static_cast<std::size_t>((mBatLaps[i].mTrackAt + ahead) % static_cast<s32>(track.size()))];
+            *x = at[0];
+            *y = at[1];
+            return true;
+        }
+        if (i >= mBatLaps.size() || mBatLaps[i].mPeriod <= 0 || ahead < 0 || ahead > mBatLaps[i].mPeriod)
+        {
+            return false;
+        }
+        const BatLap& lap = mBatLaps[i];
+        const s32 at = static_cast<s32>(lap.mSeen.size()) - 1 - lap.mPeriod + ahead;
+        if (at < 0 || at >= static_cast<s32>(lap.mSeen.size()))
+        {
+            return false;
+        }
+        *x = lap.mSeen[static_cast<std::size_t>(at)][0];
+        *y = lap.mSeen[static_cast<std::size_t>(at)][1];
+        return true;
+    }
+    // AO's swinging balls (ZBall): x and y as the game has them (its TLV's left and top), the frame of its swing, the frames
+    // left on it, frames a swing frame lasts, frames in the swing. It hits what is in its box as it comes to swing frame 5 or
+    // 21 (the frame points of every Swinging_Ball animation: x -7..15, y -77..-20 and x -5..17, y -80..-26 of x, y), when it
+    // swings through the plane he is in; the other frames it is in front of him or behind.
+    struct ZBallAt final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        s32 mFrame = 0;
+        s32 mCounter = 0;
+        s32 mDelay = 1;
+        s32 mFrames = 1;
+        bool mHalf = false;
+        // Frames from now to each time it comes to a frame it hits on, up to within: into hits
+        void HitsWithin(s32 within, std::vector<s32>& hits) const
+        {
+            hits.clear();
+            const s32 delay = std::max(1, mDelay);
+            const s32 frames = std::max(1, mFrames);
+            for (s32 k : {5, 21})
+            {
+                if (k >= frames)
+                {
+                    continue;
+                }
+                const s32 d = (k - mFrame + frames) % frames;
+                // (into frame k: the rest of this one, then a whole one for each between)
+                for (s32 t = d == 0 ? (frames - 1) * delay + std::max(1, mCounter) : (d - 1) * delay + std::max(1, mCounter); t <= within; t += frames * delay)
+                {
+                    hits.push_back(t);
+                }
+            }
+        }
+    };
+    std::vector<ZBallAt> mZBalls;
     std::vector<ParamiteAt> mParamites;
     // The live Scrab an entity stands for, or null
     const ScrabAt* ScrabOf(u32 id) const
@@ -979,7 +1088,7 @@ struct World final
     s32 mSoonOn = -1;
     std::set<u32> mLocksSlapped;
     // AO: how often he has run from each Slig of the path's data that woke by him, this visit to the path (the bot's own
-    // note, Bot's reflex): from the second on, the ways onto its floor near it are with it dead (Domain)
+    // note, Bot's reflex): once he has, the ways onto its floor near it are with it dead (Domain)
     std::map<u32, s32> mSligsFled;
     // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
     // planner (see the cost of an exit)
@@ -1157,6 +1266,9 @@ struct World final
         bool mHalf = false;
     };
     std::vector<SlogFloor> mSlogFloors;
+    // Where Abe is, as last read (AO's Paramite corners, Switch())
+    s32 mAbeX = 0;
+    s32 mAbeY = 0;
     // Where the map puts Slogs asleep (of the path, whether their screen is loaded or not): a noise on their
     // screen wakes them (Slog.cpp, Brain_1_Idle), so it is crossed at a sneak
     // He is at a run from Slogs that are after him (Bot::MakeSlogFlee, for a few seconds after): their floors are
@@ -1169,6 +1281,10 @@ struct World final
     // another Slig: woken, it follows him. Zulag 3's first path: "have the Slog follow you to the right. Have him kill the
     // Slig on the other side of the tunnel".
     std::vector<Entity> mAoSlogsAsleep;
+    // (their TLVs, for mGone: one killed has its TLV destroyed)
+    std::vector<const void*> mAoSlogAsleepTlvs;
+    // AO: the foot switches, which aren't entities either (Domain's PlateLures: one that drops a rock on what follows him)
+    std::vector<Entity> mAoPlates;
     // For each of those: the path's own record of it (as mTlvs), and whether it is dead (the map marks it so)
     std::vector<const void*> mSlogAsleepTlvs;
     std::vector<bool> mSlogsAsleepGone;
@@ -1193,6 +1309,13 @@ struct World final
             }
         }
         return all;
+    }
+    // AO: the end of the floor of Paramite id (side 0 its left, 1 its right) that it is cornered at, and strikes from:
+    // GameView's MarkParamiteCorners. On while nothing is to be feared there (see Switch()). Side 2: on while it is busy
+    // (after meat, stung) or dead, wherever it is
+    static s32 ParamiteCornerSwitch(u32 id, s32 side)
+    {
+        return 700000 + static_cast<s32>(id) * 3 + side;
     }
     static s32 SlogFloorSwitch(s32 floorY, s32 column)
     {
@@ -1253,8 +1376,88 @@ struct World final
             }
             return mSlogSpawnersSpent[i] || (Switch(mSlogSpawners[i][2], real) != 0 && !about) ? 1 : 0;
         }
+        if (id >= 700000 && id < 800000)
+        {
+            // AO: the corner of a Paramite's floor (ParamiteCornerSwitch). Paramite.cpp, Brain_0_Patrol: one on its own backs
+            // off from him to the end of its floor, turns there and strikes once he is within three cells. So the corner is
+            // to be feared while it is alive and on that floor on the corner's side of him, and not after meat (Brain_5,
+            // which sees nothing else) or stung (Brain_2). Not yet about (its screen not come to): where the map puts it.
+            for (const Entity& e : mEntities)
+            {
+                if (e.mKind != EntityKind::eParamite || (ParamiteCornerSwitch(e.mId, 0) != id && ParamiteCornerSwitch(e.mId, 1) != id && ParamiteCornerSwitch(e.mId, 2) != id))
+                {
+                    continue;
+                }
+                if (e.mGone)
+                {
+                    return 1;
+                }
+                if (ParamiteCornerSwitch(e.mId, 2) == id)
+                {
+                    for (const ParamiteAt& p : mParamites)
+                    {
+                        if (p.mId == e.mId)
+                        {
+                            return p.mBrain == 5 || p.mBrain == 1 ? 1 : 0;
+                        }
+                    }
+                    return 0;
+                }
+                const bool left = ParamiteCornerSwitch(e.mId, 0) == id;
+                // (and any other on that floor, which he drives the same way: two there go for him together. The Paramonian
+                // Temple's path 2: the one of camera 9 backed off ahead of him into camera 8, by the one at the door there)
+                for (const Entity& q : mEntities)
+                {
+                    if (q.mKind != EntityKind::eParamite || q.mGone || q.mHalf != e.mHalf)
+                    {
+                        continue;
+                    }
+                    s32 px = q.mX1;
+                    s32 py = q.mY2;
+                    bool live = false;
+                    bool busy = false;
+                    for (const ParamiteAt& p : mParamites)
+                    {
+                        if (p.mId == q.mId)
+                        {
+                            live = true;
+                            busy = p.mBrain == 5 || p.mBrain == 1 || p.mBrain == 3;
+                            px = p.mX;
+                            py = p.mY;
+                        }
+                    }
+                    // (one up its web, not come down yet, is no matter here)
+                    if (busy || (!live && q.mInputs[0] != 0) || std::abs(py - e.mInputs[5]) > 30 || px < e.mInputs[6] || px > e.mInputs[7])
+                    {
+                        continue;
+                    }
+                    // (he is elsewhere: where he comes onto the floor is not known, so only one in the corner is feared there.
+                    // The Paramonian Temple's path 4: back by the well onto 2513,818 at the far end from the Paramite, which
+                    // he had gone past on his way out.)
+                    // (at its height anywhere is on it to the Paramite, Paramite::VOnSameYLevel: on the ledge of 540..615,2618
+                    // by its floor of 278..453 in the Paramonian Temple's path 6 he drove it back to its wall at 290 from there,
+                    // and jumped in front of it at 390 unharmed)
+                    const bool feared = std::abs(mAbeY - e.mInputs[5]) > 40 ? px >= (left ? e.mInputs[6] : e.mInputs[4]) && px <= (left ? e.mInputs[3] : e.mInputs[7])
+                                                                              : (left ? px < mAbeX : px > mAbeX);
+                    if (feared)
+                    {
+                        return 0;
+                    }
+                }
+                return 1;
+            }
+            return 1;
+        }
         if (id >= 256)
         {
+            // (AO: a Slog the map has asleep that an invisible switch wakes, GameView's MarkZoneSlogs: on once it is dead)
+            for (const Entity& e : mAoSlogsAsleep)
+            {
+                if (HazardSwitch(e.mId) == id)
+                {
+                    return e.mGone ? 1 : 0;
+                }
+            }
             for (const SlogFloor& floor : mSlogFloors)
             {
                 if (floor.mSwitch == id)
@@ -1271,6 +1474,11 @@ struct World final
             for (const Entity& e : mEntities)
             {
                 if ((e.mKind == EntityKind::eMine || e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMovingBomb) && e.mSwitch == id)
+                {
+                    return e.mGone ? 1 : 0;
+                }
+                // (AO: a Paramite up a web whose floor is shut till it is dead, GameView's MarkPlateWebs)
+                if (e.mKind == EntityKind::eParamite && HazardSwitch(e.mId) == id)
                 {
                     return e.mGone ? 1 : 0;
                 }

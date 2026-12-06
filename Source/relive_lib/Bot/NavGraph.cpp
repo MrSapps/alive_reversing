@@ -616,6 +616,19 @@ bool NavGraph::SameShaft(const NavFeature& a, const NavFeature& b)
     return std::abs(a.mX1 - b.mX1) <= 6 && std::abs(a.mX2 - b.mX2) <= 6;
 }
 
+bool NavGraph::BatHung(s32 node) const
+{
+    const NavNode& to = mNodes[node];
+    for (const std::array<s32, 4>& box : mBatBoxes)
+    {
+        if (to.mX >= box[0] - 30 && to.mX <= box[2] + 30 && to.mY + 60 >= box[1] && to.mY <= box[3])
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool NavGraph::AtScreenEdge(s32 node) const
 {
     const NavNode& n = mNodes[node];
@@ -813,6 +826,14 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
     // (in 256ths, frame by frame: from the well's middle at its floor, up and over until he comes down onto a floor)
     s32 px = (well.mX1 + well.mX2) / 2 * 256;
     s32 py = well.mY2 * 256;
+    // (from the floor he stands on in it, where its box reaches down past that floor: Paramonia's path 1, the well of
+    // 2551..2575 and 784..864 on the floor at 798, with switch 120 on, throws him up onto the ledge of the pull ring
+    // at 2488,319; taken from 864, he came down at 2438,705)
+    s32 standY = 0;
+    if (FloorBelow((well.mX1 + well.mX2) / 2, well.mY1, well.mHalf, &standY) >= 0 && standY < well.mY2)
+    {
+        py = standY * 256;
+    }
     const s32 vx = vx100 * 256 / 100 * scale / 2;
     s32 vy = vy100 * 256 / 100 * scale / 2;
     const s32 g = 18 * 256 / 10 * scale / 2;
@@ -1276,12 +1297,33 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         x = nx;
         s32 fy = 0;
         const s32 line = FloorNear(x, y, n.mHalf, 12, &fy);
-        const s32 node = line >= 0 ? NodeOnLine(line, x) : -1;
+        s32 node = line >= 0 ? NodeOnLine(line, x) : -1;
         bool floor = node >= 0 && std::abs(mNodes[node].mX - x) <= step / 2;
         if (overLift && floor && mNodes[node].mLiftStop >= 0)
         {
             shaft = mNodes[node].mLiftStop;
             floor = false;
+        }
+        // (AO: a trap door under the flight is flown over as a gap, and the end of a floor a little short of where he comes
+        // down is come down on, to run on off it (the run-off below). The Paramonian Temple's nest, camera 3: the zone of
+        // 3375..3526 opens the trap door of 3476 ahead of him as he runs; off at 3443..3462 he came down at 3550 on the end of
+        // the ledge past it, or flew over it, and ran on off it onto the floor at 2219 at 3612, ahead of its Paramites:
+        // "jump the trap door as it opens and jump to the ground".)
+        if (!mInput.mIsAe && !overLift && floor && mNodes[node].mTrapDoor >= 0)
+        {
+            floor = false;
+            gap = true;
+        }
+        else if (!mInput.mIsAe && !overLift && !floor && gap && k == kRunJumpCells)
+        {
+            // (the floor's line can end short of x: its last cell then is the one a cell back)
+            const s32 last = node >= 0 && std::abs(mNodes[node].mX - x) <= step ? node : NodeAt(x - dir * step, y, n.mHalf, 12);
+            if (last >= 0 && std::abs(mNodes[last].mX - x) <= step && std::abs(mNodes[last].mY - y) <= 12 && !mNodes[last].mHazard && mNodes[last].mTrapDoor < 0)
+            {
+                const s32 next = NodeOnLine(mNodes[last].mLine, StepX(mNodes[last].mX, dir, n.mHalf));
+                floor = next < 0 || next == last || std::abs(mNodes[next].mX - mNodes[last].mX) > step / 2;
+                node = floor ? last : node;
+            }
         }
         if (k >= kRunJumpCells - 1 && gap && !overLift)
         {
@@ -1516,6 +1558,30 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
                 AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kWalkCost - 1 : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
             }
+        }
+    }
+    // AO: the same over a floor that goes on under the ledge, from nearer still: a cell and a half on (CatchesUp's are two
+    // and more). Measured in the Paramonian Temple's escape, cam 6: landed at 3512 from the jump over the gap with
+    // Paramites after him, on at a run and off at 3487, he hung from the ledge of 1179 at 3437 (its hoist 3426..3450);
+    // stopped under the hoist to climb, they had him. (dear, as the hang is)
+    for (std::size_t fi = 0; !mInput.mIsAe && !n.mHalf && fi < mInput.mFeatures.size(); fi++)
+    {
+        const NavFeature& f = mInput.mFeatures[fi];
+        const s32 rise = y - f.mY1;
+        const s32 near = dir > 0 ? f.mX1 - takeoff : takeoff - f.mX2;
+        if (f.mKind != FeatureKind::eHoist || f.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || rise < kHighLedge || rise > 110 || near < step + step / 2 - 2 || near >= 2 * step ||
+            FloorNear(takeoff + dir * step, y, n.mHalf, 12, nullptr) < 0 || WallBetween(takeoff, dir > 0 ? f.mX1 : f.mX2, y, n.mHalf))
+        {
+            continue;
+        }
+        s32 ly = 0;
+        const s32 lx = (f.mX1 + f.mX2) / 2;
+        const s32 line = FloorNear(lx, f.mY1, n.mHalf, 12, &ly);
+        const s32 ledge = line >= 0 ? NodeOnLine(line, lx) : -1;
+        if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard)
+        {
+            AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 150, static_cast<s32>(fi), dir < 0);
+            edges.back().mX = takeoff;
         }
     }
     s32 x = takeoff;
@@ -1909,7 +1975,15 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             if (back >= 0 && back != from)
             {
                 const s32 lx = RideFlight(n.mX, n.mY, dir, 1143, -400, 80, 180, 110, &landY);
-                const s32 line = lx == kNoLanding ? -1 : floorLine(lx, landY);
+                s32 line = lx == kNoLanding ? -1 : floorLine(lx, landY);
+                // (not onto the last pixels of a floor's end: a pixel or two out it goes down past it. Paramonia's path 5, off
+                // 6684 west over the gap of 6547..6674: worked out to come down at 6547, in the game it went past that end and
+                // fell, three deaths; off the cell past the edge, 6659, it is over, as at 3487 the other way)
+                s32 inY = 0;
+                if (line >= 0 && !mInput.mIsAe && FloorNear(lx - dir * 8, landY, false, 4, &inY) != line)
+                {
+                    line = -1;
+                }
                 const s32 stop = lx + dir * kRideJumpRunOut;
                 const s32 to = line >= 0 ? rideAt(line, stop) : -1;
                 // (it has to have the floor to run out on, with nothing on it)
@@ -1935,7 +2009,12 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 if (!floorOn && !clear)
                 {
                     const s32 lx2 = RideFlight(nx, n.mY, dir, 1143, -400, 80, 180, 110, &landY);
-                    const s32 line2 = lx2 == kNoLanding ? -1 : floorLine(lx2, landY);
+                    s32 line2 = lx2 == kNoLanding ? -1 : floorLine(lx2, landY);
+                    s32 in2Y = 0;
+                    if (line2 >= 0 && FloorNear(lx2 - dir * 8, landY, false, 4, &in2Y) != line2)
+                    {
+                        line2 = -1;
+                    }
                     const s32 stop2 = lx2 + dir * kRideJumpRunOut;
                     const s32 to2 = line2 >= 0 ? rideAt(line2, stop2) : -1;
                     bool clear2 = to2 >= 0 && to2 != from && !WallBetween(lx2, stop2, landY, false, kRideWallHeight);
@@ -2263,6 +2342,26 @@ void NavGraph::Build(const NavInput& input)
                 if (nearLine >= 0 && fy > n.mY + 40)
                 {
                     nearLine = -1;
+                }
+                // (AO: none there, the first floor in the height of the start controller of the camera he comes into,
+                // VSetXSpawn's fallback. The Rupture Farms return's path 4: off 3687,774 he comes out on the floor of
+                // 4336,733, 41 over him, on the way to path 8.)
+                if (nearLine < 0 && !mInput.mIsAe)
+                {
+                    const s32 camLeft = FloorDiv(nx, kAoCamW) * kAoCamW;
+                    const s32 camTop = FloorDiv(n.mY, kAoCamH) * kAoCamH;
+                    for (const NavFeature& f : mInput.mFeatures)
+                    {
+                        if (f.mKind == FeatureKind::eStartController && f.mX1 >= camLeft && f.mX1 < camLeft + kAoCamW && f.mY1 >= camTop && f.mY1 < camTop + kAoCamH)
+                        {
+                            nearLine = FloorBelow(nx, f.mY1, n.mHalf, &fy);
+                            if (nearLine >= 0 && fy > f.mY2)
+                            {
+                                nearLine = -1;
+                            }
+                            break;
+                        }
+                    }
                 }
             }
             if (nearLine >= 0)
@@ -2753,7 +2852,16 @@ void NavGraph::Build(const NavInput& input)
             // A hop, where walking can't do it: over a hazard or a gap
             const s32 hx = StepX(StepX(nx, dir, n.mHalf), dir, n.mHalf);
             const s32 hopLine = FloorNear(hx, n.mY, n.mHalf, 12, &fy);
-            if (hopLine >= 0 && !mNodes[std::max(0, NodeOnLine(hopLine, hx))].mLow && !WallBetween(n.mX, n.mX + dir * step * 3, n.mY, n.mHalf))
+            // (AO: not from by a rolling ball's switch: he goes slowly the first some 31 of a hop, low, and is in it then.
+            // GameView's MarkBallTriggers.)
+            bool offTrigger = true;
+            for (const NavFeature& f : mInput.mFeatures)
+            {
+                const s32 lo = std::min(n.mX, n.mX + dir * (step + 6));
+                const s32 hi = std::max(n.mX, n.mX + dir * (step + 6));
+                offTrigger = offTrigger && !(f.mKind == FeatureKind::eHazard && f.mB == 3 && f.mHalf == n.mHalf && std::abs(f.mY2 - n.mY) <= 30 && f.mX2 >= lo && f.mX1 <= hi);
+            }
+            if (offTrigger && hopLine >= 0 && !mNodes[std::max(0, NodeOnLine(hopLine, hx))].mLow && !WallBetween(n.mX, n.mX + dir * step * 3, n.mY, n.mHalf))
             {
                 bool needed = false;
                 s32 overTrap = -1;
@@ -2787,6 +2895,35 @@ void NavGraph::Build(const NavInput& input)
                 {
                     const s32 barrier = BarrierBetween(n.mX, n.mX + dir * step * 3, n.mY, n.mHalf);
                     AddEdge(edges, from, to, EdgeKind::eHop, kHopCost, trapOnly && barrier < 0 ? overTrap : barrier, left);
+                }
+            }
+            // AO: a hop that comes down short of a ledge across a gap, hung from its edge and let go of, down onto a floor
+            // under it (as a hoist down: less some 40 he hangs below the ledge). The Paramonian Temple's path 6: "Jump to
+            // the ledge in front of the Paramite then turn and jump back and hang. Drop down to flip the lever": off
+            // 440,2618 to hang from the ledge at 540 (measured: hung at 540,2617 20 frames on) and down onto 540,2726.
+            // (whatever is in the gap: there a lift's shaft, its platform up at another stop)
+            for (std::size_t fi = 0; !mInput.mIsAe && fi < mInput.mFeatures.size(); fi++)
+            {
+                const NavFeature& f = mInput.mFeatures[fi];
+                if (f.mKind != FeatureKind::eEdge || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
+                {
+                    continue;
+                }
+                const s32 off = ((dir > 0 ? f.mX1 : f.mX2) - n.mX) * dir;
+                if (off <= 3 * step - step / 2 || off > 4 * step || WallBetween(n.mX, n.mX + dir * off, n.mY, n.mHalf))
+                {
+                    continue;
+                }
+                const s32 hx = dir > 0 ? f.mX1 + step / 2 : f.mX2 - step / 2;
+                s32 by = 0;
+                const s32 belowLine = FloorBelow(hx, f.mY1 + 20, n.mHalf, &by);
+                const s32 below = belowLine >= 0 ? NodeOnLine(belowLine, hx) : -1;
+                // (a drop no deeper than a hoist's: the drop from hanging there is 108. Not the falls of 380 and more past
+                // ledges under the edges of the Rupture Farms return's path 7, into a lever's pocket with no way out.)
+                if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && by - f.mY1 <= 130)
+                {
+                    AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
+                    edges.back().mHung = true;
                 }
             }
             // A hop that comes down short of the far floor, over a gap, and catches its ledge: he hangs from it, and
@@ -3003,6 +3140,23 @@ void NavGraph::Build(const NavInput& input)
                 if (before >= 0 && (before + step / 2) / step == 2)
                 {
                     mExits.push_back({from, static_cast<s32>(k)});
+                }
+                // (AO: and at a running jump from a cell further off: the game takes a running jump within three cells of it
+                // (Abe::CheckForPortalAndRunJump), and the cell it is hopped into from may be one he can't stand in. The Stock
+                // Yards' way back, path 3: the bird portal of 4660 with mines on the cells before it, "throw a rock to take out
+                // ... the bombs by the portal. Drop down and jump the remaining bombs and enter the portal". ExitTask.)
+                // (not with a mine on the next cell on: from a stand the run takes off 18 on and is on that cell as the jump
+                // begins (AO Abe::Motion_35_RunLoop looks for the jump on its frames 0 and 8 only). The Stock Yards' way back,
+                // path 3: from 4586 onto Mine#2004 at 4612 every time. The way in is then the hop from that cell, once the
+                // mine is gone, and the planner sees the rock it takes.)
+                else if (!mInput.mIsAe && before >= 0 && (before + step / 2) / step == 3)
+                {
+                    const s32 dir = portal.mDir == 0 ? 1 : -1;
+                    const s32 next = NodeAt(n.mX + dir * step, n.mY, n.mHalf, 12);
+                    if (next < 0 || mNodes[next].mLine != n.mLine || !mNodes[next].mHazard)
+                    {
+                        mExits.push_back({from, static_cast<s32>(k)});
+                    }
                 }
                 continue;
             }
@@ -3523,14 +3677,9 @@ void NavGraph::Build(const NavInput& input)
         // bats of 3532..3609, he died there over and over with the bird portal past the mines as the other way.)
         for (NavEdge& e : edges)
         {
-            const NavNode& to = mNodes[e.mTo];
-            for (const std::array<s32, 4>& box : e.mKind == EdgeKind::eHoistUp ? batBoxes : std::vector<std::array<s32, 4>>{})
+            if (e.mKind == EdgeKind::eHoistUp && BatHung(e.mTo))
             {
-                if (to.mX >= box[0] - 30 && to.mX <= box[2] + 30 && to.mY + 60 >= box[1] && to.mY <= box[3])
-                {
-                    e.mCost += kBatHoistCost;
-                    break;
-                }
+                e.mCost += kBatHoistCost;
             }
         }
     }

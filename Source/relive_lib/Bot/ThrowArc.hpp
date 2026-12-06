@@ -53,7 +53,11 @@ public:
     };
     // The box of a security orb at (x, y), from what its box is about it at full scale (World::mOrbBox)
     static Box BoxOf(s32 orbX, s32 orbY, bool half, const s32* about);
-    static Flight Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr);
+    // skipVoid (AO): over the gap between screens as the game has it (AoVoidSkipX). On for every grenade: without it a throw
+    // that leaves the screen was taken to land in the gap, by a floor's end there. The Rupture Farms return's path 4: "a grenade
+    // for Slig#4004 ... from 2563,773, throw 0, to go off at 2693", past camera 4's edge of 2663; it came down at 3531 on
+    // camera 5. (Zulag 3's path 5, the run that made this optional, failed the same without it.)
+    static Flight Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
 
     // AO: the mines (each its x and y as the game has it) a rock thrown from a cell (its middle, its floor) sets off, by
     // their place in mines, in the order it meets them: as AO's Rock flies once thrown (Rock::InTheAir in its bouncing
@@ -97,7 +101,7 @@ private:
     // blast sets off the mines in it. mHit is then the last frame.
     // at: where it is put
     static bool LandsOn(const NavLine& floor, double fromY, double toY, double* at = nullptr);
-    static Flight FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse = kFuse, const std::vector<Box>* off = nullptr);
+    static Flight FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
 };
 
 } // namespace Bot

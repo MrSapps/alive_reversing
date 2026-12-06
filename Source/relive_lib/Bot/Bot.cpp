@@ -1,4 +1,5 @@
 #include "Bot.hpp"
+#include "BeatWay.hpp"
 #include <array>
 #include "ThrowArc.hpp"
 #include "../BaseMap.hpp"
@@ -11,6 +12,29 @@ namespace Bot {
 
 // Marks a line of the input log as held while a modal (a movie) ran, not for a game frame
 static const u32 kModalInput = 0x80000000u;
+// AO: stocking up before leaving a path with a sack hopped into: the rocks thrown down for the sack to give again at most in
+// a path (they may be lost), and the hops into it at most in a path (the Stock Yards' way back, path 4: four of them go on
+// the flying mines and the mine by the alarm's flying mine before the stock-up)
+// AO: deaths on the way to stock up in a path after which it is done without
+static const s32 kStockDeaths = 6;
+// AO: the times the reflex off a Slig's floor may turn him back from the same step of a plan in a path before that step is
+// given up (Bot::MakeReflex)
+static const s32 kFleeTurns = 3;
+static const s32 kStockRounds = 3;
+static const s32 kStockHops = 8;
+
+// AO: a sack of rocks in the path (any kind, hopped into or not)
+static bool RockSackHere(const World& world)
+{
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        if (static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eRockSack)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 static const s32 kMaxCheckpoints = 8;
 static const s32 kAttemptsPerCheckpoint = 6;
 // AO: the last-resort tries from one save, each held back two frames more: 0 to 78 frames, past a Scrab's whole
@@ -238,7 +262,12 @@ s32 Bot::PastScreenGap(s32 node, bool log)
     // pilot takes as by the edge, walked back for it and over the edge again, to and fro for 20,000 frames: the Rupture
     // Farms return's path 11, 4336,317 from 3487, the way to the board room's door.)
     const s32 cam = nav.CameraOf(t.mX, t.mY - 5);
-    for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
+    // (only for one across the edge from where he is: on its own screen already, he goes on into the gap himself, toward
+    // the edge. The Rupture Farms return's path 18, the walk from 265,317 to 240,317 and out to path 16: sent back to 265,
+    // where he stood, it was done at once, over and over, in one frame for good.)
+    const s32 here = AbeNode();
+    const bool across = here >= 0 && nav.CameraOf(nav.Nodes()[here].mX, nav.Nodes()[here].mY - 5) != cam;
+    for (s32 k = t.mFirstEdge; across && k < t.mFirstEdge + t.mEdgeCount; k++)
     {
         const NavEdge& w = nav.Edges()[k];
         const NavNode& in = nav.Nodes()[w.mTo];
@@ -279,6 +308,453 @@ bool Bot::NoStopAt(s32 node) const
     return false;
 }
 
+// AO: a cell along from under where the Slig a lever has let out comes down, once he is done pulling it, out of the way
+// of its first shots (Domain's SpawnedSligTakeOvers)
+class StepAsideTask final : public Task
+{
+public:
+    explicit StepAsideTask(s32 x)
+        : mX(x)
+    {
+    }
+    std::string Name() const override
+    {
+        return "a cell along from under the Slig";
+    }
+    TaskStep Next(Bot& bot, const std::string& /*lastFailed*/) override
+    {
+        if (mGiven)
+        {
+            return TaskStep::Done();
+        }
+        if (!bot.Abe().Settled() && ++mWaits < 60)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mGiven = true;
+        return TaskStep::Do(Prim::MoveTo(mX, Gait::eWalk));
+    }
+
+private:
+    s32 mX;
+    bool mGiven = false;
+    s32 mWaits = 0;
+};
+
+// AO: a timed mine slapped from the cell beside it, crouched, and back out of its blast at a roll (Domain's TimedMines). On
+// the same floor already, rolled to that cell (under the low ceiling there a roll is the only way); else to the cell to
+// roll back to first.
+// (slog: for a Slog asleep on the far side of the mine. Onto the mine's floor and no further, in at a sneak (a walk wakes
+// it), and away at a run once it is slapped: the run wakes the Slog, which comes after him and is at the mine as it goes
+// off. paramonia_temple path 7, measured (build-bot/t2/tm1.txt): sneaked from 590 to 440, slapped the mine of 411 facing
+// left, ran to 590; the Slog of 291 woke as he ran and was gone in the blast 66 frames after the slap. Walked in from
+// 590 instead, it woke with him at 548 and was over the mine before it was set.)
+class ArmMineTask final : public Task
+{
+public:
+    ArmMineTask(u32 mine, s32 arm, s32 retreat, u32 slig, bool slog = false)
+        : mMine(mine)
+        , mArm(arm)
+        , mRetreat(retreat)
+        , mSlig(slig)
+        , mSlog(slog)
+    {
+    }
+    std::string Name() const override
+    {
+        return "Arm TimedMine#" + std::to_string(mMine);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override
+    {
+        const NavGraph& nav = bot.Nav();
+        const AbeState& abe = bot.Abe();
+        const NavNode& arm = nav.Nodes()[mArm];
+        const NavNode& back = nav.Nodes()[mRetreat];
+        const Entity* mine = bot.GetWorld().Find(mMine);
+        if (++mSteps > 200)
+        {
+            return TaskStep::Failed("the mine was never set off");
+        }
+        switch (mPhase)
+        {
+            case 0:
+            {
+                // (on that floor already, by its height: the run past the Slig of 2651 left him at 3437,773, a cell the nav
+                // graph has as another than the one the plan has, and a GoTo to where he stood waited on the Slig for good)
+                const s32 at = bot.AbeNode();
+                if ((at >= 0 && nav.Nodes()[at].mLine == arm.mLine) || (abe.mOnGround && std::abs(abe.mY - arm.mY) <= 12 && std::abs(abe.mX - back.mX) <= 3 * NavGraph::GridStep(arm.mHalf)))
+                {
+                    bot.Log("at the mine's floor by " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": for TimedMine#" + std::to_string(mMine));
+                    mPhase = 1;
+                    return Next(bot, lastFailed);
+                }
+                if (!mGo && mSlog)
+                {
+                    // (to a cell off it that walks onto it, over a screen's edge as a rule: the rest at a sneak. Walked onto
+                    // it, the stop there slid him on a cell, and the Slog woke: paramonia_temple path 7, in from 1264 to 615 and
+                    // on to 590.)
+                    const NavGraph* graph = &nav;
+                    const s32 line = arm.mLine;
+                    std::vector<bool> into(nav.Nodes().size(), false);
+                    bool any = false;
+                    for (const NavEdge& e : nav.Edges())
+                    {
+                        if (e.mKind == EdgeKind::eWalk && nav.Nodes()[e.mFrom].mLine != line && nav.Nodes()[e.mTo].mLine == line && nav.Nodes()[e.mFrom].mHalf == arm.mHalf &&
+                            std::abs(nav.Nodes()[e.mFrom].mY - arm.mY) <= 12)
+                        {
+                            into[static_cast<std::size_t>(e.mFrom)] = true;
+                            any = true;
+                        }
+                    }
+                    mGo = std::make_unique<GoToTask>("to the mine's floor", [graph, line, into, any](s32 n)
+                                                     { return any ? into[static_cast<std::size_t>(n)] : graph->Nodes()[n].mLine == line; });
+                }
+                if (!mGo)
+                {
+                    const s32 to = mRetreat;
+                    mGo = std::make_unique<GoToTask>("to the mine's floor", [to](s32 n)
+                                                     { return n == to; });
+                }
+                const TaskStep step = mGo->Next(bot, lastFailed);
+                if (step.mKind != TaskStep::Kind::eDone)
+                {
+                    return step;
+                }
+                mPhase = 1;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            case 1:
+            {
+                // (with the Slig awake, from the cell he rolls back to, out of its sight behind the tube's walls, and only
+                // once it walks off away from him: rolled in while it stood facing him there, or turned to, he was shot as
+                // he turned to roll back. The Rupture Farms return's path 4, the Slig of 3612 woken by the alarm: from
+                // 3437 as it walked off right from 3537, the mine got it each time (measured); as it stood at 3537, it got
+                // him.)
+                const SligAt* awake = nullptr;
+                // (looked at in the world's own list: a pointer into a copy of it, as a conditional over the list makes, is
+                // gone after the loop)
+                for (const SligAt& s : bot.GetWorld().mSligs)
+                {
+                    awake = mSlig != 0 && s.mId == mSlig && !s.mAsleep && !s.mPossessed ? &s : awake;
+                }
+                const bool walkingOff = awake && (awake->mMotion == 1 || awake->mMotion == 2) && awake->mFacingLeft == (abe.mX > awake->mX);
+                if (awake && !mStarted && !walkingOff)
+                {
+                    if (mWaits == 0)
+                    {
+                        bot.Log("the Slig at " + std::to_string(awake->mX) + " is awake: waiting at " + std::to_string(back.mX) + " for it to walk off");
+                    }
+                    if (std::abs(abe.mX - back.mX) > 6)
+                    {
+                        return TaskStep::Do(Prim::MoveTo(back.mX, Gait::eWalk));
+                    }
+                    if (++mWaits > 750)
+                    {
+                        return TaskStep::Failed("the Slig never walked off");
+                    }
+                    mSteps--;
+                    return TaskStep::Do(Prim::Wait(2));
+                }
+                if (!mStarted)
+                {
+                    bot.Log(awake ? "the Slig walks off from " + std::to_string(awake->mX) + ": in to the mine" : std::string("in to the mine"));
+                }
+                mStarted = true;
+                if (std::abs(abe.mX - arm.mX) > 6)
+                {
+                    if (mSlog && abe.mMove == Move::eCrouch)
+                    {
+                        return TaskStep::Do(Prim::Press(Btn::eUp));
+                    }
+                    return TaskStep::Do(Prim::MoveTo(arm.mX, mSlog ? Gait::eSneak : Gait::eRoll));
+                }
+                mWaits = 0;
+                mPhase = 2;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            case 2:
+                // (facing it: the sneak in may have ended turned away)
+                if (mSlog && mine && abe.mMove != Move::eCrouch && abe.Settled() && abe.mFacingLeft != (mine->CentreX() < abe.mX))
+                {
+                    return TaskStep::Do(Prim::Face(mine->CentreX() < abe.mX));
+                }
+                // (crouched: standing, the action is a shrug)
+                if (abe.mMove != Move::eCrouch)
+                {
+                    return abe.Settled() ? TaskStep::Do(Prim::Press(Btn::eDown)) : TaskStep::Do(Prim::Wait(1));
+                }
+                mPhase = 3;
+                return TaskStep::Do(Prim::Press(Btn::eAction));
+            case 3:
+                mPhase = 4;
+                return TaskStep::Do(Prim::MoveTo(back.mX, mSlog ? Gait::eRun : Gait::eRoll));
+            default:
+                // (until it has gone off)
+                if (!mine || mine->mGone || ++mWaits > 120)
+                {
+                    return TaskStep::Done();
+                }
+                return TaskStep::Do(Prim::Wait(2));
+        }
+    }
+
+private:
+    u32 mMine;
+    s32 mArm;
+    s32 mRetreat;
+    u32 mSlig;
+    bool mSlog = false;
+    bool mStarted = false;
+    s32 mPhase = 0;
+    s32 mSteps = 0;
+    s32 mWaits = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
+// AO: Paramites up webs set coming down and led onto the rocks of a foot switch (Domain's PlateAmbushes): to the cell back
+// (the rocks' far side), at a run to the cell past the webs and back, 40 frames there, two cells on at a walk, to the switch at
+// a roll, up, a cell off it the near way, and on again at a walk 44 frames after the roll ended. Each step as measured in
+// paramonia_temple path 5 (build-bot/t2/p5m.txt).
+class PlateAmbushTask final : public Task
+{
+public:
+    PlateAmbushTask(s32 back, s32 past, s32 on, s32 off)
+        : mBack(back)
+        , mPast(past)
+        , mOn(on)
+        , mOff(off)
+    {
+    }
+    std::string Name() const override
+    {
+        return "the web Paramites onto the foot switch's rocks";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override
+    {
+        const NavGraph& nav = bot.Nav();
+        const AbeState& abe = bot.Abe();
+        const NavNode& back = nav.Nodes()[mBack];
+        const NavNode& on = nav.Nodes()[mOn];
+        const s32 cell = NavGraph::GridStep(on.mHalf);
+        const bool toWebs = nav.Nodes()[mPast].mX > back.mX;
+        if (++mSteps > 300)
+        {
+            return TaskStep::Failed("never got through the ambush");
+        }
+        switch (mPhase)
+        {
+            case 0:
+            {
+                if (bot.AbeNode() != mBack)
+                {
+                    if (!mGo)
+                    {
+                        const s32 at = mBack;
+                        mGo = std::make_unique<GoToTask>("to the rocks' far side", [at](s32 n)
+                                                         { return n == at; });
+                    }
+                    const TaskStep step = mGo->Next(bot, lastFailed);
+                    if (step.mKind != TaskStep::Kind::eDone)
+                    {
+                        return step;
+                    }
+                }
+                bot.Log("past the webs to " + std::to_string(nav.Nodes()[mPast].mX) + " and back, and their Paramites onto the rocks of the switch at " + std::to_string(on.mX));
+                mPhase = 1;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mPast].mX, Gait::eRun));
+            }
+            case 1:
+                mPhase = 2;
+                return TaskStep::Do(Prim::Face(toWebs));
+            case 2:
+                mPhase = 3;
+                return TaskStep::Do(Prim::MoveTo(back.mX, Gait::eRun));
+            case 3:
+                mPhase = 4;
+                return TaskStep::Do(Prim::Wait(40));
+            case 4:
+                mPhase = 5;
+                return TaskStep::Do(Prim::MoveTo(back.mX + (toWebs ? -2 : 2) * cell, Gait::eWalk));
+            case 5:
+                mPhase = 6;
+                return TaskStep::Do(Prim::MoveTo(on.mX, Gait::eRoll));
+            case 6:
+                mRolled = abe.mFrame;
+                mPhase = 7;
+                return abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::Wait(1));
+            case 7:
+                mPhase = 8;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mOff].mX, Gait::eWalk));
+            case 8:
+                mPhase = 9;
+                return TaskStep::Do(Prim::Face(!toWebs));
+            case 9:
+                if (abe.mFrame < mRolled + 44)
+                {
+                    mSteps--;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                mPhase = 10;
+                return TaskStep::Do(Prim::MoveTo(on.mX, Gait::eWalk));
+            default:
+                if (++mWaits < 15)
+                {
+                    return TaskStep::Do(Prim::Wait(2));
+                }
+                return TaskStep::Done();
+        }
+    }
+
+private:
+    s32 mBack;
+    s32 mPast;
+    s32 mOn;
+    s32 mOff;
+    s32 mPhase = 0;
+    s32 mSteps = 0;
+    s32 mWaits = 0;
+    u32 mRolled = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
+// AO: a Paramite led over a foot switch whose rock comes down behind him onto it (Domain's PlateLures). To the cell by it,
+// turned to it until it has seen him and backed off (it follows only once it has), then away at a walk with no stop over the
+// switch and on to the cell past it, and a wait for the rock.
+class PlateLureTask final : public Task
+{
+public:
+    PlateLureTask(u32 paramite, s32 from, s32 to)
+        : mParamite(paramite)
+        , mFrom(from)
+        , mTo(to)
+    {
+    }
+    std::string Name() const override
+    {
+        return "Lead Paramite#" + std::to_string(mParamite) + " over the foot switch";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override
+    {
+        const NavGraph& nav = bot.Nav();
+        const AbeState& abe = bot.Abe();
+        const NavNode& from = nav.Nodes()[mFrom];
+        const NavNode& to = nav.Nodes()[mTo];
+        if (++mSteps > 400)
+        {
+            return TaskStep::Failed("the Paramite was never led off");
+        }
+        const ParamiteAt* para = nullptr;
+        for (const ParamiteAt& p : bot.GetWorld().mParamites)
+        {
+            para = p.mId == mParamite ? &p : para;
+        }
+        switch (mPhase)
+        {
+            case 0:
+            {
+                if (bot.AbeNode() != mFrom)
+                {
+                    if (!mGo)
+                    {
+                        const s32 at = mFrom;
+                        mGo = std::make_unique<GoToTask>("to the Paramite", [at](s32 n)
+                                                         { return n == at; });
+                        mGo->SetTopGait(Gait::eWalk);
+                    }
+                    const TaskStep step = mGo->Next(bot, lastFailed);
+                    if (step.mKind != TaskStep::Kind::eDone)
+                    {
+                        return step;
+                    }
+                }
+                mPhase = 1;
+                mWaits = 0;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            case 1:
+            {
+                // (facing it for 30 frames: measured, it backed off from 515 to 365 in that time, and then came after him)
+                const bool left = from.mX > to.mX;
+                if (abe.mFacingLeft == left && abe.Settled())
+                {
+                    return TaskStep::Do(Prim::Face(!left));
+                }
+                if (mWaits == 0)
+                {
+                    bot.Log("by the Paramite at " + std::to_string(para ? para->mX : 0) + ": led away over the foot switch to " + std::to_string(to.mX));
+                }
+                if (++mWaits < 15)
+                {
+                    return TaskStep::Do(Prim::Wait(2));
+                }
+                mPhase = 2;
+                return TaskStep::Do(Prim::Face(left));
+            }
+            case 2:
+                mPhase = 3;
+                mWaits = 0;
+                return TaskStep::Do(Prim::MoveTo(to.mX, Gait::eWalk));
+            default:
+                // (until the rock is down)
+                if (++mWaits > 30 || !para)
+                {
+                    return TaskStep::Done();
+                }
+                return TaskStep::Do(Prim::Wait(2));
+        }
+    }
+
+private:
+    u32 mParamite;
+    s32 mFrom;
+    s32 mTo;
+    s32 mPhase = 0;
+    s32 mSteps = 0;
+    s32 mWaits = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
+// AO: held at a run the one way until he is on the floor of the cell at (x, y) and that far, whatever comes between (a
+// screen's edge, a drop): Domain's RunPasts
+class RunThroughTask final : public Task
+{
+public:
+    RunThroughTask(bool left, s32 x, s32 y)
+        : mLeft(left)
+        , mX(x)
+        , mY(y)
+    {
+    }
+    std::string Name() const override
+    {
+        return std::string("at a run to the ") + (mLeft ? "left" : "right") + " to " + std::to_string(mX) + "," + std::to_string(mY);
+    }
+    TaskStep Next(Bot& bot, const std::string& /*lastFailed*/) override
+    {
+        const AbeState& abe = bot.Abe();
+        if (!mThere && abe.mOnGround && std::abs(abe.mY - mY) <= 20 && (mLeft ? abe.mX <= mX + 12 : abe.mX >= mX - 12))
+        {
+            mThere = true;
+        }
+        if (mThere)
+        {
+            return abe.Settled() ? TaskStep::Done() : TaskStep::Do(Prim::Wait(1));
+        }
+        if ((mFrames += 2) > 400)
+        {
+            return TaskStep::Failed("never got there at a run");
+        }
+        return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+    }
+
+private:
+    bool mLeft;
+    s32 mX;
+    s32 mY;
+    bool mThere = false;
+    s32 mFrames = 0;
+};
+
 std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& action)
 {
     const DomainStep& step = domain.mSteps[action.mTag];
@@ -288,6 +764,12 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             // (or the cell past the Scrab's reach that a crossing onto its floor makes for)
             s32 to = step.mOther != 0 ? static_cast<s32>(step.mOther) - 1 : mKnow->mNav.Edges()[step.mEdge].mTo;
+            // AO: up into the zone that drops web Paramites onto the ledge: hung from it until they have run off past him
+            if (step.mOther == 0 && Domain::ParamiteWebHoist(mKnow->mNav, mWorld, mKnow->mNav.Edges()[step.mEdge]))
+            {
+                return std::make_unique<SequenceTask>(action.mName, std::make_unique<ScrabLureTask>(to, true), std::make_unique<GoToTask>(action.mName, [to](s32 node)
+                                                                                                                                         { return node == to; }));
+            }
             // In a hurry (a bone's worth of time among Slogs, a door that shuts): the crossings that follow this one
             // in the plan are gone through in one, to the far end of the last. Stopped at each he walks: a run
             // wants a few cells to get going. (Terminal 4's cage: the gate by the lever is two crossings a cell
@@ -528,7 +1010,13 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                       { return n >= 0 && n < static_cast<s32>(goal.size()) && goal[n]; });
                 }
             }
-            return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions));
+            // (AO: past Sligs whose beats go from screen to screen, once one of them has been run from: from shadow to shadow,
+            // timed by their beats. The Rupture Farms return's hub, the walk 1264,316 -> 615,319 past the Slig of 1364.)
+            if (!mIsAe && step.mOther == 0 && BeatWayTask::Wanted(*this, to))
+            {
+                return std::make_unique<BeatWayTask>(action.mName, to);
+            }
+            return std::make_unique<GoToTask>(action.mName, GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions, AbeNode()));
         }
         case StepKind::eUse:
         {
@@ -563,7 +1051,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             // comes. Zulag 3's path 7, the lever of 74 and the Slig the lift brings down to it: "OOPS! A Slig is on that
             // elevator! ... chant and possess the Slig". Left to come, it shot him by the lever.)
             const Entity* thing = mWorld.Find(entity);
-            for (const Entity& spawner : !mIsAe && mKnow && thing && thing->mKind == EntityKind::eLever && value == 1 && thing->mSwitch > 1 ? mWorld.mEntities : std::vector<Entity>{})
+            for (const Entity& spawner : !mIsAe && mKnow && thing && thing->mKind == EntityKind::eLever && value == 1 && thing->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
             {
                 if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == thing->mSwitch && !spawner.mLive && !spawner.mGone && spawner.mHalf == thing->mHalf &&
                     mKnow->mNav.CameraOf(spawner.CentreX(), spawner.mY2 - 5) == mKnow->mNav.CameraOf(thing->CentreX(), thing->mY2 - 5))
@@ -571,8 +1059,24 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     Log("Lever#" + std::to_string(entity) + " makes Slig#" + std::to_string(spawner.mId) + " on its screen: chanting at it as soon as it is pulled");
                     std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
                     take->Taking(spawner.mId);
+                    take->ShootFirst(step.mTarget);
+                    for (const u32 next : step.mTargetsAfter)
+                    {
+                        take->ShootNext(next);
+                    }
                     auto use = std::make_unique<UseTask>(entity, value);
                     use->NoLiftWait();
+                    // (one that comes down onto him shooting the way it faces, a chasing one's start: from behind it, a cell
+                    // along, Domain's SpawnedSligTakeOvers)
+                    s32 side = 0;
+                    s32 aside = -1;
+                    if (Domain::SpawnLandsOn(mKnow->mNav, *thing, spawner, &side, &aside) >= 0)
+                    {
+                        Log("it comes down onto him: pulled from the side it lands on, then a cell along to " + std::to_string(mKnow->mNav.Nodes()[aside].mX) + " from under it");
+                        use->FixSide(side);
+                        auto then = std::make_unique<SequenceTask>(action.mName, std::make_unique<StepAsideTask>(mKnow->mNav.Nodes()[aside].mX), std::move(take));
+                        return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(then));
+                    }
                     return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(take));
                 }
             }
@@ -688,6 +1192,12 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 return std::make_unique<SequenceTask>(action.mName, std::move(go),
                                                       std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::move(second)));
             }
+            // (AO: a Slig a kennel's trigger zone makes: the zone walked into first and back up to the cell to chant from,
+            // Domain's KennelLure)
+            if (step.mLure > 0)
+            {
+                go = std::make_unique<SequenceTask>(action.mName, std::move(go), std::make_unique<LureKennelTask>(step.mLure - 1, at));
+            }
             return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
         }
         case StepKind::eExit:
@@ -708,6 +1218,11 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 {
                     return std::make_unique<ScrabWaryTask>(action.mName, exitAt, 0, 0);
                 }
+                // (AO: past Sligs whose beats go from screen to screen, once one of them has been run from: BeatWayTask, then out)
+                if (BeatWayTask::Wanted(*this, exitAt))
+                {
+                    return std::make_unique<BeatWayTask>(action.mName, exitAt, std::make_unique<ExitTask>(step.mEdge));
+                }
             }
             return std::make_unique<ExitTask>(step.mEdge);
         }
@@ -723,6 +1238,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             if (step.mOther == 1)
             {
                 return std::make_unique<SackHopTask>(step.mEdge);
+            }
+            if (step.mOther == 2)
+            {
+                return std::make_unique<SackHopTask>(step.mEdge, true);
             }
             return std::make_unique<GetRocksTask>(step.mEntity);
         case StepKind::eBlow:
@@ -760,6 +1279,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<DrinkTask>(step.mEntity);
         case StepKind::eGrenade:
             return std::make_unique<GrenadeSligTask>(step.mEntity, step.mEdge);
+        case StepKind::eZoneSlog:
+            return std::make_unique<ZoneSlogTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
         case StepKind::eCrawlerButton:
             return std::make_unique<CrawlerButtonTask>(step.mEntity, step.mEdge);
         case StepKind::eVoiceLock:
@@ -768,6 +1289,25 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<SligLeverTask>(step.mEntity, step.mEdge, step.mOther != 0 ? static_cast<s32>(step.mOther) - 1 : -1);
         case StepKind::eSligCall:
             return std::make_unique<SligCallTask>(step.mEntity, step.mOther, static_cast<u32>(step.mEdge));
+        case StepKind::ePlateAmbush:
+            return std::make_unique<PlateAmbushTask>(step.mEdge, static_cast<s32>(step.mOther & 0xFFFF), static_cast<s32>(step.mEntity), static_cast<s32>(step.mOther >> 16));
+        case StepKind::ePlateLure:
+            return std::make_unique<PlateLureTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
+        case StepKind::eArmMine:
+            return std::make_unique<ArmMineTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther), step.mTarget != 0 ? step.mTarget - 1 : 0, step.mSetSlog != 0);
+        case StepKind::eRunPast:
+        {
+            // (from a cell back, for the run to be under way at the edge: measured from 1614 for the edge at 1639)
+            const NavGraph& nav = mKnow->mNav;
+            const NavNode& edge = nav.Nodes()[step.mEdge];
+            const NavNode& target = nav.Nodes()[step.mOther];
+            const bool left = target.mX < edge.mX;
+            const s32 back = nav.NodeAt(edge.mX + (left ? 1 : -1) * NavGraph::GridStep(edge.mHalf), edge.mY, edge.mHalf, 10);
+            const s32 start = back >= 0 && nav.Nodes()[back].mLine == edge.mLine ? back : step.mEdge;
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
+                                                                                           { return n == start; }),
+                                                  std::make_unique<RunThroughTask>(left, target.mX, target.mY));
+        }
         case StepKind::eLeadOff:
         {
             auto lead = std::make_unique<RescueTask>(step.mEntity, step.mOther);
@@ -964,6 +1504,16 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<RingMudTask>(step.mEntity, step.mEdge);
         case StepKind::eLeadBees:
             return std::make_unique<LeadBeesTask>(step.mEntity, step.mEdge);
+        case StepKind::eKnockSack:
+            return std::make_unique<KnockSackTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
+        case StepKind::eMeatCorner:
+            return std::make_unique<MeatCornerTask>(step.mEntity, step.mEdge, step.mOther);
+        case StepKind::eSmashParamite:
+            return std::make_unique<SmashParamiteTask>(step.mEntity, step.mOther >> 8, step.mEdge, step.mOther & 0xFF);
+        case StepKind::eMeatDash:
+            return std::make_unique<MeatDashTask>(static_cast<s32>(step.mOther >> 8), step.mEdge, step.mOther & 0xFF);
+        case StepKind::eRollBall:
+            return std::make_unique<RollBallTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
         case StepKind::ePickUp:
             return std::make_unique<PickUpTask>(step.mEdge);
         case StepKind::eBackPull:
@@ -1307,7 +1857,7 @@ bool Bot::Replan(BaseMap& map)
     // bells, and the errand may be past what is not to be gone back over. The Scrabanian Temple's path 5: the stone by the
     // door he came in at, fetched after the torch back over the floor of the Scrab lured down for it. Not one further
     // on: path 2's is past the torch, and the torch first is the way back out by the door he came in at.)
-    for (const Entity& stone : best.mFound && bestGoal.rfind("Set switch ", 0) == 0 && !mIsAe ? mWorld.mEntities : std::vector<Entity>{})
+    for (const Entity& stone : best.mFound && bestGoal.rfind("Set switch ", 0) == 0 && !mIsAe ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (stone.mKind != EntityKind::eHandStone || stone.mSwitch <= 1 || mWorld.Switch(stone.mSwitch) != 0)
         {
@@ -1369,29 +1919,179 @@ bool Bot::Replan(BaseMap& map)
             // never runs out: the Stock Yards' way back, path 4 on into path 3, whose own sack is back past its Slog and
             // whose bird portal has mines by it: "make sure to go back and reload your rock supply. You'll want 2 rocks
             // before you continue")
-            for (std::size_t i = 0; !mIsAe && mWorld.mRocks == 0 && !mWorld.CarriesMeat() && i < actions.size(); i++)
+            // (and with fewer than such a sack gives, which it does only to one who has none: the one left spent first where
+            // the plan has a use for it, and the sack hopped into again. The Stock Yards' way back: one of its two rocks
+            // gone on the flying mines, he came into path 3 with one, and its bird portal wants two)
+            // (up to what the sack gives at a time, which is all it can: it gives only while no rock is in his hands or out of
+            // them (World::mThrowablesOut), so the rock it gave is picked up before it is hopped into again, and one in hand
+            // is thrown down off the floor's end first, which helps only if that one is lost. "You'll want 2 rocks before you
+            // continue": the sack's two. A hop with its rock still lying below gave nothing, and he hopped on for ever.)
+            // (and, as a last resort, a plain sack of rocks, with none in hand)
+            const s32 pathKey = mAbe.mLevel * 1000 + mAbe.mPath;
+            if (mStockPath != pathKey)
+            {
+                mStockPath = pathKey;
+                mStockRounds = 0;
+                mSackHops = 0;
+                mStockWaitOut = false;
+            }
+            // (not one that has killed him over and over on the way: done without. The Rupture Farms return's Zulag 4, the hub's
+            // boom machine behind the lever of 140 among the Sligs of its upper floors, a hundred deaths: "a BOOM MACHINE that
+            // spits out 9 grenades at a time. Big Deal! Leave it alone and keep going")
+            const bool stockKills = mStockDeaths[pathKey] >= kStockDeaths;
+            if (stockKills && mStockGoal)
+            {
+                Log("stocking up here has killed him " + std::to_string(mStockDeaths[pathKey]) + " times: on without it");
+            }
+            for (std::size_t i = 0; !mIsAe && !mWorld.CarriesMeat() && !stockKills && i < actions.size(); i++)
             {
                 const DomainStep& st = domain.mSteps[actions[i].mTag];
-                if (st.mKind != StepKind::eRocks)
+                // (a sack hopped into here, kept from giving by a rock in the air (Domain's RockSackThing offers no hop then):
+                // thought again once it has come down or is gone. The Stock Yards' way back, path 4: the rock thrown down
+                // for the sack was still falling as he set off for path 3 with none.)
+                if (st.mKind == StepKind::eRocks && st.mOther == 2 && mWorld.mThrowablesOut > 0 && mWorld.mLooseRocks.empty())
+                {
+                    mStockWaitOut = true;
+                }
+                // (and one come to rest, the sack's own or the one thrown down: picked up, up to what the sack gives at a
+                // time. Its hop is not offered while one lies there, and he left path 4 with the sack's rock lying below.)
+                if (st.mKind == StepKind::eRocks && st.mOther == 2 && mWorld.mThrowablesOut > 0 && !mWorld.mLooseRocks.empty())
+                {
+                    const Entity* sack = mWorld.Find(st.mEntity);
+                    const s32 amount = sack && sack->mInputs[0] > 0 ? sack->mInputs[0] : 1;
+                    if (mWorld.mRocks < amount)
+                    {
+                        const std::vector<Goap::Fact> pick{{Key::kRocks, mWorld.mRocks + 1}};
+                        const Goap::Plan got = Goap::Planner::Find(domain.mStart, pick, actions);
+                        if (got.mFound && !got.mSteps.empty())
+                        {
+                            best = got;
+                            bestGoal = "Stock up on rocks before leaving";
+                            bestFacts = pick;
+                            break;
+                        }
+                    }
+                }
+                if (st.mKind != StepKind::eRocks || st.mOther == 2)
                 {
                     continue;
                 }
+                s32 gives = 0;
+                for (const Goap::Fact& f : actions[i].mEffects)
+                {
+                    gives = f.mKey == Key::kRocks ? f.mValue : gives;
+                }
                 bool machine = false;
+                bool plainRocks = false;
                 for (std::size_t k = 0; k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
                 {
-                    machine = machine || (mWorld.mEntities[k].mId == st.mEntity && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+                    const bool it = mWorld.mEntities[k].mId == st.mEntity;
+                    machine = machine || (it && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
+                    plainRocks = plainRocks || (it && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eRockSack);
                 }
                 const bool hopSack = st.mOther == 1;
-                // (a rock out of the sack and lying about already: picked up, not another hop into the sack, which gives
-                // whenever he has none, so that hop followed hop until one killed him)
-                const std::vector<Goap::Fact> want = hopSack && !mWorld.mLooseRocks.empty() ? std::vector<Goap::Fact>{{Key::kRocks, mWorld.mRocks + 1}} : actions[i].mEffects;
-                const Goap::Plan stock = machine || hopSack ? Goap::Planner::Find(domain.mStart, want, actions) : Goap::Plan{};
+                if ((!hopSack && mWorld.mRocks > 0) || (hopSack && mWorld.mRocks >= std::max(1, gives)))
+                {
+                    continue;
+                }
+                std::vector<Goap::Fact> want = actions[i].mEffects;
+                bool throwDown = false;
+                if (hopSack)
+                {
+                    // (what the way out spends first: stocked up after that. Stocked up first, the flying mines on the way
+                    // took them all, and he left with none)
+                    bool spends = false;
+                    for (const s32 a : plan.mSteps)
+                    {
+                        spends = spends || actions[static_cast<std::size_t>(a)].mSpend.mKey == Key::kRocks;
+                    }
+                    if (spends)
+                    {
+                        continue;
+                    }
+                    // (none in hand and none out: the sack. One lying: picked up. One in the air: it comes to rest first.
+                    // Some in hand and none out: one thrown down for it to give again, which is no good unless it is lost.)
+                    const s32 lying = static_cast<s32>(mWorld.mLooseRocks.size());
+                    if (mWorld.mRocks == 0 && mWorld.mThrowablesOut == 0)
+                    {
+                        if (mSackHops >= kStockHops)
+                        {
+                            continue;
+                        }
+                        want = {{Key::kRocks, gives}};
+                    }
+                    else if (lying > 0)
+                    {
+                        want = {{Key::kRocks, mWorld.mRocks + 1}};
+                    }
+                    else if (mWorld.mThrowablesOut > 0)
+                    {
+                        // (thought again once it is gone: the last flying mine's rock of the Stock Yards' way back, path 4,
+                        // was still in the air as he set off for path 3 with one)
+                        mStockWaitOut = true;
+                        continue;
+                    }
+                    else
+                    {
+                        if (mStockRounds >= kStockRounds)
+                        {
+                            continue;
+                        }
+                        mStockRounds++;
+                        want = {{Key::kRocks, mWorld.mRocks - 1}};
+                        throwDown = true;
+                    }
+                }
+                // (the one thrown down off the floor's end for this sack, not spent on whatever else takes a rock: the Stock
+                // Yards' way back, path 4, it went at the mine by the alarm's flying mine, which killed him)
+                std::vector<Goap::Action> only;
+                if (throwDown)
+                {
+                    only = actions;
+                    for (Goap::Action& a : only)
+                    {
+                        const DomainStep& other = domain.mSteps[a.mTag];
+                        if (a.mSpend.mKey == Key::kRocks && !(other.mKind == StepKind::eRocks && other.mOther == 2 && other.mEdge == st.mEdge))
+                        {
+                            a.mSpend = Goap::Fact{};
+                        }
+                    }
+                }
+                Goap::Plan stock = machine || hopSack || plainRocks ? Goap::Planner::Find(domain.mStart, want, throwDown ? only : actions) : Goap::Plan{};
+                // (one lying where it can't be got to, the one thrown down for the sack: the sack again, not nothing. The
+                // Stock Yards' way back, path 4: it fell past the floor below, and he left for path 3 with none)
+                if (hopSack && !stock.mFound && mWorld.mRocks == 0 && mSackHops < kStockHops)
+                {
+                    want = {{Key::kRocks, gives}};
+                    stock = Goap::Planner::Find(domain.mStart, want, actions);
+                }
                 if (stock.mFound && !stock.mSteps.empty())
                 {
                     best = stock;
                     bestGoal = machine ? "Stock up on grenades before leaving" : "Stock up on rocks before leaving";
                     bestFacts = want;
                     break;
+                }
+            }
+            // (AO: with none in hand, where a sack of rocks is: one lying about picked up first, the one thrown last as like
+            // as not, which keeps the sack from giving while it lies there. The Stock Yards' way back, path 3: the last rock
+            // went on Mine#2004 by the bird portal, and he left for path 2 with none for its Mine#4010.)
+            // (only one on his screen or the next: not one back across the path past its Slog and Slig. The Stock Yards' way
+            // back, path 3: the rock at 466,698 from 4611,798, killed six times on the way.)
+            bool near = false;
+            for (const RockAt& r : mWorld.mLooseRocks)
+            {
+                near = near || (r.mHalf == mAbe.mHalfScale && std::abs(r.mX - mAbe.mX) <= 1024 && std::abs(r.mY - mAbe.mY) <= 240);
+            }
+            if (!mIsAe && !stockKills && mWorld.mRocks == 0 && near && bestGoal.rfind("Stock up", 0) != 0 && RockSackHere(mWorld))
+            {
+                const std::vector<Goap::Fact> pick{{Key::kRocks, 1}};
+                const Goap::Plan got = Goap::Planner::Find(domain.mStart, pick, actions);
+                if (got.mFound && !got.mSteps.empty())
+                {
+                    best = got;
+                    bestGoal = "Stock up on rocks before leaving";
+                    bestFacts = pick;
                 }
             }
         }
@@ -1617,6 +2317,7 @@ bool Bot::Replan(BaseMap& map)
             break;
         }
     }
+    mStockGoal = bestGoal.rfind("Stock up on ", 0) == 0;
     const Goap::Action& first = actions[best.mSteps[0]];
     if (first.mName != mTaskAction)
     {
@@ -1783,7 +2484,7 @@ bool Bot::Replan(BaseMap& map)
         };
         for (const Goap::Fact& pre : together.mPre)
         {
-            for (const Entity& mud : pre.mKey >= Key::Mud(0) && pre.mKey < Key::Mud(1000000) ? mWorld.mEntities : std::vector<Entity>{})
+            for (const Entity& mud : pre.mKey >= Key::Mud(0) && pre.mKey < Key::Mud(1000000) ? mWorld.mEntities : NoneOf<Entity>())
             {
                 const s32 at = mud.mId == pre.mKey - Key::Mud(0) ? nav.NodeAt(mud.mLive ? mud.mLiveX : mud.CentreX(), mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf) : -1;
                 std::vector<s32> way;
@@ -2191,7 +2892,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     }
     for (const Entity& lever : mWorld.mEntities)
     {
-        for (const Entity& mud : lever.mKind == EntityKind::eLever ? mWorld.mEntities : std::vector<Entity>{})
+        for (const Entity& mud : lever.mKind == EntityKind::eLever ? mWorld.mEntities : NoneOf<Entity>())
         {
             if (mud.mKind == EntityKind::eMudokon && !mud.mGone && Domain::AngryWorker(mud) && std::abs((mud.mLive ? mud.mLiveX : mud.CentreX()) - lever.CentreX()) < 60 && std::abs((mud.mLive ? mud.mLiveY : mud.mY2) - lever.mY2) < 40)
             {
@@ -2290,7 +2991,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     // (the floors a lift is kept at for a summoned Glukkon whose errand is still to come: not ridden away from by Abe.
     // Zulag 1: brought down for the third one, he rode it back up as his way to where he takes it over.)
     std::vector<s32> keepLiftAt;
-    for (const std::string& step : mWorld.mGlukkonSpawn.empty() ? std::vector<std::string>{} : mKeptPlan)
+    for (const std::string& step : mWorld.mGlukkonSpawn.empty() ? NoneOf<std::string>() : mKeptPlan)
     {
         if (step.find("with the Glukkon") != std::string::npos || step.find("Slig under it") != std::string::npos)
         {
@@ -2334,7 +3035,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         }
     }
     // (and by the map's bounds for them: a short beat is not told from watching. Zulag 9's first screen, 512..576.)
-    for (const Entity& ent : mKnow ? mWorld.mEntities : std::vector<Entity>{})
+    for (const Entity& ent : mKnow ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (ent.mKind == EntityKind::eSlig && !ent.mGone && ent.mSwitch <= 1 && ent.mState != 1 && ent.mBeatMax > ent.mBeatMin &&
             mKnow->mNav.CameraOf(ent.mBeatMin, ent.mY2 - 5) == mKnow->mNav.CameraOf(ent.mBeatMax, ent.mY2 - 5))
@@ -2675,7 +3376,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // the stop under the hoist and the climb is what the Scrab catches him in. The Scrabanian Temple's door 8, up to
         // the lever of 6002: run past the jump from 6434 to the hoist at 6509, caught as he climbed.)
         bool aoScrabAbout = false;
-        for (const ScrabAt& scrab : e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost && !know->mNav.Input().mIsAe ? world->mScrabs : std::vector<ScrabAt>{})
+        for (const ScrabAt& scrab : e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost && !know->mNav.Input().mIsAe ? world->mScrabs : NoneOf<ScrabAt>())
         {
             aoScrabAbout = aoScrabAbout || (!scrab.mPossessed && scrab.mHalf == from.mHalf && scrab.mY - from.mY <= 30 && from.mY - scrab.mY <= 150 && std::abs(scrab.mX - from.mX) < 2500);
         }
@@ -2798,7 +3499,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             // (not one a mover sends to and fro by itself, from another lift: it comes back, and the walk onto it is
             // timed for that, GoToTask::WalkStep. The final Zulag's two between 1962 and 2187 at 1120.)
             bool comesBack = false;
-            for (const NavFeature& other : from.mLiftStop >= 0 ? know->mNav.Input().mFeatures : std::vector<NavFeature>{})
+            for (const NavFeature& other : from.mLiftStop >= 0 ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
             {
                 comesBack = comesBack || (other.mKind == at.mKind && std::abs(other.mX1 - at.mX1) <= 2 && other.mSwitch > 1);
             }
@@ -2806,7 +3507,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             // on it there. The Barracks' path 5 (Workers' Campus), the lift at 3900 at its middle stop 900, hopped
             // onto from the ledge at 840: "stand and jump to the lift once the Mine passes over you again".)
             bool below = false;
-            for (const LiftAt& lift : e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eRunJump ? world->mLifts : std::vector<LiftAt>{})
+            for (const LiftAt& lift : e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eRunJump ? world->mLifts : NoneOf<LiftAt>())
             {
                 below = below || (stop->mX >= lift.mX1 && stop->mX <= lift.mX2 && lift.mY > stop->mY + 10 && lift.mY <= stop->mY + 80);
             }
@@ -2967,11 +3668,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                 brews = brews || (b.mKind == EntityKind::eBrew && !b.mGone);
             }
             // (not beside a shadow, as Domain has it: that drop is timed and stepped on from into the shadow)
-            for (const NavNode& h : brews ? know->mNav.Nodes() : std::vector<NavNode>{})
+            for (const NavNode& h : brews ? know->mNav.Nodes() : NoneOf<NavNode>())
             {
                 brews = brews && !((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
             }
-            for (const SligAt& slig : brews ? world->mSligs : std::vector<SligAt>{})
+            for (const SligAt& slig : brews ? world->mSligs : NoneOf<SligAt>())
             {
                 if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) <= 30 && std::abs(slig.mX - to.mX) <= 75)
                 {
@@ -3723,6 +4424,9 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     mScrabFlees = 0;
     saved.mLocksSlapped = mWorld.mLocksSlapped;
     saved.mPathKey = mAbe.mLevel * 1000 + mAbe.mPath;
+    saved.mScreenKey = ScreenKey();
+    saved.mX = mAbe.mX;
+    saved.mY = mAbe.mY;
     if (look)
     {
         saved.mMemory = *this;
@@ -3735,9 +4439,12 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     mCheckpoints.push_back(std::move(saved));
     mLastCheckpointFrame = mAbe.mFrame;
     mAttempt = 0;
-    // (a save made on the screen swept for: he got there and lived, the race is behind him. Saves on the screens on
-    // the way in are dropped again at the next death, SweepInstead.)
-    if (mResort > 0 && (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera == mResortScreen)
+    // (a save made on the screen swept for, later than this try's death would have come: he got there and lived, the
+    // race is behind him. One made on it before then may be mid-race, with the thing after him already: the Scrabs'
+    // nest, a save at 7558,798 with the Scrab at 7383 coming. Saves on the way in are dropped again at the next death,
+    // SweepInstead.)
+    if (mResort > 0 && ScreenKey() == mResortScreen &&
+        mAbe.mFrame > mResortFrame + 2 * static_cast<u32>(mResort - 1) + mResortDeath + 30)
     {
         Log("past the race swept for (" + std::to_string(mResort) + " tries)");
         mResort = 0;
@@ -4195,6 +4902,10 @@ void Bot::OnDeath(BaseMap& map)
     {
         mDeaths++;
     }
+    if (mStockGoal && !look)
+    {
+        mStockDeaths[mAbe.mLevel * 1000 + mAbe.mPath]++;
+    }
     if (mThrowPending && mAbe.mFrame - mThrowFrame > 300)
     {
         mThrowPending = false;
@@ -4235,7 +4946,7 @@ void Bot::OnDeath(BaseMap& map)
     }
     // (sweeping, last resort: nothing is given up on, it is all the same try again a little later. A death on
     // another screen is another matter, for the usual ways.)
-    if (mResort > 0 && (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera != mResortScreen)
+    if (mResort > 0 && ScreenKey() != mResortScreen)
     {
         mResort = 0;
     }
@@ -4254,7 +4965,7 @@ void Bot::OnDeath(BaseMap& map)
         // (by the map: the one that got him went up with him, and is not about to be seen. One that goes round from the
         // start, or that its switch has set going.)
         bool flying = false;
-        for (const Entity& bomb : mIsAe || !mKnow ? std::vector<Entity>{} : mWorld.mEntities)
+        for (const Entity& bomb : mIsAe || !mKnow ? NoneOf<Entity>() : mWorld.mEntities)
         {
             flying = flying || (bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mHalf == mAbe.mHalfScale && (bomb.mInputs[0] <= 1 || mWorld.Switch(bomb.mInputs[0], true) != 0) &&
                                 mKnow->mNav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5));
@@ -4360,6 +5071,14 @@ void Bot::OnDeath(BaseMap& map)
     mHold = 3 * std::max(0, mAttempt - 1);
 }
 
+s32 Bot::ScreenKey() const
+{
+    // (by where he is on the nav graph's screens, not the map's camera: that changes some frames after he has crossed
+    // into the next screen, and a save made in between was taken for one before the race)
+    const s32 cam = mKnow ? mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5) : mAbe.mCamera;
+    return (mAbe.mLevel * 1000 + mAbe.mPath) * 1000 + cam;
+}
+
 bool Bot::SweepInstead(BaseMap& map, const std::string& why)
 {
     // AO only, and only where the bot would otherwise stop for good: a death that keeps coming whatever is given up
@@ -4381,8 +5100,17 @@ bool Bot::SweepInstead(BaseMap& map, const std::string& why)
         {
             return false;
         }
-        mResortFrame = mCheckpoints.back().mCheckpoint.mFrame;
-        mResortScreen = (mAbe.mLevel * 1000 + mAbe.mPath) * 100 + mAbe.mCamera;
+        mResortScreen = ScreenKey();
+        // (from a save made before the screen of the death, in the same path: one made on it is mid-race, the thing
+        // after him already, and held back there he only dies later. The Scrabs' nest: the save at 7558,798 with the
+        // Scrab at 7383 coming, swept 40 times for nothing.)
+        std::size_t from = mCheckpoints.size() - 1;
+        while (from > 0 && mCheckpoints[from].mScreenKey == mResortScreen && mCheckpoints[from - 1].mPathKey == mCheckpoints[from].mPathKey)
+        {
+            from--;
+        }
+        mResortFrame = mCheckpoints[from].mCheckpoint.mFrame;
+        mResortDeath = mAbe.mFrame > mResortFrame ? mAbe.mFrame - mResortFrame : 0;
     }
     // (each try from the same save: the ones made on the way in the try before are dropped)
     while (mCheckpoints.size() > 1 && mCheckpoints.back().mCheckpoint.mFrame > mResortFrame)
@@ -4396,7 +5124,7 @@ bool Bot::SweepInstead(BaseMap& map, const std::string& why)
     mBits = 0;
     mCurrentEdge = -1;
     mErrandPath = -1;
-    Log(why + ": the last resort, back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " held back " + std::to_string(hold) + " frames (" + std::to_string(mResort) + " of " +
+    Log(why + ": the last resort, back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " (" + std::to_string(saved.mX) + "," + std::to_string(saved.mY) + ") held back " + std::to_string(hold) + " frames (" + std::to_string(mResort) + " of " +
         std::to_string(kSweepTries) + ")");
     RewindTo(map, saved);
     mHold = hold;
@@ -4483,6 +5211,64 @@ Goap::Plan Bot::KeptPlan(const Domain& domain, const std::vector<Goap::Action>& 
     {
         Log("there is a way out now: no more of " + mKeptGoalName);
         keep = false;
+    }
+    // (AO: nor a plan out of the path with no rocks in hand, where a sack of rocks is hopped into: the stock-up before
+    // leaving is looked at first (PlanAndAct). The Stock Yards' way back, path 4: the plan out kept on past the last of the
+    // flying mines, and he left for path 3 with none.)
+    // (nor with fewer than that sack gives, while a round of throwing one down for it is left: the Stock Yards' way back,
+    // path 4, the last flying mine took one of two and he left for path 3 with one)
+    if (keep && !mIsAe && (mWorld.mRocks == 0 || mStockRounds < kStockRounds) && std::find(mKeptGoal.begin(), mKeptGoal.end(), Goap::Fact{Key::kExited, 1}) != mKeptGoal.end())
+    {
+        for (const Goap::Action& a : actions)
+        {
+            const DomainStep& st = domain.mSteps[a.mTag];
+            s32 gives = 1;
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                gives = f.mKey == Key::kRocks ? f.mValue : gives;
+            }
+            if (st.mKind == StepKind::eRocks && st.mOther == 1 && mWorld.mRocks < gives)
+            {
+                keep = false;
+                break;
+            }
+        }
+        // (nor, with none in hand, where a plain sack of rocks is or a rock lies about: the stock-up looks at those. The
+        // Stock Yards' way back, path 3: the plan out kept on past the last rock, spent on Mine#2004, and he left for path
+        // 2 with none, back past RockSack#6010.)
+        bool plain = false;
+        for (const Goap::Action& a : mWorld.mRocks == 0 ? actions : NoneOf<Goap::Action>())
+        {
+            const DomainStep& st = domain.mSteps[a.mTag];
+            plain = plain || (st.mKind == StepKind::eRocks && st.mOther == 0 && std::find_if(a.mEffects.begin(), a.mEffects.end(), [](const Goap::Fact& f) { return f.mKey == Key::kRocks; }) != a.mEffects.end());
+        }
+        if (keep && mWorld.mRocks == 0 && (plain || !mWorld.mLooseRocks.empty()) && RockSackHere(mWorld))
+        {
+            keep = false;
+        }
+        // (nor, with none in hand, where a boom machine of the path gives one: the stock-up looks at it. The Rupture Farms
+        // return's path 4: the plan out [Throw a grenade at Slig#6004, Exit to path 8] was made with the grenade for 6004 in
+        // hand, which the stock-up took for its stock; kept on past the throw, he went into path 8 with none for the Slog its
+        // door's zone wakes.)
+        for (std::size_t i = 0; keep && mWorld.mRocks == 0 && i < actions.size(); i++)
+        {
+            const DomainStep& st = domain.mSteps[actions[i].mTag];
+            if (st.mKind != StepKind::eRocks || st.mOther != 0)
+            {
+                continue;
+            }
+            for (std::size_t k = 0; k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+            {
+                // (one on his screen or the next only: not the hub's behind lever 140 among its Sligs, which the stock-up then
+                // went for over and over, "Leave it alone and keep going")
+                const Entity& machine = mWorld.mEntities[k];
+                if (machine.mId == st.mEntity && static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine &&
+                    std::abs(machine.CentreX() - mAbe.mX) <= 1024 && std::abs(machine.mY2 - mAbe.mY) <= 240)
+                {
+                    keep = false;
+                }
+            }
+        }
     }
     Goap::Plan best;
     for (std::size_t skip = 0; keep && skip < mKeptPlan.size() && !best.mFound; skip++)
@@ -4956,7 +5742,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                                mLevel.WantsMet(mAbe.mPath, f.mDestPath, [this](s32 sw) { return mWorld.Switch(sw) != 0; }));
         }
     }
-    for (const Goap::Action& a : brews ? actions : std::vector<Goap::Action>{})
+    for (const Goap::Action& a : brews ? actions : NoneOf<Goap::Action>())
     {
         // (not for a lever whose switch is on already: that one is done with. Zulag 9's second executive office, the
         // Slig that pulled the lever of 191 for the Glukkon, gone for next instead of the first office.)
@@ -5097,7 +5883,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         // (by the same weighing as the order they are looked at in: a Slig got rid of before an orb, see above)
         const bool deathFact = fact.mKey >= Key::Mud(0);
         bool orbFact = false;
-        for (const Entity& e : deathFact ? std::vector<Entity>{} : mWorld.mEntities)
+        for (const Entity& e : deathFact ? NoneOf<Entity>() : mWorld.mEntities)
         {
             orbFact = orbFact || (e.mKind == EntityKind::eSecurityOrb && Key::Switch(World::HazardSwitch(e.mId)) == fact.mKey);
         }
@@ -5456,6 +6242,15 @@ void Bot::RewindTo(BaseMap& map, Saved& saved)
     mSwitchesPutBackUntil = saved.mCheckpoint.mFrame + 10;
     mSwitchesPutBackSeen = false;
     mLastCheckpointFrame = saved.mCheckpoint.mFrame;
+    // (the counts of runs from what woke are of the stretch since the checkpoint, as they were when it was saved: a try from
+    // it again has them all. Kept over the deaths, the eight runs from a Slig were used up in the first tries, and in the
+    // rest he walked on into its sight. The Stock Yards' way back, path 3: the Slig across the gap from the ledge of 3587.)
+    if (!mIsAe)
+    {
+        mAmbushes = 0;
+        mSlogFlees = 0;
+        mScrabFlees = 0;
+    }
 }
 
 void Bot::PutMemoryBack(const Saved& saved)
@@ -6073,12 +6868,26 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         {
             continue;
         }
+        // (and while the mine is still there at all, the Slog on it or just past it: stood up from his crouch as it went up,
+        // the blast knocked him onto the mine of 367. The same path, sy47.)
         // (AO: nor one lured onto a mine that lies between it and him (SlogMineTask): it is to run onto it. The Stock Yards'
         // way back, path 2: woken from 1414,218 and down in the pit past Mine#4013, he ran from it up to 315,218 instead of
         // crouching out of the blast, and the blast took him on the way.)
+        // (nor while a grenade is rolled at one asleep and he rolls away from it, ZoneSlogTask: the roll is the way off)
+        if (!mIsAe && dynamic_cast<const ZoneSlogTask*>(mTask.get()))
+        {
+            continue;
+        }
+        // (nor while a kennel's trigger zone is walked into to be back up on the ledge at once, Domain's KennelLure: its task
+        // has the way off. The Rupture Farms return's path 11, camera 3: stood at 3437 as the Slog came out, this turned him to it
+        // and stepped him back to 3462 for a run-up, into it, before the task's own jump; dead each time, rf/exp/br_k11.)
+        if (!mIsAe && mTask && mTask->Name().rfind("Set off the kennel of switch", 0) == 0)
+        {
+            continue;
+        }
         const SlogMineTask* lure = !mIsAe ? dynamic_cast<const SlogMineTask*>(mTask.get()) : nullptr;
         const Entity* lureMine = lure ? mWorld.Find(lure->Mine()) : nullptr;
-        if (lureMine && !lureMine->mGone && (lureMine->CentreX() - slog.mX) * (mAbe.mX - lureMine->CentreX()) > 0 && std::abs(lureMine->mY2 - slog.mY) <= 20)
+        if (lureMine && !lureMine->mGone && std::abs(lureMine->mY2 - slog.mY) <= 20)
         {
             continue;
         }
@@ -6201,6 +7010,14 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
             continue;
         }
         const s32 side = scrab.mX >= mAbe.mX ? 1 : -1;
+        // (nor in the timed crossing of its floor, ScrabWaryTask, facing away from it: the stint's next step is off its floor
+        // the way he faces. The Stock Yards' path 6: down at 2463,339 from the ledge of 2563 with the Scrab at 2538 turned to
+        // him, the reflex's way to the same ledge of 2363 turned him to face it first and it had him; the stint's running
+        // jump straight on had him hung from 2363 in 18 frames.)
+        if (dynamic_cast<const ScrabWaryTask*>(mTask.get()) && mAbe.mFacingLeft == (side > 0))
+        {
+            continue;
+        }
         // (at a run away from it already, or a roll: what he is at is as good. Door 8's first floor, run from the one at
         // his back to the jump up to the lever: stopped for a run of his own, it had him.)
         if ((mAbe.mMove == Move::eRun || mAbe.mMove == Move::eRoll || !mAbe.Settled()) && mAbe.mFacingLeft == (side > 0))
@@ -6305,7 +7122,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
         // (AO: nor while he takes over the Slig a lever has let out onto him, from behind it: its first shots go the other
         // way, and run from, it turned and shot him. Domain's SpawnedSligTakeOvers, the Rupture Farms return's path 4.)
         const bool spawnTake = !mIsAe && mTaskAction.find(" it lets out and shoot ") != std::string::npos;
-        for (const SligAt& slig : luring || spawnTake ? std::vector<SligAt>{} : mWorld.mSligs)
+        for (const SligAt& slig : luring || spawnTake ? NoneOf<SligAt>() : mWorld.mSligs)
         {
             // (AO: or one level with him across a gap on his screen, facing him: it shoots across, and the way is off its
             // screen. The Stock Yards' way back, path 3: up on the ledge of 3587..3687,697 out of the Slog's reach, the Slig
@@ -6320,6 +7137,14 @@ std::unique_ptr<Task> Bot::MakeFlee()
             const bool coming = !mIsAe && slig.mY < mAbe.mY && mAbe.mY - slig.mY <= 150 && (slig.mMotion == 7 || slig.mMotion == 41 || slig.mMotion == 48);
             // (and he already off at a run from it: let be. Stopped for the hoist down beside him, he was shot.)
             if (coming && mAbe.mMove == Move::eRun)
+            {
+                continue;
+            }
+            // (AO: nor while he goes out by the exit a few cells along his floor the other way from it, Domain::ExitAway: out
+            // is the way off. Rupture Farms' path 20: run from at 290 back to the hoist of 340, by the Slig of 590 that his
+            // landing woke, with the exit at 240, he was shot.)
+            const ExitTask* exiting = dynamic_cast<const ExitTask*>(mTask.get());
+            if (!mIsAe && exiting && Domain::ExitAway(nav, node, slig.mX) == exiting->ExitIndex())
             {
                 continue;
             }
@@ -6604,7 +7429,13 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // (AO: none while he runs past a Slig at a run held all the way, Domain's RunPasts: the run is the way from it. Stopped
     // by the reflex off its floor as he came onto its screen, the Rupture Farms return's path 4 at 2313, he was shot at
     // 2374 each time.)
-    if (!mIsAe && mTaskAction.rfind("Run past Slig#", 0) == 0)
+    if (!mIsAe && (mTaskAction.rfind("Run past Slig#", 0) == 0 || mTaskAction.rfind("Arm TimedMine#", 0) == 0))
+    {
+        return nullptr;
+    }
+    // (nor while he goes from shadow to shadow timed by the Sligs' beats, BeatWayTask: the timing is the way past them, and
+    // stood in the open waiting for one to walk off, he is where the task wants him)
+    if (!mIsAe && mTask && mTask->Name().rfind(BeatWayTask::Prefix(), 0) == 0)
     {
         return nullptr;
     }
@@ -6772,6 +7603,14 @@ std::unique_ptr<Task> Bot::MakeReflex()
         if (!mIsAe && mStockGoal)
         {
             mStockDeaths[mAbe.mLevel * 1000 + mAbe.mPath]++;
+        }
+        // (AO: and any step of a plan the reflex has turned him back from kFleeTurns times in this path is given up, so
+        // that the plan changes. The hub's "Cross walk 1264,316->615,319" was taken again after each run off the floor of
+        // the Slig of 1364, with no death to end it.)
+        if (!mIsAe && !mTaskAction.empty() && ++mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}] >= kFleeTurns && mFailedActions[mTaskAction] < 2)
+        {
+            mFailedActions[mTaskAction] = 2;
+            Log("giving up on " + mTaskAction + ": the reflex off a Slig's floor turned him back from it " + std::to_string(mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}]) + " times");
         }
         return flee;
     }
@@ -7612,6 +8451,17 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             mLooseRocksSeen = mWorld.mLooseRocks.size();
         }
+        // AO: the stock-up before leaving waited for a rock out of his hands that is now gone (World::mThrowablesOut): thought
+        // again at once, before he leaves
+        if (mStockWaitOut && mWorld.mThrowablesOut == 0 && mAuto && mTask && mAbe.mOnGround && !mAbe.mTransition && mState == BotState::eRunning)
+        {
+            Log("no rock is out of his hands now: thinking again");
+            mStockWaitOut = false;
+            mTask.reset();
+            mTaskAction.clear();
+            mKeptPlan.clear();
+            mPilotActive = false;
+        }
         // Bees after him: on at a run, a walk under way too (Monsaic Lines' path 2: walked on to a stop by the nest of
         // 2394,1123 as its bees came, stung where he stood until he died)
         if (!mWorld.mBeesAfter.empty())
@@ -7908,6 +8758,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             for (const RockAt& b : mWorld.mMovingBombs)
             {
                 mTrace += " mbomb" + std::to_string(b.mX) + "," + std::to_string(b.mY);
+            }
+            // (AO: each UXB on the screen, green, red or off: when a slap went wrong)
+            for (const UxbAt& u : mIsAe ? NoneOf<UxbAt>() : mWorld.mUxbs)
+            {
+                if (std::abs(u.mX - mAbe.mX) <= 200 && std::abs(u.mY - mAbe.mY) <= 60)
+                {
+                    mTrace += " uxb" + std::to_string(u.mX) + (u.mOff ? "o" : u.mGreen ? "g" : "r");
+                }
             }
             for (const World::ListenerAt& l : mWorld.mListeners)
             {

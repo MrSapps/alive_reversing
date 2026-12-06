@@ -131,6 +131,21 @@ PilotStatus Pilot::Fail(const char* why)
 
 PilotStatus Pilot::Step(const AbeState& abe, u32& bits)
 {
+    const PilotStatus status = StepPrim(abe, bits);
+    // (AO, riding: the buttons of the frame before held on while the camera changes, as the steps let go of them then.
+    // The beast reads the pad on every frame of the change, and let go its run slides to a stop: Paramonia's path 2,
+    // ridden at a run onto the screen of the Slig in the background at 4373, it stopped at 4433 short of the gap, and
+    // stopped there it was shot, over and over. "Don't stop or even pause or you will be dead.")
+    if (abe.mRiding && abe.mTransition && bits == 0 && status == PilotStatus::eRunning)
+    {
+        bits = mHeld;
+    }
+    mHeld = bits;
+    return status;
+}
+
+PilotStatus Pilot::StepPrim(const AbeState& abe, u32& bits)
+{
     bits = 0;
     if (!abe.mValid)
     {

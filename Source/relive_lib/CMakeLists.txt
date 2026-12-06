@@ -630,6 +630,8 @@ SET(relive_lib_src
     AutomationSpawn.cpp
     Bot/Bot.hpp
     Bot/Bot.cpp
+    Bot/BeatWay.hpp
+    Bot/BeatWay.cpp
     Bot/BotRng.hpp
     Bot/GameView.hpp
     Bot/GameView.cpp

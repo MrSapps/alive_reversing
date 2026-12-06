@@ -164,6 +164,13 @@ struct BotMemory
     s32 mLogicWaits = 0;
     std::map<u32, s32> mReflexTries;
     s32 mSlogTraps = 0;
+    // AO: stocking up on rocks before leaving a path with a sack hopped into (PlanAndAct): the rocks thrown down for the
+    // sack to give again and the hops into it (SackHopTask) in this path (which one)
+    s32 mStockRounds = 0;
+    s32 mSackHops = 0;
+    // and a rock out of his hands waited for before stocking up (thought again once it is gone)
+    bool mStockWaitOut = false;
+    s32 mStockPath = -1;
     s32 mAmbushes = 0;
     s32 mSlogFlees = 0;
     s32 mSlogGuards = 0;
@@ -389,6 +396,11 @@ public:
     // Something has been after him in this path within the last half minute (a pack of Paramites, a crowd of
     // Fleeches): a path that sets them on him once does it again on the next screen, and there is no walking
     // anywhere in it
+    // AO: a sack of rocks hopped into (SackHopTask), counted for the stock-up before leaving a path
+    void NoteSackHop()
+    {
+        mSackHops++;
+    }
     void NoteChased()
     {
         mChasedFrame = mAbe.mFrame;
@@ -800,10 +812,14 @@ private:
     // AO, the last resort of a death that would leave the bot stuck: the newest save again, each try held back two
     // frames more (mResort tries so far, 0 while none). False when that is spent too.
     bool SweepInstead(BaseMap& map, const std::string& why);
+    // The screen Abe is on: (level x 1000 + path) x 1000 + the nav graph's camera of where he stands
+    s32 ScreenKey() const;
     s32 mResort = 0;
-    // The save it goes back to, and the screen of the death ((level x 1000 + path) x 100 + camera): a save made on
+    // The save it goes back to, and the screen of the death (ScreenKey): a save made on
     // that screen is past the race and ends the sweep, a death on another screen is not swept
     u32 mResortFrame = 0;
+    // How long after that save the death came, in the try that began the sweep
+    u32 mResortDeath = 0;
     s32 mResortScreen = -1;
     void MaybeCheckpoint(BaseMap& map);
     // AE: hurt, between two things to do, and nothing about that could hurt him more where he stands: he waits
@@ -912,6 +928,13 @@ private:
     // The paths (level x 1000 + path) looking ahead gave up in: played on without it there
     std::set<s32> mLookGivenUp;
     std::map<std::pair<s32, s32>, std::set<s32>> mDeadlyEdges;
+    // AO: deaths while stocking up before leaving, by path (level x 1000 + path), past the rewinds: a stock that keeps
+    // killing him is done without (PlanAndAct). And whether the goal in hand is such a stock.
+    std::map<s32, s32> mStockDeaths;
+    // AO: the times the reflex off a Slig's floor has turned him back from each step of a plan, by path (level x 1000 +
+    // path) and the step's name, past the rewinds (MakeReflex)
+    std::map<std::pair<s32, std::string>, s32> mFleeTurns;
+    bool mStockGoal = false;
     // Another way from where the edge starts to where it leads, by neither it nor what a switch has shut
     bool OtherWayThan(s32 edge) const;
     // Whether the run may take an exit to that path now
@@ -994,6 +1017,10 @@ private:
         Checkpoint mCheckpoint;
         // The path it was made in (level x 1000 + path)
         s32 mPathKey = 0;
+        // And the screen (Bot::ScreenKey) and where he was
+        s32 mScreenKey = -1;
+        s32 mX = 0;
+        s32 mY = 0;
         std::size_t mInputCount = 0;
         s32 mAttempts = 0;
         // The frame the last try from here died on: the same one again and nothing done from here changes it

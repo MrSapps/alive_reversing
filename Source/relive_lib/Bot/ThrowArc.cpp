@@ -431,7 +431,7 @@ ThrowArc::Box ThrowArc::BoxOf(s32 orbX, s32 orbY, bool half, const s32* about)
     return {orbX + about[0] / scale, orbY + about[1] / scale, orbX + about[2] / scale, orbY + about[3] / scale};
 }
 
-ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse, const std::vector<Box>* off)
+ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse, const std::vector<Box>* off, bool skipVoid)
 {
     Flight flight;
     const ThrowStart& start = kThrows[static_cast<s32>(kind)];
@@ -467,7 +467,7 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             px += velX;
             py += velY;
             // (AO: over the gap to the next screen; the floors met are looked for from where it was, as the game does)
-            if (!in.mIsAe)
+            if (!in.mIsAe && skipVoid)
             {
                 px = AoVoidSkipX(px, velX);
             }
@@ -572,9 +572,9 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
     return flight;
 }
 
-ThrowArc::Flight ThrowArc::Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse, const std::vector<Box>* off)
+ThrowArc::Flight ThrowArc::Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse, const std::vector<Box>* off, bool skipVoid)
 {
-    return FlyGrenade(in, x, y, half, left, kind, nullptr, fuse, off);
+    return FlyGrenade(in, x, y, half, left, kind, nullptr, fuse, off, skipVoid);
 }
 
 // The rock's box, five lower, on the mine's (measured: the rock's is 4 or 5 either side of it and 9 or 10 to 2

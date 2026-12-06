@@ -117,6 +117,7 @@ public:
 
 private:
     PilotStatus Fail(const char* why);
+    PilotStatus StepPrim(const AbeState& abe, u32& bits);
     PilotStatus StepMoveTo(const AbeState& abe, u32& bits);
     PilotStatus StepPress(const AbeState& abe, u32& bits);
     PilotStatus StepWalkOff(const AbeState& abe, u32& bits);
@@ -129,6 +130,8 @@ private:
     Prim mPrim;
     s32 mFrames = 0;
     s32 mPhase = 0;
+    // The buttons of the frame before (Step: held on over a camera change while he rides)
+    u32 mHeld = 0;
     // (a move to with its next move held as he stands there: Prim::mAfter; held, then he is off into it)
     static const s32 kAfterHeld = 100;
     static const s32 kAfterGone = 101;

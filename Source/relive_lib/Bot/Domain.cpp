@@ -2,6 +2,7 @@
 #include "FollowBelow.hpp"
 #include "FartFlight.hpp"
 #include "ThrowArc.hpp"
+#include "../GameType.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -63,6 +64,10 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eMovingBomb: return "MovingBomb";
         case EntityKind::eHoney: return "Honey";
         case EntityKind::eBeeNest: return "BeeNest";
+        case EntityKind::eHoneySack: return "HoneySack";
+        case EntityKind::eRollingBall: return "RollingBall";
+        case EntityKind::eBeeHole: return "BeeHole";
+        case EntityKind::eTimedMine: return "TimedMine";
     }
     return "?";
 }
@@ -1061,7 +1066,11 @@ std::vector<ThrowSpot> Domain::ThrowSpots(const NavGraph& nav, s32 x, s32 y, boo
         const NavNode& n = nav.Nodes()[i];
         // (where a mine was is a place to stand once it is gone)
         // (nor where a drill comes by: a throw takes too long)
-        if (n.mHalf != half || (n.mHazard && n.mClear < 0) || (n.mSweep >= 0 && (!world || world->SweepOver(n.mX, n.mY, n.mHalf))))
+        // (AO: nor a cell by a screen's edge, which he can't stop in coming from inside the screen (GoToTask::CellGoal): the
+        // stop slides him over onto the next screen. The Stock Yards' way back, path 3: the throw at the mines by the bird
+        // portal from the left end of the ledge at 4336,697 took him over onto the Slig's screen, where it shot him.)
+        if (n.mHalf != half || (n.mHazard && n.mClear < 0) || (n.mSweep >= 0 && (!world || world->SweepOver(n.mX, n.mY, n.mHalf))) ||
+            (!nav.Input().mIsAe && nav.AtScreenEdge(static_cast<s32>(i))))
         {
             continue;
         }
@@ -1172,7 +1181,7 @@ std::vector<ThrowSpot> Domain::ThrowSpots(const NavGraph& nav, s32 x, s32 y, boo
             }
             // (a crouched throw along the floor goes under a drill that is overhead)
             const s32 top = std::min(n.mY, mineY) - (level == 0 && kind == ThrowSpot::eCrouched ? 30 : 70) / scale;
-            for (const Entity& drill : world ? world->mEntities : std::vector<Entity>{})
+            for (const Entity& drill : world ? world->mEntities : NoneOf<Entity>())
             {
                 if (drill.mKind == EntityKind::eDrill && drill.mHalf == half && drill.mX1 <= std::max(n.mX, mineX) && drill.mX2 >= std::min(n.mX, mineX) && drill.mY1 <= std::max(n.mY, mineY) && drill.mY2 >= top)
                 {
@@ -2525,6 +2534,102 @@ std::vector<u32> Domain::ParamiteTour(const NavGraph& nav, const World& world, s
     return tour;
 }
 
+bool Domain::ParamiteWebElsewhere(const NavGraph& nav, const World& world, s32 topNode)
+{
+    const NavNode& top = nav.Nodes()[topNode];
+    const s32 cam = nav.CameraOf(top.mX, top.mY - 5);
+    // (the first floor under a web Paramite, where it comes down)
+    const auto under = [&](const Entity& q)
+    {
+        s32 found = -1;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (!c.mRide && c.mHalf == top.mHalf && std::abs(c.mX - q.CentreX()) <= NavGraph::GridStep(top.mHalf) / 2 + 1 && c.mY > q.mY2 && (found < 0 || c.mY < nav.Nodes()[found].mY))
+            {
+                found = static_cast<s32>(n);
+            }
+        }
+        return found;
+    };
+    const auto web = [&](const Entity& q)
+    {
+        return q.mKind == EntityKind::eParamite && !q.mGone && q.mInputs[0] != 0 && q.mInputs[1] > 1 && q.mHalf == top.mHalf && nav.CameraOf(q.CentreX(), q.mY2 - 5) == cam;
+    };
+    for (const Entity& p : world.mEntities)
+    {
+        if (!web(p) || std::abs(p.CentreX() - top.mX) > 250 || p.mY2 > top.mY)
+        {
+            continue;
+        }
+        const s32 over = under(p);
+        if (over < 0 || nav.Nodes()[over].mLine != top.mLine)
+        {
+            continue;
+        }
+        for (const Entity& q : world.mEntities)
+        {
+            const s32 other = web(q) && q.mInputs[1] == p.mInputs[1] ? under(q) : -1;
+            if (other >= 0 && nav.Nodes()[other].mLine != top.mLine)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool Domain::ParamiteWebHoist(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    // (or the running jump that catches its hoist, NavGraph::AddLedgeCatches)
+    const bool catches = e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
+    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHoistUp && !catches))
+    {
+        return false;
+    }
+    const NavNode& top = nav.Nodes()[e.mTo];
+    const s32 cam = nav.CameraOf(top.mX, top.mY - 5);
+    for (const Entity& p : world.mEntities)
+    {
+        // (a web one of the map, within a few cells of the top, its switch set by a zone the top is in)
+        if (p.mKind != EntityKind::eParamite || p.mGone || p.mInputs[0] == 0 || p.mInputs[1] <= 1 || p.mHalf != top.mHalf || std::abs(p.CentreX() - top.mX) > 250 || p.mY2 > top.mY ||
+            nav.CameraOf(p.CentreX(), p.mY2 - 5) != cam)
+        {
+            continue;
+        }
+        // (and over the top's own floor: one that comes down onto another is no matter to the hang. The escape's cam 2:
+        // of sw3's two, the one of 2553 comes down on the ledge of 2488..2663, his way on.)
+        const s32 under = nav.NodeAt(p.CentreX(), top.mY, top.mHalf, 12);
+        if (under < 0 || nav.Nodes()[under].mLine != top.mLine)
+        {
+            continue;
+        }
+        bool zone = false;
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            zone = zone || (f.mKind == FeatureKind::eSwitchZone && f.mSwitch == p.mInputs[1] && (f.mAnyScale || f.mHalf == top.mHalf) && top.mX >= f.mX1 && top.mX <= f.mX2 && top.mY - 5 >= f.mY1 && top.mY - 5 <= f.mY2);
+        }
+        if (!zone)
+        {
+            continue;
+        }
+        if (world.Switch(p.mInputs[1]) == 0)
+        {
+            return true;
+        }
+        // (down already: while it is on the ledge's floor)
+        for (const ParamiteAt& live : world.mParamites)
+        {
+            const s32 at = live.mId != p.mId || live.mPossessed || live.Hidden() ? -1 : nav.NodeAt(live.mX, live.mY, live.mHalf, 30);
+            if (at >= 0 && nav.Nodes()[at].mLine == top.mLine)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool Domain::PackLevel(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& n = nav.Nodes()[node];
@@ -2767,7 +2872,7 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
     }
     // (BellHammer.cpp: it comes in at the left of the screen, some 450 below where he is as the bell is rung, and falls
     // to the floor there)
-    for (const Entity& bell : mount.mSwitch > 1 ? world.mEntities : std::vector<Entity>{})
+    for (const Entity& bell : mount.mSwitch > 1 ? world.mEntities : NoneOf<Entity>())
     {
         if (bell.mKind == EntityKind::eMountBell && bell.mSwitch == mount.mSwitch && at.mX / nav.Input().mCamW == bell.CentreX() / nav.Input().mCamW && at.mY >= bell.mY1 + 400)
         {
@@ -3229,7 +3334,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
             for (const s32 sweep : {into.mSweep, into.mSweepHigh})
             {
                 const NavFeature* f = sweep >= 0 ? &nav.Input().mFeatures[sweep] : nullptr;
-                for (const Entity& drill : f && !danger ? world.mEntities : std::vector<Entity>{})
+                for (const Entity& drill : f && !danger ? world.mEntities : NoneOf<Entity>())
                 {
                     // (a drill its switch turns on and off: Drill.cpp, one that starts on runs while that is off)
                     if (drill.mKind == EntityKind::eDrill && drill.mX1 == f->mX1 && drill.mY1 == f->mY1 && drill.mSwitch > 1 && drill.mInputs[0] == 1)
@@ -3346,11 +3451,22 @@ struct Domain::Builder final
     void MudLevers();
     void GuardedLevers();
     void SligBursts();
+    void KennelLure(const Entity& slig);
+    void SpawnedSligTakeOvers();
+    void RunPasts();
+    void ZoneSlogs();
+    void TimedMines();
     void SligSmashes();
     void RingMuds();
     void FlyingMineRocks();
     void AlarmSligs();
     void LeadBees();
+    void ParamiteCorners();
+    void PlateLures();
+    void PlateAmbushes();
+    void RollingBalls();
+    void ParamiteSmashes();
+    void MeatDashes();
     void PickUps();
     void SlogMineLures();
     void Sentries();
@@ -3643,11 +3759,21 @@ Domain Domain::Builder::Run()
     DrillsOverMudokons();
     MudLevers();
     SligBursts();
+    SpawnedSligTakeOvers();
+    RunPasts();
+    ZoneSlogs();
+    TimedMines();
     SligSmashes();
     RingMuds();
     FlyingMineRocks();
     AlarmSligs();
     LeadBees();
+    ParamiteCorners();
+    PlateLures();
+    PlateAmbushes();
+    RollingBalls();
+    ParamiteSmashes();
+    MeatDashes();
     PickUps();
     SlogMineLures();
     Sentries();
@@ -3700,7 +3826,7 @@ Domain Domain::Builder::Run()
     {
         ringSlogsLeft = ringSlogsLeft || a.mName.rfind("Drop the Slogs through", 0) == 0;
     }
-    for (const Entity& slog : ringSlogsLeft ? std::vector<Entity>{} : mWorld.mEntities)
+    for (const Entity& slog : ringSlogsLeft ? NoneOf<Entity>() : mWorld.mEntities)
     {
         if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mSwitch <= 1)
         {
@@ -3934,7 +4060,7 @@ struct AoScrabLift final
 static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& world)
 {
     std::vector<AoScrabLift> out;
-    for (const ScrabAt& scrab : nav.Input().mIsAe ? std::vector<ScrabAt>{} : world.mScrabs)
+    for (const ScrabAt& scrab : nav.Input().mIsAe ? NoneOf<ScrabAt>() : world.mScrabs)
     {
         const LiftAt* on = nullptr;
         for (const LiftAt& lift : world.mLifts)
@@ -3981,7 +4107,7 @@ static std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& w
             scrabs.push_back(s);
         }
     }
-    for (const ScrabAt& scrab : nav.Input().mIsAe || !out.empty() ? std::vector<ScrabAt>{} : scrabs)
+    for (const ScrabAt& scrab : nav.Input().mIsAe || !out.empty() ? NoneOf<ScrabAt>() : scrabs)
     {
         const s32 at = scrab.mPossessed ? -1 : nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
         if (at < 0)
@@ -4089,11 +4215,18 @@ void Domain::Builder::Start()
     mZSights = ZSights(nav, world);
     const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
-                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge]) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
+                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge], nullptr, true) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
                                       RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
                                       (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
+                                      SleeperWokenLanding(nav, world, nav.Edges()[edge]) != 0 ||
                                       OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts) ||
-                                      world.mMineBlocked.count(edge) != 0; },
+                                      Domain::ParamiteWebHoist(nav, world, nav.Edges()[edge]) ||
+                                      world.mMineBlocked.count(edge) != 0 ||
+                                      // (AO: and a hoist up where bats fly, dear, so that the plan weighs it against another way
+                                      // (NavGraph::BatHung): taken as part of a walk about a region, it was never weighed. The
+                                      // Stock Yards' way back, path 3: up past the bats to 3687,216 before the portal past the mines.)
+                                      (nav.Edges()[edge].mKind == EdgeKind::eHoistUp && nav.BatHung(nav.Edges()[edge].mTo)) ||
+                                      LiftPastSligs(nav, world, nav.Edges()[edge], nullptr); },
                              [&](s32 sw)
                              { return world.GoneForGood(sw); });
 
@@ -4422,7 +4555,11 @@ void Domain::Builder::Crossings()
                          // Slig asleep at 2513, the running jump from 2313 was the one and the hoists up beside it, which it
                          // sleeps through (measured), were never looked at, so the Slig was to be dead first and nothing could
                          // get at it)
-                         (SleeperWokenLanding(nav, world, e) != 0 ? 8 : 0);
+                         (SleeperWokenLanding(nav, world, e) != 0 ? 8 : 0) +
+                         // (AO: nor a getting off the beast on the screen of a Slig in the background that shoots into the
+                         // foreground, where another gets off onto the same floor: Paramonia's path 2, off at 4586,317 under
+                         // the Slig of 4532 (patrolling, so no ZSight) was the one kept, and he was shot each time)
+                         (e.mKind == EdgeKind::eDismount && ZShotScreen(nav, world, e.mTo) ? 16 : 0);
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)
@@ -4459,14 +4596,53 @@ void Domain::Builder::Crossings()
             {
                 continue;
             }
+            // (nor where the way to it is that lift, ridden down to that stop: it is there then. Planned from its top stop
+            // with the lift up there, the same fall.)
+            std::vector<s32> way;
+            if (mAbeNode >= 0 && mAbeNode != e.mFrom &&
+                !nav.FindPath(mAbeNode, e.mFrom, [&nav, &stop](const NavEdge& w) -> s32
+                              {
+                                  const s32 a = nav.Nodes()[w.mFrom].mLiftStop;
+                                  const s32 b = nav.Nodes()[w.mTo].mLiftStop;
+                                  const bool same = w.mKind == EdgeKind::eLift && ((a >= 0 && nav.Input().mFeatures[static_cast<std::size_t>(a)].mB == stop.mB) ||
+                                                                                   (b >= 0 && nav.Input().mFeatures[static_cast<std::size_t>(b)].mB == stop.mB));
+                                  return same ? -1 : w.mCost;
+                              },
+                              way))
+            {
+                continue;
+            }
         }
         std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
+        // (AO: on from the floor of a Slig that a timed mine by it can get, off the far side of it from that mine: with it
+        // dead first. Walked by under its nose it wakes and shoots: the Rupture Farms return's path 4, the Slig of 3612 by
+        // the mine of 3587, on the way to path 8 at 3687.)
+        for (const Entity& slig : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+        {
+            s32 arm = -1;
+            const Entity* mine = slig.mKind == EntityKind::eSlig && !d.mStart.Has({Key::Mud(slig.mId), 2}) ? TimedMineFor(nav, world, slig, &arm, nullptr) : nullptr;
+            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+            if (mine && nav.Nodes()[e.mFrom].mLine == nav.Nodes()[arm].mLine && nav.Nodes()[e.mTo].mLine != nav.Nodes()[arm].mLine &&
+                (nav.Nodes()[e.mFrom].mX - sx) * (sx - mine->CentreX()) > 0)
+            {
+                pre.push_back({Key::Mud(slig.mId), 2});
+            }
+        }
         // (onto the stop of a lift away: once it is brought there)
         if (OntoLiftAway(nav, world, e))
         {
             pre.push_back({Key::LiftAt(nav.Nodes()[e.mTo].mLiftStop), 1});
         }
         // (onto the beast he rides where it comes once its bell is rung)
+        // (AO: a lift ridden past a floor a Slig is awake on: with those Sligs dead)
+        {
+            std::vector<u32> past;
+            LiftPastSligs(nav, world, e, &past);
+            for (const u32 slig : past)
+            {
+                pre.push_back({Key::Mud(slig), 2});
+            }
+        }
         const s32 mountSwitch = e.mKind == EdgeKind::eMount ? MountFrom(nav, world, e.mFrom) : 0;
         if (mountSwitch > 0)
         {
@@ -4580,6 +4756,33 @@ void Domain::Builder::Crossings()
         {
             pre.push_back({Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1});
         }
+        // (AO: and onto the floor of a Slog kennel's trigger zone from outside it, with that kennel let out first, whatever the one
+        // condition the edge carries: the Rupture Farms return's path 11, the hop 3412->3487 off the cell of a mine the ring had
+        // blown up, into the zone of kennel 119 (3429..3704): its condition was the mine's, and the kennel's Slog and Slig had
+        // him a dozen times)
+        if (!nav.Input().mIsAe)
+        {
+            const NavNode& to = nav.Nodes()[e.mTo];
+            const NavNode& from = nav.Nodes()[e.mFrom];
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                const auto in = [&f](const NavNode& n)
+                { return (f.mAnyScale || n.mHalf == f.mHalf) && n.mX >= f.mX1 && n.mX <= f.mX2 && n.mY >= f.mY1 && n.mY <= f.mY2; };
+                const Goap::Fact kennel{Key::Switch(f.mSwitch), 1};
+                // (a kennel's zone only, GameView's MarkAoKennels, or the zone that wakes a Slog asleep, MarkZoneSlogs: not every
+                // danger. Zulag 3's Door #2, path 5: the walk 590->615 past the moving bomb by the screen's edge then also wanted
+                // the other bomb's hazard, so the plan burst #1006 first and the second bomb killed him, 254 deaths.)
+                bool zoneOf = f.mSwitch >= World::KennelSwitch(0) && f.mSwitch < World::KennelSwitch(world.mSlogSpawners.size());
+                for (const Entity& slog : world.mAoSlogsAsleep)
+                {
+                    zoneOf = zoneOf || World::HazardSwitch(slog.mId) == f.mSwitch;
+                }
+                if (zoneOf && f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch > 1 && f.mSwitch != condSwitch && in(to) && !in(from) && std::find(pre.begin(), pre.end(), kennel) == pre.end())
+                {
+                    pre.push_back(kennel);
+                }
+            }
+        }
         // A teleporter whose switch is made of others (the Mudanchee trial's last: on when three locks are slapped
         // and its plate is stood on): those that nothing in it sets have to be on first
         if (e.mKind == EdgeKind::eTeleport && e.mFeature >= 0)
@@ -4629,7 +4832,7 @@ void Domain::Builder::Crossings()
             // (AO: or with the Scrab sent away on the lift it stands on, AoScrabLifts: door 8's alcove at 4636, out of it
             // onto the lift's top with the Scrab on it)
             s32 liftZone = -1;
-            for (const AoScrabLift& l : toNow && !fromNow ? scrabLifts : std::vector<AoScrabLift>{})
+            for (const AoScrabLift& l : toNow && !fromNow ? scrabLifts : NoneOf<AoScrabLift>())
             {
                 liftZone = l.mZone == ScrabZone(nav, e.mTo) ? l.mZone : liftZone;
             }
@@ -4777,22 +4980,25 @@ void Domain::Builder::Crossings()
         // at 1762, the way to the teleporter the ghost locks turn on, "turn invisible ... go down and use the
         // teleporter"; wanted dead as well as unseen, there was no way out.)
         std::vector<Goap::Fact> landGuards;
-        // (AO: onto the floor of a Slig he has run from twice this visit, near it: with it dead. The way past it that the
-        // plan had was run from each time, and taken again, with no end: paramonia_temple path 7, the runjump at 2638 past
-        // the Sligs of 2427 and 2503 woke them at each go, and the take-over from the ledge of 3487 was never planned as
-        // the way along costs less. With it, that take-over is the way, as the walkthrough has it: "Possess the Slig and
-        // have him kill his partner before exploding.")
+        // (AO: onto the floor of a Slig he has run from this visit, near it: with it dead. The way past it that the plan had
+        // was run from each time, and taken again, with no end: paramonia_temple path 7, the runjump at 2638 past the Sligs
+        // of 2427 and 2503 woke them at each go, and the take-over from the ledge of 3487 was never planned as the way along
+        // costs less. With it, that take-over is the way, as the walkthrough has it: "Possess the Slig and have him kill his
+        // partner before exploding." From the first run: from the second, the Slig chasing him had turned back for home by
+        // the time he chanted, and walked off the screen before it was had.)
         for (const std::pair<const u32, s32>& fled : world.mSligsFled)
         {
             const Entity* slig = world.Find(fled.first);
             const NavNode& onto = nav.Nodes()[e.mTo];
-            if (nav.Input().mIsAe || fled.second < 2 || !slig || slig->mKind != EntityKind::eSlig || slig->mGone || slig->mHalf != onto.mHalf || d.mStart.Has({Key::Mud(slig->mId), 2}))
+            if (nav.Input().mIsAe || fled.second < 1 || !slig || slig->mKind != EntityKind::eSlig || slig->mGone || slig->mHalf != onto.mHalf || d.mStart.Has({Key::Mud(slig->mId), 2}))
             {
                 continue;
             }
             const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
             const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
-            if (std::abs(onto.mY - sy) <= 45 && std::abs(onto.mX - sx) <= 450)
+            // (nor where the path's exit is a few cells on from the landing, away from it (ExitAway): run from there, it
+            // was the way on that the run broke off. Rupture Farms' path 20, down at 340,715 by the Slig of 590.)
+            if (std::abs(onto.mY - sy) <= 45 && std::abs(onto.mX - sx) <= 450 && ExitAway(nav, e.mTo, sx) < 0)
             {
                 landGuards.push_back({Key::Mud(slig->mId), 2});
             }
@@ -4813,7 +5019,7 @@ void Domain::Builder::Crossings()
             {
                 beside = beside || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
             }
-            for (const Entity& slig : to.mY > from.mY + 30 || e.mKind == EdgeKind::eWell ? world.mEntities : std::vector<Entity>{})
+            for (const Entity& slig : to.mY > from.mY + 30 || e.mKind == EdgeKind::eWell ? world.mEntities : NoneOf<Entity>())
             {
                 if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf)
                 {
@@ -4853,7 +5059,7 @@ void Domain::Builder::Crossings()
         std::vector<Goap::Fact> facingGuards;
         {
             std::vector<u32> facing;
-            if (LandsBySlig(nav, world, e, &facing))
+            if (LandsBySlig(nav, world, e, &facing, true))
             {
                 for (u32 id : facing)
                 {
@@ -4946,11 +5152,23 @@ void Domain::Builder::Crossings()
         // noise that wakes it, Slig::Brain_Sleeping, and it shoots. Scrabania's path 8, the one at 1528,301 the beast
         // can't get past, taken over from the background by the well and burst first: "Possess the Slig and have him head
         // to the right ... Explode your host then return through the well and reunite with your Elum.")
+        s32 wokenBy = 0;
         {
             const s32 sleeper = SleeperWoken(nav, world, e.mTo);
             if (sleeper != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(sleeper)), 2}) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(static_cast<u32>(sleeper)), 2}) == pre.end())
             {
                 pre.push_back({Key::Mud(static_cast<u32>(sleeper)), 2});
+            }
+            // (AO, on foot: and coming down in its waking reach, the same: with it dead first, a grenade from above as it
+            // sleeps. Zulag 3's Door #2, path 5: "Throw a grenade at Slig#2006 from 1312,694", then down.)
+            // (or, dearly, woken: there may be no getting at it, and the way on is to wake it and keep out of its sight. The
+            // Stock Yards' path 1, the running jump from 4711 over the bomb by the Slig asleep at 4461: "Jump the bomb and fall
+            // into the pit ... Wait for the Slig (who woke up when you jumped) to leave the screen". With it dead the only
+            // way, there was no plan from the path's start at all.)
+            const s32 landsBy = SleeperWokenLanding(nav, world, e);
+            if (landsBy != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(landsBy)), 2}) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(static_cast<u32>(landsBy)), 2}) == pre.end())
+            {
+                wokenBy = landsBy;
             }
         }
         const s32 beat = (beatTo >= 0 && beatTo != SligBeat(nav, world, e.mFrom) ? kSligBeatCost : 0) + slogFloor;
@@ -4958,6 +5176,10 @@ void Domain::Builder::Crossings()
         {
             std::vector<Goap::Fact> gone = pre;
             gone.insert(gone.end(), zapped.begin(), zapped.end());
+            if (wokenBy != 0)
+            {
+                gone.push_back({Key::Mud(static_cast<u32>(wokenBy)), 2});
+            }
             add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
                 gone, {regionFact(e.mTo)}, 100 + e.mCost + (both ? unseen(pre) : 0) + beat, step);
         }
@@ -4980,8 +5202,49 @@ void Domain::Builder::Crossings()
                 }
             }
         }
-        add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY),
-            pre, gives, 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e), step);
+        const s32 crossCost = 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e) +
+                              // (AO: and off the beast where a Slig in the background sees him: getting off is some 75 frames stood still.
+                              // Paramonia's path 2, off at 4586,317 under the Slig of 4532 he was shot each time; ridden on without a stop
+                              // to the next screen he was not (measured): "Don't stop or even pause or you will be dead")
+                              (e.mKind == EdgeKind::eDismount && (InZSight(nav, mZSights, e.mTo) || ZShotScreen(nav, world, e.mTo)) ? 3000 : 0);
+        const std::string crossName = "Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);
+        add(crossName, pre, gives, crossCost + (wokenBy != 0 ? kSleeperWokenCost : 0), step);
+        if (wokenBy != 0)
+        {
+            std::vector<Goap::Fact> dead = pre;
+            dead.push_back({Key::Mud(static_cast<u32>(wokenBy)), 2});
+            add(crossName, dead, gives, crossCost, step);
+        }
+        // (AO: and onto the stretch of a pair of Sligs awake on one floor of one screen (GameView's MarkAoSligPairs), dearly, with
+        // them alive: their take-overs may be from past that stretch only. The Stock Yards' path 1: the pair of 1289..1639,796,
+        // taken over from 1389,698 past it, on the only way to the exit; with them dead first there was no plan, and walked
+        // through, as in the runs before the pairs, he went on.)
+        if (!nav.Input().mIsAe && barrier && condValue == 1 && condSwitch > 1)
+        {
+            const Entity* first = nullptr;
+            for (const Entity& s : world.mEntities)
+            {
+                first = s.mKind == EntityKind::eSlig && !s.mGone && World::HazardSwitch(s.mId) == condSwitch ? &s : first;
+            }
+            bool pair = false;
+            for (const Entity& s : first ? world.mEntities : NoneOf<Entity>())
+            {
+                pair = pair || (&s != first && s.mKind == EntityKind::eSlig && !s.mGone && s.mSwitch <= 1 && s.mHalf == first->mHalf && std::abs(s.mY2 - first->mY2) <= 10 &&
+                                s.CentreX() / nav.Input().mCamW == first->CentreX() / nav.Input().mCamW && s.mY2 / nav.Input().mCamH == first->mY2 / nav.Input().mCamH);
+            }
+            if (pair)
+            {
+                std::vector<Goap::Fact> alive;
+                for (const Goap::Fact& f : pre)
+                {
+                    if (!(f == Goap::Fact{Key::Switch(condSwitch), 1}))
+                    {
+                        alive.push_back(f);
+                    }
+                }
+                add(crossName, alive, gives, crossCost + kSligPairWalkCost, step);
+            }
+        }
         // Or past a moving bomb that waits where it is put, once its switch has set it going round its track: timed
         // against it as it goes (GoToTask's flying mines). Scrabania's path 7: "flip the lever. Climb up to avoid the mine
         // you just activated and get back on your Elum. Wait until the mine is on the right then jump the gap".
@@ -5456,7 +5719,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
         s32 nearest = 100000;
         for (const Entity& para : world.mEntities)
         {
-            if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf || para.mInputs[0] != 0)
+            if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf || para.mInputs[0] != 0 || !nav.Input().mIsAe)
             {
                 continue;
             }
@@ -5681,7 +5944,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
         {
             orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
         }
-        for (const Entity& slig : orb && !world.mInvisCharge ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& slig : orb && !world.mInvisCharge ? world.mEntities : NoneOf<Entity>())
         {
             const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
             if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && slig.mBeatMax > slig.mBeatMin &&
@@ -5696,6 +5959,21 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 std::abs(sx - at.mX) <= 3 * NavGraph::GridStep(at.mHalf) && !d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 sligGuards.push_back({Key::Mud(slig.mId), 2});
+                wakes = true;
+            }
+        }
+        // (AO: switch 120 on wakes every Slig asleep, each as its screen comes up: Slig::Brain_Sleeping. Dead first, and
+        // no plain use. Paramonia's path 1: the lever of 3376 pulled first, the Slig asleep at 2513 was awake as he came
+        // onto its screen, by the rock sack and the bomb the walkthrough has kill it, and shot him; with the plain use
+        // only dearer, it was still the one taken.)
+        for (const Entity& slig : !nav.Input().mIsAe && entity.mSwitch == 120 ? world.mEntities : NoneOf<Entity>())
+        {
+            if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                if (std::find(sligGuards.begin(), sligGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == sligGuards.end())
+                {
+                    sligGuards.push_back({Key::Mud(slig.mId), 2});
+                }
                 wakes = true;
             }
         }
@@ -6724,7 +7002,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     bool sleeper = false;
     // (AO: not by a Slig asleep on its floor, which the grenade coming out wakes, and it shoots him as he takes it: Zulag
     // 3's Door #3, path 7, the boom machine of 1404 and the Slig asleep at 1453. Grenades from another path for that one.)
-    for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : std::vector<Entity>{})
+    for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : NoneOf<Entity>())
     {
         const NavNode& at = nav.Nodes()[node];
         // (where it lies now, or a cell more off its TLV's middle while its screen isn't loaded: Paramonia's path 1, the
@@ -6764,12 +7042,27 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
             step.mKind = StepKind::eRocks;
             step.mEdge = i;
             step.mOther = 1;
-            add("Get rocks from " + name + " on the " + nav.EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + "->" + std::to_string(b.mX) + "," + std::to_string(b.mY),
-                {regionFact(e.mFrom), {Key::kRocks, 0}}, {regionFact(e.mTo), {Key::kRocks, entity.mInputs[0] > 0 ? entity.mInputs[0] : 1}}, 300 + e.mCost, step);
+            // (not while a rock is out of his hands: it keeps the sack from giving (World::mThrowablesOut). The Stock Yards'
+            // way back, path 4: with the sack's rock lying below, he hopped into it again and again for nothing.)
+            if (mWorld.mThrowablesOut == 0)
+            {
+                add("Get rocks from " + name + " on the " + nav.EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + "->" + std::to_string(b.mX) + "," + std::to_string(b.mY),
+                    {regionFact(e.mFrom), {Key::kRocks, 0}}, {regionFact(e.mTo), {Key::kRocks, entity.mInputs[0] > 0 ? entity.mInputs[0] : 1}}, 300 + e.mCost, step);
+            }
+            // (and a rock in hand thrown down off that end first, for the sack to give again: it gives only to one who has
+            // none. The rock lies on the floor below by the sack's, and is picked up with it. The Stock Yards' way back, path
+            // 4: one of the sack's two gone on the flying mines, the one left kept it from giving the two path 3 wants;
+            // spent on a mine instead, the throw missed or killed him.)
+            DomainStep away = step;
+            away.mOther = 2;
+            add("Throw a rock down off " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " for " + name, {regionFact(e.mFrom)}, {}, 150, away);
+            mD.mActions.back().mSpend = {Key::kRocks, 1};
             return;
         }
     }
-    if (node >= 0)
+    // (AO: nor a sack of rocks while a rock is out of his hands, World::mThrowablesOut. Meat out is gone once eaten or after
+    // a while lying: GetRocksTask waits for it)
+    if (node >= 0 && (nav.Input().mIsAe || entity.mInputs[1] == 1 || entity.mInputs[1] == 2 || entity.mInputs[1] == 3 || mWorld.mThrowablesOut == 0))
     {
         step.mKind = StepKind::eRocks;
         // (a sack gives nothing to Abe while he has some)
@@ -6802,7 +7095,7 @@ void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, Do
         // the bomb then roll to the right off the ledge. The Slig will eventually trip the bomb".)
         // (gone is off, as its TLV or the live one has it; one blown up is no more there, which the arming finds)
         const s32 at = nav.NodeAt(entity.CentreX(), entity.mY2, entity.mHalf, 12);
-        for (const Entity& slig : at >= 0 ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& slig : at >= 0 ? world.mEntities : NoneOf<Entity>())
         {
             if (ArmableFor(nav, world, slig) != &entity || d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
@@ -7297,8 +7590,9 @@ void Domain::Builder::ParamitePacks()
                 DomainStep feed;
                 feed.mKind = StepKind::eMeatFeed;
                 feed.mEdge = e.mFrom;
+                // (the meat as a thing spent, not a fact wanted: Goap facts are equal or not, and the sack of cam 10 gives two)
                 add("Throw meat for the Paramites on the way to the " + nav.EdgeName(e) + " at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY),
-                    {regionFact(e.mFrom), {Key::kMeat, 1}}, {{Key::kPackFed, 1}}, 300, feed);
+                    {regionFact(e.mFrom)}, {{Key::kPackFed, 1}}, 300, feed);
                 d.mActions.back().mSpend = {Key::kMeat, 1};
             }
         }
@@ -7314,7 +7608,7 @@ void Domain::Builder::Exits()
     std::set<u32>& huntable = mHuntable;
     // The end of the game: the brewery's "Final Exit" wheel, turned ("Climb up and turn the wheel marked 'Final
     // Exit'"). The game takes it from there, to whichever ending he has earned.
-    for (const Entity& wheel : world.mGameEnds ? world.mEntities : std::vector<Entity>{})
+    for (const Entity& wheel : world.mGameEnds ? world.mEntities : NoneOf<Entity>())
     {
         const s32 node = wheel.mKind == EntityKind::eWorkWheel && wheel.mSwitch == 100 ? UseNode(nav, wheel, nullptr) : -1;
         if (node >= 0 && world.Switch(100) == 0)
@@ -7397,6 +7691,32 @@ void Domain::Builder::Exits()
                 std::abs(guard.CentreX() - at.mX) <= NavGraph::GridStep(at.mHalf) && std::abs(guard.mY2 - at.mY) <= 20 && !d.mStart.Has({Key::Mud(guard.mId), 2}))
             {
                 pre.push_back({Key::Mud(guard.mId), 2});
+            }
+        }
+        // AO: a bird portal on a floor a Slig is awake on, on its screen: dead first. It is chanted open, and he stands there
+        // the while. Paramonia's path 9, the portal of 1482 to the temple with the Slig of 1425: shot as he chanted.
+        if (!nav.Input().mIsAe && f.mKind == FeatureKind::ePortal && x.mNode >= 0)
+        {
+            const NavNode& at = nav.Nodes()[x.mNode];
+            // (from the map's Sligs too, as LiftPastSligs: one on a screen not loaded yet is there all the same)
+            for (const Entity& slig : world.mEntities)
+            {
+                if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf || world.mFleechKilled.count(slig.mId) != 0 ||
+                    d.mStart.Has({Key::Mud(slig.mId), 2}))
+                {
+                    continue;
+                }
+                const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+                const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+                bool taken = false;
+                for (const SligAt& live : world.mSligs)
+                {
+                    taken = taken || (live.mId == slig.mId && (live.mPossessed || live.mAsleep));
+                }
+                if (!taken && std::abs(sy - at.mY) <= 20 && std::abs(sx - at.mX) <= 250 && nav.CameraOf(sx, sy - 5) == nav.CameraOf(at.mX, at.mY - 5))
+                {
+                    pre.push_back({Key::Mud(slig.mId), 2});
+                }
             }
         }
         if (packBars(x.mNode))
@@ -7963,7 +8283,7 @@ void Domain::Builder::Grenades()
                     kind = static_cast<s32>(k);
                 }
             }
-            for (const Entity& slig : kind >= 0 ? world.mEntities : std::vector<Entity>{})
+            for (const Entity& slig : kind >= 0 ? world.mEntities : NoneOf<Entity>())
             {
                 const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
                 const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
@@ -8298,8 +8618,21 @@ void Domain::Builder::VoiceLocks()
             ride.mEdge = static_cast<s32>(i);
             // (and gone from the stop it was at: it can't be at both. Paramonia's path 5: brought down to 2247 and then planned to be
             // stood on at 1782 still, for the drop from there to the ledge of the beast)
-            add("Bring the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY), {regionFact(e.mFrom)},
-                {regionFact(e.mTo), {Key::LiftAt(to.mLiftStop), 1}, {Key::LiftAt(from.mLiftStop), 0}}, 150 + e.mCost, ride);
+            std::vector<Goap::Fact> bring{regionFact(e.mFrom)};
+            std::vector<u32> past;
+            LiftPastSligs(nav, world, e, &past);
+            for (const u32 slig : past)
+            {
+                bring.push_back({Key::Mud(slig), 2});
+            }
+            // (AO only: in AE, giving the stop it left 0 changed the planning in the Brewery's path 10 and the full run got stuck there)
+            std::vector<Goap::Fact> gives{regionFact(e.mTo), {Key::LiftAt(to.mLiftStop), 1}};
+            if (GetGameType() == GameType::eAo)
+            {
+                gives.push_back({Key::LiftAt(from.mLiftStop), 0});
+            }
+            add("Bring the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY), bring,
+                gives, 150 + e.mCost, ride);
         }
     }
 }
@@ -9115,9 +9448,39 @@ s32 Domain::SleeperWoken(const NavGraph& nav, const World& world, s32 node)
     // The Slig asleep at his level on the screen of a riding cell, within the reach of its waking up of it (with a cell
     // more): the beast's steps there wake it (Slig::Brain_Sleeping). 0: none.
     const NavNode& at = nav.Nodes()[node];
-    for (const Entity& slig : at.mRide ? world.mEntities : std::vector<Entity>{})
+    for (const Entity& slig : at.mRide ? world.mEntities : NoneOf<Entity>())
     {
         if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState != 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf || std::abs(slig.mY2 - at.mY) > 30 ||
+            nav.CameraOf(slig.CentreX(), slig.mY2 - 5) != nav.CameraOf(at.mX, at.mY - 5))
+        {
+            continue;
+        }
+        const s32 wake = std::max(1, slig.mInputs[2]) * NavGraph::GridStep(slig.mHalf);
+        if (std::abs(slig.CentreX() - at.mX) <= wake + NavGraph::GridStep(slig.mHalf))
+        {
+            return static_cast<s32>(slig.mId);
+        }
+    }
+    return 0;
+}
+
+s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    // (measured on Zulag 3's Door #2, path 5's second screen: sneaking from 1264 to 1364 over the Slig asleep at 1364,794 it
+    // slept on, walking it woke; the hop down at 1389 to 1489 woke it, 125 off, and it shot him, 9 deaths. Its waking reach is
+    // 6 cells (its TLV's), on any floor of its screen, by x alone: VIsObjNearby.)
+    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown))
+    {
+        return 0;
+    }
+    const NavNode& at = nav.Nodes()[e.mTo];
+    if (at.mRide)
+    {
+        return 0;
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState != 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf ||
             nav.CameraOf(slig.CentreX(), slig.mY2 - 5) != nav.CameraOf(at.mX, at.mY - 5))
         {
             continue;
@@ -9131,18 +9494,31 @@ s32 Domain::SleeperWoken(const NavGraph& nav, const World& world, s32 node)
         // it is up. Rupture Farms' path 20: down at 340,715 by the Slig asleep at 590, out at 240, "Lower yourself down to
         // the next two ledges and roll left off of this screen"; by hand, down and rolled left, he was in the Stock Yards.
         // With it to be dead first, the plan threw grenades at the Slig of the floor below for a way to it, shot 61 times.)
-        bool out = false;
-        for (const NavExit& x : nav.Exits())
-        {
-            const NavNode* by = x.mNode >= 0 ? &nav.Nodes()[x.mNode] : nullptr;
-            out = out || (by && by->mLine == at.mLine && std::abs(by->mX - at.mX) <= 4 * NavGraph::GridStep(at.mHalf) && (by->mX - at.mX) * (slig.CentreX() - at.mX) < 0);
-        }
-        if (!out)
+        if (ExitAway(nav, e.mTo, slig.CentreX()) < 0)
         {
             return static_cast<s32>(slig.mId);
         }
     }
     return 0;
+}
+
+s32 Domain::ExitAway(const NavGraph& nav, s32 node, s32 x)
+{
+    if (nav.Input().mIsAe || node < 0)
+    {
+        return -1;
+    }
+    const NavNode& at = nav.Nodes()[node];
+    for (std::size_t i = 0; i < nav.Exits().size(); i++)
+    {
+        const NavExit& ex = nav.Exits()[i];
+        const NavNode* by = ex.mNode >= 0 ? &nav.Nodes()[ex.mNode] : nullptr;
+        if (by && by->mLine == at.mLine && std::abs(by->mX - at.mX) <= 4 * NavGraph::GridStep(at.mHalf) && (by->mX - at.mX) * (x - at.mX) < 0)
+        {
+            return static_cast<s32>(i);
+        }
+    }
+    return -1;
 }
 
 s32 Domain::DismountBySleeper(const NavGraph& nav, const World& world, const NavEdge& e)
@@ -9179,19 +9555,99 @@ bool Domain::InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s3
     return false;
 }
 
+bool Domain::LiftPastSligs(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs)
+{
+    // (Paramonia's path 5: the tower's lift of 35 taken up from 2247 to 318 with the beast stops at 1296 and at 816, and
+    // the Slig of 8621 on the floor of 816 shot him there, six times. The walkthrough has them got first: "Possess the Slig
+    // that took a quick shot at you on your way up ... say "Hi" to the Slig before dropping down and shooting him".)
+    // (and a well gone into on a floor a Slig is awake on, on its screen: it shoots him on the way to it. Paramonia's path 9,
+    // the well of 427,317 with the Slig of 583 that turns to and fro there, eleven deaths: "chant to take over the Slig in the
+    // background. Use him to kill the other Slig on the right then destroy him ... then hop in the well".)
+    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eLift && e.mKind != EdgeKind::eWell))
+    {
+        return false;
+    }
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = e.mKind == EdgeKind::eWell ? from : nav.Nodes()[e.mTo];
+    const s32 y1 = std::min(from.mY, to.mY) - 10;
+    const s32 y2 = std::max(from.mY, to.mY) + 10;
+    bool any = false;
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != from.mHalf || world.mFleechKilled.count(slig.mId) != 0)
+        {
+            continue;
+        }
+        const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+        const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+        if (sy < y1 || sy > y2 || std::abs(sx - from.mX) > 250 || nav.CameraOf(sx, sy - 5) != nav.CameraOf(from.mX, sy - 5))
+        {
+            continue;
+        }
+        bool taken = false;
+        for (const SligAt& live : world.mSligs)
+        {
+            taken = taken || (live.mId == slig.mId && (live.mPossessed || live.mAsleep));
+        }
+        if (taken)
+        {
+            continue;
+        }
+        any = true;
+        if (sligs)
+        {
+            sligs->push_back(slig.mId);
+        }
+    }
+    return any;
+}
+
+bool Domain::ZShotScreen(const NavGraph& nav, const World& world, s32 node)
+{
+    const NavNode& at = nav.Nodes()[node];
+    if (nav.Input().mIsAe || at.mHalf || world.mInvisible)
+    {
+        return false;
+    }
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mInputs[7] != 1 ||
+            nav.CameraOf(slig.mLive ? slig.mLiveX : slig.CentreX(), (slig.mLive ? slig.mLiveY : slig.mY2) - 5) != cam)
+        {
+            continue;
+        }
+        bool taken = false;
+        for (const SligAt& live : world.mSligs)
+        {
+            taken = taken || (live.mId == slig.mId && (live.mPossessed || live.mAsleep));
+        }
+        if (!taken)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Domain::IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e)
 {
     return InZSight(nav, sights, e.mTo) && !InZSight(nav, sights, e.mFrom) && !nav.Nodes()[e.mFrom].mRide;
 }
 
-bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs)
+bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs, bool overEdge)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
+    // (AO: or in over a screen's edge, which shows him the Slig no sooner than it sees him. The Rupture Farms return's
+    // path 4: in at 1264,317 in front of the Slig of 1513 that stands at its beat's end facing him across the lift,
+    // shot at 1374 three hundred times. "Possess him then go right and kill both the Sligs in this room.")
+    const bool edge = overEdge && !nav.Input().mIsAe && e.mKind == EdgeKind::eWalk && std::abs(to.mX - from.mX) > 3 * NavGraph::GridStep(to.mHalf) &&
+                      nav.CameraOf(to.mX, to.mY - 5) != nav.CameraOf(from.mX, from.mY - 5);
     // (hung from the end of its floor he is not seen: GoToTask::Sentry; hidden stood still where he lands is enough:
     // he stands. Zulag 9, out of the well at 412,460.)
-    if (to.mHidden || to.mHiddenStill || e.mHung || std::abs(to.mY - from.mY) * (to.mHalf ? 2 : 1) <= 30 ||
-        (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eWell))
+    if (to.mHidden || to.mHiddenStill || e.mHung || (!edge && std::abs(to.mY - from.mY) * (to.mHalf ? 2 : 1) <= 30) ||
+        (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eWell && !edge))
     {
         return false;
     }
@@ -9240,7 +9696,9 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
         // (one turning round faces the way it turns to: Motion_5_TurnAroundStanding in both games. AO's Monsaic Lines'
         // path 1: off the ledge at 9731 behind the Slig at 9681 as it turned, and it shot him as he landed.)
         const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
-        if (std::abs(slig.mX - to.mX) * scale < 250 && (to.mX < slig.mX) == facesLeft)
+        const bool sees = edge ? nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5) && !WallBetween(nav, slig.mX, to.mX, to.mY, to.mHalf)
+                               : std::abs(slig.mX - to.mX) * scale < 250;
+        if (sees && (to.mX < slig.mX) == facesLeft)
         {
             any = true;
             if (sligs)
@@ -9285,7 +9743,9 @@ s32 Domain::MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool 
     return best;
 }
 
-s32 Domain::SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge)
+// (asNow false: as the plan may leave it, the mines on the way taken for gone (a plan blows them up first): whether there
+// is such a cell at all, for the planning)
+s32 Domain::SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge, bool asNow)
 {
     if (edge < 0)
     {
@@ -9313,9 +9773,17 @@ s32 Domain::SlogMineRefuge(const NavGraph& nav, const World& world, const Entity
     for (s32 x = land.mX, k = 0; k < 24; x += side * cell, k++)
     {
         const s32 n = nav.NodeAt(x, land.mY, land.mHalf, 12);
-        if (n < 0 || nav.Nodes()[n].mLine != land.mLine || nav.Nodes()[n].mRide || live(nav.Nodes()[n].mX))
+        if (n < 0 || nav.Nodes()[n].mLine != land.mLine || nav.Nodes()[n].mRide)
         {
             break;
+        }
+        if (live(nav.Nodes()[n].mX))
+        {
+            if (asNow)
+            {
+                break;
+            }
+            continue;
         }
         const s32 off = (nav.Nodes()[n].mX - mine.CentreX()) * side * scale;
         if (off > ThrowArc::kBlastX && best < 0)
@@ -9346,6 +9814,31 @@ void Domain::Builder::ChimeLocks()
             continue;
         }
         const s32 cam = nav.CameraOf(lock.mX1, lock.mY1 + 40);
+        // (AO: not from the floor of a Paramite that patrols it where there is somewhere else: the chant and the song take
+        // a while, and one that follows him there pairs up with it. The Paramonian Temple's path 4, camera 6: rung from
+        // 1539,1757, the one that came after him from camera 7 and the one of 1456 went for him together, six deaths; from
+        // the ledge of 1077..1406,1660 over it, out of their way, the bells were his (d23/e4.txt).)
+        const auto paramiteFloor = [&world](const NavNode& at)
+        {
+            for (const Entity& para : world.mEntities)
+            {
+                if (para.mKind == EntityKind::eParamite && !para.mGone && para.mInputs[0] == 0 && para.mInputs[5] != 0 && para.mHalf == at.mHalf && std::abs(para.mInputs[5] - at.mY) <= 10 &&
+                    at.mX >= para.mInputs[6] && at.mX <= para.mInputs[7])
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        bool elsewhere = false;
+        for (std::size_t n = 0; n < nav.Nodes().size() && !nav.Input().mIsAe; n++)
+        {
+            const NavNode& at = nav.Nodes()[n];
+            elsewhere = elsewhere || (!at.mHazard && !at.mLow && mD.mRegions[n] >= 0 && nav.CameraOf(at.mX, at.mY - 5) == cam && !paramiteFloor(at));
+        }
+        // (keyed by region * 2, + 1 for a cell on such a floor: those are kept, at a higher cost, for where the somewhere
+        // else is not to be got to. The Paramonian Temple's path 2: 1289,320 is out of reach (region 12, past the door),
+        // and the bells were never rung; from 1464 and 1439, with the door's Paramite drawn off, they were (d1/h/u1.txt))
         std::map<s32, s32> from;
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
@@ -9354,15 +9847,16 @@ void Domain::Builder::ChimeLocks()
             {
                 continue;
             }
+            const s32 key = d.mRegions[n] * 2 + (elsewhere && paramiteFloor(at) ? 1 : 0);
             // (the nearest no loose Scrab gets at him on before the nearest of all: the bells are rung from anywhere
             // on their screen, one that waits before it strikes counted too. The Scrabanian Temple's path 6: from the ledge at 697 over the floor the Scrab
             // of 4426 walks.)
-            const auto it = from.find(d.mRegions[n]);
+            const auto it = from.find(key);
             const bool scrabbed = ScrabReaches(nav, world, at.mX, at.mY, at.mHalf, true, nullptr, nullptr, nullptr, true);
             const bool itScrabbed = it != from.end() && ScrabReaches(nav, world, nav.Nodes()[it->second].mX, nav.Nodes()[it->second].mY, nav.Nodes()[it->second].mHalf, true, nullptr, nullptr, nullptr, true);
             if (it == from.end() || (itScrabbed && !scrabbed) || (itScrabbed == scrabbed && std::abs(at.mX - lock.mX1) < std::abs(nav.Nodes()[it->second].mX - lock.mX1)))
             {
-                from[d.mRegions[n]] = static_cast<s32>(n);
+                from[key] = static_cast<s32>(n);
             }
         }
         for (const auto& at : from)
@@ -9384,7 +9878,7 @@ void Domain::Builder::ChimeLocks()
                 pre.push_back({Key::ScrabClear(zone), 1});
             }
             add("Ring the bells of ChimeLock#" + std::to_string(lock.mId) + " from " + std::to_string(nav.Nodes()[at.second].mX) + "," + std::to_string(nav.Nodes()[at.second].mY), pre,
-                {{Key::Switch(lock.mSwitch), 1}}, 300, step);
+                {{Key::Switch(lock.mSwitch), 1}}, (at.first & 1) != 0 ? 900 : 300, step);
         }
     }
 }
@@ -9481,16 +9975,20 @@ static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::S
     // asleep at 1407 and Mine#4013 at 514 a screen off: "Move to the right and chant to wake the Slog then head back left and
     // make your way back down to the floor ... the Slog comes running in to dispose of the mine below you". Hand checked:
     // the chant from 1314,218 woke it, he hopped down from 515,218 into the pit and crouched at 365, and it ran onto 514.)
-    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, world, *mine, Domain::MineJumpEdge(nav, *mine, lure.mDir, true)) >= 0)
+    // (the cell of those nearest the way down, not one by its screen's edge: back down before the Slog gets there. Called
+    // from 1414 he came down past the mine as it went up, 25 frames short of a stand crouched out of the blast.)
+    const s32 down = Domain::MineJumpEdge(nav, *mine, lure.mDir, true);
+    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, world, *mine, down, false) >= 0)
     {
+        const s32 downX = nav.Nodes()[nav.Edges()[down].mFrom].mX;
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
             const NavNode& at = nav.Nodes()[n];
-            if (at.mHalf != lure.mHalf || at.mHazard || at.mRide || (lure.mFloorY - at.mY) * scale < 90 || nav.CameraOf(at.mX, at.mY - 5) != cam)
+            if (at.mHalf != lure.mHalf || at.mHazard || at.mRide || (lure.mFloorY - at.mY) * scale < 90 || nav.CameraOf(at.mX, at.mY - 5) != cam || nav.AtScreenEdge(static_cast<s32>(n)))
             {
                 continue;
             }
-            if (bait < 0 || std::abs(at.mX - sx) < std::abs(nav.Nodes()[bait].mX - sx))
+            if (bait < 0 || std::abs(at.mX - downX) < std::abs(nav.Nodes()[bait].mX - downX))
             {
                 bait = static_cast<s32>(n);
             }
@@ -9533,6 +10031,107 @@ void Domain::Builder::SlogMineLures()
     }
 }
 
+// AO: a Slig a spawner makes when a Slog kennel's trigger zone is walked into: into the zone as far as the first cell of it a
+// running jump goes from up onto a ledge over its floor, and up there at once; the Slig taken over from the ledge, the Slog
+// under it shot first, and the kennel let out from where it stands (ClearSligTask's ambush, KennelGoing). The Rupture Farms
+// return's path 11, camera 3: "Run onto this screen and turn just as you come out from under the ledge and run back left with a
+// Slog and a Slig on your tail. Jump to the left ledge and pull up to safety. Chant to possess the Slig then shoot the Slog. Go
+// back to the right and kill a much smaller group of Slogs as they charge out of their kennel." Measured by hand
+// (rf/exp/br_k10.txt): walked from under the ledge of 3362,215 to 3437, turned, a running jump from there caught it 26 frames
+// after the zone was walked into, up held; the Slog was under the ledge 28 frames later, the Slig at 3612. Taken over by a
+// chant of 200 frames, walked to 3362 and fired at the Slog, then at the kennel of 3709: all 33 were shot, none got to it.
+void Domain::Builder::KennelLure(const Entity& slig)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe || world.Switch(slig.mSwitch) != 0)
+    {
+        return;
+    }
+    // (the kennel the same switch lets out, and its zone)
+    s32 kennel = -1;
+    for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+    {
+        const std::array<s32, 4>& sp = world.mSlogSpawners[i];
+        if (sp[2] == slig.mSwitch && sp[3] > 1 && std::abs(sp[1] - slig.mY2) <= 40)
+        {
+            kennel = static_cast<s32>(i);
+        }
+    }
+    const NavFeature* zone = nullptr;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        zone = f.mKind == FeatureKind::eSwitchZone && f.mSwitch == slig.mSwitch && f.mA == 0 && f.mHalf == slig.mHalf ? &f : zone;
+    }
+    if (kennel < 0 || !zone)
+    {
+        return;
+    }
+    // (a running jump from a cell of the zone's floor in it up onto a ledge out of it: the one that goes in least)
+    s32 best = -1;
+    s32 bestIn = 0;
+    for (std::size_t i = 0; i < nav.Edges().size(); i++)
+    {
+        const NavEdge& e = nav.Edges()[i];
+        const NavNode& t = nav.Nodes()[e.mFrom];
+        const NavNode& l = nav.Nodes()[e.mTo];
+        const bool inZone = t.mHalf == zone->mHalf && t.mX >= zone->mX1 && t.mX <= zone->mX2 && std::abs(t.mY - zone->mY2) <= 30;
+        if (e.mKind != EdgeKind::eRunJump || !inZone || l.mY > t.mY - 40 || (l.mX >= zone->mX1 && l.mX <= zone->mX2) || l.mHazard || l.mLow)
+        {
+            continue;
+        }
+        const s32 in = std::min(t.mX - zone->mX1, zone->mX2 - t.mX);
+        if (best < 0 || in < bestIn)
+        {
+            best = static_cast<s32>(i);
+            bestIn = in;
+        }
+    }
+    if (best < 0)
+    {
+        return;
+    }
+    const NavEdge& jump = nav.Edges()[best];
+    DomainStep step;
+    step.mKind = StepKind::eBurstSlig;
+    step.mEntity = slig.mId;
+    step.mEdge = jump.mTo;
+    step.mLure = jump.mFrom + 1;
+    // (and what the way down from the ledge to the zone waits on: the mines between, there till the ring's power has blown them
+    // up. Wanted only the ledge, it was planned first of all, from the start of the path, and gone for over the floor of the
+    // Slig that is to be taken over first; and with the mines still there no way at all.)
+    std::vector<Goap::Fact> pre{regionFact(jump.mTo), {Key::Mud(slig.mId), 0}, {Key::Switch(slig.mSwitch), 0}};
+    std::vector<s32> way;
+    if (!nav.FindPath(jump.mTo, jump.mFrom, [](const NavEdge& e) -> s32
+                      { return e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop ? -1 : e.mCost; },
+                      way))
+    {
+        return;
+    }
+    for (const s32 i : way)
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        if (nav.Condition(nav.Edges()[i], &sw, &value))
+        {
+            bool kennelDanger = false;
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                kennelDanger = kennelDanger || (f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch == sw);
+            }
+            const Goap::Fact need{Key::Switch(sw), value};
+            if (!kennelDanger && std::find(pre.begin(), pre.end(), need) == pre.end())
+            {
+                pre.push_back(need);
+            }
+        }
+    }
+    add("Set off the kennel of switch " + std::to_string(slig.mSwitch) + " at " + std::to_string(nav.Nodes()[jump.mFrom].mX) + ", back up to " + std::to_string(nav.Nodes()[jump.mTo].mX) + "," +
+            std::to_string(nav.Nodes()[jump.mTo].mY) + " and take over Slig#" + std::to_string(slig.mId) + " from there",
+        pre,
+        {{Key::Mud(slig.mId), 2}, {Key::Switch(slig.mSwitch), 1}, {Key::Switch(World::KennelSwitch(static_cast<std::size_t>(kennel))), 1}}, 1200, step);
+}
+
 void Domain::Builder::SligBursts()
 {
     const NavGraph& nav = mNav;
@@ -9543,6 +10142,10 @@ void Domain::Builder::SligBursts()
         // (AO: one a spawner has made, there now: as any other. Zulag 3's path 7, the Slig the lever of 74 sends down on the
         // lift at 415: "OOPS! A Slig is on that elevator! ... chant and possess the Slig", taken over as it comes down.)
         const bool made = !nav.Input().mIsAe && slig.mSwitch > 1 && slig.mLive && world.Switch(slig.mSwitch) != 0;
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch > 1 && !made && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+        {
+            KennelLure(slig);
+        }
         if (slig.mKind != EntityKind::eSlig || slig.mGone || (slig.mSwitch > 1 && !made) || d.mStart.Has({Key::Mud(slig.mId), 2}))
         {
             continue;
@@ -9749,14 +10352,14 @@ void Domain::Builder::SligBursts()
                 // are those of the Slig's screen. Zulag 2's path 10: drawn off onto the next screen, it was to be taken over
                 // from the ledge by the lever again, under the claw of 4401.)
                 bool nodeOrb = false;
-                for (const Entity& e : nodeCam != cam ? world.mEntities : std::vector<Entity>{})
+                for (const Entity& e : nodeCam != cam ? world.mEntities : NoneOf<Entity>())
                 {
                     nodeOrb = nodeOrb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nodeCam);
                 }
                 // (AO: nor by an electric wall, which the chant's arms reach: Zulag 3's first path, burnt chanting at 365,694 by
                 // the wall of 390)
                 bool byWall = false;
-                for (const NavFeature& f : nav.Input().mIsAe ? std::vector<NavFeature>{} : nav.Input().mFeatures)
+                for (const NavFeature& f : nav.Input().mIsAe ? NoneOf<NavFeature>() : nav.Input().mFeatures)
                 {
                     byWall = byWall || (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == node.mHalf && node.mX >= f.mX1 - 40 && node.mX <= f.mX2 + 40 && node.mY >= f.mY1 && node.mY - 40 <= f.mY2);
                 }
@@ -9767,6 +10370,16 @@ void Domain::Builder::SligBursts()
                 any = true;
                 std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}};
                 pre.insert(pre.end(), orbs.begin(), orbs.end());
+                // (AO: and the Slogs the map has asleep on the screen chanted on dead first: the chant wakes them, and they
+                // come for him. The Rupture Farms return's path 8, the Slog of 3449 under the Slig of 3512: chanted at from
+                // 3337, it woke and had him. "When you reach the next sleeping Slog do the same thing you did before".)
+                for (const Entity& slog : world.mAoSlogsAsleep)
+                {
+                    if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == node.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nodeCam && !d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+                    {
+                        pre.push_back({Key::Switch(World::HazardSwitch(slog.mId)), 1});
+                    }
+                }
                 DomainStep step;
                 step.mKind = StepKind::eBurstSlig;
                 step.mEntity = slig.mId;
@@ -9837,7 +10450,7 @@ void Domain::Builder::SligBursts()
                         {{Key::Mud(slig.mId), 2}, {Key::kSlogLoose, 0}}, 650, step);
                     // (and on to another Slig it can get to after, shot too: the Slog was to have got that one. Zulag 2's path
                     // 10: "Have him attack the other Slig before you kill him and yourself", the Slig of 2577.)
-                    for (const Entity& other : nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{})
+                    for (const Entity& other : nav.Input().mSligsPullLevers ? world.mEntities : NoneOf<Entity>())
                     {
                         if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
                         {
@@ -9881,7 +10494,7 @@ void Domain::Builder::SligBursts()
                         }
                     }
                 }
-                for (const Entity& lever : from >= 0 ? world.mEntities : std::vector<Entity>{})
+                for (const Entity& lever : from >= 0 ? world.mEntities : NoneOf<Entity>())
                 {
                     if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0 || lever.mHalf != slig.mHalf)
                     {
@@ -9914,7 +10527,7 @@ void Domain::Builder::SligBursts()
                     // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
                     // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog
                     // coming in from the left", the lever of 114 and then the one of 113 past the wall 114 turns off.)
-                    for (const Entity& next : !nav.Input().mIsAe && SetsKennel(world, lever) ? world.mEntities : std::vector<Entity>{})
+                    for (const Entity& next : !nav.Input().mIsAe && SetsKennel(world, lever) ? world.mEntities : NoneOf<Entity>())
                     {
                         if (next.mId == lever.mId || next.mGone || next.mHalf != slig.mHalf || world.Switch(next.mSwitch) != 0 || !SetsKennel(world, next))
                         {
@@ -9962,7 +10575,7 @@ void Domain::Builder::SligBursts()
                 // (ClearSligTask::AsSlig), and made to shoot it, across a gap too:
                 // one he can't get past himself. Scrabania's path 8: "Possess the Slig and have him head to the right
                 // until he can shoot another Slig across the gap."
-                for (const Entity& other : from >= 0 ? world.mEntities : std::vector<Entity>{})
+                for (const Entity& other : from >= 0 ? world.mEntities : NoneOf<Entity>())
                 {
                     if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
                     {
@@ -9990,6 +10603,606 @@ void Domain::Builder::SligBursts()
                     d.mActions[burst].mCost = std::max(d.mActions[burst].mCost, d.mActions.back().mCost + 1);
                 }
             }
+        }
+    }
+}
+
+// AO: the screens of security claws whose alarm lets out Sligs (spawners on the alarm's switch): a shot there sets it off
+static std::set<s32> AlarmCams(const NavGraph& nav, const World& world)
+{
+    std::set<s32> cams;
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        const relive::Path_TLV* pClaw = static_cast<const relive::Path_TLV*>(world.mTlvs[k]);
+        if (world.mEntities[k].mGone || !pClaw || pClaw->mTlvType != ReliveTypes::eSecurityClaw)
+        {
+            continue;
+        }
+        const s32 alarm = static_cast<const relive::Path_SecurityClaw*>(pClaw)->mAlarmSwitchId;
+        for (const Entity& made : alarm > 1 ? world.mEntities : NoneOf<Entity>())
+        {
+            if (made.mKind == EntityKind::eSlig && !made.mGone && made.mSwitch == alarm)
+            {
+                cams.insert(nav.CameraOf(world.mEntities[k].mX1, world.mEntities[k].mY1));
+            }
+        }
+    }
+    return cams;
+}
+
+// AO: Domain.hpp. (Rupture Farms return's path 4: the bell of 40 is pulled from its right, at 490, where the Slig lands.)
+s32 Domain::SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity& slig, s32* side, s32* aside)
+{
+    if (nav.Input().mIsAe || slig.mKind != EntityKind::eSlig || slig.mInputs[0] != 1)
+    {
+        return -1;
+    }
+    for (s32 s = 1; s >= -1; s -= 2)
+    {
+        const s32 use = UseNode(nav, lever, nullptr, s);
+        if (use < 0)
+        {
+            continue;
+        }
+        const NavNode& at = nav.Nodes()[use];
+        const s32 cell = NavGraph::GridStep(at.mHalf);
+        if (std::abs(slig.mX1 - at.mX) > cell / 2 + 1 || slig.mY2 >= at.mY || nav.CameraOf(slig.mX1, slig.mY2) != nav.CameraOf(at.mX, at.mY - 5))
+        {
+            continue;
+        }
+        const s32 off = nav.NodeAt(at.mX + (slig.mOp == 1 ? cell : -cell), at.mY, at.mHalf, 10);
+        if (off < 0 || nav.Nodes()[off].mLine != at.mLine || nav.Nodes()[off].mHazard)
+        {
+            continue;
+        }
+        if (side)
+        {
+            *side = at.mX > lever.CentreX() ? 1 : -1;
+        }
+        if (aside)
+        {
+            *aside = off;
+        }
+        return use;
+    }
+    return -1;
+}
+
+// AO: a lever that has a spawner over where he pulls it let out a Slig that comes down onto him already shooting the way the
+// spawner faces (Slig::Brain_StartChasing): a cell the other way from under it first, then the chant. Its volley goes past
+// him, and when it sees him after it waits its own delay before it shoots, by which time it is his. Walked to another Slig
+// it can shoot and made to (ClearSligTask's ambush), as SligBursts' take-overs. The Rupture Farms return's path 4, the
+// bell of 40: "As soon as you ring the bell ... a Slig appears ... chant to possess him then go right and kill both the
+// Sligs in this room". (From the ledge he hangs from at 365 he was shot before he was up; from behind it, chanting at
+// once, it was his at frame 123 after the pull, the Slig turned to him at 96 and waiting its 90.)
+void Domain::Builder::SpawnedSligTakeOvers()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (nav.Input().mIsAe)
+    {
+        return;
+    }
+    for (const Entity& lever : world.mEntities)
+    {
+        if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0)
+        {
+            continue;
+        }
+        for (std::size_t i = 0; i < world.mEntities.size() && i < world.mTlvs.size(); i++)
+        {
+            const Entity& slig = world.mEntities[i];
+            const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mTlvs[i]);
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mLive || slig.mSwitch != lever.mSwitch || slig.mHalf != lever.mHalf || slig.mInputs[0] != 1 || !pTlv ||
+                pTlv->mTlvType != ReliveTypes::eSligSpawner || d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                continue;
+            }
+            // (it comes down onto the cell he pulls from, the side of the lever that is, and waits a while before it shoots
+            // at what it sees)
+            s32 side = 0;
+            const s32 use = SpawnLandsOn(nav, lever, slig, &side);
+            if (use < 0 || d.mRegions[use] < 0 || static_cast<const relive::Path_Slig*>(pTlv)->mShootOnSightDelay < 60)
+            {
+                continue;
+            }
+            // (not one on the screen of a security claw whose alarm lets out Sligs: the shot sets it off, Sligs come down on
+            // the floors there, and the one taken over is no use against them where it has to be back for him. The Rupture
+            // Farms return's path 4, the Slig of 2651 by the claw of 2514: three let out onto the floor of 774 that is his
+            // way on, and he was shot there sixty times.)
+            const std::set<s32> alarmCams = AlarmCams(nav, world);
+            // (where it shoots each other Slig it can get to from: the cell it is walked to, and from which it can get back to
+            // his floor, the lift it took down ridden back up for him (ClearSligTask): not one it can only drop down to)
+            const auto reach = [&](s32 from, const Entity& other, s32* cost = nullptr) -> s32
+            {
+                const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                const s32 tcam = nav.CameraOf(tx, ty - 5);
+                if (alarmCams.count(tcam) != 0)
+                {
+                    return -1;
+                }
+                std::vector<s32> way;
+                if (!nav.FindPath(from, [&nav, tx, ty, tcam](s32 x)
+                                  { const NavNode& c = nav.Nodes()[x];
+                                    return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
+                                           !WallBetween(nav, c.mX, tx, c.mY, c.mHalf); },
+                                  SligWays(nav, world, false), way, cost))
+                {
+                    return -1;
+                }
+                const s32 end = way.empty() ? from : nav.Edges()[way.back()].mTo;
+                std::vector<s32> back;
+                if (end != use && !nav.FindPath(end, use, SligWays(nav, world, false), back))
+                {
+                    return -1;
+                }
+                return end;
+            };
+            std::vector<std::pair<const Entity*, s32>> targets;
+            for (const Entity& other : world.mEntities)
+            {
+                if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                {
+                    continue;
+                }
+                const s32 end = reach(use, other);
+                if (end < 0)
+                {
+                    continue;
+                }
+                targets.push_back({&other, end});
+                DomainStep step;
+                step.mKind = StepKind::eUse;
+                step.mEntity = lever.mId;
+                step.mOther = side == 1 ? 1 : 0;
+                step.mTarget = other.mId + 1;
+                add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
+                        std::to_string(other.mId) + " with it",
+                    {regionFact(use), {Key::Switch(lever.mSwitch), 0}}, {{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 600, step);
+            }
+            // (and on from there to a second, a little cheaper: the guide's way has the one Slig kill all it can get to, "go right
+            // and kill both the Sligs in this room. Take the elevator down ... Continue down and head right and kill the Slig
+            // across the gap". Walked on after its first alone, it was burst, and the Slig of 2651 across the gap of the claw's
+            // screen shot him there.)
+            for (const auto& first : targets)
+            {
+                for (const auto& second : targets)
+                {
+                    if (first.first == second.first || reach(first.second, *second.first) < 0)
+                    {
+                        continue;
+                    }
+                    DomainStep step;
+                    step.mKind = StepKind::eUse;
+                    step.mEntity = lever.mId;
+                    step.mOther = side == 1 ? 1 : 0;
+                    step.mTarget = first.first->mId + 1;
+                    step.mTargetsAfter = {second.first->mId + 1};
+                    add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
+                            std::to_string(first.first->mId) + ", then Slig#" + std::to_string(second.first->mId) + " with it",
+                        {regionFact(use), {Key::Switch(lever.mSwitch), 0}},
+                        {{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(first.first->mId), 2}, {Key::Mud(second.first->mId), 2}}, 590, step);
+                }
+            }
+            // (and all it can get to, one after the other, the nearest next each time, cheaper still: the Rupture Farms return's
+            // path 4, the two by the lift's top and the two by its bottom, which the plan with two of them left to come down on
+            // the floor of 774 under the lift, in his way)
+            std::vector<const Entity*> chain;
+            for (s32 at = use; chain.size() < targets.size();)
+            {
+                const Entity* next = nullptr;
+                s32 nextEnd = -1;
+                s32 nextCost = 0;
+                for (const auto& t : targets)
+                {
+                    s32 cost = 0;
+                    const s32 end = std::find(chain.begin(), chain.end(), t.first) == chain.end() ? reach(at, *t.first, &cost) : -1;
+                    if (end >= 0 && (!next || cost < nextCost))
+                    {
+                        next = t.first;
+                        nextEnd = end;
+                        nextCost = cost;
+                    }
+                }
+                if (!next)
+                {
+                    break;
+                }
+                chain.push_back(next);
+                at = nextEnd;
+            }
+            if (chain.size() >= 3)
+            {
+                DomainStep step;
+                step.mKind = StepKind::eUse;
+                step.mEntity = lever.mId;
+                step.mOther = side == 1 ? 1 : 0;
+                step.mTarget = chain[0]->mId + 1;
+                std::string names = std::to_string(chain[0]->mId);
+                std::vector<Goap::Fact> gives{{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(chain[0]->mId), 2}};
+                for (std::size_t k = 1; k < chain.size(); k++)
+                {
+                    step.mTargetsAfter.push_back(chain[k]->mId + 1);
+                    names += ", Slig#" + std::to_string(chain[k]->mId);
+                    gives.push_back({Key::Mud(chain[k]->mId), 2});
+                }
+                add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" + names + " with it",
+                    {regionFact(use), {Key::Switch(lever.mSwitch), 0}}, gives, 580, step);
+            }
+        }
+    }
+}
+
+// AO: in over a screen's edge in front of a Slig across a gap (LandsBySlig's overEdge), where his floor there ends in a drop
+// out of its sight soon enough: at a run from a cell before the edge, over it, along and off the end without a stop,
+// quicker than its wait to shoot at what it sees (in its sight from the cell after the edge to a cell past the end, as
+// long as the floor from the edge's cell to its end at a run's 6.24 a frame). Where its screen has a claw whose alarm lets out Sligs (its shots set
+// it off) on at a run off that screen too, before they are down. Measured, the Rupture Farms return's path 4: from
+// 1614,675 at a run, in at 2313 at frame 14 in front of the Slig of 2651 (its wait 30; 2288..2463 at a run is 28), seen at
+// 16, off the end at 2475 at 41, its shot at 47 past him as he fell, the alarm's Sligs down at 80 and he on the next screen at 3337,774 at 78. Stopped at 2538,774, they
+// got him.
+void Domain::Builder::RunPasts()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (nav.Input().mIsAe)
+    {
+        return;
+    }
+    const std::set<s32> alarmCams = AlarmCams(nav, world);
+    const std::vector<NavEdge>& edges = nav.Edges();
+    const std::vector<NavNode>& nodes = nav.Nodes();
+    // (the next cell along the line of node n the way dir, by a walk, or -1)
+    const auto along = [&](s32 n, s32 dir, bool overEdge) -> s32
+    {
+        for (const NavEdge& w : edges)
+        {
+            if (w.mFrom == n && w.mKind == EdgeKind::eWalk && (nodes[w.mTo].mX - nodes[n].mX) * dir > 0 &&
+                (overEdge ? std::abs(nodes[w.mTo].mX - nodes[n].mX) > 3 * NavGraph::GridStep(nodes[n].mHalf) : nodes[w.mTo].mLine == nodes[n].mLine))
+            {
+                return w.mTo;
+            }
+        }
+        return -1;
+    };
+    for (const NavEdge& e : edges)
+    {
+        const NavNode& from = nodes[e.mFrom];
+        const NavNode& to = nodes[e.mTo];
+        const s32 cell = NavGraph::GridStep(to.mHalf);
+        std::vector<u32> facing;
+        if (e.mKind != EdgeKind::eWalk || std::abs(to.mX - from.mX) <= 3 * cell || d.mRegions[e.mFrom] < 0 || !LandsBySlig(nav, world, e, &facing, true) || LandsBySlig(nav, world, e) || facing.size() != 1)
+        {
+            continue;
+        }
+        const Entity* slig = world.Find(facing[0]);
+        if (!slig || d.mStart.Has({Key::Mud(slig->mId), 2}))
+        {
+            continue;
+        }
+        const s32 dir = to.mX > from.mX ? 1 : -1;
+        // (along to the end of that floor and the drop off it)
+        s32 at = e.mTo;
+        for (s32 k = 0; k < 40; k++)
+        {
+            const s32 next = along(at, dir, false);
+            if (next < 0)
+            {
+                break;
+            }
+            at = next;
+        }
+        s32 land = -1;
+        for (const NavEdge& w : edges)
+        {
+            if (w.mFrom == at && w.mKind == EdgeKind::eFall && w.mLeft == (dir < 0) && nodes[w.mTo].mY > nodes[at].mY + 45)
+            {
+                land = w.mTo;
+            }
+        }
+        // (its own wait to shoot, as it was seen or as the map has it; out of its level where he lands; not on his floor)
+        s32 delay = slig->mInputs[3];
+        for (const SligAt& s : world.mSligs)
+        {
+            delay = s.mId == slig->mId && s.mSightDelay > 0 ? s.mSightDelay : delay;
+        }
+        const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
+        const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
+        const s32 sligNode = nav.NodeAt(sx, sy, slig->mHalf, 30);
+        if (land < 0 || std::abs(nodes[land].mY - sy) <= 45 || (sligNode >= 0 && nodes[sligNode].mLine == to.mLine) ||
+            std::abs(nodes[at].mX - to.mX) * 100 / 624 > delay)
+        {
+            continue;
+        }
+        // (only as measured: a drop he goes off, not the end of a line that another one at its height goes on from, which
+        // a run goes straight over; and the Slig the only one on its screen at that height. Zulag 3's path 12: the floor of
+        // 214 is three lines, 1264..1539, 1564 and 1589..1639, a fall said to be at 1589; he ran on at 214 into the Slig of
+        // 1514 and the two by it and was shot, five times over.)
+        if (nav.NodeAt(nodes[at].mX + dir * cell, nodes[at].mY, to.mHalf, 12) >= 0)
+        {
+            continue;
+        }
+        bool others = false;
+        for (const Entity& o : world.mEntities)
+        {
+            const s32 ox = o.mLive ? o.mLiveX : o.CentreX();
+            const s32 oy = o.mLive ? o.mLiveY : o.mY2;
+            // (of the map: not one a spawner lets out, which is not there yet. The Rupture Farms return's path 4, camera 4: the alarm's
+            // spawner that drops its Slig on the floor of 4004 took the run past away, and the bot walked in over the edge in front of 4004.)
+            others = others || (o.mKind == EntityKind::eSlig && o.mId != slig->mId && !o.mGone && o.mSwitch <= 1 && !d.mStart.Has({Key::Mud(o.mId), 2}) &&
+                                   std::abs(oy - sy) <= 45 && nav.CameraOf(ox, oy - 5) == nav.CameraOf(sx, sy - 5));
+        }
+        if (others)
+        {
+            continue;
+        }
+        // (on off that screen, where an alarm there lets Sligs out: along the floor he lands on and over the next edge)
+        s32 target = land;
+        if (alarmCams.count(nav.CameraOf(sx, sy - 5)) != 0)
+        {
+            target = -1;
+            for (s32 k = 0, n = land; k < 40 && n >= 0 && target < 0; k++)
+            {
+                target = along(n, dir, true);
+                n = along(n, dir, false);
+            }
+        }
+        if (target < 0 || d.mRegions[target] < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eRunPast;
+        step.mEntity = slig->mId;
+        step.mEdge = e.mFrom;
+        step.mOther = static_cast<u32>(target);
+        add("Run past Slig#" + std::to_string(slig->mId) + " from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " off the end at " + std::to_string(nodes[at].mX) + "," +
+                std::to_string(nodes[at].mY) + " and on to " + std::to_string(nodes[target].mX) + "," + std::to_string(nodes[target].mY),
+            {regionFact(e.mFrom)}, {regionFact(target)}, 400, step);
+    }
+}
+
+// AO: a Slog the map has asleep that an invisible switch on its floor wakes (its anger switch, GameView's MarkZoneSlogs: that
+// zone's floor waits on it dead): from the last cell short of the zone, between it and the Slog, crouched, a grenade held 64
+// frames (four beeps) and rolled at the Slog, then a roll away from it through the zone. The Rupture Farms return's path 8, the
+// Slog of 291 and the zone of 406..507 by the door of 390: "Crouch and roll a grenade after 4 beeps to the left to kill the
+// sleeping Slog in the kennel while you roll to the right." Measured by hand (rf/exp/z4v_k2): from 390, the grenade came back
+// off the Slog to 353 and went off there as he rolled; it died, he got to 540. Staying crouched at 390 the blast had him.
+void Domain::Builder::ZoneSlogs()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& slog : world.mAoSlogsAsleep)
+    {
+        if (nav.Input().mIsAe || slog.mGone || slog.mInputs[5] <= 1 || world.Switch(slog.mInputs[5], true) != 0 ||
+            d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        {
+            continue;
+        }
+        const s32 sx = slog.CentreX();
+        for (const NavFeature& z : nav.Input().mFeatures)
+        {
+            if (z.mKind != FeatureKind::eSwitchZone || z.mSwitch != slog.mInputs[5] || z.mA != 0 || !(z.mAnyScale || z.mHalf == slog.mHalf) || z.mY1 > slog.mY2 + 20 ||
+                z.mY2 < slog.mY2 - 20 || (sx >= z.mX1 && sx <= z.mX2))
+            {
+                continue;
+            }
+            // (the cell of its floor nearest the zone on the Slog's side of it, 75..150 from the Slog)
+            const s32 toZone = z.mX1 > sx ? 1 : -1;
+            s32 best = -1;
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                const s32 off = (c.mX - sx) * toZone;
+                const bool inZone = c.mX >= z.mX1 && c.mX <= z.mX2;
+                if (c.mRide || c.mHalf != slog.mHalf || std::abs(c.mY - slog.mY2) > 20 || inZone || off < 75 || off > 150 || d.mRegions[n] < 0 ||
+                    (best >= 0 && off <= (nav.Nodes()[best].mX - sx) * toZone))
+                {
+                    continue;
+                }
+                best = static_cast<s32>(n);
+            }
+            if (best < 0)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eZoneSlog;
+            step.mEntity = slog.mId;
+            step.mEdge = best;
+            step.mOther = 64;
+            add("Roll a grenade at Slog#" + std::to_string(slog.mId) + " asleep from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY) + " and roll away",
+                {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
+            d.mActions.back().mSpend = {Key::kRocks, 1};
+            break;
+        }
+    }
+    // (and any the map has asleep, from a cell of its floor by the edge of its screen: rolled at it held 48 frames (three
+    // beeps) and off that screen at a roll, where the blast gets it as it comes. The Rupture Farms return's path 8: "Another
+    // Slog is sleeping so get a grenade ready and crouch and roll it right after 3 beeps while you back to the previous
+    // screen". Measured by hand (rf/exp/z4v_m2, m3): from 1314 at the Slog of 1417, back to 590 on the screen before; it woke,
+    // came for the grenade and was gone when he went back in.)
+    for (const Entity& slog : world.mAoSlogsAsleep)
+    {
+        if (nav.Input().mIsAe || slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        {
+            continue;
+        }
+        const s32 sx = slog.CentreX();
+        s32 best = -1;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            const s32 off = std::abs(c.mX - sx);
+            const s32 camX = (c.mX / nav.Input().mCamW) * nav.Input().mCamW;
+            const s32 away = c.mX < sx ? -1 : 1;
+            const s32 toEdge = away < 0 ? c.mX - (camX + 240) : camX + 615 - c.mX;
+            if (c.mRide || c.mHalf != slog.mHalf || std::abs(c.mY - slog.mY2) > 20 || off < 75 || off > 150 || toEdge < 0 || toEdge > 60 || d.mRegions[n] < 0 ||
+                nav.CameraOf(c.mX, c.mY - 5) != nav.CameraOf(sx, slog.mY2 - 5) || (best >= 0 && std::abs(off - 100) >= std::abs(std::abs(nav.Nodes()[best].mX - sx) - 100)))
+            {
+                continue;
+            }
+            best = static_cast<s32>(n);
+        }
+        if (best < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eZoneSlog;
+        step.mEntity = slog.mId;
+        step.mEdge = best;
+        step.mOther = 48;
+        add("Roll a grenade at Slog#" + std::to_string(slog.mId) + " asleep from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY) + " and roll off its screen",
+            {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 400, step);
+        d.mActions.back().mSpend = {Key::kRocks, 1};
+    }
+}
+
+const Entity* Domain::TimedMineFor(const NavGraph& nav, const World& world, const Entity& slig, s32* arm, s32* retreat)
+{
+    const s32 sligAt = !nav.Input().mIsAe && slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 ? SligNode(nav, slig) : -1;
+    if (sligAt < 0)
+    {
+        return nullptr;
+    }
+    const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+    const NavNode& at = nav.Nodes()[sligAt];
+    const s32 cell = NavGraph::GridStep(at.mHalf);
+    for (const Entity& mine : world.mEntities)
+    {
+        // (by it on its floor, within the blast: GroundExplosion's widest is 80 either way)
+        const s32 mx = mine.CentreX();
+        // (and only one as quick as the one it was measured with, 30 frames: Paramonia's path 1, the mine of 2492 that ticks
+        // 90, slapped from 2463 by the Slig of 2536, which shot him first six times over)
+        if (mine.mKind != EntityKind::eTimedMine || mine.mGone || mine.mHalf != slig.mHalf || std::abs(mx - sx) > 60 || mx == sx || mine.mInputs[0] <= 0 ||
+            mine.mInputs[0] > 30)
+        {
+            continue;
+        }
+        const s32 away = sx > mx ? -1 : 1;
+        const s32 by = nav.NodeAt(mx + away * cell, at.mY, at.mHalf, 12);
+        if (by < 0 || nav.Nodes()[by].mLine != at.mLine)
+        {
+            continue;
+        }
+        // (and back along that way out of it: 150 off, as measured)
+        s32 back = -1;
+        for (std::size_t n = 0; n < nav.Nodes().size() && back < 0; n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mLine == at.mLine && (c.mX - mx) * away >= 150 && (c.mX - mx) * away < 175)
+            {
+                back = static_cast<s32>(n);
+            }
+        }
+        // (with a low ceiling between, rolled under: the tube that hides him from the Slig while he waits and rolls back,
+        // its walls in the way of its sight. Out in the open he is shot as he turns to roll back.)
+        bool tube = false;
+        for (const NavNode& c : back >= 0 ? nav.Nodes() : NoneOf<NavNode>())
+        {
+            tube = tube || (c.mLine == at.mLine && c.mLow && (c.mX - nav.Nodes()[back].mX) * away < 0 && (c.mX - nav.Nodes()[by].mX) * away > 0);
+        }
+        if (back < 0 || !tube)
+        {
+            continue;
+        }
+        if (arm)
+        {
+            *arm = by;
+        }
+        if (retreat)
+        {
+            *retreat = back;
+        }
+        return &mine;
+    }
+    return nullptr;
+}
+
+// AO: a Slig by a timed mine on its floor, got with the mine: to the cell beside it on the far side from the Slig, crouched
+// (by a roll, under the low ceiling there), the mine slapped, and back out of its blast at a roll while it ticks. The Rupture
+// Farms return's path 4: "Quickly roll into the tube and arm the bomb and roll back out. The Slig will wake up but only in
+// time to die and not shoot you." Measured: rolled from 3337 to 3562 and the mine of 3587 slapped, back at 3437; the Slig of
+// 3612, woken by the roll, gone as it shot, him untouched. The same with the Slig woken by the alarm before he came.
+void Domain::Builder::TimedMines()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    for (const Entity& slig : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+    {
+        s32 arm = -1;
+        s32 retreat = -1;
+        const Entity* mine = slig.mKind == EntityKind::eSlig ? TimedMineFor(nav, world, slig, &arm, &retreat) : nullptr;
+        if (!mine || d.mRegions[arm] < 0 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eArmMine;
+        step.mTarget = slig.mId + 1;
+        step.mEntity = mine->mId;
+        step.mEdge = arm;
+        step.mOther = static_cast<u32>(retreat);
+        add("Arm TimedMine#" + std::to_string(mine->mId) + " from " + std::to_string(nav.Nodes()[arm].mX) + "," + std::to_string(nav.Nodes()[arm].mY) + " for Slig#" +
+                std::to_string(slig.mId),
+            {regionFact(arm)}, {{Key::Mud(slig.mId), 2}}, 300, step);
+    }
+    // (and a Slog the map has asleep on the far side of a timed mine on its floor: the mine slapped from the cell beside it
+    // away from the Slog, and off at a run, which wakes the Slog; it comes after him and is at the mine as it goes off
+    // (ArmMineTask's slog). paramonia_temple path 7: "Crouch and arm the bomb then roll/run to the right. The Slog will wake
+    // up and chase you arriving at the bomb about the same time it goes off." The mine of 411 ticks 60 frames, the Slog of
+    // 291; measured, ran from 440 to 590 and it was gone.)
+    for (const Entity& slog : world.mAoSlogsAsleep)
+    {
+        if (nav.Input().mIsAe || slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        {
+            continue;
+        }
+        const s32 sx = slog.CentreX();
+        for (const Entity& mine : world.mEntities)
+        {
+            const s32 mx = mine.CentreX();
+            if (mine.mKind != EntityKind::eTimedMine || mine.mGone || mine.mHalf != slog.mHalf || std::abs(mine.mY2 - slog.mY2) > 20 || std::abs(mx - sx) < 60 ||
+                std::abs(mx - sx) > 200 || mine.mInputs[0] <= 0 || mine.mInputs[0] > 90)
+            {
+                continue;
+            }
+            const s32 away = mx > sx ? 1 : -1;
+            const s32 arm = nav.NodeAt(mx + away * NavGraph::GridStep(slog.mHalf), slog.mY2, slog.mHalf, 12);
+            if (arm < 0 || d.mRegions[arm] < 0)
+            {
+                continue;
+            }
+            // (and on along that floor out of its blast, as far as he ran)
+            s32 back = -1;
+            for (std::size_t n = 0; n < nav.Nodes().size() && back < 0; n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mLine == nav.Nodes()[arm].mLine && !c.mHazard && (c.mX - mx) * away >= 170 && (c.mX - mx) * away < 200)
+                {
+                    back = static_cast<s32>(n);
+                }
+            }
+            if (back < 0)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eArmMine;
+            step.mEntity = mine.mId;
+            step.mEdge = arm;
+            step.mOther = static_cast<u32>(back);
+            step.mSetSlog = slog.mId + 1;
+            add("Arm TimedMine#" + std::to_string(mine.mId) + " from " + std::to_string(nav.Nodes()[arm].mX) + "," + std::to_string(nav.Nodes()[arm].mY) + " for Slog#" +
+                    std::to_string(slog.mId),
+                {regionFact(arm)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
+            break;
         }
     }
 }
@@ -10184,7 +11397,7 @@ void Domain::Builder::SligSmashes()
                 floorY = n.mY;
             }
         }
-        for (const Entity& slig : landLine >= 0 ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& slig : landLine >= 0 ? world.mEntities : NoneOf<Entity>())
         {
             const s32 at = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
             if (at < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != drop.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}) || nav.Nodes()[at].mLine != landLine ||
@@ -10259,7 +11472,25 @@ void Domain::Builder::FlyingMineRocks()
         {
             continue;
         }
-        const s32 from = nav.Edges()[blocked.first].mFrom;
+        // (from a cell or two back from where the way past them begins, on its floor and in its region: there the mines
+        // come round within reach of his arm as he throws, which is wider than he is. The Stock Yards' way back, path 4: at
+        // 4461 the four that circle by the way out come to 4491, and he stood there with the rock in his hand till one had
+        // him.)
+        s32 from = nav.Edges()[blocked.first].mFrom;
+        {
+            const NavNode& start = nav.Nodes()[from];
+            const s32 back = nav.Edges()[blocked.first].mLeft ? 1 : -1;
+            const s32 cell = NavGraph::GridStep(start.mHalf);
+            for (s32 k = 2; k >= 1; k--)
+            {
+                const s32 n = nav.NodeAt(start.mX + back * k * cell, start.mY, start.mHalf, 12);
+                if (n >= 0 && nav.Nodes()[n].mLine == start.mLine && !nav.Nodes()[n].mHazard && !nav.AtScreenEdge(n) && mD.mRegions[n] == mD.mRegions[from])
+                {
+                    from = n;
+                    break;
+                }
+            }
+        }
         std::vector<Goap::Fact> gives;
         std::vector<u32> live;
         for (const u32 id : blocked.second)
@@ -10315,6 +11546,761 @@ void Domain::Builder::AlarmSligs()
 // VTakeDamage from the BeeSwarm, then Brain_1_HoneyAddiction gives the honey up). From three cells past it on the side
 // away from the nest. Scrabania's path 4: "Pull the lever and jump back down. Run to the left right past the Elum. The
 // bees will swarm him until he loses his appetite."
+// AO: Paramites up webs over a floor (they come down once he is past them, Paramite::Brain_1_SurpriseWeb), with a foot switch
+// on the way back whose rocks come down behind it, on the side they come from: run in past them to set them coming down, back
+// at a run to the rocks' far side, to the switch through what is between at a roll as they follow, off the switch a cell and
+// on again as they set upon him: the rocks come down on them (PlateAmbushTask). Measured, paramonia_temple path 5 (build-bot/
+// t2/p5m.txt): run from 3612 to 4561 past the webs of 4436 and 4536, back at a run to 3612, 40 frames there, walked to 3562
+// and rolled to the switch of 9 at 3412: its rock had one of them at 3662; off to 3387, and on again 50 frames after the roll
+// ended, as the other two ran at him: the rocks had both. The walkthrough: "Drop and roll in mid-run to slip beneath the
+// barrier and roll across the plate just in time to crush the pursuing Paramites." What it gives: the corners of the
+// Paramites that patrol that floor (World::ParamiteCornerSwitch), gone with them.
+void Domain::Builder::PlateAmbushes()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe)
+    {
+        return;
+    }
+    // (the webs that are dead: their floors open, GameView's MarkPlateWebs)
+    for (const Entity& web : world.mEntities)
+    {
+        if (web.mKind == EntityKind::eParamite && web.mInputs[0] != 0 && world.Switch(World::HazardSwitch(web.mId)) != 0)
+        {
+            mD.mStart.Set(Key::Switch(World::HazardSwitch(web.mId)), 1);
+        }
+    }
+    for (const Entity& plate : world.mAoPlates)
+    {
+        if (plate.mGone || plate.mInputs[0] != 1 || plate.mSwitch <= 1)
+        {
+            continue;
+        }
+        const s32 px = plate.CentreX();
+        const s32 cell = NavGraph::GridStep(plate.mHalf);
+        // (its rocks, all on one side of it within 220)
+        s32 dir = 0;
+        s32 far = 0;
+        for (const Entity& drop : world.mEntities)
+        {
+            if (drop.mKind != EntityKind::eDropper || drop.mGone || drop.mSwitch != plate.mSwitch || drop.mHalf != plate.mHalf || drop.mY2 >= plate.mY2)
+            {
+                continue;
+            }
+            const s32 off = drop.CentreX() - px;
+            if (std::abs(off) < 50 || std::abs(off) > 220 || (dir != 0 && (off > 0 ? 1 : -1) != dir))
+            {
+                dir = 99;
+                break;
+            }
+            dir = off > 0 ? 1 : -1;
+            far = dir > 0 ? std::max(far, drop.CentreX()) : (far == 0 ? drop.CentreX() : std::min(far, drop.CentreX()));
+        }
+        if (dir != 1 && dir != -1)
+        {
+            continue;
+        }
+        // (the webs beyond them, and the floor under: that of a Paramite of the map that patrols, by its height)
+        s32 webFar = 0;
+        for (const Entity& web : world.mEntities)
+        {
+            const s32 wx = web.CentreX();
+            if (web.mKind == EntityKind::eParamite && !web.mGone && web.mInputs[0] != 0 && web.mHalf == plate.mHalf && (wx - far) * dir > 300 && (wx - far) * dir < 1500)
+            {
+                webFar = webFar == 0 ? wx : (dir > 0 ? std::max(webFar, wx) : std::min(webFar, wx));
+            }
+        }
+        if (webFar == 0)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> gives;
+        // (the webs' own: their floor is shut till they are dead, GameView's MarkPlateWebs)
+        for (const Entity& web : world.mEntities)
+        {
+            const s32 wx = web.CentreX();
+            if (web.mKind == EntityKind::eParamite && web.mInputs[0] != 0 && web.mHalf == plate.mHalf && (wx - far) * dir > 300 && (wx - far) * dir < 1500)
+            {
+                if (web.mGone)
+                {
+                    mD.mStart.Set(Key::Switch(World::HazardSwitch(web.mId)), 1);
+                }
+                else
+                {
+                    gives.push_back({Key::Switch(World::HazardSwitch(web.mId)), 1});
+                }
+            }
+        }
+        s32 floorY = 0;
+        for (const Entity& para : world.mEntities)
+        {
+            if (para.mKind == EntityKind::eParamite && !para.mGone && para.mInputs[0] == 0 && para.mInputs[5] != 0 && para.mHalf == plate.mHalf && para.mInputs[6] <= webFar + 30 && para.mInputs[7] >= webFar - 30)
+            {
+                floorY = para.mInputs[5];
+                for (s32 side = 0; side <= 1; side++)
+                {
+                    if (world.Switch(World::ParamiteCornerSwitch(para.mId, side)) == 0)
+                    {
+                        gives.push_back({Key::Switch(World::ParamiteCornerSwitch(para.mId, side)), 1});
+                    }
+                }
+            }
+        }
+        if (gives.empty())
+        {
+            continue;
+        }
+        // (the cells: past the last web, the rocks' far side, two cells back from there toward the switch, the switch, and
+        // the cell off it on the near side)
+        const s32 past = nav.NodeAt(webFar + dir * cell, floorY, plate.mHalf, 12);
+        // (a foot switch's TLV reaches down below the floor it is set in: its bottom is some 22 under it)
+        const s32 back = nav.NodeAt(far, plate.mY2, plate.mHalf, 30);
+        const s32 on = nav.NodeAt(px, plate.mY2, plate.mHalf, 30);
+        const s32 off = on >= 0 ? nav.NodeAt(nav.Nodes()[on].mX - dir * cell, nav.Nodes()[on].mY, plate.mHalf, 12) : -1;
+        if (past < 0 || back < 0 || on < 0 || off < 0 || mD.mRegions[back] < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::ePlateAmbush;
+        step.mEntity = static_cast<u32>(on);
+        step.mEdge = back;
+        step.mOther = static_cast<u32>(past) | (static_cast<u32>(off) << 16);
+        add("Set the web Paramites by " + std::to_string(webFar) + " coming down and drop the rocks of foot switch " + std::to_string(plate.mSwitch) + " at " + std::to_string(px) +
+                " on them",
+            {regionFact(back)}, gives, 900, step);
+    }
+}
+
+// AO: a Paramite that patrols its floor, led over a foot switch that drops a rock behind him, onto it. One on its own
+// follows him some 200 behind as he walks away from it, and stops when he does (measured: paramonia_temple path 5, from
+// 560 by the Paramite of 465, walked right without a stop over the switch of 8 at 2577..2601 and on to 2676, it came on
+// behind him from screen to screen, and the rock of 2503 had it at 2477, about 30 frames after he was on the switch;
+// stopped at 2638, it stopped at 2438 and the rock missed). Away from its floor it is no longer to be feared at its
+// corners (World::ParamiteCornerSwitch), dead or not. The walkthrough: "you will capture the attention of a Paramite who
+// will follow you to the previous screen ... Keep on running to the right crossing a pressure plate and crushing the
+// pursuing Paramite."
+void Domain::Builder::PlateLures()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe)
+    {
+        return;
+    }
+    for (const Entity& para : world.mEntities)
+    {
+        if (para.mKind != EntityKind::eParamite || para.mInputs[0] != 0 || para.mInputs[5] == 0)
+        {
+            continue;
+        }
+        const s32 sw0 = World::ParamiteCornerSwitch(para.mId, 0);
+        const s32 sw1 = World::ParamiteCornerSwitch(para.mId, 1);
+        // (its corners as they are now, meat or no meat: ParamiteCorners sets them only when he carries some, and with none
+        // a Paramite crushed by the rock of a foot switch was still feared at its corner. paramonia_temple path 5.)
+        for (const s32 sw : {sw0, sw1})
+        {
+            if (world.Switch(sw) != 0)
+            {
+                mD.mStart.Set(Key::Switch(sw), 1);
+            }
+        }
+        if (para.mGone || (world.Switch(sw0) != 0 && world.Switch(sw1) != 0))
+        {
+            continue;
+        }
+        const s32 floorY = para.mInputs[5];
+        s32 px = para.mX1;
+        bool away = false;
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            if (p.mId == para.mId)
+            {
+                px = p.mX;
+                away = std::abs(p.mY - floorY) > 30;
+            }
+        }
+        const s32 cell = NavGraph::GridStep(para.mHalf);
+        bool added = away;
+        for (const Entity& plate : world.mAoPlates)
+        {
+            if (added || plate.mGone || plate.mInputs[0] != 1 || plate.mSwitch <= 1 || plate.mHalf != para.mHalf || std::abs(plate.mY2 - floorY) > 30)
+            {
+                continue;
+            }
+            const s32 fx = plate.CentreX();
+            const s32 dir = fx > px ? 1 : -1;
+            // (a rock it drops behind him, between it and the switch)
+            bool rock = false;
+            for (const Entity& drop : world.mEntities)
+            {
+                const s32 behind = (fx - drop.CentreX()) * dir;
+                rock = rock || (drop.mKind == EntityKind::eDropper && !drop.mGone && drop.mSwitch == plate.mSwitch && drop.mHalf == para.mHalf && drop.mY2 < floorY &&
+                                (drop.CentreX() - px) * dir > 0 && behind >= 50 && behind <= 220);
+            }
+            if (!rock)
+            {
+                continue;
+            }
+            // (from three to five cells from it on that side, and on to two to five cells past the switch: along floors of
+            // its height and walks alone, screen to screen. Past 2589 the floor goes on to 2663, at the screen's edge.)
+            s32 from = -1;
+            s32 to = -1;
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mHalf != para.mHalf || c.mRide || c.mHazard || std::abs(c.mY - floorY) > 10 || mD.mRegions[n] < 0)
+                {
+                    continue;
+                }
+                const s32 off = (c.mX - px) * dir;
+                if (off >= 3 * cell && off <= 5 * cell && nav.CameraOf(c.mX, c.mY - 5) == nav.CameraOf(px, floorY - 5) && (from < 0 || off < (nav.Nodes()[from].mX - px) * dir))
+                {
+                    from = static_cast<s32>(n);
+                }
+                const s32 past = (c.mX - fx) * dir;
+                if (past >= 2 * cell && past <= 5 * cell && (to < 0 || past < (nav.Nodes()[to].mX - fx) * dir))
+                {
+                    to = static_cast<s32>(n);
+                }
+            }
+            if (from < 0 || to < 0)
+            {
+                continue;
+            }
+            std::vector<s32> way;
+            const NavGraph::EdgeCost walks = [&nav, floorY](const NavEdge& e) -> s32
+            {
+                return e.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[e.mTo].mY - floorY) <= 10 ? 1 : -1;
+            };
+            if (!nav.FindPath(from, to, walks, way))
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::ePlateLure;
+            step.mEntity = para.mId;
+            step.mEdge = from;
+            step.mOther = static_cast<u32>(to);
+            add("Lead Paramite#" + std::to_string(para.mId) + " from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY) + " over the foot switch of " +
+                    std::to_string(plate.mSwitch) + " at " + std::to_string(fx) + " to " + std::to_string(nav.Nodes()[to].mX),
+                {regionFact(from)}, {{Key::Switch(sw0), 1}, {Key::Switch(sw1), 1}}, 600, step);
+            added = true;
+        }
+    }
+}
+
+// AO: meat thrown to draw a Paramite off the corner of its floor (GameView's MarkParamiteCorners, World::ParamiteCornerSwitch):
+// from a cell of that screen outside the corner, landing on its floor past the corner's inner end (away from it), so that
+// it goes for the meat and eats it there (Paramite::Brain_5_SpottedMeat sees nothing else) while he is in the corner.
+// FindMeat wants the meat on the screen shown, and under 100 off its height.
+void Domain::Builder::ParamiteCorners()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe || !world.CarriesMeat())
+    {
+        return;
+    }
+    for (const Entity& para : world.mEntities)
+    {
+        if (para.mKind != EntityKind::eParamite || para.mInputs[0] != 0 || para.mInputs[5] == 0)
+        {
+            continue;
+        }
+        const s32 floorY = para.mInputs[5];
+        const s32 lo = para.mInputs[6];
+        const s32 hi = para.mInputs[7];
+        // (where it is now, or where the map puts it)
+        s32 paraX = para.mX1;
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            paraX = p.mId == para.mId ? p.mX : paraX;
+        }
+        // (sides 0 and 1 its corners, 2 meat to keep it busy wherever it is: RollingBalls())
+        for (s32 side = 0; side <= 2; side++)
+        {
+            const s32 sw = World::ParamiteCornerSwitch(para.mId, side);
+            if (world.Switch(sw) != 0)
+            {
+                mD.mStart.Set(Key::Switch(sw), 1);
+            }
+            if (para.mGone || (side < 2 && para.mInputs[3 + side] == 0))
+            {
+                continue;
+            }
+            const s32 z1 = side == 0 ? lo : side == 1 ? para.mInputs[4] : paraX;
+            const s32 z2 = side == 0 ? para.mInputs[3] : side == 1 ? hi : paraX - 1;
+            // (its screen: that of the corner's cells, or its own; none, nothing to draw it off from)
+            s32 cam = side == 2 ? nav.CameraOf(paraX, floorY - 5) : -1;
+            for (const NavNode& c : nav.Nodes())
+            {
+                if (cam < 0 && c.mHalf == para.mHalf && !c.mRide && std::abs(c.mY - floorY) <= 10 && c.mX >= z1 && c.mX <= z2)
+                {
+                    cam = nav.CameraOf(c.mX, c.mY - 5);
+                }
+            }
+            if (cam < 0)
+            {
+                continue;
+            }
+            std::map<s32, std::pair<s32, u32>> best;
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mRide || c.mHalf != para.mHalf || c.mHazard || c.mLow || mD.mRegions[n] < 0 || nav.CameraOf(c.mX, c.mY - 5) != cam || nav.AtScreenEdge(n) ||
+                    (std::abs(c.mY - floorY) <= 10 && c.mX >= z1 && c.mX <= z2) || c.mY < floorY - 200 || c.mY > floorY + 10)
+                {
+                    continue;
+                }
+                for (s32 facing = 0; facing <= 1; facing++)
+                {
+                    const bool left = facing == 1;
+                    u32 found = 0;
+                    // (the lob first: measured, it comes down by him; thrown up facing left from 1614 it went on over the
+                    // floor's end at 1502 and down to the floor under it)
+                    for (const ThrowSpot::Kind kind : {ThrowSpot::eLob, ThrowSpot::eForward, ThrowSpot::eUp})
+                    {
+                        const ThrowArc::Flight flight = ThrowArc::Throw(nav, c.mX, c.mY, c.mHalf, left, kind);
+                        for (const ThrowArc::Point& pt : flight.mPoints)
+                        {
+                            if (pt.mY < floorY - 12)
+                            {
+                                continue;
+                            }
+                            // (where it comes down: on the floor, on that screen. In the corner by it will do: measured at 1614,1279
+                            // in the Paramonian Temple's path 2, meat lobbed up came down at 1515 by the Paramite at 1525, and he
+                            // ran past them to the hoist at 1514 and down it. Thrown on to the right it went over the screen's
+                            // edge and came down on the next.)
+                            if (std::abs(pt.mY - floorY) <= 12 && pt.mX > lo && pt.mX < hi && nav.CameraOf(pt.mX, floorY - 5) == cam)
+                            {
+                                found = static_cast<u32>(kind) * 2 + (left ? 1 : 0) + 1;
+                            }
+                            break;
+                        }
+                        if (found)
+                        {
+                            break;
+                        }
+                    }
+                    const s32 dist = std::abs(c.mX - (side == 0 ? z2 : z1));
+                    auto was = best.find(mD.mRegions[n]);
+                    if (found && (was == best.end() || dist < std::abs(nav.Nodes()[was->second.first].mX - (side == 0 ? z2 : z1))))
+                    {
+                        best[mD.mRegions[n]] = {n, found - 1};
+                    }
+                }
+            }
+            // (the meat a spend only: facts match by equality, and a pre of one piece fails him carrying two)
+            // (and for a corner, the others of its floor dealt with first: one piece draws off one, and another driven along
+            // the floor into the corner goes for him with it. The Paramonian Temple's path 2: the one of camera 9 backed
+            // off ahead of him into camera 8, by the one at the door, flattened by the rock of 2398 first in the guide.)
+            std::vector<Goap::Fact> pre;
+            for (const Entity& q : side < 2 ? world.mEntities : NoneOf<Entity>())
+            {
+                // (where it is now: one follows him off its own floor. The Paramonian Temple's path 4, the one of 2577,818 came
+                // down after him to the floor of 1757 by the chime.)
+                s32 qx = q.mX1;
+                s32 qy = q.mY2;
+                for (const ParamiteAt& live : world.mParamites)
+                {
+                    qx = live.mId == q.mId ? live.mX : qx;
+                    qy = live.mId == q.mId ? live.mY : qy;
+                }
+                // (and one whose own floor gets to the corner: the floor of the one by the door goes on over the gap at 3462..3556
+                // that the others of cameras 11 and 12 stay on their side of, and keeping them busy for it had him go to and fro
+                // for meat till the one of camera 11 came on into camera 12 and killed him by the plate)
+                const bool reaches = q.mInputs[5] == 0 || std::abs(q.mInputs[5] - floorY) > 10 || (q.mInputs[6] <= z2 && q.mInputs[7] >= z1);
+                if (&q != &para && q.mKind == EntityKind::eParamite && !q.mGone && q.mInputs[0] == 0 && q.mHalf == para.mHalf && std::abs(qy - floorY) <= 30 && qx >= lo && qx <= hi && reaches)
+                {
+                    pre.push_back({Key::Switch(World::ParamiteCornerSwitch(q.mId, 2)), 1});
+                }
+            }
+            for (const auto& entry : best)
+            {
+                pre.push_back(regionFact(entry.second.first));
+                DomainStep step;
+                step.mKind = StepKind::eMeatCorner;
+                step.mEntity = para.mId;
+                step.mEdge = entry.second.first;
+                step.mOther = entry.second.second | (static_cast<u32>(side) << 8);
+                add((side == 2 ? "Throw meat to keep Paramite#" + std::to_string(para.mId) + " busy at " + std::to_string(paraX) + "," + std::to_string(floorY) :
+                                 "Throw meat to draw Paramite#" + std::to_string(para.mId) + " off the corner at " + std::to_string(z1) + ".." + std::to_string(z2) + "," + std::to_string(floorY)) +
+                        " from " +
+                        std::to_string(nav.Nodes()[entry.second.first].mX) + "," + std::to_string(nav.Nodes()[entry.second.first].mY),
+                    pre, {{Key::Switch(sw), 1}}, 250, step);
+                mD.mActions.back().mSpend = {Key::kMeat, 1};
+                pre.pop_back();
+            }
+        }
+    }
+    // Or the honey sack hung over it knocked down with meat: its bees come out after him and set upon the Paramite on their
+    // way, and it is stung to death (as Domain's KnockSack for the beast at honey; KnockSackTask). Its corners and its
+    // being busy are had for good then, so it is the cheaper way: meat thrown to draw it off left it eating by the hoist
+    // up at 590, where the one that drops off its web at 546 joined it, and the two killed him on his way out. The Paramonian Temple's path 2, the torch lever's Paramite: "Throw the meat to knock
+    // the bee hive down. The bees will swarm the Paramite as he devours the meat." Measured: thrown forward from the ledge at
+    // 590,2156 facing left (a ledge a little over the sack's top), the meat knocked the sack of 326,2162 down, the Paramite at
+    // 337 was stung to death and he was not.
+    for (const Entity& sack : world.mEntities)
+    {
+        if (sack.mKind != EntityKind::eHoneySack || sack.mGone)
+        {
+            continue;
+        }
+        const s32 cam = nav.CameraOf(sack.mX1, sack.mY1);
+        for (const Entity& para : world.mEntities)
+        {
+            if (para.mKind != EntityKind::eParamite || para.mGone || para.mInputs[0] != 0 || para.mInputs[5] == 0 || para.mHalf != sack.mHalf || std::abs(para.mX1 - sack.mX1) > 60 ||
+                para.mInputs[5] < sack.mY1 || para.mInputs[5] - sack.mY1 > 150 || nav.CameraOf(para.mX1, para.mInputs[5] - 5) != cam)
+            {
+                continue;
+            }
+            s32 bestNode = -1;
+            s32 bestThrow = 0;
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mRide || c.mHalf != sack.mHalf || c.mHazard || nav.CameraOf(c.mX, c.mY - 5) != cam || mD.mRegions[n] < 0 || std::abs(c.mX - sack.mX1) < 100 || std::abs(c.mX - sack.mX1) > 300 ||
+                    c.mY < sack.mY1 - 60 || c.mY - sack.mY1 > 200 || (std::abs(c.mY - para.mInputs[5]) <= 10 && c.mX >= para.mInputs[6] && c.mX <= para.mInputs[7]) ||
+                    (bestNode >= 0 && std::abs(c.mX - sack.mX1) >= std::abs(nav.Nodes()[bestNode].mX - sack.mX1)))
+                {
+                    continue;
+                }
+                const bool left = sack.mX1 < c.mX;
+                for (const ThrowSpot::Kind kind : {ThrowSpot::eForward, ThrowSpot::eLob, ThrowSpot::eUp})
+                {
+                    const ThrowArc::Flight flight = ThrowArc::Throw(nav, c.mX, c.mY, c.mHalf, left, kind);
+                    bool hit = false;
+                    for (const ThrowArc::Point& pt : flight.mPoints)
+                    {
+                        hit = hit || (std::abs(pt.mX - sack.mX1) <= 14 && pt.mY >= sack.mY1 - 45 && pt.mY <= sack.mY1 + 2);
+                    }
+                    if (hit)
+                    {
+                        bestNode = n;
+                        bestThrow = static_cast<s32>(kind) * 2 + (left ? 1 : 0);
+                        break;
+                    }
+                }
+            }
+            if (bestNode < 0)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eKnockSack;
+            step.mEntity = sack.mId;
+            step.mEdge = bestNode;
+            step.mOther = static_cast<u32>(bestThrow);
+            add("Knock down HoneySack#" + std::to_string(sack.mId) + " onto Paramite#" + std::to_string(para.mId) + " from " + std::to_string(nav.Nodes()[bestNode].mX) + "," + std::to_string(nav.Nodes()[bestNode].mY),
+                {regionFact(bestNode)},
+                {{Key::Switch(World::ParamiteCornerSwitch(para.mId, 0)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 1)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 2)), 1}}, 200, step);
+            mD.mActions.back().mSpend = {Key::kMeat, 1};
+        }
+    }
+}
+
+// AO: a rolling ball let go by stepping on its plate (GameView's LinkRollingBalls), and outrun: it rolls along that floor,
+// crushing what is on it, so from the plate at a run the way it goes to the nearest hoist up off that floor, and up.
+// From the cell before the plate on that side. The Paramonian Temple's path 2: "The Paramites will run toward the meat and
+// trip a huge stone disk which will starting rolling towards them and YOU ... Retreat to the left screen and jump to that
+// ledge as the stone rolls beneath you." Measured: on the plate at 5485,324, at a run from there to 4586 and up the hoist,
+// hung from it at frame 72 after the plate, the ball under him some ten frames later; walked the last cells, crushed.
+void Domain::Builder::RollingBalls()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe)
+    {
+        return;
+    }
+    for (const Entity& ball : world.mEntities)
+    {
+        if (ball.mKind != EntityKind::eRollingBall || ball.mSwitch <= 1 || ball.mInputs[6] != 1 || ball.mInputs[1] <= 1 || world.Switch(ball.mSwitch) != 0 ||
+            world.Switch(ball.mInputs[1]) != 0)
+        {
+            continue;
+        }
+        const s32 plate = nav.NodeAt((ball.mInputs[2] + ball.mInputs[3]) / 2, ball.mInputs[4], ball.mHalf, 30);
+        if (plate < 0)
+        {
+            continue;
+        }
+        const s32 dir = ball.mInputs[0];
+        const NavNode& on = nav.Nodes()[plate];
+        // (the side the ball comes from is the far one: he comes to the plate from the side it rolls on to)
+        if ((ball.CentreX() - on.mX) * dir > 0)
+        {
+            continue;
+        }
+        const s32 before = nav.NodeAt(on.mX + dir * NavGraph::GridStep(on.mHalf), on.mY, on.mHalf, 6);
+        if (before < 0 || mD.mRegions[before] < 0)
+        {
+            continue;
+        }
+        s32 best = -1;
+        for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            const NavNode& from = nav.Nodes()[e.mFrom];
+            const NavNode& to = nav.Nodes()[e.mTo];
+            if (e.mKind != EdgeKind::eHoistUp || from.mHalf != on.mHalf || std::abs(from.mY - on.mY) > 10 || (from.mX - on.mX) * dir <= 0 || to.mY > on.mY - 50 ||
+                (best >= 0 && std::abs(from.mX - on.mX) >= std::abs(nav.Nodes()[nav.Edges()[best].mFrom].mX - on.mX)))
+            {
+                continue;
+            }
+            best = i;
+        }
+        if (best < 0)
+        {
+            continue;
+        }
+        const NavEdge& up = nav.Edges()[best];
+        // (and a Paramite on that floor on the way back, off the plate's screen, busy with meat or dead: one on its own backs
+        // off from him as he goes to the plate, over the screen's edge onto the plate's, and two there go for him together.
+        // The Paramonian Temple's path 2: the one of camera 11 came on ahead of him into camera 12 and they killed him by
+        // the plate, six times. "Throw the meat to occupy the Paramite ... Continue to the next screen".)
+        std::vector<Goap::Fact> pre{regionFact(before)};
+        const s32 footX = nav.Nodes()[up.mFrom].mX;
+        const s32 plateCam = nav.CameraOf(on.mX, on.mY - 5);
+        for (const Entity& para : world.mEntities)
+        {
+            if (para.mKind == EntityKind::eParamite && !para.mGone && para.mInputs[0] == 0 && para.mHalf == on.mHalf && std::abs(para.mY2 - on.mY) <= 30 &&
+                para.mX1 >= std::min(footX, on.mX) - 200 && para.mX1 <= std::max(footX, on.mX) && nav.CameraOf(para.mX1, para.mY2 - 5) != plateCam)
+            {
+                pre.push_back({Key::Switch(World::ParamiteCornerSwitch(para.mId, 2)), 1});
+            }
+        }
+        DomainStep step;
+        step.mKind = StepKind::eRollBall;
+        step.mEntity = ball.mId;
+        step.mEdge = best;
+        step.mOther = static_cast<u32>(before);
+        add("Set off RollingBall#" + std::to_string(ball.mId) + " from the plate at " + std::to_string(on.mX) + "," + std::to_string(on.mY) + " and up at " +
+                std::to_string(nav.Nodes()[up.mFrom].mX) + " out of its way",
+            pre, {{Key::Switch(ball.mSwitch), 1}, {Key::Switch(ball.mInputs[1]), 1}, regionFact(up.mTo)}, 400, step);
+    }
+}
+
+// AO: a Paramite on its own flattened by the thing a lever drops (FallingItem): meat thrown from by the lever to come down
+// under it, and the lever pulled as it eats there (Paramite::Brain_5_SpottedMeat sees nothing else). The Paramonian
+// Temple's path 2, camera 9: "The lever drops a rock which can be used to smash the Paramite. Toss some meat so it lands
+// where the boulder will land and while the Paramite is eating you can flatten him." Left be, that one backed off ahead of
+// him into camera 8, and with the one by the door there they went for him together.
+void Domain::Builder::ParamiteSmashes()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe || !world.CarriesMeat())
+    {
+        return;
+    }
+    for (const Entity& drop : world.mEntities)
+    {
+        if (drop.mKind != EntityKind::eDropper || drop.mGone || drop.mSwitch <= 1 || world.Switch(drop.mSwitch) != 0)
+        {
+            continue;
+        }
+        // (where it lands: the first floor under it)
+        s32 floorY = 0;
+        s32 landLine = -1;
+        for (const NavNode& n : nav.Nodes())
+        {
+            if (!n.mRide && n.mHalf == drop.mHalf && std::abs(n.mX - drop.CentreX()) <= NavGraph::GridStep(drop.mHalf) && n.mY > drop.mY1 && (landLine < 0 || n.mY < floorY))
+            {
+                landLine = n.mLine;
+                floorY = n.mY;
+            }
+        }
+        if (landLine < 0)
+        {
+            continue;
+        }
+        const s32 dropX = drop.CentreX();
+        for (const Entity& para : world.mEntities)
+        {
+            // (the one of the dropper's screen: a floor that goes on over the screens has others on it, which this is not for)
+            if (para.mKind != EntityKind::eParamite || para.mGone || para.mInputs[0] != 0 || para.mInputs[5] == 0 || para.mHalf != drop.mHalf || std::abs(para.mInputs[5] - floorY) > 10 ||
+                dropX < para.mInputs[6] || dropX > para.mInputs[7] || nav.CameraOf(para.mX1, para.mY2 - 5) != nav.CameraOf(dropX, floorY - 5))
+            {
+                continue;
+            }
+            for (const Entity& lever : world.mEntities)
+            {
+                const s32 use = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == drop.mSwitch ? UseNode(nav, lever, nullptr) : -1;
+                if (use < 0 || mD.mRegions[use] < 0)
+                {
+                    continue;
+                }
+                const NavNode& at = nav.Nodes()[use];
+                const bool left = dropX < at.mX;
+                u32 found = 0;
+                for (const ThrowSpot::Kind kind : {ThrowSpot::eForward, ThrowSpot::eLob, ThrowSpot::eUp})
+                {
+                    const ThrowArc::Flight flight = ThrowArc::Throw(nav, at.mX, at.mY, at.mHalf, left, kind);
+                    for (const ThrowArc::Point& pt : flight.mPoints)
+                    {
+                        if (pt.mY < floorY - 12)
+                        {
+                            continue;
+                        }
+                        if (std::abs(pt.mY - floorY) <= 12 && std::abs(pt.mX - dropX) <= 15)
+                        {
+                            found = static_cast<u32>(kind) * 2 + (left ? 1 : 0) + 1;
+                        }
+                        break;
+                    }
+                    if (found)
+                    {
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    continue;
+                }
+                // (cheaper than meat to keep it busy, which is had for a while only: this is for good, and the meat is left
+                // lying by the rock to be picked up again. Measured: the meat at 2390 picked up from 2413 after it.)
+                DomainStep step;
+                step.mKind = StepKind::eSmashParamite;
+                step.mEntity = lever.mId;
+                step.mEdge = use;
+                step.mOther = (found - 1) | (para.mId << 8);
+                add("Drop Dropper#" + std::to_string(drop.mId) + " on Paramite#" + std::to_string(para.mId) + " at meat, with Lever#" + std::to_string(lever.mId) + " from " + std::to_string(at.mX) + "," +
+                        std::to_string(at.mY),
+                    {regionFact(use)},
+                    {{Key::Switch(World::ParamiteCornerSwitch(para.mId, 0)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 1)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 2)), 1}, {Key::Switch(drop.mSwitch), 1}}, 200, step);
+                mD.mActions.back().mSpend = {Key::kMeat, 1};
+            }
+        }
+    }
+}
+
+// AO: meat thrown from the screen before, over its edge, onto the floor of the Paramites by a hoist up, and at a run past
+// them as they eat to that hoist and up it (Paramite::Brain_5_SpottedMeat sees nothing else; they spot it once its screen is
+// shown, as he comes onto it). The Paramonian Temple's path 4, camera 6: "throw the meat to the left to occupy the
+// remaining Paramites as you run to the left and jump to the ledge". Measured (d23/e4.txt): thrown forward facing left from
+// 2313,1760 on camera 7 it came over the gap and down by the wall at 1378; the one that had followed him there and the one of
+// 1456 both ate at 1389, under the hoist, from 4930 to 4978; at a run from 2313 he was at its foot at 4950 and hung from the
+// ledge at 4970 (a run of 250 from the screen's edge). Gone along the floor, the two went for him together, six deaths.
+void Domain::Builder::MeatDashes()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (nav.Input().mIsAe || !world.CarriesMeat())
+    {
+        return;
+    }
+    for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
+    {
+        const NavEdge& up = nav.Edges()[i];
+        if (up.mKind != EdgeKind::eHoistUp)
+        {
+            continue;
+        }
+        const NavNode& foot = nav.Nodes()[up.mFrom];
+        // (the foot is in the corner of their floor, and so most often one region with the ledge: the way into it along the
+        // floor is what waits on them)
+        if (foot.mRide || mD.mRegions[up.mFrom] < 0 || mD.mRegions[up.mTo] < 0)
+        {
+            continue;
+        }
+        // (only where it is their corner that bars the way: up there by the hoist, and along the floor into the stretch of its foot. The
+        // Paramonian Temple's path 2: the hoist up at 2513,1278 by the bee hole, gone up as meat was eaten, stung to death six
+        // times)
+        const auto corner = [&nav](s32 clear)
+        {
+            const NavFeature* f = clear >= 0 ? &nav.Input().mFeatures[clear] : nullptr;
+            return f && f->mKind == FeatureKind::eDanger && f->mSwitch >= World::ParamiteCornerSwitch(0, 0) && f->mSwitch < 800000;
+        };
+        if (up.mClear >= 0 && !corner(up.mClear))
+        {
+            continue;
+        }
+        bool barred = false;
+        for (const NavEdge& e : nav.Edges())
+        {
+            const NavNode& to = nav.Nodes()[e.mTo];
+            barred = barred || (to.mHalf == foot.mHalf && std::abs(to.mY - foot.mY) <= 10 && std::abs(nav.Nodes()[e.mFrom].mY - foot.mY) <= 10 &&
+                                std::abs(to.mX - foot.mX) <= 6 * NavGraph::GridStep(foot.mHalf) && corner(e.mClear));
+        }
+        if (!barred)
+        {
+            continue;
+        }
+        // (and a short run from the screen's edge he comes in at: they eat for some fifty frames)
+        const s32 local = foot.mX - (foot.mX >= 0 ? foot.mX / 1024 : (foot.mX - 1023) / 1024) * 1024;
+        // (a floor that Paramites patrol)
+        bool paramites = false;
+        for (const Entity& para : world.mEntities)
+        {
+            paramites = paramites || (para.mKind == EntityKind::eParamite && !para.mGone && para.mInputs[0] == 0 && para.mInputs[5] != 0 && para.mHalf == foot.mHalf &&
+                                      std::abs(para.mInputs[5] - foot.mY) <= 10 && foot.mX >= para.mInputs[6] && foot.mX <= para.mInputs[7]);
+        }
+        if (!paramites)
+        {
+            continue;
+        }
+        const s32 footCam = nav.CameraOf(foot.mX, foot.mY - 5);
+        const s32 near = 3 * NavGraph::GridStep(foot.mHalf);
+        s32 bestNode = -1;
+        u32 bestThrow = 0;
+        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mRide || c.mHalf != foot.mHalf || c.mHazard || c.mLow || mD.mRegions[n] < 0 || mD.mRegions[n] == mD.mRegions[up.mTo] || std::abs(c.mY - foot.mY) > 10 || std::abs(c.mX - foot.mX) > 1500 ||
+                nav.CameraOf(c.mX, c.mY - 5) == footCam || nav.AtScreenEdge(n) || (bestNode >= 0 && std::abs(c.mX - foot.mX) >= std::abs(nav.Nodes()[bestNode].mX - foot.mX)))
+            {
+                continue;
+            }
+            const bool left = c.mX > foot.mX;
+            if ((left ? 615 - local : local - 240) > 300)
+            {
+                continue;
+            }
+            u32 found = 0;
+            for (const ThrowSpot::Kind kind : {ThrowSpot::eForward, ThrowSpot::eUp, ThrowSpot::eLob})
+            {
+                const ThrowArc::Flight flight = ThrowArc::Throw(nav, c.mX, c.mY, c.mHalf, left, kind);
+                for (const ThrowArc::Point& pt : flight.mPoints)
+                {
+                    if (pt.mY < foot.mY - 12)
+                    {
+                        continue;
+                    }
+                    if (std::abs(pt.mY - foot.mY) <= 12 && std::abs(pt.mX - foot.mX) <= near && nav.CameraOf(pt.mX, foot.mY - 5) == footCam)
+                    {
+                        found = static_cast<u32>(kind) * 2 + (left ? 1 : 0) + 1;
+                    }
+                    break;
+                }
+                if (found)
+                {
+                    break;
+                }
+            }
+            if (found)
+            {
+                bestNode = n;
+                bestThrow = found - 1;
+            }
+        }
+        if (bestNode < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eMeatDash;
+        step.mEdge = i;
+        step.mOther = bestThrow | (static_cast<u32>(bestNode) << 8);
+        add("Throw meat over to the Paramites by the hoist at " + std::to_string(foot.mX) + "," + std::to_string(foot.mY) + " from " + std::to_string(nav.Nodes()[bestNode].mX) + "," +
+                std::to_string(nav.Nodes()[bestNode].mY) + " and run up it as they eat",
+            {regionFact(bestNode)}, {regionFact(up.mTo)}, 400, step);
+        mD.mActions.back().mSpend = {Key::kMeat, 1};
+    }
+}
+
 void Domain::Builder::LeadBees()
 {
     const NavGraph& nav = mNav;
@@ -10380,6 +12366,60 @@ void Domain::Builder::LeadBees()
             step.mEdge = cell;
             add("Lead the bees of BeeNest#" + std::to_string(nest.mId) + " past the beast at Honey#" + std::to_string(honey.mId) + " to " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY),
                 pre, {{Key::Switch(honey.mSwitch), 1}}, 300, step);
+        }
+        // Or the honey sack hung over it knocked down with a rock: its bees come out after him, and set upon the beast on
+        // their way (HoneySack::VOnThrowableHit, then the honey is gone). From the nearest cell of its screen a throw hits
+        // it from, worked out with ThrowArc; the sack's box is about it, over the top of its TLV. Paramonia's path 2,
+        // measured: from the lift top at 1539,322 facing left, the lob (throw with right held) hit the sack of 1468,226 at
+        // 1468,197 coming down, and it fell; thrown forward (passing 1468,245) or up (1488,232) it missed.
+        for (const Entity& sack : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+        {
+            if (sack.mKind != EntityKind::eHoneySack || sack.mGone || std::abs(sack.mX1 - honey.CentreX()) > 150 ||
+                nav.CameraOf(sack.mX1, sack.mY1) != nav.CameraOf(honey.CentreX(), honey.mY2 - 5))
+            {
+                continue;
+            }
+            const s32 cam = nav.CameraOf(sack.mX1, sack.mY1);
+            s32 best = -1;
+            s32 bestThrow = 0;
+            for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mRide || c.mHalf != sack.mHalf || c.mHazard || nav.CameraOf(c.mX, c.mY - 5) != cam || nav.AtScreenEdge(n) || mD.mRegions[n] < 0 ||
+                    std::abs(c.mX - sack.mX1) < 25 || std::abs(c.mX - sack.mX1) > 250 || c.mY < sack.mY1 || c.mY - sack.mY1 > 200 ||
+                    (best >= 0 && std::abs(c.mX - sack.mX1) >= std::abs(nav.Nodes()[best].mX - sack.mX1)))
+                {
+                    continue;
+                }
+                const bool left = sack.mX1 < c.mX;
+                for (const ThrowSpot::Kind kind : {ThrowSpot::eLob, ThrowSpot::eForward, ThrowSpot::eUp})
+                {
+                    const ThrowArc::Flight flight = ThrowArc::Throw(nav, c.mX, c.mY, c.mHalf, left, kind);
+                    bool hit = false;
+                    for (const ThrowArc::Point& p : flight.mPoints)
+                    {
+                        hit = hit || (std::abs(p.mX - sack.mX1) <= 14 && p.mY >= sack.mY1 - 45 && p.mY <= sack.mY1 + 2);
+                    }
+                    if (hit)
+                    {
+                        best = n;
+                        bestThrow = static_cast<s32>(kind) * 2 + (left ? 1 : 0);
+                        break;
+                    }
+                }
+            }
+            if (best < 0)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eKnockSack;
+            step.mEntity = sack.mId;
+            step.mEdge = best;
+            step.mOther = static_cast<u32>(bestThrow);
+            add("Knock down HoneySack#" + std::to_string(sack.mId) + " onto the beast at Honey#" + std::to_string(honey.mId) + " from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY),
+                {regionFact(best)}, {{Key::Switch(honey.mSwitch), 1}}, 400, step);
+            mD.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
 }
@@ -10475,7 +12515,7 @@ void Domain::Builder::RingMuds()
             bool ring = false;
             for (const Entity& bomb : world.mEntities)
             {
-                for (const Goap::Fact& g : bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mInputs[0] > 1 ? gives : std::vector<Goap::Fact>{})
+                for (const Goap::Fact& g : bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mInputs[0] > 1 ? gives : NoneOf<Goap::Fact>())
                 {
                     ring = ring || (g.mKey == Key::Switch(bomb.mInputs[0]) && nav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == nav.CameraOf(at.mX, at.mY - 5) &&
                                     std::abs(bomb.CentreX() - at.mX) <= World::kRingReach && std::abs(bomb.mY2 - at.mY) <= World::kRingReach);
@@ -10721,7 +12761,7 @@ void Domain::Builder::GlukkonCalls()
             // (or, with the Slig on the lever's floor already, the floor under the lever, from which it is called to
             // the lever over it: Zulag 9's second executive office, "Tell the Slig to move to beside the lever, pull it")
             s32 underY = -1;
-            for (const NavNode& n : onFloor ? nav.Nodes() : std::vector<NavNode>{})
+            for (const NavNode& n : onFloor ? nav.Nodes() : NoneOf<NavNode>())
             {
                 if (n.mHalf == lever.mHalf && std::abs(n.mX - leverX) <= cell && n.mY > lever.mY2 + 30 && n.mY <= lever.mY2 + 260 && (underY < 0 || n.mY < underY) &&
                     nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(lever.CentreX(), lever.mY2 - 5))
@@ -10923,7 +12963,7 @@ void Domain::Builder::Orbs()
         bool sleeper = false;
         const s32 blastX = target.mBomb ? target.mBombX : orb ? orb->CentreX() : 0;
         const s32 blastY = target.mBomb ? target.mBombY : orb ? orb->mY2 : 0;
-        for (const Entity& slig : !nav.Input().mIsAe && (orb || target.mBomb) ? world.mEntities : std::vector<Entity>{})
+        for (const Entity& slig : !nav.Input().mIsAe && (orb || target.mBomb) ? world.mEntities : NoneOf<Entity>())
         {
             sleeper = sleeper || (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && std::abs(slig.mY2 - blastY) <= 120 &&
                 nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == nav.CameraOf(blastX, blastY - 5) && !d.mStart.Has({Key::Mud(slig.mId), 2}));
@@ -10954,7 +12994,7 @@ void Domain::Builder::Orbs()
                 }
             }
             // (a bomb its switch sets going: that on, or it never comes to the stopper)
-            for (const NavFeature& m : target.mBomb ? nav.Input().mFeatures : std::vector<NavFeature>{})
+            for (const NavFeature& m : target.mBomb ? nav.Input().mFeatures : NoneOf<NavFeature>())
             {
                 if (m.mKind == FeatureKind::eFlyingMine && m.mId == target.mOrb && m.mA > 1)
                 {
@@ -11766,7 +13806,7 @@ void Domain::Builder::BrewMachines()
             // 1275..1350,440, "blow up the mines preventing you from reaching the door" with one Brew, were planned
             // a Brew each, and the machine's three were not enough.)
             std::vector<Goap::Fact> gives{done};
-            for (const Entity& other : mine ? world.mEntities : std::vector<Entity>{})
+            for (const Entity& other : mine ? world.mEntities : NoneOf<Entity>())
             {
                 if (other.mKind == EntityKind::eMine && !other.mGone && other.mId != target.mId && other.mHalf == target.mHalf && other.mSwitch > 1 && std::abs(other.mY2 - target.mY2) <= 20 &&
                     std::abs(other.CentreX() - target.CentreX()) <= FartFlight::kBlastX)
@@ -13655,7 +15695,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     s32 ends[3] = {};
                     for (s32 k = 0; k < 3 && good; k++)
                     {
-                        const ThrowArc::Flight flight = ThrowArc::Grenade(in, x + (k - 1) * 2, line.mY1, slig.mHalf, shot.mFaceLeft, shot.mKind, ThrowArc::kFuse, &off);
+                        const ThrowArc::Flight flight = ThrowArc::Grenade(in, x + (k - 1) * 2, line.mY1, slig.mHalf, shot.mFaceLeft, shot.mKind, ThrowArc::kFuse, &off, true);
                         const ThrowArc::Point& end = flight.mPoints.back();
                         good = !flight.mUnder && std::abs(end.mY - target.mFloorY) <= 3 && end.mX >= target.mX1 && end.mX <= target.mX2;
                         ends[k] = end.mX;
@@ -13772,7 +15812,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
     // As an orb of their own there, its id the bomb's.)
     std::vector<Entity> candidates = world.mEntities;
     std::vector<std::pair<s32, s32>> bombAt(candidates.size(), {0, 0});
-    for (const NavFeature& stop : in.mIsAe ? std::vector<NavFeature>{} : in.mFeatures)
+    for (const NavFeature& stop : in.mIsAe ? NoneOf<NavFeature>() : in.mFeatures)
     {
         if (stop.mKind != FeatureKind::eBombStopper)
         {
@@ -13850,7 +15890,9 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         // to throw at the right one, he died 6 times.)
         const auto onTrack = [&mineTracks, &orb, scale](s32 x, s32 y)
         {
-            const BombCycle::Box him{x - 22 / scale, y - 55 / scale, x + 22 / scale, y};
+            // (as he throws, holding it the while: his box reaches some 32 to a side. Zulag 3's Door #2, path 5, at 440,693 on
+            // the middle platform, 22 clear of the left mine's track, and dead as it came up by him with the grenade held)
+            const BombCycle::Box him{x - 32 / scale, y - 55 / scale, x + 32 / scale, y};
             for (const BombCycle::Track& track : mineTracks)
             {
                 // (the round of one whose lines lead into one: those it goes along once, as it sets off)
