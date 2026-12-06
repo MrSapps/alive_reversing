@@ -28174,9 +28174,9 @@ TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
         {
             // The moment: it on their floor a little behind the way, so that it comes after him close behind (a ledge
             // over it hides him until he is down). Gone at with it 140 behind, door 7's first fight was had; with it
-            // 250 off and him gone, it didn't come before the one on the next screen had him. Whichever screen it is
-            // behind the way to first: the one under door 7's lever ledge walks no further than 50 past where he comes
-            // down off it to the left.
+            // 250 off and him gone, it didn't come before the one on the next screen had him; with it 42 behind as he
+            // let himself down off the ledge the other way, it had him under the ledge. Whichever screen it is far
+            // enough behind the way to first.
             const ScrabAt* scrab = world.ScrabOf(mFight.mScrab);
             if (!scrab || scrab->mFighting)
             {
@@ -28188,7 +28188,7 @@ TaskStep ScrabFightTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 const NavNode& landing = nav.Nodes()[mFight.mOptions[i].mLanding];
                 behind = (landing.mX - scrab->mX) * (mFight.mOptions[i].mRight ? 1 : -1) * scale;
-                if (std::abs(scrab->mY - landing.mY) * scale <= 30 && behind >= 40 && behind <= 220)
+                if (std::abs(scrab->mY - landing.mY) * scale <= 30 && behind >= 80 && behind <= 220)
                 {
                     mGoing = i;
                 }
