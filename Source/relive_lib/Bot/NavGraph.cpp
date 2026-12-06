@@ -1669,6 +1669,18 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
                 const s32 ly = YOnLine(line, nx / 100);
                 if (ly * 100 >= py - 100 && ly * 100 <= ny + 100)
                 {
+                    // (AO: where the way down goes through the floor's height, as the game's InAirCollision has it, not where
+                    // the tick ends: past the floor's end there it goes down by it. Paramonia's path 8, the jump off 490 west
+                    // over 357..478: through 1282 at 361, past the end at 357, where the tick's end at 352 was on it; it fell
+                    // into the pit at 299,1409, 46 deaths. Off 465 it comes down at 340.)
+                    if (!mInput.mIsAe && ny > py && std::abs(nx - px) <= vx + 1)
+                    {
+                        const s32 cx = px + dir * (vx * std::max(0, ly * 100 - py) / (ny - py));
+                        if (!Covers(line, cx / 100))
+                        {
+                            continue;
+                        }
+                    }
                     if (FeatureAt(FeatureKind::eDeathDrop, nx / 100, ly - 5, false))
                     {
                         return kNoLanding;
