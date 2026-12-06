@@ -6455,13 +6455,16 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     const bool edgeEnd = nav.AtScreenEdge(end);
                     auto go = std::make_unique<GoToTask>("off the floor of the Slig that woke", [end, edgeEnd, graph](s32 n)
                                                          {
-                                                             if (n == end)
+                                                             // (the cell itself only where it is not by the edge: the way there is planned to the
+                                                             // nearest goal, and a goal the walk only passes is never stopped at. Walked to 2288,
+                                                             // he went on to 2313 and back, and over the edge again.)
+                                                             if (!edgeEnd)
                                                              {
-                                                                 return true;
+                                                                 return n == end;
                                                              }
                                                              const NavNode& a = graph->Nodes()[n];
                                                              const NavNode& b = graph->Nodes()[end];
-                                                             return edgeEnd && a.mLine == b.mLine && a.mHalf == b.mHalf && std::abs(a.mX - b.mX) <= 2 * NavGraph::GridStep(b.mHalf);
+                                                             return n != end && !graph->AtScreenEdge(n) && a.mLine == b.mLine && a.mHalf == b.mHalf && std::abs(a.mX - b.mX) <= 2 * NavGraph::GridStep(b.mHalf);
                                                          });
                     // (no creeping: it is awake already, and has him in a second or two)
                     go->SetHurry(true);
