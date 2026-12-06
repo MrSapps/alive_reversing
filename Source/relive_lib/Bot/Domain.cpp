@@ -4159,7 +4159,15 @@ static bool InBeamArea(const NavNode& n, const BeamArea& area)
 static std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(const NavGraph& nav, const World& world)
 {
     std::vector<std::pair<const Entity*, const BeamArea*>> out;
-    for (const Entity& spawner : nav.Input().mIsAe ? std::vector<Entity>{} : world.mEntities)
+    // (over world.mEntities itself: the pointers kept are into it. Over `ae ? std::vector<Entity>{} : world.mEntities`, a
+    // copy, they dangled once the loop was done, and the gate read a freed Entity's id: Slig#4014 one run, 0 (switch 1000,
+    // never on) the next, from the same binary. The Stock Yards return's path 2: the alarm then went unplanned, and he
+    // died under the Slig it lets loose until STUCK.)
+    if (nav.Input().mIsAe)
+    {
+        return out;
+    }
+    for (const Entity& spawner : world.mEntities)
     {
         if (spawner.mKind != EntityKind::eSlig || spawner.mSwitch <= 1 || spawner.mGone || world.Switch(World::HazardSwitch(spawner.mId)) != 0)
         {
