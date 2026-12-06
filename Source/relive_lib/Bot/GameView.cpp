@@ -1729,6 +1729,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (mInputs[5]: one that shoots from the background and stands listening where it is, its wait to
                     // shoot, + 1: Domain::ZSights)
                     e.mInputs[5] = e.mHalf && t.mCanZShoot && t.mStartState == relive::Path_Slig::StartState::Listening ? t.mZShootDelay + 1 : 0;
+                    // (mInputs[6]: 1 for one the map has stand and listen where it is, AO's Slig::Brain_Idle: it walks no beat, and
+                    // turns only to a noise or a word)
+                    e.mInputs[6] = t.mStartState == relive::Path_Slig::StartState::Listening ? 1 : 0;
                     SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax);
                     break;
                 }

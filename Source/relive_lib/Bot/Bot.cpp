@@ -6128,6 +6128,18 @@ std::unique_ptr<Task> Bot::MakeFlee()
             {
                 continue;
             }
+            // (AO: nor one the map has stand and listen, Slig::Brain_Idle, that stands with its back to him while he does not
+            // run: it walks no beat and turns only to a noise. Paramonia's path 2, the Slig of 1464 by the mine of 1491:
+            // "Sneak toward the Slig and crouch and roll a rock into the bomb"; sneaked up to 1364 behind it he was let be
+            // (measured), run from, it chased him to the lift and shot him there over and over.)
+            if (!mIsAe && slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX) && !past && mAbe.mMove != Move::eRun)
+            {
+                const Entity* standing = mWorld.Find(slig.mId);
+                if (standing && standing->mKind == EntityKind::eSlig && standing->mInputs[6] == 1)
+                {
+                    continue;
+                }
+            }
             // (nor one beyond an open gate whose lever is by him on his side: the lever is what he is there for, and
             // it shuts the gate on it. FeeCo's Executive Offices: landed beside the lever with both Sligs at the
             // left side, he ran from them and never pulled it.)

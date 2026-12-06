@@ -8418,6 +8418,11 @@ TaskStep RingMudTask::Next(Bot& bot, const std::string& lastFailed)
     const World& world = bot.GetWorld();
     const AbeState& abe = bot.Abe();
     const Entity* mud = world.Find(mMud);
+    // (the lift kind walks off once it has brought the lift down: its code said, that is done)
+    if ((!mud || mud->mGone) && mSaid)
+    {
+        return TaskStep::Done();
+    }
     if (!mud || mud->mGone)
     {
         return TaskStep::Failed("the Mudokon isn't there");
