@@ -1078,7 +1078,9 @@ bool Bot::Replan(BaseMap& map)
     // and over, where the guide goes on foot to the right for a ring and Sligs, and comes back for the beast.)
     const bool withMount = mKnow && mWorld.mMount.mLive && (mWorld.mMount.mRidden || mWorld.mMount.mPath == mKnow->mNav.Input().mPath);
     const bool lookFirst = withMount && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
-    const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
+    // (AO: where the game ends, that before any way out: the Boardroom's only door goes back the way he came)
+    const Goap::Plan endGame = mIsAe || keptOn ? Goap::Plan{} : Goap::Planner::Find(domain.mStart, {{Key::kGameEnded, 1}}, actions);
+    const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : endGame.mFound ? endGame : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
     const bool wayOut = leave.mFound;
     // No way out as things stand, and there is one with Sligs taken over from a floor of the other scale: that is
     // how this path is gone through. Found here, before anything is explored: Scrabania's path 1, where the Slig of
@@ -1236,8 +1238,8 @@ bool Bot::Replan(BaseMap& map)
         if (plan.mFound && !plan.mSteps.empty() && (!errandOpen || mNewPathWanted == mAbe.mPath))
         {
             best = plan;
-            bestGoal = rideOut.mFound ? "Leave the path riding" : "Leave the path";
-            bestFacts = rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
+            bestGoal = endGame.mFound ? "End the game" : rideOut.mFound ? "Leave the path riding" : "Leave the path";
+            bestFacts = endGame.mFound ? std::vector<Goap::Fact>{{Key::kGameEnded, 1}} : rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
             // (AO: with no grenades, and a boom machine here: stocked up first. Zulag 3's doors 2 and 3 want them and have
             // none to be had safely on the way in: "Enter the door on the right and stock up on grenades", path 9's)
             // (and with no rocks, a sack of rocks hopped into off a floor's end here (Domain's RockSackThing), whose sack

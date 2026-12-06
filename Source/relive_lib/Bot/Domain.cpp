@@ -3681,6 +3681,20 @@ Domain Domain::Builder::Run()
             a.mEffects.insert(a.mEffects.end(), more.begin(), more.end());
         }
     }
+    // AO: what sets switch 70 ends the game. GameEnderController (made by the first Slig that comes in paused, as the
+    // ones of the lever's spawners do) waits for it, then plays the ending's movie. The Boardroom's last screen: "pull
+    // the lever to add a few more Sligs to the party". The path has no way out but back, so the goal is this.
+    if (!mNav.Input().mIsAe)
+    {
+        static const s32 kAoEndingSwitch = 70;
+        for (Goap::Action& a : mD.mActions)
+        {
+            if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(kAoEndingSwitch), 1}) != a.mEffects.end())
+            {
+                a.mEffects.push_back({Key::kGameEnded, 1});
+            }
+        }
+    }
     return mD;
 }
 

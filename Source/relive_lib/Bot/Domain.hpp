@@ -66,6 +66,8 @@ static const u32 kShrykull = 11;
 static const u32 kRing = 12;
 // The path's exit has been taken riding the beast (AO's Elum)
 static const u32 kRodeOut = 13;
+// The game's end has been set going (AO: the switch GameEnderController waits for, Domain's GameEnd)
+static const u32 kGameEnded = 14;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
