@@ -1053,6 +1053,9 @@ struct World final
     // What a Slig has to say to each Slig lock, in turn: the numbers of the speak buttons (1 to 8)
     std::map<u32, std::vector<s32>> mLockCodes;
     std::vector<LiftAt> mLiftsSeen;
+    // AO: the lift point TLVs of the path: the one a lift stands at has its mTlvSpecificMeaning's 2 set (LiftPoint::StayOnFloor),
+    // which is where the game puts it again when its screen is next loaded (Factory's LiftPoint)
+    std::vector<const void*> mLiftTlvs;
     // Whether a lift is at one of its stops (a floor at y that x is on). One that isn't about, its screen not
     // being loaded, is where it was last seen, or failing that where it starts.
     // Whether what he carries and throws on this path is meat: its sacks are meat sacks (eRockSack, mInputs[1])

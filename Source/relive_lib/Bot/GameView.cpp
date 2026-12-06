@@ -1175,6 +1175,7 @@ static void BuildEntities(BinaryPath& path, World& world)
     // this path, standing at a height it has no stop at, and there was no stepping onto this one. FeeCo's path 3
     // in the run from the Mines: no way from its door, by the lift at 2012.)
     world.mLiftsSeen.clear();
+    world.mLiftTlvs.clear();
     world.mNoGrenadeFor.clear();
     world.mBoomReached = false;
     world.mScrabParked.clear();
@@ -1224,6 +1225,10 @@ static void BuildEntities(BinaryPath& path, World& world)
                 spawn.mY = tlv.mBottomRightY;
                 spawn.mHalf = static_cast<const relive::Path_Glukkon&>(tlv).mScale == relive::reliveScale::eHalf;
                 world.mGlukkonSpawn.push_back(spawn);
+            }
+            if (tlv.mTlvType == ReliveTypes::eLiftPoint && GetGameType() == GameType::eAo)
+            {
+                world.mLiftTlvs.push_back(&tlv);
             }
             if (tlv.mTlvType == ReliveTypes::eSligGetWings)
             {
@@ -2816,6 +2821,41 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                     world.mLiftsSeen.push_back(world.mLifts.back());
                 }
             }
+        }
+    }
+    // (AO: and a lift not about now where the map's TLVs say it stands: it is put there again when its screen is loaded. Its
+    // memory, mLiftsSeen, is begun again with each path. The Rupture Farms return's path 4: back from path 8, the lift of 43
+    // ridden down to 675 on the way in was taken to be at its start, 317, and the way up by it to want it brought down
+    // first, which nothing does (only riding moves it): no way out.)
+    for (const void* p : world.mLiftTlvs)
+    {
+        const auto* pLift = static_cast<const relive::Path_LiftPoint*>(p);
+        if (!(pLift->mTlvSpecificMeaning & 2) || pLift->mLiftPointStopType == relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly)
+        {
+            continue;
+        }
+        const LiftAt at{pLift->mTopLeftX, pLift->mBottomRightX, pLift->mTopLeftY};
+        bool about = false;
+        for (const LiftAt& lift : world.mLifts)
+        {
+            about = about || std::abs(lift.mX1 + lift.mX2 - at.mX1 - at.mX2) <= 24;
+        }
+        if (about)
+        {
+            continue;
+        }
+        bool had = false;
+        for (LiftAt& seen : world.mLiftsSeen)
+        {
+            if (std::abs(seen.mX1 + seen.mX2 - at.mX1 - at.mX2) <= 24)
+            {
+                seen = at;
+                had = true;
+            }
+        }
+        if (!had)
+        {
+            world.mLiftsSeen.push_back(at);
         }
     }
 
