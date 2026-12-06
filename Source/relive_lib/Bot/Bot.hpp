@@ -866,6 +866,10 @@ private:
     bool mThrowPending = false;
     u32 mThrowFrame = 0;
     u32 mLastLogFrame = 0;
+    // AO: the frame of the last thing said other than "quiet for a while", and whether that is being said: a task that has
+    // gone 2,000 frames with nothing else said fails (Think)
+    u32 mLastRealLog = 0;
+    bool mQuietLogging = false;
     bool mMissRewind = false;
     bool mLossRewind = false;
     // Stuck, and to go back past the newest save rather than stop (why it was stuck, and how often per path)
