@@ -4527,7 +4527,16 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     // (AO: stood facing away from a short run's way already, he is as good as turned away: the jump's own run turns him at
     // once. Off the Paramonian Temple nest's lift at 2538,2239, facing right, he was turned left and back right first, twenty
     // frames, and the Paramites that drop there had him.)
-    if (!bot.IsAe() && shortRun && abe.mMove == Move::eIdle && abe.mFacingLeft != first.mLeft && !mJumpTurned)
+    // (nor, AO, with a Scrab loose on his floor near him: the turn away and back is twenty frames in its reach, and from a
+    // stand he is off a cell past the takeoff, which a catch of the ledge allows. The Stock Yards' path 6: down at 2463,339
+    // in the timed crossing of the Scrab's floor, the jump to hang from 2363 from the takeoff at 2438; turned to face the
+    // Scrab at 2538 first, it had him. In the run of 12-03 he ran at once from 2463, was off at 2413 and hung at 2363.)
+    bool scrabNear = false;
+    for (const ScrabAt& scrab : !bot.IsAe() && shortRun ? bot.GetWorld().mScrabs : NoneOf<ScrabAt>())
+    {
+        scrabNear = scrabNear || (!scrab.mPossessed && scrab.mHalf == nav.Nodes()[cur].mHalf && std::abs(scrab.mY - abe.mY) <= 30 && std::abs(scrab.mX - abe.mX) <= 400);
+    }
+    if (!bot.IsAe() && shortRun && abe.mMove == Move::eIdle && (abe.mFacingLeft != first.mLeft || scrabNear) && !mJumpTurned)
     {
         mJumpTurned = true;
     }
