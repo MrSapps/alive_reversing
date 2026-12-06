@@ -218,6 +218,9 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
         const s32 local = mPrim.mX - camX;
         const s32 abeLocal = abe.mX - camX;
         edge = (local < 256 && abeLocal < 0 && abeLocal >= -1024) || (local > 624 && abeLocal >= 1024 && abeLocal < 2048);
+        // (once rolled: before that he is on the screen before it, not over past it. The Paramonian Temple's path 6, a roll
+        // from 590 to 1264, the first cell of the next screen: taken as done at 590, stood there for good.)
+        edge = edge && mRolled;
     }
 
     if (mFrames > 1500)
