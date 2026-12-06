@@ -4329,6 +4329,17 @@ void Domain::Builder::Crossings()
         {
             continue;
         }
+        // (AO: nor down a lift's shaft with the lift standing at that stop now: it stays where it was last ridden to, and
+        // the way down is onto it, not past it. The Rupture Farms return's path 4: "fall 1389,675 -> 1414,774" with the lift
+        // at 675, planned on, and the walk to it went round by the far screen into the Slig there.)
+        if (nav.Input().mLiftsStay && e.mShaft >= 0)
+        {
+            const NavFeature& stop = nav.Input().mFeatures[static_cast<std::size_t>(e.mShaft)];
+            if (world.LiftAtStop(stop.mX1, stop.mX2, stop.mY1, stop.mA != 0))
+            {
+                continue;
+            }
+        }
         std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
         // (onto the stop of a lift away: once it is brought there)
         if (OntoLiftAway(nav, world, e))
