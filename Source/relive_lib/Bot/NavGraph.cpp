@@ -830,7 +830,7 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
     // 2551..2575 and 784..864 on the floor at 798, with switch 120 on, throws him up onto the ledge of the pull ring
     // at 2488,319; taken from 864, he came down at 2438,705)
     s32 standY = 0;
-    if (FloorBelow((well.mX1 + well.mX2) / 2, well.mY1, well.mHalf, &standY) >= 0 && standY < well.mY2)
+    if (!mInput.mIsAe && FloorBelow((well.mX1 + well.mX2) / 2, well.mY1, well.mHalf, &standY) >= 0 && standY < well.mY2)
     {
         py = standY * 256;
     }
@@ -1398,7 +1398,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     // camera 4: from 1489,1294, the take-off of the run-up from the mine cell at 1464, he ran onto the mine of
                     // 1503..1527 and was in the air on it, forty times.)
                     const s32 aheadNode = NodeOnLine(n.mLine, nx + dir * step);
-                    const bool mineAhead = aheadNode >= 0 && aheadNode != nearNode && std::abs(mNodes[aheadNode].mX - (nx + dir * step)) <= step / 2 && mNodes[aheadNode].mHazard;
+                    const bool mineAhead = !mInput.mIsAe && aheadNode >= 0 && aheadNode != nearNode && std::abs(mNodes[aheadNode].mX - (nx + dir * step)) <= step / 2 && mNodes[aheadNode].mHazard;
                     if (mineAhead)
                     {
                         continue;
@@ -3471,7 +3471,8 @@ void NavGraph::Build(const NavInput& input)
                     // Paramonian Temple's path 6, the corner of 528..665: its drop-in stretch left the roll in at 615 with none)
                     for (const NavFeature& g : mInput.mFeatures)
                     {
-                        if ((g.mA == 2 && !level) || (g.mA == 3 && level))
+                        // (AO only: AE's runs were planned with all of them)
+                        if (!mInput.mIsAe && ((g.mA == 2 && !level) || (g.mA == 3 && level)))
                         {
                             continue;
                         }
