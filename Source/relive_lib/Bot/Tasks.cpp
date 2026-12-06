@@ -4490,9 +4490,10 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
 }
 
 // AO: the motion (ScrabAt::mMotion) of the nearest Scrab on the floor at (x, y) that runs at that place or is
-// in the slide that stops its run, -1 for none. (Its floor from a screen before, over AO's gap between them,
-// counts: the nest's camera 10 floor at 801 into camera 11's at 798.)
-static s32 ScrabRunsAt(const World& world, s32 x, s32 y, bool half)
+// in the slide that stops its run, -1 for none; with any, one doing anything there. (Its floor from a screen
+// before, over AO's gap between them, counts: the nest's camera 10 floor at 801 into camera 11's at 798, its
+// Scrab at 6509 when he set off for the hoist at 7483.)
+static s32 ScrabRunsAt(const World& world, s32 x, s32 y, bool half, bool any = false)
 {
     s32 motion = -1;
     s32 nearest = 0;
@@ -4501,7 +4502,7 @@ static s32 ScrabRunsAt(const World& world, s32 x, s32 y, bool half)
         // (100 on from AO's own: 3 runs, 5 the slide to a stop, 11 sets off at a run)
         const bool runs = scrab.mMotion == 103 || scrab.mMotion == 105 || scrab.mMotion == 111;
         const s32 off = std::abs(scrab.mX - x);
-        if (!runs || scrab.mPossessed || scrab.mFighting || scrab.mHalf != half || std::abs(scrab.mY - y) > 5 || off > 800 || scrab.mFacesLeft != (scrab.mX > x))
+        if ((!any && (!runs || scrab.mFacesLeft != (scrab.mX > x))) || scrab.mPossessed || scrab.mFighting || scrab.mHalf != half || std::abs(scrab.mY - y) > 5 || off > 1100)
         {
             continue;
         }
@@ -4564,8 +4565,9 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 bot.Log("in a hurry: at a run to the hoist at " + std::to_string(foot) + ", the stop's slide under it");
                 Prim run = Prim::MoveTo(foot, Gait::eRun);
                 run.mKeen = true;
-                // (not up at once with a Scrab running after him on this floor: ClimbStep times it)
-                if (ScrabRunsAt(bot.GetWorld(), foot, nav.Nodes()[nav.Edges()[path[k]].mFrom].mY, abe.mHalfScale) < 0)
+                // (not up at once with a Scrab on this floor, that can run after him by the time he is there: ClimbStep
+                // times it. The nest's camera 11: its floor Scrab still turned to go after him as he set off.)
+                if (ScrabRunsAt(bot.GetWorld(), foot, nav.Nodes()[nav.Edges()[path[k]].mFrom].mY, abe.mHalfScale, true) < 0)
                 {
                     run.mAfter = Btn::eUp;
                 }
