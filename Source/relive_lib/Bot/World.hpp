@@ -978,6 +978,9 @@ struct World final
     // is in it), or -1
     s32 mSoonOn = -1;
     std::set<u32> mLocksSlapped;
+    // AO: how often he has run from each Slig of the path's data that woke by him, this visit to the path (the bot's own
+    // note, Bot's reflex): from the second on, the ways onto its floor near it are with it dead (Domain)
+    std::map<u32, s32> mSligsFled;
     // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
     // planner (see the cost of an exit)
     std::map<s32, s32> mExitUses;

@@ -6432,6 +6432,10 @@ std::unique_ptr<Task> Bot::MakeFlee()
                 if (quick)
                 {
                     mAmbushes++;
+                    if (!mIsAe && slig.mId != 0)
+                    {
+                        mWorld.mSligsFled[slig.mId]++;
+                    }
                     Log("a Slig is awake next to Abe at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ": off its floor before it shoots");
                     // (AO, one coming down onto his floor: walked straight on off its end the way he faces, at a run held
                     // all the way, which a GoTo aimed at the near cell made a walk. Zulag 2's path 2.)

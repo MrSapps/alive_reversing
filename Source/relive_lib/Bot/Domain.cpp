@@ -4769,6 +4769,26 @@ void Domain::Builder::Crossings()
         // at 1762, the way to the teleporter the ghost locks turn on, "turn invisible ... go down and use the
         // teleporter"; wanted dead as well as unseen, there was no way out.)
         std::vector<Goap::Fact> landGuards;
+        // (AO: onto the floor of a Slig he has run from twice this visit, near it: with it dead. The way past it that the
+        // plan had was run from each time, and taken again, with no end: paramonia_temple path 7, the runjump at 2638 past
+        // the Sligs of 2427 and 2503 woke them at each go, and the take-over from the ledge of 3487 was never planned as
+        // the way along costs less. With it, that take-over is the way, as the walkthrough has it: "Possess the Slig and
+        // have him kill his partner before exploding.")
+        for (const std::pair<const u32, s32>& fled : world.mSligsFled)
+        {
+            const Entity* slig = world.Find(fled.first);
+            const NavNode& onto = nav.Nodes()[e.mTo];
+            if (nav.Input().mIsAe || fled.second < 2 || !slig || slig->mKind != EntityKind::eSlig || slig->mGone || slig->mHalf != onto.mHalf || d.mStart.Has({Key::Mud(slig->mId), 2}))
+            {
+                continue;
+            }
+            const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
+            const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
+            if (std::abs(onto.mY - sy) <= 45 && std::abs(onto.mX - sx) <= 450)
+            {
+                landGuards.push_back({Key::Mud(slig->mId), 2});
+            }
+        }
         {
             const NavNode& from = nav.Nodes()[e.mFrom];
             const NavNode& to = nav.Nodes()[e.mTo];
