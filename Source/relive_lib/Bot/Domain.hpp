@@ -555,6 +555,12 @@ struct Domain final
     // A sack that hangs over a gap, with no floor under it to jump up from: it is hit by a running jump off the
     // end of a ledge beside it. The cell to start the run from, the take-off cell's x and the way to face.
     static bool SackJump(const NavGraph& nav, const Entity& sack, s32* from, s32* takeoffX, bool* left);
+    // AO: a sack is drawn and hit at its TLV's left (RockSack.cpp), not its middle. One whose left hangs over a gap
+    // beside the end of a floor is out of reach of a jump up from that floor, and is hit with a running jump off that
+    // end across the gap (paramonia_temple path 7: the sack at 2389, TLV 2389..2413, over the gap 2351..2402; jumped
+    // up at 2413 nothing came out in eighteen tries; run from 2613 and off at 2413 to the left, the rock came out
+    // and rolled to 2439. The walkthrough: "grab a rock from the sack by jumping the gap"). As SackJump.
+    static bool AoSackOverGap(const NavGraph& nav, const Entity& sack, s32* from, s32* takeoffX, bool* left);
     static const Entity* DrillAt(const NavGraph& nav, const World& world, s32 node, bool high);
     // Whether a Scrab that is loose can get at a cell at (x, floor y): one on that floor with no shut gate between.
     // Not while Abe is invisible or has the power to be.

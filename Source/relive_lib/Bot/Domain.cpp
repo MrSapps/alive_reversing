@@ -248,6 +248,64 @@ bool Domain::SackJump(const NavGraph& nav, const Entity& sack, s32* from, s32* t
     return found;
 }
 
+bool Domain::AoSackOverGap(const NavGraph& nav, const Entity& sack, s32* from, s32* takeoffX, bool* left)
+{
+    if (nav.Input().mIsAe)
+    {
+        return false;
+    }
+    // (the run-up a running jump takes, see NavGraph::AddRunJumps)
+    const s32 kRunUp = 3;
+    const s32 step = NavGraph::GridStep(sack.mHalf);
+    const s32 scale = sack.mHalf ? 2 : 1;
+    const s32 sx = sack.mX1;
+    bool found = false;
+    s32 bestDist = 0;
+    for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        // The end of a floor the sack hangs at head height beside, within two cells, with no floor under the sack
+        // on that level
+        const s32 dist = std::abs(n.mX - sx);
+        if (n.mHalf != sack.mHalf || n.mHazard || dist == 0 || dist * scale > 50 || (n.mY - sack.mY2) * scale < 5 || (n.mY - sack.mY2) * scale > 75)
+        {
+            continue;
+        }
+        const s32 dir = sx > n.mX ? 1 : -1;
+        s32 fy = 0;
+        if (nav.FloorNear(n.mX + dir * step, n.mY, n.mHalf, 12, &fy) >= 0 || nav.FloorNear(sx, n.mY, n.mHalf, 12, &fy) >= 0)
+        {
+            continue;
+        }
+        // A running jump off it that way over the gap, to a floor past the sack
+        bool across = false;
+        for (const NavEdge& e : nav.Edges())
+        {
+            across = across || (e.mFrom == static_cast<s32>(i) && e.mKind == EdgeKind::eRunJump && (nav.Nodes()[e.mTo].mX - sx) * dir > 0 && std::abs(nav.Nodes()[e.mTo].mY - n.mY) <= 20);
+        }
+        if (!across)
+        {
+            continue;
+        }
+        // Room to get up to speed
+        s32 start = static_cast<s32>(i);
+        for (s32 k = 0; k < kRunUp && start >= 0; k++)
+        {
+            const s32 back = nav.NodeAt(nav.Nodes()[start].mX - dir * step, n.mY, n.mHalf, 8);
+            start = back >= 0 && nav.Nodes()[back].mLine == n.mLine && !nav.Nodes()[back].mHazard && !nav.Nodes()[back].mLow ? back : -1;
+        }
+        if (start >= 0 && (!found || dist < bestDist))
+        {
+            found = true;
+            bestDist = dist;
+            *from = start;
+            *takeoffX = n.mX;
+            *left = dir < 0;
+        }
+    }
+    return found;
+}
+
 // An edge that comes down from over a floor onto the side of an open gate across it that the gate's lever is on,
 // anywhere but where that lever is pulled from
 static bool GateLeverFar(const NavGraph& nav, const World& world, const NavEdge& e)
@@ -762,6 +820,11 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
             s32 takeoffX = 0;
             bool jumpLeft = false;
             if (node >= 0 && !nav.Input().mIsAe && (fy - entity.mY2) * (entity.mHalf ? 2 : 1) > 76 && SackJump(nav, entity, &jumpFrom, &takeoffX, &jumpLeft))
+            {
+                node = jumpFrom;
+                left = jumpLeft;
+            }
+            else if (AoSackOverGap(nav, entity, &jumpFrom, &takeoffX, &jumpLeft))
             {
                 node = jumpFrom;
                 left = jumpLeft;

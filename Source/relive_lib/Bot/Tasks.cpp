@@ -9701,7 +9701,7 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
     s32 from = -1;
     s32 takeoffX = 0;
     bool left = false;
-    if (std::abs(nav.Nodes()[under].mX - sack->CentreX()) > cell && Domain::SackJump(nav, *sack, &from, &takeoffX, &left))
+    if (Domain::AoSackOverGap(nav, *sack, &from, &takeoffX, &left) || (std::abs(nav.Nodes()[under].mX - sack->CentreX()) > cell && Domain::SackJump(nav, *sack, &from, &takeoffX, &left)))
     {
         // It hangs over a gap: through it with a running jump off the ledge, and down to where the rocks fall
         if (abe.mFacingLeft != left)
