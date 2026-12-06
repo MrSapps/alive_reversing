@@ -3444,6 +3444,18 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             return e.mCost + 2000;
         }
+        // (AO: the jump up to a ledge off a lift's platform, cheaper than stepping off it (NavGraph::AddLedgeCatches), only from
+        // on that lift: from elsewhere it is no quick way off it, and walked to it is a run-up from far back. The Scrabanian
+        // Temple's path 5, under the hoist at 4586,1279 with the lift at its bottom stop of 4424..4499 on his floor: he walked
+        // back onto it for the jump at the Scrab come down at 4528, where the hoist was the way up, six times.)
+        if (!know->mNav.Input().mIsAe && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && from.mLiftStop >= 0 && e.mCost < 20)
+        {
+            const NavFeature& lift = know->mNav.Input().mFeatures[from.mLiftStop];
+            if (abeX < lift.mX1 - 5 || abeX > lift.mX2 + 5)
+            {
+                return 70;
+            }
+        }
         // A running jump up a hoist: the way to go with a Scrab on his floor after him, and not otherwise
         // (not the one from a stand, NavGraph::kStandJumpCost: that is for getting off a Slig's floor, MakeFlee,
         // and stays dear here. Made cheap with a Scrab about it had him up the ledge of the Scrab trial's last
