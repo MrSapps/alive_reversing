@@ -808,8 +808,20 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 if (last != jump.mTo)
                 {
                     Log("running jumps one after another with a mine about to come after him: in one go, to " + std::to_string(nav.Nodes()[last].mX) + "," + std::to_string(nav.Nodes()[last].mY));
-                    return std::make_unique<GoToTask>(action.mName, [last](s32 node)
-                                                      { return node == last; });
+                    // (AO: or come down further on that way, at its height, within a screen: the run held over the last landing takes
+                    // him on, and back to the end cell was back into the mine after him. Scrabania's path 7 on the beast: on past
+                    // 3687 over the screen's edge to 4436, he turned back for 3687 and the mine of 98 had him at 4430.)
+                    const bool on = !mIsAe;
+                    const s32 lastX = nav.Nodes()[last].mX;
+                    const s32 lastY = nav.Nodes()[last].mY;
+                    const bool left = jump.mLeft;
+                    const NavGraph* graph = &nav;
+                    return std::make_unique<GoToTask>(action.mName, [last, on, lastX, lastY, left, graph](s32 node)
+                                                      {
+                                                          const NavNode& n = graph->Nodes()[node];
+                                                          return node == last || (on && n.mRide == graph->Nodes()[last].mRide && std::abs(n.mY - lastY) <= 10 &&
+                                                                                  (left ? lastX - n.mX : n.mX - lastX) > 0 && std::abs(n.mX - lastX) <= 1024);
+                                                      });
                 }
             }
             // (hops the same way along a floor one after another: in one go, held on through them, HopStep)
