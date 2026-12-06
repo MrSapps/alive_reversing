@@ -854,6 +854,24 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         }
         px = nx;
         py = ny;
+        // (AO: past a screen's last cell he is on the next screen's first, as a walk takes him (the hop's sim, above). Proved
+        // by hand in the Scrabanian Temple's path 4: the well of 3501..3525 at 215, switch 52 on, throws him at -11 a frame
+        // from 3512 over the screen's edge at 3312, and he comes down at 2413 on the floor of 2288..2588, the torch's.)
+        if (!mInput.mIsAe && vx != 0)
+        {
+            const s32 first = well.mHalf ? kAoFirstCellXHalf : kAoFirstCellX;
+            const s32 last = well.mHalf ? kAoLastCellXHalf : kAoLastCellX;
+            const s32 span = last + GridStep(well.mHalf) - first;
+            const s32 inCam = Mod(px / 256, kAoCamW);
+            if (vx > 0 && inCam >= last + GridStep(well.mHalf))
+            {
+                px += (kAoCamW - span) * 256;
+            }
+            else if (vx < 0 && inCam < first)
+            {
+                px -= (kAoCamW - span) * 256;
+            }
+        }
         // (AO: up past the top of a screen's band he is put low on the screen above, as high off its bottom as he is
         // tall: BaseAliveGameObject::VSetYSpawn, camera top + 356 + his frame's height, 66 at full size. Measured in
         // Scrabania's path 1, the well at 3600,785: from 579 to 422, and out onto the floor of the bell at 317.)
