@@ -430,9 +430,9 @@ struct Domain final
     // AO: the cell a Slig taken over pulls a lever from that it can get to from the cell from that way, either side of it,
     // or -1 (faceLeft: which way it faces there)
     static s32 SligUseNode(const NavGraph& nav, const World& world, const Entity& lever, s32 from, s32 openSwitch, bool liveLifts, bool* faceLeft);
-    // AO: Slog kennels of more than one Slog either side of the lever on its floor, near it: where between the nearest of each
-    // they come out the Slogs have as far to run from either (midX)
-    static bool KennelsAround(const World& world, const Entity& lever, s32* midX);
+    // AO: Slog kennels of more than one Slog either side of the lever on its floor, near it: the middle between where the nearest
+    // of each lets them out (midX), and whether the one that comes first, the one of the lever's own switch, is the left one
+    static bool KennelsAround(const World& world, const Entity& lever, s32* midX, bool* firstLeft = nullptr);
     // Whether the beast he rides (World::MountAt) can be got on from the cell on foot: 0 now (a cell of the floor it is
     // on, on its screen, and not by a screen's edge: called, it walks up to him there), the switch that brings it
     // (none yet: a cell under its bell, on that column of screens, where it comes in), or -1 not

@@ -9544,15 +9544,14 @@ s32 Domain::SligUseNode(const NavGraph& nav, const World& world, const Entity& l
     // (either side of it that it can get to: ClearSligTask pulls it from wherever in its box it comes to. The Rupture Farms
     // return's path 11: the lever of 114 by the wall of 2338 is Abe's from the wall's side, the Slig's from the other; walked
     // to the wall's side, it stepped into the wall.)
-    // (AO: with kennels either side, first the side nearer the middle between them: the Rupture Farms return's path 11, see
-    // KennelsAround)
+    // (AO: with kennels either side, first the side away from the one the lever sets going itself, which lets its Slog out
+    // first: pulled from there it faces that Slog. See KennelsAround.)
     s32 first = -1;
     s32 mid = 0;
-    if (!nav.Input().mIsAe && KennelsAround(world, lever, &mid))
+    bool firstLeft = false;
+    if (!nav.Input().mIsAe && KennelsAround(world, lever, &mid, &firstLeft))
     {
-        const s32 l = UseNode(nav, lever, nullptr, -1);
-        const s32 r = UseNode(nav, lever, nullptr, 1);
-        first = l >= 0 && r >= 0 && std::abs(nav.Nodes()[r].mX - mid) < std::abs(nav.Nodes()[l].mX - mid) ? 1 : -1;
+        first = firstLeft ? 1 : -1;
     }
     for (s32 side = first; side == first || side == -first; side = side == first ? -first : 2 * first)
     {
@@ -9573,16 +9572,18 @@ s32 Domain::SligUseNode(const NavGraph& nav, const World& world, const Entity& l
     return -1;
 }
 
-bool Domain::KennelsAround(const World& world, const Entity& lever, s32* midX)
+bool Domain::KennelsAround(const World& world, const Entity& lever, s32* midX, bool* firstLeft)
 {
     // (where a Slog comes out: the left of its kennel's box. The Rupture Farms return's path 11, the lever of 113 between the
-    // kennels of 1231..1255 and 1671..1695: they come out one at a time, by turns, the game's count of Slogs being for them
-    // all, and the next as the one before is shot. Measured there (rf/exp/br_z11): a Slog runs 6.0 a frame from the left one
-    // and 6.3 from the right, and leaps at the Slig from 65 off; the Slig taken over, facing the one it shot, is ready again 7
-    // frames after it was hit, turns in 11 and has the next dead 6 after it fires: 24 frames. From 1489, where it was pulled
-    // from, a Slog from the right is on it in 18, and it was got so; from 1439 it has 26 from the right and 26 from the left.)
+    // kennels of 1231..1255 (its own switch) and 1671..1695 (115, a timer 30 frames on): they come out one at a time, the
+    // game's count of Slogs being for them all. The guide: "Pull the lever in this room from the right side and shoot the Slog
+    // coming in from the left with a SINGLE shot. Turn and shoot the Slog now coming from behind you." Measured by hand
+    // (rf/exp/br_s3.txt): the Slig taken over stood at 1489, pulled facing left; a tap of fire, the hit 6 frames on, it can
+    // turn 5 after the hit, the turn takes 12, and turned at once for the other kennel each time, all 24 were shot, none nearer
+    // than 81 (they leap from about 60). Pulled from 1439 facing right, the first from the left got it as it turned.)
     s32 left = -1;
     s32 right = -1;
+    s32 own = 0;
     const s32 cx = lever.CentreX();
     for (const std::array<s32, 4>& sp : world.mSlogSpawners)
     {
@@ -9599,12 +9600,20 @@ bool Domain::KennelsAround(const World& world, const Entity& lever, s32* midX)
         {
             right = out;
         }
+        if (sp[2] == lever.mSwitch && (own == 0 || std::abs(sp[0] - cx) < std::abs(own - cx)))
+        {
+            own = sp[0];
+        }
     }
     if (left < 0 || right < 0)
     {
         return false;
     }
     *midX = (left + right) / 2;
+    if (firstLeft)
+    {
+        *firstLeft = own != 0 ? own < cx : cx - left < right - cx;
+    }
     return true;
 }
 

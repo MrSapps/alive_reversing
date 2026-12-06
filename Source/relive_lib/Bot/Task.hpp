@@ -2201,9 +2201,10 @@ public:
     }
 private:
     TaskStep LeverStep(Bot& bot, const SligAt& me);
-    Prim TurnOrShoot(const SligAt& me, bool left);
+    Prim TurnOrShoot(const World& world, const SligAt& me, bool left);
     static Prim TurnPress(const SligAt& me, bool left);
-    Prim Fire();
+    Prim Fire(const World& world, const SligAt& me);
+    static bool KennelOnSide(const World& world, const SligAt& me, s32 side);
     // (AO: the frames fire has been held in this burst, Fire)
     s32 mFireFrames = 0;
     static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX, s32 side = 0);

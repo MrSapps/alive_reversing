@@ -14350,9 +14350,12 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     // same lever: from the kennel of 1683, 190 off, the Slog was on it before it had turned.)
                     s32 otherX = 0;
                     const bool lastLeft = mSlogLastX < me->mX;
-                    if (KennelGoing(world, *me, &otherX, lastLeft ? 1 : -1) && me->mFacingLeft != (otherX < me->mX))
+                    // (or one there not set going yet: the second kennel by the lever of 113 has a timer of its own, 30
+                    // frames, and its first Slog came out as the Slig was still turning for it, rf/exp/br_s3.txt)
+                    const s32 otherSide = lastLeft ? 1 : -1;
+                    if ((KennelGoing(world, *me, &otherX, otherSide) || KennelOnSide(world, *me, otherSide)) && me->mFacingLeft != (otherSide < 0))
                     {
-                        return TaskStep::Do(TurnPress(*me, otherX < me->mX));
+                        return TaskStep::Do(TurnPress(*me, otherSide < 0));
                     }
                     return TaskStep::Do(Prim::Wait(2));
                 }
@@ -14370,7 +14373,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
                 }
-                return TaskStep::Do(nav.Input().mIsAe ? Prim::Wait(2, Btn::eThrow) : Fire());
+                return TaskStep::Do(nav.Input().mIsAe ? Prim::Wait(2, Btn::eThrow) : Fire(world, *me));
             }
             // (AO: and while a kennel by it that its lever set going still has Slogs to let out: held there facing it, not on
             // to the next lever nor burst, in the gaps between them. The Rupture Farms return's path 11: on to the lever of 113
@@ -14387,7 +14390,7 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 mSlogShots += 1;
                 const bool left = kennelX < me->mX;
-                return TaskStep::Do(me->mFacingLeft == left ? Prim::Wait(2) : TurnOrShoot(*me, left));
+                return TaskStep::Do(me->mFacingLeft == left ? Prim::Wait(2) : TurnOrShoot(world, *me, left));
             }
             // (AO: the Slog set on the other Slig, called back and not here yet: waited for, to be shot as it comes, not left
             // loose after him. Zulag 2's path 10: burst at once, the Slog came after him from 3337 and drove him up onto the
@@ -15044,15 +15047,29 @@ bool ClearSligTask::KennelGoing(const World& world, const SligAt& me, s32* kenne
     return false;
 }
 
+// AO: a Slog kennel of more than one Slog on that side (1 right, -1 left) of the Slig he is in, on its level and near it,
+// whether set going yet or not
+bool ClearSligTask::KennelOnSide(const World& world, const SligAt& me, s32 side)
+{
+    for (const std::array<s32, 4>& sp : world.mSlogSpawners)
+    {
+        if (sp[3] > 1 && std::abs(sp[1] - me.mY) <= 40 && std::abs(sp[0] - me.mX) <= 700 && (sp[0] - me.mX) * side > 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // AO: the Slig he is in faced towards x's side (left) and fired, the turn pressed only while it stands and let go while it
 // turns or ends what it was at: held on to the turn's end, the press is a step that way. The Rupture Farms return's path 11:
 // turned from the lever of 114 to the Slogs with right held through the pull and the turn, it stepped towards them and the
 // first got it.
-Prim ClearSligTask::TurnOrShoot(const SligAt& me, bool left)
+Prim ClearSligTask::TurnOrShoot(const World& world, const SligAt& me, bool left)
 {
     if (me.mFacingLeft == left)
     {
-        return Fire();
+        return Fire(world, me);
     }
     mFireFrames = 0;
     return TurnPress(me, left);
@@ -15075,8 +15092,23 @@ Prim ClearSligTask::TurnPress(const SligAt& me, bool left)
 // fired for 60 frames (Slig::Motion_6_Shoot's recoil, its timer set when it starts to shoot). "Remember the 3 second burst rule
 // or you will definitely get kicked off this screen": the Rupture Farms return's path 11, shooting the kennel of 114's Slogs,
 // it was pushed back from the lever at 2388 off its screen to 1639.
-Prim ClearSligTask::Fire()
+Prim ClearSligTask::Fire(const World& world, const SligAt& me)
 {
+    // (with Slog kennels either side, single shots: a tap while it stands, nothing held while it shoots or stands up again, so
+    // that it is ready to turn the moment the Slog is hit. The guide: "shoot the Slog coming in from the left with a SINGLE
+    // shot. Turn and shoot the Slog now coming from behind you", measured by hand at Domain::KennelsAround.)
+    s32 leftX = 0;
+    s32 rightX = 0;
+    if (KennelGoing(world, me, &leftX, -1) && KennelOnSide(world, me, 1))
+    {
+        mFireFrames = 0;
+        return me.mMotion == 0 ? Prim::Wait(1, Btn::eThrow) : Prim::Wait(1);
+    }
+    if (KennelGoing(world, me, &rightX, 1) && KennelOnSide(world, me, -1))
+    {
+        mFireFrames = 0;
+        return me.mMotion == 0 ? Prim::Wait(1, Btn::eThrow) : Prim::Wait(1);
+    }
     mFireFrames += 2;
     if (mFireFrames > 40)
     {
@@ -15247,7 +15279,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             // 275 off, it was held at 2413 by the stopper there and never fired: Zulag 2's path 10, the Slig of 2577.)
             if (!bot.IsAe())
             {
-                return TaskStep::Do(TurnOrShoot(me, x < me.mX));
+                return TaskStep::Do(TurnOrShoot(world, me, x < me.mX));
             }
             return TaskStep::Do(Prim::Wait(2, AsSlig(me, &x)));
         }
@@ -15265,7 +15297,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                 bot.Log("the Slig shoots the Slog at " + std::to_string(g.mX) + "," + std::to_string(g.mY));
             }
             // (stood and fired as it comes: walked at, the Slig goes on into it)
-            return TaskStep::Do(TurnOrShoot(me, x < me.mX));
+            return TaskStep::Do(TurnOrShoot(world, me, x < me.mX));
         }
     }
     // (a lift ride under way: the way held till it is at the stop it is for, Slig::Motion_48_LiftDown)
