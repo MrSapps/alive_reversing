@@ -4296,7 +4296,13 @@ void Domain::Builder::Crossings()
                          // (and onto a Slig's floor, the one that comes down in a shadow: Zulag 9's first level, "hop off
                          // the edge of your platform to land in the shadows while the Slig's back is turned", the hop from
                          // 587,340 to 487 against the drop to 562 by the Slig of 500..576)
-                         (beatTo >= 0 && !nav.Nodes()[e.mTo].mHidden && !nav.Nodes()[e.mTo].mHiddenStill ? 2 : 0);
+                         (beatTo >= 0 && !nav.Nodes()[e.mTo].mHidden && !nav.Nodes()[e.mTo].mHiddenStill ? 2 : 0) +
+                         // (nor one whose landing wakes a Slig asleep there, SleeperWokenLanding, which then needs it dead,
+                         // where a quiet one goes the same way: Paramonia's path 1, onto the ledge of 2413..2463,705 by the
+                         // Slig asleep at 2513, the running jump from 2313 was the one and the hoists up beside it, which it
+                         // sleeps through (measured), were never looked at, so the Slig was to be dead first and nothing could
+                         // get at it)
+                         (SleeperWokenLanding(nav, world, e) != 0 ? 8 : 0);
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)
