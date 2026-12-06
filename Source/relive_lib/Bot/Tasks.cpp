@@ -15085,6 +15085,14 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         mPhase = 0;
         mCleared++;
         mRaid = false;
+        // (one gone with the lever it was to pull not pulled yet: not done, the plan's next steps need that lever. The Rupture
+        // Farms return's path 18 from the Stock Yards: ground up by the saw of 6667 on its way to lever 84, the take-over was
+        // taken for done, and he went back and forth between paths 18 and 19 to the end.)
+        const Entity* unpulled = mLever2 != 0 ? world.Find(mLever2 - 1) : mLever != 0 ? world.Find(mLever - 1) : nullptr;
+        if (mAmbush && !mMine && unpulled && world.Switch(unpulled->mSwitch, true) == 0)
+        {
+            return TaskStep::Failed("the Slig was gone before it pulled the lever");
+        }
         if (mAmbush)
         {
             bot.Log(mMine ? "the Slig is gone, into the flying mine or burst" : "the Slig that woke is gone");
@@ -16053,18 +16061,24 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         s32 x2 = 0;
         s32 y2 = 0;
         saw.At(0, x1, y1, x2, y2);
-        if (!saw.mVertical || saw.mHalf != me.mHalf || std::abs(y2 - me.mY) > 120 || (me.mX >= x1 - 4 && me.mX <= x2 + 4))
+        // (and from far enough off for a walking Slig to stop short of it: it stops only at frame 11 of its walk,
+        // Slig::Motion_2_Walking, up to 18 frames on, and then its WalkToStand, some 60 on at 2.8 a frame; and walking, it is
+        // under the saw only once its middle is, MeatSaw::GrindUpObjects. The Rupture Farms return's path 18 from the Stock
+        // Yards (z1/syrt.trace f=12039..12054): let go of at 6625, 38 short of the saw of 6667, it walked on for 14 frames
+        // to 6664, taken there for under it (its box give or take 4) it was walked on, and ground up.)
+        const s32 edge = me.mMotion == 2 ? 0 : 4;
+        if (!saw.mVertical || saw.mHalf != me.mHalf || std::abs(y2 - me.mY) > 120 || (me.mX >= x1 - edge && me.mX <= x2 + edge))
         {
             continue;
         }
         const s32 near = left ? me.mX - (x2 + 4) : (x1 - 4) - me.mX;
         const s32 far = left ? me.mX - (x1 - 4) : (x2 + 4) - me.mX;
-        if (near < 0 || near > 40)
+        if (near < -4 || near > 100)
         {
             continue;
         }
         const s32 kWalk = 28;
-        const s32 t1 = near * 10 / kWalk;
+        const s32 t1 = std::max(0, near) * 10 / kWalk;
         const s32 t2 = far * 10 / kWalk + 10;
         if (saw.Hits(std::max(0, t1 - 6), t2, x1, me.mY - 55, x2, me.mY))
         {
