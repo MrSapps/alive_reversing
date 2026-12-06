@@ -11807,6 +11807,25 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(Prim::Wait(5));
         }
         mPhase = 0;
+        // (AO: a Slog that ran onto the mines while the rock was in the air, and died of one, is kept, missed or not.
+        // Its body is in the way of the rock: the Stock Yards' path 4 on the way out, the throw from 1414,316 at the
+        // mines over him met the Slog at 1426,215 as it turned to come after him, and it ran on onto the mine of 1364.
+        // Taken back, the Slog was let live and came down to him on every try after. "Stand beneath the Slog on the
+        // ledge above and toss some rocks up to take out the bombs and the Slog.")
+        if (!bot.IsAe() && static_cast<s32>(world.mSlogs.size()) < mSlogsAtThrow)
+        {
+            s32 gone = 0;
+            for (const Entity& e : world.mEntities)
+            {
+                gone += e.mKind == EntityKind::eMine && e.mGone && std::find(mLiveAtThrow.begin(), mLiveAtThrow.end(), e.mSwitch) != mLiveAtThrow.end() ? 1 : 0;
+            }
+            if (gone > 0)
+            {
+                bot.Log("a Slog died on the mines while the rock was in the air at the one at " + std::to_string(mine->CentreX()) + ": kept");
+                bot.ThrowOver();
+                return TaskStep::Done();
+            }
+        }
         if (group)
         {
             // (what it did, kept for the planner: the same throw does the same while the mines are as they were)
@@ -12019,6 +12038,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         mThrows++;
         mLiveBefore = LiveMines(world);
         mRocksAtThrow = world.mRocks;
+        mSlogsAtThrow = static_cast<s32>(world.mSlogs.size());
         mLiveAtThrow.clear();
         for (const Entity& e : world.mEntities)
         {

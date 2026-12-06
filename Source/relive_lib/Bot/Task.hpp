@@ -664,6 +664,8 @@ private:
     s32 mRocksAtThrow = 0;
     // (and the switches of the mines there as it left his hand)
     std::vector<s32> mLiveAtThrow;
+    // AO: the Slogs about as it left his hand
+    s32 mSlogsAtThrow = 0;
     std::unique_ptr<GoToTask> mGo;
     // Cells that couldn't be got to
     std::vector<s32> mNoWay;
