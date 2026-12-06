@@ -6350,6 +6350,13 @@ std::unique_ptr<Task> Bot::MakeFlee()
 
 std::unique_ptr<Task> Bot::MakeReflex()
 {
+    // (AO: none while he runs past a Slig at a run held all the way, Domain's RunPasts: the run is the way from it. Stopped
+    // by the reflex off its floor as he came onto its screen, the Rupture Farms return's path 4 at 2313, he was shot at
+    // 2374 each time.)
+    if (!mIsAe && mTaskAction.rfind("Run past Slig#", 0) == 0)
+    {
+        return nullptr;
+    }
     if (mAuto && !mAbe.mOnGround && !mAbe.mTransition)
     {
         return MakeSlogFlee();
