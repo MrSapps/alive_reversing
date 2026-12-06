@@ -5313,6 +5313,41 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     const bool sweepWalk = way.mSweepWalk;
     const std::size_t sweepRoll = way.mSweepRoll;
     const NavEdge& first = way.mFirst;
+    // (AO: a running jump whose run-up starts on the first cell of a screen, at the end of the walk onto it from the other
+    // screen, or back at it, he being past it already: no stop there, at a run from where he is and off at its takeoff. That
+    // cell can't be stood on: come onto it from the other screen he is a cell or two past it before he stands, and a walk
+    // back onto it takes him over the edge again. The Rupture Farms return's path 3, Zulag 2's door 1, the jump over the
+    // mines of 1477..1526 from 1264: from 1314 back to 1264, out at 615 and in again at 1289, for ever. Measured by hand
+    // (rfr/h3k*.txt, h3j*.txt): at a run from 615 over the edge, or from a stand at 1314, off at 1439 or 1464 he is over them
+    // onto 1589..1614.)
+    if (!bot.IsAe() && abe.mOnGround)
+    {
+        for (std::size_t k = 0; k < path.size() && k < 6; k++)
+        {
+            const NavEdge& e = nav.Edges()[path[k]];
+            if (e.mKind == EdgeKind::eRunJump)
+            {
+                const NavNode& start = nav.Nodes()[e.mFrom];
+                const s32 dir = e.mLeft ? -1 : 1;
+                const bool ahead = (e.mX - abe.mX) * dir > 0;
+                // (the screen's first cell, and he on the other screen by its edge or on this one past it)
+                const bool across = nav.CameraOf(abe.mX, abe.mY - 5) != nav.CameraOf(start.mX, start.mY - 5);
+                if (nav.AtScreenEdge(e.mFrom) && ahead && start.mHalf == abe.mHalfScale && ((across && k <= 2) || (abe.mX - start.mX) * dir > 0))
+                {
+                    mLastEdge = path[k];
+                    Prim jump = Prim::RunJump(e.mX, e.mLeft);
+                    jump.mX2 = e.mX2;
+                    jump.mX3 = e.mX3;
+                    return TaskStep::Do(jump);
+                }
+                break;
+            }
+            if (e.mKind != EdgeKind::eWalk)
+            {
+                break;
+            }
+        }
+    }
     // (AO: back a cell for a run up to a running jump (RunJumpStep): the walk to its takeoff and the jump in one, at a run)
     if (mJumpBackedUp && !bot.IsAe() && path.size() >= 2 && nav.Edges()[path[1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[1]].mLeft == first.mLeft)
     {

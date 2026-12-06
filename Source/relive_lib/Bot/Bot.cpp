@@ -1180,25 +1180,37 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
                 const s32 cam = nav.CameraOf(sx, sy - 5);
                 const NavNode& from = nav.Nodes()[at];
+                // (from as far off it on the take-over's side as still wakes it, then at a run to the cell: the run's noise
+                // wakes it, and he is off its screen and up on the ledge before it gets a shot. A word from the nearest cell
+                // of its screen, 217 off, did nothing; walked back for it again, he came onto its screen as it woke there and
+                // was shot at 653, twelve times over. Measured by hand (rfr/h13c.txt): sneaked to 515 by the Slig of 378 (wake
+                // range 6 cells, 150), then at a run to the ledge of 1514,694: it woke, came after him and was his from there.)
+                s32 range = 6 * NavGraph::GridStep(slig->mHalf);
+                for (const SligAt& seen : mWorld.mSligs)
+                {
+                    range = seen.mAsleep && seen.mWake > 0 && std::abs(seen.mX - sx) <= 30 && std::abs(seen.mY - sy) <= 30 ? seen.mWake : range;
+                }
+                const s32 side = from.mX < sx ? -1 : 1;
                 s32 wake = -1;
                 for (std::size_t n = 0; cam != nav.CameraOf(from.mX, from.mY - 5) && n < nav.Nodes().size(); n++)
                 {
                     const NavNode& c = nav.Nodes()[n];
-                    if (!c.mRide && !c.mHazard && c.mHalf == slig->mHalf && std::abs(c.mY - sy) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == cam &&
-                        (wake < 0 || std::abs(c.mX - from.mX) < std::abs(nav.Nodes()[wake].mX - from.mX)))
+                    const s32 off = (c.mX - sx) * side;
+                    if (!c.mRide && !c.mHazard && c.mHalf == slig->mHalf && std::abs(c.mY - sy) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == cam && off > 0 && off <= range - 10 &&
+                        (wake < 0 || off > (nav.Nodes()[wake].mX - sx) * side))
                     {
                         wake = static_cast<s32>(n);
                     }
                 }
                 if (wake >= 0)
                 {
-                    Log("waking the Slig asleep at " + std::to_string(sx) + " from " + std::to_string(nav.Nodes()[wake].mX) + "," + std::to_string(nav.Nodes()[wake].mY) + " first");
-                    // (and woken there with a word: any it hears on its screen wakes it, AO's Slig.cpp Brain_Sleeping)
-                    go = std::make_unique<SequenceTask>(action.mName,
-                                                        std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [wake](s32 n)
-                                                                                                                                { return n == wake; }),
-                                                                                       std::make_unique<PressTask>("hello to wake the Slig", Btn::eSpeak1, 20)),
-                                                        std::move(go));
+                    Log("waking the Slig asleep at " + std::to_string(sx) + " with a run from " + std::to_string(nav.Nodes()[wake].mX) + "," + std::to_string(nav.Nodes()[wake].mY) + " first");
+                    std::unique_ptr<GoToTask> run = std::make_unique<GoToTask>(action.mName, [at](s32 n)
+                                                                               { return n == at; });
+                    run->SetChased(true);
+                    go = std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [wake](s32 n)
+                                                                                                 { return n == wake; }),
+                                                        std::move(run));
                 }
             }
             // (AO, a pair: the first taken over is shot by the other, however that goes, and the other taken over next)
