@@ -9144,6 +9144,17 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         }
         bot.Log(std::string("flying mines cross the way ahead: waiting") + (duck ? " crouched" : "") + " for them to be out of the way (" + std::to_string(count) + " edges:" + way + ", " + std::to_string(bodies.size()) + " frames)");
     }
+    // (riding, there is no ducking: down gets him off the beast, and on foot the way back to it is the same way again. Scrabania's
+    // path 6, by the mine over 3437,1766: off at 3437, on again at 3387, off again, for 100,000 frames. On the beast that way
+    // is not had while they come by; another, the one on foot through the well the walkthrough takes ("dismount and jump into
+    // the well to land on the other side"), or the mines blown up first.)
+    if (duck && abe.mRiding)
+    {
+        bot.Log("flying mines cross the way ahead and on the beast he can't duck under them: not that way riding");
+        bot.MineBlockEdge(path[0]);
+        step = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
     mSteps--;
     if (duck)
     {
