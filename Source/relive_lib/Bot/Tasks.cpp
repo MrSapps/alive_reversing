@@ -3963,6 +3963,44 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return TaskStep::Do(jump);
         }
     }
+    // (AO: a bird portal of his not open yet, which the way goes within three cells of: chanted open first, from where he is,
+    // three cells off or more on its screen. Come within three cells, its doves fly off and it is gone until its screen is come
+    // back to (ExitTask). The Stock Yards' way back, path 3: walked up to it over the cells of the mines he had blown up, then
+    // chanted at from back there, it never opened: "Chant to open the bird portal then throw a rock".)
+    if (!bot.IsAe() && abe.Settled() && mNearPortalChants < 40)
+    {
+        const NavNode& here = nav.Nodes()[first.mFrom];
+        const NavNode& next = nav.Nodes()[first.mTo];
+        const s32 cell = NavGraph::GridStep(next.mHalf);
+        for (const NavFeature& portal : nav.Input().mFeatures)
+        {
+            const s32 px = (portal.mX1 + portal.mX2) / 2;
+            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != next.mHalf || std::abs(portal.mY2 - next.mY) > 30 || std::abs(px - next.mX) >= 3 * cell ||
+                std::abs(px - here.mX) < 3 * cell || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(here.mX, here.mY - 5))
+            {
+                continue;
+            }
+            bool open = false;
+            for (const RockAt& at : bot.GetWorld().mPortalsOpen)
+            {
+                open = open || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+            }
+            if (open)
+            {
+                continue;
+            }
+            if (mNearPortalChants++ == 0)
+            {
+                bot.Log("the bird portal at " + std::to_string(px) + " is not open yet: chanted open from " + std::to_string(here.mX) + " before the way goes near it");
+            }
+            mSteps--;
+            if (abe.mFacingLeft != (px < abe.mX))
+            {
+                return TaskStep::Do(Prim::Face(px < abe.mX));
+            }
+            return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+        }
+    }
     switch (first.mKind)
     {
         case EdgeKind::eMount:

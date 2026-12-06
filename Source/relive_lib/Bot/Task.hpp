@@ -1298,6 +1298,8 @@ private:
     bool mJumpTurned = false;
     // AO: stepped back a cell for a run up to a running jump whose takeoff is where he stood (RunJumpStep)
     bool mJumpBackedUp = false;
+    // AO: chants at a bird portal not open yet, before the way goes within three cells of it
+    s32 mNearPortalChants = 0;
     // The frames waited at the top of a hoist for the Sligs below to walk away
     s32 mDropWait = 0;
     s32 mLastFrom = -1;
