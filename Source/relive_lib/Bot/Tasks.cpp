@@ -30308,10 +30308,10 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
         // safe zone", the Scrabs' nest at 3612. One the way he goes: a jump back the way he came wants a stop, a turn and
         // a run-up with the Scrab behind him. The nest's camera 11, the jump from 7533 back up to the lever's ledge at
         // 7483: stopped at 7533 for it, the Scrab had him every time.)
-        if (c >= 0 && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && graph->Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && e.mCost <= 402 &&
-            (b.mX - a.mX) * wayDir >= 0)
+        if (c >= 0 && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && graph->Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist && e.mCost <= 402)
         {
-            return 20;
+            // (made cheap with a Scrab about by the edge costs too, Bot::EdgeCostFn: dear here all the same)
+            return (b.mX - a.mX) * wayDir >= 0 ? 20 : c + 500;
         }
         return c >= 0 && e.mKind == EdgeKind::eHop && std::abs(b.mY - a.mY) <= 10 && std::abs(b.mX - a.mX) * (a.mHalf ? 2 : 1) >= 50 ? c + 300 : c;
     };
