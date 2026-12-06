@@ -4653,8 +4653,10 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // 1414, 2463 and 3387 in one run for the Slig in the background at 3513, and the first went into the mine the lever
         // of 34 had set going round over the gap of 1414..1539, 6 deaths. "Wait until the mine is on the right then jump
         // the gap and continue to the right.")
+        // (and the same for a long run-up to a jump with no such screen on the way, which is blind too: from the beast at 265, the
+        // run to the jump of 1414 with the mine of 34 about died 10 times where the timed one got over)
         bool minesFirst = false;
-        if (shot && !Domain::ZShotScreen(nav, bot.GetWorld(), first.mFrom))
+        if ((shot || !takeoffs.empty()) && bot.GetWorld().mBeesAfter.empty() && !Domain::ZShotScreen(nav, bot.GetWorld(), first.mFrom))
         {
             const World& world = bot.GetWorld();
             const std::vector<BombCycle::Track> tracks = BombCycle::Tracks(nav.Input());
@@ -4674,22 +4676,30 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     {
                         gone = gone || (bomb.mKind == EntityKind::eMovingBomb && bomb.mId == track.mId && bomb.mGone);
                     }
-                    // (one still waiting for its switch is no matter here: it comes after him once he sets it going)
-                    if (gone || track.mHalf || track.mXs.empty() || (track.mWakeSwitch > 1 && world.Switch(track.mWakeSwitch, true) == 0))
+                    // (one still waiting for its switch is no matter here: it comes after him once he sets it going; nor one that
+                    // doesn't come round, after him along its track: that is run from, "the mine is still after you, so keep
+                    // running and jump the gap". Only the round of one that goes round.)
+                    if (gone || track.mHalf || track.mLoopFrom < 0 || (track.mWakeSwitch > 1 && world.Switch(track.mWakeSwitch, true) == 0))
                     {
                         continue;
                     }
-                    const s32 x1 = *std::min_element(track.mXs.begin(), track.mXs.end()) - 50;
-                    const s32 x2 = *std::max_element(track.mXs.begin(), track.mXs.end()) + 50;
-                    const s32 y1 = *std::min_element(track.mYs.begin(), track.mYs.end()) - 25;
-                    const s32 y2 = *std::max_element(track.mYs.begin(), track.mYs.end()) + 5;
+                    const std::vector<s32> xs = BombCycle::Track::Round(track.mXs, track.mLoopFrom);
+                    const std::vector<s32> ys = BombCycle::Track::Round(track.mYs, track.mLoopFrom);
+                    if (xs.empty())
+                    {
+                        continue;
+                    }
+                    const s32 x1 = *std::min_element(xs.begin(), xs.end()) - 50;
+                    const s32 x2 = *std::max_element(xs.begin(), xs.end()) + 50;
+                    const s32 y1 = *std::min_element(ys.begin(), ys.end()) - 25;
+                    const s32 y2 = *std::max_element(ys.begin(), ys.end()) + 5;
                     minesFirst = minesFirst || (to.mX >= x1 && to.mX <= x2 && y2 >= to.mY - 69 && y1 <= to.mY);
                 }
             }
             if (minesFirst && mMinesFirstSaid != cur)
             {
                 mMinesFirstSaid = cur;
-                bot.Log("a flying mine goes round on the ride before the screen of the Slig in the background: timed step by step to there, not ridden blind");
+                bot.Log("a flying mine goes round on the ride ahead: timed step by step there, not ridden blind");
             }
         }
         shot = (shot && !minesFirst) || !bot.GetWorld().mBeesAfter.empty();
