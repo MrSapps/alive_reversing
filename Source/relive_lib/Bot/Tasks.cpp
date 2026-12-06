@@ -9700,6 +9700,41 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         return Next(bot, "");
     }
     const bool faceLeft = mine->CentreX() < abe.mX;
+    // (AO: a bird portal of his by the mine, not open yet, on his screen: chanted open first, from here when that is three cells
+    // off it or more. The blast scares its doves off, and it is gone until its screen is come back to. The Stock Yards' way
+    // back, path 3: the mines by the portal of 4660 blown up first, it never opened: "Chant to open the bird portal then
+    // throw a rock to take out 3 of the bombs by the portal".)
+    if (mPhase == 0 && !bot.IsAe() && abe.Settled() && mPortalChants < 40)
+    {
+        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+        for (const NavFeature& portal : nav.Input().mFeatures)
+        {
+            const s32 px = (portal.mX1 + portal.mX2) / 2;
+            if (portal.mKind != FeatureKind::ePortal || portal.mHalf != mine->mHalf || std::abs(px - mine->CentreX()) > 200 || std::abs(portal.mY2 - mine->mY2) > 60 ||
+                std::abs(px - abe.mX) < 3 * cell || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(abe.mX, abe.mY - 5))
+            {
+                continue;
+            }
+            bool open = false;
+            for (const RockAt& at : world.mPortalsOpen)
+            {
+                open = open || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+            }
+            if (open)
+            {
+                continue;
+            }
+            if (mPortalChants++ == 0)
+            {
+                bot.Log("the bird portal at " + std::to_string(px) + " by the mine is not open yet: chanted open before the blast scares its doves off");
+            }
+            if (abe.mFacingLeft != (px < abe.mX))
+            {
+                return TaskStep::Do(Prim::Face(px < abe.mX));
+            }
+            return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+        }
+    }
     if (mPhase == 0)
     {
         if (abe.mFacingLeft != faceLeft)

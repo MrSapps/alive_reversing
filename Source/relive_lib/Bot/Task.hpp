@@ -476,6 +476,8 @@ private:
     s32 mWait = 0;
     s32 mSettle = 0;
     s32 mThrows = 0;
+    // AO: chants at a bird portal by the mine, opened before the blast scares its doves off
+    s32 mPortalChants = 0;
 };
 
 // A grenade from a boom machine thrown at a Slig he can't take over (Domain::GrenadeTargets): to a cell to throw
