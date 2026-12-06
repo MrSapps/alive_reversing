@@ -15731,6 +15731,12 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         mLeverFrames = 0;
         return TaskStep::Do(Prim::Wait(2));
     }
+    // (AO: not got to in time, and the plan's next steps need it: failed, not done. Left in the Slig, he is chanted out of it
+    // first, Bot::Replan. The Rupture Farms return's path 18: held short of the saw of 6673 till the 3000 frames were up.)
+    if (!bot.IsAe() && mLever != 0 && lever && world.Switch(lever->mSwitch, true) == 0 && mLeverFrames > 3000)
+    {
+        return TaskStep::Failed("the Slig can't get to the lever");
+    }
     if (mLever != 0 && (!lever || world.Switch(lever->mSwitch, true) != 0 || mLeverFrames > 3000))
     {
         bot.Log(std::string("the Slig ") + (lever && world.Switch(lever->mSwitch, true) != 0 ? "has pulled the lever" : "can't get to the lever") + ": on as an ambush");
@@ -16078,9 +16084,13 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             continue;
         }
         const s32 kWalk = 28;
+        // (with a few frames to spare either side, 2 before and 6 after (its StandToWalk is slower), and no more: the saw of
+        // 6673 is out of the way 25 frames in its 40 (down at 8 a frame 65 deep, 22 frames up, path.json), and the Slig
+        // takes some 20 by the margins of its box; with 6 before and 10 after it never once had a time to go, and waited
+        // at 6609 till the lever's 3000 frames were up)
         const s32 t1 = std::max(0, near) * 10 / kWalk;
-        const s32 t2 = far * 10 / kWalk + 10;
-        if (saw.Hits(std::max(0, t1 - 6), t2, x1, me.mY - 55, x2, me.mY))
+        const s32 t2 = far * 10 / kWalk + 6;
+        if (saw.Hits(std::max(0, t1 - 2), t2, x1, me.mY - 55, x2, me.mY))
         {
             if (mLeverShotAt != -saw.mX1)
             {
