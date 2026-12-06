@@ -16792,6 +16792,48 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log(step.mKind == TaskStep::Kind::eDone ? "the Slig lock is open" : "the Slig lock was not opened");
             mLockTask.reset();
         }
+        // (AO: open, and a spawner on the Slig's screen that the lock sets going: its Slig waited for and shot as it comes
+        // onto this floor (below), before this one is burst, as SligLockTask does. Zulag 2's start, the Slig of 1342 woke
+        // and taken over: "The electricity is shut down and a Slig drops down. When he falls off the ledge shoot him then
+        // kill yourself". Burst at once, the one the spawner of 547,576 let out came down onto the floor of 798 and shot
+        // him on the way to the hoist at 340, the run stuck after 190 deaths.)
+        const Entity* openLock = mLockId != 0 && !mLockTask ? world.Find(mLockId) : nullptr;
+        if (!nav.Input().mIsAe && openLock && world.Switch(openLock->mSwitch) != 0 && mLockSpawnWait < 900)
+        {
+            const s32 myCam = nav.CameraOf(me->mX, me->mY - 5);
+            bool spawner = false;
+            s32 spawnX = 0;
+            for (const Entity& e : world.mEntities)
+            {
+                // (gone or not: one that has let its Slig out is marked gone)
+                if (e.mKind == EntityKind::eSlig && e.mSwitch == openLock->mSwitch && nav.CameraOf(e.CentreX(), e.mY2 - 5) == myCam)
+                {
+                    spawner = true;
+                    spawnX = e.CentreX();
+                }
+            }
+            bool onFloor = false;
+            bool about = false;
+            for (const SligAt& s : spawner ? world.mSligs : NoneOf<SligAt>())
+            {
+                onFloor = onFloor || (!s.mPossessed && s.mHalf == me->mHalf && std::abs(s.mY - me->mY) <= 45 && nav.CameraOf(s.mX, s.mY - 5) == myCam);
+                about = about || (!s.mPossessed && nav.CameraOf(s.mX, s.mY - 5) == myCam);
+            }
+            if (spawner && !onFloor && (about || mLockSpawnWait < 300))
+            {
+                if (mLockSpawnWait == 0)
+                {
+                    bot.Log("the Slig waits for the one the lock lets out, to shoot it");
+                }
+                mLockSpawnWait += 2;
+                const bool left = spawnX < me->mX;
+                return TaskStep::Do(me->mFacingLeft != left && me->mMotion == 0 ? Prim::Wait(2, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(2));
+            }
+            if (!spawner || !onFloor)
+            {
+                mLockSpawnWait = 900;
+            }
+        }
         // Into the flying mine, while that is there
         if (mMine != 0 && mMineFrames < 900)
         {

@@ -2417,6 +2417,8 @@ private:
     std::unique_ptr<Task> mLockTask;
     bool mLockTried = false;
     u32 mLockId = 0;
+    // (AO: the frames waited, the lock open, for the Slig a spawner the lock sets going lets out, to shoot it)
+    s32 mLockSpawnWait = 0;
     u32 mSetSlog = 0;
     s32 mSetPhase = 0;
     // (calls to wake a Slog asleep)
