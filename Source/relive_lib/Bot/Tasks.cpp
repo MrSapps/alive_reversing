@@ -5932,6 +5932,36 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                     jump.mX3 = nav.Edges()[path[lowEnd + 1]].mX3;
                     mLastEdge = path[ChainJumps(bot, path, lowEnd + 1, jump, true)];
                 }
+                // (told to run as if chased, with the way on from where it lands a walk to a hoist up: on from the landing
+                // into the running jump that catches that hoist, where one sets off ahead of it (Prim mX2). The Paramonian
+                // Temple's escape, cam 6: over the gap to 3512, the way on was the walk to the hoist of 3437; landed and
+                // stopped, he slid on past the jump's take-off at 3487, turned back for it, and the Paramites had him.)
+                if (mChased && jump.mX2 == 0)
+                {
+                    std::size_t k = lowEnd + 2;
+                    while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
+                    {
+                        k++;
+                    }
+                    if (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp)
+                    {
+                        const s32 upTo = nav.Edges()[path[k]].mTo;
+                        const NavNode& land = nav.Nodes()[nav.Edges()[path[lowEnd + 1]].mTo];
+                        const NavGraph::EdgeCost cost = bot.EdgeCostFn();
+                        for (std::size_t i = 0; i < nav.Edges().size(); i++)
+                        {
+                            const NavEdge& c = nav.Edges()[i];
+                            if (c.mKind == EdgeKind::eRunJump && c.mTo == upTo && c.mLeft == first.mLeft && c.mFeature >= 0 && nav.Input().mFeatures[c.mFeature].mKind == FeatureKind::eHoist &&
+                                nav.Nodes()[c.mFrom].mLine == land.mLine && (c.mX - land.mX) * way >= 0 && cost(c) >= 0)
+                            {
+                                jump.mX2 = c.mX;
+                                bot.Log("on from the landing at " + std::to_string(land.mX) + " into the running jump off " + std::to_string(c.mX) + " up to " + std::to_string(nav.Nodes()[upTo].mX) + "," +
+                                        std::to_string(nav.Nodes()[upTo].mY));
+                                break;
+                            }
+                        }
+                    }
+                }
                 return TaskStep::Do(jump);
             }
             if (lowEnd > last && (to.mX - here.mX) * way >= 3 * cell)
