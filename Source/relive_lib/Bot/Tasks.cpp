@@ -32516,7 +32516,24 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Wait(2));
         }
-        if (!GoToTask::BombsClear(nav, bombs, mWay, mWay.size(), false, 0, 0, false, -1, dwell) && ++mBombWaits < 1200)
+        // (and the hop's flight over the sack's mouth, or the throw where he stands, clear of a mine whatever it waits at a
+        // stopper on its way: the Stock Yards' way back, path 4, the alarm's mine waits by the sack at 3550,307 a random while.
+        // Worked out to have gone on, he hopped from 3487 into it at 3558,315, and that death had the stock-up given up.)
+        bool flightClear = true;
+        {
+            const NavNode& from = nav.Nodes()[e.mFrom];
+            const s32 sc = from.mHalf ? 2 : 1;
+            const s32 reach = mThrowAway ? 0 : (e.mLeft ? -100 : 100) / sc;
+            const BombCycle::Box box{std::min(from.mX, from.mX + reach) - 20 / sc, from.mY - 70 / sc, std::max(from.mX, from.mX + reach) + 20 / sc, from.mY + 40 / sc};
+            const s32 walks = static_cast<s32>(mWay.size()) - (mThrowAway ? 0 : 1);
+            const s32 start = 2 + 17 + 9 * std::max(0, walks - 1);
+            const s32 span = mThrowAway ? 70 : 45;
+            for (s32 f = start; f <= start + span && flightClear; f++)
+            {
+                flightClear = !bombs.HitsAnyWait(from.mHalf, f, box);
+            }
+        }
+        if ((!GoToTask::BombsClear(nav, bombs, mWay, mWay.size(), false, 0, 0, false, -1, dwell) || !flightClear) && ++mBombWaits < 1200)
         {
             if (mBombWaits == 1)
             {
