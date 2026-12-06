@@ -3313,8 +3313,14 @@ void NavGraph::Build(const NavInput& input)
                     const NavNode& at = mNodes[e.mTo];
                     const s32 off = std::abs(at.mX - (f.mX1 + f.mX2) / 2);
                     bool others = false;
+                    // (only those that hold for this way in: one for down onto the floor is no matter to a way along it. The
+                    // Paramonian Temple's path 6, the corner of 528..665: its drop-in stretch left the roll in at 615 with none)
                     for (const NavFeature& g : mInput.mFeatures)
                     {
+                        if ((g.mA == 2 && !level) || (g.mA == 3 && level))
+                        {
+                            continue;
+                        }
                         others = others || (g.mKind == FeatureKind::eDanger && g.mA && &g != &f && at.mHalf == g.mHalf && at.mX >= g.mX1 && at.mX <= g.mX2 && at.mY >= g.mY1 && at.mY <= g.mY2 &&
                                             std::abs(at.mX - (g.mX1 + g.mX2) / 2) < off);
                     }
