@@ -5354,7 +5354,9 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
     // floor of it (Slog.cpp, Brain_1_Idle: a noise in range a frame adds to what wakes it), and comes down
     // to him. On a screen that is not loaded yet it is where the map has it. (Bonewerkz' first annex: "Walk
     // past there, sneaking to the next screen".)
-    if (nav.Input().mIsAe)
+    // (AO too, for the ones the map has asleep below: this was AE's only, and AO's were walked past and woke. The Rupture
+    // Farms return's path 8: walked from 1289 past the Slog asleep at 1405, it woke at 1372 and had him, six times over;
+    // sneaked past it and the one at 2428, both slept on.)
     {
         const auto onWay = [&](s32 x, s32 y)
         {
@@ -5372,7 +5374,7 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // whether it still sleeps.)
         for (const RockAt& at : bot.GetWorld().mSlogsAsleepAt)
         {
-            if (at.mMotion > kLightSleeper || at.mHalf != here.mHalf || !onWay(at.mX, at.mY))
+            if (!nav.Input().mIsAe || at.mMotion > kLightSleeper || at.mHalf != here.mHalf || !onWay(at.mX, at.mY))
             {
                 continue;
             }
@@ -5390,7 +5392,7 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         for (const Entity& e : bot.GetWorld().mAoSlogsAsleep)
         {
             const s32 ex = e.CentreX();
-            if (e.mHalf != here.mHalf || !onWay(ex, e.mY2))
+            if (nav.Input().mIsAe || e.mHalf != here.mHalf || !onWay(ex, e.mY2))
             {
                 continue;
             }
