@@ -2676,6 +2676,25 @@ bool Bot::Replan(BaseMap& map)
     return true;
 }
 
+// AO: of the failures forgiven, the ones that are to stay counted: an action given up with no death, for want of a moment
+// (ScrabWaryTask::kNoMoment). Its count is what has the next try go anyway; cleared, it waits again, gives up again and
+// is forgiven again. The Scrabanian Temple's path 6 waited at 6609,687 for its Scrab for 10,000 frames and its torch was
+// given up; path 9 gave up the lever of 1007 at 1425,716 and was gone back into for nothing.
+static std::map<std::string, s32> FailuresKept(const std::map<std::string, s32>& failedActions, const std::map<std::string, s32>& deaths, const std::map<std::string, s32>& total)
+{
+    std::map<std::string, s32> kept;
+    for (const auto& failed : failedActions)
+    {
+        const auto died = deaths.find(failed.first);
+        const auto all = total.find(failed.first);
+        if (failed.second >= 2 && (died == deaths.end() || died->second == 0) && all != total.end())
+        {
+            kept[failed.first] = all->second;
+        }
+    }
+    return kept;
+}
+
 bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
 {
     const s32 destLevel = exit.mDestLevel;
@@ -4297,9 +4316,10 @@ void Bot::EnsureKnowledge(BaseMap& map)
                     {
                         here->second.mBannedEdges.clear();
                     }
+                    const std::map<std::string, s32> kept = FailuresKept(mFailedActions, mActionDeaths, mFailedTotal);
                     mFailedActions.clear();
                     mActionDeaths.clear();
-                    mFailedTotal.clear();
+                    mFailedTotal = kept;
                 }
             }
             if (times >= 6 && mAuto && mState == BotState::eRunning)
@@ -6245,10 +6265,11 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     {
         mForgaveFrame = mAbe.mFrame;
         Log("no way to the errand: " + std::to_string(mKnow->mBannedEdges.size()) + " ways ruled out and " + std::to_string(mFailedActions.size()) + " things given up here are allowed again");
+        const std::map<std::string, s32> kept = FailuresKept(mFailedActions, mActionDeaths, mFailedTotal);
         mKnow->mBannedEdges.clear();
         mFailedActions.clear();
         mActionDeaths.clear();
-        mFailedTotal.clear();
+        mFailedTotal = kept;
         return ThinkAgain() ? 1 : 0;
     }
     if (!best.mFound && errandOpen)
