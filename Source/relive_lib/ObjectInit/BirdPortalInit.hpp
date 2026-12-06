@@ -23,6 +23,8 @@ public:
     static FixedSpotRaw RingPosition(s32 joinXRaw, s32 joinYRaw, s32 scaleRaw, u8 angle, s32 width);
     // The doves' centre is 30 times the scale below the portal; dove `index` (0 to 5) after its first update
     static FixedSpotRaw DoveAfterFirstUpdate(const Result& portal, bool halfScale, s32 abeWidth, int index);
+    // The same after `updates` updates of the circling dove (4 of the 256 of the circle each); the first update is 1
+    static FixedSpotRaw DoveAfterUpdates(const Result& portal, bool halfScale, s32 width, int index, int updates);
     static constexpr int kDoves = 6;
     static constexpr s32 kRingWidth = 30;
 };

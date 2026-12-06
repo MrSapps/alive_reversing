@@ -1370,10 +1370,6 @@ Make a new mod from this path? It is copied in; the file itself is not changed.<
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Pictures that move or glow in the game (lights, boards, flames) step through their frames here. Nothing in the path changes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>No mod is open. A mod is the unit of work: make one or open one to edit its levels and paths.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1391,6 +1387,10 @@ Make a new mod from this path? It is copied in; the file itself is not changed.<
     </message>
     <message>
         <source>The game config of this mod (game_config.json: only its own sections; the rest is the game&apos;s): saved with Save while this panel is current.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pictures with more than one frame step through them at the game&apos;s speed, and a bird portal&apos;s doves fly round. Nothing in the path changes.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

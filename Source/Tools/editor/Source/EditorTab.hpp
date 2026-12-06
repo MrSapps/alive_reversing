@@ -242,6 +242,8 @@ public:
     void MotionPreviewChanged();
     // Selects a camera cell (its name label was clicked): the property panel shows its properties; the scene items are deselected
     void SelectCamera(EditorCamera* pCamera);
+    // One tick of "Animate objects": the shared animation goes on and the objects in view move to their frame (only those whose frame changed are drawn again)
+    void StepAnimation();
     SpriteContext* GetSpriteContext() const
     {
         return mSprites.get();

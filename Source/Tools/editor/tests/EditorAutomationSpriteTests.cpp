@@ -8,6 +8,8 @@
 #include <QPainter>
 #include <algorithm>
 #include <QThread>
+#include <QElapsedTimer>
+#include <set>
 #include <QFileInfo>
 
 using namespace AutomationTest;
@@ -1100,4 +1102,45 @@ TEST(EditorAutomationSprites, APulleyShowsTheLiftsWheelAndHasNoBoxAndOneNoLiftUs
     EXPECT_EQ(lifts, 2);
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000));
+}
+
+// "Animate objects" steps every picture that has more than one frame at the game's frame rate, by itself (it used to be a short list of types: the others only changed frame when dragged)
+TEST(EditorAutomationSprites, AnimateObjectsStepsAnyPictureWithMoreThanOneFrameWithoutItBeingTouched)
+{
+    AutomationTest::EditorProcess editor;
+    AutomationClient client;
+    QString socketName;
+    ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName, QString(), 150, {QStringLiteral("--game-data-dir=%1/data").arg(kFixtures)}));
+    if (!ActionChecked(client, "actionShowSprites"))
+    {
+        client.Call({{"cmd", "click"}, {"target", "actionShowSprites"}});
+    }
+    ASSERT_TRUE(client.Call({{"cmd", "open_path"}, {"path", (kFixtures + "/point_side_path_ae.json").toStdString()}}).at("result").value("opened", false));
+    nlohmann::json tortured = FindByName(GetSceneItems(client), "tortured_mudokon");
+    ASSERT_FALSE(tortured.is_null());
+    ASSERT_EQ(tortured.value("sprite", std::string()), "shown") << tortured.dump();
+    EXPECT_EQ(tortured.value("spriteFrame", -1), 0) << "not animating: the first frame";
+    ASSERT_TRUE(client.Call({{"cmd", "center_view"}, {"x", tortured.at("xpos").get<double>()}, {"y", tortured.at("ypos").get<double>()}, {"scale", 0.4}, {"width", 1200}, {"height", 800}}).value("ok", false)); // (zoomed out: the whole fixture path is in view, and only what is in view is stepped)
+    const std::string before = client.Call({{"cmd", "get_model_json"}}).at("result").dump();
+
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionAnimateObjects"}}).value("ok", false));
+    std::set<int> seen;
+    QElapsedTimer waited;
+    waited.start();
+    while (seen.size() < 2 && waited.elapsed() < 5000)
+    {
+        QThread::msleep(50);
+        seen.insert(FindByName(GetSceneItems(client), "tortured_mudokon").value("spriteFrame", -1));
+    }
+    std::string seenText;
+    for (int f : seen)
+    {
+        seenText += std::to_string(f) + " ";
+    }
+    EXPECT_TRUE(seen.count(0) && seen.count(1)) << "both of its frames are shown with nothing dragged; seen: " << seenText << FindByName(GetSceneItems(client), "tortured_mudokon").dump();
+    ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "actionAnimateObjects"}}).value("ok", false));
+    EXPECT_EQ(FindByName(GetSceneItems(client), "tortured_mudokon").value("spriteFrame", -1), 0) << "off again: back to the first frame";
+    EXPECT_EQ(client.Call({{"cmd", "get_model_json"}}).at("result").dump(), before);
+    StopEditor(editor);
+    ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit";
 }

@@ -96,6 +96,7 @@ namespace Automation
                 j["sprite"] = rect->SpriteStateName();
                 const QRectF spriteRect = rect->SpriteSceneRect();
                 j["spriteAnimation"] = rect->SpriteAnimation().toStdString();
+                j["spriteFrame"] = rect->SpriteFrameShown();
                 j["spriteFlipped"] = rect->SpriteFlipped();
                 j["spriteX"] = spriteRect.x();
                 j["spriteY"] = spriteRect.y();
@@ -1093,8 +1094,7 @@ namespace Automation
             timer.start();
             for (int i = 0; i < ticks; ++i)
             {
-                sprites->AdvanceAnimation();
-                tab->GetScene().update(view->mapToScene(view->viewport()->rect()).boundingRect());
+                tab->StepAnimation();
                 view->viewport()->repaint();
             }
             nlohmann::json r = nlohmann::json::object();

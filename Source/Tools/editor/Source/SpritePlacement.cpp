@@ -200,11 +200,11 @@ static std::string SackGroup(const Model* pModel, const std::string& tlvTheme, P
     return ThemedGroup(pModel, ThemedType::eSack, theme);
 }
 
-static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel);
+static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel, int gameFrame);
 
-bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
+bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel, int gameFrame)
 {
-    if (!SpecForRectangle(object, game, spec, cameraLeft, pModel))
+    if (!SpecForRectangle(object, game, spec, cameraLeft, pModel, gameFrame))
     {
         return false;
     }
@@ -242,7 +242,7 @@ bool SpritePlacement::SpecFor(const MapObjectBase& object, GameType game, Sprite
     return true;
 }
 
-static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel)
+static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteSpec& spec, int cameraLeft, const Model* pModel, int gameFrame)
 {
     const relive::Path_TLV& base = *object.mBaseTlv;
     const bool isAe = game == GameType::eAe;
@@ -480,16 +480,23 @@ static bool SpecForRectangle(const MapObjectBase& object, GameType game, SpriteS
                 {
                     // The ring of six doves the portal makes on its first update (IBirdPortal.cpp CreateDovesAndShrykullNumber, Dove.cpp): a static frame, dimmed, since the game makes them
                     // later (when the portal's switch says so). Their places are BirdPortalInit's, from the portal's place. An Abe portal's ring is as wide as sAbePortalWidth (0 to 30, moving): the middle is shown.
+                    // Animated (gameFrame > 0): each dove goes on 4 of the 256 of the circle a game frame (Dove.cpp eCircle_3), and an Abe portal's ring widens and narrows by one a game frame
+                    // between 0 and 30 (eAlmostACircle_4), starting from the middle and widening.
                     const auto& tlv = static_cast<const relive::Path_BirdPortal&>(base);
                     const bool half = tlv.mScale == relive::reliveScale::eHalf;
                     const FP scale = half ? FP_FromDouble(0.5) : FP_FromInteger(1);
                     BirdPortalInit::Result portal;
                     portal.mXRaw = FP_FromDouble(sx).fpValue;
                     portal.mYRaw = FP_FromDouble(sy).fpValue;
-                    const s32 width = tlv.mPortalType == relive::Path_BirdPortal::PortalType::eAbe ? 15 : BirdPortalInit::kRingWidth;
+                    s32 width = BirdPortalInit::kRingWidth;
+                    if (tlv.mPortalType == relive::Path_BirdPortal::PortalType::eAbe)
+                    {
+                        const int phase = (BirdPortalInit::kRingWidth / 2 + std::max(gameFrame, 0)) % (2 * BirdPortalInit::kRingWidth);
+                        width = phase <= BirdPortalInit::kRingWidth ? phase : 2 * BirdPortalInit::kRingWidth - phase;
+                    }
                     for (int i = 0; i < BirdPortalInit::kDoves; ++i)
                     {
-                        const FixedSpotRaw dove = BirdPortalInit::DoveAfterFirstUpdate(portal, half, width, i);
+                        const FixedSpotRaw dove = BirdPortalInit::DoveAfterUpdates(portal, half, width, i, 1 + std::max(gameFrame, 0) % 64);
                         const double dx = FP_FromRaw(dove.mXRaw).fpValue / 65536.0;
                         const double dy = FP_FromRaw(dove.mYRaw).fpValue / 65536.0;
                         if (i == 0)

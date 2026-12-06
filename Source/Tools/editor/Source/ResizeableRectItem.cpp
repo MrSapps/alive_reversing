@@ -767,12 +767,9 @@ void ResizeableRectItem::SpritesChanged()
 
 void ResizeableRectItem::ResolveSprite() const
 {
-    // Only what glows or moves in the game and is worth it is stepped (every object with an idle loop would cost a full re-resolve a tick): the lights, flames, orbs, walls and portals
-    static const std::set<ReliveTypes> kAnimated = {ReliveTypes::eStatusLight, ReliveTypes::eDoorFlame, ReliveTypes::eSecurityOrb, ReliveTypes::eElectricWall, ReliveTypes::eBirdPortal,
-        ReliveTypes::eMotionDetector, ReliveTypes::eLCDStatusBoard, ReliveTypes::eLCDScreen, ReliveTypes::eMeatSaw, ReliveTypes::eDrill};
-    const bool animated = mSprites && mSprites->Animating() && mFrameCount > 1 && mSpriteState == SpriteState::eShown && mMapObject && kAnimated.count(mMapObject->mBaseTlv->mTlvType) > 0;
+    // (an animation tick does not come through here: StepAnimation moves the picture on, outside painting)
     const bool pulleyStale = mMapObject && mMapObject->mBaseTlv->mTlvType == ReliveTypes::ePulley && mPulleyKeySeen != mModel.PulleyKey();
-    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()) && !(animated && mShownTick != mSprites->AnimationTick()) && !pulleyStale)
+    if (mSpriteState != SpriteState::eUnknown && (!mSprites || mSpriteGeneration == mSprites->Generation()) && !pulleyStale)
     {
         return;
     }
@@ -810,7 +807,8 @@ void ResizeableRectItem::ResolveSprite() const
             }
         }
     }
-    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel))
+    const int gameFrame = mSprites->Animating() ? mSprites->AnimationTick() : 0;
+    if (!SpritePlacement::SpecFor(*mMapObject, mModel.Game(), spec, cameraLeft, &mModel, gameFrame))
     {
         if (!mLcd.Empty())
         {
@@ -827,7 +825,7 @@ void ResizeableRectItem::ResolveSprite() const
 
     // Loaded here, the first time the item is shown or measured; the loader keeps what it read, so a path
     // with hundreds of objects reads each animation once.
-    const SpriteFrame& frame = mSprites->LoaderFor(mModel.Game()).Get(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim), mSprites->Animating() ? mSprites->AnimationTick() % std::max(1, mFrameCount) : mSprites->ForcedFrame());
+    const SpriteFrame& frame = CurrentFrame(spec);
     if (!frame.mOk)
     {
         mSpriteState = SpriteState::eError;
@@ -836,32 +834,7 @@ void ResizeableRectItem::ResolveSprite() const
         return;
     }
 
-    mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
-    mSpriteRects.clear();
-    mSpriteRects.push_back(mSpriteRect);
-    for (const auto& extra : spec.mExtra)
-    {
-        SpriteSpec copy;
-        copy.mGroup = spec.mGroup;
-        copy.mAnim = spec.mAnim;
-        copy.mObjX = extra.first;
-        copy.mObjY = extra.second;
-        copy.mScale = spec.mScale;
-        copy.mFlipX = spec.mFlipX;
-        copy.mBlend = spec.mBlend;
-        const QRectF more = SpritePlacement::SceneRect(copy, frame, mModel.Game()).translated(-x(), -y());
-        mSpriteRects.push_back(more);
-        mSpriteRect = mSpriteRect.united(more);
-    }
-    mSpriteImage = frame.mImage;
-    mSpriteMask = frame.mMask;
-    mFrameCount = frame.mFrameCount;
-    mShownTick = mSprites->AnimationTick();
-    mAnimSpec = spec;
-    if (!mAnimSpec.mGroupStorage.empty())
-    {
-        mAnimSpec.mGroup = mAnimSpec.mGroupStorage.c_str(); // (a themed group points into the spec's own string)
-    }
+    ApplyFrame(spec, frame);
     mSpriteFlipX = spec.mFlipX;
     mSpriteAnimation = QStringLiteral("%1/%2").arg(QString::fromLatin1(spec.mGroup), QString::fromLatin1(spec.mAnim));
     mSpriteScale = spec.mScale;
@@ -872,10 +845,6 @@ void ResizeableRectItem::ResolveSprite() const
     mTintRgb = -1;
     mSpriteBlend = spec.mBlend;
     mSpriteDimmed = spec.mDimmed;
-    if (!mLcd.Empty())
-    {
-        mSpriteRect = mSpriteRect.united(mLcd.Bounds().translated(-x(), -y()));
-    }
     mSpriteState = SpriteState::eShown;
     // Far from the rectangle: the tooltip says why the game puts it there
     {
@@ -899,6 +868,93 @@ void ResizeableRectItem::ResolveSprite() const
         }
     }
     UpdateToolTip();
+}
+
+const SpriteFrame& ResizeableRectItem::CurrentFrame(const SpriteSpec& spec) const
+{
+    SpriteLoader& loader = mSprites->LoaderFor(mModel.Game());
+    const QString group = QString::fromLatin1(spec.mGroup);
+    const QString anim = QString::fromLatin1(spec.mAnim);
+    if (!mSprites->Animating())
+    {
+        mShownFrame = mSprites->ForcedFrame();
+        return loader.Get(group, anim, mSprites->ForcedFrame());
+    }
+    // The first frame carries the animation's timing; the frame shown is the one the game has got to after as many game frames as the preview has run
+    const SpriteFrame& first = loader.Get(group, anim, 0);
+    if (!first.mOk)
+    {
+        return first;
+    }
+    const int index = first.FrameAfter(mSprites->AnimationTick());
+    mShownFrame = index;
+    return index == 0 ? first : loader.Get(group, anim, index);
+}
+
+void ResizeableRectItem::ApplyFrame(const SpriteSpec& spec, const SpriteFrame& frame) const
+{
+    mSpriteRect = SpritePlacement::SceneRect(spec, frame, mModel.Game()).translated(-x(), -y());
+    mSpriteRects.clear();
+    mSpriteRects.push_back(mSpriteRect);
+    for (const auto& extra : spec.mExtra)
+    {
+        SpriteSpec copy;
+        copy.mGroup = spec.mGroup;
+        copy.mAnim = spec.mAnim;
+        copy.mObjX = extra.first;
+        copy.mObjY = extra.second;
+        copy.mScale = spec.mScale;
+        copy.mFlipX = spec.mFlipX;
+        copy.mBlend = spec.mBlend;
+        const QRectF more = SpritePlacement::SceneRect(copy, frame, mModel.Game()).translated(-x(), -y());
+        mSpriteRects.push_back(more);
+        mSpriteRect = mSpriteRect.united(more);
+    }
+    if (!mLcd.Empty())
+    {
+        mSpriteRect = mSpriteRect.united(mLcd.Bounds().translated(-x(), -y()));
+    }
+    mSpriteImage = frame.mImage;
+    mSpriteMask = frame.mMask;
+    mFrameCount = frame.mFrameCount;
+    mShownTick = mSprites->AnimationTick();
+    if (&spec != &mAnimSpec)
+    {
+        mAnimSpec.AssignKept(spec); // (a themed group or a made-up animation name points into the spec's own strings)
+    }
+}
+
+void ResizeableRectItem::StepAnimation()
+{
+    if (!mSprites || !mSprites->Animating() || mSpriteState != SpriteState::eShown || mShownTick == mSprites->AnimationTick() || mSpriteGeneration != mSprites->Generation() || mAnimSpec.mGroup == nullptr)
+    {
+        return; // not shown yet (the next paint resolves it at the current tick) or already at this tick
+    }
+    if (mMapObject && mMapObject->mBaseTlv->mTlvType == ReliveTypes::eBirdPortal)
+    {
+        SpritesChanged(); // the doves move: worked out again at the next paint
+        return;
+    }
+    if (mFrameCount <= 1)
+    {
+        mShownTick = mSprites->AnimationTick();
+        return;
+    }
+    const SpriteFrame& frame = CurrentFrame(mAnimSpec);
+    if (!frame.mOk || (frame.mImage.cacheKey() == mSpriteImage.cacheKey()))
+    {
+        mShownTick = mSprites->AnimationTick();
+        return; // still on the same frame
+    }
+    prepareGeometryChange();
+    ApplyFrame(mAnimSpec, frame);
+    update();
+}
+
+int ResizeableRectItem::SpriteFrameShown() const
+{
+    ResolveSprite();
+    return mShownFrame;
 }
 
 QString ResizeableRectItem::SpriteAnimation() const

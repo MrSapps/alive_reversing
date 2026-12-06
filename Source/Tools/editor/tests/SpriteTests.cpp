@@ -964,3 +964,70 @@ TEST(PulleyInit, ALiftFindsThePulleyOverItsPlatformInItsRowOrAboveAndDrawsItsRop
     EXPECT_EQ(r.mBottom, 425);
     EXPECT_EQ(PulleyInit::RopesAtRest(liftX, false, 400, false, 0).mTop, 0);
 }
+
+TEST(SpriteFrame, TheFrameShownStepsEveryFrameRateGameFramesAndLoopsBackToItsLoopStartLikeTheGame)
+{
+    SpriteFrame frame;
+    frame.mFrameCount = 8;
+    frame.mFrameDelay = 2;
+    frame.mLoop = true;
+    frame.mLoopStartFrame = 6;
+    EXPECT_EQ(frame.FrameAfter(0), 0);
+    EXPECT_EQ(frame.FrameAfter(1), 0);
+    EXPECT_EQ(frame.FrameAfter(2), 1);
+    EXPECT_EQ(frame.FrameAfter(15), 7);
+    // past the last frame: back to the loop start (6), then 7, 6, 7 ...
+    EXPECT_EQ(frame.FrameAfter(16), 6);
+    EXPECT_EQ(frame.FrameAfter(18), 7);
+    EXPECT_EQ(frame.FrameAfter(20), 6);
+    frame.mLoop = false;
+    EXPECT_EQ(frame.FrameAfter(100), 7) << "one that does not loop stays on its last frame";
+    frame.mFrameDelay = 0;
+    EXPECT_EQ(frame.FrameAfter(100), 0) << "a frame rate of 0 never steps";
+    frame.mFrameCount = 1;
+    frame.mFrameDelay = 1;
+    EXPECT_EQ(frame.FrameAfter(100), 0);
+}
+
+TEST(SpritePlacement, ABirdPortalsDovesFlyRoundTheirRingWhenAnimated)
+{
+    // (the portal stands where its ray meets the floor: a model with the path's lines)
+    Model model;
+    model.LoadJsonFromFile((QStringLiteral(RELIVE_EDITOR_FIXTURES) + QStringLiteral("/sprites/bird_portal_path.json")).toStdString());
+    MapObjectBase* found = nullptr;
+    for (const auto& camera : model.GetCameras())
+    {
+        for (const auto& object : camera->mMapObjects)
+        {
+            if (object->mBaseTlv->mTlvType == ReliveTypes::eBirdPortal && static_cast<const relive::Path_BirdPortal&>(*object->mBaseTlv).mPortalType != relive::Path_BirdPortal::PortalType::eAbe)
+            {
+                found = object.get();
+            }
+        }
+    }
+    ASSERT_NE(found, nullptr) << "the fixture has a portal that is not Abe's (an Abe portal's ring also widens and narrows)";
+    const MapObjectBase& portal = *found;
+    SpriteSpec still;
+    ASSERT_TRUE(SpritePlacement::SpecFor(portal, GameType::eAe, still, 0, &model));
+    ASSERT_EQ(still.mExtra.size(), 5u);
+    SpriteSpec again;
+    ASSERT_TRUE(SpritePlacement::SpecFor(portal, GameType::eAe, again, 0, &model, 0));
+    EXPECT_EQ(again.mObjX, still.mObjX) << "frame 0 is the still picture";
+    EXPECT_EQ(again.mObjY, still.mObjY);
+
+    // A quarter of the circle is 64 of 256, 16 game frames at 4 a frame: every dove is somewhere else and stays on the same ring (same centre)
+    SpriteSpec turned;
+    ASSERT_TRUE(SpritePlacement::SpecFor(portal, GameType::eAe, turned, 0, &model, 16));
+    ASSERT_EQ(turned.mExtra.size(), 5u);
+    EXPECT_NE(std::make_pair(turned.mObjX, turned.mObjY), std::make_pair(still.mObjX, still.mObjY));
+    for (size_t i = 0; i < still.mExtra.size(); ++i)
+    {
+        EXPECT_NE(turned.mExtra[i], still.mExtra[i]) << "dove " << i + 1;
+    }
+    // A whole turn (64 game frames) is the still picture again
+    SpriteSpec round;
+    ASSERT_TRUE(SpritePlacement::SpecFor(portal, GameType::eAe, round, 0, &model, 64));
+    EXPECT_EQ(round.mObjX, still.mObjX);
+    EXPECT_EQ(round.mObjY, still.mObjY);
+    EXPECT_EQ(round.mExtra, still.mExtra);
+}

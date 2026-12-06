@@ -36,7 +36,12 @@ FixedSpotRaw BirdPortalInit::RingPosition(s32 joinXRaw, s32 joinYRaw, s32 scaleR
 
 FixedSpotRaw BirdPortalInit::DoveAfterFirstUpdate(const Result& portal, bool halfScale, s32 abeWidth, int index)
 {
+    return DoveAfterUpdates(portal, halfScale, abeWidth, index, 1);
+}
+
+FixedSpotRaw BirdPortalInit::DoveAfterUpdates(const Result& portal, bool halfScale, s32 width, int index, int updates)
+{
     const FP scale = halfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
     const s32 joinY = (FP_FromRaw(portal.mYRaw) + (scale * FP_FromInteger(30))).fpValue;
-    return RingPosition(portal.mXRaw, joinY, scale.fpValue, static_cast<u8>(42 * index + 4), abeWidth);
+    return RingPosition(portal.mXRaw, joinY, scale.fpValue, static_cast<u8>(42 * index + 4 * updates), width);
 }

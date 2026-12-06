@@ -15,6 +15,7 @@ class Model;
 class GridSnapSettings;
 class IGridPointSnapper;
 class SpriteContext;
+struct SpriteFrame;
 
 class ResizeableRectItem final : public IGraphicsItem, public QGraphicsItem
 {
@@ -38,6 +39,9 @@ public:
 
     // The sprites were switched on or off, or the data they come from changed.
     void SpritesChanged();
+    // One tick of "Animate objects" (the timer calls it for what is in view, outside painting): the picture goes to the frame the game shows by now. Only the frame is loaded again,
+    // except for a picture that also moves (a bird portal's doves), which is worked out again.
+    void StepAnimation();
     void PaintLcd(QPainter* aPainter) const;
     void PaintRopes(QPainter* aPainter) const;
     bool PairSelected() const;
@@ -119,6 +123,8 @@ public:
     }
     // The animation the sprite is drawn from ("group/name") and whether it is flipped; empty when no sprite is shown
     QString SpriteAnimation() const;
+    // The frame of that animation shown now (0: the first)
+    int SpriteFrameShown() const;
     bool SpriteFlipped() const;
 
 
@@ -206,6 +212,9 @@ private:
         eError
     };
     void ResolveSprite() const;
+    // The frame of the animation `spec` names that the picture shows now, and the picture's rectangles and image from it
+    const SpriteFrame& CurrentFrame(const SpriteSpec& spec) const;
+    void ApplyFrame(const SpriteSpec& spec, const SpriteFrame& frame) const;
     void InvalidateSprite();
 
 private:
@@ -245,6 +254,7 @@ private:
     mutable quint64 mPulleyKeySeen = ~0ull;
     mutable int mFrameCount = 1; // of the animation the picture shows
     mutable int mShownTick = -1; // the animation tick the picture was resolved for
+    mutable int mShownFrame = 0; // the frame of its animation the picture shows
     mutable QRectF mOpaqueFraction = QRectF(0, 0, 1, 1); // the opaque part of the frame as fractions of it, before any flip
     mutable bool mSpriteFlipX = false;
     mutable QString mSpriteAnimation;

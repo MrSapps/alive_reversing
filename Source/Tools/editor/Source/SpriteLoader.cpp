@@ -16,6 +16,25 @@ SpriteLoader::SpriteLoader(QStringList roots)
 {
 }
 
+int SpriteFrame::FrameAfter(int gameFrames) const
+{
+    if (mFrameCount <= 1 || mFrameDelay <= 0 || gameFrames <= 0)
+    {
+        return 0;
+    }
+    // A step every mFrameDelay game frames; past the last frame a looping animation goes back to its loop start frame, one that does not loop stays on its last
+    const int steps = gameFrames / mFrameDelay;
+    if (steps < mFrameCount)
+    {
+        return steps;
+    }
+    if (!mLoop)
+    {
+        return mFrameCount - 1;
+    }
+    return mLoopStartFrame + (steps - mFrameCount) % (mFrameCount - mLoopStartFrame);
+}
+
 const SpriteFrame& SpriteLoader::Get(const QString& group, const QString& animName, int frameIndex)
 {
     const QString key = group + QLatin1Char('/') + animName + (frameIndex > 0 ? QStringLiteral("#%1").arg(frameIndex) : QString());
@@ -142,6 +161,12 @@ SpriteFrame SpriteLoader::Load(const QString& group, const QString& animName, in
     }
 
     frame.mFrameCount = std::max(1, static_cast<int>(frames.size()));
+    {
+        const QJsonObject attributes = doc.object().value(QStringLiteral("attributes")).toObject();
+        frame.mFrameDelay = attributes.value(QStringLiteral("frame_rate")).toInt(1);
+        frame.mLoop = attributes.value(QStringLiteral("loop")).toBool(true);
+        frame.mLoopStartFrame = std::min(std::max(attributes.value(QStringLiteral("loop_start_frame")).toInt(0), 0), frame.mFrameCount - 1);
+    }
     const QJsonObject first = frames.at(std::min(std::max(frameIndex, 0), static_cast<int>(frames.size()) - 1)).toObject();
     const int sheetX = first.value(QStringLiteral("sprite_sheet_x")).toInt();
     const int sheetY = first.value(QStringLiteral("sprite_sheet_y")).toInt();

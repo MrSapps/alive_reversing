@@ -47,6 +47,21 @@ struct SpriteSpec final
     std::string mGroupStorage;
     // The same for the animation name when it is made at run time (a light's); mAnim points at it
     std::string mAnimStorage;
+
+    // Copies `from` into this spec so that mGroup and mAnim point into this spec's own storage where they pointed into the original's (a plain copy would still point at the original,
+    // which may be gone). In place on purpose: a short string keeps its characters inside the spec, so a spec returned or moved would leave the pointers on the old object.
+    void AssignKept(const SpriteSpec& from)
+    {
+        *this = from;
+        if (!from.mGroupStorage.empty() && from.mGroup == from.mGroupStorage.c_str())
+        {
+            mGroup = mGroupStorage.c_str();
+        }
+        if (!from.mAnimStorage.empty() && from.mAnim == from.mAnimStorage.c_str())
+        {
+            mAnim = mAnimStorage.c_str();
+        }
+    }
 };
 
 class SpritePlacement final
@@ -55,7 +70,8 @@ public:
     // False if the type has no sprite (it stays a rectangle with its name).
     // pModel (optional): the model the object is in; with it a type the game places at run time from the level data (a track line type, a lift, a trap door ...)
     // is drawn where Model::DisplaySpot says the game will put it.
-    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec, int cameraLeft = 0, const Model* pModel = nullptr);
+    // gameFrame: how many game frames the "Animate objects" preview has run (0: the still picture); only what moves in the game besides its frames uses it (a bird portal's doves fly round)
+    static bool SpecFor(const MapObjectBase& object, GameType game, SpriteSpec& outSpec, int cameraLeft = 0, const Model* pModel = nullptr, int gameFrame = 0);
 
     // The sprite's rectangle in the scene: the game's drawing code (Animation::VRender) in floats.
     // The pictures are 640 wide for the 368 of a screen, so widths (and, in AE, offsets) are

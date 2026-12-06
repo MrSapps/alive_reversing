@@ -36,6 +36,12 @@ struct SpriteFrame final
     int mHeight = 0;
     // How many frames the animation has (the first is what is loaded; the animation toggle shows the others in turn)
     int mFrameCount = 1;
+    // The animation's attributes the game steps it by (Animation::DecodeCommon): game frames per frame ("frame_rate"; 0: it stays on its first frame), whether it loops and the frame it loops back to
+    int mFrameDelay = 1;
+    bool mLoop = true;
+    int mLoopStartFrame = 0;
+    // The frame the game shows `gameFrames` game frames after it starts the animation at frame 0 (forwards, as Animation::DecodeCommon steps it)
+    int FrameAfter(int gameFrames) const;
     // What went wrong (if mOk is false), for the item's tooltip and the log.
     QString mError;
 };
@@ -169,13 +175,17 @@ public:
         mTick = 0;
         ++mGeneration;
     }
+    // The game frames the animation has run for
     int AnimationTick() const
     {
         return mTick;
     }
+    // One tick of the "Animate objects" timer: kAnimateGameFrames game frames (the game runs 30 a second)
+    static constexpr int kAnimateIntervalMs = 100;
+    static constexpr int kAnimateGameFrames = 3;
     void AdvanceAnimation()
     {
-        ++mTick;
+        mTick += kAnimateGameFrames;
     }
 
     // The frame every sprite is drawn from (0: the first). Set by the drawing audit, to draw the frame the game shows when it takes its picture.

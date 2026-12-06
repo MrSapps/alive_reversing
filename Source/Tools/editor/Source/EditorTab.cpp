@@ -312,6 +312,23 @@ void EditorTab::MotionPreviewChanged()
     }
 }
 
+void EditorTab::StepAnimation()
+{
+    if (!mSprites || mScene->views().isEmpty())
+    {
+        return;
+    }
+    mSprites->AdvanceAnimation();
+    QGraphicsView* view = mScene->views().first();
+    for (QGraphicsItem* item : mScene->items(view->mapToScene(view->viewport()->rect()).boundingRect()))
+    {
+        if (auto* rectItem = dynamic_cast<ResizeableRectItem*>(item))
+        {
+            rectItem->StepAnimation();
+        }
+    }
+}
+
 void EditorTab::SpritesChanged()
 {
     if (mLinks)

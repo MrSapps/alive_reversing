@@ -440,20 +440,15 @@ EditorMainWindow::EditorMainWindow(QWidget* aParent)
         mAnimateAction = m_ui->menuOptions->addAction(tr("Animate objects"));
         mAnimateAction->setObjectName("actionAnimateObjects");
         mAnimateAction->setCheckable(true);
-        mAnimateAction->setToolTip(tr("Pictures that move or glow in the game (lights, boards, flames) step through their frames here. Nothing in the path changes."));
+        mAnimateAction->setToolTip(tr("Pictures with more than one frame step through them at the game's speed, and a bird portal's doves fly round. Nothing in the path changes."));
         mAnimateTimer = new QTimer(this);
-        mAnimateTimer->setInterval(250);
+        mAnimateTimer->setInterval(SpriteContext::kAnimateIntervalMs);
         connect(mAnimateTimer, &QTimer::timeout, this, [this]()
             {
-                EditorTab* tab = getActiveTab(m_ui->tabWidget);
-                if (!tab || tab->GetScene().views().isEmpty())
+                if (EditorTab* tab = getActiveTab(m_ui->tabWidget))
                 {
-                    return;
+                    tab->StepAnimation();
                 }
-                mSprites->AdvanceAnimation();
-                QGraphicsView* view = tab->GetScene().views().first();
-                // only what is in view is drawn again
-                tab->GetScene().update(view->mapToScene(view->viewport()->rect()).boundingRect());
             });
         connect(mAnimateAction, &QAction::toggled, this, [this](bool checked)
             {
