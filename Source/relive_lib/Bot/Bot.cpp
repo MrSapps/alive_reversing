@@ -226,6 +226,25 @@ s32 Bot::PastScreenGap(s32 node, bool log)
             return w.mTo;
         }
     }
+    // (a gap cell on the far side of a step over from his screen: the first cell in from it on its own screen instead. Told
+    // to walk to the gap cell itself, he came over the edge and stopped a cell and a half into the screen, outside what the
+    // pilot takes as by the edge, walked back for it and over the edge again, to and fro for 20,000 frames: the Rupture
+    // Farms return's path 11, 4336,317 from 3487, the way to the board room's door.)
+    const s32 cam = nav.CameraOf(t.mX, t.mY - 5);
+    for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
+    {
+        const NavEdge& w = nav.Edges()[k];
+        const NavNode& in = nav.Nodes()[w.mTo];
+        const s32 inX = in.mX - camX;
+        if (w.mKind == EdgeKind::eWalk && in.mLine == t.mLine && std::abs(in.mX - t.mX) <= 3 * NavGraph::GridStep(t.mHalf) && nav.CameraOf(in.mX, in.mY - 5) == cam && inX >= 256 && inX <= 624)
+        {
+            if (log)
+            {
+                Log("the cell at " + std::to_string(t.mX) + "," + std::to_string(t.mY) + " is in its screen's gap: to " + std::to_string(in.mX) + "," + std::to_string(in.mY) + ", the first cell in from it");
+            }
+            return w.mTo;
+        }
+    }
     return node;
 }
 
