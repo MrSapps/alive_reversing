@@ -981,6 +981,32 @@ bool Bot::Replan(BaseMap& map)
         }
         mTranceWaits = in ? 0 : mTranceWaits;
     }
+    // AO: in a Slig no task has, the plan begun as Abe: chanted out of, it bursts. Abe stands in his trance meanwhile
+    // and what the plan presses moves the Slig. (A take-over given up on just as the chant had picked the Slig, which is
+    // his 30 frames on: the Rupture Farms return's path 18 from the Stock Yards, rf/exp/syr4b.txt, "walk from 2313,215
+    // stuck" for good.)
+    if (!mIsAe)
+    {
+        bool inSlig = false;
+        for (const SligAt& s : mWorld.mSligs)
+        {
+            inSlig = inSlig || s.mPossessed;
+        }
+        if (inSlig && mStraySligChants < 60)
+        {
+            if (mStraySligChants++ == 0)
+            {
+                Log("in a Slig that no task has: chanted out of");
+            }
+            mTask.reset();
+            mTaskAction.clear();
+            mPilot.Start(Prim::Wait(20, Btn::eChant), mAbe);
+            mPilotActive = true;
+            mPilotForTask = false;
+            return true;
+        }
+        mStraySligChants = inSlig ? mStraySligChants : 0;
+    }
     // (in a door, AE's Motion_114_DoorEnter and Motion_115_DoorExit: he is where he was until he is out of it,
     // and in FeeCo's path 4 that was a cell of the path he had come into)
     // (AO's are 156 and 157: Zulag 3's path 12, come in at its door of 2602 from path 9 while still at 315,317 as he

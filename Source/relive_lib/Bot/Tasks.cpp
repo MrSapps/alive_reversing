@@ -15428,8 +15428,23 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // Chant while it is on this screen: it takes a couple of seconds of it being there
     mFrames += 20;
-    if (mAmbush && mFrames > 400)
+    // (AO, one the plan takes over: a second go at it. The Rupture Farms return's path 18 from the Stock Yards: the first
+    // chant at Slig#11006 from 2313,215 ran 240 frames and ended with no Slig his, and the second was given up 137 frames in.)
+    const s32 chantFor = !bot.IsAe() && mTaking != 0 ? 800 : 400;
+    if (mAmbush && mFrames > chantFor)
     {
+        // (AO: and the chant let go of and seen out first. Once Abe::Motion_150_Chant has picked the Slig it takes it with
+        // the chant let go of, 30 frames on: given up on then, the Slig was his as the plan went on without it, every walk
+        // of the next step walked the Slig, and he stood at 2313,215 in his trance for good, "walk from 2313,215 stuck".
+        // Taken, it is the Slig's run after all, above.)
+        if (!bot.IsAe() && abe.mMotion == 150 && mFrames <= chantFor + 400)
+        {
+            if (mFrames <= chantFor + 20)
+            {
+                bot.Log("the Slig was not taken over: the chant let go of and seen out");
+            }
+            return TaskStep::Do(Prim::Wait(10));
+        }
         return TaskStep::Failed("the Slig was not taken over");
     }
     if (mFrames > 2400)

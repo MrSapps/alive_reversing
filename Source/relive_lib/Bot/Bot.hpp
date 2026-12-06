@@ -141,6 +141,8 @@ struct BotMemory
     s32 mGlukkonWaits = 0;
     // Looks in a row at a trance with nothing to be seen that he is in (Replan)
     s32 mTranceWaits = 0;
+    // Chants in a row to burst an AO Slig he is in that no task has (Replan)
+    s32 mStraySligChants = 0;
     // The frame he was last knocked off his feet (AE's knockback motions)
     u32 mKnockFrame = 0;
     bool mKnocked = false;
