@@ -4,6 +4,8 @@
 
 #include "AnimResources.hpp"
 #include "SpriteFx.hpp"
+#include "Themes.hpp"
+#include "PathInfoTypes.hpp"
 #include <mutex>
 #include <memory>
 #include <condition_variable>
@@ -16,6 +18,7 @@ enum class AnimId;
 enum class EReliveLevelIds : s16;
 
 class BinaryPath;
+class Guid;
 
 class UniqueResId final
 {
@@ -174,6 +177,12 @@ public:
     {
         return mFg.mImage.mPixels || mFgWell.mImage.mPixels || mBg.mImage.mPixels || mBgWell.mImage.mPixels;
     }
+    // AO's well layers are drawn by the AO::Well objects themselves (there is no FG1 object for them: an object more in a camera moves the others in the object list,
+    // which changes what the objects that use the random numbers do), so a camera with only those has no FG1 object
+    bool AnyOutsideWells() const
+    {
+        return mFg.mImage.mPixels || mBg.mImage.mPixels;
+    }
 };
 
 class AnimResource final
@@ -202,6 +211,8 @@ public:
     UniqueResId mUniqueId;
     AnimId mId = AnimId::None;
     std::shared_ptr<AnimationAttributesAndFrames> mJsonPtr;
+    // The theme the animation was loaded with ("" for an animation that has none)
+    std::string mTheme;
     std::shared_ptr<PngData> mPngPtr;
     // The colour effects on the sprite
     SpriteFx mFx;
@@ -321,7 +332,47 @@ public:
     // conversion, else the name as it is (the original file in the working directory)
     std::string FmvPath(const std::string& fmvName);
 
+    // The names of the game's global switches (game_config.json, GameConfigText: the mod's names, then the game's it does not list). Converted data from before the file
+    // gets the original game's list.
+    std::vector<std::string> GlobalSwitchNames();
+    // The text of the game's game_config.json: the mod's file laid over the game's section by section (GameConfigMerge.hpp), or the game's alone; the original game's
+    // if the converted data has none
+    std::string GameConfigText();
+
+    // What a movie named in a TLV (or by the game) is: the file to play and how the camera swapper treats it.
+    // Read from the "fmvs.json" of the data directories (the converter writes the originals' movies there; a mod
+    // can add its own, or change one). A name no fmvs.json has is a movie as it is, with no flags: its file is
+    // looked for like any other, and a missing file is reported once and skipped.
+    struct FmvEntry final
+    {
+        std::string mFile;           // what FmvPath() is given: the name itself unless the entry has "file"
+        bool mStopMusic = false;     // AO: the background music stops while it plays
+        bool mPutDispEnv = false;    // the camera swapper puts its display env back for it (see CameraSwapper)
+    };
+    FmvEntry LookUpFmv(const std::string& fmvName);
+
+    // The throwable path.json says for a path of a level whose paths may not be loaded (the next level at the start of a change of level): the file is read for it,
+    // once per path. none if there is no such path.
+    PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
+    // Whether the level's level_info.json says the sound channels go on into it (world_rules keep_sound_channels), read before the level is loaded
+    bool PeekKeepSoundChannels(EReliveLevelIds level);
+    // The tints and palettes a level says of its objects (what Abe takes from the next level on the way into it), read before the level is loaded
+    const LevelInfo& PeekLevelColours(EReliveLevelIds level);
+
     FileSystem& Fs() { return mFs; }
+
+    // The theme an object is to use (see Themes.hpp). `theme` is the one in its TLV. If no data directory has it, that is reported once (what it is, the
+    // theme's name) and the type's default theme is used, so a bad name never stops the game
+    struct ResolvedTheme final
+    {
+        std::string mName;   // the theme the object has
+        std::string mImages; // the theme its animations are loaded with (mName unless its theme.json says imagesFrom)
+        ThemeData mData;
+        std::string mRopeImages; // lifts and pull ring ropes: the theme of the ropes' animations
+    };
+    // The theme of a sack, bone bag or boom machine pipe (see Themes::SackThemeName): falls back to its own kind's when this game has no art for what the path gives
+    const ResolvedTheme& ResolveSack(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind, const Guid& id);
+    const ResolvedTheme& ResolveTheme(ThemedType type, const std::string& theme, const char* what, const Guid& id);
 
     // Starts loading anim on a worker thread. Whatever needs it asks the main loop to wait for
     // it with RequestLoadingWait, and uses it with LoadAnimation once that's done.
@@ -464,6 +515,15 @@ public:
     std::string LoadOwnGameFile(const char_type* dir, const std::string& fileName);
     std::string mModPath;
 private:
+    // fmvs.json of every search path, by movie name; the first search path that names a movie decides it (main thread only)
+    std::map<std::pair<s32, u32>, PathThrowable> mPeekedThrowables;
+    std::map<s32, bool> mPeekedKeepSoundChannels;
+    std::map<s32, LevelInfo> mPeekedLevelColours;
+    std::map<std::string, FmvEntry> mFmvEntries;
+    bool mFmvEntriesLoaded = false;
+    std::set<std::string> mReportedMissingFmvs;
+    std::map<std::pair<ThemedType, std::string>, ResolvedTheme> mResolvedThemes;
+    std::set<std::pair<ThemedType, std::string>> mReportedThemes;
 
     // Returns false if the anim isn't loaded (never was, or was freed). Call with mLoadingMutex
     // held.

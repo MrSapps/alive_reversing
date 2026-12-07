@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "PathData.hpp"
 #include "Map.hpp"
 #include "../relive_lib/BinaryPath.hpp"
 #include <assert.h>

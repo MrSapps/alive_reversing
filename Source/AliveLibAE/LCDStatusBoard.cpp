@@ -9,6 +9,7 @@
 #include "Path.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include <algorithm>
+#include "../relive_lib/LcdLayout.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 
 s16 gMudokonsInArea = 0;
@@ -32,8 +33,15 @@ LCDStatusBoard::LCDStatusBoard(relive::Path_LCDStatusBoard* pTlv, const Guid& tl
     gObjListDrawables->Push_Back(this);
     mXPos = FP_GetExponent(FP_FromInteger(static_cast<s32>(pTlv->mTopLeftX)) - gScreenManager->CamXPos());
     mYPos = FP_GetExponent(FP_FromInteger(static_cast<s32>(pTlv->mTopLeftY)) - gScreenManager->CamYPos());
-    gMudokonsInArea = pTlv->mNumberOfMuds;
     mHideBoard = static_cast<s16>(pTlv->mHideBoard);
+    if (mHideBoard)
+    {
+        // What a hidden board says is its camera's "zulag_number" and "muds_in_area", set before the camera's objects are made (the same
+        // numbers in converted data; in the editor the camera's are the ones to edit). The board is made all the same: it has its place in the
+        // order the camera's objects update in, as in the game
+        return;
+    }
+    gMudokonsInArea = pTlv->mNumberOfMuds;
     gZulagNumber = static_cast<s8>(pTlv->mZulagNumber);
     if (gZulagNumber > ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData))
     {
@@ -55,27 +63,27 @@ void LCDStatusBoard::VUpdate()
     }
 }
 
-// Todo: clean up
 void LCDStatusBoard::VRender(OrderingTable& ot)
 {
-    if (!mHideBoard)
+    // (a hidden one draws nothing: its font's flicker would draw random numbers)
+    if (mHideBoard)
     {
-        char_type text[12] = {};
-        sprintf(text, "%3d", Path_GetMudsInLevel(mMap.mCurrentLevel, mMap.mCurrentPath));
-        s32 maxWidth = mMudsInLevelFont.MeasureTextWidth(text);
+        return;
+    }
 
-        s16 flickerAmount = 50; // ax
-        if (gDisableFontFlicker)
-        {
-            flickerAmount = 0;
-        }
+    const s16 mudsLeftInArea = gMudokonsInArea - gSavedKilledMudsPerZulag.mData[gZulagNumber];
+    mMudsLeftInArea = mudsLeftInArea;
 
-        // Muds In This Level
-        mMudsInLevelFont.DrawString(
+    // The numbers drawn in this order: muds in the level, in this area, rescued, killed
+    const std::vector<LcdLayout::Row> rows = LcdLayout::StatusBoardAe(mXPos, mYPos, static_cast<s16>(mMap.GetLevelInfo().mMudsInLevel), mudsLeftInArea, gRescuedMudokons, gKilledMudokons);
+    AliveFont* fonts[4] = {&mMudsInLevelFont, &mMudsInAreaFont, &mRescuedMudsFont, &mKilledMudsFont};
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        fonts[i]->DrawString(
             ot,
-            text,
-            mXPos - maxWidth + 33,
-            mYPos,
+            rows[i].mText.c_str(),
+            rows[i].mX,
+            static_cast<s16>(rows[i].mY),
             relive::TBlendModes::eBlend_1,
             1,
             0,
@@ -85,73 +93,8 @@ void LCDStatusBoard::VRender(OrderingTable& ot)
             127,
             0,
             FP_FromDouble(1.0),
-            mXPos + maxWidth,
-            flickerAmount);
-        const s16 mudsLeftInArea = gMudokonsInArea - gSavedKilledMudsPerZulag.mData[gZulagNumber];
-        mMudsLeftInArea = mudsLeftInArea;
-
-        // Muds in this Area
-        sprintf(text, "%3d", mudsLeftInArea);
-        const s32 font4Width = mMudsInAreaFont.MeasureTextWidth(text);
-        mMudsInAreaFont.DrawString(
-            ot,
-            text,
-            mXPos - font4Width + 33,
-            mYPos + 16,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font4Width,
-            flickerAmount);
-        maxWidth = std::max(font4Width, maxWidth);
-
-        // Rescued Mudokons
-        sprintf(text, "%3d", gRescuedMudokons);
-        const s32 font2Width = mRescuedMudsFont.MeasureTextWidth(text);
-        mRescuedMudsFont.DrawString(
-            ot,
-            text,
-            mXPos - font2Width + 33,
-            mYPos + 32,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font2Width,
-            flickerAmount);
-        maxWidth = std::max(font2Width, maxWidth);
-
-        // Killed mudokons
-        sprintf(text, "%3d", gKilledMudokons);
-        const s32 font1Width = mKilledMudsFont.MeasureTextWidth(text);
-        mKilledMudsFont.DrawString(
-            ot,
-            text,
-            mXPos - font1Width + 33,
-            mYPos + 48,
-            relive::TBlendModes::eBlend_1,
-            1,
-            0,
-            Layer::eLayer_BeforeWell_22,
-            127,
-            127,
-            127,
-            0,
-            FP_FromDouble(1.0),
-            mXPos + font1Width,
-            flickerAmount);
-        maxWidth = std::max(font1Width, maxWidth);
+            rows[i].mMaxRenderWidth,
+            LcdLayout::RowFlicker(!gDisableFontFlicker));
     }
 }
 

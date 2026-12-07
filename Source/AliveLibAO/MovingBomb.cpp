@@ -1,7 +1,9 @@
 #include "stdafx_ao.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "MovingBomb.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "Map.hpp"
@@ -25,10 +27,6 @@
 
 namespace AO {
 
-static const TintEntry kMovingBombTints[4] = {
-    {EReliveLevelIds::eStockYards, 30u, 30u, 55u},
-    {EReliveLevelIds::eStockYardsReturn, 30u, 30u, 55u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u}};
 
 static WorldStatic<Guid> sMovingBombId("AO.MovingBomb.sMovingBombId", Guid{});
 
@@ -65,7 +63,7 @@ MovingBomb::MovingBomb(relive::Path_MovingBomb* pTlv, const Guid& tlvId, Resourc
     mVelX = FP_FromRaw(pTlv->mStartSpeed << 8);
     mStartMovingSwitchId = pTlv->mStartMovingSwitchId;
     mTimer = sGnFrame;
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMovingBomb));
     mTlvId = tlvId;
     mPersistOffscreen = pTlv->mPersistOffscreen;
 
@@ -75,22 +73,15 @@ MovingBomb::MovingBomb(relive::Path_MovingBomb* pTlv, const Guid& tlvId, Resourc
         GetAnimation().SetRender(false);
     }
 
-    SetTint(kMovingBombTints, mMap.mCurrentLevel);
+    SetLevelTint("moving_bomb");
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos + FP_FromInteger(24),
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            CollisionMask(eTrackLine_8)))
+    // Where a moving bomb is put on its track line is MovingBombInit's
+    const TrackPoint init = MovingBombInit::Run(*pTlv, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mFound ? &gCollisions->mCollisionArray[init.mLineIndex] : nullptr;
+    if (init.mFound)
     {
-        mYPos = hitY;
-        mXPos = hitX;
+        mYPos = FP_FromRaw(init.mYRaw);
+        mXPos = FP_FromRaw(init.mXRaw);
     }
 
     CreateShadow();

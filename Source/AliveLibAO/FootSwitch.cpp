@@ -12,10 +12,11 @@
 
 namespace AO {
 
-void FootSwitch::LoadAnimations()
+void FootSwitch::LoadAnimations(const relive::Path_FootSwitch* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Temple));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Foot_Switch_Temple_Pressed));
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eFootSwitch, pTlv->mTheme, "Foot switch", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FootSwitch_Themed_Idle, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::FootSwitch_Themed_Pressed, theme));
 }
 
 FootSwitch::FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -23,9 +24,9 @@ FootSwitch::FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, Resourc
 {
     SetType(ReliveTypes::eFootSwitch);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    Animation_Init(GetAnimRes(AnimId::Foot_Switch_Temple));
+    Animation_Init(GetAnimRes(AnimId::FootSwitch_Themed_Idle));
 
     GetAnimation().SetRenderLayer(Layer::eLayer_BeforeShadow_25);
 
@@ -70,7 +71,7 @@ void FootSwitch::VUpdate()
                 mStoodOnMeId = pLastStoodOnMe->mBaseGameObjectId;
                 SwitchStates_Do_Operation(mSwitchId, mAction);
                 mState = States::eWaitForGetOffMe_1;
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Foot_Switch_Temple_Pressed));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FootSwitch_Themed_Pressed));
                 SfxPlayMono(relive::SoundEffects::FootSwitchPress, 0);
             }
             break;
@@ -83,7 +84,7 @@ void FootSwitch::VUpdate()
             if (!pLastStoodOnMe || pLastStoodOnMe->mXPos < FP_FromInteger(bRect.x) || pLastStoodOnMe->mXPos > FP_FromInteger(bRect.w) || pLastStoodOnMe->GetDead())
             {
                 mState = States::eWaitForStepOnMe_0;
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Foot_Switch_Temple));
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::FootSwitch_Themed_Idle));
                 mStoodOnMeId = Guid{};
             }
             break;

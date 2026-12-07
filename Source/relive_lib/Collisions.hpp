@@ -192,6 +192,13 @@ public:
     PathLine* MoveOnLine(FP* xpos, FP* ypos, FP velX);
 };
 
+// A read only view of collision lines: a pointer and a count
+struct CollisionLineView final
+{
+    const PathLine* mLines = nullptr;
+    s32 mCount = 0;
+};
+
 class Collisions final
 {
 public:
@@ -226,6 +233,12 @@ private:
 
 
 public:
+    // The lines as they are, for code that works on them without the Collisions object (the init components, shared with the editor): see ObjectInit/
+    CollisionLineView Lines() const
+    {
+        return {mCollisionArray, mMaxCount};
+    }
+
     PathLine* mCollisionArray = nullptr;
     u16 mCurrentCollisionCount = 0;
     s32 mCollisionCount = 0;

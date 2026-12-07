@@ -1,4 +1,8 @@
+#include "Dialogs.hpp"
 #include "ModTreeWidget.hpp"
+#include "GameConfigPanel.hpp"
+#include "LevelList.hpp"
+#include "EditorMod.hpp"
 #include "ModTreeItem.hpp"
 #include "EditorMod.hpp"
 #include "EditorMainWindow.hpp"
@@ -10,6 +14,7 @@
 #include "ResizeableArrowItem.hpp"
 #include "SetSelectionCommand.hpp"
 #include <QTreeWidgetItemIterator>
+#include <QDebug>
 #include <QMenu>
 #include <QAction>
 #include <QInputDialog>
@@ -67,6 +72,8 @@ ModTreeWidget::ModTreeWidget(QWidget* pParent, EditorMainWindow* pMainWindow)
     connect(this, &QTreeWidget::itemExpanded, this, &ModTreeWidget::onItemExpanded);
     connect(this, &QTreeWidget::customContextMenuRequested, this, &ModTreeWidget::onCustomContextMenuRequested);
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ModTreeWidget::onItemSelectionChanged);
+    // Opening a settings node (Game, a game page, a level) is a double click or Enter (itemActivated); a single click only selects, so no panel comes and goes with the selection
+    connect(this, &QTreeWidget::itemActivated, this, &ModTreeWidget::onItemDoubleClicked);
 }
 
 void ModTreeWidget::SetMod(EditorMod* pMod)
@@ -77,13 +84,15 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
     // same mod are open in tabs). NotifyTabOpened is a no-op for a tab that doesn't belong to
     // the mod the tree ends up showing (e.g. genuinely switching to a different mod, where every
     // other tab should already have been closed by then anyway), so this is safe either way.
-    const QList<EditorTab*> stillOpenTabs = mUndoStackConnections.keys();
-
-    for (auto it = mUndoStackConnections.begin(); it != mUndoStackConnections.end(); ++it)
+    std::vector<EditorTab*> stillOpenTabs;
+    for (const auto& link : mTabLinks)
     {
-        disconnect(it.value());
+        stillOpenTabs.push_back(link.first);
     }
-    mUndoStackConnections.clear();
+    for (EditorTab* pTab : stillOpenTabs)
+    {
+        UnlinkTab(pTab);
+    }
 
     clear();
     mMod = pMod;
@@ -95,16 +104,29 @@ void ModTreeWidget::SetMod(EditorMod* pMod)
 
     auto* pRoot = new GroupTreeItem(ModTreeItem::eType::eModRoot, mMod->mName);
     addTopLevelItem(pRoot);
+    // The mod's settings and its levels: the Game node (its pages are its children; a double click opens the Game tab), then a Levels node holding the levels
+    auto* pGameItem = new GameTreeItem();
+    pRoot->addChild(pGameItem);
+    {
+        const QStringList pages = GameConfigPanel::PageNames();
+        for (int page = 0; page < pages.size(); ++page)
+        {
+            pGameItem->addChild(new GamePageTreeItem(page, pages[page]));
+        }
+    }
+    auto* pLevelsItem = new GroupTreeItem(ModTreeItem::eType::eLevels, QStringLiteral("Levels"));
+    pRoot->addChild(pLevelsItem);
     for (const QString& levelDir : mMod->DiscoverLevels())
     {
         auto* pLevelItem = new LevelTreeItem(levelDir);
-        pRoot->addChild(pLevelItem);
+        pLevelsItem->addChild(pLevelItem);
         for (int pathId : mMod->DiscoverPathIds(levelDir))
         {
             pLevelItem->addChild(new PathTreeItem(levelDir, pathId));
         }
     }
     pRoot->setExpanded(true);
+    pLevelsItem->setExpanded(true);
 
     for (EditorTab* pTab : stillOpenTabs)
     {
@@ -150,6 +172,60 @@ PathTreeItem* ModTreeWidget::FindPathItemByTab(EditorTab* pTab) const
     return nullptr;
 }
 
+// Tells the tree when the model of one tab changes.
+class ModTreeTabObserver final : public IModelObserver, public ISelectionObserver
+{
+public:
+    ModTreeTabObserver(ModTreeWidget& tree, EditorTab& tab)
+        : mTree(tree), mTab(tab), mModel(&tab.GetModel()), mSelection(&tab.GetSelection())
+    {
+        mModel->AddObserver(this);
+        mSelection->AddObserver(this);
+    }
+
+    ~ModTreeTabObserver()
+    {
+        Detach();
+    }
+
+    void Detach()
+    {
+        if (mModel)
+        {
+            mModel->RemoveObserver(this);
+            mModel = nullptr;
+        }
+        if (mSelection)
+        {
+            mSelection->RemoveObserver(this);
+            mSelection = nullptr;
+        }
+    }
+
+    void OnSelectionChanged() override { mTree.QueueSelectionSync(&mTab); }
+    void OnSelectionDestroyed() override { mSelection = nullptr; }
+
+    void OnObjectAdded(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnObjectRemoved(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnObjectChanged(MapObjectBase*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionAdded(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionRemoved(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCollisionChanged(CollisionObject*) override { mTree.QueueRefresh(&mTab); }
+    void OnCameraChanged(int, int) override { mTree.QueueRefresh(&mTab); }
+    void OnMapSizeChanged() override { mTree.QueueRefresh(&mTab); }
+    void OnModelDestroyed() override
+    {
+        mModel = nullptr;
+        mTree.TabModelGone(&mTab);
+    }
+
+private:
+    ModTreeWidget& mTree;
+    EditorTab& mTab;
+    Model* mModel = nullptr;
+    Selection* mSelection = nullptr;
+};
+
 void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName)
 {
     PathTreeItem* pPathItem = FindPathItem(jsonFileName);
@@ -164,47 +240,101 @@ void ModTreeWidget::NotifyTabOpened(EditorTab* pTab, const QString& jsonFileName
     RefreshPathSubtree(pPathItem);
     pPathItem->setExpanded(true);
 
-    mUndoStackConnections[pTab] = connect(&pTab->GetUndoStack(), &QUndoStack::indexChanged, this, [this, pTab](int newIndex)
+    // Follow the model (any change to it rebuilds the subtree) and the scene's selection (which
+    // only re-highlights).
+    TabLink& link = mTabLinks[pTab];
+    link.mObserver = std::make_unique<ModTreeTabObserver>(*this, *pTab);
+}
+
+ModTreeWidget::~ModTreeWidget() = default;
+
+void ModTreeWidget::QueueRefresh(EditorTab* pTab)
+{
+    mPendingRefresh.insert(pTab);
+    ScheduleFlush();
+}
+
+void ModTreeWidget::QueueSelectionSync(EditorTab* pTab)
+{
+    mPendingSelectionSync.insert(pTab);
+    ScheduleFlush();
+}
+
+void ModTreeWidget::ScheduleFlush()
+{
+    if (!mFlushScheduled)
+    {
+        mFlushScheduled = true;
+        QMetaObject::invokeMethod(this, "FlushTabUpdates", Qt::QueuedConnection);
+    }
+}
+
+void ModTreeWidget::FlushTabUpdates()
+{
+    mFlushScheduled = false;
+    const std::set<EditorTab*> refresh = std::move(mPendingRefresh);
+    const std::set<EditorTab*> select = std::move(mPendingSelectionSync);
+    mPendingRefresh.clear();
+    mPendingSelectionSync.clear();
+
+    std::set<EditorTab*> tabs = refresh;
+    tabs.insert(select.begin(), select.end());
+    for (EditorTab* pTab : tabs)
     {
         PathTreeItem* pStillOpen = FindPathItemByTab(pTab);
-        if (!pStillOpen)
+        if (!pStillOpen || mTabLinks.find(pTab) == mTabLinks.end())
         {
-            return;
+            continue;
         }
 
-        // EditorTab pushes a SetSelectionCommand for every plain scene selection change (see
-        // its SelectionChanged connection), same as any other undoable edit - so a full
-        // RefreshPathSubtree used to run on every single click in the scene, tearing down and
-        // rebuilding the whole subtree (losing manually-expanded nodes, scroll position, ...)
-        // just to reflect a selection that changed, nothing structural. Recognise that case (the
-        // command that was just applied going forward - command(newIndex-1) - or, if this
-        // transition was an undo, the one about to be redone - command(newIndex) - is a
-        // SetSelectionCommand either way) and only re-sync the tree's own highlighted rows
-        // instead of rebuilding.
-        QUndoStack& stack = pTab->GetUndoStack();
-        const bool selectionOnly = pStillOpen->SubtreePopulated() &&
-            ((newIndex > 0 && dynamic_cast<const SetSelectionCommand*>(stack.command(newIndex - 1))) ||
-             (newIndex < stack.count() && dynamic_cast<const SetSelectionCommand*>(stack.command(newIndex))));
-
-        if (selectionOnly)
-        {
-            SyncTreeSelectionFromScene(pStillOpen);
-        }
-        else
+        if (refresh.count(pTab) || !pStillOpen->SubtreePopulated())
         {
             RefreshPathSubtree(pStillOpen);
         }
-    });
+        else
+        {
+            SyncTreeSelectionFromScene(pStillOpen);
+        }
+    }
+}
+
+void ModTreeWidget::UnlinkTab(EditorTab* pTab)
+{
+    auto it = mTabLinks.find(pTab);
+    if (it != mTabLinks.end())
+    {
+        it->second.mObserver->Detach();
+        mTabLinks.erase(it);
+    }
+    mPendingRefresh.erase(pTab);
+    mPendingSelectionSync.erase(pTab);
+}
+
+void ModTreeWidget::TabModelGone(EditorTab* pTab)
+{
+    // The tab is being destroyed: its model and scene are not there to look at any more.
+    auto it = mTabLinks.find(pTab);
+    if (it != mTabLinks.end())
+    {
+        mTabLinks.erase(it);
+    }
+    mPendingRefresh.erase(pTab);
+    mPendingSelectionSync.erase(pTab);
+
+    if (PathTreeItem* pPathItem = FindPathItemByTab(pTab))
+    {
+        pPathItem->SetTab(nullptr);
+        while (pPathItem->childCount() > 0)
+        {
+            delete pPathItem->takeChild(0);
+        }
+        pPathItem->SetSubtreePopulated(false);
+    }
 }
 
 void ModTreeWidget::NotifyTabClosed(EditorTab* pTab)
 {
-    auto it = mUndoStackConnections.find(pTab);
-    if (it != mUndoStackConnections.end())
-    {
-        disconnect(it.value());
-        mUndoStackConnections.erase(it);
-    }
+    UnlinkTab(pTab);
 
     if (PathTreeItem* pPathItem = FindPathItemByTab(pTab))
     {
@@ -343,7 +473,7 @@ void ModTreeWidget::SyncTreeSelectionFromScene(PathTreeItem* pPathItem)
             if (isSelected)
             {
                 // A row being selected is exactly the case worth surfacing - e.g. the object
-                // AddNewObjectCommand just created and selected inside a camera that had nothing
+                // the add object edit just created and selected inside a camera that had nothing
                 // in it before, which otherwise stayed collapsed (a still-empty camera/group row
                 // has no reason to auto-expand on its own - RefreshPathSubtree only preserves
                 // expansion that was already there, see its own comment - so a brand new object's
@@ -364,10 +494,85 @@ void ModTreeWidget::SyncTreeSelectionFromScene(PathTreeItem* pPathItem)
     blockSignals(wasBlocked);
 }
 
+void ModTreeWidget::SetLevelDirty(const QString& levelDir, bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                pLevelItem->setText(0, dirty ? levelDir + QStringLiteral(" *") : levelDir);
+                pLevelItem->setToolTip(0, dirty ? tr("The level's values (level_info.json) have unsaved changes") : QString());
+            }
+        }
+    }
+}
+
+void ModTreeWidget::SetGameDirty(bool dirty)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            (*it)->setText(0, dirty ? QStringLiteral("Game *") : QStringLiteral("Game"));
+            (*it)->setToolTip(0, dirty ? tr("The game config (game_config.json) has unsaved changes") : tr("The game config: global switches, story rules, start, menus (game_config.json)"));
+        }
+    }
+}
+
+bool ModTreeWidget::IsGameSelected() const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    return selected.size() == 1 && dynamic_cast<GameTreeItem*>(selected.first());
+}
+
+bool ModTreeWidget::IsLevelSelected(const QString& levelDir) const
+{
+    const QList<QTreeWidgetItem*> selected = selectedItems();
+    if (selected.size() != 1)
+    {
+        return false;
+    }
+    const auto* pLevel = dynamic_cast<LevelTreeItem*>(selected.first());
+    return pLevel && pLevel->LevelDir() == levelDir;
+}
+
+void ModTreeWidget::SelectGame()
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (dynamic_cast<GameTreeItem*>(*it))
+        {
+            setCurrentItem(*it);
+        }
+    }
+}
+
+void ModTreeWidget::SelectLevel(const QString& levelDir)
+{
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(*it))
+        {
+            if (pLevelItem->LevelDir() == levelDir)
+            {
+                setCurrentItem(pLevelItem);
+            }
+        }
+    }
+}
+
 void ModTreeWidget::onItemSelectionChanged()
 {
     const QList<QTreeWidgetItem*> selected = selectedItems();
     if (selected.isEmpty())
+    {
+        return;
+    }
+
+    // (a Game or level node only selects: its settings open in a tab with a double click or Enter)
+    if (selected.size() == 1 && (dynamic_cast<GameTreeItem*>(selected.first()) || dynamic_cast<GamePageTreeItem*>(selected.first()) || dynamic_cast<LevelTreeItem*>(selected.first())))
     {
         return;
     }
@@ -431,14 +636,13 @@ void ModTreeWidget::onItemSelectionChanged()
     // Apply the new selection directly first, then record it on the undo stack exactly the way
     // EditorGraphicsScene's own mouse handlers do (see EditorTab's SelectionChanged connection -
     // that's also a "mutate first, push the command after" flow, not push-then-apply -
-    // SetSelectionCommand's own first redo() is a no-op by design, assuming the caller already
+    // SetSelectionCommand's own first redo() changes nothing by design, as the caller already
     // applied it). Earlier this bypassed the undo stack entirely, which "worked" for the tree's
     // own display but left the undo stack's idea of the current selection stale - undoing some
     // unrelated later command could then restore a selection from *before* a tree click that, as
     // far as the undo stack was concerned, never happened. Going through SetSelectionCommand like
     // every other selection change keeps that one source of truth. It also does not reintroduce a
-    // full tree rebuild: NotifyTabOpened's indexChanged handler already special-cases any
-    // SetSelectionCommand (regardless of what triggered it) to just re-sync highlighting instead.
+    // full tree rebuild: a selection change only re-highlights (see ModTreeTabObserver).
     EditorGraphicsScene& scene = pTab->GetScene();
     QList<QGraphicsItem*> oldSelection = scene.selectedItems();
 
@@ -467,7 +671,7 @@ void ModTreeWidget::onItemSelectionChanged()
     QList<QGraphicsItem*> newSelection = scene.selectedItems();
     if (newSelection != oldSelection)
     {
-        pTab->AddCommand(new SetSelectionCommand(pTab, &scene, oldSelection, newSelection));
+        pTab->AddCommand(new SetSelectionCommand(pTab->GetSelection(), scene.HandlesOf(oldSelection), scene.HandlesOf(newSelection)));
     }
 
     // Selecting via the tree might have picked something that's currently scrolled off screen -
@@ -483,7 +687,19 @@ void ModTreeWidget::onItemDoubleClicked(QTreeWidgetItem* pItem, int /*column*/)
 {
     if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
     {
-        pLevelItem->setExpanded(!pLevelItem->isExpanded());
+        // The level's own settings (tints, music, ...) open in a tab; the arrow expands the level to its paths
+        mMainWindow->ShowLevel(pLevelItem->LevelDir());
+        return;
+    }
+    if (dynamic_cast<GameTreeItem*>(pItem))
+    {
+        mMainWindow->ShowGame();
+        return;
+    }
+    if (auto* pPage = dynamic_cast<GamePageTreeItem*>(pItem))
+    {
+        mMainWindow->ShowGame();
+        mMainWindow->ShowGamePage(pPage->Page());
         return;
     }
 
@@ -547,7 +763,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
     menu.setObjectName("modTreeContextMenu");
 
     const auto* pModRoot = dynamic_cast<ModTreeItem*>(pItem);
-    const bool isModRoot = pModRoot && pModRoot->Type() == ModTreeItem::eType::eModRoot;
+    const bool isModRoot = pModRoot && (pModRoot->Type() == ModTreeItem::eType::eModRoot || pModRoot->Type() == ModTreeItem::eType::eLevels);
 
     if (!pItem || isModRoot)
     {
@@ -555,6 +771,10 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewLevelAction->setObjectName("actionNewLevel");
         connect(pNewLevelAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevel);
         menu.addAction(pNewLevelAction);
+        auto* pNewBasedAction = new QAction(tr("New Level Based On..."), &menu);
+        pNewBasedAction->setObjectName("actionNewLevelBasedOn");
+        connect(pNewBasedAction, &QAction::triggered, this, &ModTreeWidget::PromptNewLevelBasedOn);
+        menu.addAction(pNewBasedAction);
     }
     else if (auto* pLevelItem = dynamic_cast<LevelTreeItem*>(pItem))
     {
@@ -562,6 +782,14 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
         pNewPathAction->setObjectName("actionNewPath");
         connect(pNewPathAction, &QAction::triggered, this, [this, pLevelItem]() { PromptNewPath(pLevelItem); });
         menu.addAction(pNewPathAction);
+        auto* pRenameAction = new QAction(tr("Rename Level..."), &menu);
+        pRenameAction->setObjectName("actionRenameLevel");
+        connect(pRenameAction, &QAction::triggered, this, [this, pLevelItem]() { PromptRenameLevel(pLevelItem); });
+        menu.addAction(pRenameAction);
+        auto* pDeleteAction = new QAction(tr("Delete Level..."), &menu);
+        pDeleteAction->setObjectName("actionDeleteLevel");
+        connect(pDeleteAction, &QAction::triggered, this, [this, pLevelItem]() { PromptDeleteLevel(pLevelItem); });
+        menu.addAction(pDeleteAction);
     }
     else if (auto* pCameraItem = dynamic_cast<CameraTreeItem*>(pItem))
     {
@@ -583,9 +811,7 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
                 {
                     const QPoint scenePos(pCamera->mX * pTab->GetModel().CameraGridWidth(), pCamera->mY * pTab->GetModel().CameraGridHeight());
                     CameraManager cameraManager(this, pTab, &scenePos);
-                    pTab->SetCameraManagerDialog(&cameraManager);
-                    cameraManager.exec();
-                    pTab->SetCameraManagerDialog(nullptr);
+                    Dialogs::Exec(cameraManager);
                 });
                 menu.addAction(pEditCameraAction);
             }
@@ -594,46 +820,111 @@ void ModTreeWidget::onCustomContextMenuRequested(const QPoint& pos)
 
     if (menu.actions().count() > 0)
     {
-        menu.exec(viewport()->mapToGlobal(pos));
+        Dialogs::ExecMenu(menu, viewport()->mapToGlobal(pos));
     }
 }
 
 void ModTreeWidget::PromptNewLevel()
 {
     bool ok = false;
-    const QString levelDir = QInputDialog::getText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const QString levelDir = Dialogs::GetText(this, tr("New Level"), tr("Level folder name (e.g. a 2-letter abbreviation)"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || levelDir.isEmpty())
     {
         return;
     }
     if (mMod->DiscoverLevels().contains(levelDir))
     {
-        QMessageBox::warning(this, tr("New Level"), tr("That level already exists."));
+        Dialogs::Warning(this, tr("New Level"), tr("That level already exists."));
         return;
     }
 
-    mMod->CreateLevel(levelDir);
-    SetMod(mMod);
+    // A folder with a level_info.json of the defaults, made all at once (a failure leaves nothing)
+    QString error;
+    if (!mMainWindow->AddModLevel(levelDir, QString(), &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptNewLevelBasedOn()
+{
+    bool ok = false;
+    const QString name = Dialogs::GetText(this, tr("New Level Based On..."), tr("Name of the new level"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty())
+    {
+        return;
+    }
+    QStringList choices = mMainWindow->Levels(mMod->mTargetGame).Names();
+    const QString from = Dialogs::GetItem(this, tr("New Level Based On..."), tr("Copy the values (level_info.json) of"), choices, 0, false, &ok);
+    if (!ok)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->AddModLevel(name, from, &error))
+    {
+        Dialogs::Warning(this, tr("New Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptRenameLevel(LevelTreeItem* pLevelItem)
+{
+    bool ok = false;
+    const QString to = Dialogs::GetText(this, tr("Rename Level"), tr("New name (the doors, wells and portals that name it and the game config follow)"), QLineEdit::Normal, pLevelItem->LevelDir(), &ok).trimmed();
+    if (!ok || to.isEmpty() || to == pLevelItem->LevelDir())
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->RenameModLevel(pLevelItem->LevelDir(), to, &error))
+    {
+        Dialogs::Warning(this, tr("Rename Level"), error);
+    }
+}
+
+void ModTreeWidget::PromptDeleteLevel(LevelTreeItem* pLevelItem)
+{
+    const QString name = pLevelItem->LevelDir();
+    const QStringList uses = mMainWindow->ModLevelUsages(name);
+    if (!uses.isEmpty())
+    {
+        Dialogs::Warning(this, tr("Delete Level"), tr("The level is named by:\n%1\n\nRemove those first.").arg(uses.join("\n")));
+        return;
+    }
+    if (Dialogs::Question(this, tr("Delete Level"), tr("Take level %1 out of the mod? Its folder goes to deleted_levels/ in the mod: nothing is deleted.").arg(name)) != QMessageBox::Yes)
+    {
+        return;
+    }
+    QString error;
+    if (!mMainWindow->DeleteModLevel(name, &error))
+    {
+        Dialogs::Warning(this, tr("Delete Level"), error);
+    }
 }
 
 void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
 {
     const QVector<int> existingIds = mMod->DiscoverPathIds(pLevelItem->LevelDir());
-    int suggestedId = 0;
+    int suggestedId = 1;
     while (existingIds.contains(suggestedId))
     {
         suggestedId++;
     }
 
     bool ok = false;
-    const int pathId = QInputDialog::getInt(this, tr("New Path"), tr("Path Id"), suggestedId, 0, 99, 1, &ok);
+    const int pathId = Dialogs::GetInt(this, tr("New Path"), tr("Path Id"), suggestedId, 1, 99, 1, &ok);
     if (!ok)
     {
         return;
     }
+    if (!Model::IsValidPathId(pathId))
+    {
+        Dialogs::Warning(this, tr("New Path"), tr("A path id is from 1 to 99."));
+        return;
+    }
     if (existingIds.contains(pathId))
     {
-        QMessageBox::warning(this, tr("New Path"), tr("That path id already exists in this level."));
+        Dialogs::Warning(this, tr("New Path"), tr("That path id already exists in this level."));
         return;
     }
 
@@ -650,9 +941,9 @@ void ModTreeWidget::PromptNewPath(LevelTreeItem* pLevelItem)
     if (!mMainWindow->CreateAndOpenNewPath(jsonFileName, pathId, mMod->mTargetGame))
     {
         delete pLevelItem->takeChild(pLevelItem->indexOfChild(pPathItem));
-        QMessageBox::warning(this, tr("New Path"), tr("Failed to create the new path."));
+        Dialogs::Warning(this, tr("New Path"), tr("Failed to create the new path."));
         return;
     }
 
-    mMod->RecordPathId(pLevelItem->LevelDir(), pathId);
+    mMod->RecordPathId(pLevelItem->LevelDir(), pathId, mMainWindow->GameLevelInfoFile(pLevelItem->LevelDir()));
 }

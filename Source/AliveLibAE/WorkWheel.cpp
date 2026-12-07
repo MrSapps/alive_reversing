@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "WorkWheel.hpp"
+#include "../relive_lib/ObjectInit/WorkWheelInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "stdlib.hpp"
@@ -31,7 +32,9 @@ WorkWheel::WorkWheel(relive::Path_WorkWheel* pTlv, const Guid& tlvId, ResourceMa
 
     GetAnimation().SetSemiTrans(true);
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    // Where a work wheel is, and the floor, ceiling or wall it is put on, is WorkWheelInit's
+    const WorkWheelInit::Result init = WorkWheelInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
     if (pTlv->mScale != relive::reliveScale::eFull)
@@ -56,26 +59,7 @@ WorkWheel::WorkWheel(relive::Path_WorkWheel* pTlv, const Guid& tlvId, ResourceMa
     mTurningTime = 0;
     mTurnOffWhenStopped = pTlv->mTurnOffWhenStopped;
 
-    PathLine* pathLine = nullptr;
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &pathLine,
-            &hitX,
-            &hitY,
-            (GetScale() == Scale::Fg) ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls))
-    {
-        mYPos = hitY;
-    }
-    else
-    {
-        mYPos += FP_FromInteger(20) * GetSpriteScale();
-    }
-
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
 
     SetDoPurpleLightEffect(true);
     mState = WheelStates::eIdle_0;

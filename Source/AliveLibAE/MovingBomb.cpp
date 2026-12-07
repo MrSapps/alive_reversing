@@ -2,6 +2,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "MovingBomb.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Engine.hpp"
 #include "Map.hpp"
@@ -21,23 +22,6 @@
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 
-static const TintEntry kMovingBombTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 97u, 97u, 97u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 // The one that plays the sound
 static WorldStatic<Guid> sMovingBombId("AE.MovingBomb.sMovingBombId", Guid{});
@@ -85,22 +69,15 @@ MovingBomb::MovingBomb(relive::Path_MovingBomb* pTlv, const Guid& tlvId, Resourc
         GetAnimation().SetRender(false);
     }
 
-    SetTint(kMovingBombTints, mMap.mCurrentLevel);
+    SetLevelTint("moving_bomb");
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos + FP_FromInteger(24),
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            CollisionMask(eTrackLine_8)))
+    // Where a moving bomb is put on its track line is MovingBombInit's
+    const TrackPoint init = MovingBombInit::Run(*pTlv, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mFound ? &gCollisions->mCollisionArray[init.mLineIndex] : nullptr;
+    if (init.mFound)
     {
-        mYPos = hitY;
-        mXPos = hitX;
+        mYPos = FP_FromRaw(init.mYRaw);
+        mXPos = FP_FromRaw(init.mXRaw);
     }
 
     CreateShadow();

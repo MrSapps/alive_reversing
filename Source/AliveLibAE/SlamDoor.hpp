@@ -23,7 +23,7 @@ public:
     SlamDoor(relive::Path_SlamDoor* tlv_params, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~SlamDoor();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_SlamDoor* pTlv, const Guid& tlvId);
 
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     virtual void VUpdate() override;

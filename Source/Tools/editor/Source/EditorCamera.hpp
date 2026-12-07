@@ -4,7 +4,7 @@
 #include <vector>
 #include <memory>
 
-#include <QPixmap> // TODO: Not sure if we wanted any Qt stuff in the model
+#include "ImageStore.hpp"
 
 class MapObjectBase;
 using UP_MapObjectBase = std::unique_ptr<MapObjectBase>;
@@ -16,15 +16,21 @@ struct EditorCamera final
     int mX = 0;
     int mY = 0;
     std::vector<UP_MapObjectBase> mMapObjects;
+    // The area the camera is in (AE: "zulag_number" and "muds_in_area", both or neither in the file; they replace the hidden status boards): which zulag's tally the Mudokons saved and killed here count
+    // towards, and how many Mudokons the area has
+    bool mHasArea = false;
+    int mZulagNumber = 0;
+    int mMudsInArea = 0;
 
     class CameraImageAndLayers final
     {
     public:
-        QPixmap mCameraImage;
-        QPixmap mForegroundLayer;
-        QPixmap mBackgroundLayer;
-        QPixmap mForegroundWellLayer;
-        QPixmap mBackgroundWellLayer;
+        // Refs into the editor's ImageStore: the pixels are not held here.
+        ImageRef mCameraImage;
+        ImageRef mForegroundLayer;
+        ImageRef mBackgroundLayer;
+        ImageRef mForegroundWellLayer;
+        ImageRef mBackgroundWellLayer;
     };
     CameraImageAndLayers mCameraImageandLayers;
 

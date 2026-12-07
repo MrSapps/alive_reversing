@@ -1,10 +1,10 @@
 #include "StringProperty.hpp"
-#include "ChangeStringPropertyCommand.hpp"
+#include "PropertyTreeWidget.hpp"
 #include <QComboBox>
 #include <QLineEdit>
 
-StringProperty::StringProperty(QUndoStack& undoStack, QTreeWidgetItem* pParent, QString propertyName, std::string* pProperty)
-    : PropertyTreeItemBase(pParent, QStringList{ propertyName, pProperty->c_str() }), mProperty(pProperty),  mUndoStack(undoStack)
+StringProperty::StringProperty(PropertyTreeWidget* pTree, QTreeWidgetItem* pParent, QString propertyName, std::string* pProperty)
+    : PropertyTreeItemBase(pParent, QStringList{ propertyName, pProperty->c_str() }), mProperty(pProperty),  mTree(pTree)
 {
     mPrevValue = mProperty->c_str();
 }
@@ -12,6 +12,7 @@ StringProperty::StringProperty(QUndoStack& undoStack, QTreeWidgetItem* pParent, 
 QWidget* StringProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 {
     auto edit = new QLineEdit(pParent);
+    edit->setObjectName(QString("propertyEditor_%1").arg(text(0)));
     edit->setText(mProperty->c_str());
     edit->setMaxLength(20);
 
@@ -21,7 +22,17 @@ QWidget* StringProperty::GetEditorWidget(PropertyTreeWidget* pParent)
             {
                 if (!edit->text().isEmpty())
                 {
-                    mUndoStack.push(new ChangeStringPropertyCommand(pParent, mProperty, text(0), mPrevValue, edit->text()));
+                    const QString oldValue = mPrevValue;
+                    const QString newValue = edit->text();
+                    mTree->EditShown(
+                        [&]()
+                        {
+                            *mProperty = newValue.toStdString();
+                        },
+                        [&]()
+                        {
+                            return PropertyTreeWidget::FieldChange{text(0).trimmed(), oldValue, newValue};
+                        });
                     mPrevValue = mProperty->c_str();
                     pParent->setItemWidget(this, 1, nullptr);
                 }
@@ -34,4 +45,5 @@ QWidget* StringProperty::GetEditorWidget(PropertyTreeWidget* pParent)
 void StringProperty::Refresh()
 {
     setText(1, mProperty->c_str());
+    mPrevValue = mProperty->c_str();
 }

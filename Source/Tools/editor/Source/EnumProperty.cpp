@@ -1,59 +1,38 @@
 #include "../../relive_lib/Types.hpp"
 #include "EnumProperty.hpp"
-#include "ChangeEnumPropertyCommand.hpp"
-#include "IGraphicsItem.hpp"
+#include "PropertyTreeWidget.hpp"
 #include <QComboBox>
 
-
-ChangeEnumPropertyCommand::ChangeEnumPropertyCommand(LinkedEnumProperty linkedProperty, EnumPropertyChangeData propertyData)
-    : mLinkedProperty(linkedProperty), mPropertyData(propertyData)
-{
-    setText(QString("Change property %1 from %2 to %3").arg(mLinkedProperty.mFieldName, mPropertyData.mOldEnumName, mPropertyData.mNewEnumName));
-}
-
-void ChangeEnumPropertyCommand::undo()
-{
-    auto pProperty = static_cast<EnumPropertyBase*>(mLinkedProperty.mTree->FindObjectPropertyByKey(mLinkedProperty.mEnumKey));
-    pProperty->VSetEnumFromIdx(mPropertyData.mOldIdx);
-    pProperty->Refresh();
-    mLinkedProperty.mGraphicsItem->SyncInternalObject();
-}
-
-void ChangeEnumPropertyCommand::redo()
-{
-    auto pProperty = static_cast<EnumPropertyBase*>(mLinkedProperty.mTree->FindObjectPropertyByKey(mLinkedProperty.mEnumKey));
-    pProperty->VSetEnumFromIdx(mPropertyData.mNewIdx);
-    pProperty->Refresh();
-    mLinkedProperty.mGraphicsItem->SyncInternalObject();
-}
-
-EnumPropertyBase::EnumPropertyBase(s32 oldIdx, void* pEnumValue, const char* fieldName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
+EnumPropertyBase::EnumPropertyBase(void* /*pEnumValue*/, const char* fieldName, PropertyTreeWidget* pTree)
     : PropertyTreeItemBase()
-    , mOldIdx(oldIdx)
-    , mEnumVale(pEnumValue)
     , mFieldName(fieldName)
-    , mUndoStack(undoStack)
-    , mGraphicsItem(pGraphicsItem)
+    , mTree(pTree)
 {
     setText(0, mFieldName);
 }
 
-QWidget* EnumPropertyBase::GetEditorWidget(PropertyTreeWidget* pParent)
+QWidget* EnumPropertyBase::GetEditorWidget(PropertyTreeWidget* /*pParent*/)
 {
-    mCombo = new QComboBox(pParent);
+    mCombo = new QComboBox(mTree);
+    mCombo->setObjectName(QString("propertyEditor_%1").arg(mFieldName));
     VPopulateEnumCombo(mCombo);
     Refresh();
 
-    connect(mCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [pParent, this](int newIndex)
+    connect(mCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int newIndex)
         {
             if (newIndex != -1 && mOldIdx != newIndex)
             {
-                const auto savedOldIdx = mOldIdx;
-                mOldIdx = newIndex;
-
-                mUndoStack.push(new ChangeEnumPropertyCommand(
-                    LinkedEnumProperty(pParent, mFieldName, mEnumVale, this->mGraphicsItem),
-                    EnumPropertyChangeData(VGetEnumName(savedOldIdx), VGetEnumName(newIndex), savedOldIdx, newIndex)));
+                const s32 oldIdx = mOldIdx;
+                mTree->EditShown(
+                    [&]()
+                    {
+                        VSetEnumFromIdx(newIndex);
+                    },
+                    [&]()
+                    {
+                        return PropertyTreeWidget::FieldChange{mFieldName, VGetEnumName(oldIdx), VGetEnumName(newIndex)};
+                    });
+                Refresh();
             }
         });
 
@@ -66,6 +45,9 @@ QWidget* EnumPropertyBase::GetEditorWidget(PropertyTreeWidget* pParent)
 
 void EnumPropertyBase::Refresh()
 {
+    // Take the index from the model: it is what is stored, whoever changed it (an edit, an undo).
+    mOldIdx = VReadEnumIdx();
+
     // Update the text to match the enum value via its index
     setText(1, VGetEnumName(mOldIdx));
 
@@ -75,4 +57,3 @@ void EnumPropertyBase::Refresh()
         mCombo->setCurrentIndex(mOldIdx);
     }
 }
-

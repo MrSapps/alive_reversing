@@ -4,6 +4,31 @@
 #include "EnumSerialization.hpp"
 #include "CommonTypesSerialization.hpp"
 
+void to_json(nlohmann::json& j, const SwitchId& p)
+{
+    if (p.mName.empty())
+    {
+        j = p.mId;
+    }
+    else
+    {
+        j = p.mName;
+    }
+}
+
+void from_json(const nlohmann::json& j, SwitchId& p)
+{
+    p = SwitchId();
+    if (j.is_string())
+    {
+        p.mName = j.get<std::string>();
+    }
+    else
+    {
+        p.mId = j.get<u16>();
+    }
+}
+
 void to_json(nlohmann::json& j, const PathLine& p)
 {
     j = nlohmann::json{
@@ -46,6 +71,7 @@ void from_json(const nlohmann::json& j, RGB16& p)
     j.at("b").get_to(p.b);
 }
 
+// A switch field: the number of a level switch, or the name of a global switch
 namespace relive {
 
 // Path_TLV
@@ -122,6 +148,11 @@ void to_json(nlohmann::json& j, const Path_ContinuePoint& p)
         {"scale", p.mScale},
         {"save_file_id", p.mSaveFileId},
     };
+    // Only where it is set: a path file without it stays as it is when it is opened and saved
+    if (p.mSnapshotMuds)
+    {
+        j["snapshot_muds"] = true;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_ContinuePoint& p)
@@ -132,6 +163,8 @@ void from_json(const nlohmann::json& j, Path_ContinuePoint& p)
     j.at("clear_to_id").get_to(p.mClearToId);
     j.at("elum_restarts").get_to(p.mElumRestarts);
     j.at("abe_direction").get_to(p.mAbeSpawnDir);
+    // Data from before the key has none
+    p.mSnapshotMuds = j.value("snapshot_muds", false);
 
     j.at("scale").get_to(p.mScale);
     j.at("save_file_id").get_to(p.mSaveFileId);
@@ -142,22 +175,28 @@ void to_json(nlohmann::json& j, const Path_LiftPoint& p)
     j = nlohmann::json{
         {"tlv_type", "lift_point"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"lift_point_id", p.mLiftPointId},
         {"is_start_point", p.mIsStartPoint},
         {"lift_point_stop_type", p.mLiftPointStopType},
         {"scale", p.mScale},
         {"ignore_lift_mover", p.mIgnoreLiftMover},
+        {"wheel_squeaks_every_frame", p.mWheelSqueaksEveryFrame},
+        {"wheel_in_front_of_lift", p.mWheelInFrontOfLift},
     };
 }
 
 void from_json(const nlohmann::json& j, Path_LiftPoint& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("lift_point_id").get_to(p.mLiftPointId);
     j.at("is_start_point").get_to(p.mIsStartPoint);
     j.at("lift_point_stop_type").get_to(p.mLiftPointStopType);
     j.at("scale").get_to(p.mScale);
     j.at("ignore_lift_mover").get_to(p.mIgnoreLiftMover);
+    p.mWheelSqueaksEveryFrame = j.value("wheel_squeaks_every_frame", p.mWheelSqueaksEveryFrame);
+    p.mWheelInFrontOfLift = j.value("wheel_in_front_of_lift", p.mWheelInFrontOfLift);
 }
 
 // Path_Dove
@@ -192,6 +231,10 @@ void to_json(nlohmann::json& j, const Path_RockSack& p)
         {"scale", p.mScale},
         {"rock_amount", p.mRockAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_RockSack& p)
@@ -202,6 +245,7 @@ void from_json(const nlohmann::json& j, Path_RockSack& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("rock_amount").get_to(p.mRockAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 void to_json(nlohmann::json& j, const Path_ZBall& p)
@@ -212,6 +256,7 @@ void to_json(nlohmann::json& j, const Path_ZBall& p)
         {"start_pos", p.mStartPos},
         {"scale", p.mScale},
         {"speed", p.mSpeed},
+        {"use_start_pos_effects", p.mUseStartPosEffects},
     };
 }
 
@@ -221,6 +266,7 @@ void from_json(const nlohmann::json& j, Path_ZBall& p)
     j.at("start_pos").get_to(p.mStartPos);
     j.at("scale").get_to(p.mScale);
     j.at("speed").get_to(p.mSpeed);
+    p.mUseStartPosEffects = j.value("use_start_pos_effects", p.mUseStartPosEffects);
 }
 
 // Path_FallingItem
@@ -229,22 +275,32 @@ void to_json(nlohmann::json& j, const Path_FallingItem& p)
     j = nlohmann::json{
         {"tlv_type", "falling_item"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"scale", p.mScale},
         {"fall_interval", p.mFallInterval},
         {"max_falling_items", p.mMaxFallingItems},
         {"reset_switch_id_after_use", p.mResetSwitchIdAfterUse},
+        {"tinted", p.mTinted},
+        {"tint_r", p.mTintR},
+        {"tint_g", p.mTintG},
+        {"tint_b", p.mTintB},
     };
 }
 
 void from_json(const nlohmann::json& j, Path_FallingItem& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("scale").get_to(p.mScale);
     j.at("fall_interval").get_to(p.mFallInterval);
     j.at("max_falling_items").get_to(p.mMaxFallingItems);
     j.at("reset_switch_id_after_use").get_to(p.mResetSwitchIdAfterUse);
+    p.mTinted = j.value("tinted", p.mTinted);
+    p.mTintR = j.value("tint_r", p.mTintR);
+    p.mTintG = j.value("tint_g", p.mTintG);
+    p.mTintB = j.value("tint_b", p.mTintB);
 }
 
 void to_json(nlohmann::json& j, const Path_PullRingRope& p)
@@ -252,6 +308,7 @@ void to_json(nlohmann::json& j, const Path_PullRingRope& p)
     j = nlohmann::json{
         {"tlv_type", "pull_ring_rope"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"action", p.mAction},
         {"rope_length", p.mRopeLength},
@@ -265,6 +322,7 @@ void to_json(nlohmann::json& j, const Path_PullRingRope& p)
 void from_json(const nlohmann::json& j, Path_PullRingRope& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("action").get_to(p.mAction);
     j.at("rope_length").get_to(p.mRopeLength);
@@ -300,6 +358,7 @@ void to_json(nlohmann::json& j, const Path_Hoist& p)
         {"hoist_type", p.mHoistType},
         {"grab_direction", p.mGrabDirection},
         {"scale", p.mScale},
+        {"rocks", p.mRocks},
     };
 }
 
@@ -309,6 +368,7 @@ void from_json(const nlohmann::json& j, Path_Hoist& p)
     j.at("hoist_type").get_to(p.mHoistType);
     j.at("grab_direction").get_to(p.mGrabDirection);
     j.at("scale").get_to(p.mScale);
+    p.mRocks = j.value("rocks", p.mRocks);
 }
 
 void to_json(nlohmann::json& j, const Path_TrapDoor& p)
@@ -316,6 +376,7 @@ void to_json(nlohmann::json& j, const Path_TrapDoor& p)
     j = nlohmann::json{
         {"tlv_type", "trap_door"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"start_state", p.mStartState},
         {"self_closing", p.mSelfClosing},
@@ -329,6 +390,7 @@ void to_json(nlohmann::json& j, const Path_TrapDoor& p)
 void from_json(const nlohmann::json& j, Path_TrapDoor& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("start_state").get_to(p.mStartState);
     j.at("self_closing").get_to(p.mSelfClosing);
@@ -504,6 +566,7 @@ void to_json(nlohmann::json& j, const Path_Lever& p)
     j = nlohmann::json{
         {"tlv_type", "lever"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"action", p.mAction},
         {"scale", p.mScale},
         {"on_sound", p.mOnSound},
@@ -517,6 +580,7 @@ void to_json(nlohmann::json& j, const Path_Lever& p)
 void from_json(const nlohmann::json& j, Path_Lever& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("action").get_to(p.mAction);
     j.at("scale").get_to(p.mScale);
     j.at("on_sound").get_to(p.mOnSound);
@@ -561,6 +625,7 @@ void to_json(nlohmann::json& j, const Path_BirdPortal& p)
         {"movie_all_done_1", p.mMovieAllDone1},
         {"movie_all_done_2", p.mMovieAllDone2},
         {"movie_all_done_3", p.mMovieAllDone3},
+        {"movie_switches", p.mMovieSwitches},
         {"portal_type", p.mPortalType},
         {"mud_count_for_shrykull", p.mMudCountForShrykull},
         {"create_portal_switch_id", p.mCreatePortalSwitchId},
@@ -582,6 +647,7 @@ void from_json(const nlohmann::json& j, Path_BirdPortal& p)
     j.at("movie_all_done_1").get_to(p.mMovieAllDone1);
     j.at("movie_all_done_2").get_to(p.mMovieAllDone2);
     j.at("movie_all_done_3").get_to(p.mMovieAllDone3);
+    p.mMovieSwitches = j.value("movie_switches", std::vector<SwitchId>());
     j.at("portal_type").get_to(p.mPortalType);
     j.at("mud_count_for_shrykull").get_to(p.mMudCountForShrykull);
     j.at("create_portal_switch_id").get_to(p.mCreatePortalSwitchId);
@@ -816,6 +882,9 @@ void to_json(nlohmann::json& j, const Path_RollingBall& p)
         {"release_switch_id", p.mReleaseSwitchId},
         {"max_speed", p.mMaxSpeed},
         {"acceleration", p.mAcceleration},
+        {"ends_as_crushed_bees", p.mEndsAsCrushedBees},
+        {"crushed_bees_x", p.mCrushedBeesX},
+        {"crushed_bees_y", p.mCrushedBeesY},
     };
 }
 
@@ -827,6 +896,9 @@ void from_json(const nlohmann::json& j, Path_RollingBall& p)
     j.at("release_switch_id").get_to(p.mReleaseSwitchId);
     j.at("max_speed").get_to(p.mMaxSpeed);
     j.at("acceleration").get_to(p.mAcceleration);
+    p.mEndsAsCrushedBees = j.value("ends_as_crushed_bees", p.mEndsAsCrushedBees);
+    p.mCrushedBeesX = j.value("crushed_bees_x", p.mCrushedBeesX);
+    p.mCrushedBeesY = j.value("crushed_bees_y", p.mCrushedBeesY);
 }
 
 void to_json(nlohmann::json& j, const Path_MotionDetector& p)
@@ -891,6 +963,7 @@ void to_json(nlohmann::json& j, const Path_SligBoundLeft& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -900,6 +973,7 @@ void from_json(const nlohmann::json& j, Path_SligBoundLeft& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligBoundRight
@@ -911,6 +985,7 @@ void to_json(nlohmann::json& j, const Path_SligBoundRight& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -920,6 +995,7 @@ void from_json(const nlohmann::json& j, Path_SligBoundRight& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligPersist
@@ -931,6 +1007,7 @@ void to_json(nlohmann::json& j, const Path_SligPersist& p)
         {"slig_bound_id", p.mSligBoundId},
         {"disabled_resources_ao", p.mDisabledResourcesAO.Raw().all},
         {"disabled_resources_ae", p.mDisabledResourcesAE},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -940,6 +1017,7 @@ void from_json(const nlohmann::json& j, Path_SligPersist& p)
     j.at("slig_bound_id").get_to(p.mSligBoundId);
     j.at("disabled_resources_ao").get_to(p.mDisabledResourcesAO.Raw().all); // TODO: prob wrong
     j.at("disabled_resources_ae").get_to(p.mDisabledResourcesAE);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 void to_json(nlohmann::json& j, const Path_BackgroundAnimation& p)
@@ -1003,6 +1081,20 @@ void to_json(nlohmann::json& j, const Path_ElumStart& p)
 }
 
 void from_json(const nlohmann::json& j, Path_ElumStart& p)
+{
+    j.at("base").get_to(ToBase(p));
+}
+
+// Path_Elum (no fields of its own, like Path_ElumStart)
+void to_json(nlohmann::json& j, const Path_Elum& p)
+{
+    j = nlohmann::json{
+        {"tlv_type", "elum"},
+        {"base", ToBase(p)}
+    };
+}
+
+void from_json(const nlohmann::json& j, Path_Elum& p)
 {
     j.at("base").get_to(ToBase(p));
 }
@@ -1126,13 +1218,15 @@ void to_json(nlohmann::json& j, const Path_DeathDrop& p)
 {
     j = nlohmann::json{
         {"tlv_type", "death_drop"},
-        {"base", ToBase(p)}
+        {"base", ToBase(p)},
+        {"silent_for_mine_car", p.mSilentForMineCar},
     };
 }
 
 void from_json(const nlohmann::json& j, Path_DeathDrop& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mSilentForMineCar = j.value("silent_for_mine_car", p.mSilentForMineCar);
 }
 
 // Path_ChimeLock
@@ -1167,8 +1261,11 @@ void to_json(nlohmann::json& j, const Path_LCDStatusBoard& p)
         {"base", ToBase(p)},
         {"number_of_muds", p.mNumberOfMuds},
         {"zulag_number", p.mZulagNumber},
-        {"hide_board", p.mHideBoard},
     };
+    if (p.mHideBoard)
+    {
+        j["hide_board"] = true;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_LCDStatusBoard& p)
@@ -1176,7 +1273,7 @@ void from_json(const nlohmann::json& j, Path_LCDStatusBoard& p)
     j.at("base").get_to(ToBase(p));
     j.at("number_of_muds").get_to(p.mNumberOfMuds);
     j.at("zulag_number").get_to(p.mZulagNumber);
-    j.at("hide_board").get_to(p.mHideBoard);
+    p.mHideBoard = j.value("hide_board", false);
 }
 
 // Path_CreditsController
@@ -1233,6 +1330,10 @@ void to_json(nlohmann::json& j, const Path_MeatSack& p)
         {"scale", p.mScale},
         {"meat_amount", p.mMeatAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_MeatSack& p)
@@ -1243,6 +1344,7 @@ void from_json(const nlohmann::json& j, Path_MeatSack& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("meat_amount").get_to(p.mMeatAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 // Path_BeeNest
@@ -1460,7 +1562,8 @@ void to_json(nlohmann::json& j, const Path_Door& p)
         {"exit_direction", p.mExitDirection},
         {"close_on_exit", p.mCloseOnExit},
         {"clear_throwables", p.mClearThrowables},
-        {"theme", p.mTheme}
+        {"theme", p.mTheme},
+        {"exit_half_scale", p.mExitHalfScale},
     };
 }
 
@@ -1494,6 +1597,7 @@ void from_json(const nlohmann::json& j, Path_Door& p)
     j.at("close_on_exit").get_to(p.mCloseOnExit);
     j.at("clear_throwables").get_to(p.mClearThrowables);
     j.at("theme").get_to(p.mTheme);
+    p.mExitHalfScale = j.value("exit_half_scale", p.mExitHalfScale);
 }
 
 // Path_AbeStart
@@ -1721,6 +1825,7 @@ void to_json(nlohmann::json& j, const Path_FootSwitch& p)
     j = nlohmann::json{
         {"tlv_type", "foot_switch"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"switch_id", p.mSwitchId},
         {"scale", p.mScale},
         {"action", p.mAction},
@@ -1731,6 +1836,7 @@ void to_json(nlohmann::json& j, const Path_FootSwitch& p)
 void from_json(const nlohmann::json& j, Path_FootSwitch& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("switch_id").get_to(p.mSwitchId);
     j.at("scale").get_to(p.mScale);
     j.at("action").get_to(p.mAction);
@@ -2018,6 +2124,7 @@ void to_json(nlohmann::json& j, const Path_WellExpress& p)
         {"on_dest_path", p.mOnDestPath},
         {"on_dest_camera", p.mOnDestCamera},
         {"on_other_well_id", p.mOnOtherWellId},
+        {"once_switch", p.mOnceSwitch},
         {"emit_leaves", p.mEmitLeaves},
         {"leaf_x", p.mLeafX},
         {"leaf_y", p.mLeafY},
@@ -2052,15 +2159,17 @@ void from_json(const nlohmann::json& j, Path_WellExpress& p)
     j.at("on_dest_path").get_to(p.mOnDestPath);
     j.at("on_dest_camera").get_to(p.mOnDestCamera);
     j.at("on_other_well_id").get_to(p.mOnOtherWellId);
+    p.mOnceSwitch = j.value("once_switch", SwitchId());
     j.at("emit_leaves").get_to(p.mEmitLeaves);
     j.at("leaf_x").get_to(p.mLeafX);
     j.at("leaf_y").get_to(p.mLeafY);
     j.at("movie_1").get_to(p.mMovie1);
     j.at("movie_2").get_to(p.mMovie2);
     j.at("movie_3").get_to(p.mMovie3);
-    j.at("on_movie_1").get_to(p.mOnMovie1);
-    j.at("on_movie_2").get_to(p.mOnMovie2);
-    j.at("on_movie_3").get_to(p.mOnMovie3);
+    // (path_version 37 on: an older path has only the movie of the off destination, which its on one played too)
+    p.mOnMovie1 = j.value("on_movie_1", p.mMovie1);
+    p.mOnMovie2 = j.value("on_movie_2", p.mMovie2);
+    p.mOnMovie3 = j.value("on_movie_3", p.mMovie3);
 }
 
 // Path_Slog
@@ -2254,7 +2363,8 @@ void to_json(nlohmann::json& j, const Path_Slig& p)
     j = nlohmann::json{
         {"tlv_type", "slig"},
         {"base", ToBase(p)},
-        {"slig", ToSligBase(p)}
+        {"slig", ToSligBase(p)},
+        {"no_eyes_x_offset", p.mNoEyesXOffset},
     };
 }
 
@@ -2262,6 +2372,7 @@ void from_json(const nlohmann::json& j, Path_Slig& p)
 {
     j.at("base").get_to(ToBase(p));
     FromSligBase(j.at("slig"), p);
+    p.mNoEyesXOffset = j.value("no_eyes_x_offset", p.mNoEyesXOffset);
 }
 
 // Path_SligSpawner
@@ -2531,6 +2642,8 @@ void to_json(nlohmann::json& j, const Path_ExplosionSet& p)
         {"grid_spacing", p.mGridSpacing},
         {"increasing_grid_spacing", p.mIncreasingGridSpacing},
         {"scale", p.mScale},
+        {"air_explosions", p.mAirExplosions},
+        {"falling_item_theme", p.mFallingItemTheme},
     };
 }
 
@@ -2546,6 +2659,8 @@ void from_json(const nlohmann::json& j, Path_ExplosionSet& p)
     j.at("grid_spacing").get_to(p.mGridSpacing);
     j.at("increasing_grid_spacing").get_to(p.mIncreasingGridSpacing);
     j.at("scale").get_to(p.mScale);
+    p.mAirExplosions = j.value("air_explosions", p.mAirExplosions);
+    p.mFallingItemTheme = j.value("falling_item_theme", p.mFallingItemTheme);
 }
 
 // Path_BoneBag
@@ -2560,6 +2675,10 @@ void to_json(nlohmann::json& j, const Path_BoneBag& p)
         {"scale", p.mScale},
         {"bone_amount", p.mBoneAmount},
     };
+    if (!p.mTheme.empty())
+    {
+        j["theme"] = p.mTheme;
+    }
 }
 
 void from_json(const nlohmann::json& j, Path_BoneBag& p)
@@ -2570,6 +2689,7 @@ void from_json(const nlohmann::json& j, Path_BoneBag& p)
     j.at("vel_y").get_to(p.mVelY);
     j.at("scale").get_to(p.mScale);
     j.at("bone_amount").get_to(p.mBoneAmount);
+    p.mTheme = j.value("theme", std::string());
 }
 
 // Path_MineCar
@@ -2658,6 +2778,7 @@ void to_json(nlohmann::json& j, const Path_SlamDoor& p)
     j = nlohmann::json{
         {"tlv_type", "slam_door"},
         {"base", ToBase(p)},
+        {"theme", p.mTheme},
         {"start_closed", p.mStartClosed},
         {"scale", p.mScale},
         {"switch_id", p.mSwitchId},
@@ -2669,6 +2790,7 @@ void to_json(nlohmann::json& j, const Path_SlamDoor& p)
 void from_json(const nlohmann::json& j, Path_SlamDoor& p)
 {
     j.at("base").get_to(ToBase(p));
+    p.mTheme = j.value("theme", std::string());
     j.at("start_closed").get_to(p.mStartClosed);
     j.at("scale").get_to(p.mScale);
     j.at("switch_id").get_to(p.mSwitchId);
@@ -2810,6 +2932,7 @@ void to_json(nlohmann::json& j, const Path_Fleech& p)
         {"wake_up_switch_anger_value", p.mWakeUpSwitchAngerValue},
         {"can_wake_up_switch_id", p.mCanWakeUpSwitchId},
         {"persistant", p.mPersistant},
+        {"disabled", p.mDisabled},
     };
 }
 
@@ -2828,6 +2951,7 @@ void from_json(const nlohmann::json& j, Path_Fleech& p)
     j.at("wake_up_switch_anger_value").get_to(p.mWakeUpSwitchAngerValue);
     j.at("can_wake_up_switch_id").get_to(p.mCanWakeUpSwitchId);
     j.at("persistant").get_to(p.mPersistant);
+    p.mDisabled = j.value("disabled", p.mDisabled);
 }
 
 // Path_SlurgSpawner
@@ -2953,6 +3077,7 @@ void to_json(nlohmann::json& j, const Path_Glukkon& p)
         {"death_switch_id", p.mDeathSwitchId},
         {"play_movie_switch_id", p.mPlayMovieSwitchId},
         {"movie_name", p.mMovieName},
+        {"done_switch", p.mDoneSwitch},
     };
 }
 
@@ -2972,6 +3097,8 @@ void from_json(const nlohmann::json& j, Path_Glukkon& p)
     j.at("death_switch_id").get_to(p.mDeathSwitchId);
     j.at("play_movie_switch_id").get_to(p.mPlayMovieSwitchId);
     j.at("movie_name").get_to(p.mMovieName);
+    // Data from before the story's switches has none
+    p.mDoneSwitch = j.value("done_switch", SwitchId());
 }
 
 void to_json(nlohmann::json& j, const Path_CrawlingSligButton& p)

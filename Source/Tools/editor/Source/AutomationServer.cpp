@@ -1,4 +1,5 @@
 #include "AutomationServer.hpp"
+#include "Dialogs.hpp"
 #include "AutomationCommands.hpp"
 
 #include <QLocalServer>
@@ -88,7 +89,13 @@ bool AutomationServer::Listen(const QString& name)
 {
     // Clear a stale socket file/pipe name from a previous run that didn't shut down cleanly.
     QLocalServer::removeServer(name);
-    return mServer->listen(name);
+    const bool listening = mServer->listen(name);
+    if (listening)
+    {
+        // An automated editor must never sit in a modal nobody answers (see Dialogs)
+        Dialogs::SetWatchdogMs(1000);
+    }
+    return listening;
 }
 
 QString AutomationServer::ErrorString() const
@@ -185,6 +192,7 @@ void AutomationServer::OnDisconnected()
 
 void AutomationServer::HandleFrame(QLocalSocket* socket, const nlohmann::json& request)
 {
+    Dialogs::NoteCommand();
     nlohmann::json response;
     response["id"] = request.value("id", nlohmann::json());
     qCInfo(lcAutomation) << "handling id" << response["id"].dump().c_str() << request.value("cmd", std::string()).c_str()
@@ -199,13 +207,25 @@ void AutomationServer::HandleFrame(QLocalSocket* socket, const nlohmann::json& r
         const std::string cmd = request.at("cmd").get<std::string>();
 
         std::optional<nlohmann::json> domainResult;
-        if (mDomainCommandHandler)
+        if (cmd == "set_dialog_timeout_ms")
+        {
+            Dialogs::SetWatchdogMs(request.at("ms").get<int>());
+            domainResult = nlohmann::json::object();
+        }
+        else if (mDomainCommandHandler)
         {
             domainResult = mDomainCommandHandler(cmd, request);
         }
 
         response["result"] = domainResult ? *domainResult : Automation::ExecuteCommand(mRoot, cmd, request);
         response["ok"] = true;
+        // A modal the command opened that nothing answered was closed by the watchdog: the command did not do what it was asked
+        const QString unanswered = Dialogs::TakeUnanswered();
+        if (!unanswered.isEmpty())
+        {
+            response["ok"] = false;
+            response["error"] = ("not answered, closed by the watchdog: " + unanswered).toStdString();
+        }
     }
     catch (const std::exception& e)
     {

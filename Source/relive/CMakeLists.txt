@@ -87,6 +87,191 @@ add_test(NAME automation_invisible_restore_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/invisible_restore_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# Hiding objects and starting elsewhere while Abe is dying: no use after free
+add_test(NAME automation_hide_and_restart
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/hide_and_restart.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_rock_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/rock_idle.json
+        -DLVL=mines -DP=4 -DC=1 -DTYPE=eRockSack -DCOUNT=1
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_rock
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_bone_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/bone_idle.json
+        -DLVL=bonewerkz -DP=1 -DC=14 -DTYPE=eBoneBag -DCOUNT=1
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_bone
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
+# A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
+add_test(NAME automation_old_save_meat_sack
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_save_sack.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/meat_idle.json
+        -DLVL=mudomo_vault -DP=4 -DC=5 -DTYPE=eMeatSack -DCOUNT=2
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_meat
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
+# A mod's game_config.json is laid over the game's section by section (DATA_DRIVEN.md section 16)
+add_test(NAME automation_config_merge_none_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=none "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_none_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_complete_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=complete "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_complete_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_partial_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=partial "-DCONFIG={\"global_switches\": [\"merge_test_switch\"]}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_partial_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_union_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=union -DCONFIG=
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_union_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_empty_rules_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=empty_rules "-DCONFIG={\"rules\": []}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_empty_rules_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_start_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR} -DGAME=ae
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=start "-DCONFIG={\"start\": {\"level\": \"bonewerkz\", \"path\": 11, \"camera\": 10}}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_start_ae
+         -DSTART_LEVEL=bonewerkz
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_none_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=none "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_none_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_complete_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=complete "-DCONFIG="
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_complete_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_partial_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=partial "-DCONFIG={\"global_switches\": [\"merge_test_switch\"]}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_partial_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_union_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=union -DCONFIG=
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_union_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_empty_rules_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=empty_rules "-DCONFIG={\"rules\": []}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_empty_rules_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+add_test(NAME automation_config_merge_start_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/config_merge.txt
+        -DMODE=start "-DCONFIG={\"start\": {\"level\": \"rupture_farms\", \"path\": 15, \"camera\": 7}}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/config_merge_start_ao
+         -DSTART_LEVEL=rupture_farms
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_config_merge.cmake)
+
+# A refused pickup makes Abe say his angry word, once for each attempt (DATA_DRIVEN.md 15.9): the log has one line for each
+add_test(NAME automation_throwable_refusal_speaks_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refuse_other_type_ae.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+add_test(NAME automation_throwable_refusal_speaks_once_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refusal_speaks_once_ae.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+add_test(NAME automation_throwable_refusal_speaks_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refuse_other_type_ao.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+add_test(NAME automation_throwable_refusal_speaks_once_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/throwable_refusal_speaks_once_ao.txt
+        "-DEXPECT_PATTERN=\\[refused pickup\\]" -DEXPECT_COUNT=2
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# -start=<level>,<path>,<camera>,<x>,<y> begins at that camera with Abe at x
+add_test(NAME automation_start_option
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_option
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_option.cmake)
+
+# -start with a mod whose config start names another level: the -start wins (only one new game)
+add_test(NAME automation_start_wins_over_config_start
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+
+# ...the same in AO, with a config start that has x and y (a place in the other level)
+add_test(NAME automation_start_wins_over_config_start_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME=ao -DGAME_ARGS=-AO
+        "-DSTART=rupture_farms,15,7" -DWANT_LEVEL=rupture_farms -DWANT_PATH=15 -DWANT_CAMERA=7
+        "-DCONFIG_START={\"level\": \"monsaic_lines\", \"path\": 1, \"camera\": 2, \"x\": 400, \"y\": 200}"
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_wins_ao.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+add_test(NAME automation_start_wins_over_config_start_xy
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        "-DCONFIG_START={\"level\": \"mines\", \"path\": 1, \"camera\": 3, \"x\": 500, \"y\": 300, \"scale\": \"half\", \"at\": \"continue_point\"}"
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/start_option.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/start_wins_xy
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_start_wins.cmake)
+
 # The same script run twice must hash the whole world the same on every frame
 add_test(NAME automation_determinism
     COMMAND ${CMAKE_COMMAND}
@@ -109,6 +294,30 @@ add_test(NAME bot_goto_ao
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a start (the automation's, which is also a mod's config start) takes the first checkpoint at the start, so dying respawns Abe there, not at x 0
+add_test(NAME automation_ao_restart_after_start
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_restart_after_start.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"): carried across a path of another type and thrown as it was, no pick up of another
+# type, the pick up of his own, the pick up of what lies when he carries none, and a quicksave that keeps the type
+foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
+foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwable_recollect_own_type_ao throwable_pick_up_when_empty_ao throwable_quickload_ao)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
 
 # ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
 # replay to the same world with no bot and no death

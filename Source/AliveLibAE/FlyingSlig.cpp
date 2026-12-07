@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "FlyingSlig.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/Events.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -204,22 +205,14 @@ FlyingSlig::FlyingSlig(relive::Path_FlyingSlig* pTlv, const Guid& tlvId, Resourc
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    FP hitX = {};
-    FP hitY = {};
-    gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &BaseAliveGameObjectCollisionLine,
-        &hitX,
-        &hitY,
-        CollisionMask(eTrackLine_8));
+    // Where a flying Slig is put on its track line is FlyingSligInit's
+    const TrackPoint init = FlyingSligInit::Run(*pTlv, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mFound ? &gCollisions->mCollisionArray[init.mLineIndex] : nullptr;
 
     if (BaseAliveGameObjectCollisionLine)
     {
-        mXPos = FP_FromInteger(BaseAliveGameObjectCollisionLine->mRect.x);
-        mYPos = FP_FromInteger(BaseAliveGameObjectCollisionLine->mRect.y);
+        mXPos = FP_FromRaw(init.mXRaw);
+        mYPos = FP_FromRaw(init.mYRaw);
         sub_4348A0();
         field_194 = FP_FromInteger(0);
     }
@@ -448,7 +441,7 @@ FlyingSlig::~FlyingSlig()
     {
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

@@ -16,9 +16,4 @@ public:
     {
 
     }
-
-    const void* GetPropertyLookUpKey() const override
-    {
-        return nullptr;
-    }
 };

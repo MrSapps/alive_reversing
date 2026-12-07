@@ -26,29 +26,20 @@ ShadowZone::ShadowZone(relive::Path_ShadowZone* pTlv, const Guid& tlvId, Resourc
 
     mTlvId = tlvId;
 
-    mMidX = pTlv->Width() / 2;
-    mMidY = pTlv->Height() / 2;
-
-    mCentreX = mMidX + pTlv->mTopLeftX;
-    mCentreY = mMidY + pTlv->mTopLeftY;
-
-    mCentreMidX = mMidX - 75;
-    if (mCentreMidX < 0)
-    {
-        mCentreMidX = 0;
-    }
-
-    mCentreMidY = mMidY - 75;
-    if (mCentreMidY < 0)
-    {
-        mCentreMidY = 0;
-    }
-
-    mRed = FP_FromInteger(pTlv->mRGB.r);
-    mGreen = FP_FromInteger(pTlv->mRGB.g);
-    mBlue = FP_FromInteger(pTlv->mRGB.b);
-
-    mScale = pTlv->mScale;
+    static_assert(static_cast<s32>(relive::Path_ShadowZone::Scale::eBoth) == static_cast<s32>(ShadowZoneColour::Scale::eBoth)
+                      && static_cast<s32>(relive::Path_ShadowZone::Scale::eHalf) == static_cast<s32>(ShadowZoneColour::Scale::eHalf)
+                      && static_cast<s32>(relive::Path_ShadowZone::Scale::eFull) == static_cast<s32>(ShadowZoneColour::Scale::eFull),
+                  "ShadowZoneColour::Scale is Path_ShadowZone::Scale");
+    ShadowZoneColour::Zone zone;
+    zone.mLeft = pTlv->mTopLeftX;
+    zone.mTop = pTlv->mTopLeftY;
+    zone.mWidth = pTlv->Width();
+    zone.mHeight = pTlv->Height();
+    zone.mRed = pTlv->mRGB.r;
+    zone.mGreen = pTlv->mRGB.g;
+    zone.mBlue = pTlv->mRGB.b;
+    zone.mScale = static_cast<ShadowZoneColour::Scale>(pTlv->mScale);
+    mPrepared = ShadowZoneColour::Prepare(zone);
 }
 
 void ShadowZone::ShadowZones_Calculate_Colour(s32 xpos, s32 ypos, Scale scale, s16* r, s16* g, s16* b)
@@ -61,55 +52,10 @@ void ShadowZone::ShadowZones_Calculate_Colour(s32 xpos, s32 ypos, Scale scale, s
             break;
         }
 
-        if (pShadow->ApplysToScale(scale))
-        {
-            FP amount = {};
-
-            // TODO: This was probably a reference, refactor later
-            pShadow->GetColourAmount(&amount, static_cast<s16>(xpos), static_cast<s16>(ypos));
-
-            *r = FP_GetExponent(FP_FromInteger(*r) + (pShadow->mRed * amount));
-            *b = FP_GetExponent(FP_FromInteger(*b) + (pShadow->mBlue * amount));
-
-            // NOTE: Never seems to be enabled, a debugging feature so instead of being hidden
-            // in the shadow zones you appear green.
-            //if (!word_5076F4))
-            {
-                *g = FP_GetExponent(FP_FromInteger(*g) + (pShadow->mGreen * amount));
-            }
-        }
+        ShadowZoneColour::Add(pShadow->mPrepared, xpos, ypos, scale == Scale::Bg, *r, *g, *b);
     }
 
-    // Clamp min/max
-    if (*r > 255)
-    {
-        *r = 255;
-    }
-
-    if (*r < 0)
-    {
-        *r = 0;
-    }
-
-    if (*g > 255)
-    {
-        *g = 255;
-    }
-
-    if (*g < 0)
-    {
-        *g = 0;
-    }
-
-    if (*b > 255)
-    {
-        *b = 255;
-    }
-
-    if (*b < 0)
-    {
-        *b = 0;
-    }
+    ShadowZoneColour::Clamp(*r, *g, *b);
 }
 
 ShadowZone::~ShadowZone()
@@ -125,19 +71,7 @@ void ShadowZone::VScreenChanged()
 
 s16 ShadowZone::ApplysToScale(Scale scale)
 {
-    if (mScale == relive::Path_ShadowZone::Scale::eBoth)
-    {
-        return 1;
-    }
-    else if (mScale == relive::Path_ShadowZone::Scale::eFull && scale == Scale::Fg)
-    {
-        return 1;
-    }
-    else if (mScale == relive::Path_ShadowZone::Scale::eHalf && scale == Scale::Bg)
-    {
-        return 1;
-    }
-    return 0;
+    return ShadowZoneColour::Applies(mPrepared, scale == Scale::Bg) ? 1 : 0;
 }
 
 void ShadowZone::VUpdate()
@@ -150,28 +84,5 @@ void ShadowZone::VUpdate()
 
 void ShadowZone::GetColourAmount(FP* pOut, s16 xpos, s16 ypos)
 {
-    const s32 deltaX = abs(xpos - mCentreX);
-    const s32 deltaY = abs(ypos - mCentreY);
-
-    if (deltaX > mMidX || deltaY > mMidY)
-    {
-        // Not in range
-        *pOut = FP_FromInteger(0);
-    }
-    else
-    {
-        if (deltaX > mCentreMidX)
-        {
-            // Partly in range
-            const FP midXDistance = FP_FromInteger(mMidX - mCentreMidX);
-            const FP value = midXDistance - FP_FromInteger(deltaX - mCentreMidX);
-
-            *pOut = value / midXDistance;
-        }
-        else
-        {
-            // Fully in range
-            *pOut = FP_FromInteger(1);
-        }
-    }
+    *pOut = ShadowZoneColour::Amount(mPrepared, xpos, ypos);
 }

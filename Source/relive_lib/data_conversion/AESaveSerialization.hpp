@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cstring>
+
 #include <nlohmann/json.hpp>
 #include "AESaveConverter.hpp"
 #include "CommonTypesSerialization.hpp"
+#include "../LevelRegistry.hpp"
 #include "../../AliveLibAE/GameSpeak.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../Events.hpp"
@@ -342,7 +345,6 @@ inline void to_json(nlohmann::json& j, const AnimatedObjectSaveState& p)
         {"xpos", p.mXPos},
         {"ypos", p.mYPos},
         {"path", p.mCurrentPath},
-        {"level", p.mCurrentLevel},
         {"vel_x", p.mVelX},
         {"vel_y", p.mVelY},
         {"red", p.mRed},
@@ -355,6 +357,7 @@ inline void to_json(nlohmann::json& j, const AnimatedObjectSaveState& p)
         {"apply_shadow_zone_colour", p.mApplyShadowZoneColour},
         {"do_purple_light_effect", p.mDoPurpleLightEffect},
     };
+    LevelRegistry::SaveNumber(j, "level", p.mCurrentLevel);
 }
 
 inline void from_json(const nlohmann::json& j, AnimatedObjectSaveState& p)
@@ -363,7 +366,7 @@ inline void from_json(const nlohmann::json& j, AnimatedObjectSaveState& p)
     j.at("xpos").get_to(p.mXPos);
     j.at("ypos").get_to(p.mYPos);
     j.at("path").get_to(p.mCurrentPath);
-    j.at("level").get_to(p.mCurrentLevel);
+    p.mCurrentLevel = LevelRegistry::LoadNumber(j, "level");
     j.at("vel_x").get_to(p.mVelX);
     j.at("vel_y").get_to(p.mVelY);
     j.at("red").get_to(p.mRed);
@@ -383,12 +386,12 @@ inline void to_json(nlohmann::json& j, const EffectBaseSaveState& p)
         {"blend_mode", p.mBlendMode},
         {"layer", p.mLayer},
         {"path", p.mPathId},
-        {"level", p.mLevelId},
         {"red", p.mRed},
         {"green", p.mGreen},
         {"blue", p.mBlue},
         {"semi_trans", p.mSemiTrans},
     };
+    LevelRegistry::SaveNumber(j, "level", p.mLevelId);
 }
 
 inline void from_json(const nlohmann::json& j, EffectBaseSaveState& p)
@@ -396,7 +399,7 @@ inline void from_json(const nlohmann::json& j, EffectBaseSaveState& p)
     j.at("blend_mode").get_to(p.mBlendMode);
     j.at("layer").get_to(p.mLayer);
     j.at("path").get_to(p.mPathId);
-    j.at("level").get_to(p.mLevelId);
+    p.mLevelId = LevelRegistry::LoadNumber(j, "level");
     j.at("red").get_to(p.mRed);
     j.at("green").get_to(p.mGreen);
     j.at("blue").get_to(p.mBlue);
@@ -1714,6 +1717,9 @@ inline void to_json(nlohmann::json& j, const ExplosionSetSaveState& p)
         {"switch_id", p.mSwitchId},
         {"asset_interval", p.mAssetInterval},
         {"grid_spacing", p.mGridSpacing},
+        {"rules_saved", p.mRulesSaved},
+        {"air_explosions", p.mAirExplosions},
+        {"falling_item_theme", std::string(p.mFallingItemTheme)},
     };
 }
 
@@ -1739,6 +1745,13 @@ inline void from_json(const nlohmann::json& j, ExplosionSetSaveState& p)
         j.at("switch_id").get_to(p.mSwitchId);
         j.at("asset_interval").get_to(p.mAssetInterval);
         j.at("grid_spacing").get_to(p.mGridSpacing);
+    }
+    p.mRulesSaved = j.value("rules_saved", false);
+    if (p.mRulesSaved)
+    {
+        p.mAirExplosions = j.value("air_explosions", false);
+        const std::string theme = j.value("falling_item_theme", std::string());
+        std::strncpy(p.mFallingItemTheme, theme.c_str(), sizeof(p.mFallingItemTheme) - 1);
     }
 }
 
@@ -3469,6 +3482,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(GameEnderControllerStates, {
     {GameEnderControllerStates::eGoodEnding_4, "good_ending"},
     {GameEnderControllerStates::eAngelicEnding_5, "angelic_ending"},
     {GameEnderControllerStates::eAngelicEndingCredits_6, "angelic_ending_credits"},
+    {GameEnderControllerStates::eStep_7, "step"},
     })
 
 inline void to_json(nlohmann::json& j, const GameEnderControllerSaveState& p)
@@ -3478,6 +3492,8 @@ inline void to_json(nlohmann::json& j, const GameEnderControllerSaveState& p)
         {"obj_id", p.mObjId},
         {"timer", p.mTimer},
         {"state", p.mState},
+        {"ending_index", p.mEndingIndex},
+        {"step_index", p.mStepIndex},
     };
 }
 
@@ -3487,6 +3503,9 @@ inline void from_json(const nlohmann::json& j, GameEnderControllerSaveState& p)
     j.at("obj_id").get_to(p.mObjId);
     j.at("timer").get_to(p.mTimer);
     j.at("state").get_to(p.mState);
+    // A save from before the endings were in the config has neither: its state (3 to 6) says which ending it is in
+    p.mEndingIndex = j.value("ending_index", static_cast<s16>(-1));
+    p.mStepIndex = j.value("step_index", static_cast<s16>(0));
 }
 inline void to_json(nlohmann::json& j, const SlapLockWhirlWindSaveState& p)
 {
@@ -4137,6 +4156,11 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"previous_motion", p.mPreviousMotion},
         {"anim", p.mAnim},
     };
+    // What the count is of, written when something is carried (a save from before has none: it is the path's)
+    if (p.mThrowableType != PathThrowable::eNone)
+    {
+        j["throwable_type"] = PathThrowableName(p.mThrowableType);
+    }
 }
 
 inline void from_json(const nlohmann::json& j, AbeSaveState& p)
@@ -4179,6 +4203,11 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     j.at("auto_say_timer").get_to(p.mAutoSayTimer);
     j.at("ring_pulse_timer").get_to(p.mRingPulseTimer);
     j.at("base_throwable_count").get_to(p.mBaseThrowableCount);
+    p.mThrowableType = PathThrowable::eNone;
+    if (j.contains("throwable_type"))
+    {
+        PathThrowableByName(j["throwable_type"].get<std::string>(), p.mThrowableType);
+    }
     j.at("shrivel").get_to(p.mShrivel);
     j.at("have_shrykull").get_to(p.mHaveShrykull);
     j.at("have_invisibility").get_to(p.bHaveInvisiblity);

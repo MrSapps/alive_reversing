@@ -11,7 +11,7 @@ TEST(EditorAutomation, SceneSelectionSyncsToTreeSelection)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -24,7 +24,7 @@ TEST(EditorAutomation, SceneSelectionSyncsToTreeSelection)
     // tree should show exactly one selected row, and it should be a map object, not the first.
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
 
     int selectedMapObjectRows = 0;
     for (const auto& camera : camerasGroup.at("children"))
@@ -52,7 +52,7 @@ TEST(EditorAutomation, TreeSelectionSyncsToSceneSelection)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -77,7 +77,7 @@ TEST(EditorAutomation, TreeSelectionSyncsToSceneSelection)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -111,7 +111,7 @@ TEST(EditorAutomation, TreeSelectionIsUndoable)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -130,7 +130,7 @@ TEST(EditorAutomation, TreeSelectionIsUndoable)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -165,7 +165,7 @@ TEST(EditorAutomation, TreeExpansionSurvivesAddingMapObject)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -175,7 +175,7 @@ TEST(EditorAutomation, TreeExpansionSurvivesAddingMapObject)
 
     auto findCamerasGroupAndCamera = [&](const nlohmann::json& treeResp) -> std::pair<nlohmann::json, nlohmann::json>
     {
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -237,7 +237,7 @@ TEST(EditorAutomation, AddingFirstMapObjectAutoExpandsTreeToRevealIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -246,14 +246,14 @@ TEST(EditorAutomation, AddingFirstMapObjectAutoExpandsTreeToRevealIt)
 
     const auto treeRespBefore = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeRespBefore.value("ok", false));
-    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0].value("expanded", false))
+    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0].value("expanded", false))
         << "test setup: Cameras group should start collapsed";
 
     ASSERT_TRUE(AddMapObject(client));
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+    const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
     ASSERT_TRUE(camerasGroup.value("expanded", false)) << "adding the first map object did not expand the Cameras group";
 
     bool foundExpandedCameraWithObject = false;
@@ -280,7 +280,7 @@ TEST(EditorAutomation, AddingFirstCollisionLineAutoExpandsTreeToRevealIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -289,14 +289,14 @@ TEST(EditorAutomation, AddingFirstCollisionLineAutoExpandsTreeToRevealIt)
 
     const auto treeRespBefore = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeRespBefore.value("ok", false));
-    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[1].value("expanded", false))
+    ASSERT_FALSE(treeRespBefore.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[1].value("expanded", false))
         << "test setup: Collisions group should start collapsed";
 
     ASSERT_TRUE(AddCollisionLine(client));
 
     const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
     ASSERT_TRUE(treeResp.value("ok", false));
-    const auto& collisionsGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[1];
+    const auto& collisionsGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[1];
     EXPECT_TRUE(collisionsGroup.value("expanded", false)) << "adding the first collision line did not expand the Collisions group";
 
     StopEditor(editor);
@@ -313,7 +313,7 @@ TEST(EditorAutomation, DoubleClickCameraRowCentersView)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -329,7 +329,7 @@ TEST(EditorAutomation, DoubleClickCameraRowCentersView)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         cameraRowText = QString("%1,%2 @ empty").arg(camX).arg(camY).toStdString();
         bool found = false;
         for (const auto& camera : camerasGroup.at("children"))
@@ -391,7 +391,7 @@ TEST(EditorAutomation, DoubleClickCameraRowMakesItsTabCurrent)
         ASSERT_TRUE(main.save(mainImagePath)) << "failed to write the sample main camera image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -436,7 +436,7 @@ TEST(EditorAutomation, DoubleClickCameraRowMakesItsTabCurrent)
     };
 
     // Switch back to Path 0 so Path 1 is now the backgrounded tab this test is actually about.
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     ASSERT_FALSE(findCameraAtOrigin().value("hasMainImage", true)) << "test setup: switched back to the wrong path (Path 0's camera should still be imageless)";
 
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "0 @ 0,0"}, {"double_click", true}}).value("ok", false));
@@ -456,7 +456,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -482,7 +482,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
         // Path 1 is the second child under the level (Path 0 was created first).
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[1].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[1].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -495,7 +495,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeMakesItsTabCurrent)
     ASSERT_FALSE(objectRowText.empty()) << "test setup: no map object row found under Path 1";
 
     // Switch back to Path 0 so Path 1 is the backgrounded tab this test is actually about.
-    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 0"}, {"double_click", true}}).value("ok", false));
+    ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", "Path 1"}, {"double_click", true}}).value("ok", false));
     ASSERT_EQ(CountKind(GetSceneItems(client), "map_object"), 0) << "test setup: switched back to the wrong path (Path 0 should have no map objects)";
 
     ASSERT_TRUE(client.Call({{"cmd", "click_tree_item"}, {"target", "modTreeWidget"}, {"column", 0}, {"row_text", objectRowText}}).value("ok", false));
@@ -515,7 +515,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeCentersView)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -547,7 +547,7 @@ TEST(EditorAutomation, SelectingMapObjectInTreeCentersView)
     {
         const auto treeResp = client.Call({{"cmd", "get_tree_items"}, {"target", "modTreeWidget"}});
         ASSERT_TRUE(treeResp.value("ok", false));
-        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[0].at("children")[0].at("children")[0];
+        const auto& camerasGroup = treeResp.at("result").at("items")[0].at("children")[1].at("children")[0].at("children")[0].at("children")[0];
         for (const auto& camera : camerasGroup.at("children"))
         {
             if (!camera.at("children").empty())
@@ -589,7 +589,7 @@ TEST(EditorAutomation, ExitWhileModPathOpenWithUndoHistoryDoesNotCrash)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -622,7 +622,7 @@ TEST(EditorAutomation, ModTreeDockHiddenUntilModOpen)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString modDir = tempDir.filePath("MyMod");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -657,7 +657,7 @@ TEST(EditorAutomation, RestartReopensLastMod)
     const QString modDir = tempDir.filePath("MyMod");
 
     {
-        QProcess editor;
+        AutomationTest::EditorProcess editor;
         AutomationClient client;
         QString socketName;
         ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -667,7 +667,7 @@ TEST(EditorAutomation, RestartReopensLastMod)
     }
 
     {
-        QProcess editor;
+        AutomationTest::EditorProcess editor;
         AutomationClient client;
         QString socketName;
         ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Abe.hpp"
+#include "../relive_lib/SwitchStates.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "Elum.hpp"
 #include "Engine.hpp"
@@ -107,6 +108,7 @@ void SaveGame::LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map)
     abeState.mHaveShrykull = pData->mAbe_HaveShrykull;
 
     abeState.mThrowableCount = static_cast<s8>(pData->mAbe_ThrowableCount);
+    abeState.mThrowableType = pData->mAbe_ThrowableType;
     abeState.mParamoniaDone = (pData->mAbe_ParamoniaDone & 1) != 0;
     abeState.mScrabaniaDone = (pData->mAbe_ScrabaniaDone & 1) != 0;
     abeState.mLandSoft = true;
@@ -246,9 +248,10 @@ void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
     pSaveData->mAbe_GnFrame = gAbe->field_114_gnFrame;
     pSaveData->mAbe_Timer = gAbe->field_118_timer;
     pSaveData->mAbe_ThrowableCount = gAbe->field_19C_throwable_count;
-    pSaveData->mAbe_ScrabaniaDone = gAbe->mScrabaniaDone;
+    pSaveData->mAbe_ThrowableType = gAbe->mThrowableCarry.mType;
+    pSaveData->mAbe_ScrabaniaDone = (SwitchStates_Get(StorySwitch::Scrabania()) != 0);
     pSaveData->mInfiniteGrenades = gInfiniteThrowables ? -1 : 0;
-    pSaveData->mAbe_ParamoniaDone = gAbe->mParamoniaDone;
+    pSaveData->mAbe_ParamoniaDone = (SwitchStates_Get(StorySwitch::Paramonia()) != 0);
     pSaveData->mElumExists = gElum != nullptr;
 
     if (gElum)
@@ -316,6 +319,11 @@ s16 SaveGame::LoadFromFile(const char_type* name, BaseMap& map)
         ALIVE_FATAL("Save file is empty");
     }
 
+    return LoadFromJson(jsonStr, map);
+}
+
+s16 SaveGame::LoadFromJson(const std::string& jsonStr, BaseMap& map)
+{
     nlohmann::json j = nlohmann::json::parse(jsonStr);
     from_json(j, sSaveToLoadBuffer);
     gSaveBuffer = sSaveToLoadBuffer;
@@ -326,6 +334,14 @@ s16 SaveGame::LoadFromFile(const char_type* name, BaseMap& map)
     gSaveBuffer.mCurrentLevel = gSaveBuffer.mAbe_ContinuePointLevel;
     gSaveBuffer.mCurrentPath = gSaveBuffer.mAbe_ContinuePointPath;
     return 1;
+}
+
+std::string SaveGame::SaveToJson(BaseMap& map)
+{
+    SaveToMemory(&gSaveBuffer, map);
+    nlohmann::json j;
+    to_json(j, gSaveBuffer);
+    return j.dump();
 }
 
 bool SaveGame::SaveToFile(const char_type* name)

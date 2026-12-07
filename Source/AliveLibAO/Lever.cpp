@@ -3,6 +3,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Lever.hpp"
+#include "../relive_lib/ObjectInit/LeverInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "../relive_lib/Events.hpp"
@@ -12,75 +13,14 @@
 
 namespace AO {
 
-struct Lever_Data final
+void Lever::LoadAnimations(const relive::Path_Lever* pTlv, const Guid& tlvId)
 {
-    AnimId mIdleAnimId;
-    AnimId mPullingLeftAnimId;
-    AnimId mReleasingLeftAnimId;
-    AnimId mPullingRightAnimId;
-    AnimId mReleasingRightAnimId;
-};
-
-static const Lever_Data sLeverData[16] = {
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // menu
-    {AnimId::RuptureFarms_Lever_Idle, AnimId::RuptureFarms_Lever_Pull_Left, AnimId::RuptureFarms_Lever_Pull_Release_Left, AnimId::RuptureFarms_Lever_Pull_Right, AnimId::RuptureFarms_Lever_Pull_Release_Right}, // rupture farms
-    {AnimId::Lines_Lever_Idle, AnimId::Lines_Lever_Pull_Left, AnimId::Lines_Lever_Pull_Release_Left, AnimId::Lines_Lever_Pull_Right, AnimId::Lines_Lever_Pull_Release_Right},                                    // lines
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // forest
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // forest temple
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // stock yards
-    {AnimId::RuptureFarms_Lever_Idle, AnimId::RuptureFarms_Lever_Pull_Left, AnimId::RuptureFarms_Lever_Pull_Release_Left, AnimId::RuptureFarms_Lever_Pull_Right, AnimId::RuptureFarms_Lever_Pull_Release_Right}, // stock yards return
-    {AnimId::Lines_Lever_Idle, AnimId::Lines_Lever_Pull_Left, AnimId::Lines_Lever_Pull_Release_Left, AnimId::Lines_Lever_Pull_Right, AnimId::Lines_Lever_Pull_Release_Right},                                    // removed
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // desert
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // desert temple
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // credits
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // removed
-    {AnimId::RuptureFarms_Lever_Idle, AnimId::RuptureFarms_Lever_Pull_Left, AnimId::RuptureFarms_Lever_Pull_Release_Left, AnimId::RuptureFarms_Lever_Pull_Right, AnimId::RuptureFarms_Lever_Pull_Release_Right}, // board room
-    {AnimId::RuptureFarms_Lever_Idle, AnimId::RuptureFarms_Lever_Pull_Left, AnimId::RuptureFarms_Lever_Pull_Release_Left, AnimId::RuptureFarms_Lever_Pull_Right, AnimId::RuptureFarms_Lever_Pull_Release_Right}, // rupture farms return
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right},                                                                  // forest chase
-    {AnimId::Lever_Idle, AnimId::Lever_Pull_Left, AnimId::Lever_Pull_Release_Left, AnimId::Lever_Pull_Right, AnimId::Lever_Pull_Release_Right}};                                                                 // desert escape
-
-void Lever::LoadAnimations()
-{
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eStockYards:
-        case EReliveLevelIds::eStockYardsReturn:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eRuptureFarmsReturn:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RuptureFarms_Lever_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RuptureFarms_Lever_Pull_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RuptureFarms_Lever_Pull_Release_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RuptureFarms_Lever_Pull_Right));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::RuptureFarms_Lever_Pull_Release_Right));
-            break;
-
-        case EReliveLevelIds::eLines:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_Lever_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_Lever_Pull_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_Lever_Pull_Release_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_Lever_Pull_Right));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_Lever_Pull_Release_Right));
-            break;
-
-        case EReliveLevelIds::eDesert:
-        case EReliveLevelIds::eDesertTemple:
-        case EReliveLevelIds::eDesertEscape:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Right));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Right));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Left));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Right));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Pull_Release_Right));
-            break;
-    }
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eLever, pTlv->mTheme, "Lever", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Release_Left, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Release_Right, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Idle, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Left, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lever_Themed_Pull_Right, theme));
 }
 
 Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -88,19 +28,17 @@ Lever::Lever(relive::Path_Lever* pTlv, const Guid& tlvId, ResourceManager& resMa
 {
     SetType(ReliveTypes::eLever);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    const s32 lvl_idx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-    Animation_Init(GetAnimRes(sLeverData[lvl_idx].mIdleAnimId));
+    Animation_Init(GetAnimRes(AnimId::Lever_Themed_Idle));
 
     GetAnimation().SetSemiTrans(true);
 
-    mXPos = FP_FromInteger((pTlv->mBottomRightX
-                                    + pTlv->mTopLeftX)
-                                   / 2);
-
+    // Where a lever is is LeverInit's
+    const LeverInit::Result init = LeverInit::Run(*pTlv, Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mSwitchId = pTlv->mSwitchId;
-    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
     mAction = pTlv->mAction;
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
@@ -152,10 +90,7 @@ void Lever::VUpdate()
         {
             EventBroadcast(Event::kEventNoise, this);
             EventBroadcast(Event::kEventSuspiciousNoise, this);
-            const s32 lvl_idx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-            if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom
-                || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
             {
                 SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 60);
             }
@@ -164,11 +99,11 @@ void Lever::VUpdate()
             AnimId animId = AnimId::None;
             if (mPulledFromLeft)
             {
-                animId = sLeverData[lvl_idx].mReleasingLeftAnimId;
+                animId = AnimId::Lever_Themed_Pull_Release_Left;
             }
             else
             {
-                animId = sLeverData[lvl_idx].mReleasingRightAnimId;
+                animId = AnimId::Lever_Themed_Pull_Release_Right;
             }
 
             GetAnimation().Set_Animation_Data(GetAnimRes(animId));
@@ -253,7 +188,7 @@ void Lever::VUpdate()
         {
             mState = LeverState::eWaiting_0;
             GetAnimation().Set_Animation_Data(
-                GetAnimRes(sLeverData[static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel))].mIdleAnimId));
+                GetAnimRes(AnimId::Lever_Themed_Idle));
         }
     }
 }
@@ -265,18 +200,17 @@ s32 Lever::VPull(s16 bLeftDirection)
 {
     if (mState == LeverState::eWaiting_0)
     {
-        const s32 lvl_idx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
         mState = LeverState::ePulled_1;
         if (bLeftDirection)
         {
             GetAnimation().Set_Animation_Data(
-                GetAnimRes(sLeverData[lvl_idx].mPullingLeftAnimId));
+                GetAnimRes(AnimId::Lever_Themed_Pull_Left));
             mPulledFromLeft = true;
         }
         else
         {
             GetAnimation().Set_Animation_Data(
-                GetAnimRes(sLeverData[lvl_idx].mPullingRightAnimId));
+                GetAnimRes(AnimId::Lever_Themed_Pull_Right));
             mPulledFromLeft = false;
         }
     }

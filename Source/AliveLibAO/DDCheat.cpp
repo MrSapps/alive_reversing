@@ -1,5 +1,7 @@
 #include "stdafx_ao.h"
 #include "DDCheat.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
+#include "OriginalMenuTables.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "PathData.hpp"
 #include "Abe.hpp"
@@ -144,7 +146,7 @@ void DDCheat::VUpdate()
         field_18_backInputPressed = 0;
     }
 
-    if (mMap.mCurrentLevel != EReliveLevelIds::eMenu)
+    if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
     {
         if (Input().IsAnyPressed(InputCommands::eCheatMode))
         {
@@ -312,15 +314,18 @@ void DDCheat::Teleport()
     else if (input & InputCommands::eThrowItem)
     {
         sTeleport_Path = mMap.mCurrentPath;
-        sTeleport_Level = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
+        // The cheat's level list is the original game's: a mod level leaves the last one
+        if (!LevelRegistry::IsModLevel(mMap.mCurrentLevel))
+        {
+            sTeleport_Level = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
+        }
         sTeleport_Cam = mMap.mCurrentCamera;
     }
     else if (input & InputCommands::eDoAction)
     {
         if (sTeleport_Path <= 21u)
         {
-            const auto pPathRec = Path_Get_Bly_Record(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path);
-            if (pPathRec && pPathRec->mBlyName && pPathRec->mPathData && pPathRec->mCollisionData)
+            if (MenuPathExists(MapWrapper::FromAO(static_cast<LevelIds>(sTeleport_Level)), sTeleport_Path))
             {
                 if (sTeleport_Cam <= 21)
                 {

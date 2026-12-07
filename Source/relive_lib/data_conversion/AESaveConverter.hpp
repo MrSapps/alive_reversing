@@ -5,6 +5,8 @@
 #include "../FixedPoint.hpp"
 #include "../BitField.hpp"
 #include "../../AliveLibAE/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../FatalError.hpp"
 #include "../Collisions.hpp"
 #include "../ResourceManager.hpp"
@@ -2688,6 +2690,7 @@ struct AbeSaveState final
         d.mAutoSayTimer = data.mAutoSayTimer;
         d.mRingPulseTimer = data.mRingPulseTimer;
         d.mBaseThrowableCount = data.mBaseThrowableCount;
+        d.mThrowableType = PathThrowable::eNone; // the original's saves do not say: it is the path's
         d.mShrivel = data.bShrivel;
         d.mHaveShrykull = data.mHaveShrykull;
         d.bHaveInvisiblity = data.bHaveInvisiblity;

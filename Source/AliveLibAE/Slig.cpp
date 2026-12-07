@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slig.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -156,23 +157,6 @@ void Animation_OnFrame_Slig(BaseGameObject* pObj, u32&, const IndexedPoint& poin
     return;
 }
 
-static const TintEntry sSligTint[16] = {
-    {EReliveLevelIds::eMenu, 102u, 127u, 118u},
-    {EReliveLevelIds::eMines, 102u, 127u, 118u},
-    {EReliveLevelIds::eNecrum, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eCredits, 102u, 127u, 118u}};
 
 WorldStatic<s16> sSligsUnderControlCount_BAF7E8("AE.Slig.sSligsUnderControlCount_BAF7E8", 0);
 
@@ -368,14 +352,14 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     
     GetAnimation().SetFnPtrArray(gSlig_Anim_Frame_Fns);
 
-    if (pTlv->mScale != relive::reliveScale::eFull)
+    // What the TLV and the level's lines make of a Slig is the shared SligInit's (the editor calls the same); this applies it to the object
+    const SligInit::Result init = SligInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+
+    if (init.mScale == relive::reliveScale::eHalf)
     {
-        if (pTlv->mScale == relive::reliveScale::eHalf)
-        {
-            SetSpriteScale(FP_FromDouble(0.5));
-            GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
-            SetScale(Scale::Bg);
-        }
+        SetSpriteScale(FP_FromDouble(0.5));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        SetScale(Scale::Bg);
     }
     else
     {
@@ -384,32 +368,23 @@ Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         SetScale(Scale::Fg);
     }
 
-    SetBaseAnimPaletteTint(&sSligTint[0], mMap.mCurrentLevel, PalId::Default); // Note: seemingly pointless pal override removed
+    SetBaseAnimPaletteTint("slig");
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    if (init.mStanding.mFound)
     {
         mCurrentMotion = eSligMotions::Motion_0_StandIdle;
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
+        BaseAliveGameObjectCollisionLine = &gCollisions->mCollisionArray[init.mStanding.mLineIndex];
     }
+    // x is on the grid already (the snap is SligInit's); this is the camera edge handling of MapFollowMe
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
 
-    MapFollowMe(true);
-
-    Init();
+    Init(init);
 
     VStackOnObjectsOfType(ReliveTypes::eSlig);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz && mMap.mCurrentPath == 2 && mMap.mCurrentCamera == 5)
+    if (pTlv->mNoEyesXOffset)
     {
         mXOffset = 0;
     }
@@ -4323,7 +4298,7 @@ s16 Slig::Brain_35_ChaseAndDisappear()
     }
 }
 
-void Slig::Init()
+void Slig::Init(const SligInit::Result& init)
 {
     field_15E_spotted_possessed_slig = 0;
     field_120_timer = mSligTlv.mPauseTime + sGnFrame;
@@ -4335,7 +4310,7 @@ void Slig::Init()
             break;
 
         case relive::Path_Slig::StartState::Sleeping:
-            if (mSligTlv.mTlvSpecificMeaning && mSligTlv.mStayAwake)
+            if (!init.mAsleep)
             {
                 SetBrain(&Slig::Brain_32_Inactive);
             }
@@ -4397,7 +4372,7 @@ void Slig::Init()
             break;
     }
 
-    if (mSligTlv.mFacing == relive::reliveXDirection::eLeft)
+    if (init.mFacingLeft)
     {
         GetAnimation().SetFlipX(true);
     }
@@ -4464,7 +4439,7 @@ Slig::~Slig()
 
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

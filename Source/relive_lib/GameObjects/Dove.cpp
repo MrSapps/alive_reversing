@@ -8,6 +8,7 @@
 #include "../Grid.hpp"
 #include "../MapWrapper.hpp"
 #include "../FixedPoint.hpp"
+#include "../ObjectInit/BirdPortalInit.hpp"
 #include "../../AliveLibAO/Midi.hpp"
 #include "../GameType.hpp"
 #include "ScreenManager.hpp"
@@ -85,10 +86,7 @@ Dove::Dove(AnimId animId, const Guid& tlvId, FP scale, ResourceManager& resMan, 
     mVelY = FP_FromInteger(-4 - (Math_NextRandom() % 4));
     GetAnimation().SetFrame(Math_NextRandom() % 8);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-    {
-        mRGB.SetRGB(30, 30, 30);
-    }
+    SetLevelTint("dove");
 
     if (bTheOneControllingTheMusic)
     {
@@ -136,10 +134,7 @@ Dove::Dove(AnimId animId, FP xpos, FP ypos, FP scale, ResourceManager& resMan, B
 
     GetAnimation().SetFrame(Math_NextRandom() % rndVal);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-    {
-        mRGB.SetRGB(30, 30, 30);
-    }
+    SetLevelTint("dove");
 
     if (bTheOneControllingTheMusic)
     {
@@ -303,8 +298,11 @@ void Dove::VUpdate()
             mAngle += 4;
 
             // Spin around this point
-            mXPos = ((Math_Sine(mAngle) * FP_FromInteger(30)) * GetSpriteScale()) + mJoinX;
-            mYPos = ((Math_Cosine(mAngle) * FP_FromInteger(35)) * GetSpriteScale()) + mJoinY;
+            {
+                const FixedSpotRaw ring = BirdPortalInit::RingPosition(mJoinX.fpValue, mJoinY.fpValue, GetSpriteScale().fpValue, mAngle, BirdPortalInit::kRingWidth);
+                mXPos = FP_FromRaw(ring.mXRaw);
+                mYPos = FP_FromRaw(ring.mYRaw);
+            }
             return;
 
         case State::eAlmostACircle_4:
@@ -326,8 +324,11 @@ void Dove::VUpdate()
                 }
             }
             mAngle += 4;
-            mXPos = ((Math_Sine(mAngle) * FP_FromInteger(static_cast<s32>(sAbePortalWidth))) * GetSpriteScale()) + mJoinX;
-            mYPos = ((Math_Cosine(mAngle) * FP_FromInteger(35)) * GetSpriteScale()) + mJoinY;
+            {
+                const FixedSpotRaw ring = BirdPortalInit::RingPosition(mJoinX.fpValue, mJoinY.fpValue, GetSpriteScale().fpValue, mAngle, static_cast<s32>(sAbePortalWidth));
+                mXPos = FP_FromRaw(ring.mXRaw);
+                mYPos = FP_FromRaw(ring.mYRaw);
+            }
             return;
 
         default:

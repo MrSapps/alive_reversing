@@ -48,12 +48,12 @@ add_library(editor_glue_dynamic_crt
     # The relive_lib bits the editor uses, compiled against the dynamic CRT - relive_lib
     # itself uses the static CRT so it can't be linked directly.
     ../../relive_lib/Grid.cpp
-    ../../AliveLibAE/PathData.cpp
-    ../../AliveLibAO/PathData.cpp
+    ../../relive_lib/CollisionRaycast.cpp
     ../../relive_lib/CompressionType_4Or5.cpp
     ../../relive_lib/CamDecompressor.cpp
     ../../relive_lib/AnimResources.cpp
     ../../relive_lib/MapWrapper.cpp
+    ../../relive_lib/LevelRegistry.cpp
     ../../relive_lib/data_conversion/PNGFile.cpp
     ../../relive_lib/data_conversion/file_system.cpp
     ../../relive_lib/data_conversion/AutoFile.cpp
@@ -61,6 +61,49 @@ add_library(editor_glue_dynamic_crt
     ../../relive_lib/data_conversion/relive_tlvs_serialization.cpp
     ../../relive_lib/data_conversion/CommonTypesSerialization.cpp
     ../../relive_lib/data_conversion/EditorMapObjects.cpp
+    ../../relive_lib/ObjectInit/Placement.cpp
+    ../../relive_lib/data_conversion/PathPlacement.cpp
+    ../../relive_lib/ObjectInit/SligInit.cpp
+    ../../relive_lib/ObjectInit/SlogInit.cpp
+    ../../relive_lib/ObjectInit/FixedPositionInit.cpp
+    ../../relive_lib/ObjectInit/TrackLineInit.cpp
+    ../../relive_lib/ObjectInit/DoorInit.cpp
+    ../../relive_lib/ObjectInit/MudokonInit.cpp
+    ../../relive_lib/ObjectInit/ScrabInit.cpp
+    ../../relive_lib/ObjectInit/ParamiteInit.cpp
+    ../../relive_lib/ObjectInit/FleechInit.cpp
+    ../../relive_lib/ObjectInit/GlukkonInit.cpp
+    ../../relive_lib/ObjectInit/StatusLightInit.cpp
+    ../../relive_lib/ObjectInit/LeverInit.cpp
+    ../../relive_lib/ObjectInit/MineCarInit.cpp
+    ../../relive_lib/ObjectInit/WellInit.cpp
+    ../../relive_lib/ObjectInit/LiftInit.cpp
+    ../../relive_lib/ObjectInit/PulleyInit.cpp
+    ../../relive_lib/ObjectInit/WorkWheelInit.cpp
+    ../../relive_lib/ObjectInit/SlamDoorInit.cpp
+    ../../relive_lib/ObjectInit/SlurgInit.cpp
+    ../../relive_lib/ObjectInit/UxbInit.cpp
+    ../../relive_lib/ObjectInit/MineInit.cpp
+    ../../relive_lib/ObjectInit/CrawlingSligInit.cpp
+    ../../relive_lib/ObjectInit/GreeterInit.cpp
+    ../../relive_lib/ObjectInit/DisplayPlacement.cpp
+    ../../relive_lib/ObjectInit/RectUse.cpp
+    ../../relive_lib/ObjectInit/BirdPortalInit.cpp
+    ../../relive_lib/data_conversion/PathAreaBoards.cpp
+    ../../relive_lib/LcdFontAtlas.cpp
+    ../../relive_lib/LcdLayout.cpp
+    ../../relive_lib/MeterLayout.cpp
+    ../../relive_lib/LightLayout.cpp
+    ../../relive_lib/DrillMotion.cpp
+    ../../relive_lib/SpriteDrawOffset.cpp
+    ../../relive_lib/PathInfoTypes.cpp
+    ../../relive_lib/LevelColours.cpp
+    ../../relive_lib/ShadowZoneColour.cpp
+    ../../relive_lib/FixedPointMath.cpp
+    ../../relive_lib/MathTrig.cpp
+    ../../relive_lib/Themes.cpp
+    ../../relive_lib/GameConfigMerge.cpp
+    ../../relive_lib/LcdMessages.cpp
 )
 target_include_directories(editor_glue_dynamic_crt PRIVATE
     ../../relive_lib
@@ -81,35 +124,30 @@ set(PROJECT_SOURCES
         Source/IGridPointSnapper.hpp
         Source/ClipBoard.cpp
         Source/ClipBoard.hpp
-        Source/PasteItemsCommand.cpp
-        Source/PasteItemsCommand.hpp
-        Source/DeleteItemsCommand.cpp
-        Source/DeleteItemsCommand.hpp
         Source/SetSelectionCommand.cpp
+        Source/RecoveryStore.cpp
+        Source/RecoveryDialogs.cpp
+        Source/RecoveryDialogs.hpp
+        Source/RecoveryManager.hpp
+        Source/RecoveryStore.hpp
+        Source/EditCommand.cpp
+        Source/EditCommand.hpp
+        Source/PendingEdit.hpp
+        Source/SelectionHandle.hpp
+        Source/Selection.hpp
         Source/SetSelectionCommand.hpp
-        Source/MoveItemsCommand.cpp
-        Source/MoveItemsCommand.hpp
-        Source/AddCollisionCommand.cpp
-        Source/AddCollisionCommand.hpp
         Source/ProgressDialog.hpp
         Source/ProgressDialog.cpp
         Source/ProgressDialog.ui
         Source/TransparencyDialog.hpp
         Source/TransparencyDialog.cpp
         Source/TransparencyDialog.ui
-        Source/SelectionSaver.hpp
         Source/AddObjectDialog.hpp
         Source/AddObjectDialog.cpp
         Source/AddObjectDialog.ui
         Source/ChangeMapSizeDialog.hpp
         Source/ChangeMapSizeDialog.cpp
         Source/ChangeMapSizeDialog.ui
-        Source/PathDataEditorDialog.hpp
-        Source/PathDataEditorDialog.cpp
-        Source/PathDataEditorDialog.ui
-        Source/MessageEditorDialog.cpp
-        Source/MessageEditorDialog.hpp
-        Source/MessageEditorDialog.ui
         Source/CameraManager.cpp
         Source/CameraManager.hpp
         Source/CameraManager.ui
@@ -129,6 +167,14 @@ set(PROJECT_SOURCES
         Source/AutomationProtocol.hpp
         Source/AutomationServer.hpp
         Source/AutomationServer.cpp
+        Source/GameConfigPanel.cpp
+        Source/GameConfigRows.cpp
+        Source/ColoursEditor.cpp
+        Source/LevelList.cpp
+        Source/ModLevels.cpp
+        Source/LevelNameProperty.cpp
+        Source/SwitchIdProperty.cpp
+        Source/Dialogs.cpp
         Source/AutomationCommands.hpp
         Source/AutomationCommands.cpp
         Source/AutomationSceneCommands.hpp
@@ -148,6 +194,40 @@ set(PROJECT_SOURCES
         Source/AboutDialog.hpp
         Source/Model.cpp
         Source/Model.hpp
+        Source/SpriteLoader.cpp
+        Source/PlayFromHere.cpp
+        Source/MotionPreview.cpp
+        Source/ThemeProperty.cpp
+        Source/PathProperties.cpp
+    Source/LevelProperties.cpp
+    Source/LevelDocument.cpp
+    Source/GameConfigDocument.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
+    Source/SwitchConnect.hpp
+    Source/LinkTargets.cpp
+    Source/LinkRoute.cpp
+    Source/LinkRouteStore.cpp
+    Source/LinkOverlay.cpp
+    Source/EditorInfoLayer.cpp
+    Source/EditorInfoLayer.hpp
+    Source/LeadsHere.cpp
+    Source/LeadsHere.hpp
+    Source/SwitchesPanel.cpp
+    Source/SwitchesPanel.hpp
+    Source/LinkOverlay.hpp
+        Source/DrillPreview.cpp
+        Source/SpriteLoader.hpp
+        Source/SpritePlacement.cpp
+        Source/PulleyPairs.cpp
+        Source/SpritePlacement.hpp
+        Source/LcdPreview.cpp
+        Source/LcdPreview.hpp
+        Source/ModelEdit.hpp
+        Source/ModelMutations.cpp
+        Source/ModelDisplay.cpp
         Source/EditorCamera.hpp
         Source/CollisionObject.cpp
         Source/CollisionObject.hpp
@@ -155,49 +235,34 @@ set(PROJECT_SOURCES
         Source/ResizeableArrowItem.hpp
         Source/ResizeableRectItem.cpp
         Source/ResizeableRectItem.hpp
+        Source/ImageStore.cpp
+        Source/ImageStore.hpp
         Source/CameraGraphicsItem.cpp
+        Source/CameraLayersItem.cpp
         Source/CameraGraphicsItem.hpp
         Source/EditorGraphicsScene.cpp
         Source/EditorGraphicsScene.hpp
-        Source/ItemPositionData.cpp
-        Source/ItemPositionData.hpp
         Source/TransparencySettings.hpp
         Source/BigSpinBox.cpp
         Source/BigSpinBox.hpp
         Source/PropertyTreeItemBase.hpp
-        Source/ISyncPropertiesToTree.hpp
         Source/StringProperty.hpp
         Source/StringProperty.cpp
-        Source/ChangeStringPropertyCommand.hpp
-        Source/ChangeStringPropertyCommand.cpp
         Source/ReadOnlyStringProperty.hpp
         Source/ReadOnlyStringProperty.cpp
         Source/PropertyTreeWidget.cpp
         Source/PropertyTreeWidget.hpp
         Source/BasicTypeProperty.hpp
         Source/BasicTypeProperty.cpp
-        Source/ChangeBasicTypePropertyCommand.hpp
-        Source/ChangeBasicTypePropertyCommand.cpp
         Source/IntegerType.hpp
-        Source/BasicTypePropertyChangeData.hpp
-        Source/LinkedBasicTypeProperty.hpp
         Source/BoolProperty.hpp
         Source/BoolProperty.cpp
-        Source/ChangeBoolPropertyCommand.hpp
-        Source/ChangeBoolPropertyCommand.cpp
-        Source/BoolPropertyChangeData.hpp
-        Source/LinkedBoolProperty.hpp
         Source/EnumProperty.cpp
         Source/EnumProperty.hpp
         Source/EnumPropertyBase.hpp
-        Source/EnumPropertyChangeData.hpp
-        Source/LinkedEnumProperty.hpp
-        Source/ChangeEnumPropertyCommand.hpp
         Source/ReflectedEnumProperties.hpp
         Source/ColourPickerProperty.cpp
         Source/ColourPickerProperty.hpp
-        Source/ChangeColourPickerPropertyCommand.hpp
-        Source/ChangeColourPickerPropertyCommand.cpp
         ${TS_FILES}
 )
 
@@ -249,10 +314,24 @@ add_executable(EditorAutomationTests
     tests/EditorAutomationEditTests.cpp
     tests/EditorAutomationPropertyAndModTests.cpp
     tests/EditorAutomationTreeTests.cpp
+    tests/EditorAutomationUndoRoundTripTests.cpp
+    tests/EditorAutomationRecoveryTests.cpp
+    tests/EditorAutomationSpriteTests.cpp
+    tests/EditorAutomationPointTests.cpp
+    tests/EditorAutomationLinkRouteTests.cpp
+    tests/EditorAutomationPlacementTests.cpp
+    tests/EditorAutomationLevelTests.cpp
+    tests/EditorAutomationLinksTests.cpp
+    tests/EditorAutomationRecentTests.cpp
+    tests/EditorAutomationRandomTests.cpp
+    tests/EditorAutomationMemoryTests.cpp
+    tests/EditorAutomationGameTests.cpp
+    tests/EditorAutomationColourTests.cpp
+    tests/EditorAutomationModLevelTests.cpp
     Source/AutomationProtocol.hpp)
 target_include_directories(EditorAutomationTests PRIVATE Source)
 target_link_libraries(EditorAutomationTests PUBLIC googletest_dynamic_crt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Gui)
-target_compile_definitions(EditorAutomationTests PRIVATE RELIVE_EDITOR_PATH="$<TARGET_FILE:relive-editor>")
+target_compile_definitions(EditorAutomationTests PRIVATE RELIVE_EDITOR_PATH="$<TARGET_FILE:relive-editor>" RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 # The test files are split up so they build in parallel; the PCH stops each one re-parsing
 # gtest, Qt and json.
 target_precompile_headers(EditorAutomationTests PRIVATE
@@ -271,3 +350,75 @@ add_executable(GridPlacementTests tests/GridPlacementTests.cpp Source/GridPlacem
 target_include_directories(GridPlacementTests PRIVATE Source)
 target_link_libraries(GridPlacementTests PUBLIC googletest_dynamic_crt)
 add_test(NAME GridPlacementTests COMMAND GridPlacementTests)
+
+# Model tests: the editor's Model (and what it needs) without any widgets, scene or editor
+# process. EditorCamera holds QPixmaps, so the tests link Qt5::Gui and create a QGuiApplication
+# (run them with QT_QPA_PLATFORM=offscreen). Only *_dynamic_crt libs, like every editor target.
+add_executable(EditorModelTests
+    tests/EditorModelTests.cpp
+    tests/SwitchTests.cpp
+    tests/ReflectionCoverageTests.cpp
+    tests/SpriteTests.cpp
+    tests/DisplayDumpTests.cpp
+    Source/SpriteLoader.cpp
+    Source/PlayFromHere.cpp
+    Source/PathProperties.cpp
+    Source/LevelProperties.cpp
+    Source/LevelDocument.cpp
+    Source/ModLevels.cpp
+    Source/LevelList.cpp
+    Source/GameConfigDocument.cpp
+    Source/GameConfigRows.cpp
+    Source/SwitchRoles.cpp
+    Source/ReflectedFields.cpp
+    Source/SwitchGraph.cpp
+    Source/SwitchConnect.cpp
+    Source/LinkTargets.cpp
+    Source/LinkRoute.cpp
+    Source/LinkRouteStore.cpp
+    tests/LinkRouteTests.cpp
+    Source/DrillPreview.cpp
+    Source/SpriteLoader.hpp
+    Source/SpritePlacement.cpp
+    Source/PulleyPairs.cpp
+    Source/EditorMod.cpp
+    Source/SpritePlacement.hpp
+    Source/LcdPreview.cpp
+    Source/LcdPreview.hpp
+    Source/Model.cpp
+    Source/Model.hpp
+    Source/ModelEdit.hpp
+    Source/ModelMutations.cpp
+    Source/ModelDisplay.cpp
+    Source/CollisionObject.cpp
+    Source/CollisionObject.hpp
+    Source/RecoveryStore.cpp
+    Source/RecoveryStore.hpp
+    Source/EditCommand.cpp
+    Source/EditCommand.hpp
+    Source/ImageStore.cpp
+    Source/ImageStore.hpp
+    Source/EditorCamera.hpp)
+target_include_directories(EditorModelTests PRIVATE Source)
+# RELIVE_EDITOR_FUZZ_PATHS: ":" separated real path files for the random test (e.g. big paths of both games); the fixtures are always used
+set(RELIVE_EDITOR_FUZZ_PATHS "" CACHE STRING "Real path.json files, separated by colons, for ModelRandomReal")
+target_compile_definitions(EditorModelTests PRIVATE RELIVE_EDITOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures" RELIVE_EDITOR_FUZZ_PATHS="${RELIVE_EDITOR_FUZZ_PATHS}")
+# QUndoCommand/QUndoStack are in Qt Widgets (no widget is created: the tests only use a QGuiApplication).
+target_link_libraries(EditorModelTests PUBLIC googletest_dynamic_crt editor_glue_dynamic_crt Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
+add_test(NAME EditorModelTests COMMAND EditorModelTests)
+
+# An original level opened and saved without an edit gives the same json (apart from fields the game does not read), over every path of the converted data. Needs
+# RELIVE_AE_DATA_DIR / RELIVE_AO_DATA_DIR (the game's data directories, see Source/relive/CMakeLists.txt): passes without running anything if they are not set.
+foreach (game AE AO)
+    if (RELIVE_${game}_DATA_DIR)
+        add_test(NAME EditorRoundTrip${game} COMMAND EditorModelTests --gtest_filter=ModelPlacement.ConvertedGameDataRoundTripsAndPlacementIsStable)
+        set_tests_properties(EditorRoundTrip${game} PROPERTIES ENVIRONMENT "RELIVE_EDITOR_ROUNDTRIP_DIR=${RELIVE_${game}_DATA_DIR};QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endforeach()
+
+# The display rules and the sprite anchors against every row of the spawn dump (tests/DisplayDumpTests.cpp). Needs the untouched converted data and the dump's tsv files:
+#   -DRELIVE_EDITOR_ORIGINAL_DATA=<dir with ae/relive_data and ao/relive_data> -DRELIVE_EDITOR_SPAWN_DUMP=<dir with ae_*.tsv and ao_*.tsv>
+if (RELIVE_EDITOR_ORIGINAL_DATA AND RELIVE_EDITOR_SPAWN_DUMP)
+    add_test(NAME EditorDisplayPlacementDump COMMAND EditorModelTests --gtest_filter=DisplayPlacementDump.*)
+    set_tests_properties(EditorDisplayPlacementDump PROPERTIES ENVIRONMENT "RELIVE_EDITOR_ORIGINAL_DATA=${RELIVE_EDITOR_ORIGINAL_DATA};RELIVE_EDITOR_SPAWN_DUMP=${RELIVE_EDITOR_SPAWN_DUMP};QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+endif()

@@ -1,10 +1,11 @@
 #include "Model.hpp"
-#include "../../relive_lib/data_conversion/file_system.hpp"
+#include "../../relive_lib/data_conversion/PathPlacement.hpp"
 #include "../../relive_lib/data_conversion/PathJsonVersion.hpp"
+#include <algorithm>
 #include <optional>
 #include "../../relive_lib/data_conversion/relive_tlvs_serialization.hpp"
 #include "../../relive_lib/data_conversion/EnumSerialization.hpp"
-#include <QDebug>
+#include <QFile>
 
 Model::ModelException::~ModelException()
 {
@@ -34,15 +35,13 @@ Model::JsonKeyNotFoundException::JsonKeyNotFoundException(const std::string& key
 
 static std::optional<std::string> LoadFileToString(const std::string& fileName)
 {
-    FileSystem fs;
-    AutoFILE file = fs.OpenFile(fileName.c_str(), "rb");
-    if (!file.GetFile())
+    QFile file(QString::fromStdString(fileName));
+    if (!file.open(QIODevice::ReadOnly))
     {
         return {};
     }
-    std::string s;
-    file.ReadInto(s);
-    return { s };
+    const QByteArray bytes = file.readAll();
+    return std::string(bytes.constData(), static_cast<size_t>(bytes.size()));
 }
 
 static nlohmann::json ReadArray(nlohmann::json& o, const std::string& key)
@@ -98,53 +97,33 @@ EditorCamera* Model::GetContainingCamera(MapObjectBase* pMapObject)
     return pContainingCamera;
 }
 
-UP_MapObjectBase Model::TakeFromContainingCamera(MapObjectBase* pMapObject)
-{
-    for (auto& camera : mCameras)
-    {
-        for (auto it = camera->mMapObjects.begin(); it != camera->mMapObjects.end(); )
-        {
-            if ((*it).get() == pMapObject)
-            {
-                UP_MapObjectBase takenObj((*it).release());
-                camera->mMapObjects.erase(it);
-                return takenObj;
-            }
-            it++;
-        }
-    }
-    return nullptr;
-}
-
-std::unique_ptr<EditorCamera> Model::RemoveCamera(EditorCamera* pCamera)
-{
-    for (auto it = mCameras.begin(); it != mCameras.end(); )
-    {
-        if ((*it).get() == pCamera)
-        {
-            auto ret = std::move(*it);
-            mCameras.erase(it);
-            return ret;
-        }
-        it++;
-    }
-    return nullptr;
-}
-
-void Model::AddCamera(UP_Camera pCamera)
-{
-    mCameras.push_back(std::move(pCamera));
-}
-
-void Model::SwapContainingCamera(MapObjectBase* pMapObject, EditorCamera* pTargetCamera)
-{
-    pTargetCamera->mMapObjects.push_back(TakeFromContainingCamera(pMapObject));
-}
-
-void Model::LoadJsonFromString(const std::string& json)
+void Model::LoadJsonFromString(const std::string& json, const std::string& levelName)
 {
     // TODO: Handle exception on bad data
     nlohmann::json root = nlohmann::json::parse(json);
+    if (!levelName.empty())
+    {
+        mLevelName = levelName;
+    }
+
+    // A path from before the placement was in the json: every floor-standing thing is placed once (the rules the old constructors had), and the
+    // path is then of the current version. It is shown as modified (UpgradedOnLoad) since the file does not have it yet.
+    mUpgradedOnLoad = false;
+    {
+        nlohmann::json upgraded = root;
+        try
+        {
+            if (PathPlacement::UpgradeToCurrent(upgraded, nullptr, levelName))
+            {
+                root = std::move(upgraded);
+                mUpgradedOnLoad = true;
+            }
+        }
+        catch (const std::exception&)
+        {
+            // Not a path the placement understands: it opens as it is
+        }
+    }
 
     const std::string game =  ReadString(root, "game");
     mGame = game == "AO" ? GameType::eAo : GameType::eAe;
@@ -152,7 +131,52 @@ void Model::LoadJsonFromString(const std::string& json)
 
     nlohmann::json map = ReadObject(root, "map");
     mPathId = ReadNumber(map, "path_id");
-    mSoundInfo = ReadObject(map, "sound_info");
+    mSoundInfo = ReadObject(map, "sound_info").dump();
+    mProperties = PathProperties();
+    mColourInfoValid = false;
+    mProperties.mEditorData = root.contains("editor") && root["editor"].is_object() ? root["editor"].dump() : std::string();
+    mProperties.mThrowable = map.contains("throwable") && map["throwable"].is_string() ? map["throwable"].get<std::string>() : std::string("none");
+    mProperties.mGridWidth = map.contains("grid_width") ? ReadNumber(map, "grid_width") : 0;
+    mProperties.mGridHeight = map.contains("grid_height") ? ReadNumber(map, "grid_height") : 0;
+    {
+        nlohmann::json kept = nlohmann::json::object();
+        // An ender path's own level values (reverb, background_music, mudokons) and the keys the engine reads that the editor has no property for (sound environment, world rules, the story's switches): kept as they are
+        for (const char* key : {"reverb", "background_music", "mudokons", "sound_environment", "world_rules", "story_switches", "kills_elum"})
+        {
+            if (map.contains(key))
+            {
+                kept[key] = map.at(key);
+            }
+        }
+        mEngineMapKeys = kept.dump();
+        // The path's own colour tables (an ender path of AE): edited as the path's colours, which replace the level's for this path
+        mProperties.mHasOwnTints = map.contains("tints");
+        mProperties.mHasOwnPalettes = map.contains("palettes");
+        if (mProperties.mHasOwnTints || mProperties.mHasOwnPalettes)
+        {
+            mProperties.mOwnColours = ColourTables::FromJson(map);
+        }
+        // ... and shown and edited as the path's properties
+        if (map.contains("reverb") && map["reverb"].is_number_integer())
+        {
+            mProperties.mHasOwnReverb = true;
+            mProperties.mOwnReverb = map["reverb"].get<s32>();
+        }
+        if (map.contains("background_music") && map["background_music"].is_number_integer())
+        {
+            mProperties.mHasOwnMusic = true;
+            mProperties.mOwnBackgroundMusic = map["background_music"].get<s32>();
+        }
+        if (map.contains("mudokons") && map["mudokons"].is_object())
+        {
+            const nlohmann::json& muds = map["mudokons"];
+            mProperties.mHasOwnMuds = true;
+            mProperties.mOwnMudsTotal = muds.value("total", 0);
+            mProperties.mOwnMudsGoodEnding = muds.value("good_ending", 0);
+            mProperties.mOwnMudsBadEnding = muds.value("bad_ending", 0);
+            mProperties.mOwnMudsInLevel = muds.value("in_level", 0);
+        }
+    }
 
     nlohmann::json cameras = ReadArray(map, "cameras");
 
@@ -165,6 +189,13 @@ void Model::LoadJsonFromString(const std::string& json)
         tmpCamera->mName = ReadString(camera, "name");
         tmpCamera->mX = ReadNumber(camera, "x");
         tmpCamera->mY = ReadNumber(camera, "y");
+        // The area the camera is in (both keys, or neither)
+        if (camera.contains("zulag_number") && camera.contains("muds_in_area"))
+        {
+            tmpCamera->mHasArea = true;
+            tmpCamera->mZulagNumber = ReadNumber(camera, "zulag_number");
+            tmpCamera->mMudsInArea = ReadNumber(camera, "muds_in_area");
+        }
 
         if (camera.contains("map_objects") && camera["map_objects"].is_array())
         {
@@ -206,6 +237,9 @@ void Model::LoadJsonFromString(const std::string& json)
         CalculateMapSize();
     }
     CreateEmptyCameras();
+    // Nothing is clamped or resized here: a path the game accepts is opened and saved as it is. A rectangle under kMinObjectSize across, a line that runs past the
+    // map's edge or a line length the file has are all valid for the game (it reads them), and changing them would change the game. The rules (minimum size,
+    // inside the map, the length worked out from the endpoints) apply to what the user edits: an object or line they add, move or resize.
 }
 
 void Model::LoadJsonFromFile(const std::string& jsonFile)
@@ -216,11 +250,31 @@ void Model::LoadJsonFromFile(const std::string& jsonFile)
         throw IOReadException(jsonFile);
     }
 
-    LoadJsonFromString(*jsonString);
+    // .../levels/<level>/<path id>/path.json: the level is the folder two up from the file (what the game's per level animations go by)
+    std::string levelName;
+    std::string normalized = jsonFile;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+    const size_t levels = normalized.rfind("/levels/");
+    if (levels != std::string::npos)
+    {
+        const size_t start = levels + 8;
+        const size_t end = normalized.find('/', start);
+        if (end != std::string::npos)
+        {
+            levelName = normalized.substr(start, end - start);
+        }
+    }
+
+    LoadJsonFromString(*jsonString, levelName);
+    mLevelName = levelName;
 }
 
 void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
 {
+    if (!IsValidPathId(newPathId))
+    {
+        throw ModelException("A path id is from 1 to 99");
+    }
     // Reset everything to a blank xSize*ySize map of empty cameras (defaults to 4x4 - see the
     // header default - rather than the 1x1 this used to hardcode, so a brand new path starts
     // with room to actually lay a level out instead of immediately needing an "Edit map size").
@@ -230,7 +284,9 @@ void Model::CreateAsNewPath(s32 newPathId, GameType game, u32 xSize, u32 ySize)
     mGame = game;
     mPathId = newPathId;
     mPathVersion = kPathJsonVersion;
-    mSoundInfo = nlohmann::json::object();
+    mSoundInfo = "{}";
+    mProperties = PathProperties();
+    mEngineMapKeys = "{}";
 
     mXSize = xSize;
     mYSize = ySize;
@@ -245,9 +301,69 @@ std::string Model::ToJson() const
     root["game"] = mGame == GameType::eAo ? "AO" : "AE";
     root["path_version"] = mPathVersion;
 
+    if (!mProperties.mEditorData.empty())
+    {
+        root["editor"] = nlohmann::json::parse(mProperties.mEditorData);
+    }
+
     nlohmann::json map = nlohmann::json::object();
     map["path_id"] = mPathId;
-    map["sound_info"] = mSoundInfo;
+    map["sound_info"] = nlohmann::json::parse(mSoundInfo);
+    map["throwable"] = mProperties.mThrowable;
+    if (mProperties.mGridWidth > 0)
+    {
+        map["grid_width"] = mProperties.mGridWidth;
+    }
+    if (mProperties.mGridHeight > 0)
+    {
+        map["grid_height"] = mProperties.mGridHeight;
+    }
+    const nlohmann::json engineMapKeys = nlohmann::json::parse(mEngineMapKeys);
+    for (const auto& item : engineMapKeys.items())
+    {
+        map[item.key()] = item.value();
+    }
+    if (mProperties.mHasOwnTints || mProperties.mHasOwnPalettes)
+    {
+        nlohmann::json colours = nlohmann::json::object();
+        if (mProperties.mHasOwnTints)
+        {
+            colours["tints"] = nlohmann::json::object();
+        }
+        if (mProperties.mHasOwnPalettes)
+        {
+            colours["palettes"] = nlohmann::json::object();
+        }
+        mProperties.mOwnColours.WriteTo(colours);
+        for (const char* key : {"tints", "palettes"})
+        {
+            if (colours.contains(key))
+            {
+                map[key] = colours[key];
+            }
+        }
+    }
+    // The values the panel edits go over the kept ones (a key is only written where the file had it)
+    if (mProperties.mHasOwnReverb)
+    {
+        map["reverb"] = mProperties.mOwnReverb;
+    }
+    if (mProperties.mHasOwnMusic)
+    {
+        map["background_music"] = mProperties.mOwnBackgroundMusic;
+    }
+    if (mProperties.mHasOwnMuds)
+    {
+        nlohmann::json muds = map.contains("mudokons") && map["mudokons"].is_object() ? map["mudokons"] : nlohmann::json::object();
+        for (const auto& [key, value] : {std::pair<const char*, s32>{"total", mProperties.mOwnMudsTotal}, {"good_ending", mProperties.mOwnMudsGoodEnding}, {"bad_ending", mProperties.mOwnMudsBadEnding}, {"in_level", mProperties.mOwnMudsInLevel}})
+        {
+            if (muds.contains(key) || value != 0)
+            {
+                muds[key] = value;
+            }
+        }
+        map["mudokons"] = muds;
+    }
     // The grid's own dimensions weren't persisted at all until now - LoadJsonFromString instead
     // re-derived them from the highest x/y among the cameras that actually got saved below
     // (CalculateMapSize). That happened to round-trip a still-all-empty 1x1 path only by luck
@@ -297,7 +413,7 @@ std::string Model::ToJson() const
         // mId == 0 is not a reliable "no camera here" sentinel: it's also the valid id of a
         // real, freshly-created first camera in a path whose path id is 0, so that condition
         // silently dropped it (and any other still-empty-of-objects camera with id 0) from the
-        // saved JSON. mName is only ever set once a camera is actually created (NewCameraCommand)
+        // saved JSON. mName is only ever set once a camera is actually created (SetCamera when a camera gets its image)
         // - CameraGraphicsItem::Load uses the same mName.empty() check to mean "no camera here".
         //
         // But mName.empty() alone isn't a reliable "nothing to save here" check either: a map
@@ -305,7 +421,7 @@ std::string Model::ToJson() const
         // pushes straight onto EditorCamera::mMapObjects with no such requirement), so a camera
         // with map objects but still no name used to get silently dropped too, along with every
         // object placed in it. Keep it whenever it has a name *or* actual content to save.
-        if (!camera->mName.empty() || !camera->mMapObjects.empty())
+        if (!camera->mName.empty() || !camera->mMapObjects.empty() || camera->mHasArea)
         {
             nlohmann::json mapObjects = nlohmann::json::array();
             for (auto& mapObject : camera->mMapObjects)
@@ -319,6 +435,11 @@ std::string Model::ToJson() const
                 {"x", camera->mX},
                 {"y", camera->mY},
                 {"map_objects", mapObjects}};
+            if (camera->mHasArea)
+            {
+                camObj["zulag_number"] = camera->mZulagNumber;
+                camObj["muds_in_area"] = camera->mMudsInArea;
+            }
 
             cameras.push_back(camObj);
         }
@@ -327,8 +448,13 @@ std::string Model::ToJson() const
     nlohmann::json collisionsArray = nlohmann::json::array();
     for (auto& collision : mCollisions)
     {
+        // The model links lines by id (CollisionObject::mId), the saved data by index in this
+        // list: ids stop matching indices as soon as a line has been deleted.
+        PathLine line = collision->mLine;
+        line.mNext = static_cast<s16>(IndexOfCollisionId(line.mNext));
+        line.mPrevious = static_cast<s16>(IndexOfCollisionId(line.mPrevious));
         nlohmann::json collisionObj = nlohmann::json::object();
-        to_json(collisionObj, collision->mLine);
+        to_json(collisionObj, line);
         collisionsArray.push_back(collisionObj);
     }
 
@@ -338,21 +464,6 @@ std::string Model::ToJson() const
     root["map"] = map;
 
     return root.dump(4);
-}
-
-std::unique_ptr<CollisionObject> Model::RemoveCollisionItem(CollisionObject* pItem)
-{
-    for (auto it = mCollisions.begin(); it != mCollisions.end(); )
-    {
-        if ((*it).get() == pItem)
-        {
-            auto ret = std::move(*it);
-            mCollisions.erase(it);
-            return ret;
-        }
-        it++;
-    }
-    return nullptr;
 }
 
 void Model::CreateEmptyCameras()
@@ -395,3 +506,44 @@ void Model::CalculateMapSize()
     mYSize++;
 }
 
+
+const LevelInfo& Model::ColourInfo() const
+{
+    if (!mColourInfoValid)
+    {
+        mColourInfo = mLevelFacts.mColours.ToInfo();
+        // An ender path's own tables replace the level's (each key on its own, as LevelColours::Read does)
+        if (mProperties.mHasOwnTints)
+        {
+            mColourInfo.mTints = mProperties.mOwnColours.mTints;
+        }
+        if (mProperties.mHasOwnPalettes)
+        {
+            mColourInfo.mPalettes = mProperties.mOwnColours.mPalettes;
+        }
+        mColourInfoValid = true;
+    }
+    return mColourInfo;
+}
+
+u64 Model::PulleyKey() const
+{
+    // (the counter plus the number of objects: a path is filled object by object without the counter moving)
+    u64 objects = 0;
+    for (const auto& camera : mCameras)
+    {
+        objects += camera->mMapObjects.size();
+    }
+    return mChangeCounter * 1000003ull + objects;
+}
+
+const PulleyPairs& Model::Pulleys() const
+{
+    const u64 key = PulleyKey();
+    if (!mPulleyPairs || mPulleyPairsCounter != key)
+    {
+        mPulleyPairs = std::make_unique<PulleyPairs>(PulleyPairs::Build(*this));
+        mPulleyPairsCounter = key;
+    }
+    return *mPulleyPairs;
+}

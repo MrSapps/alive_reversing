@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../ShadowZoneColour.hpp"
+#include "../SpriteDrawOffset.hpp"
 #include "../SerializedObjectData.hpp"
 #include "BoomMachine.hpp"
 #include "../Function.hpp"
@@ -28,7 +30,7 @@ BoomMachine::BoomMachine(relive::Path_BoomMachine* pTlv, const Guid& tlvId, Reso
 
     Animation_Init(GetAnimRes(AnimId::BoomMachine_Button_Off));
 
-    SetApplyShadowZoneColour(false);
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eBoomMachine, GetGameType() == GameType::eAe));
     GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
@@ -72,7 +74,7 @@ BoomMachine::BoomMachine(relive::Path_BoomMachine* pTlv, const Guid& tlvId, Reso
         mIsButtonOn = false;
     }
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eBoomMachine));
 }
 
 void BoomMachine::VUpdate()

@@ -41,7 +41,7 @@
         <item>
          <widget class="QLabel" name="lblStatus">
           <property name="text">
-           <string>Choose File &gt; Open to start editing</string>
+           <string>Choose File &gt; New Mod or Open Mod to start editing</string>
           </property>
           <property name="alignment">
            <set>Qt::AlignCenter</set>
@@ -135,13 +135,11 @@
     <property name="title">
      <string>File</string>
     </property>
-    <addaction name="actionNew_path"/>
-    <addaction name="action_open_path"/>
+    <addaction name="actionNewMod"/>
+    <addaction name="actionOpenMod"/>
+    <addaction name="actionCloseMod"/>
     <addaction name="separator"/>
     <addaction name="action_save_path"/>
-    <addaction name="action_save_path_as"/>
-    <addaction name="action_run_level"/>
-    <addaction name="actionSave_As"/>
     <addaction name="actionSave_all"/>
     <addaction name="separator"/>
     <addaction name="action_close_path"/>
@@ -170,8 +168,7 @@
     <property name="title">
      <string>Mod</string>
     </property>
-    <addaction name="actionNewMod"/>
-    <addaction name="actionOpenMod"/>
+    <addaction name="action_run_level"/>
    </widget>
    <widget class="QMenu" name="menuEdit">
     <property name="title">
@@ -194,9 +191,6 @@
     <addaction name="action_add_new_map_object"/>
     <addaction name="action_delete_selected_items"/>
     <addaction name="separator"/>
-    <addaction name="actionEdit_HintFly_messages"/>
-    <addaction name="actionEdit_LCDScreen_messages"/>
-    <addaction name="actionEdit_path_data"/>
     <addaction name="actionEdit_map_size"/>
     <addaction name="separator"/>
     <addaction name="actionAdd_object"/>
@@ -847,24 +841,6 @@
     <bool>false</bool>
    </property>
   </action>
-  <action name="actionEdit_HintFly_messages">
-   <property name="text">
-    <string>Edit HintFly messages</string>
-   </property>
-  </action>
-  <action name="actionEdit_LCDScreen_messages">
-   <property name="text">
-    <string>Edit LCDScreen messages</string>
-   </property>
-  </action>
-  <action name="actionEdit_path_data">
-   <property name="text">
-    <string>Edit path data</string>
-   </property>
-   <property name="shortcut">
-    <string>Shift+P</string>
-   </property>
-  </action>
   <action name="actionEdit_map_size">
    <property name="text">
     <string>Edit map size</string>
@@ -988,6 +964,14 @@
   <action name="actionOpenMod">
    <property name="text">
     <string>Open Mod...</string>
+   </property>
+  </action>
+  <action name="actionCloseMod">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Close Mod</string>
    </property>
   </action>
  </widget>

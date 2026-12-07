@@ -1,6 +1,8 @@
 #include "stdafx.h"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slog.hpp"
+#include "../relive_lib/ObjectInit/SlogInit.hpp"
 #include "stdlib.hpp"
 #include "MusicController.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -95,7 +97,7 @@ Slog::Slog(FP xpos, FP ypos, FP scale, s16 bListenToSligs, s16 chaseDelay, Resou
 
     SetSpriteScale(scale);
 
-    Init();
+    Init(SlogInit::StandAt(Placement::Game::eAe, xpos, ypos, scale != FP_FromInteger(1), gCollisions->Lines()));
 
     mCommandedToAttack = false;
     mTlvId = Guid{};
@@ -139,27 +141,22 @@ Slog::Slog(relive::Path_Slog* pTlv, const Guid& tlvId, ResourceManager& resMan, 
     mXPos = FP_FromInteger(pTlv->mTopLeftX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
-    if (pTlv->mScale != relive::reliveScale::eFull)
-    {
-        SetSpriteScale(FP_FromDouble(0.5));
-    }
-    else
-    {
-        SetSpriteScale(FP_FromDouble(1));
-    }
+    // What the TLV and the level's lines make of a Slog is the shared SlogInit's (the editor calls the same)
+    const SlogInit::Result init = SlogInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    SetSpriteScale(init.IsHalfScale() ? FP_FromDouble(0.5) : FP_FromDouble(1));
 
     mBaseGameObjectTlvInfo = tlvId;
 
-    Init();
+    Init(init.mStanding);
 
     mMovedOffScreen = false;
     mListenToSligs = true;
-    mAsleep = pTlv->mAsleep;
+    mAsleep = init.mAsleep;
     mCommandedToAttack = false;
 
     SetCanExplode(true);
 
-    GetAnimation().SetFlipX(pTlv->mFacing == relive::reliveXDirection::eLeft);
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
     mTlvId = tlvId;
     mBaseGameObjectTlvInfo = tlvId;
@@ -2664,25 +2661,8 @@ void Slog::SetAnimFrame()
     GetAnimation().Set_Animation_Data(GetAnimRes(sSlogAnimIdTable[static_cast<u32>(mCurrentMotion)]));
 }
 
-const TintEntry sSlogTints_560A48[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
-void Slog::Init()
+void Slog::Init(const Placement::Standing& standing)
 {
     SetType(ReliveTypes::eSlog);
     Animation_Init(GetAnimRes(AnimId::Slog_Idle));
@@ -2703,29 +2683,19 @@ void Slog::Init()
     mListeningToSligId = Guid{};
     mTargetId = Guid{};
     mBoneId = Guid{};
-    SetTint(sSlogTints_560A48, mMap.mCurrentLevel);
+    SetLevelTint("slog");
     GetAnimation().SetRenderLayer(Layer::eLayer_SlogFleech_34);
 
-    if (GetSpriteScale() == FP_FromInteger(1))
-    {
-        mYOffset = 1;
-    }
-    else
-    {
-        mYOffset = 2;
-    }
+    // Drawn 1 below its y (2 at half scale): SpriteDrawOffset, which the editor draws the sprite from too
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AeY(ReliveTypes::eSlog, GetSpriteScale() != FP_FromInteger(1)));
 
     SetScale(Scale::Fg);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos, mYPos,
-            mXPos, mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine, &hitX, &hitY, CollisionMask(eFloor_0, eDynamicCollision_32))
-        == 1)
+    // The floor ray is SlogInit's
+    BaseAliveGameObjectCollisionLine = standing.mFound ? &gCollisions->mCollisionArray[standing.mLineIndex] : nullptr;
+    if (standing.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(standing.mYFixed);
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32)
         {
             const PSX_RECT bRect = VGetBoundingRect();

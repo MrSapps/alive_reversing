@@ -1,4 +1,8 @@
 #include "Automation.hpp"
+#include "LevelRegistry.hpp"
+#include "NewGame.hpp"
+#include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "GameObjects/ScreenManager.hpp"
 #include <cstdlib>
 #include "AutomationSpawn.hpp"
 #include "Bot/Bot.hpp"
@@ -7,14 +11,17 @@
 #include "GameType.hpp"
 #include "PsxDisplay.hpp"
 #include "SoundDebug.hpp"
+#include "SpawnDump.hpp"
 #include "StateHash.hpp"
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
 #include "ResourceManager.hpp"
+#include "StoryRules.hpp"
 #include "logger.hpp"
 #include "Renderer/IRenderer.hpp"
 #include "GameObjects/BaseAliveGameObject.hpp"
 #include "GameObjects/PlatformBase.hpp"
+#include "GameObjects/IBirdPortal.hpp"
 #include "GameObjects/Electrocute.hpp"
 #include "ObjectIds.hpp"
 #include "../AliveLibAE/InvisibleEffect.hpp"
@@ -24,13 +31,19 @@
 #include "data_conversion/file_system.hpp"
 #include "../AliveLibAE/Abe.hpp"
 #include "../AliveLibAE/DDCheat.hpp"
+#include "GameObjects/BaseThrowable.hpp"
+#include "../AliveLibAE/GameEnderController.hpp"
+#include "../AliveLibAO/DDCheat.hpp"
 #include "../AliveLibAE/Input.hpp"
 #include "../AliveLibAE/MainMenu.hpp"
 #include "../AliveLibAE/PauseMenu.hpp"
 #include "../AliveLibAE/QuikSave.hpp"
+#include "../AliveLibAE/LCDStatusBoard.hpp"
+#include "GameObjects/ThrowableArray.hpp"
 #include "data_conversion/AEQuicksaveJson.hpp"
 #include "nlohmann/json.hpp"
 #include "../AliveLibAO/Abe.hpp"
+#include "../AliveLibAO/GameEnderController.hpp"
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
@@ -273,10 +286,11 @@ static std::string LevelName(EReliveLevelIds level)
     return nlohmann::json(level).get<std::string>();
 }
 
-// eNone if name isn't a level: the JSON conversion gives unknown names the first entry's value
+// eNone if name isn't a level of the game or of a mod (a typo is not made a level here)
 static EReliveLevelIds LevelFromName(const std::string& name)
 {
-    return nlohmann::json(name).get<EReliveLevelIds>();
+    EReliveLevelIds level = EReliveLevelIds::eNone;
+    return LevelRegistry::Find(name, level) ? level : EReliveLevelIds::eNone;
 }
 
 static bool ParseInt(const std::string& text, s32& value)
@@ -352,6 +366,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         {
             return false;
         }
+        if (argCount == 6 && command.mArgs[5] != "half")
+        {
+            error = "expected: start <level> <path> <camera> <x> <y> half";
+            return false;
+        }
         return argCount == 3 || (expectNumber(command.mArgs[3], 0) && expectNumber(command.mArgs[4], 0));
     }
 
@@ -410,6 +429,26 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "invincible");
     }
 
+    if (name == "show_only")
+    {
+        if (argCount != 1 && argCount != 3)
+        {
+            error = "expected: show_only <type name, e.g. eWell, or a comma separated list: eWell,eFG1> [<x> <y>]";
+            return false;
+        }
+        return true;
+    }
+
+    if (name == "hide_objects")
+    {
+        if (argCount != 1 && argCount != 3)
+        {
+            error = "expected: hide_objects <type name, e.g. eWell> [<x> <y>]";
+            return false;
+        }
+        return true;
+    }
+
     if (name == "spawn")
     {
         if (argCount != 1 || !AutomationSpawn::IsKnown(command.mArgs[0]))
@@ -444,9 +483,50 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "healing");
     }
 
+    if (name == "kill_mudokon")
+    {
+        return expectArgs(0, "kill_mudokon");
+    }
+
+    if (name == "take_damage")
+    {
+        return expectArgs(2, "take_damage <victim type> <damaging type>");
+    }
+
+    if (name == "give_throwables")
+    {
+        PathThrowable ignored = PathThrowable::eNone;
+        if (argCount == 2 && !PathThrowableByName(command.mArgs[1], ignored))
+        {
+            error = "expected: give_throwables <count> [rock|meat|bone|grenade|none]";
+            return false;
+        }
+        return (argCount == 1 || argCount == 2) && expectNumber(command.mArgs[0], 0);
+    }
+
     if (name == "switch")
     {
         return expectArgs(2, "switch <id> <0|1>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "remove_abe")
+    {
+        return expectArgs(0, "remove_abe");
+    }
+
+    if (name == "set_tally")
+    {
+        return expectArgs(2, "set_tally <killed> <rescued>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "end_game")
+    {
+        return expectArgs(0, "end_game");
+    }
+
+    if (name == "story_flag")
+    {
+        return expectArgs(2, "story_flag <name> <0|1>") && expectNumber(command.mArgs[1], 0);
     }
 
     if (name == "visited")
@@ -475,6 +555,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "checkpoint");
     }
 
+    if (name == "expect_abe_near")
+    {
+        return expectArgs(3, "expect_abe_near <x> <y> <range>") && expectNumber(command.mArgs[0], -100000) && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], 0);
+    }
+
     if (name == "screenshot")
     {
         return expectArgs(1, "screenshot <file.png>");
@@ -490,6 +575,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "dump_objects <file.json>");
     }
 
+    if (name == "dump_game_config")
+    {
+        return expectArgs(1, "dump_game_config <file.json>");
+    }
+
     if (name == "hash_log")
     {
         if (argCount < 1 || argCount > 2 || (argCount == 2 && command.mArgs[1] != "full"))
@@ -498,6 +588,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
             return false;
         }
         return true;
+    }
+
+    if (name == "spawn_record")
+    {
+        return expectArgs(1, "spawn_record <file>");
+    }
+
+    if (name == "spawn_snapshot")
+    {
+        return expectArgs(0, "spawn_snapshot");
     }
 
     if (name == "hash_mark")
@@ -727,7 +827,11 @@ Automation::~Automation()
     }
     mBot.reset();
     FlushHashLog();
-    SoundDebug::SetScriptFrame(false, 0);
+    FlushSpawnDump();
+    if (!mPlayMode)
+    {
+        SoundDebug::SetScriptFrame(false, 0);
+    }
 }
 
 Automation::Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands)
@@ -746,7 +850,10 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     {
         mFrames++;
     }
-    SoundDebug::SetScriptFrame(true, mFrames);
+    if (!mPlayMode)
+    {
+        SoundDebug::SetScriptFrame(true, mFrames);
+    }
 
     if (!mHashLogPath.empty() && betweenFrames && !mRestoring)
     {
@@ -759,12 +866,18 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         mBot->Update(map, betweenFrames);
     }
 
+    if (!mClockStarted)
+    {
+        mClockStarted = true;
+        mStartTicks = static_cast<u32>(SDL_GetTicks());
+    }
+
     // Commands that finish straight away all run now, e.g. a dump then a screenshot
     while (mNextCommand < mCommands.size())
     {
         const Command& command = mCommands[mNextCommand];
 
-        if (static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs)
+        if (!mPlayMode && static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs)
         {
             Fail(command, "timed out after " + std::to_string(mTimeoutMs / 1000) + " seconds");
         }
@@ -788,6 +901,10 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         return Result::eContinue;
     }
 
+    if (mPlayMode)
+    {
+        return Result::eContinue;
+    }
     LOG_INFO("[automation] script finished");
     return Result::eQuit;
 }
@@ -976,6 +1093,20 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             return false;
         }
+        // Ask for what it needs first and let the main loop's own loading wait load it (no game frame runs meanwhile); the command
+        // is asked again after it, so the object is made at the same frame whatever the load time
+        if (!mSpawnPended)
+        {
+            mSpawnPended = true;
+            AutomationSpawn::Pend(args[0], mResMan);
+            mResMan.RequestLoadingWait();
+            return false;
+        }
+        if (mResMan.IsLoading() || mResMan.LoadingWaitRequested())
+        {
+            return false;
+        }
+        mSpawnPended = false;
         if (!AutomationSpawn::Spawn(args[0], mResMan, map))
         {
             Fail(command, "there is no controlled character");
@@ -1036,10 +1167,10 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             return true;
         }
         // (both tattoos: coming into Monsaic Lines then gives the Shrykull, as Abe.cpp does)
-        AO::gAbe->mParamoniaDone = true;
-        AO::gAbe->mScrabaniaDone = true;
+        SwitchStates_Set(StorySwitch::Paramonia(), 1);
+        SwitchStates_Set(StorySwitch::Scrabania(), 1);
         // (and on the way there: a start in Monsaic Lines itself has no level change into it)
-        AO::gAbe->mGiveShrykullFromBigFace = true;
+        SwitchStates_Set(StorySwitch::ShrykullToGive(), 1);
         return true;
     }
 
@@ -1062,6 +1193,241 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "take_damage")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // The nearest live object of the victim's type to the controlled character is hit by something of the other type, through its own VTakeDamage
+        auto typeByName = [](const std::string& n) {
+            for (s32 i = 7000; i < 7400; i++)
+            {
+                if (n == TypeName(static_cast<ReliveTypes>(i)))
+                {
+                    return static_cast<ReliveTypes>(i);
+                }
+            }
+            return ReliveTypes::eNone;
+        };
+        const ReliveTypes victimType = typeByName(args[0]);
+        const ReliveTypes sourceType = typeByName(args[1]);
+        BaseGameObject* pVictim = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            auto* pAlive = dynamic_cast<BaseAliveGameObject*>(pObj);
+            if (pAlive && !pObj->GetDead() && pObj->Type() == victimType)
+            {
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pVictim = pObj;
+                }
+            }
+        }
+        if (!pVictim || sourceType == ReliveTypes::eNone)
+        {
+            Fail(command, "take_damage: no such victim or damaging type");
+            return true;
+        }
+        class DamageSource final : public BaseGameObject
+        {
+        public:
+            DamageSource(ReliveTypes type, ResourceManager& resMan, BaseMap& map)
+                : BaseGameObject(true, 0, resMan, map)
+            {
+                SetType(type);
+            }
+        };
+        auto* pSource = relive_new DamageSource(sourceType, mResMan, map);
+        dynamic_cast<BaseAliveGameObject*>(pVictim)->VTakeDamage(pSource);
+        pSource->SetDead(true);
+        return true;
+    }
+
+    if (name == "kill_mudokon")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // Kills the Mudokon nearest to the controlled character the way the game counts a death: its health is 0 and it is taken away, and its destructor tallies the kill against the
+        // Zulag the camera is in (gKilledMudokons and gSavedKilledMudsPerZulag)
+        BaseAliveGameObject* pNearest = nullptr;
+        f64 nearest = 1e12;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (!pObj->GetDead() && pObj->Type() == ReliveTypes::eMudokon)
+            {
+                auto* pAlive = static_cast<BaseAliveGameObject*>(pObj);
+                const f64 d = sControlledCharacter ? std::abs(FP_GetDouble(pAlive->mXPos) - FP_GetDouble(sControlledCharacter->mXPos)) : 0.0;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    pNearest = pAlive;
+                }
+            }
+        }
+        if (!pNearest)
+        {
+            Fail(command, "kill_mudokon: no Mudokon");
+            return true;
+        }
+        pNearest->mHealth = FP_FromInteger(0);
+        pNearest->SetDead(true);
+        return true;
+    }
+
+    if (name == "give_throwables")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        const bool isAe = GetGameType() == GameType::eAe;
+        if (isAe ? !gAbe : !AO::gAbe)
+        {
+            Fail(command, "give_throwables needs Abe");
+            return true;
+        }
+        // What picking up that many from the floor does: Abe's own count and the throwable array's. The type (default: none, the path's) is what he carries then
+        const s16 count = static_cast<s16>(std::stoi(args[0]));
+        PathThrowable type = PathThrowable::eNone;
+        if (args.size() == 2)
+        {
+            PathThrowableByName(args[1], type);
+        }
+        if (isAe)
+        {
+            gAbe->mThrowableCarry.OnPickedUp(gAbe->mBaseThrowableCount, type, map.mThrowable);
+            gAbe->mBaseThrowableCount = static_cast<s16>(gAbe->mBaseThrowableCount + count);
+        }
+        else
+        {
+            AO::gAbe->mThrowableCarry.OnPickedUp(AO::gAbe->field_19C_throwable_count, type, map.mThrowable);
+            AO::gAbe->field_19C_throwable_count = static_cast<s8>(AO::gAbe->field_19C_throwable_count + count);
+        }
+        if (!gThrowableArray)
+        {
+            gThrowableArray = relive_new ThrowableArray(mResMan, map);
+        }
+        gThrowableArray->Add(count);
+        return true;
+    }
+
+    if (name == "remove_abe")
+    {
+        // As the menu and the credits do with him (Abe.cpp: "Remove Abe for menu/credits levels"): a game begun after it makes a new one
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            if (gAbe)
+            {
+                gAbe->SetDead(true);
+            }
+        }
+        else if (AO::gAbe)
+        {
+            AO::gAbe->SetDead(true);
+        }
+        return true;
+    }
+
+    if (name == "set_tally")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        // AO keeps its tally in its own pair (AO::gKilledMudokons), apart from AE's
+        const s16 killed = static_cast<s16>(std::stoi(args[0]));
+        const s16 rescued = static_cast<s16>(std::stoi(args[1]));
+        if (GetGameType() == GameType::eAo)
+        {
+            AO::gKilledMudokons = killed;
+            AO::gRescuedMudokons = rescued;
+        }
+        else
+        {
+            gKilledMudokons = killed;
+            gRescuedMudokons = rescued;
+        }
+        return true;
+    }
+
+    if (name == "end_game")
+    {
+        // The game ender decides the ending now (as when Abe's bird portal collapses), from the tally
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            CreateGameEnderController(mResMan, map);
+            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+                if (pObj && pObj->Type() == ReliveTypes::eGameEnderController)
+                {
+                    static_cast<::GameEnderController*>(pObj)->ForceEnding();
+                }
+            }
+        }
+        else
+        {
+            AO::GameEnderController::CreateGameEnderController(mResMan, map);
+            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+                if (pObj && pObj->Type() == ReliveTypes::eGameEnderController)
+                {
+                    auto* pEnder = static_cast<AO::GameEnderController*>(pObj);
+                    pEnder->mState = AO::GameEnderControllerStates::eDetermineEnding_1;
+                    pEnder->mTimer = 0;
+                }
+            }
+        }
+        return true;
+    }
+
+    if (name == "story_flag")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (args[0] == "healing" && GetGameType() == GameType::eAe && gAbe)
+        {
+            // an ability of Abe's, not a switch
+            gAbe->mHaveHealing = std::stoi(args[1]) != 0;
+            return true;
+        }
+        const u16 id = SwitchStates_GlobalId(args[0]);
+        if (id == SwitchStates::kNoSwitch)
+        {
+            Fail(command, "no global switch is declared with the name " + args[0]);
+            return true;
+        }
+        SwitchStates_Set(id, std::stoi(args[1]) != 0 ? 1 : 0);
+        return true;
+    }
+
     if (name == "visited")
     {
         if (!betweenFrames)
@@ -1071,15 +1437,15 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         const bool value = std::stoi(args[1]) != 0;
         if (args[0] == "barracks")
         {
-            gVisitedBarracks = value;
+            SwitchStates_Set(StorySwitch::VisitedBarracks(), value ? 1 : 0);
         }
         else if (args[0] == "bonewerkz")
         {
-            gVisitedBonewerkz = value;
+            SwitchStates_Set(StorySwitch::VisitedBonewerkz(), value ? 1 : 0);
         }
         else
         {
-            gVisitedFeecoEnder = value;
+            SwitchStates_Set(StorySwitch::VisitedFeecoEnder(), value ? 1 : 0);
         }
         return true;
     }
@@ -1091,6 +1457,73 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             return false;
         }
         SwitchStates_Set(static_cast<u16>(std::stoi(args[0])), static_cast<s8>(std::stoi(args[1])));
+        return true;
+    }
+
+    if (name == "hide_objects")
+    {
+        // Stops the objects of a type that exist now from drawing (to see what they add to the picture); objects made later still draw
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (!pObj->GetDead() && args[0] == TypeName(pObj->Type()))
+            {
+                // With a position only the object at it (an animated object's x and y)
+                if (args.size() == 3)
+                {
+                    auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+                    if (!pAnimated || FP_GetExponent(pAnimated->mXPos) != std::stoi(args[1]) || FP_GetExponent(pAnimated->mYPos) != std::stoi(args[2]))
+                    {
+                        continue;
+                    }
+                }
+                // Out of the drawables list, not SetDrawable(false): an object's destructor takes itself out of the list only while it is drawable, so one that had been switched off
+                // here was left in it for the render loop to read after it was freed (found by the drawing audit: a drill's spark)
+                gObjListDrawables->Remove_Item(pObj);
+            }
+        }
+        return true;
+    }
+
+    if (name == "show_only")
+    {
+        // Stops every object that exists now from drawing but the ones of a type (with a position: only the one there) and the screen manager (which draws the camera image), so a screenshot shows what those alone draw
+        // (the well bake takes the pictures of the wells this way: Abe, leaves and everything else off)
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            // The type may be a comma separated list ("eBoneBag,eFG1"); the position (if any) is for the first type, the others are kept whole
+            bool keep = false;
+            if (!pObj->GetDead())
+            {
+                const std::string typeName = TypeName(pObj->Type());
+                keep = args[0] == typeName || (args[0].find(',') != std::string::npos && args[0].substr(0, args[0].find(',')) == typeName);
+                if (keep && args.size() == 3)
+                {
+                    auto* pAnimated = dynamic_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+                    keep = pAnimated && FP_GetExponent(pAnimated->mXPos) == std::stoi(args[1]) && FP_GetExponent(pAnimated->mYPos) == std::stoi(args[2]);
+                }
+                for (size_t from = args[0].find(','); !keep && from != std::string::npos; )
+                {
+                    const size_t next = args[0].find(',', from + 1);
+                    keep = args[0].substr(from + 1, next == std::string::npos ? std::string::npos : next - from - 1) == typeName;
+                    from = next;
+                }
+            }
+            if (!keep && pObj != gScreenManager)
+            {
+                // See hide_objects: out of the list, the flag stays
+                gObjListDrawables->Remove_Item(pObj);
+            }
+        }
         return true;
     }
 
@@ -1151,6 +1584,23 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "expect_abe_near")
+    {
+        // Where the controlled character is, give or take range on x and y (a respawn at the checkpoint, say)
+        if (!sControlledCharacter)
+        {
+            Fail(command, "there is no controlled character");
+            return true;
+        }
+        const s32 x = FP_GetExponent(sControlledCharacter->mXPos);
+        const s32 y = FP_GetExponent(sControlledCharacter->mYPos);
+        if (std::abs(x - std::stoi(args[0])) > std::stoi(args[2]) || std::abs(y - std::stoi(args[1])) > std::stoi(args[2]))
+        {
+            Fail(command, "the controlled character is at " + std::to_string(x) + ", " + std::to_string(y) + ", not near " + args[0] + ", " + args[1]);
+        }
+        return true;
+    }
+
     if (name == "screenshot")
     {
         if (!Screenshot(args[0]))
@@ -1168,6 +1618,26 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     if (name == "dump_objects")
     {
         return SaveText(args[0], ObjectsJson());
+    }
+
+    if (name == "dump_game_config")
+    {
+        // The game_config.json the game runs with (the mod's over the game's, GameConfigMerge.hpp), and what the engine made of it
+        nlohmann::json j;
+        j["text"] = mResMan.GameConfigText();
+        j["declared_switches"] = mResMan.GlobalSwitchNames();
+        if (map.mStory)
+        {
+            j["story"] = {
+                {"rules", map.mStory->RuleCount()},
+                {"endings", map.mStory->Endings().size()},
+                {"level_select", map.mStory->LevelSelect().size()},
+                {"demos", map.mStory->Demos().size()},
+                {"movie_select", map.mStory->MovieSelect().size()},
+                {"backstory_movie", map.mStory->BackstoryMovie()},
+            };
+        }
+        return SaveText(args[0], j.dump(2));
     }
 
     if (name == "dump_raw")
@@ -1204,6 +1674,32 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             Fail(command, "the world isn't what hash_mark " + args[0] + " saw: " + difference);
             return false;
         }
+        return true;
+    }
+
+    if (name == "spawn_record")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        mSpawnDump = std::make_unique<SpawnDump>(map.GetPath().mFactory);
+        mSpawnDumpPath = args[0];
+        return true;
+    }
+
+    if (name == "spawn_snapshot")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (!mSpawnDump)
+        {
+            Fail(command, "spawn_snapshot needs spawn_record first");
+            return false;
+        }
+        mSpawnDump->Snapshot();
         return true;
     }
 
@@ -1246,8 +1742,8 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         }
         if (GetGameType() != GameType::eAe)
         {
-            Fail(command, "save_game is AE only");
-            return false;
+            // AO's save is the game's own save file format (AO::SaveData), written as its json
+            return SaveText(args[0], AO::SaveGame::SaveToJson(map));
         }
         QuikSave::DoQuicksave(map);
         nlohmann::json j;
@@ -1516,15 +2012,18 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             // (load_game: the quicksave from a file save_game wrote, then the same as quickload)
             if (name == "load_game")
             {
-                if (GetGameType() != GameType::eAe)
-                {
-                    Fail(command, "load_game is AE only");
-                    return false;
-                }
                 const std::string text = mFs.LoadToString(args[0].c_str());
                 if (text.empty())
                 {
                     Fail(command, "can't read " + args[0]);
+                    return false;
+                }
+                if (GetGameType() != GameType::eAe)
+                {
+                    // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
+                    AO::SaveGame::LoadFromJson(text, map);
+                    mRestoring = true;
+                    mStep = 1;
                     return false;
                 }
                 QuikSave::gActiveQuicksaveData = {};
@@ -1882,27 +2381,22 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     }
 
     SoundDebug::ForgetOwners();
-    const EReliveLevelIds level = LevelFromName(command.mArgs[0]);
-    const s16 path = static_cast<s16>(std::stoi(command.mArgs[1]));
-    const s16 camera = static_cast<s16>(std::stoi(command.mArgs[2]));
-    const bool hasPosition = command.mArgs.size() >= 5;
-    const bool isAe = GetGameType() == GameType::eAe;
+    NewGame::Where where;
+    where.mLevel = LevelFromName(command.mArgs[0]);
+    where.mPath = static_cast<s16>(std::stoi(command.mArgs[1]));
+    where.mCamera = static_cast<s16>(std::stoi(command.mArgs[2]));
+    where.mHasPosition = command.mArgs.size() >= 5;
+    if (where.mHasPosition)
+    {
+        where.mX = std::stoi(command.mArgs[3]);
+        where.mY = std::stoi(command.mArgs[4]);
+    }
+    where.mHalf = command.mArgs.size() == 6;
 
     if (mStep == 0)
     {
         // Like the menus when a game's begun: pend what Abe needs, and make him once it's loaded
-        if (isAe ? !gAbe : !AO::gAbe)
-        {
-            if (isAe)
-            {
-                ::Abe::PendResources(mResMan);
-            }
-            else
-            {
-                AO::Abe::PendResources(mResMan);
-            }
-            mResMan.RequestLoadingWait();
-        }
+        NewGame::PendAbe(mResMan);
         mStep = 1;
         return false;
     }
@@ -1920,88 +2414,31 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
             }
         }
 
-        BaseAliveGameObject* pAbe = nullptr;
-        if (isAe)
+        NewGame::MakeAbe(mResMan, map, where);
+
+        if (mSpawnDump)
         {
-            if (!gPauseMenu)
+            // Recording what the level data makes: this camera loads as a first visit would
+            // (A level that isn't the loaded one is loaded from its data, with no flags set; touching the path
+            // while it loads would race with the loading)
+            if (map.mCurrentLevel == where.mLevel)
             {
-                gPauseMenu = relive_new PauseMenu(mResMan, map);
+                map.Reset_TLVs(where.mPath);
             }
-            if (!gAbe)
-            {
-                gAbe = relive_new ::Abe(mResMan, map);
-            }
-            pAbe = gAbe;
-        }
-        else
-        {
-            if (!AO::gPauseMenu)
-            {
-                AO::gPauseMenu = relive_new AO::PauseMenu(mResMan, map);
-            }
-            if (!AO::gAbe)
-            {
-                AO::gAbe = relive_new AO::Abe(mResMan, map);
-            }
-            pAbe = AO::gAbe;
+            mSpawnDump->SetContext(where.mLevel, where.mPath, where.mCamera);
         }
 
-        pAbe->SetUpdateDelay(1);
-        pAbe->mCurrentLevel = level;
-        pAbe->mCurrentPath = path;
-        if (hasPosition)
-        {
-            pAbe->mXPos = FP_FromInteger(std::stoi(command.mArgs[3]));
-            pAbe->mYPos = FP_FromInteger(std::stoi(command.mArgs[4]));
-            // (on a background floor: at half scale, behind)
-            if (command.mArgs.size() == 6)
-            {
-                pAbe->SetSpriteScale(FP_FromDouble(0.5));
-                pAbe->SetScale(Scale::Bg);
-            }
-        }
-
-        map.SetActiveCam(level, path, camera, CameraSwapEffects::eInstantChange_0, {}, 0);
+        map.SetActiveCam(where.mLevel, where.mPath, where.mCamera, CameraSwapEffects::eInstantChange_0, {}, 0);
         mStep = 2;
         return false;
     }
 
-    if (map.mCurrentLevel != level || map.mCurrentPath != path || map.mCurrentCamera != camera)
+    if (map.mCurrentLevel != where.mLevel || map.mCurrentPath != where.mPath || map.mCurrentCamera != where.mCamera)
     {
         return false;
     }
 
-    if (!hasPosition && sControlledCharacter)
-    {
-        // Where DDCheat's teleport puts him
-        PSX_Point camPos = {};
-        map.GetCurrentCamCoords(&camPos);
-        sControlledCharacter->mXPos = FP_FromInteger(camPos.x + (isAe ? 184 : 448));
-        sControlledCharacter->mYPos = FP_FromInteger(camPos.y + (isAe ? 60 : 180));
-        // He isn't on the floor he was on, nor on what he stood on: he falls to the one here
-        if (PlatformBase* pPlatform = static_cast<PlatformBase*>(sObjectIds.Find_Impl(sControlledCharacter->BaseAliveGameObject_PlatformId)))
-        {
-            pPlatform->VRemove(sControlledCharacter);
-        }
-        sControlledCharacter->BaseAliveGameObject_PlatformId = Guid{};
-        sControlledCharacter->BaseAliveGameObjectCollisionLine = nullptr;
-        sControlledCharacter->BaseAliveGameObjectLastLineYPos = sControlledCharacter->mYPos;
-    }
-
-    // The menus' new game makes a checkpoint, so dying has somewhere to respawn. Without one the
-    // respawn goes to level none and crashes
-    if (isAe)
-    {
-        QuikSave::DoQuicksave(map);
-        // Like touching a continue point, which also saves what restart path goes back to
-        gAbe->RequestQuicksave();
-        QuikSave::StashStart();
-    }
-    else
-    {
-        AO::QuikSave::SaveCheckpoint(map);
-        AO::QuikSave::StashStart();
-    }
+    NewGame::Finish(map, where);
     return true;
 }
 
@@ -2078,6 +2515,15 @@ void Automation::LogHash(BaseMap& map)
     }
 }
 
+void Automation::FlushSpawnDump()
+{
+    if (mSpawnDump && !mSpawnDumpPath.empty())
+    {
+        SaveText(mSpawnDumpPath, mSpawnDump->Text());
+    }
+    mSpawnDump.reset();
+}
+
 void Automation::FlushHashLog()
 {
     if (!mHashLogPath.empty() && !mFs.Save(mHashLogPath.c_str(), std::vector<u8>(mHashLog.begin(), mHashLog.end())))
@@ -2115,6 +2561,51 @@ std::string Automation::StateJson(BaseMap& map) const
     state["script_frame"] = mFrames;
     state["movie_playing"] = Movie::gMovieRefCount > 0;
     state["loading"] = mResMan.IsLoading();
+    if (GetGameType() == GameType::eAe)
+    {
+        // The area the camera put Abe in (what a status board's constructor sets, or the camera's "zulag_number" and "muds_in_area")
+        state["zulag_number"] = gZulagNumber;
+        state["muds_in_area"] = gMudokonsInArea;
+        state["killed_mudokons"] = gKilledMudokons;
+        state["rescued_mudokons"] = gRescuedMudokons;
+        nlohmann::json perZulag = nlohmann::json::array();
+        for (s8 n : gSavedKilledMudsPerZulag.mData)
+        {
+            perZulag.push_back(n);
+        }
+        state["killed_per_zulag"] = perZulag;
+    }
+
+    {
+        // The global switches that are set, by name (a mod's own too)
+        nlohmann::json flags = nlohmann::json::array();
+        nlohmann::json globals = nlohmann::json::object();
+        for (const std::string& name : SwitchStates_GlobalNames())
+        {
+            if (SwitchStates_Get(SwitchStates_GlobalId(name)))
+            {
+                flags.push_back(name);
+                globals[name] = SwitchStates_Get(SwitchStates_GlobalId(name));
+            }
+        }
+        if (GetGameType() == GameType::eAe && gAbe && gAbe->mHaveHealing)
+        {
+            flags.push_back("healing");
+        }
+        state["story_flags"] = flags;
+        state["abe_invincible"] = gAbeInvincible;
+        state["infinite_throwables"] = gInfiniteThrowables;
+        state["tally"] = GetGameType() == GameType::eAo ? nlohmann::json({{"killed", AO::gKilledMudokons}, {"rescued", AO::gRescuedMudokons}}) : nlohmann::json({{"killed", gKilledMudokons}, {"rescued", gRescuedMudokons}});
+        if (GetGameType() == GameType::eAo)
+        {
+            if (AO::gAbe)
+            {
+                state["continue_point"] = {{"zone", AO::gAbe->mContinuePointZoneNumber}, {"level", static_cast<s32>(AO::gAbe->mContinuePointLevel)}, {"path", AO::gAbe->mContinuePointPath}, {"camera", AO::gAbe->mContinuePointCamera}};
+            }
+            state["restart_tally"] = {{"killed", AO::GameEnderController::gRestartRuptureFarmsKilledMuds}, {"rescued", AO::GameEnderController::gRestartRuptureFarmsSavedMuds}};
+        }
+        state["global_switches"] = globals;
+    }
 
     BaseGameObject* pModal = map.GetActiveModal();
     state["modal"] = pModal ? nlohmann::json(TypeName(pModal->Type())) : nlohmann::json();
@@ -2160,12 +2651,22 @@ std::string Automation::ObjectsJson() const
         object["updatable"] = pObj->GetUpdatable();
         object["drawable"] = pObj->GetDrawable();
 
+        // A bird portal is not an animated object: what its state machine is waiting at
+        if (auto* pPortal = dynamic_cast<IBirdPortal*>(pObj))
+        {
+            object["portal_state"] = static_cast<s32>(pPortal->mState);
+            object["portal_type"] = static_cast<s32>(pPortal->mPortalType);
+        }
+
         if (pObj->GetIsBaseAnimatedWithPhysicsObj())
         {
             auto pAnimated = static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
             object["x"] = ToDouble(pAnimated->mXPos);
             object["y"] = ToDouble(pAnimated->mYPos);
             object["sprite_scale"] = ToDouble(pAnimated->GetSpriteScale());
+            // Where the picture is drawn from its x and y: VStackOnObjectsOfType (a few units, by how many of its kind were made before it) and AO's 5 (SpriteDrawOffset)
+            object["draw_x_offset"] = pAnimated->mXOffset;
+            object["draw_y_offset"] = pAnimated->mYOffset;
             object["vel_x"] = ToDouble(pAnimated->mVelX);
             object["vel_y"] = ToDouble(pAnimated->mVelY);
             if (pAnimated->GetAnimation().GetRender())

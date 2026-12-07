@@ -73,27 +73,7 @@ enum InputCommands : u32
     //e0x80000000 = 1u << 31,
 };
 
-#define kAO_Esc "\x06"
-
-#define kAO_Speak1 "\x08"
-
-#define kAO_Speak2 "\x09"
-
-#define kAO_Up "\x10"
-#define kAO_Down "\x11"
-#define kAO_Left "\x12"
-#define kAO_Right "\x13"
-#define kAO_Or "\x14"
-#define kAO_DirectionalButtons "\x15"
-#define kAO_ConfirmContinue "\x16"
-
-#define kAO_Run "\x0a"
-#define kAO_Sneak "\x0b"
-#define kAO_Jump_Or_Hello "\x0c"
-#define kAO_Action "\x0d"
-#define kAO_Throw "\x0e"
-#define kAO_Crouch "\x0f"
-
+#include "../relive_lib/ButtonGlyphs.hpp"
 
 bool Input_IsChanting();
 void Input_InitKeyStateArray();

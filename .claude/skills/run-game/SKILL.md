@@ -33,6 +33,8 @@ grep automation $S/log.txt
 - `SDL_VIDEO_DRIVER=offscreen` means no window pops up on the user's desktop. Its GL stack leaks
   about 7 KB in unknown modules at exit, so use `detect_leaks=0` with it. To check for leaks, run
   without offscreen instead.
+- `start <level> <path> <camera> <x> <y> half` puts Abe at half scale in the background (as a door out into the background does), for
+  standing him on a background floor. Give an x on the grid of that scale (Grid.cpp: `SnapToXGrid_AE/AO`), and wait ~40 frames for him to land.
 - Add `-renderer=opengl` or `-renderer=sdl3` to compare renderers. Display options aren't saved
   to relive.ini during automation runs.
 - Level names are the ones in `data_conversion/EnumSerialization.hpp` (e.g. `rupture_farms`,
@@ -43,6 +45,16 @@ grep automation $S/log.txt
 - `dump_objects` gives each object's type, position, tint and animation (id, frame, layer,
   semi_trans, blend_mode). Some classes set their type to `eNone` (e.g. AO's DoorLight): find
   those by `anim.id`.
+
+# Dumping what the level data makes
+
+`spawn_record <file>` records every object each TLV's factory function makes (and the extra objects some
+make); `spawn_snapshot` adds how they are a frame later. The file is written, sorted, one tab separated line per
+object, when the script ends. While recording, each `start` clears the path's "already made" flags first, so every
+camera loads as on a first visit. Script: `start <level> <path> <camera>`, `wait_frames 1`, `spawn_snapshot`, per
+camera. `Source/Tools/placement_baseline/run_spawn_dump.py` does it for every camera of a game (run it on a COPY of
+the converted data). `AbeStart` makes no object there (Abe exists before the camera loads), and credits and menu
+levels do not start.
 
 # Recording the audio
 
@@ -61,3 +73,13 @@ quit
 
 Compare recordings with `build-ps1re/pitchcmp.py <wav> <t0> <t1>` (strongest partials as MIDI
 notes every 30 ms); a real PS1 recording of that jingle is `build-ps1re/rec/ps1_secret.wav`.
+
+`hide_objects <type name> [<x> <y>]` (e.g. `hide_objects eWell`, or only the one at x y) stops the objects of that type that exist now from drawing, so a screenshot with and without shows exactly what they add to the picture.
+
+`show_only <type name> [<x> <y>]` is the other way round: every object that exists now stops drawing except the ones of that type (or only the one at x y), and the FG1 layers go too; only the camera image is drawn. `show_only eWell 99999 99999` hides everything. Used by the AO well bake.
+
+`dump_state` also gives `camera_world_pos` (the shown camera's world position). `start <level> <path> <cam>` with no position puts Abe 448/180 into the camera's cell, and where there is no floor under that he falls into the next cell within a second and the camera changes to it: for a screenshot of a camera give Abe a position on a floor of that cell (a floor line; `half` for a background floor) and check `dump_state` before and after the screenshot (`Source/Tools/placement_baseline/bake_ao_wells.py` does).
+
+# Baking the AO well pictures into the cameras
+
+After the converter has written AO's data, `Source/Tools/placement_baseline/bake_ao_wells.py <relive binary> <AO data dir> <work dir>` puts the AO wells' pictures into the camera images and the well layers (see `Source/Tools/editor/WELL_BAKE_NOTES.md`); `well_proof.py` proves it pixel for pixel against an un-baked copy of the same data. Both run the game headless, only from a data COPY.

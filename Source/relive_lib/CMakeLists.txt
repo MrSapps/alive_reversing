@@ -8,8 +8,6 @@ SET(AliveLibSrcAO
    ../AliveLibAO/StringFormatters.cpp
    ../AliveLibAO/GameAutoPlayer.cpp
    ../AliveLibAO/GameAutoPlayer.hpp
-   ../AliveLibAO/PathDataExtensions.hpp
-   ../AliveLibAO/PathDataExtensions.cpp
    ../AliveLibAO/Map.hpp
    ../AliveLibAO/Map.cpp
    ../AliveLibAO/SaveGame.hpp
@@ -149,6 +147,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/SligSpawner.cpp
    ../AliveLibAO/PathData.hpp
    ../AliveLibAO/PathData.cpp
+   ../AliveLibAO/OriginalMenuTables.hpp
+   ../AliveLibAO/OriginalMenuTables.cpp
    ../AliveLibAO/AnimationCallBacks.cpp
    ../AliveLibAO/AnimationCallBacks.hpp
    ../AliveLibAO/MusicController.hpp
@@ -166,8 +166,6 @@ SET(AliveLibSrcAO
 SET(AliveLibAESrc
     ../AliveLibAE/GameAutoPlayer.hpp
     ../AliveLibAE/GameAutoPlayer.cpp
-    ../AliveLibAE/PathDataExtensions.cpp
-    ../AliveLibAE/PathDataExtensions.hpp
     ../AliveLibAE/Input.cpp
     ../AliveLibAE/Input.hpp
     ../AliveLibAE/PsxRender.cpp
@@ -192,6 +190,8 @@ SET(AliveLibAESrc
     ../AliveLibAE/AnimationCallBacks.hpp
     ../AliveLibAE/PathData.cpp
     ../AliveLibAE/PathData.hpp
+    ../AliveLibAE/OriginalMenuTables.hpp
+    ../AliveLibAE/OriginalMenuTables.cpp
     ../AliveLibAE/StringFormatters.hpp
     ../AliveLibAE/StringFormatters.cpp
     ../AliveLibAE/Abe.hpp
@@ -483,6 +483,10 @@ SET(game_objects_src
     GameObjects/PlatformBase.cpp
     GameObjects/PlatformBase.hpp
     GameObjects/BaseThrowable.cpp
+    GameObjects/SackLook.cpp
+    GameObjects/SackLook.hpp
+    GameObjects/ThrowableCarry.cpp
+    GameObjects/ThrowableCarry.hpp
     GameObjects/BaseThrowable.hpp
     GameObjects/PossessionFlicker.hpp
     GameObjects/PossessionFlicker.cpp
@@ -554,6 +558,60 @@ SET(data_conversion_src
     SpriteFx.cpp
     SpriteAtlasPacker.hpp
     data_conversion/PaletteFit.cpp
+    ObjectInit/Placement.hpp
+    ObjectInit/BirdPortalInit.hpp
+    ObjectInit/BirdPortalInit.cpp
+    ObjectInit/RectUse.hpp
+    ObjectInit/RectUse.cpp
+    ObjectInit/Placement.cpp
+    data_conversion/PathPlacement.hpp
+    ObjectInit/SligInit.hpp
+    ObjectInit/SligInit.cpp
+    ObjectInit/SlogInit.hpp
+    ObjectInit/SlogInit.cpp
+    ObjectInit/FixedPositionInit.hpp
+    ObjectInit/FixedPositionInit.cpp
+    ObjectInit/TrackLineInit.hpp
+    ObjectInit/TrackLineInit.cpp
+    ObjectInit/DoorInit.hpp
+    ObjectInit/DoorInit.cpp
+    ObjectInit/MudokonInit.hpp
+    ObjectInit/MudokonInit.cpp
+    ObjectInit/ScrabInit.hpp
+    ObjectInit/ScrabInit.cpp
+    ObjectInit/ParamiteInit.hpp
+    ObjectInit/ParamiteInit.cpp
+    ObjectInit/FleechInit.hpp
+    ObjectInit/FleechInit.cpp
+    ObjectInit/GlukkonInit.hpp
+    ObjectInit/GlukkonInit.cpp
+    ObjectInit/StatusLightInit.hpp
+    ObjectInit/StatusLightInit.cpp
+    ObjectInit/LeverInit.hpp
+    ObjectInit/LeverInit.cpp
+    ObjectInit/MineCarInit.hpp
+    ObjectInit/MineCarInit.cpp
+    ObjectInit/WellInit.hpp
+    ObjectInit/LiftInit.hpp
+    ObjectInit/LiftInit.cpp
+    ObjectInit/PulleyInit.hpp
+    ObjectInit/PulleyInit.cpp
+    ObjectInit/WellInit.cpp
+    ObjectInit/WorkWheelInit.hpp
+    ObjectInit/WorkWheelInit.cpp
+    ObjectInit/SlamDoorInit.hpp
+    ObjectInit/SlamDoorInit.cpp
+    ObjectInit/SlurgInit.hpp
+    ObjectInit/SlurgInit.cpp
+    ObjectInit/UxbInit.hpp
+    ObjectInit/UxbInit.cpp
+    ObjectInit/MineInit.hpp
+    ObjectInit/MineInit.cpp
+    ObjectInit/CrawlingSligInit.hpp
+    ObjectInit/CrawlingSligInit.cpp
+    ObjectInit/GreeterInit.hpp
+    ObjectInit/GreeterInit.cpp
+    data_conversion/PathPlacement.cpp
     data_conversion/SpritePageWriter.cpp
     data_conversion/SpritePageWriter.hpp
     data_conversion/PaletteFit.hpp
@@ -571,6 +629,25 @@ SET(data_conversion_src
     data_conversion/data_conversion_ui.cpp
     data_conversion/fmv_converter.cpp
     data_conversion/fmv_converter.hpp
+    data_conversion/FmvList.cpp
+    data_conversion/GameConfig.hpp
+    data_conversion/GameConfig.cpp
+    data_conversion/LegacyOutputs.hpp
+    data_conversion/LegacyOutputs.cpp
+    data_conversion/FmvList.hpp
+    data_conversion/PathMeta.cpp
+    data_conversion/PathMeta.hpp
+    data_conversion/PathAreaBoards.cpp
+    data_conversion/PathAreaBoards.hpp
+    data_conversion/original_tables/AEOriginalTables.cpp
+    data_conversion/original_tables/AEOriginalTables.hpp
+    data_conversion/original_tables/AOOriginalTables.cpp
+    data_conversion/original_tables/AOOriginalTables.hpp
+    data_conversion/original_tables/AEOriginalMusic.cpp
+    data_conversion/original_tables/OriginalTints.hpp
+    data_conversion/original_tables/OriginalTints.cpp
+    data_conversion/original_tables/AOOriginalMusic.cpp
+    data_conversion/original_tables/OriginalMusic.hpp
     data_conversion/ConversionProgress.hpp
     data_conversion/ConversionProgress.cpp
     data_conversion/ProgressBar.hpp
@@ -597,6 +674,7 @@ SET(data_conversion_src
     data_conversion/ByteStream.hpp
     data_conversion/RoundUp.hpp
     data_conversion/EditorMapObjects.hpp
+    data_conversion/EditorEnumFieldTypes.hpp
     data_conversion/PathJsonVersion.hpp
 )
 
@@ -628,6 +706,8 @@ SET(relive_lib_src
     StateHash.cpp
     AutomationSpawn.hpp
     AutomationSpawn.cpp
+    SpawnDump.hpp
+    SpawnDump.cpp
     Bot/Bot.hpp
     Bot/Bot.cpp
     Bot/BeatWay.hpp
@@ -672,6 +752,9 @@ SET(relive_lib_src
     SoundDebug.cpp
     BinaryPath.hpp
     BinaryPath.cpp
+    PathInfoTypes.cpp
+    LevelColours.hpp
+    LevelColours.cpp
     SwitchStates.hpp
     SwitchStates.cpp
     FG1.hpp
@@ -692,8 +775,17 @@ SET(relive_lib_src
     ResourceManager.cpp
     MapWrapper.hpp
     MapWrapper.cpp
+    NewGame.hpp
+    NewGame.cpp
+    LevelRegistry.hpp
+    LevelRegistry.cpp
     MenuFmv.hpp
     FmvInfo.hpp
+    PathInfoTypes.hpp
+    StoryRules.hpp
+    StoryRules.cpp
+    GameConfigMerge.cpp
+    GameConfigMerge.hpp
     FmvInfo.cpp
     PathData.hpp
     Movie.hpp
@@ -715,6 +807,8 @@ SET(relive_lib_src
     Math.cpp
     Collisions.hpp
     Collisions.cpp
+    CollisionRaycast.hpp
+    CollisionRaycast.cpp
     AnimationBase.cpp
     AnimationBase.hpp
     Primitives.hpp
@@ -784,8 +878,29 @@ SET(relive_lib_src
     IniFile.cpp
     DisplaySettings.hpp
     DisplaySettings.cpp
+    FontAtlas.hpp
     FontResources.hpp
     FontResources.cpp
+    LcdFontAtlas.cpp
+    LcdLayout.hpp
+    Themes.hpp
+    Themes.cpp
+    LcdLayout.cpp
+    MeterLayout.hpp
+    MeterLayout.cpp
+    LightLayout.hpp
+    LightLayout.cpp
+    DrillMotion.hpp
+    DrillMotion.cpp
+    SpriteDrawOffset.hpp
+    SpriteDrawOffset.cpp
+    ShadowZoneColour.hpp
+    ShadowZoneColour.cpp
+    FixedPointMath.cpp
+    MathTrig.cpp
+    LcdMessages.hpp
+    LcdMessages.cpp
+    ButtonGlyphs.hpp
     Font.hpp
     Font.cpp
 )
@@ -904,6 +1019,16 @@ add_executable(relive_lib_tests
     tests/AutomationTests.cpp
     tests/BotTests.cpp
     tests/BinaryPathTests.cpp
+    tests/GridSnapTests.cpp
+    tests/PlacementTests.cpp
+    tests/DataDrivenTests.cpp
+    tests/LcdLayoutTests.cpp
+    tests/MeterLayoutTests.cpp
+    tests/LightLayoutTests.cpp
+    tests/DrillMotionTests.cpp
+    tests/ShadowZoneColourTests.cpp
+    tests/ThemesTests.cpp
+    tests/GameConfigMergeTests.cpp
     tests/SfxTests.cpp
     tests/MovieFrameSyncTests.cpp
     tests/ConversionProgressTests.cpp
@@ -939,3 +1064,11 @@ endif()
 # relive_lib_tests REUSE_FROM relive_lib's own PCH is set up in the top-level CMakeLists.txt,
 # alongside relive_lib's own target_precompile_headers call it needs to come after.
 add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
+
+# The placement measurement tool's rules (Source/Tools/placement_baseline), which need no game data
+find_program(RELIVE_PYTHON3 NAMES python3 python)
+if (RELIVE_PYTHON3)
+    add_test(NAME placement_rules_py
+        COMMAND "${RELIVE_PYTHON3}" -m unittest test_placement_rules
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/placement_baseline")
+endif()

@@ -1,17 +1,14 @@
 #include "SetSelectionCommand.hpp"
-#include "EditorTab.hpp"
-#include <QGraphicsScene>
+#include "Selection.hpp"
 
-SetSelectionCommand::SetSelectionCommand(EditorTab* pTab, QGraphicsScene* pScene, QList<QGraphicsItem*>& oldSelection, QList<QGraphicsItem*>& newSelection)
-    : mTab(pTab),
-    mScene(pScene),
-    mOldSelection(oldSelection),
-    mNewSelection(newSelection)
+SetSelectionCommand::SetSelectionCommand(Selection& selection, std::vector<SelectionHandle> oldSelection, std::vector<SelectionHandle> newSelection)
+    : mSelection(selection),
+    mOldSelection(std::move(oldSelection)),
+    mNewSelection(std::move(newSelection))
 {
-    mFirst = true;
-    if (mNewSelection.count() > 0)
+    if (mNewSelection.size() > 0)
     {
-        setText(tr("Select %1 item(s)").arg(mNewSelection.count()));
+        setText(tr("Select %1 item(s)").arg(mNewSelection.size()));
     }
     else
     {
@@ -21,26 +18,12 @@ SetSelectionCommand::SetSelectionCommand(EditorTab* pTab, QGraphicsScene* pScene
 
 void SetSelectionCommand::redo()
 {
-    if (!mFirst)
-    {
-        mScene->clearSelection();
-        for (auto& item : mNewSelection)
-        {
-            item->setSelected(true);
-        }
-        mScene->update();
-    }
-    mFirst = false;
-    mTab->SyncPropertyEditor();
+    // The selection is made by whoever selected (a click, the tree) before this is pushed, so the
+    // push's own redo finds it already is the new one and changes nothing; later redos make it so.
+    mSelection.Set(mNewSelection);
 }
 
 void SetSelectionCommand::undo()
 {
-    mScene->clearSelection();
-    for (auto& item : mOldSelection)
-    {
-        item->setSelected(true);
-    }
-    mScene->update();
-    mTab->SyncPropertyEditor();
+    mSelection.Set(mOldSelection);
 }

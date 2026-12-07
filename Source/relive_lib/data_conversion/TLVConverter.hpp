@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ThemeSelection.hpp"
+
 
 template <typename converter_type, typename tlv_src_type>
 static void convert_tlv(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& tlvId)
@@ -13,6 +15,23 @@ static void convert_tlv(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tl
     j.push_back(converter_type::From(static_cast<const tlv_src_type&>(tlv), tlvId));
 }
 
+
+// The converter of a type with a theme: the theme is the look the level it is in gave it
+template <typename converter_type, typename tlv_src_type>
+static void convert_themed_tlv(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& tlvId, const char* theme)
+{
+    auto r = converter_type::From(static_cast<const tlv_src_type&>(tlv), tlvId);
+    r.mTheme = theme;
+    j.push_back(nlohmann::json(r));
+}
+
+template <typename converter_type, typename tlv_src_type>
+static void convert_themed_tlv(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlvId, const char* theme)
+{
+    auto r = converter_type::From(static_cast<const tlv_src_type&>(tlv), tlvId);
+    r.mTheme = theme;
+    j.push_back(nlohmann::json(r));
+}
 
 static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlvId, ::LevelIds lvlId, u32 /*pathId*/, u8 overlayId)
 {
@@ -40,7 +59,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_ShadowZone_Converter, ::Path_ShadowZone>(j, tlv, tlvId);
             break;
         case ::TlvTypes::LiftPoint_7:
-            convert_tlv<relive::Path_LiftPoint_Converter, ::Path_LiftPoint>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_LiftPoint_Converter, ::Path_LiftPoint>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "lift_point"));
             break;
         case ::TlvTypes::LocalWell_8:
             convert_tlv<relive::Path_WellLocal_Converter, ::Path_WellLocal>(j, tlv, tlvId);
@@ -52,10 +71,10 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_RockSack_Converter, ::Path_RockSack>(j, tlv, tlvId);
             break;
         case ::TlvTypes::FallingItem_11:
-            convert_tlv<relive::Path_FallingItem_Converter, ::Path_FallingItem>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FallingItem_Converter, ::Path_FallingItem>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "falling_item"));
             break;
         case ::TlvTypes::PullRingRope_12:
-            convert_tlv<relive::Path_PullRingRope_Converter, ::Path_PullRingRope>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_PullRingRope_Converter, ::Path_PullRingRope>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "pull_ring_rope"));
             break;
         case ::TlvTypes::BackgroundAnimation_13:
             convert_tlv<relive::Path_BackgroundAnimation_Converter, ::Path_BackgroundAnimation>(j, tlv, tlvId);
@@ -70,7 +89,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_Slog_Converter, ::Path_Slog>(j, tlv, tlvId);
             break;
         case ::TlvTypes::Lever_17:
-            convert_tlv<relive::Path_Lever_Converter, ::Path_Lever>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_Lever_Converter, ::Path_Lever>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "lever"));
             break;
         case ::TlvTypes::Null_18:
             return;
@@ -107,7 +126,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_BirdPortalExit_Converter, ::Path_BirdPortalExit>(j, tlv, tlvId);
             break;
         case ::TlvTypes::TrapDoor_30:
-            convert_tlv<relive::Path_TrapDoor_Converter, ::Path_TrapDoor>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_TrapDoor_Converter, ::Path_TrapDoor>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "trap_door"));
             break;
         case ::TlvTypes::RollingBall_31: // not implemented in relive AE
             return;
@@ -118,7 +137,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_InvisibleZone_Converter, ::Path_InvisibleZone>(j, tlv, tlvId);
             break;
         case ::TlvTypes::FootSwitch_34:
-            convert_tlv<relive::Path_FootSwitch_Converter, ::Path_FootSwitch>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FootSwitch_Converter, ::Path_FootSwitch>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "foot_switch"));
             break;
         case ::TlvTypes::SecurityClaw_35: // TODO: this tlv is the same as the orb tlv
             convert_tlv<relive::Path_SecurityClaw_Converter, ::Path_SecurityClaw>(j, tlv, tlvId);
@@ -205,6 +224,8 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
         case ::TlvTypes::Null_63:
             return;
         case ::TlvTypes::LCDStatusBoard_64:
+            // A hidden board stays an object in its place among the camera's (the game makes it, and the order objects are made in is the
+            // order they update in, so which of them draws which random number); PathAreaBoards::ToCameras also writes what it says on the camera
             convert_tlv<relive::Path_LCDStatusBoard_Converter, ::Path_LCDStatusBoard>(j, tlv, tlvId);
             break;
         case ::TlvTypes::WheelSyncer_65:
@@ -264,7 +285,7 @@ static void ConvertTLV(nlohmann::json& j, const ::Path_TLV& tlv, const Guid& tlv
             convert_tlv<relive::Path_Slurg_Converter, ::Path_Slurg>(j, tlv, tlvId);
             break;
         case ::TlvTypes::SlamDoor_85:
-            convert_tlv<relive::Path_SlamDoor_Converter, ::Path_SlamDoor>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_SlamDoor_Converter, ::Path_SlamDoor>(j, tlv, tlvId, ThemeSelection::For(false, ToString(lvlId), "slam_door"));
             break;
         case ::TlvTypes::LevelLoader_86:
             j.push_back(relive::Path_LevelLoader_Converter::From(static_cast<const ::Path_LevelLoader&>(tlv), tlvId));
@@ -378,7 +399,7 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_ShadowZone_Converter, AO::Path_ShadowZone>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::LiftPoint_8:
-            convert_tlv<relive::Path_LiftPoint_Converter, AO::Path_LiftPoint>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_LiftPoint_Converter, AO::Path_LiftPoint>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "lift_point"));
             break;
         case AO::TlvTypes::WellLocal_11:
             convert_tlv<relive::Path_WellLocal_Converter, AO::Path_WellLocal>(j, tlv, tlvId);
@@ -393,10 +414,10 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_ZBall_Converter, AO::Path_ZBall>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::FallingItem_15:
-            convert_tlv<relive::Path_FallingItem_Converter, AO::Path_FallingItem>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FallingItem_Converter, AO::Path_FallingItem>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "falling_item"));
             break;
         case AO::TlvTypes::PullRingRope_18:
-            convert_tlv<relive::Path_PullRingRope_Converter, AO::Path_PullRingRope>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_PullRingRope_Converter, AO::Path_PullRingRope>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "pull_ring_rope"));
             break;
         case AO::TlvTypes::BackgroundAnimation_19:
             convert_tlv<relive::Path_BackgroundAnimation_Converter, AO::Path_BackgroundAnimation>(j, tlv, tlvId);
@@ -414,7 +435,7 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_Slog_Converter, AO::Path_Slog>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::Lever_26:
-            convert_tlv<relive::Path_Lever_Converter, AO::Path_Lever>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_Lever_Converter, AO::Path_Lever>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "lever"));
             break;
         case AO::TlvTypes::BellHammer_27:
             convert_tlv<relive::Path_BellHammer_Converter, AO::Path_BellHammer>(j, tlv, tlvId);
@@ -486,7 +507,7 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_BellsongStone_Converter, AO::Path_BellsongStone>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::TrapDoor_55:
-            convert_tlv<relive::Path_TrapDoor_Converter, AO::Path_TrapDoor>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_TrapDoor_Converter, AO::Path_TrapDoor>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "trap_door"));
             break;
         case AO::TlvTypes::RollingBall_56:
             convert_tlv<relive::Path_RollingBall_Converter, AO::Path_RollingBall>(j, tlv, tlvId);
@@ -501,7 +522,7 @@ static void ConvertTLV(nlohmann::json& j, const AO::Path_TLV& tlv, const Guid& t
             convert_tlv<relive::Path_RollingBallStopper_Converter, AO::Path_RollingBallStopper>(j, tlv, tlvId);
             break;
         case AO::TlvTypes::FootSwitch_60:
-            convert_tlv<relive::Path_FootSwitch_Converter, AO::Path_FootSwitch>(j, tlv, tlvId);
+            convert_themed_tlv<relive::Path_FootSwitch_Converter, AO::Path_FootSwitch>(j, tlv, tlvId, ThemeSelection::For(true, ToString(lvlId), "foot_switch"));
             break;
         case AO::TlvTypes::SecurityClaw_61:
             convert_tlv<relive::Path_SecurityClaw_Converter, AO::Path_SecurityClaw>(j, tlv, tlvId);

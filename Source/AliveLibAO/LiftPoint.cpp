@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "LiftPoint.hpp"
+#include "../relive_lib/ObjectInit/LiftInit.hpp"
 #include "Map.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -16,98 +17,21 @@
 
 namespace AO {
 
-struct LiftPointCoord final
-{
-    s32 field_0;
-    s32 field_4;
-};
-
-struct LiftPointData final
-{
-    AnimId mPlatformAnimId;
-    AnimId mLiftBottomWheelAnimId;
-    AnimId mLiftTopWheelAnimId;
-};
-
-static const LiftPointData sLiftPointAnimIds[16] = {
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // menu
-    {AnimId::LiftPlatform_RuptureFarms, AnimId::LiftBottomWheel_RuptureFarms, AnimId::LiftTopWheel_RuptureFarms},  // ruputure farms
-    {AnimId::LiftPlatform_Lines, AnimId::LiftBottomWheel_Lines, AnimId::LiftTopWheel_Lines},                       // lines
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // forest
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // forest temple
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // stock yards
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // stock yards return
-    {AnimId::LiftPlatform_Lines, AnimId::LiftBottomWheel_Lines, AnimId::LiftTopWheel_Lines},                       // removed
-    {AnimId::LiftPlatform_Desert, AnimId::LiftBottomWheel_Desert, AnimId::LiftTopWheel_Desert},                    // desert
-    {AnimId::LiftPlatform_Desert2, AnimId::LiftBottomWheel_Desert2, AnimId::LiftTopWheel_Desert2},                 // desert temple
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // credits
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // removed
-    {AnimId::LiftPlatform_RuptureFarms, AnimId::LiftBottomWheel_RuptureFarms, AnimId::LiftTopWheel_RuptureFarms},  // board room
-    {AnimId::LiftPlatform_RuptureFarms, AnimId::LiftBottomWheel_RuptureFarms, AnimId::LiftTopWheel_RuptureFarms},  // rupture farms return
-    {AnimId::LiftPlatform_Forest, AnimId::LiftBottomWheel_Forest, AnimId::LiftTopWheel_Forest},                    // forest chase
-    {AnimId::LiftPlatform_Desert2, AnimId::LiftBottomWheel_Desert2, AnimId::LiftTopWheel_Desert2}};                // desert escape
-
-static const LiftPointCoord sRopeOffsets[16] = {
-    {0, 0}, // menu
-    {0, 0}, // ruputure farms
-    {0, 0}, // lines
-    {0, 0}, // forest
-    {0, 0}, // forest temple
-    {0, 0}, // stock yards
-    {0, 0}, // stock yards return
-    {0, 0}, // removed
-    {2, 1}, // desert
-    {2, 1}, // desert temple
-    {0, 0}, // credits
-    {0, 0}, // removed
-    {0, 0}, // board room
-    {0, 0}, // rupture farms return
-    {0, 0}, // forest chase
-    {2, 1}};// desert escape
-
 std::vector<BaseGameObject::NotStateMemory> LiftPoint::VNotStateMemory()
 {
     // The pulley's resource is a number made when it was
     return {{&mPulleyAnim.mAnimRes, sizeof(mPulleyAnim.mAnimRes)}};
 }
 
-void LiftPoint::LoadAnimations()
+void LiftPoint::LoadAnimations(const relive::Path_LiftPoint* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eRuptureFarmsReturn:;
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_RuptureFarms));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_RuptureFarms));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_RuptureFarms));
-            break;
-
-        case EReliveLevelIds::eLines:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Lines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Lines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Lines));
-            break;
-
-        case EReliveLevelIds::eDesert:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Desert));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Desert));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Desert));
-            break;
-
-        case EReliveLevelIds::eDesertTemple:
-        case EReliveLevelIds::eDesertEscape:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Desert2));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Desert2));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Desert2));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Forest));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Forest));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Forest));
-            break;
-    }
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eLiftPoint, pTlv->mTheme, "Lift", tlvId);
+    mRopeTheme = theme.mRopeImages;
+    mRopeXOffsets[0] = theme.mData.mRopeXOffsets[0];
+    mRopeXOffsets[1] = theme.mData.mRopeXOffsets[1];
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_Platform, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_BottomWheel, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_TopWheel, theme.mImages));
 }
 
 LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -116,7 +40,7 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
     mBaseGameObjectTlvInfo = tlvId;
     SetType(ReliveTypes::eLiftPoint);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
     pTlv->mTlvSpecificMeaning = 3;
 
@@ -133,10 +57,8 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         SetScale(Scale::Fg);
     }
 
-    const s32 lvl_idx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-    const LiftPointData& rPlatformData = sLiftPointAnimIds[lvl_idx];
     AddDynamicCollision(
-        rPlatformData.mPlatformAnimId,
+        AnimId::Lift_Themed_Platform,
         pTlv,
         tlvId);
 
@@ -150,8 +72,11 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         mPlatformBaseCollisionLine->mLineType = eLineTypes::eBackgroundDynamicCollision_36;
     }
 
+    // The x on the grid is LiftInit's (the editor's display of a lift calls the same)
     const FP oldX = mXPos;
-    MapFollowMe(true);
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    mXPos = FP_FromInteger(LiftInit::XOf(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), camCoords.x));
     const FP newX = mXPos;
 
     const s16 xMovedBy = FP_GetExponent(newX - oldX);
@@ -160,7 +85,7 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
 
     GetAnimation().SetSemiTrans(true);
 
-    mLiftWheelAnim.Init(GetAnimRes(rPlatformData.mLiftBottomWheelAnimId), this);
+    mLiftWheelAnim.Init(GetAnimRes(AnimId::Lift_Themed_BottomWheel), this);
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -188,17 +113,17 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
     const FP km10 = FP_FromInteger(-10);
 
     auto pRope1 = relive_new Rope(
-        FP_GetExponent((k13 * GetSpriteScale()) + FP_FromInteger(sRopeOffsets[lvl_idx].field_4) + mXPos),
+        FP_GetExponent((k13 * GetSpriteScale()) + FP_FromInteger(mRopeXOffsets[1]) + mXPos),
         0, // Start at the very top of the screen
         FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
-        GetSpriteScale(), mResMan, mMap);
+        GetSpriteScale(), mRopeTheme, mResMan, mMap);
     mRopeId1 = pRope1->mBaseGameObjectId;
 
     auto pRope2 = relive_new Rope(
-        FP_GetExponent((km10 * GetSpriteScale()) + FP_FromInteger(sRopeOffsets[lvl_idx].field_0) + mXPos),
+        FP_GetExponent((km10 * GetSpriteScale()) + FP_FromInteger(mRopeXOffsets[0]) + mXPos),
         0, // Start at the very top of the screen
         FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
-        GetSpriteScale(), mResMan, mMap);
+        GetSpriteScale(), mRopeTheme, mResMan, mMap);
     mRopeId2 = pRope2->mBaseGameObjectId;
 
     pRope2->mBottom = FP_GetExponent((k25 * GetSpriteScale()) + FP_FromInteger(mPlatformBaseCollisionLine->mRect.y));
@@ -720,9 +645,7 @@ void LiftPoint::InitPulley()
         mPulleyXPos = FP_GetExponent(((k13_scaled + kM10_scaled) / FP_FromInteger(2)) + FP_NoFractional(mXPos));
         // AE sets mPulleyYPos in the while loop.
 
-        const s32 lvl_idx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-
-        mPulleyAnim.Init(GetAnimRes(sLiftPointAnimIds[lvl_idx].mLiftTopWheelAnimId), this);
+        mPulleyAnim.Init(GetAnimRes(AnimId::Lift_Themed_TopWheel), this);
 
         mPulleyAnim.SetAnimate(false);
         mPulleyAnim.SetSemiTrans(false);

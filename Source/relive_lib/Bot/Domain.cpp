@@ -4688,8 +4688,18 @@ void Domain::Builder::Crossings()
                 // (onto a lift stop its mover brings it to with that switch on, which it is, the lift having been
                 // ridden off since: with it brought back. Zulag 14: the Slig took it down to 880, 40 still on.)
                 const s32 stop = nav.Nodes()[e.mTo].mLiftStop;
-                if (stop >= 0 && nav.Nodes()[e.mFrom].mLiftStop < 0 && nav.Input().mFeatures[stop].mSwitch == condSwitch && world.Switch(condSwitch) == condValue &&
-                    !world.LiftAtStop(nav.Input().mFeatures[stop].mX1, nav.Input().mFeatures[stop].mX2, nav.Nodes()[e.mTo].mY, nav.Input().mFeatures[stop].mA != 0))
+                const bool moverStop = stop >= 0 && nav.Nodes()[e.mFrom].mLiftStop < 0 && nav.Input().mFeatures[stop].mSwitch == condSwitch;
+                const bool liftHere = moverStop && world.LiftAtStop(nav.Input().mFeatures[stop].mX1, nav.Input().mFeatures[stop].mX2, nav.Nodes()[e.mTo].mY, nav.Input().mFeatures[stop].mA != 0);
+                // (AE, with lifts called back with their levers (World::mCallLifts, LiftCalls): the lift there or brought there, whichever
+                // way the switch of its mover is)
+                if (moverStop && nav.Input().mIsAe && world.mCallLifts)
+                {
+                    if (!liftHere)
+                    {
+                        pre.push_back({Key::LiftAt(stop), 1});
+                    }
+                }
+                else if (moverStop && world.Switch(condSwitch) == condValue && !liftHere)
                 {
                     pre.push_back({Key::LiftAt(stop), 1});
                 }
@@ -16539,7 +16549,27 @@ void Domain::Builder::LiftCalls()
                 stopY = n.mY;
             }
         }
-        if (!isStop || stop.mSwitch <= 1 || stop.mA || world.Switch(stop.mSwitch) == 0 || world.LiftAtStop(stop.mX1, stop.mX2, stopY, false))
+        if (!isStop || stop.mSwitch <= 1 || stop.mA || world.LiftAtStop(stop.mX1, stop.mX2, stopY, false))
+        {
+            continue;
+        }
+        // AE, and only as a last resort (World::mCallLifts): with the lever of its mover, pulled by Abe until the lift comes and
+        // stays (LiftCallTask), whichever way its switch is. (The lever is otherwise only a switch to set: which way a mover
+        // sends the lift for it is not the planner's. Zulag 10, the lift at 1962, sent back up by a rewind with switch 74 on.)
+        for (const Entity& lever : nav.Input().mIsAe && world.mCallLifts ? world.mEntities : NoneOf<Entity>())
+        {
+            const s32 node = lever.mKind == EntityKind::eLever && lever.mSwitch == stop.mSwitch && !lever.mGone ? UseNode(nav, lever, nullptr) : -1;
+            if (node < 0 || mD.mRegions[node] < 0)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eLiftCall;
+            step.mEntity = lever.mId;
+            step.mEdge = f;
+            add("Call the lift back to " + std::to_string(stop.mX1) + ".." + std::to_string(stop.mX2) + "," + std::to_string(stopY) + " with Lever#" + std::to_string(lever.mId), {regionFact(node), {Key::LiftAt(f), 0}}, {{Key::LiftAt(f), 1}}, 250, step);
+        }
+        if (world.Switch(stop.mSwitch) == 0)
         {
             continue;
         }

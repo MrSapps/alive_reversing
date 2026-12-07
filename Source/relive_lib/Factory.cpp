@@ -29,6 +29,8 @@
 #include "../relive_lib/GameObjects/Door.hpp"
 
 #include "../relive_lib/Engine.hpp"
+#include "ObjectInit/LiftInit.hpp"
+#include "ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAO/Abe.hpp"
 #include "../AliveLibAO/Elum.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
@@ -150,6 +152,9 @@
 #include "../relive_lib/Engine.hpp"
 #include "../AliveLibAE/MeatSack.hpp"
 #include "../AliveLibAE/BoneBag.hpp"
+#include "GameObjects/SackLook.hpp"
+#include "GameObjects/ThrowableCarry.hpp"
+#include "GameObjects/BaseThrowable.hpp"
 #include "../AliveLibAE/RollingBall.hpp"
 
 namespace relive {
@@ -177,20 +182,18 @@ void Factory::HoistAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Reso
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
+        // The rocks its TLV says ("RuptureFarms", else the default ones)
+        if (static_cast<Path_Hoist*>(pTlv)->mRocks == "RuptureFarms")
         {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock1);
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock2);
-                resMan.PendAnimation(AnimId::RuptureFarms_HoistRock3);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::AO_HoistRock1);
-                resMan.PendAnimation(AnimId::AO_HoistRock2);
-                resMan.PendAnimation(AnimId::AO_HoistRock3);
-                break;
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock1);
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock2);
+            resMan.PendAnimation(AnimId::RuptureFarms_HoistRock3);
+        }
+        else
+        {
+            resMan.PendAnimation(AnimId::AO_HoistRock1);
+            resMan.PendAnimation(AnimId::AO_HoistRock2);
+            resMan.PendAnimation(AnimId::AO_HoistRock3);
         }
     }
     else
@@ -232,46 +235,11 @@ void Factory::LiftPointAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::Rope_R1);
-                resMan.PendAnimation(AnimId::LiftPlatform_RuptureFarms);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_RuptureFarms);
-                resMan.PendAnimation(AnimId::LiftTopWheel_RuptureFarms);
-                break;
-
-            case EReliveLevelIds::eLines:
-                resMan.PendAnimation(AnimId::Rope_Lines);
-                resMan.PendAnimation(AnimId::LiftPlatform_Lines);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Lines);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Lines);
-                break;
-
-            case EReliveLevelIds::eDesert:
-                resMan.PendAnimation(AnimId::Rope_R1);
-                resMan.PendAnimation(AnimId::LiftPlatform_Desert);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Desert);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Desert);
-                break;
-
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eDesertEscape:
-                resMan.PendAnimation(AnimId::Rope_R1);
-                resMan.PendAnimation(AnimId::LiftPlatform_Desert2);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Desert2);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Desert2);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::Rope_Lines);
-                resMan.PendAnimation(AnimId::LiftPlatform_Forest);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Forest);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Forest);
-                break;
-        }
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eLiftPoint, static_cast<Path_LiftPoint*>(pTlv)->mTheme, "Lift", tlvId);
+        resMan.PendAnimation(AnimId::Rope_Themed, theme.mRopeImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_Platform, theme.mImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_BottomWheel, theme.mImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_TopWheel, theme.mImages);
     }
     else
     {
@@ -305,31 +273,32 @@ void Factory::LiftPointAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         }
         else
         {
-            TlvIterator tlvIterator = TlvIterator::Invalid();
-            s16 pointNumber = 1;
-            while (pointNumber < 8)
+            // Which lift point makes the lift is LiftInit's choice (the editor calls the same); here the lift point TLVs of the rows it looks at are given to it
+            std::vector<LiftInit::Candidate> candidates;
+            std::vector<Path_LiftPoint*> candidateTlvs;
+            for (s16 pointNumber = 1; pointNumber < 8; pointNumber++)
             {
-                tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(
-                    0,
-                    pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1));
+                const s32 row = pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1);
+                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(0, static_cast<s16>(row));
                 while (tlvIterator.GetTlv())
                 {
                     if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eLiftPoint)
                     {
-                        const auto tlv_x = pTlv->mTopLeftX;
-                        const auto absX = tlvIterator.GetTlv()->mTopLeftX - tlv_x >= 0 ? tlvIterator.GetTlv()->mTopLeftX - tlv_x : tlv_x - tlvIterator.GetTlv()->mTopLeftX;
-                        if (absX < 5)
-                        {
-                            if (tlvIterator.GetTlv()->mTlvSpecificMeaning & 2 || (tlvIterator.GetTlv()->mTlvSpecificMeaning == 0 && tlvIterator.GetTlv<Path_LiftPoint>()->mIsStartPoint))
-                            {
-                                relive_new AO::LiftPoint(tlvIterator.GetTlv<Path_LiftPoint>(), tlvId, resMan, map);
-                                return;
-                            }
-                        }
+                        LiftInit::Candidate candidate;
+                        candidate.mRowOffset = row;
+                        candidate.mLeft = tlvIterator.GetTlv()->mTopLeftX;
+                        candidate.mIsStartPoint = tlvIterator.GetTlv()->mTlvSpecificMeaning & 2 || (tlvIterator.GetTlv()->mTlvSpecificMeaning == 0 && tlvIterator.GetTlv<Path_LiftPoint>()->mIsStartPoint);
+                        candidates.push_back(candidate);
+                        candidateTlvs.push_back(tlvIterator.GetTlv<Path_LiftPoint>());
                     }
                     tlvIterator = tlvIterator.Next_TLV();
                 }
-                pointNumber++;
+            }
+            const s32 source = LiftInit::Source(Placement::Game::eAo, false, pTlv->mTopLeftX, 0, candidates.data(), static_cast<s32>(candidates.size()));
+            if (source >= 0)
+            {
+                relive_new AO::LiftPoint(candidateTlvs[static_cast<size_t>(source)], tlvId, resMan, map);
+                return;
             }
 
             relive_new AO::LiftPoint(static_cast<Path_LiftPoint*>(pTlv), tlvId, resMan, map);
@@ -345,9 +314,7 @@ void Factory::WellAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
     }
     else
     {
-        const FP xpos = FP_FromInteger(pTlv->mTopLeftX);
-        const FP ypos = FP_FromInteger(pTlv->mTopLeftY);
-        relive_new AO::Well(static_cast<Path_WellBase*>(pTlv), xpos, ypos, tlvId, resMan, map);
+        relive_new AO::Well(static_cast<Path_WellBase*>(pTlv), tlvId, resMan, map);
     }
 }
 
@@ -371,19 +338,12 @@ void Factory::DoveAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
 
             if (pDove)
             {
-                s16 ypos = 0;
-                if (pDoveTlv->mPixelPerfect)
-                {
-                    pDove->mXPos = FP_FromInteger(pDoveTlv->mTopLeftX);
-                    ypos = pDoveTlv->mTopLeftY;
-                }
-                else
-                {
-                    pDove->mXPos = FP_FromInteger(pDoveTlv->mTopLeftX + width * Math_NextRandom() / 256);
-                    ypos = pDoveTlv->mTopLeftY + height * Math_NextRandom() / 256;
-                }
-
-                pDove->mYPos = FP_FromInteger(ypos) + FP_FromInteger(10);
+                // Where it is: DoveInit's, with the game's random numbers given to it (x then y, only when the TLV is not pixel perfect)
+                const s32 randomX = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+                const s32 randomY = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+                const FixedSpotRaw dovePosition = DoveInit::Position({pDoveTlv->mTopLeftX, pDoveTlv->mTopLeftY, width, height}, pDoveTlv->mPixelPerfect, randomX, randomY);
+                pDove->mXPos = FP_FromRaw(dovePosition.mXRaw);
+                pDove->mYPos = FP_FromRaw(dovePosition.mYRaw);
             }
         }
     }
@@ -398,14 +358,10 @@ void Factory::RockSackAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Rock);
-        resMan.PendAnimation(AnimId::RockSack_Idle);
-        resMan.PendAnimation(AnimId::RockSack_SoftHit);
-        resMan.PendAnimation(AnimId::RockSack_HardHit);
+        // What the sack looks like and what it gives are the path's throwable (SackLook.hpp)
+        SackLook::Pend(resMan, map, static_cast<Path_RockSack*>(pTlv)->mTheme, PathThrowable::eRock, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eRock));
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -431,33 +387,9 @@ void Factory::FallingItemAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Explosion_Stick);
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::FallingMeat_Waiting);
-                resMan.PendAnimation(AnimId::FallingMeat_Falling);
-                resMan.PendAnimation(AnimId::Meat_Gib);
-                break;
-
-            case EReliveLevelIds::eLines:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eStockYards:
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eDesertEscape:
-                resMan.PendAnimation(AnimId::AO_FallingRock_Falling);
-                resMan.PendAnimation(AnimId::AO_FallingRock_Waiting);
-                resMan.PendAnimation(AnimId::Explosion_Rock);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::AO_FallingRock_Falling);
-                resMan.PendAnimation(AnimId::AO_FallingRock_Waiting);
-                resMan.PendAnimation(AnimId::Explosion_Rock);
-                break;
-        }
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, static_cast<Path_FallingItem*>(pTlv)->mTheme, "Falling item", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
     }
     else
     {
@@ -469,32 +401,10 @@ void Factory::PullRingRopeAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::Rope_R1);
-                resMan.PendAnimation(AnimId::Pullring_Farms_Idle);
-                resMan.PendAnimation(AnimId::Pullring_Farms_UseBegin);
-                resMan.PendAnimation(AnimId::Pullring_Farms_UseEnd);
-                break;
-
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-                resMan.PendAnimation(AnimId::Rope_R1);
-                resMan.PendAnimation(AnimId::Pullring_Desert_Idle);
-                resMan.PendAnimation(AnimId::Pullring_Desert_UseBegin);
-                resMan.PendAnimation(AnimId::Pullring_Desert_UseEnd);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::Rope_Lines);
-                resMan.PendAnimation(AnimId::Pullring_Desert_Idle);
-                resMan.PendAnimation(AnimId::Pullring_Desert_UseBegin);
-                resMan.PendAnimation(AnimId::Pullring_Desert_UseEnd);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::ePullRingRope, static_cast<Path_PullRingRope*>(pTlv)->mTheme, "Pull ring rope", tlvId).mImages;
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_UseBegin, theme);
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_UseEnd, theme);
     }
     else
     {
@@ -547,9 +457,6 @@ void Factory::TimedMineAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         resMan.PendAnimation(AnimId::Bomb_RedGreenTick);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
 
     }
     else
@@ -569,9 +476,6 @@ static void LoadWalkingSligResourcesAO(Factory::LoadMode loadMode, BitField16<AO
         resMan.PendAnimation(AnimId::ShootingFire_Particle);
         resMan.PendAnimation(AnimId::Bullet_Shell);
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -642,46 +546,12 @@ void Factory::LeverAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Reso
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eStockYards:
-            case EReliveLevelIds::eStockYardsReturn:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::RuptureFarms_Lever_Idle);
-                resMan.PendAnimation(AnimId::RuptureFarms_Lever_Pull_Left);
-                resMan.PendAnimation(AnimId::RuptureFarms_Lever_Pull_Release_Left);
-                resMan.PendAnimation(AnimId::RuptureFarms_Lever_Pull_Right);
-                resMan.PendAnimation(AnimId::RuptureFarms_Lever_Pull_Release_Right);
-                break;
-
-            case EReliveLevelIds::eLines:
-                resMan.PendAnimation(AnimId::Lines_Lever_Idle);
-                resMan.PendAnimation(AnimId::Lines_Lever_Pull_Left);
-                resMan.PendAnimation(AnimId::Lines_Lever_Pull_Release_Left);
-                resMan.PendAnimation(AnimId::Lines_Lever_Pull_Right);
-                resMan.PendAnimation(AnimId::Lines_Lever_Pull_Release_Right);
-                break;
-
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eDesertEscape:
-                resMan.PendAnimation(AnimId::Lever_Idle);
-                resMan.PendAnimation(AnimId::Lever_Pull_Left);
-                resMan.PendAnimation(AnimId::Lever_Pull_Release_Left);
-                resMan.PendAnimation(AnimId::Lever_Pull_Right);
-                resMan.PendAnimation(AnimId::Lever_Pull_Release_Right);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::Lever_Idle);
-                resMan.PendAnimation(AnimId::Lever_Pull_Left);
-                resMan.PendAnimation(AnimId::Lever_Pull_Release_Left);
-                resMan.PendAnimation(AnimId::Lever_Pull_Right);
-                resMan.PendAnimation(AnimId::Lever_Pull_Release_Right);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eLever, static_cast<Path_Lever*>(pTlv)->mTheme, "Lever", tlvId).mImages;
+        resMan.PendAnimation(AnimId::Lever_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Left, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Release_Left, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Right, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Release_Right, theme);
     }
     else
     {
@@ -740,9 +610,6 @@ void Factory::BeeSwarmHoleAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
         resMan.PendAnimation(AnimId::Bee_Swarm);
-        if (map.mCurrentLevel == EReliveLevelIds::eForest || map.mCurrentLevel == EReliveLevelIds::eDesert)
-        {
-        }
     }
     else
     {
@@ -841,9 +708,6 @@ void Factory::MineAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
         resMan.PendAnimation(AnimId::Mine_Flash);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -867,9 +731,6 @@ void Factory::UXBAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resour
         resMan.PendAnimation(AnimId::Bomb_RedGreenTick);
         resMan.PendAnimation(AnimId::Explosion_Rock);
         resMan.PendAnimation(AnimId::GroundExplosion);
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -954,38 +815,11 @@ void Factory::TrapDoorAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-                resMan.PendAnimation(AnimId::R1_TrapDoor_Open);
-                resMan.PendAnimation(AnimId::R1_TrapDoor_Closed);
-                resMan.PendAnimation(AnimId::R1_TrapDoor_Opening);
-                resMan.PendAnimation(AnimId::R1_TrapDoor_Closing);
-                break;
-            case EReliveLevelIds::eLines:
-            case EReliveLevelIds::eStockYards:
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Open);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Closed);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Opening);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Closing);
-                break;
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eDesertEscape:
-                resMan.PendAnimation(AnimId::Desert_TrapDoor_Open);
-                resMan.PendAnimation(AnimId::Desert_TrapDoor_Closed);
-                resMan.PendAnimation(AnimId::Desert_TrapDoor_Opening);
-                resMan.PendAnimation(AnimId::Desert_TrapDoor_Closing);
-                break;
-            default:
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Open);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Closed);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Opening);
-                resMan.PendAnimation(AnimId::Lines_TrapDoor_Closing);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eTrapDoor, static_cast<Path_TrapDoor*>(pTlv)->mTheme, "Trap door", tlvId).mImages;
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Open, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Closed, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Opening, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Closing, theme);
     }
     else
     {
@@ -1072,8 +906,9 @@ void Factory::FootSwitchAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode,
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Foot_Switch_Temple);
-        resMan.PendAnimation(AnimId::Foot_Switch_Temple_Pressed);
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eFootSwitch, static_cast<Path_FootSwitch*>(pTlv)->mTheme, "Foot switch", tlvId).mImages;
+        resMan.PendAnimation(AnimId::FootSwitch_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::FootSwitch_Themed_Pressed, theme);
     }
     else
     {
@@ -1197,9 +1032,8 @@ void Factory::MeatSackAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Meat);
-        resMan.PendAnimation(AnimId::MeatSack_Idle);
-        resMan.PendAnimation(AnimId::MeatSack_Hit);
+        SackLook::Pend(resMan, map, static_cast<Path_MeatSack*>(pTlv)->mTheme, PathThrowable::eMeat, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eMeat));
     }
     else
     {
@@ -1311,9 +1145,6 @@ void Factory::MovingBombAO(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode,
         resMan.PendAnims(kAbeGibs);
         resMan.PendAnims(kElumGibs);
 
-        if (map.mCurrentLevel == EReliveLevelIds::eStockYards || map.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
-        {
-        }
     }
     else
     {
@@ -1725,8 +1556,9 @@ void Factory::DoorAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
         auto pDoorTlv = static_cast<Path_Door*>(pTlv);
-        resMan.PendAnimation(AnimId::Door_Themed_Closed, pDoorTlv->mTheme);
-        resMan.PendAnimation(AnimId::Door_Themed_Open, pDoorTlv->mTheme);
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eDoor, pDoorTlv->mTheme, "Door", tlvId).mImages;
+        resMan.PendAnimation(AnimId::Door_Themed_Closed, theme);
+        resMan.PendAnimation(AnimId::Door_Themed_Open, theme);
     }
     else
     {
@@ -1746,38 +1578,11 @@ void Factory::LiftPointAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::AE_Rope);
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eNecrum:
-            case EReliveLevelIds::eMudomoVault:
-            case EReliveLevelIds::eMudomoVault_Ender:
-            case EReliveLevelIds::eMudancheeVault:
-            case EReliveLevelIds::eMudancheeVault_Ender:
-                resMan.PendAnimation(AnimId::LiftPlatform_Necrum);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Necrum);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Necrum);
-                break;
-
-            case EReliveLevelIds::eFeeCoDepot:
-            case EReliveLevelIds::eFeeCoDepot_Ender:
-            case EReliveLevelIds::eBarracks:
-            case EReliveLevelIds::eBarracks_Ender:
-            case EReliveLevelIds::eBonewerkz:
-            case EReliveLevelIds::eBonewerkz_Ender:
-            case EReliveLevelIds::eBrewery:
-            case EReliveLevelIds::eBrewery_Ender:
-                resMan.PendAnimation(AnimId::LiftPlatform_Mines);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Mines);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Mines);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::LiftPlatform_Mines);
-                resMan.PendAnimation(AnimId::LiftBottomWheel_Mines);
-                resMan.PendAnimation(AnimId::LiftTopWheel_Mines);
-                break;
-        }
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eLiftPoint, static_cast<Path_LiftPoint*>(pTlv)->mTheme, "Lift", tlvId);
+        resMan.PendAnimation(AnimId::Rope_Themed, theme.mRopeImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_Platform, theme.mImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_BottomWheel, theme.mImages);
+        resMan.PendAnimation(AnimId::Lift_Themed_TopWheel, theme.mImages);
     }
     else
     {
@@ -1812,33 +1617,34 @@ void Factory::LiftPointAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, 
         }
         else
         {
-            // Find out where to create the lift point
-            s16 pointNumber = 1;
-            while (pointNumber < 8)
+            // Which lift point makes the lift is LiftInit's choice (the editor calls the same); here the lift point TLVs of the rows it looks at are given to it
+            std::vector<LiftInit::Candidate> candidates;
+            std::vector<Path_LiftPoint*> candidateTlvs;
+            for (s16 pointNumber = 1; pointNumber < 8; pointNumber++)
             {
-                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(
-                    0,
-                    pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1));
-
+                const s32 row = pointNumber / 2 * (pointNumber % 2 != 0 ? -1 : 1);
+                TlvIterator tlvIterator = map.Get_First_TLV_For_Offsetted_Camera(0, static_cast<s16>(row));
                 while (tlvIterator.GetTlv())
                 {
                     if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eLiftPoint)
                     {
                         auto pLiftPointIter = tlvIterator.GetTlv<Path_LiftPoint>();
-
-                        const s32 tlvX = pTlv->mTopLeftX;
-                        const s32 absX = tlvIterator.GetTlv()->mTopLeftX - tlvX >= 0 ? tlvIterator.GetTlv()->mTopLeftX - tlvX : tlvX - tlvIterator.GetTlv()->mTopLeftX;
-
-                        if (absX < 5 && pLiftPointIter->mLiftPointId == pLiftTlv->mLiftPointId && (pLiftPointIter->mTlvSpecificMeaning & 2 || pLiftPointIter->mTlvSpecificMeaning == 0) && pLiftPointIter->mIsStartPoint)
-                        {
-                            relive_new LiftPoint(pLiftPointIter, tlvId, resMan, map);
-                            return;
-                        }
+                        LiftInit::Candidate candidate;
+                        candidate.mRowOffset = row;
+                        candidate.mLeft = pLiftPointIter->mTopLeftX;
+                        candidate.mLiftId = pLiftPointIter->mLiftPointId;
+                        candidate.mIsStartPoint = (pLiftPointIter->mTlvSpecificMeaning & 2 || pLiftPointIter->mTlvSpecificMeaning == 0) && pLiftPointIter->mIsStartPoint;
+                        candidates.push_back(candidate);
+                        candidateTlvs.push_back(pLiftPointIter);
                     }
-
                     tlvIterator = tlvIterator.Next_TLV();
                 }
-                pointNumber++;
+            }
+            const s32 source = LiftInit::Source(Placement::Game::eAe, false, pTlv->mTopLeftX, pLiftTlv->mLiftPointId, candidates.data(), static_cast<s32>(candidates.size()));
+            if (source >= 0)
+            {
+                relive_new LiftPoint(candidateTlvs[static_cast<size_t>(source)], tlvId, resMan, map);
+                return;
             }
 
             // Default to original
@@ -1856,9 +1662,7 @@ void Factory::WellAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
     else
     {
         Path_WellBase* pWellTlv = static_cast<Path_WellBase*>(pTlv);
-        const FP xpos = FP_FromInteger(pWellTlv->mTopLeftX);
-        const FP ypos = FP_FromInteger(pWellTlv->mTopLeftY + 5);
-        relive_new Well(pWellTlv, xpos, ypos, tlvId, resMan, map);
+        relive_new Well(pWellTlv, tlvId, resMan, map);
     }
 }
 
@@ -1879,18 +1683,11 @@ void Factory::DoveAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Resou
                 pDoveTlv->mScale != reliveScale::eFull ? FP_FromDouble(0.5) : FP_FromInteger(1),
                 resMan, map);
 
-            s16 ypos = 0;
-            if (pDoveTlv->mPixelPerfect)
-            {
-                pDove->mXPos = FP_FromInteger(pTlv->mTopLeftX);
-                ypos = pTlv->mTopLeftY;
-            }
-            else
-            {
-                pDove->mXPos = FP_FromInteger(pTlv->mTopLeftX + width * Math_NextRandom() / 256);
-                ypos = pTlv->mTopLeftY + height * Math_NextRandom() / 256;
-            }
-            pDove->mYPos = FP_FromInteger(ypos) + FP_FromInteger(10);
+            const s32 randomX = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+            const s32 randomY = DoveInit::NeedsRandom(pDoveTlv->mPixelPerfect) ? Math_NextRandom() : 0;
+            const FixedSpotRaw dovePosition = DoveInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, width, height}, pDoveTlv->mPixelPerfect, randomX, randomY);
+            pDove->mXPos = FP_FromRaw(dovePosition.mXRaw);
+            pDove->mYPos = FP_FromRaw(dovePosition.mYRaw);
         }
     }
 }
@@ -1899,10 +1696,8 @@ void Factory::RockSackAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Rock);
-        resMan.PendAnimation(AnimId::RockSack_Idle);
-        resMan.PendAnimation(AnimId::RockSack_SoftHit);
-        resMan.PendAnimation(AnimId::RockSack_HardHit);
+        SackLook::Pend(resMan, map, static_cast<Path_RockSack*>(pTlv)->mTheme, PathThrowable::eRock, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eRock));
     }
     else
     {
@@ -1914,19 +1709,12 @@ void Factory::FallingItemAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Explosion_Stick);
-        resMan.PendAnimation(AnimId::ObjectShadow);
-        resMan.PendAnimation(AnimId::Explosion_Rock);
-        if (map.mCurrentLevel == EReliveLevelIds::eBonewerkz)
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, static_cast<Path_FallingItem*>(pTlv)->mTheme, "Falling item", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
+        if (theme.mData.mSmashDebris)
         {
-            resMan.PendAnimation(AnimId::FallingCrate_Falling);
-            resMan.PendAnimation(AnimId::FallingCrate_Waiting);
             resMan.PendAnimation(AnimId::AirExplosion);
-        }
-        else
-        {
-            resMan.PendAnimation(AnimId::AE_FallingRock_Falling);
-            resMan.PendAnimation(AnimId::AE_FallingRock_Waiting);
         }
     }
     else
@@ -1939,10 +1727,10 @@ void Factory::PullRingRopeAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::AE_Rope);
-        resMan.PendAnimation(AnimId::PullRingRope_Idle);
-        resMan.PendAnimation(AnimId::PullRingRope_UseBegin);
-        resMan.PendAnimation(AnimId::PullRingRope_UseEnd);
+        const std::string& theme = resMan.ResolveTheme(ThemedType::ePullRingRope, static_cast<Path_PullRingRope*>(pTlv)->mTheme, "Pull ring rope", tlvId).mImages;
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_UseBegin, theme);
+        resMan.PendAnimation(AnimId::PullRingRope_Themed_UseEnd, theme);
     }
     else
     {
@@ -2015,11 +1803,12 @@ void Factory::LeverAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Reso
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Lever_Pull_Release_Left);
-        resMan.PendAnimation(AnimId::Lever_Pull_Release_Right);
-        resMan.PendAnimation(AnimId::Lever_Idle);
-        resMan.PendAnimation(AnimId::Lever_Pull_Left);
-        resMan.PendAnimation(AnimId::Lever_Pull_Right);
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eLever, static_cast<Path_Lever*>(pTlv)->mTheme, "Lever", tlvId).mImages;
+        resMan.PendAnimation(AnimId::Lever_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Left, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Release_Left, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Right, theme);
+        resMan.PendAnimation(AnimId::Lever_Themed_Pull_Release_Right, theme);
     }
     else
     {
@@ -2167,25 +1956,11 @@ void Factory::TrapDoorAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eMudomoVault:
-            case EReliveLevelIds::eMudancheeVault:
-            case EReliveLevelIds::eMudancheeVault_Ender:
-            case EReliveLevelIds::eMudomoVault_Ender:
-                resMan.PendAnimation(AnimId::Trap_Door_Tribal_Closed);
-                resMan.PendAnimation(AnimId::Trap_Door_Tribal_Closing);
-                resMan.PendAnimation(AnimId::Trap_Door_Tribal_Open);
-                resMan.PendAnimation(AnimId::Trap_Door_Tribal_Opening);
-                break;
-
-            default:
-                resMan.PendAnimation(AnimId::Trap_Door_Open);
-                resMan.PendAnimation(AnimId::Trap_Door_Closed);
-                resMan.PendAnimation(AnimId::Trap_Door_Closing);
-                resMan.PendAnimation(AnimId::Trap_Door_Opening);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eTrapDoor, static_cast<Path_TrapDoor*>(pTlv)->mTheme, "Trap door", tlvId).mImages;
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Open, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Closed, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Opening, theme);
+        resMan.PendAnimation(AnimId::TrapDoor_Themed_Closing, theme);
     }
     else
     {
@@ -2231,7 +2006,13 @@ void Factory::SligBoundLeftAE(Path_TLV* pTlv,  const Guid& /*tlvId*/, LoadMode l
                 pTlvIter.GetTlv()->mTlvFlags.Set(TlvFlags::eBit1_Created);
                 pTlvIter.GetTlv()->mTlvFlags.Set(TlvFlags::eBit2_Destroyed);
 
-                relive_new Slig(pTlvIter.GetTlv<Path_Slig>(), pTlvIter.GetTlv()->mId, resMan, map); // id of the slig to spawn at the bound, not the bound itself
+                // id of the slig to spawn at the bound, not the bound itself
+                Slig* pSlig = relive_new Slig(pTlvIter.GetTlv<Path_Slig>(), pTlvIter.GetTlv()->mId, resMan, map);
+                if (pSlig && pBound->mNoEyesXOffset)
+                {
+                    // The bound says the Sligs it makes have no eyes offset (set as the constructor sets it for a Slig whose own TLV says so)
+                    pSlig->mXOffset = 0;
+                }
 
                 return;
             }
@@ -2243,24 +2024,9 @@ void Factory::FootSwitchAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode,
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eMudomoVault:
-            case EReliveLevelIds::eMudancheeVault:
-            case EReliveLevelIds::eMudancheeVault_Ender:
-            case EReliveLevelIds::eMudomoVault_Ender:
-                resMan.PendAnimation(AnimId::Foot_Switch_Vault_Idle);
-                resMan.PendAnimation(AnimId::Foot_Switch_Vault_Pressed);
-                break;
-            case EReliveLevelIds::eBonewerkz:
-                resMan.PendAnimation(AnimId::Foot_Switch_Bonewerkz_Idle);
-                resMan.PendAnimation(AnimId::Foot_Switch_Bonewerkz_Pressed);
-                break;
-            default:
-                resMan.PendAnimation(AnimId::Foot_Switch_Industrial_Idle);
-                resMan.PendAnimation(AnimId::Foot_Switch_Industrial_Pressed);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eFootSwitch, static_cast<Path_FootSwitch*>(pTlv)->mTheme, "Foot switch", tlvId).mImages;
+        resMan.PendAnimation(AnimId::FootSwitch_Themed_Idle, theme);
+        resMan.PendAnimation(AnimId::FootSwitch_Themed_Pressed, theme);
     }
     else
     {
@@ -2325,9 +2091,8 @@ void Factory::MeatSackAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::Meat);
-        resMan.PendAnimation(AnimId::MeatSack_Idle);
-        resMan.PendAnimation(AnimId::MeatSack_Hit);
+        SackLook::Pend(resMan, map, static_cast<Path_MeatSack*>(pTlv)->mTheme, PathThrowable::eMeat, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eMeat));
     }
     else
     {
@@ -2692,7 +2457,7 @@ void Factory::FleechAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Res
         resMan.PendAnimation(AnimId::Fleech_Head_Gib);
         resMan.PendAnimation(AnimId::Fleech_Body_Gib);
     }
-    else if (map.mCurrentLevel != EReliveLevelIds::eMudancheeVault_Ender || map.mCurrentPath != 9 || map.mCurrentCamera != 4)
+    else if (!static_cast<Path_Fleech*>(pTlv)->mDisabled)
     {
         relive_new Fleech(static_cast<Path_Fleech*>(pTlv), tlvId, resMan, map);
     }
@@ -2716,23 +2481,10 @@ void Factory::SlamDoorAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, R
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        switch (map.mCurrentLevel)
-        {
-            case EReliveLevelIds::eNecrum:
-            case EReliveLevelIds::eMudomoVault:
-            case EReliveLevelIds::eMudancheeVault:
-            case EReliveLevelIds::eMudancheeVault_Ender:
-            case EReliveLevelIds::eMudomoVault_Ender:
-                resMan.PendAnimation(AnimId::Slam_Door_Vault_Closed);
-                resMan.PendAnimation(AnimId::Slam_Door_Vault_Closing);
-                resMan.PendAnimation(AnimId::Slam_Door_Vault_Opening);
-                break;
-            default:
-                resMan.PendAnimation(AnimId::Slam_Door_Industrial_Closed);
-                resMan.PendAnimation(AnimId::Slam_Door_Industrial_Closing);
-                resMan.PendAnimation(AnimId::Slam_Door_Industrial_Opening);
-                break;
-        }
+        const std::string& theme = resMan.ResolveTheme(ThemedType::eSlamDoor, static_cast<Path_SlamDoor*>(pTlv)->mTheme, "Slam door", tlvId).mImages;
+        resMan.PendAnimation(AnimId::SlamDoor_Themed_Closed, theme);
+        resMan.PendAnimation(AnimId::SlamDoor_Themed_Closing, theme);
+        resMan.PendAnimation(AnimId::SlamDoor_Themed_Opening, theme);
     }
     else
     {
@@ -2856,10 +2608,8 @@ void Factory::BoneBagAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, Re
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-        resMan.PendAnimation(AnimId::BoneBag_Idle);
-        resMan.PendAnimation(AnimId::BoneBag_HardHit);
-        resMan.PendAnimation(AnimId::BoneBag_SoftHit);
-        resMan.PendAnimation(AnimId::Bone);
+        SackLook::Pend(resMan, map, static_cast<Path_BoneBag*>(pTlv)->mTheme, PathThrowable::eBone, tlvId);
+        ThrowableCarry::PendResources(resMan, SackThrowable(map, PathThrowable::eBone));
     }
     else
     {
@@ -2871,17 +2621,11 @@ void Factory::ExplosionSetAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMod
 {
     if (loadMode == LoadMode::LoadResourceFromList_1 || loadMode == LoadMode::LoadResource_2)
     {
-
-        if (map.mCurrentLevel == EReliveLevelIds::eBonewerkz)
-        {
-            resMan.PendAnimation(AnimId::FallingCrate_Falling);
-            resMan.PendAnimation(AnimId::FallingCrate_Waiting);
-        }
-        else
-        {
-            resMan.PendAnimation(AnimId::AE_FallingRock_Falling);
-            resMan.PendAnimation(AnimId::AE_FallingRock_Waiting);
-        }
+        // The falling items it spawns are of the theme its TLV says (a rock if none)
+        const std::string& fallingTheme = static_cast<Path_ExplosionSet*>(pTlv)->mFallingItemTheme;
+        const ResourceManager::ResolvedTheme& theme = resMan.ResolveTheme(ThemedType::eFallingItem, fallingTheme.empty() ? Themes::DefaultTheme(ThemedType::eFallingItem, false) : fallingTheme, "Explosion set", tlvId);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Falling, theme.mImages);
+        resMan.PendAnimation(AnimId::FallingItem_Themed_Waiting, theme.mImages);
         resMan.PendAnimation(AnimId::HoistRock1);
         resMan.PendAnimation(AnimId::HoistRock2);
         resMan.PendAnimation(AnimId::HoistRock3);
@@ -3157,6 +2901,19 @@ void Factory::RollingBallAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode
 // namespace AE END
 
 void Factory::ConstructTLVObject(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map)
+{
+    if (mSpawnObserver)
+    {
+        mSpawnObserver->BeforeTlvObject();
+    }
+    ConstructTLVObjectImpl(pTlv, tlvInfo, loadMode, resMan, map);
+    if (mSpawnObserver)
+    {
+        mSpawnObserver->AfterTlvObject(pTlv, tlvInfo, loadMode);
+    }
+}
+
+void Factory::ConstructTLVObjectImpl(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map)
 {
     // The ids of what it makes come from the TLV, see Guid::CreationScope
     Guid::CreationScope idScope(Guid::FromTlvId(tlvInfo));

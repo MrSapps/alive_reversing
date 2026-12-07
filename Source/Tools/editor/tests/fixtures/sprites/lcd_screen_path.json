@@ -1,0 +1,41 @@
+{
+  "game": "AE",
+  "map": {
+    "cameras": [
+      {
+        "id": 1006,
+        "map_objects": [
+          {
+            "base": {
+              "bottom_right_x": 520,
+              "bottom_right_y": 322,
+              "id": {
+                "guid": "{01010628-00000000-00000000-00000000}"
+              },
+              "length": 0,
+              "tlv_flags": 0,
+              "tlv_specific_meaning": 0,
+              "top_left_x": 400,
+              "top_left_y": 300
+            },
+            "message_id_1": 1,
+            "message_id_2": 0,
+            "message_rand_max_id": 0,
+            "message_rand_min_id": 0,
+            "tlv_type": "lcd_screen",
+            "toggle_message_switch_id": 0
+          }
+        ],
+        "name": "6",
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "collisions": [],
+    "path_id": 10,
+    "sound_info": {
+      "sound_theme": "barracks"
+    }
+  },
+  "path_version": 21
+}

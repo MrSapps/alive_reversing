@@ -18,27 +18,6 @@
 // this doesn't break the game right now because in the original game there aren't
 // any timed mines on lift points.
 
-static const TintEntry sTimedMineTint[19] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u},
-    {EReliveLevelIds::eStockYards, 60u, 60u, 60u},
-    {EReliveLevelIds::eStockYardsReturn, 60u, 60u, 60u},
-    {EReliveLevelIds::eNone, 127u, 127u, 127u},
-};
 
 void TimedMine::LoadAnimations()
 {
@@ -114,7 +93,7 @@ TimedMine::TimedMine(relive::Path_TimedMine* pTlv, const Guid& tlvId, ResourceMa
     mExplosionTimer = sGnFrame;
     // AO's stockyards mines have a palette of their own. AE's code asked for one too, but never
     // had it loaded.
-    SetBaseAnimPaletteTint(sTimedMineTint, mMap.mCurrentLevel, GetGameType() == GameType::eAo ? PalId::Bomb : PalId::Default);
+    SetBaseAnimPaletteTint("timed_mine");
 
     SetInteractive(true);
 

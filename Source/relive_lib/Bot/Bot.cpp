@@ -1852,6 +1852,33 @@ bool Bot::Replan(BaseMap& map)
         mKnow->mAcrossScales = false;
         mWorld.mTakeOverAcross = false;
     }
+    // AE: no way out as things stand, after Abe has been killed into giving something up here, and there is one with a lift
+    // that is away called back with the lever of its mover (off and on again): that way. Zulag 10 (Brewery path 10), the lift
+    // at 1962: sent back up by a rewind (the mover's speed is restored as it was), its switch 74 still on, the walk onto it at
+    // 1987,1500 wanted it brought back, and only the wheels' Mudokon was known to work its lever: the hoist at 2287 tried
+    // until it was the end. (Only then: offered sooner, it changes the plans of the AE run, which got by without it.)
+    if (mIsAe && !keptOn && !wayOut && mKnow && mKnow->mDeathGiveUp && !mKnow->mCallLifts)
+    {
+        mKnow->mCallLifts = true;
+        mWorld.mCallLifts = true;
+        const Domain calls = BuildDomain(know, abeNode);
+        const std::vector<Goap::Action> callActions = UsableActions(map, calls);
+        const Goap::Plan callOut = Goap::Planner::Find(calls.mStart, {{Key::kExited, 1}}, callActions);
+        bool leverCall = false;
+        for (const s32 a : callOut.mFound ? callOut.mSteps : std::vector<s32>{})
+        {
+            const DomainStep& step = calls.mSteps[callActions[static_cast<std::size_t>(a)].mTag];
+            const Entity* lever = step.mKind == StepKind::eLiftCall ? mWorld.Find(step.mEntity) : nullptr;
+            leverCall = leverCall || (lever && lever->mKind == EntityKind::eLever);
+        }
+        if (leverCall)
+        {
+            Log("a way out with a lift away called back with its lever: so through this path");
+            return ThinkAgain();
+        }
+        mKnow->mCallLifts = false;
+        mWorld.mCallLifts = false;
+    }
     s32 plansFound = 0;
     std::vector<Goap::Fact> bestFacts;
     for (const auto& entry : order)
@@ -3440,7 +3467,10 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
     }
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs](const NavEdge& e) -> s32
+    // (AE, with lifts called back with their levers here, World::mCallLifts: onto a stop of a lift's mover with the lift there is
+    // open whichever way the mover's switch is, as Domain has it)
+    const bool callLifts = mIsAe && know && know->mCallLifts;
+    const auto firstBase = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, callLifts](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -3685,8 +3715,18 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // Shut now
         s32 condSwitch = 0;
         s32 condValue = 0;
+        const auto liftThere = [know, world, &e, &condSwitch]()
+        {
+            const NavNode& to = know->mNav.Nodes()[e.mTo];
+            if (to.mLiftStop < 0 || know->mNav.Nodes()[e.mFrom].mLiftStop >= 0)
+            {
+                return false;
+            }
+            const NavFeature& stop = know->mNav.Input().mFeatures[to.mLiftStop];
+            return stop.mSwitch == condSwitch && world->LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
+        };
         if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
-            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0))
+            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !(callLifts && liftThere()))
         {
             if (condValue == 1 && sligPairs.count(condSwitch) != 0)
             {
@@ -4308,6 +4348,27 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         }
         return e.mCost;
     };
+    // AE, with lifts away called back with their levers in this path (World::mCallLifts, the last resort): a cell he has died
+    // at six times or more is dear to go to, so that the way to the lever is not the one that kept killing him. Zulag 10
+    // (Brewery path 10): from 2437,1400 down to the floor of the lever at 1500, the hop down was dear by the bird portal there,
+    // and the way round went up over the drills of 2287..2437,1240 he had died under forty times.
+    std::set<std::pair<s32, s32>> deathCells;
+    if (mIsAe && know && know->mCallLifts)
+    {
+        for (const auto& cell : mDeathCells)
+        {
+            if (cell.second >= 6)
+            {
+                deathCells.insert(cell.first);
+            }
+        }
+    }
+    const NavGraph::EdgeCost base = deathCells.empty() ? NavGraph::EdgeCost(firstBase) : NavGraph::EdgeCost([know, firstBase, deathCells](const NavEdge& e) -> s32
+                                                                                                             {
+                                                                                                                 const s32 cost = firstBase(e);
+                                                                                                                 const NavNode& to = know->mNav.Nodes()[e.mTo];
+                                                                                                                 return cost >= 0 && deathCells.count({to.mX / 25, to.mY / 20}) != 0 ? cost + 5000 : cost;
+                                                                                                             });
     // Sligs that shoot from the background: a cell they see him on costs more than one in cover, and one on
     // their beat (seen whichever way they face) more again, so that of two ways the one with less of the open in
     // it is gone
@@ -5444,6 +5505,10 @@ void Bot::OnDeath(BaseMap& map)
         {
             mFailedActions[mTaskAction] = 2;
             Log("giving up on " + mTaskAction + ": Abe has died " + std::to_string(deathsHere) + " times at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY));
+            if (mKnow)
+            {
+                mKnow->mDeathGiveUp = true;
+            }
         }
     }
     if (!sweeping && deathsHere >= 20)
@@ -5913,6 +5978,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     mWorld.mMineBlocked = mKnow->mMineBlocked;
     mWorld.mGroupThrowsSeen = mKnow->mGroupThrowsSeen;
     mWorld.mTakeOverAcross = mKnow->mAcrossScales;
+    mWorld.mCallLifts = mKnow->mCallLifts;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
     // that can be got flown at it: got by as it is after all. The Mines' path 2 has a Brew machine and a flying

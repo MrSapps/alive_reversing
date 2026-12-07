@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "PathData.hpp"
 #include "../relive_lib/Psx.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -9,6 +11,8 @@
 #include "Elum.hpp"
 
 class BaseMap;
+
+#include "../relive_lib/PathInfoTypes.hpp"
 
 namespace AO {
 
@@ -41,6 +45,7 @@ struct SaveData final
     u32 mAbe_GnFrame;
     s32 mAbe_Timer;
     s16 mAbe_ThrowableCount;
+    PathThrowable mAbe_ThrowableType; // what the count is of (none: the path's)
     s8 mAbe_ParamoniaDone;
     s8 mAbe_ScrabaniaDone;
     s32 mAbe_RingPulseTimer;
@@ -90,6 +95,9 @@ public:
     static void SaveCheckpoint(BaseMap& map);
     static s16 LoadFromFile(const char_type* name, BaseMap& map);
     static bool SaveToFile(const char_type* name);
+    // The same as the file functions, with the json in a string (the automation's save_game and load_game)
+    static s16 LoadFromJson(const std::string& jsonStr, BaseMap& map);
+    static std::string SaveToJson(BaseMap& map);
 
     static s16 GetPathId(s16 pathToFind, s16* outFoundPathRow = nullptr);
 };

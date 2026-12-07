@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Glukkon.hpp"
+#include "../relive_lib/ObjectInit/GlukkonInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Abe.hpp"
 #include "stdlib.hpp"
@@ -70,23 +71,6 @@ static const TGlukkonBrainFn sGlukkonBrainTable[6] = {
     &Glukkon::Brain_4_Death,
     &Glukkon::Brain_5_WaitToSpawn};
 
-static const TintEntry kGlukkonTints[16] = {
-    {EReliveLevelIds::eMenu, 137u, 137u, 137u},
-    {EReliveLevelIds::eMines, 137u, 137u, 137u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudancheeVault, 137u, 137u, 137u},
-    {EReliveLevelIds::eFeeCoDepot, 137u, 137u, 137u},
-    {EReliveLevelIds::eBarracks, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBonewerkz, 137u, 137u, 137u},
-    {EReliveLevelIds::eBrewery, 137u, 137u, 137u},
-    {EReliveLevelIds::eBrewery_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBarracks_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eBonewerkz_Ender, 137u, 137u, 137u},
-    {EReliveLevelIds::eCredits, 137u, 137u, 137u}};
 
 enum Brain_0_Calm_WalkAround
 {
@@ -1612,17 +1596,10 @@ s16 Glukkon::Brain_3_PlayerControlled()
                 return mBrainSubState;
             }
 
-            if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryAslik)
+            // The story's progress: this Glukkon's movie is over (a switch of the game config's, or a level one)
+            if (mTlvData.mDoneSwitch.IsSet())
             {
-                gVisitedFeecoEnder = true;
-            }
-            else if (mTlvData.mGlukkonType == relive::Path_Glukkon::GlukkonTypes::eStoryDripik)
-            {
-                gVisitedBarracks = true;
-            }
-            else
-            {
-                gVisitedBonewerkz = true;
+                SwitchStates_Set(mTlvData.mDoneSwitch.Resolve(), 1);
             }
 
             auto pFadeMem = relive_new Fade(Layer::eLayer_FadeFlash_40, FadeOptions::eFadeIn, 0, 8, relive::TBlendModes::eBlend_2, mResMan, mMap);
@@ -1688,8 +1665,7 @@ s16 Glukkon::Brain_3_PlayerControlled()
         {
             gScreenManager->DisableRendering();
 
-            const relive::FmvInfoEntry* pFmvRec = Path_Get_FMV_Record(mMap.mCurrentLevel, mTlvData.mMovieName);
-            relive_new Movie(pFmvRec->mName, mResMan, mMap);
+            relive_new Movie(mResMan.LookUpFmv(mTlvData.mMovieName).mFile.c_str(), mResMan, mMap);
         }
         return Brain_3_PlayerControlled::eBrain3_WaitForMovieToFinish5;
 
@@ -1951,27 +1927,16 @@ void Glukkon::Init()
 
     SetDrawable(true);
 
-    SetTint(kGlukkonTints, mMap.mCurrentLevel);
-    mXPos = FP_FromInteger((mTlvData.mTopLeftX + mTlvData.mBottomRightX) / 2);
+    SetLevelTint("glukkon");
+    // Where a Glukkon is (a grid to the side for one that spawns out of a switch), the floor under it, its facing and whether it waits to spawn are GlukkonInit's
+    const GlukkonInit::Result init = GlukkonInit::Run(mTlvData, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(mTlvData.mTopLeftY);
 
-    if (mTlvData.mFacing == relive::Path_Glukkon::Facing::eLeft)
-    {
-        GetAnimation().SetFlipX(true);
-    }
+    GetAnimation().SetFlipX(init.mFacingLeft);
 
-    if (mTlvData.mSpawnSwitchId)
+    if (init.mWaitsToSpawn)
     {
-        if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingLeft)
-        {
-            mXPos -= ScaleToGridSize(GetSpriteScale());
-            GetAnimation().SetFlipX(false);
-        }
-        else if (mTlvData.mSpawnType == relive::Path_Glukkon::SpawnType::eFacingRight)
-        {
-            mXPos += ScaleToGridSize(GetSpriteScale());
-            GetAnimation().SetFlipX(true);
-        }
         SetCanBePossessed(false);
         SetDrawable(false);
         SetBrain(&Glukkon::Brain_5_WaitToSpawn);
@@ -1999,20 +1964,10 @@ void Glukkon::Init()
         GetAnimation().SetRenderLayer(Layer::eLayer_27);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(79),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     SetAnim(eGlukkonMotions::Motion_0_Idle, true);
@@ -2777,7 +2732,7 @@ void Glukkon::ToDead()
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
 
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

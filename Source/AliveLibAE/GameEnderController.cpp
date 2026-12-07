@@ -12,12 +12,9 @@
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/Alarm.hpp"
 #include "../relive_lib/Function.hpp"
-#include "PathDataExtensions.hpp"
 #include "Input.hpp"
 #include "QuikSave.hpp"
 
-WorldStatic<s16> gFeeco_Restart_KilledMudCount("AE.GameEnderController.gFeeco_Restart_KilledMudCount", 0);
-WorldStatic<s16> gFeecoRestart_SavedMudCount("AE.GameEnderController.gFeecoRestart_SavedMudCount", 0);
 
 void CreateGameEnderController(ResourceManager& resMan, BaseMap& map)
 {
@@ -51,6 +48,8 @@ void GameEnderController::CreateFromSaveState(SerializedObjectData& pBuffer, Res
         pGameEnderController->mBaseGameObjectTlvInfo = pState->mObjId;
         pGameEnderController->mTimer = sGnFrame + pState->mTimer;
         pGameEnderController->mState = pState->mState;
+        pGameEnderController->mEndingIndex = pState->mEndingIndex;
+        pGameEnderController->mStepIndex = pState->mStepIndex;
     }
 }
 
@@ -65,7 +64,7 @@ void GameEnderController::VScreenChanged()
 {
     if (mState != GameEnderControllerStates::eInit_0)
     {
-        if (gRescuedMudokons < 150)
+        if (gRescuedMudokons < mMap.GetLevelInfo().mMudsGoodEnding)
         {
             SwitchStates_Set(100u, 0);
         }
@@ -85,6 +84,8 @@ void GameEnderController::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mObjId = mBaseGameObjectTlvInfo;
     data.mTimer = mTimer - sGnFrame;
     data.mState = mState;
+    data.mEndingIndex = mEndingIndex;
+    data.mStepIndex = mStepIndex;
     pSaveBuffer.Write(data);
 }
 
@@ -107,106 +108,127 @@ void GameEnderController::VUpdate()
         case GameEnderControllerStates::eDetermineEnding_1:
         {
             auto pBirdPortal = static_cast<BirdPortal*>(sObjectIds.Find_Impl(gAbe->mBirdPortalId));
-            if (pBirdPortal)
+            if (mForced || (pBirdPortal && pBirdPortal->mState == PortalStates::CollapseTerminators_10))
             {
-                if (pBirdPortal->mState == PortalStates::CollapseTerminators_10)
+                auto pAlarm = sObjectIds.Find_Impl(gAlarmObjId);
+                if (pAlarm)
                 {
-                    auto pAlarm = sObjectIds.Find_Impl(gAlarmObjId);
-                    if (pAlarm)
-                    {
-                        pAlarm->SetDead(true);
-                    }
-
-                    pBirdPortal->SetDead(true);
-                    gAbe->SetDead(true);
-
-                    // Good ending
-                    if (gRescuedMudokons >= Path_GoodEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
-                    {
-                        gAbeInvincible = false;
-                        gFeeco_Restart_KilledMudCount = 0;
-                        gFeecoRestart_SavedMudCount = 0;
-
-                        if (gPauseMenu)
-                        {
-                            gPauseMenu->SetDead(true);
-                            gPauseMenu = nullptr;
-                        }
-
-                        if (gRescuedMudokons >= Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
-                        {
-                            // Perfect ending
-                            mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 17, CameraSwapEffects::eUnknown_11, FmvIds{"GDENDING.DDV"}, 0);
-                            mState = GameEnderControllerStates::eAngelicEnding_5;
-                        }
-                        else
-                        {
-                            // Good enough ending
-                            mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 18, CameraSwapEffects::eUnknown_11, FmvIds{"GDENDING.DDV"}, 0);
-                            mState = GameEnderControllerStates::eGoodEnding_4;
-                        }
-                    }
-                    else
-                    {
-                        if (gKilledMudokons >= Path_BadEndingMuds(mMap.mCurrentLevel, mMap.mCurrentPath))
-                        {
-                            // Very bad ending
-                            gAbeInvincible = true;
-                            mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 15, CameraSwapEffects::eUnknown_11, FmvIds{"BDENDING.DDV"}, 0);
-                            mState = GameEnderControllerStates::eBadEnding_3;
-                        }
-                        else
-                        {
-                            // Bad ending
-                            gAbeInvincible = false;
-                            mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 16, CameraSwapEffects::eUnknown_11, FmvIds{"BDENDING.DDV"}, 0);
-                            mState = GameEnderControllerStates::eBadEnding_3;
-                            gRescuedMudokons = gFeecoRestart_SavedMudCount;
-                            gKilledMudokons = gFeeco_Restart_KilledMudCount;
-                        }
-                        gVisitedBonewerkz = false;
-                        gVisitedBarracks = false;
-                        gVisitedFeecoEnder = false;
-                    }
+                    pAlarm->SetDead(true);
                 }
+
+                if (pBirdPortal)
+                {
+                    pBirdPortal->SetDead(true);
+                }
+                gAbe->SetDead(true);
+
+                BeginEnding();
             }
         }
         break;
 
+        // What a save from before the config has: the state names the original's ending (and which screen it waits to leave)
         case GameEnderControllerStates::eBadEnding_3:
-            if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm) || Input().IsAnyPressed(InputCommands::eBack))
-            {
-                mMap.SetActiveCam(EReliveLevelIds::eFeeCoDepot, 1, 1, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mState = GameEnderControllerStates::eFinish_2;
-            }
-            break;
-
         case GameEnderControllerStates::eGoodEnding_4:
-            if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm) || Input().IsAnyPressed(InputCommands::eBack))
-            {
-                mMap.SetActiveCam(EReliveLevelIds::eCredits, 1, 1, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mState = GameEnderControllerStates::eFinish_2;
-            }
-            break;
-
         case GameEnderControllerStates::eAngelicEnding_5:
-            if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm) || Input().IsAnyPressed(InputCommands::eBack))
-            {
-                mMap.SetActiveCam(EReliveLevelIds::eBrewery_Ender, 1, 20, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mState = GameEnderControllerStates::eAngelicEndingCredits_6;
-            }
-            break;
-
         case GameEnderControllerStates::eAngelicEndingCredits_6:
+        {
+            const char* name = mState == GameEnderControllerStates::eBadEnding_3 ? "bad" : mState == GameEnderControllerStates::eGoodEnding_4 ? "good" : "perfect";
+            const StoryEnding* pEnding = mMap.mStory ? mMap.mStory->FindEnding(name) : nullptr;
+            if (!pEnding)
+            {
+                mState = GameEnderControllerStates::eFinish_2;
+                break;
+            }
+            const auto& endings = mMap.mStory->Endings();
+            mEndingIndex = static_cast<s16>(pEnding - endings.data());
+            mStepIndex = mState == GameEnderControllerStates::eAngelicEndingCredits_6 ? 1 : 0;
+            mState = GameEnderControllerStates::eStep_7;
+        }
+        break;
+
+        case GameEnderControllerStates::eStep_7:
             if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm) || Input().IsAnyPressed(InputCommands::eBack))
             {
-                mMap.SetActiveCam(EReliveLevelIds::eCredits, 2, 1, CameraSwapEffects::eInstantChange_0, {}, 0);
-                mMap.mFreeAllAnimAndPalts = true;
-                mState = GameEnderControllerStates::eFinish_2;
+                const StoryEnding* pEnding = nullptr;
+                if (mMap.mStory && mEndingIndex >= 0 && mEndingIndex < static_cast<s16>(mMap.mStory->Endings().size()))
+                {
+                    pEnding = &mMap.mStory->Endings()[mEndingIndex];
+                }
+                if (pEnding && mStepIndex < static_cast<s16>(pEnding->mThen.size()))
+                {
+                    GoTo(pEnding->mThen[mStepIndex], false);
+                    mStepIndex++;
+                }
+                if (!pEnding || mStepIndex >= static_cast<s16>(pEnding->mThen.size()))
+                {
+                    mState = GameEnderControllerStates::eFinish_2;
+                }
             }
             break;
 
         default:
             return;
     }
+}
+
+void GameEnderController::GoTo(const StoryEnding::Step& step, bool first)
+{
+    std::string movies[3];
+    for (size_t i = 0; i < 3 && i < step.mMovies.size(); i++)
+    {
+        movies[i] = step.mMovies[i];
+    }
+    mMap.SetActiveCam(step.mLevel, static_cast<s16>(step.mPath), static_cast<s16>(step.mCamera), first ? CameraSwapEffects::eUnknown_11 : CameraSwapEffects::eInstantChange_0, FmvIds{movies[0], movies[1], movies[2]}, 0);
+    if (step.mFreeAnimations)
+    {
+        mMap.mFreeAllAnimAndPalts = true;
+    }
+}
+
+// The ending the Mudokons rescued and killed make (the first of game_config.json's endings whose condition holds, thresholds from the level), and its first screen
+void GameEnderController::BeginEnding()
+{
+    const LevelInfo& info = mMap.GetLevelInfo();
+    const StoryEnding* pEnding = mMap.mStory ? mMap.mStory->ChooseEnding(gRescuedMudokons, gKilledMudokons, info.mMudsTotal, info.mMudsGoodEnding, info.mMudsBadEnding) : nullptr;
+    if (!pEnding)
+    {
+        mState = GameEnderControllerStates::eFinish_2;
+        return;
+    }
+
+    mEndingIndex = static_cast<s16>(pEnding - mMap.mStory->Endings().data());
+    mStepIndex = 0;
+
+    if (pEnding->mAbeInvincible >= 0)
+    {
+        gAbeInvincible = pEnding->mAbeInvincible != 0;
+    }
+    if (pEnding->mRemovePauseMenu && gPauseMenu)
+    {
+        gPauseMenu->SetDead(true);
+        gPauseMenu = nullptr;
+    }
+    GoTo(pEnding->mGo, true);
+    mState = GameEnderControllerStates::eStep_7;
+    if (pEnding->mRestoreTally)
+    {
+        // The tally goes back to nothing: AE remembers no tally for a restart
+        gRescuedMudokons = 0;
+        gKilledMudokons = 0;
+    }
+    for (u16 id : pEnding->mClears)
+    {
+        SwitchStates_Set(id, 0);
+    }
+    if (pEnding->mThen.empty())
+    {
+        mState = GameEnderControllerStates::eFinish_2;
+    }
+}
+
+void GameEnderController::ForceEnding()
+{
+    mForced = true;
+    mState = GameEnderControllerStates::eDetermineEnding_1;
 }

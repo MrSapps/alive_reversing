@@ -12,130 +12,19 @@
 #include "../../AliveLibAE/Path.hpp"
 #include "BaseMap.hpp"
 
-static const TrapDoor_Data sTrapDoorDataAO[16] = {
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // menu
-    {AnimId::R1_TrapDoor_Open, AnimId::R1_TrapDoor_Closed, AnimId::R1_TrapDoor_Opening, AnimId::R1_TrapDoor_Closing},                  // rapture farms
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // lines
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // forest
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // forest temple
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // stock yards
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // stock yards return
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // removed
-    {AnimId::Desert_TrapDoor_Open, AnimId::Desert_TrapDoor_Closed, AnimId::Desert_TrapDoor_Opening, AnimId::Desert_TrapDoor_Closing},  // desert
-    {AnimId::Desert_TrapDoor_Open, AnimId::Desert_TrapDoor_Closed, AnimId::Desert_TrapDoor_Opening, AnimId::Desert_TrapDoor_Closing},  // desert temple
-    {AnimId::Desert_TrapDoor_Open, AnimId::Desert_TrapDoor_Closed, AnimId::Desert_TrapDoor_Opening, AnimId::Desert_TrapDoor_Closing},  // credits
-    {AnimId::Desert_TrapDoor_Open, AnimId::Desert_TrapDoor_Closed, AnimId::Desert_TrapDoor_Opening, AnimId::Desert_TrapDoor_Closing},  // removed
-    {AnimId::R1_TrapDoor_Open, AnimId::R1_TrapDoor_Closed, AnimId::R1_TrapDoor_Opening, AnimId::R1_TrapDoor_Closing},                  // board room
-    {AnimId::R1_TrapDoor_Open, AnimId::R1_TrapDoor_Closed, AnimId::R1_TrapDoor_Opening, AnimId::R1_TrapDoor_Closing},                  // rupture farms return
-    {AnimId::Lines_TrapDoor_Open, AnimId::Lines_TrapDoor_Closed, AnimId::Lines_TrapDoor_Opening, AnimId::Lines_TrapDoor_Closing},      // forest chase
-    {AnimId::Desert_TrapDoor_Open, AnimId::Desert_TrapDoor_Closed, AnimId::Desert_TrapDoor_Opening, AnimId::Desert_TrapDoor_Closing}}; // desert escape
 
-static const TrapDoor_Data sTrapDoorDataAE[18] = {
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Tribal_Open, AnimId::Trap_Door_Tribal_Closed, AnimId::Trap_Door_Tribal_Opening, AnimId::Trap_Door_Tribal_Closing},
-    {AnimId::Trap_Door_Tribal_Open, AnimId::Trap_Door_Tribal_Closed, AnimId::Trap_Door_Tribal_Opening, AnimId::Trap_Door_Tribal_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Tribal_Open, AnimId::Trap_Door_Tribal_Closed, AnimId::Trap_Door_Tribal_Opening, AnimId::Trap_Door_Tribal_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Tribal_Open, AnimId::Trap_Door_Tribal_Closed, AnimId::Trap_Door_Tribal_Opening, AnimId::Trap_Door_Tribal_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing},
-    {AnimId::Trap_Door_Open, AnimId::Trap_Door_Closed, AnimId::Trap_Door_Opening, AnimId::Trap_Door_Closing}};
-
-static const TintEntry sTrapDoorTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
-
-void TrapDoor::LoadAnimationsAO()
+void TrapDoor::LoadAnimations(const relive::Path_TrapDoor* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eRuptureFarmsReturn:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::R1_TrapDoor_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::R1_TrapDoor_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::R1_TrapDoor_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::R1_TrapDoor_Closing));
-            break;
-        case EReliveLevelIds::eLines:
-        case EReliveLevelIds::eStockYards:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Closing));
-            break;
-        case EReliveLevelIds::eDesert:
-        case EReliveLevelIds::eDesertTemple:
-        case EReliveLevelIds::eDesertEscape:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Desert_TrapDoor_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Desert_TrapDoor_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Desert_TrapDoor_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Desert_TrapDoor_Closing));
-            break;
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lines_TrapDoor_Closing));
-            break;
-    }
-}
-
-void TrapDoor::LoadAnimationsAE()
-{
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eMudomoVault:
-        case EReliveLevelIds::eMudancheeVault:
-        case EReliveLevelIds::eMudancheeVault_Ender:
-        case EReliveLevelIds::eMudomoVault_Ender:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Tribal_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Tribal_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Tribal_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Tribal_Closing));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Open));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Closed));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Opening));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Trap_Door_Closing));
-            break;
-    }
+    const std::string& theme = mResMan.ResolveTheme(ThemedType::eTrapDoor, pTlv->mTheme, "Trap door", tlvId).mImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::TrapDoor_Themed_Open, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::TrapDoor_Themed_Closed, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::TrapDoor_Themed_Opening, theme));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::TrapDoor_Themed_Closing, theme));
 }
 
 TrapDoor_Data TrapDoor::GetTrapDoorData() const
 {
-    if (GetGameType() == GameType::eAo)
-    {
-        const s32 levelIdx = static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel));
-        return sTrapDoorDataAO[levelIdx];
-    }
-    else
-    {
-        const s32 levelIdx = static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel));
-        return sTrapDoorDataAE[levelIdx];
-    }
+    return {AnimId::TrapDoor_Themed_Open, AnimId::TrapDoor_Themed_Closed, AnimId::TrapDoor_Themed_Opening, AnimId::TrapDoor_Themed_Closing};
 }
 
 TrapDoor::TrapDoor(relive::Path_TrapDoor* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -144,14 +33,7 @@ TrapDoor::TrapDoor(relive::Path_TrapDoor* pTlv, const Guid& tlvId, ResourceManag
     SetType(ReliveTypes::eTrapDoor);
     mBaseGameObjectTlvInfo = tlvId;
 
-    if (GetGameType() == GameType::eAo)
-    {
-        LoadAnimationsAO();
-    }
-    else
-    {
-        LoadAnimationsAE();
-    }
+    LoadAnimations(pTlv, tlvId);
 
     mSwitchId = pTlv->mSwitchId;
     mStartState = pTlv->mStartState;
@@ -232,7 +114,7 @@ TrapDoor::TrapDoor(relive::Path_TrapDoor* pTlv, const Guid& tlvId, ResourceManag
 
     if (GetGameType() == GameType::eAe)
     {
-        SetTint(sTrapDoorTints, mMap.mCurrentLevel);
+        SetLevelTint("trap_door");
         SetDoPurpleLightEffect(true);
     }
 }
@@ -316,18 +198,7 @@ void TrapDoor::Remove_From_Collisions_Array()
 
 bool TrapDoor::InIndustrialLevel()
 {
-    return mMap.mCurrentLevel == EReliveLevelIds::eMines ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot ||
-           mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBarracks ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBarracks_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBrewery ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBrewery_Ender ||
-           mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms ||
-           mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom ||
-           mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn;
+    return mMap.GetLevelInfo().mSound.mIndustrialMachines;
 }
 
 void TrapDoor::VUpdate()

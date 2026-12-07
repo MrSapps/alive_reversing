@@ -5,6 +5,7 @@
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "Door.hpp"
+#include "../ObjectInit/DoorInit.hpp"
 
 #include "../AliveLibAE/Sfx.hpp"
 #include "../AliveLibAE/Abe.hpp"
@@ -17,6 +18,7 @@
 
 #include "../Function.hpp"
 #include "../SwitchStates.hpp"
+#include "../StoryRules.hpp"
 #include "../Events.hpp"
 #include "../Sound/Midi.hpp"
 #include "../Grid.hpp"
@@ -34,10 +36,12 @@ Door::Door(ResourceManager& resMan, BaseMap& map)
 {
 }
 
-void Door::LoadAnimations(const std::string& theme)
+void Door::LoadAnimations(const relive::Path_Door* pTlv, const Guid& tlvId)
 {
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Closed, theme));
-    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Open, theme));
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eDoor, pTlv->mTheme, "Door", tlvId);
+    mThemeYAdjust = theme.mData.mYAdjust;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Closed, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Door_Themed_Open, theme.mImages));
 }
 
 Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -50,7 +54,7 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
 {
     SetType(ReliveTypes::eDoor);
 
-    LoadAnimations(pTlv->mTheme);
+    LoadAnimations(pTlv, tlvId);
 
     if (GetGameType() == GameType::eAe)
     {
@@ -68,10 +72,7 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         mSwitchId = 0;
     }
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eFeeCoDepot)
-    {
-        HandleFeeCoDepotSwitches();
-    }
+    HandleStoryRules();
 
     if (mDoorType == relive::Path_Door::DoorTypes::eTasksDoor ||
         mDoorType == relive::Path_Door::DoorTypes::eTasksDoorWithSecretMusic || 
@@ -124,9 +125,11 @@ Door::Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, 
         }
     }
 
-    if (GetAbe()->IsEnteringOrExitingDoor() && 
-        mCurrentState == relive::Path_Door::DoorStates::eClosed && 
-        mDoorId == GetAbe()->DoorId())
+    // A start from a mod's game_config makes this camera before there is an Abe: then he is not in the door
+    BaseAbe* pAbe = GetAbe();
+    if (pAbe && pAbe->IsEnteringOrExitingDoor() &&
+        mCurrentState == relive::Path_Door::DoorStates::eClosed &&
+        mDoorId == pAbe->DoorId())
     {
         // Force open is abe is in the door
         mCurrentState = relive::Path_Door::DoorStates::eOpen;
@@ -193,173 +196,43 @@ void Door::Open()
     }
 }
 
-void Door::HandleFeeCoDepotSwitches()
+// The rules of the game's story that are about this door (game_config.json "on_door"): a start state, and switches (FeeCo Depot's doors and electric walls)
+void Door::HandleStoryRules()
 {
-    switch (mDoorId)
+    if (!mMap.mStory)
     {
-        case 30000:
-            if (gVisitedBonewerkz)
-            {
-                mStartState = relive::Path_Door::DoorStates::eClosed;
-            }
-            break;
-
-        case 30001:
-        case 30004:
-            if (gVisitedBarracks)
-            {
-                mStartState = relive::Path_Door::DoorStates::eClosed;
-            }
-            break;
-
-        case 30002:
-            if (gVisitedBonewerkz)
-            {
-                SwitchStates_Set(255u, 1);
-            }
-
-            if (gVisitedBarracks)
-            {
-                SwitchStates_Set(254u, 1);
-            }
-
-            if (gVisitedFeecoEnder)
-            {
-                SwitchStates_Set(255u, 0);
-                SwitchStates_Set(254u, 0);
-            }
-            break;
-
-        case 30003:
-            if (gVisitedBonewerkz)
-            {
-                if (gVisitedBarracks)
-                {
-                    if (gVisitedFeecoEnder)
-                    {
-                        mStartState = relive::Path_Door::DoorStates::eOpen;
-                    }
-                }
-                if (gVisitedBonewerkz)
-                {
-                    SwitchStates_Set(250u, 1);
-                }
-            }
-
-            if (gVisitedBarracks)
-            {
-                SwitchStates_Set(251u, 1);
-            }
-            if (gVisitedFeecoEnder)
-            {
-                SwitchStates_Set(253u, 1);
-            }
-            break;
-        default:
-            break;
+        return;
+    }
+    const s32 state = mMap.mStory->OnDoor(mMap.mCurrentLevel, mDoorId);
+    if (state == 1)
+    {
+        mStartState = relive::Path_Door::DoorStates::eOpen;
+    }
+    else if (state == 2)
+    {
+        mStartState = relive::Path_Door::DoorStates::eClosed;
     }
 }
 
 void Door::SetDoorPosition(relive::Path_Door* pTlv)
 {
-    FP* xOff = &mXPos;
-    FP* yOff = &mYPos;
-
-    FP tlvXMid = FP_FromInteger(pTlv->MidPointX());
-
     PSX_Point cam;
     mMap.GetCurrentCamCoords(&cam);
 
-    // Bottom of *this* camera in world space. AO's cameras live in a bigger grid
-    // than AE's (640x360 + a 120px margin vs AE's plain 368x240), so the real
-    // per-engine bottom edge has to come from Get_Camera_World_Rect (which already
-    // knows both the camera's grid origin and its true on-screen size) rather than
-    // a single hardcoded constant shared between engines.
-    PSX_RECT camRect = {};
-    mMap.Get_Camera_World_Rect(CameraPos::eCamCurrent_0, &camRect);
-    FP rayEndY = FP_FromInteger(camRect.h);
-    if (GetGameType() == GameType::eAo)
+    // Where a door is (the floor under it, the grid snap, the theme's adjustment, the TLV's offsets) is DoorInit's: the editor calls the same
+    const DoorInit::Input input = DoorInit::InputOf(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, mThemeYAdjust, cam.x);
+    const DoorInit::Result result = DoorInit::Run(input, gCollisions->Lines());
+    if (!result.mFoundFloor)
     {
-        // AO's camera cell is 480 high with the visible 240 in the middle, so the floor
-        // under a door can be in the void below the visible area (120px).
-        rayEndY += FP_FromInteger(120);
-    }
-
-    PathLine* pathLine = nullptr;
-    const bool fg = GetScale() == Scale::Fg;
-    bool hit = gCollisions->Raycast(
-        tlvXMid,
-        FP_FromInteger(pTlv->mTopLeftY),  // start at TLV top (no lines above)
-        tlvXMid,
-        rayEndY,                          // extend down to camera bottom
-        &pathLine,
-        xOff,
-        yOff,
-        fg ? kFgFloorCeilingOrWalls : kBgFloorCeilingOrWalls);
-    if (!hit && GetGameType() == GameType::eAo)
-    {
-        // Some AO doors are full scale but only have background floor under them (or the reverse)
-        hit = gCollisions->Raycast(
-            tlvXMid,
-            FP_FromInteger(pTlv->mTopLeftY),
-            tlvXMid,
-            rayEndY,
-            &pathLine,
-            xOff,
-            yOff,
-            fg ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls);
-    }
-
-    if (hit)
-    {        
-        // Snap on X
-        if (GetGameType() == GameType::eAe)
+        static bool sLogged = false;
+        if (!sLogged)
         {
-            *xOff = FP_FromInteger(SnapToXGrid_AE(GetSpriteScale(), FP_GetExponent(*xOff)));
+            sLogged = true;
+            LOG_WARNING("A door has no floor under it: it is put at the bottom of its rectangle");
         }
-        else
-        {
-            auto aux = SnapToXGrid_AO(GetSpriteScale(), FP_GetExponent(*xOff) - cam.x);
-            *xOff = FP_FromInteger((aux)+cam.x);
-        }
-
-        *yOff -= FP_FromInteger(12) * GetSpriteScale();
-
-        // AO eTrialDoor
-        //  mYPos += FP_FromInteger(4);
-
-        // Cast down for eHubDoor in AO has werid rules:
-        // raycast only in RF
-        // else add some hard coded offset
-
     }
-    else
-    {
-        ALIVE_FATAL("Door is floating in the void, ensure a collision line is below it");
-    }
-
-    FP yAdjustHack = FP_FromInteger(0);
-
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eBarracks ||
-        mMap.mCurrentLevel== EReliveLevelIds::eBarracks_Ender) &&
-        mMap.mOverlayId != 108)
-    {
-        // Barracks 14 (unless overlay 108)
-        yAdjustHack = FP_FromInteger(14) * GetSpriteScale();
-    }
-    else if (mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz ||
-            mMap.mCurrentLevel == EReliveLevelIds::eBonewerkz_Ender)
-    {
-        // Bonewerkz 10
-        yAdjustHack = FP_FromInteger(10) * GetSpriteScale();
-    }
-
-
-    *yOff += yAdjustHack;
-
-    // Add on the TLV offset
-    *xOff += FP_FromInteger(pTlv->mDoorOffsetX);
-    *yOff += FP_FromInteger(pTlv->mDoorOffsetY);
+    mXPos = FP_FromInteger(result.mX);
+    mYPos = FP_FromRaw(result.mYFixed);
 }
 
 void Door::SetOpen()
@@ -376,9 +249,7 @@ void Door::PlaySound()
 {
     s16 volume = 0;
 
-    const bool isRuptureFarms =
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms ||
-        mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn;
+    const bool isRuptureFarms = mMap.GetLevelInfo().mSound.mDoorAlarm;
 
     if (isRuptureFarms)
     {
@@ -430,9 +301,10 @@ void Door::VUpdate()
         SetDead(true);
     }
 
-    if (GetAbe()->IsEnteringOrExitingDoor())
+    BaseAbe* pAbe = GetAbe();
+    if (pAbe && pAbe->IsEnteringOrExitingDoor())
     {
-        if (mCurrentState == relive::Path_Door::DoorStates::eClosed && mDoorId == GetAbe()->DoorId())
+        if (mCurrentState == relive::Path_Door::DoorStates::eClosed && mDoorId == pAbe->DoorId())
         {
             GetAnimation().SetRender(false);
             mCurrentState = relive::Path_Door::DoorStates::eOpen;
@@ -603,7 +475,7 @@ void TrainDoor::VUpdate()
     if (mCurrentState == relive::Path_Door::DoorStates::eOpen)
     {
         // Wait for Abe to GTFO
-        if (!GetAbe()->IsEnteringOrExitingDoor())
+        if (!GetAbe() || !GetAbe()->IsEnteringOrExitingDoor())
         {
             // Then close
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Door_Train_Closing));

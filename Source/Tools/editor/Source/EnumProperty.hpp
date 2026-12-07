@@ -7,8 +7,8 @@ template<typename EnumType>
 class EnumProperty final : public EnumPropertyBase
 {
 public:
-    EnumProperty(EnumType& enumValue, const char* fieldName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
-     : EnumPropertyBase(EnumReflector<EnumType>::to_index(enumValue), &enumValue, fieldName, undoStack, pGraphicsItem)
+    EnumProperty(EnumType& enumValue, const char* fieldName, PropertyTreeWidget* pTree)
+     : EnumPropertyBase(&enumValue, fieldName, pTree)
      , mEnumValue(enumValue)
     {
 
@@ -31,6 +31,11 @@ public:
     {
         mOldIdx = idx;
         mEnumValue = EnumReflector<EnumType>::to_value(idx);
+    }
+
+    s32 VReadEnumIdx() const override
+    {
+        return EnumReflector<EnumType>::to_index(mEnumValue);
     }
 private:
     EnumType& mEnumValue;

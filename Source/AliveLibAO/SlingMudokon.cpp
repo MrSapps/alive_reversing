@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "SlingMudokon.hpp"
+#include "../relive_lib/ObjectInit/TrackLineInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "GameSpeak.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -64,21 +65,13 @@ SlingMudokon::SlingMudokon(relive::Path_SlingMudokon* pTlv, const Guid& tlvId, R
     GetAnimation().SetRender(false);
     GetAnimation().SetSemiTrans(true);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            FP_FromInteger(pTlv->mTopLeftX),
-            FP_FromInteger(pTlv->mTopLeftY),
-            FP_FromInteger(pTlv->mBottomRightX),
-            FP_FromInteger(pTlv->mBottomRightY),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor)
-        == 1)
+    // Where a sling Mudokon is put on the floor is SlingMudokonInit's
+    const TrackPoint init = SlingMudokonInit::Run(*pTlv, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mFound ? &gCollisions->mCollisionArray[init.mLineIndex] : nullptr;
+    if (init.mFound)
     {
-        mXPos = hitX;
-        mYPos = hitY;
+        mXPos = FP_FromRaw(init.mXRaw);
+        mYPos = FP_FromRaw(init.mYRaw);
     }
 
     if (pTlv->mScale == relive::reliveScale::eHalf)

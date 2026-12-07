@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../LcdLayout.hpp"
 #include "../WorldStatic.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
@@ -16,10 +17,6 @@
 
 WorldStatic<s32> gDeathGasTimer("GasCountDown.gDeathGasTimer", 0);
 WorldStatic<bool> gDeathGasOn("GasCountDown.gDeathGasOn", false);
-
-// hardcoded values for the boardroom in AO
-constexpr u32 kGasCountDownSwitchIdAO = 70;
-constexpr u32 kGasCountdownTimeAO = 3600;
 
 GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo, ResourceManager& resMan, BaseMap& map)
     : BaseGameObject(true, 0, resMan, map)
@@ -42,9 +39,10 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
 
     if (GetGameType() == GameType::eAo)
     {
-        mGasTimeLeftSecs = kGasCountdownTimeAO / 30;
-        mStopTimerSwitchId = kGasCountDownSwitchIdAO;
-        mGasCountdownTimer = kGasCountdownTimeAO;
+        // The stop switch and the time are in the TLV in both games (the converter writes AO's board room values, 70 and 3600)
+        mGasCountdownTimer = pTlv->mGasCountdownTimer;
+        mStopTimerSwitchId = pTlv->mStopTimerSwitchId;
+        mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
     }
     else
     {
@@ -62,7 +60,7 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
         }
         else
         {
-            mGasTimeLeftSecs = mGasCountdownTimer / 30;
+            mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
         }
     }
 }
@@ -105,7 +103,7 @@ void GasCountDown::VUpdate()
     if (!gDeathGasTimer)
     {
         // Off/idle
-        mGasTimeLeftSecs = mGasCountdownTimer / 30;
+        mGasTimeLeftSecs = static_cast<s16>(LcdLayout::GasSecondsFromTimer(mGasCountdownTimer));
     }
     else
     {
@@ -173,15 +171,13 @@ void GasCountDown::DealDamage()
 
 void GasCountDown::VRender(OrderingTable& ot)
 {
-    char_type text[128] = {}; // Bigger buffer to handle large numbers or negative numbers causing a buffer overflow/crash.
-    sprintf(text, "%02d:%02d", mGasTimeLeftSecs / 60, mGasTimeLeftSecs % 60);
-    const auto textWidth = mFont.MeasureTextWidth(text);
+    const LcdLayout::Row row = LcdLayout::GasCountDown(GetGameType(), mGasXPos, mGasYPos, mGasTimeLeftSecs);
 
     mFont.DrawString(
         ot,
-        text,
-        mGasXPos,
-        mGasYPos,
+        row.mText.c_str(),
+        row.mX,
+        static_cast<s16>(row.mY),
         relive::TBlendModes::eBlend_1,
         1,
         0,
@@ -191,7 +187,7 @@ void GasCountDown::VRender(OrderingTable& ot)
         127,
         0,
         FP_FromInteger(1),
-        textWidth + mGasXPos,
+        row.mMaxRenderWidth,
         gDisableFontFlicker ? 0 : 50);
 }
 

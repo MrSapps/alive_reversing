@@ -74,34 +74,7 @@ enum InputCommands : u32
     eConfigure = 1u << 31, // 0x80000000
 };
 
-#define kUp "\x01"
-#define kDown "\x02"
-#define kLeft "\x03"
-#define kRight "\x04"
-#define kRun "\x05"
-#define kAction "\x06"
-#define kSneak "\x07"
-#define kThrow "\x08"
-#define kJump "\x09"
-#define kAllYa "\x10"
-#define kSorry "\x11"
-#define kStopIt "\x12"
-#define kChant "\x13"
-#define kConfirm "\x15"
-#define kBack "\x16"
-
-#define kFart "\x0a"
-#define kHello "\x0b"
-#define kFollowMe "\x0c"
-#define kWait "\x0d"
-#define kWork "\x0e"
-#define kAnger "\x0f"
-
-#define kSpeak1 "\x18"
-#define kSpeak2 "\x19"
-
-#define kHoistZTurn "\x1b"
-#define kDPad "\x1a"
+#include "../relive_lib/ButtonGlyphs.hpp"
 
 s32 Input_Remap_492680(InputCommands inputCmd);
 void Input_ResetBinding_4925A0(s32 input_command, s32 bIsGamePad);

@@ -2,14 +2,11 @@
 
 #include <QGraphicsItem>
 
-class IReflector;
-
+// What the scene's items have in common.
 class IGraphicsItem
 {
 public:
     virtual ~IGraphicsItem() { }
-    virtual void SyncInternalObject() = 0;
-    virtual void Visit(IReflector& f) = 0;
 
     static void SetTransparency(QGraphicsItem* pItem, int transparency)
     {

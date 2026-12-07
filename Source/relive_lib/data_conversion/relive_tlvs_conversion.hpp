@@ -1,4 +1,5 @@
 #pragma once
+#include "FmvList.hpp"
 
 #include "relive_tlvs_serialization.hpp"
 #include "PathTlvsAO.hpp"
@@ -10,6 +11,8 @@
 #include "../AliveLibAE/Path.hpp"
 #include "../AliveLibAO/PathData.hpp"
 #include "../AliveLibAE/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 
 // Convert an AO or AE TLV to a relive TLV
 
@@ -55,7 +58,7 @@ inline void BaseConvert(relive::Path_TLV& r, const AO::Path_TLV& base, const Gui
             return {};
         }
         const relive::FmvInfoEntry& rec = pRoot->mFmvArray.mArray[index];
-        return rec.mName ? rec.mName : std::string();
+        return FmvList::NameInTlv(true, rec);
     }
 
     inline std::string ResolveFmvName_AE(EReliveLevelIds lvlId, s16 fmvId)
@@ -68,7 +71,7 @@ inline void BaseConvert(relive::Path_TLV& r, const AO::Path_TLV& base, const Gui
             return {};
         }
         const relive::FmvInfoEntry& rec = pRoot->mFmvArray.mArray[index];
-        return rec.mName ? rec.mName : std::string();
+        return FmvList::NameInTlv(false, rec);
     }
 
     // Decodes a legacy packed FMV id (single/double/triple, see ResolveFmvName_AO/AE's
@@ -3203,6 +3206,9 @@ public:
         Path_GasCountDown r;
         BaseConvert(r, tlv, tlvId);
         r.mStartTimerSwitchId = tlv.mStartTimerSwitchId;
+        // AO's original TLV has neither: the game used the board room's values for every one (the only one there is)
+        r.mGasCountdownTimer = 3600;
+        r.mStopTimerSwitchId = 70;
         return r;
     }
 

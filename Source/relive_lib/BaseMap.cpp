@@ -2,6 +2,7 @@
 #include "WorldStatic.hpp"
 #include "stdafx.h"
 #include "BaseMap.hpp"
+#include "StoryRules.hpp"
 #include "Psx.hpp"
 #include "../relive_lib/Engine.hpp"// DestroyObjects
 #include "../AliveLibAE/Map.hpp"
@@ -37,6 +38,24 @@ const CameraSwapEffects kPathChangeEffectToInternalScreenChangeEffect[10] = {
     CameraSwapEffects::eHorizontalSplit_7,
     CameraSwapEffects::eUnknown_11,
     CameraSwapEffects::eInstantChange_0};
+
+bool BaseMap::NextPathKillsElum()
+{
+    const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+    return pPath && pPath->KillsElum();
+}
+
+PathThrowable BaseMap::NextThrowable()
+{
+    if (mNextLevel == mCurrentLevel)
+    {
+        // The paths of this level are loaded
+        const BinaryPath* pPath = GetPathResourceBlockPtr(mNextPath);
+        return pPath ? pPath->Throwable() : PathThrowable::eNone;
+    }
+    // Another level: its paths are loaded a little later, and the game needs this now, so its path file says it on its own
+    return mResourceManager.PeekThrowable(mNextLevel, mNextPath);
+}
 
 BinaryPath* BaseMap::GetPathResourceBlockPtr(u32 pathId)
 {
@@ -565,7 +584,7 @@ void BaseMap::Init(EReliveLevelIds level, s16 path, s16 camera, CameraSwapEffect
         mCurrentCameras[i] = nullptr;
     }
 
-    mOverlayId = -1;
+    mThrowable = PathThrowable::eNone;
 
     mCurrentCamera = -1;
     mCurrentPath = -1;
@@ -899,4 +918,14 @@ void BaseMap::EndAllModals()
 void BaseMap::RemoveModal(BaseGameObject& obj)
 {
     mModals.erase(std::remove(mModals.begin(), mModals.end(), &obj), mModals.end());
+}
+
+bool BaseMap::IsMenuLevel(EReliveLevelIds level) const
+{
+    return mStory ? mStory->IsMenu(level) : level == EReliveLevelIds::eMenu;
+}
+
+bool BaseMap::IsCreditsLevel(EReliveLevelIds level) const
+{
+    return mStory ? mStory->IsCredits(level) : level == EReliveLevelIds::eCredits;
 }

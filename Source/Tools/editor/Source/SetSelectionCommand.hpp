@@ -1,28 +1,27 @@
 #pragma once
 
 #include <QUndoCommand>
-#include <QList>
-#include <QGraphicsItem>
 #include <QCoreApplication>
+#include <vector>
+#include "SelectionHandle.hpp"
 
-class EditorTab;
-class QGraphicsScene;
+class Selection;
 
 class SetSelectionCommand final : public QUndoCommand
 {
     Q_DECLARE_TR_FUNCTIONS(SetSelectionCommand)
 
 public:
-    SetSelectionCommand(EditorTab* pTab, QGraphicsScene* pScene, QList<QGraphicsItem*>& oldSelection, QList<QGraphicsItem*>& newSelection);
+    // The command refers to the tab's Selection and nothing else (the tab clears its undo stack
+    // before the selection goes). Everything that shows the selection follows it.
+    SetSelectionCommand(Selection& selection, std::vector<SelectionHandle> oldSelection, std::vector<SelectionHandle> newSelection);
 
     void redo() override;
 
     void undo() override;
 
 private:
-    EditorTab* mTab = nullptr;
-    QGraphicsScene* mScene = nullptr;
-    QList<QGraphicsItem*> mOldSelection;
-    QList<QGraphicsItem*> mNewSelection;
-    bool mFirst = false;
+    Selection& mSelection;
+    std::vector<SelectionHandle> mOldSelection;
+    std::vector<SelectionHandle> mNewSelection;
 };

@@ -7,11 +7,70 @@
 // shelling out to relive-editor-automation-cli, so a bug in the CLI can't mask a protocol bug.
 
 
+#include <chrono>
+#include <thread>
 #include "EditorAutomationTestHelpers.hpp"
+#ifndef _WIN32
+#include <atomic>
+#include <csignal>
+#include <unistd.h>
+#endif
 
 namespace AutomationTest {
 
-    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName)
+#ifndef _WIN32
+// Editors this test binary started. If the binary is killed (a `timeout`, ctrl-c, a CI cancel) its destructors never run and the editors would outlive it, so a signal handler kills them first.
+static std::atomic<long> sLiveEditors[64];
+
+static void KillEditorsOnSignal(int sig)
+{
+    for (auto& pid : sLiveEditors)
+    {
+        const long p = pid.load();
+        if (p > 0)
+        {
+            ::kill(static_cast<pid_t>(p), SIGKILL);
+        }
+    }
+    std::signal(sig, SIG_DFL);
+    std::raise(sig);
+}
+
+void EditorProcess::Track()
+{
+    static const bool installed = []()
+    {
+        std::signal(SIGTERM, KillEditorsOnSignal);
+        std::signal(SIGINT, KillEditorsOnSignal);
+        std::signal(SIGHUP, KillEditorsOnSignal);
+        return true;
+    }();
+    (void) installed;
+    for (auto& pid : sLiveEditors)
+    {
+        long expected = 0;
+        if (pid.compare_exchange_strong(expected, static_cast<long>(processId())))
+        {
+            mTrackedPid = static_cast<long>(processId());
+            return;
+        }
+    }
+}
+
+void EditorProcess::Untrack()
+{
+    for (auto& pid : sLiveEditors)
+    {
+        long expected = mTrackedPid;
+        pid.compare_exchange_strong(expected, 0);
+    }
+}
+#else
+void EditorProcess::Track() {}
+void EditorProcess::Untrack() {}
+#endif
+
+    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory, int autosaveDelayMs, const QStringList& extraArguments)
     {
         outSocketName = QStringLiteral("relive-editor-automation-test-%1-%2")
                             .arg(QCoreApplication::applicationPid())
@@ -24,7 +83,8 @@ namespace AutomationTest {
         // UI automation and clean shutdown - so leak detection is disabled for the child
         // process only; it stays on for everything else.
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert("ASAN_OPTIONS", "detect_leaks=0");
+        // (RELIVE_EDITOR_TEST_ASAN_OPTIONS=detect_leaks=1 turns it on to check that quitting leaks nothing.)
+        env.insert("ASAN_OPTIONS", qEnvironmentVariable("RELIVE_EDITOR_TEST_ASAN_OPTIONS", "detect_leaks=0"));
         // Qt's "offscreen" platform plugin renders to an in-memory backing store instead of a
         // real window - QWidget::grab() (screenshot) and synthesized mouse/key events both
         // still work exactly the same, but nothing appears on the real display or steals
@@ -44,11 +104,29 @@ namespace AutomationTest {
         // Show the editor's own output (including its relive.automation trace) in the test log.
         editor.setProcessChannelMode(QProcess::ForwardedChannels);
 
-        editor.start(QString::fromUtf8(RELIVE_EDITOR_PATH), {QStringLiteral("--automation-socket=%1").arg(outSocketName)});
+        QString recoveryDir = recoveryDirectory;
+        if (recoveryDir.isEmpty())
+        {
+            auto* pEditorProcess = dynamic_cast<EditorProcess*>(&editor);
+            if (!pEditorProcess)
+            {
+                ADD_FAILURE() << "the test's editor must be an EditorProcess (it has the recovery directory)";
+                return false;
+            }
+            recoveryDir = pEditorProcess->RecoveryDirectory();
+        }
+
+        QStringList arguments = {QStringLiteral("--automation-socket=%1").arg(outSocketName), QStringLiteral("--recovery-dir=%1").arg(recoveryDir), QStringLiteral("--autosave-delay-ms=%1").arg(autosaveDelayMs)};
+        arguments += extraArguments;
+        editor.start(QString::fromUtf8(RELIVE_EDITOR_PATH), arguments);
         if (!editor.waitForStarted(5000))
         {
             ADD_FAILURE() << "editor failed to start: " << editor.errorString().toStdString();
             return false;
+        }
+        if (auto* tracked = dynamic_cast<EditorProcess*>(&editor))
+        {
+            tracked->Track();
         }
 
         client.SetEditorProcess(&editor);
@@ -455,6 +533,8 @@ namespace AutomationTest {
             ADD_FAILURE() << "failed to right-click the new level";
             return false;
         }
+        // The docks are still settling (the window grows and the tree narrows within the first moments of the new level): later tests aim at rows by their geometry
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
         return true;
     }
 

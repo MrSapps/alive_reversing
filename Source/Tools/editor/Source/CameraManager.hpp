@@ -2,6 +2,8 @@
 #define CAMERAMANAGER_HPP
 
 #include <QDialog>
+#include <QPixmap>
+#include "Model.hpp"
 
 namespace Ui {
 class CameraManager;
@@ -9,7 +11,6 @@ class CameraManager;
 
 class QPoint;
 class EditorTab;
-class CameraGraphicsItem;
 struct EditorCamera;
 
 enum TabImageIdx
@@ -21,7 +22,11 @@ enum TabImageIdx
     BackgroundWell = 4,
 };
 
-class CameraManager : public QDialog
+// Lists the cameras of a tab's path and edits them. Every change is a model edit (one undo step)
+// and the dialog follows the model: its list and images update from the model's notifications,
+// whoever made the change (this dialog, an undo, the map size). It outlives nothing it watches: if
+// the tab closes while it is open it closes too.
+class CameraManager : public QDialog, public IModelObserver
 {
     Q_OBJECT
 
@@ -29,8 +34,6 @@ public:
     CameraManager(QWidget *parent, EditorTab* pParentTab, const QPoint* openedPos);
     ~CameraManager();
 
-    void OnCameraSwapped(EditorCamera* pOld, EditorCamera* pNew);
-    void OnCameraIdChanged(EditorCamera* pCam);
     void CreateCamera(bool dropEvent, QPixmap img);
 
     // Test/automation-only bypass for this dialog's QFileDialog-driven image picking (see the
@@ -41,6 +44,11 @@ public:
     // dispatch logic here too. Mirrors how EditorGraphicsView::dropEvent already uses a
     // never-shown CameraManager the same way for drag-and-drop image drops.
     static bool SetCameraImageForAutomation(EditorTab* pTab, int camX, int camY, TabImageIdx index, QPixmap img);
+
+private:
+    // IModelObserver
+    void OnCameraChanged(int x, int y) override;
+    void OnModelDestroyed() override;
 
 private slots:
     void on_btnSelectImage_clicked();
@@ -55,17 +63,18 @@ private slots:
 
 private:
     void SetTabImage(int idx, QPixmap img);
+    void UpdateTabImages(const EditorCamera& camera);
 
-    void UpdateTabImages(CameraGraphicsItem* pItem);
-    
     int NextFreeCamId();
     static bool SaveCameraImage(const QPixmap& camImage, const QString& pathDirectory, const std::string& camName, TabImageIdx imgIdx);
 
-    CameraGraphicsItem* CameraGraphicsItemByPos(const QPoint& pos);
-    CameraGraphicsItem* CameraGraphicsItemByModelPtr(const EditorCamera* cam);
+    // The camera of the selected list row, or null.
+    EditorCamera* SelectedCamera() const;
+    void ChangeImage(EditorCamera& camera, TabImageIdx index, const QPixmap& img);
 
     Ui::CameraManager *ui;
     EditorTab* mTab = nullptr;
+    Model* mModel = nullptr;
 };
 
 #endif // CAMERAMANAGER_HPP

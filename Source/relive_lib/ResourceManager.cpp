@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "ResourceManager.hpp"
+#include "GameConfigMerge.hpp"
+#include "LevelColours.hpp"
+#include "LevelRegistry.hpp"
 #include "Sound/Ps1SoundData.hpp"
 #include "GameType.hpp"
 #include "Psx.hpp"
@@ -7,12 +10,16 @@
 #include "data_conversion/file_system.hpp"
 
 #include "data_conversion/data_conversion.hpp"
+#include "data_conversion/PathPlacement.hpp"
+#include "data_conversion/PathMeta.hpp"
+#include "data_conversion/GameConfig.hpp"
 #include "data_conversion/AnimConversionInfo.hpp"
 #include "data_conversion/PNGFile.hpp"
 #include "data_conversion/SpritePageWriter.hpp"
 #include "data_conversion/AnimationConverter.hpp"
 
 #include "BinaryPath.hpp"
+#include "data_conversion/guid.hpp"
 #include "BaseGameAutoPlayer.hpp"
 #include "FmvInfo.hpp"
 #include "nlohmann/json.hpp"
@@ -115,6 +122,11 @@ void ResourceManager::AddSearchPaths(const std::string& modPath)
 {
     mModPath = modPath;
     mSearchPaths = BuildSearchPaths(GetGameType(), modPath);
+    // Every folder of levels/ in the data or in the mod is a level (the registry numbers the ones the game has not got from 3000)
+    for (const std::string& searchPath : mSearchPaths)
+    {
+        LevelRegistry::Scan(mFs, searchPath);
+    }
 }
 
 
@@ -126,35 +138,16 @@ void ResourceManager::SetPs1SoundData(std::unique_ptr<Ps1SoundData> pData)
 // Out of line so unique_ptr<ThreadPool> can be destroyed with an incomplete ThreadPool type
 ResourceManager::~ResourceManager() = default;
 
-// AE's "ender" levels that share a .lvl file with their main level are converted into the main
-// level's folder (see IterateAELvls in data_conversion.cpp), so their paths and cameras are there.
+// A level whose paths and cameras are in another level's folder (AE's "ender" levels that share a .lvl file with their main level are
+// converted into the main level's folder, see IterateAELvls in data_conversion.cpp) is sent there by the level registry
 static EReliveLevelIds LvlWithData(EReliveLevelIds lvlId)
 {
-    switch (lvlId)
-    {
-        case EReliveLevelIds::eMudancheeVault_Ender:
-            return EReliveLevelIds::eMudancheeVault;
-        case EReliveLevelIds::eMudomoVault_Ender:
-            return EReliveLevelIds::eMudomoVault;
-        case EReliveLevelIds::eFeeCoDepot_Ender:
-            return EReliveLevelIds::eFeeCoDepot;
-        case EReliveLevelIds::eBarracks_Ender:
-            return EReliveLevelIds::eBarracks;
-        case EReliveLevelIds::eBonewerkz_Ender:
-            return EReliveLevelIds::eBonewerkz;
-        default:
-            return lvlId;
-    }
+    return LevelRegistry::DataLevel(lvlId);
 }
 
 static std::string LvlDirName(EReliveLevelIds lvlId)
 {
-    lvlId = LvlWithData(lvlId);
-    if (GetGameType() == GameType::eAe)
-    {
-        return ToString(MapWrapper::ToAE(lvlId));
-    }
-    return ToString(MapWrapper::ToAO(lvlId));
+    return LevelRegistry::DataFolder(lvlId);
 }
 
 static FileSystem::Path PerLvlBasePath(const std::string& basePath, EReliveLevelIds lvlId)
@@ -433,6 +426,50 @@ std::shared_ptr<PngData> ResourceManager::LoadSheetPage(const std::string& baseP
     return pPngData;
 }
 
+const ResourceManager::ResolvedTheme& ResourceManager::ResolveTheme(ThemedType type, const std::string& theme, const char* what, const Guid& id)
+{
+    const auto key = std::make_pair(type, theme);
+    auto it = mResolvedThemes.find(key);
+    if (it != mResolvedThemes.end())
+    {
+        return it->second;
+    }
+
+    const bool isAo = GetGameType() == GameType::eAo;
+    std::string name = theme;
+    if (!Themes::Exists(mFs, mSearchPaths, type, name))
+    {
+        const std::string fallback = Themes::DefaultTheme(type, isAo);
+        if (mReportedThemes.insert(key).second)
+        {
+            LOG_ERROR("%s %s has theme \"%s\" of %s, which no data directory has: using \"%s\"", what, id.ToString().c_str(), theme.c_str(), Themes::TypeName(type), fallback.c_str());
+        }
+        name = fallback;
+    }
+
+    ResolvedTheme resolved;
+    resolved.mName = name;
+    resolved.mData = Themes::LoadData(mFs, mSearchPaths, type, name);
+    resolved.mImages = resolved.mData.mImagesFrom.empty() ? name : resolved.mData.mImagesFrom;
+    if (type == ThemedType::eLiftPoint || type == ThemedType::ePullRingRope)
+    {
+        const std::string rope = resolved.mData.mRope.empty() ? Themes::DefaultTheme(ThemedType::eRope, isAo) : resolved.mData.mRope;
+        resolved.mRopeImages = ResolveTheme(ThemedType::eRope, rope, "Rope of a lift or pull ring", id).mImages;
+    }
+    return mResolvedThemes.emplace(key, std::move(resolved)).first->second;
+}
+
+const ResourceManager::ResolvedTheme& ResourceManager::ResolveSack(const std::string& tlvTheme, PathThrowable pathThrowable, PathThrowable ownKind, const Guid& id)
+{
+    std::string name = Themes::SackThemeName(tlvTheme, pathThrowable, ownKind);
+    if (tlvTheme.empty() && !Themes::Exists(mFs, mSearchPaths, ThemedType::eSack, name))
+    {
+        // Nothing in this game looks like what the path gives: it is its own kind's sack
+        name = Themes::SackThemeName("", ownKind, ownKind);
+    }
+    return ResolveTheme(ThemedType::eSack, name, "Sack", id);
+}
+
 void ResourceManager::PendAnimation(AnimId animId, const std::string& theme)
 {
     {
@@ -521,9 +558,236 @@ bool ResourceManager::IsLoading()
     return !mPendingAnimations.empty() || !mPendingCams.empty() || !mPendingFg1s.empty() || !mPendingLevelPaths.empty() || !mPendingSoundFiles.empty() || !mPendingFonts.empty();
 }
 
+PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
+{
+    const auto key = std::make_pair(static_cast<s32>(level), pathId);
+    auto cached = mPeekedThrowables.find(key);
+    if (cached != mPeekedThrowables.end())
+    {
+        return cached->second;
+    }
+
+    PathThrowable result = PathThrowable::eNone;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path pathDir = PerLvlBasePath(basePath, level);
+        FileSystem::Path levelInfo = pathDir;
+        levelInfo.Append("level_info.json");
+        if (mFs.LoadToString(levelInfo).empty())
+        {
+            continue;
+        }
+        // The level the loader takes is the first with a level_info.json, and its path files are next to it
+        FileSystem::Path pathFile = pathDir;
+        pathFile.Append(std::to_string(pathId)).Append("path.json");
+        const std::string text = mFs.LoadToString(pathFile);
+        if (!text.empty())
+        {
+            const nlohmann::json whole = nlohmann::json::parse(text, nullptr, false);
+            if (!whole.is_discarded() && whole.contains("map"))
+            {
+                // Just what the throwable needs, and what the loader would add to a file from before it was there
+                nlohmann::json small = {{"game", GetGameType() == GameType::eAo ? "AO" : "AE"}, {"map", {{"path_id", pathId}}}};
+                if (whole["map"].contains("throwable"))
+                {
+                    small["map"]["throwable"] = whole["map"]["throwable"];
+                }
+                else
+                {
+                    if (basePath != mModPath)
+                    {
+                        PathMeta::UpgradePathByFolderName(small, LvlDirName(level));
+                    }
+                }
+                result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
+            }
+        }
+        break;
+    }
+    mPeekedThrowables[key] = result;
+    return result;
+}
+
+const LevelInfo& ResourceManager::PeekLevelColours(EReliveLevelIds level)
+{
+    const auto key = static_cast<s32>(level);
+    auto cached = mPeekedLevelColours.find(key);
+    if (cached != mPeekedLevelColours.end())
+    {
+        return cached->second;
+    }
+    LevelInfo info;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path levelInfo = PerLvlBasePath(basePath, level);
+        levelInfo.Append("level_info.json");
+        const std::string text = mFs.LoadToString(levelInfo);
+        if (text.empty())
+        {
+            continue;
+        }
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded())
+        {
+            // Level info from before the keys is the original game's
+            if (basePath != mModPath)
+            {
+                PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(level));
+            }
+            LevelColours::Read(j, info);
+        }
+        break;
+    }
+    return mPeekedLevelColours.emplace(key, std::move(info)).first->second;
+}
+
+bool ResourceManager::PeekKeepSoundChannels(EReliveLevelIds level)
+{
+    const auto key = static_cast<s32>(level);
+    auto cached = mPeekedKeepSoundChannels.find(key);
+    if (cached != mPeekedKeepSoundChannels.end())
+    {
+        return cached->second;
+    }
+    bool keep = false;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path levelInfo = PerLvlBasePath(basePath, level);
+        levelInfo.Append("level_info.json");
+        const std::string text = mFs.LoadToString(levelInfo);
+        if (text.empty())
+        {
+            continue;
+        }
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded())
+        {
+            // Level info from before the key is the original game's
+            if (basePath != mModPath)
+            {
+                PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(level));
+            }
+            keep = j.contains("world_rules") && j["world_rules"].value("keep_sound_channels", false);
+        }
+        break;
+    }
+    mPeekedKeepSoundChannels[key] = keep;
+    return keep;
+}
+
+ResourceManager::FmvEntry ResourceManager::LookUpFmv(const std::string& fmvName)
+{
+    if (!mFmvEntriesLoaded)
+    {
+        mFmvEntriesLoaded = true;
+        // The last search path first, so the first one overwrites what the others say
+        for (auto it = mSearchPaths.rbegin(); it != mSearchPaths.rend(); ++it)
+        {
+            FileSystem::Path file(*it);
+            file.Append("fmvs.json");
+            const std::string text = mFs.LoadToString(file);
+            if (text.empty())
+            {
+                continue;
+            }
+            const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_discarded() || !j.contains("fmvs") || !j["fmvs"].is_object())
+            {
+                LOG_ERROR("%s is not a movie list: ignored", file.GetPath().c_str());
+                continue;
+            }
+            for (auto& [name, v] : j["fmvs"].items())
+            {
+                FmvEntry e;
+                e.mFile = v.value("file", name);
+                e.mStopMusic = v.value("stop_music", false);
+                e.mPutDispEnv = v.value("put_disp_env", false);
+                mFmvEntries[name] = std::move(e);
+            }
+        }
+    }
+
+    auto it = mFmvEntries.find(fmvName);
+    if (it != mFmvEntries.end())
+    {
+        return it->second;
+    }
+    FmvEntry e;
+    e.mFile = fmvName;
+    return e;
+}
+
+std::string ResourceManager::GameConfigText()
+{
+    // The mod's file (if it has one) over the game's, section by section (GameConfigMerge.hpp, DATA_DRIVEN.md section 16). The game's is the first file of the
+    // data directories that is not the mod's.
+    std::vector<std::string> layers;
+    std::string gameText;
+    for (const auto& basePath : mSearchPaths)
+    {
+        FileSystem::Path file(basePath);
+        file.Append("game_config.json");
+        std::string text = mFs.LoadToString(file);
+        if (text.empty())
+        {
+            continue;
+        }
+        if (basePath == mModPath)
+        {
+            layers.push_back(std::move(text));
+            continue;
+        }
+        // A file of the converted data from before the start, menu and credits (version 1 or 2) is the original game's own, which has them now
+        const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_discarded() && j.value("version", 0) < 5)
+        {
+            break;
+        }
+        gameText = std::move(text);
+        break;
+    }
+    // Converted data from before the file, which is the original game's
+    if (gameText.empty())
+    {
+        gameText = GameConfig::OriginalText(GetGameType() == GameType::eAo);
+    }
+    layers.push_back(std::move(gameText));
+    if (layers.size() == 1)
+    {
+        return layers[0];
+    }
+    const GameConfigMerge::Result merged = GameConfigMerge::MergeLayers(layers);
+    if (!merged.mError.empty())
+    {
+        LOG_ERROR("%s", merged.mError.c_str());
+    }
+    return merged.mText;
+}
+
+std::vector<std::string> ResourceManager::GlobalSwitchNames()
+{
+    const std::string text = GameConfigText();
+    std::vector<std::string> names;
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.contains("global_switches") || !j["global_switches"].is_array())
+    {
+        LOG_ERROR("game_config.json is not a game config: no global switches");
+        return names;
+    }
+    for (const auto& name : j["global_switches"])
+    {
+        if (name.is_string())
+        {
+            names.push_back(name.get<std::string>());
+        }
+    }
+    return names;
+}
+
 std::string ResourceManager::FmvPath(const std::string& fmvName)
 {
     const std::string webmName = relive::FmvNameWithoutExtension(fmvName) + ".webm";
+    std::vector<std::string> searched;
     for (const auto& basePath : mSearchPaths)
     {
         FileSystem::Path filePath(basePath);
@@ -533,6 +797,7 @@ std::string ResourceManager::FmvPath(const std::string& fmvName)
         {
             return filePath.GetPath();
         }
+        searched.push_back(filePath.GetPath());
     }
 
     // The game's own movie, as the conversion copied it
@@ -545,6 +810,22 @@ std::string ResourceManager::FmvPath(const std::string& fmvName)
         {
             return filePath.GetPath();
         }
+        searched.push_back(filePath.GetPath());
+    }
+
+    // The original file in the working directory, or no movie at all: said once, and the movie is skipped
+    if (!fmvName.empty() && !mFs.FileExists(fmvName.c_str()))
+    {
+        if (mReportedMissingFmvs.insert(fmvName).second)
+        {
+            std::string list;
+            for (const auto& p : searched)
+            {
+                list += "\n  " + p;
+            }
+            LOG_ERROR("Movie \"%s\" not found, skipped. Searched:%s", fmvName.c_str(), list.c_str());
+        }
+        return {};
     }
     return fmvName;
 }
@@ -1141,6 +1422,13 @@ private:
             if (!jsonStr.empty())
             {
                 nlohmann::json j = nlohmann::json::parse(jsonStr);
+                // A level from before its music, reverb and Mudokon counts were in it: they are what the original game had for it, added here in memory
+                // Only the files that were converted from the original game are filled in from its tables; a mod's level without them gets the defaults
+                const bool fromOriginalData = basePath != mResMan->mModPath;
+                if (fromOriginalData && PathMeta::UpgradeLevelInfo(j, GetGameType() == GameType::eAo, LvlWithData(mLvlId)))
+                {
+                    LOG_INFO("Level info of %s is of an older version: its music, reverb and Mudokon counts were added on loading", LvlDirName(mLvlId).c_str());
+                }
                 const auto& paths = j["paths"];
                 for (const auto& path : paths)
                 {
@@ -1162,10 +1450,28 @@ private:
                     // TODO: Handle exception on bad data
 
                     nlohmann::json pathJson = nlohmann::json::parse(pathJsonStr);
+
+                    // A path from before the placement was in the json (an older mod, say) is placed here, in memory, by the same code the converter
+                    // runs; the file is left as it is. One that cannot be understood is refused with the reason rather than spawning things in the wrong place.
+                    try
+                    {
+                        if (PathPlacement::UpgradeToCurrent(pathJson, nullptr, LvlDirName(mLvlId), fromOriginalData ? &PathMeta::UpgradePathByFolderName : nullptr))
+                        {
+                            LOG_INFO("Path %s is of an older version: its floor-standing things were placed on loading", pathId.c_str());
+                        }
+                    }
+                    catch (const std::exception& e)
+                    {
+                        mResMan->ReportMissingResource("Path " + pathId + " of level \"" + LvlDirName(mLvlId) + "\" is of an older version that cannot be upgraded (" + e.what() + ")", {pathJsonFile.GetPath()});
+                        continue;
+                    }
                     LOG_INFO("Cam count %zu", pathJson["map"]["cameras"].size());
 
                     auto pathBuffer = std::make_unique<BinaryPath>(pathJsonFile.GetPath(), pathJson["map"]["path_id"]);
                     pathBuffer->CreateFromJson(pathJson);
+                    // The level's own, then what the path says of itself (an ender's path has its own music)
+                    pathBuffer->SetLevelInfo(j);
+                    pathBuffer->SetLevelInfo(pathJson["map"]);
 
                     PathSoundInfo& soundInfo = *pathBuffer->GetSoundInfo();
                     const ResourceManager::SoundThemeInfo& themeInfo = mResMan->LoadSoundThemeInfo(soundInfo.mSoundTheme);
@@ -1431,6 +1737,8 @@ void ResourceManager::FlushMissingResourceReports()
         }
     }
 
+    LOG_ERROR("%s", message.c_str());
+
     // A batch listing every location searched for several missing resources can easily be
     // longer than ALIVE_FATAL's stack buffer - it falls back to a heap one sized to fit rather
     // than truncating, so passing the whole message through here is safe.
@@ -1496,5 +1804,6 @@ bool ResourceManager::LookUp(const AnimCacheKey& key, AnimResource& res)
 
     res = AnimResource(key.second, jsonPtr, pngPtr);
     res.mUniqueId = it->second.mAnimUniqueId;
+    res.mTheme = key.first;
     return true;
 }

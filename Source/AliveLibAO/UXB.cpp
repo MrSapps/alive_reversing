@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "UXB.hpp"
+#include "../relive_lib/ObjectInit/UxbInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Sfx.hpp"
@@ -19,23 +20,6 @@
 
 namespace AO {
 
-static const TintEntry sUXBTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 void UXB::LoadAnimations()
 {
@@ -73,7 +57,7 @@ UXB::UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, Bas
 
     if (GetGameType() == GameType::eAe)
     {
-        SetTint(sUXBTints, mMap.mCurrentLevel);
+        SetLevelTint("uxb");
     }
 
     SetInteractive(true);
@@ -152,33 +136,11 @@ UXB::UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, Bas
         }
     }
 
-    if (GetGameType() == GameType::eAo)
-    {
-        mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
-    }
-    else
-    {
-        mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-        mYPos = FP_FromInteger(pTlv->mTopLeftY);
-    }
-
-    // Raycasts on ctor to place perfectly on the floor.
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            FP_FromInteger(pTlv->mTopLeftY),
-            mXPos,
-            FP_FromInteger(pTlv->mTopLeftY + 24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
-    {
-        mYPos = hitY;
-    }
+    // Where a UXB is, and the floor it is put on, is UxbInit's
+    const UxbInit::Result init = UxbInit::Run(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
 
     mTlvInfo = tlvId;
     mBaseGameObjectTlvInfo = tlvId;

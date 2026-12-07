@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "LiftPoint.hpp"
+#include "../relive_lib/ObjectInit/PulleyInit.hpp"
+#include "../relive_lib/ObjectInit/LiftInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/GameObjects/Rope.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -14,85 +16,17 @@
 #include "../relive_lib/Grid.hpp"
 #include "Map.hpp"
 #include "Path.hpp"
-#include "PathData.hpp"
 #include "../relive_lib/FixedPoint.hpp"
 #include "QuikSave.hpp"
 
-struct LiftPointData final
+
+void LiftPoint::LoadAnimations(const relive::Path_LiftPoint* pTlv, const Guid& tlvId)
 {
-    AnimId mPlatformAnimId;
-    AnimId mLiftBottomWheelAnimId;
-    AnimId mLiftTopWheelAnimId;
-};
-
-static const LiftPointData sLiftPointAnimIds[18] = {
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Necrum, AnimId::LiftBottomWheel_Necrum, AnimId::LiftTopWheel_Necrum},
-    {AnimId::LiftPlatform_Necrum, AnimId::LiftBottomWheel_Necrum, AnimId::LiftTopWheel_Necrum},
-    {AnimId::LiftPlatform_Necrum, AnimId::LiftBottomWheel_Necrum, AnimId::LiftTopWheel_Necrum},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Necrum, AnimId::LiftBottomWheel_Necrum, AnimId::LiftTopWheel_Necrum},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Necrum, AnimId::LiftBottomWheel_Necrum, AnimId::LiftTopWheel_Necrum},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines},
-    {AnimId::LiftPlatform_Mines, AnimId::LiftBottomWheel_Mines, AnimId::LiftTopWheel_Mines}};
-
-static const TintEntry sLiftTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 107u, 107u, 107u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
-
-void LiftPoint::LoadAnimations()
-{
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eNecrum:
-        case EReliveLevelIds::eMudomoVault:
-        case EReliveLevelIds::eMudomoVault_Ender:
-        case EReliveLevelIds::eMudancheeVault:
-        case EReliveLevelIds::eMudancheeVault_Ender:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Necrum));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Necrum));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Necrum));
-            break;
-
-        case EReliveLevelIds::eFeeCoDepot:
-        case EReliveLevelIds::eFeeCoDepot_Ender:
-        case EReliveLevelIds::eBarracks:
-        case EReliveLevelIds::eBarracks_Ender:
-        case EReliveLevelIds::eBonewerkz:
-        case EReliveLevelIds::eBonewerkz_Ender:
-        case EReliveLevelIds::eBrewery:
-        case EReliveLevelIds::eBrewery_Ender:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Mines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Mines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Mines));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftPlatform_Mines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftBottomWheel_Mines));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::LiftTopWheel_Mines));
-            break;
-    }
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eLiftPoint, pTlv->mTheme, "Lift", tlvId);
+    mRopeTheme = theme.mRopeImages;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_Platform, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_BottomWheel, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_TopWheel, theme.mImages));
 }
 
 LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -101,7 +35,10 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
     mBaseGameObjectTlvInfo = tlvId;
     SetType(ReliveTypes::eLiftPoint);
 
-    LoadAnimations();
+    mWheelSqueaksEveryFrame = pTlv->mWheelSqueaksEveryFrame;
+    mWheelInFrontOfLift = pTlv->mWheelInFrontOfLift;
+
+    LoadAnimations(pTlv, tlvId);
 
     pTlv->mTlvSpecificMeaning = 3;
 
@@ -118,9 +55,8 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         SetScale(Scale::Fg);
     }
 
-    const LiftPointData& rPlatformData = sLiftPointAnimIds[static_cast<u32>(MapWrapper::ToAE(mMap.mCurrentLevel))];
     AddDynamicCollision(
-        rPlatformData.mPlatformAnimId,
+        AnimId::Lift_Themed_Platform,
         pTlv,
         tlvId);
 
@@ -134,10 +70,13 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         mPlatformBaseCollisionLine->mLineType = eLineTypes::eBackgroundDynamicCollision_36;
     }
 
-    SetTint(sLiftTints, mMap.mCurrentLevel);
+    SetLevelTint("lift_point");
 
+    // The x on the grid is LiftInit's (the editor's display of a lift calls the same)
     const FP oldX = mXPos;
-    MapFollowMe(true);
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    mXPos = FP_FromInteger(LiftInit::XOf(Placement::Game::eAe, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), camCoords.x));
     const FP newX = mXPos;
 
     const s16 xMovedBy = FP_GetExponent(newX - oldX);
@@ -146,7 +85,7 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
 
     GetAnimation().SetSemiTrans(true);
 
-    mLiftWheelAnim.Init(GetAnimRes(rPlatformData.mLiftBottomWheelAnimId), this);
+    mLiftWheelAnim.Init(GetAnimRes(AnimId::Lift_Themed_BottomWheel), this);
 
     if (pTlv->mScale == relive::reliveScale::eHalf)
     {
@@ -177,14 +116,14 @@ LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceMa
         FP_GetExponent((k13 * GetSpriteScale() + mXPos)),
         0, // Start at the very top of the screen
         FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
-        GetSpriteScale(), resMan, map);
+        GetSpriteScale(), mRopeTheme, resMan, map);
     mRopeId1 = pRope1->mBaseGameObjectId;
 
     auto pRope2 = relive_new Rope(
         FP_GetExponent((km10 * GetSpriteScale()) + mXPos),
         0, // Start at the very top of the screen
         FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
-        GetSpriteScale(), resMan, map);
+        GetSpriteScale(), mRopeTheme, resMan, map);
     mRopeId2 = pRope2->mBaseGameObjectId;
 
     pRope2->mBottom = FP_GetExponent((k25 * GetSpriteScale()) + FP_FromInteger(mPlatformBaseCollisionLine->mRect.y));
@@ -530,11 +469,7 @@ void LiftPoint::VUpdate()
         mPulleyAnim.SetLoopBackwards(false);
     }
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eNecrum ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudomoVault_Ender ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault ||
-        mMap.mCurrentLevel == EReliveLevelIds::eMudancheeVault_Ender)
+    if (mWheelSqueaksEveryFrame)
     {
         if (mLiftWheelAnim.GetCurrentFrame() == 1 && mLiftWheelAnim.GetAnimate())
         {
@@ -621,7 +556,7 @@ void LiftPoint::VRender(OrderingTable& ot)
             const FP xOff = (FP_FromInteger(3) * GetSpriteScale());
             const FP yOff = (FP_FromInteger(-5) * GetSpriteScale());
 
-            const bool bRenderWheelBehindLift = mMap.mCurrentLevel != EReliveLevelIds::eNecrum;
+            const bool bRenderWheelBehindLift = !mWheelInFrontOfLift;
             if (bRenderWheelBehindLift && Is_In_Current_Camera() == CameraPos::eCamCurrent_0)
             {
                 mLiftWheelAnim.VRender(
@@ -710,59 +645,37 @@ void LiftPoint::VScreenChanged()
 
 void LiftPoint::CreatePulleyIfExists()
 {
-    relive::Path_TLV* pFound = nullptr;
-
+    // Which pulley TLV is the lift's and where its wheel is are PulleyInit's (the editor draws the wheel and the ropes with the same rule): the pulleys of this column of cameras, this row and each row above
     const PSX_Point gridSize = mMap.GetPath().VGetGridSize();
-    s16 yCamIdx = FP_GetExponent(mYPos) / gridSize.y;
-    // If we are in the top row of cameras then there can't be a pulley in the screen above because there are no more screens above!
-    while (yCamIdx >= 0)
+    const s16 liftRow = FP_GetExponent(mYPos) / gridSize.y;
+    std::vector<PulleyInit::Candidate> candidates;
+    std::vector<relive::Path_TLV*> tlvs;
+    for (s16 yCamIdx = liftRow; yCamIdx >= 0; yCamIdx--)
     {
         const s16 xCamIdx = (FP_GetExponent(mXPos) / gridSize.x) - mMap.mCamIdxOnX;
-        // Keep looking up 1 camera for any camera that has TLVs in it.
         TlvIterator tlvIter = mMap.Get_First_TLV_For_Offsetted_Camera(xCamIdx, yCamIdx - mMap.mCamIdxOnY);
         while (tlvIter.GetTlv())
         {
             if (tlvIter.GetTlv()->mTlvType == ReliveTypes::ePulley)
             {
-                const FP left = FP_FromInteger(mPlatformBaseCollisionLine->mRect.x) + (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
-                if (left <= FP_FromInteger(tlvIter.GetTlv()->mTopLeftX))
-                {
-                    const FP right = FP_FromInteger(mPlatformBaseCollisionLine->mRect.w) - (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
-                    if (FP_FromInteger(tlvIter.GetTlv()->mTopLeftX) <= right)
-                    {
-                        pFound = tlvIter.GetTlv();
-                        break;
-                    }
-                }
+                candidates.push_back({tlvIter.GetTlv()->mTopLeftX, tlvIter.GetTlv()->mTopLeftY, yCamIdx});
+                tlvs.push_back(tlvIter.GetTlv());
             }
             tlvIter = Path::TLV_Next_Of_Type(tlvIter, ReliveTypes::ePulley);
         }
-
-        if (pFound)
-        {
-            // Found a pulley, stop searching
-            break;
-        }
-
-        // Go 1 more camera up
-        yCamIdx--;
     }
-
-    if (!pFound)
+    const PulleyInit::Found found = PulleyInit::Find(Placement::Game::eAe, mXPos.fpValue, GetSpriteScale() != FP_FromInteger(1), mPlatformBaseCollisionLine->mRect.x, mPlatformBaseCollisionLine->mRect.w, liftRow, candidates);
+    if (!found.mFound)
     {
         return;
     }
+    relive::Path_TLV* pFound = tlvs[static_cast<size_t>(found.mIndex)];
 
-    // Calculate pulley position
-    const FP k13_scaled = FP_FromInteger(13) * GetSpriteScale();
-    const FP kM10_scaled = FP_FromInteger(-10) * GetSpriteScale();
-
-    mPulleyXPos = FP_GetExponent(((kM10_scaled + k13_scaled) / FP_FromInteger(2)) + FP_NoFractional(mXPos));
+    mPulleyXPos = static_cast<s16>(found.mWheelX);
     mPulleyYPos = pFound->mTopLeftY;
 
-    const LiftPointData& data = sLiftPointAnimIds[static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))];
     mPulleyAnim.Init(
-        GetAnimRes(data.mLiftTopWheelAnimId),
+        GetAnimRes(AnimId::Lift_Themed_TopWheel),
         this);
 
     mPulleyAnim.SetAnimate(false);

@@ -1,35 +1,42 @@
 #include "BoolProperty.hpp"
-#include "ChangeBoolPropertyCommand.hpp"
-#include "IGraphicsItem.hpp"
-#include <QDateTime>
 
-BoolProperty::BoolProperty(PropertyTreeWidget* pParent, bool& boolProperty, const char* pPropertyName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
+BoolProperty::BoolProperty(PropertyTreeWidget* pParent, bool& boolProperty, const char* pPropertyName)
     : PropertyTreeItemBase()
     , mBoolValue(boolProperty)
     , mPropertyName(pPropertyName)
-    , mUndoStack(undoStack)
-    , mGraphicsItem(pGraphicsItem)
+    , mTree(pParent)
 {
     // Save the value before the user changes it
     mOldValue = mBoolValue;
 
     mCheckBox = new QCheckBox(pParent);
+    mCheckBox->setObjectName(QString("propertyEditor_%1").arg(mPropertyName));
     setText(0, mPropertyName);
 
     // Sync checkbox to correct state
     Refresh();
 
-    connect(mCheckBox, &QCheckBox::toggled, this, [pParent, this](bool checked)
+    connect(mCheckBox, &QCheckBox::toggled, this, [this](bool checked)
         {
-            const bool newValue = checked;
-            if (mOldValue != newValue)
+            if (mOldValue != checked)
             {
-                mUndoStack.push(new ChangeBoolPropertyCommand(
-                    LinkedBoolProperty(this->mPropertyName, this->mBoolValue, pParent, this->mGraphicsItem),
-                    BoolPropertyChangeData(this->mBoolValue, mOldValue)));
+                const auto text = [](bool value)
+                {
+                    return value ? QString("true") : QString("false");
+                };
+                const bool oldValue = mBoolValue;
+                mTree->EditShown(
+                    [&]()
+                    {
+                        mBoolValue = checked;
+                    },
+                    [&]()
+                    {
+                        return PropertyTreeWidget::FieldChange{mPropertyName, text(oldValue), text(mBoolValue)};
+                    });
             }
 
-            mOldValue = newValue;
+            Refresh();
         });
 }
 
@@ -49,4 +56,5 @@ void BoolProperty::Refresh()
     // which will call Refresh which will trigger another undo action which... you get the point.
     const QSignalBlocker blocker(mCheckBox);
     mCheckBox->setChecked(mBoolValue);
+    mOldValue = mBoolValue;
 }

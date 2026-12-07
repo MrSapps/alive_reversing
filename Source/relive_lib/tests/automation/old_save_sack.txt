@@ -1,0 +1,8 @@
+# A quicksave from before the looks of the sacks were themes (made by the old build: the animation ids in it are RockSack_Idle, BoneBag_SoftHit, MeatSack_Idle) loads, and its sack is still there
+timeout 300
+start ${LVL} ${P} ${C}
+wait_frames 5
+load_game ${SAVE}
+wait_frames 60
+expect_objects ${TYPE} ${COUNT}
+quit

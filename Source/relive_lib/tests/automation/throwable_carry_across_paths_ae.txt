@@ -1,0 +1,12 @@
+# AE: Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"). Brewery path 3 is a bone path, path 1 a grenade path (path.json "throwable"), mines a rock path.
+timeout 300
+# Carried across a path change inside a level, it is still what he picked up: the held throwable is a bone, not the grenade of the path he is in
+start brewery 3 10
+wait_frames 60
+give_throwables 2 bone
+start brewery 1 1 559 420
+wait_frames 150
+hold throw 3
+expect_objects eBone 1
+expect_objects eGrenade 0
+quit

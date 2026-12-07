@@ -63,6 +63,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/GameObjects/Electrocute.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/StoryRules.hpp"
 #include "../relive_lib/Psx.hpp"
 #include "Path.hpp"
 #include "../relive_lib/data_conversion/PathTlvsAO.hpp"
@@ -390,9 +391,7 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, ::BaseAliveG
             sndIndex = 25;
             break;
         case EnvironmentSfx::eKnockback_13:
-            if (map.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                || map.mCurrentLevel == EReliveLevelIds::eBoardRoom
-                || map.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+            if (map.GetLevelInfo().mSound.mIndustrialSteps)
             {
                 sndIndex = 2;
             }
@@ -443,7 +442,7 @@ s32 Mudokon_SFX(MudSounds idx, s32 volume, s32 pitch, ::BaseAliveGameObject* pHe
 {
     if (idx == MudSounds::eLaugh1_8
         && pHero == gAbe
-        && (map.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn || map.mCurrentLevel == EReliveLevelIds::eBoardRoom))
+        && map.GetLevelInfo().mSound.mLaughVariant)
     {
         idx = MudSounds::eLaugh2_11;
     }
@@ -507,12 +506,6 @@ void Abe::VOnTrapDoorOpen()
     }
 }
 
-const TintEntry sAbeTintTable[] = {
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eDesert, 125u, 125u, 95u},
-    {EReliveLevelIds::eDesertTemple, 120u, 120u, 90u},
-    {EReliveLevelIds::eNone, 102u, 102u, 102u}};
 
 
 void Abe::LoadAnimations()
@@ -550,6 +543,11 @@ void Abe::PendResources(ResourceManager& resMan)
 Abe::Abe(ResourceManager& resMan, BaseMap& map)
  : BaseAbe(0, resMan, map)
 {
+    // A new Abe has none of these (the switches outlive him)
+    for (u16 id : {StorySwitch::Paramonia(), StorySwitch::Scrabania(), StorySwitch::GotShrykull(), StorySwitch::ShrykullToGive()})
+    {
+        SwitchStates_Set(id, 0);
+    }
     SetType(ReliveTypes::eAbe);
     SetSurviveDeathReset(true);
     
@@ -574,7 +572,7 @@ Abe::Abe(ResourceManager& resMan, BaseMap& map)
     mContinuePointLevel = mMap.mCurrentLevel;
 
     // Changes Abe's "default" colour depending on the level we are in
-    SetTint(sAbeTintTable, mMap.mCurrentLevel);
+    SetLevelTint("abe");
 
     GetAnimation().SetSemiTrans(true);
     GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
@@ -711,6 +709,11 @@ void Abe::VPostRestoreFromTlv()
 
 void Abe::VUpdate()
 {
+    if (!Input().IsAnyPressed(InputCommands::eDoAction))
+    {
+        mThrowableCarry.OnPickupButtonReleased();
+    }
+
     if (gAbeInvulnerableCheat)
     {
         mHealth = FP_FromInteger(1);
@@ -940,30 +943,17 @@ void Abe::VUpdate()
                 field_130_say = -1;
             }
 
-            if (mParamoniaDone && mScrabaniaDone)
+            // The Shrykull from the big face in Lines, once both temples are done (rules of game_config.json)
+            if (mMap.mStory)
             {
-                if (!mGiveShrykullFromBigFace && mMap.mNextLevel == EReliveLevelIds::eLines)
+                mMap.mStory->While(StoryRule::Kind::eWhileGoingTo, mMap.mNextLevel);
+                for (const StoryRule::Ability& ability : mMap.mStory->While(StoryRule::Kind::eWhileIn, mMap.mCurrentLevel))
                 {
-                    LOG_INFO("Set mGiveShrykullFromBigFace");
-                    mGiveShrykullFromBigFace = true;
-                }
-            }
-
-            if (mGiveShrykullFromBigFace)
-            {
-                static bool bLogged = false;
-                if (!bLogged)
-                {
-                    LOG_INFO("Have mGiveShrykullFromBigFace %d", static_cast<s32>(mMap.mCurrentLevel));
-                    bLogged = true;
-                }
-
-                if (!mGotShrykullFromBigFace && mMap.mCurrentLevel == EReliveLevelIds::eLines)
-                {
-                    LOG_INFO("Set mHaveShrykull true");
-                    mHaveShrykull = true;
-                    mRingPulseTimer = MakeTimer(32000);
-                    mGotShrykullFromBigFace = true;
+                    if (ability.mName == "shrykull")
+                    {
+                        mHaveShrykull = true;
+                        mRingPulseTimer = MakeTimer(ability.mRingFrames);
+                    }
                 }
             }
         }
@@ -1662,6 +1652,7 @@ void Abe::SyncToElum(s16 elumMotion)
 void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
 {
     BaseAliveGameObject* pSlapableOrCollectable = nullptr;
+    bool refused = false;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -1673,6 +1664,17 @@ void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
         if (pObj->GetInteractive())
         {
             BaseAliveGameObject* pAliveObj = static_cast<BaseAliveGameObject*>(pObj);
+            // A throwable of another type than the one he carries is not there for him
+            const PathThrowable itemType = ThrowableCarry::TypeOf(pAliveObj->Type());
+            if (itemType != PathThrowable::eNone && !mThrowableCarry.CanPickUp(field_19C_throwable_count, itemType, mMap.mThrowable))
+            {
+                // ...but he is told so if it is where he reaches
+                if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w && FP_FromInteger(fpY) >= pAliveObj->mCollectionRect.y && FP_FromInteger(fpY) <= pAliveObj->mCollectionRect.h)
+                {
+                    refused = true;
+                }
+                continue;
+            }
             if (fpX >= pAliveObj->mCollectionRect.x && fpX <= pAliveObj->mCollectionRect.w)
             {
                 const FP yPos = FP_FromInteger(fpY);
@@ -1686,6 +1688,13 @@ void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
         }
     }
 
+
+    if (!pSlapableOrCollectable && refused && mThrowableCarry.ShouldSayRefusal())
+    {
+        // His angry word, the sound only (the speaking motion would change the state of the pickup, and the Mudokons are not told)
+        LOG_INFO("[refused pickup] Abe says his angry word");
+        Mudokon_SFX(MudSounds::eAngry_5, 0, 0, this, mMap);
+    }
 
     if (pSlapableOrCollectable)
     {
@@ -1709,6 +1718,8 @@ void Abe::PickUpThrowabe_Or_PressBomb(FP fpX, s32 fpY, s16 bStandToCrouch)
             {
                 mCurrentMotion = eAbeMotions::Motion_149_PickupItem;
                 auto pThrowable = static_cast<::BaseThrowable*>(sObjectIds.Find_Impl(field_15C_pThrowable));
+                // The item's own type is what he carries then (the candidate loop above left out the types he can't take)
+                mThrowableCarry.OnPickedUp(field_19C_throwable_count, ThrowableCarry::TypeOf(pSlapableOrCollectable->Type()), mMap.mThrowable);
                 field_19C_throwable_count += static_cast<s8>(pThrowable->VGetCount());
 
                 if (!gThrowableIndicatorExists)
@@ -2366,9 +2377,9 @@ void Abe::VScreenChanged()
     if (mMap.LevelChanged())
     {
         // Set the correct tint for this map
-        SetTint(sAbeTintTable, mMap.mNextLevel);
+        SetLevelTintOfLevel("abe", mMap.mNextLevel);
 
-        if (mMap.mCurrentLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mCurrentLevel))
         {
             if (field_19C_throwable_count > 0)
             {
@@ -2382,7 +2393,7 @@ void Abe::VScreenChanged()
             mRingPulseTimer = 0;
         }
 
-        if (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu)
+        if (mMap.mStory ? mMap.mStory->IsMenuOrCredits(mMap.mNextLevel) : (mMap.mNextLevel == EReliveLevelIds::eCredits || mMap.mNextLevel == EReliveLevelIds::eMenu))
         {
             // Remove Abe for menu/credits levels?
             SetDead(true);
@@ -2420,7 +2431,7 @@ void Abe::VOnTlvCollision(TlvIterator tlvIterator)
                 mContinuePointPath = mMap.mCurrentPath;
                 mContinuePointCamera = mMap.mCurrentCamera;
 
-                if (GameEnderController::gRestartRuptureFarmsSavedMuds == 0 && mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn && mMap.mCurrentPath == 19 && mMap.mCurrentCamera == 3)
+                if (GameEnderController::gRestartRuptureFarmsSavedMuds == 0 && pContinuePointTlv->mSnapshotMuds)
                 {
                     GameEnderController::gRestartRuptureFarmsKilledMuds = gKilledMudokons;
                     GameEnderController::gRestartRuptureFarmsSavedMuds = gRescuedMudokons;
@@ -2757,6 +2768,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mDoorId = field_196_door_id;
 
     pSaveState.mThrowableCount = field_19C_throwable_count;
+    pSaveState.mThrowableType = mThrowableCarry.mType;
     pSaveState.mThrowDirection = mThrowDirection;
 
     pSaveState.mBirdPortalSubState = field_19E_portal_sub_state;
@@ -2768,10 +2780,10 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mBlockChanting = mBlockChanting;
     pSaveState.mLandSoft = mLandSoft;
     pSaveState.mLaughAtChantEnd = mLaughAtChantEnd;
-    pSaveState.mParamoniaDone = mParamoniaDone;
-    pSaveState.mScrabaniaDone = mScrabaniaDone;
-    pSaveState.mGotShrykullFromBigFace = mGotShrykullFromBigFace;
-    pSaveState.mGiveShrykullFromBigFace = mGiveShrykullFromBigFace;
+    pSaveState.mParamoniaDone = (SwitchStates_Get(StorySwitch::Paramonia()) != 0);
+    pSaveState.mScrabaniaDone = (SwitchStates_Get(StorySwitch::Scrabania()) != 0);
+    pSaveState.mGotShrykullFromBigFace = (SwitchStates_Get(StorySwitch::GotShrykull()) != 0);
+    pSaveState.mGiveShrykullFromBigFace = (SwitchStates_Get(StorySwitch::ShrykullToGive()) != 0);
     pSaveState.mAbeRespawnFlipX = mAbeRespawnFlipX;
     pSaveState.mRidingElum = mRidingElum;
     pSaveState.mElumMountBegin = mElumMountBegin;
@@ -2837,7 +2849,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     }
 
     gAbe->GetAnimation().ReloadPal();
-    gAbe->SetTint(sAbeTintTable, map.mCurrentLevel);
+    gAbe->SetLevelTint("abe");
     gAbe->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
     gAbe->GetAnimation().SetSemiTrans(true);
     gAbe->GetAnimation().SetBlending(false);
@@ -2894,6 +2906,9 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->field_196_door_id = pData.mDoorId;
 
     gAbe->field_19C_throwable_count = pData.mThrowableCount;
+    // A save from before the type was kept has none: what he carries is then the path's when he throws it, as it was
+    gAbe->mThrowableCarry.mType = pData.mThrowableType;
+    ThrowableCarry::PendResources(resMan, gAbe->mThrowableCarry.mType);
     gAbe->mThrowDirection = pData.mThrowDirection;
 
     gAbe->field_19E_portal_sub_state = pData.mBirdPortalSubState;
@@ -2909,10 +2924,10 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mBlockChanting = pData.mBlockChanting;
     gAbe->mLandSoft = pData.mLandSoft;
     gAbe->mLaughAtChantEnd = pData.mLaughAtChantEnd;
-    gAbe->mParamoniaDone = pData.mParamoniaDone;
-    gAbe->mScrabaniaDone = pData.mScrabaniaDone;
-    gAbe->mGotShrykullFromBigFace = pData.mGotShrykullFromBigFace;
-    gAbe->mGiveShrykullFromBigFace = pData.mGiveShrykullFromBigFace;
+    SwitchStates_Set(StorySwitch::Paramonia(), pData.mParamoniaDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::Scrabania(), pData.mScrabaniaDone ? 1 : 0);
+    SwitchStates_Set(StorySwitch::GotShrykull(), pData.mGotShrykullFromBigFace ? 1 : 0);
+    SwitchStates_Set(StorySwitch::ShrykullToGive(), pData.mGiveShrykullFromBigFace ? 1 : 0);
     gAbe->mAbeRespawnFlipX = pData.mAbeRespawnFlipX;
     gAbe->mRidingElum = pData.mRidingElum;
     gAbe->mElumMountBegin = pData.mElumMountBegin;
@@ -3084,7 +3099,7 @@ bool Abe::VTakeDamage(BaseGameObject* pFrom)
             // The zap makes Abe drop his stuff everywhere
             for (s32 i = 0; i < field_19C_throwable_count; i++)
             {
-                auto pThrowable = Make_Throwable(mXPos, mYPos - FP_FromInteger(30), 0, mResMan, mMap);
+                auto pThrowable = Make_Throwable(mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable), mXPos, mYPos - FP_FromInteger(30), 0, mResMan, mMap);
                 mThrowable = pThrowable->mBaseGameObjectId;
 
                 const FP rand1 = FP_FromRaw((Math_NextRandom() - 127) << 11); // TODO: Wat?
@@ -3699,6 +3714,7 @@ void Abe::Motion_0_Idle()
             if (field_19C_throwable_count > 0 || gInfiniteThrowables)
             {
                 auto pThrowable = Make_Throwable(
+                    mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable),
                     mXPos,
                     mYPos - FP_FromInteger(40),
                     0, mResMan, mMap);
@@ -4592,6 +4608,7 @@ void Abe::Motion_19_CrouchIdle()
             if (field_19C_throwable_count > 0 || gInfiniteThrowables)
             {
                 auto pThrowable = Make_Throwable(
+                    mThrowableCarry.ThrowType(field_19C_throwable_count, mMap.mThrowable),
                     mXPos,
                     mYPos - FP_FromInteger(40),
                     0, mResMan, mMap);
@@ -6596,7 +6613,7 @@ void Abe::Motion_61_Respawn()
 
             GetAnimation().SetFlipX(mAbeRespawnFlipX);
             MapFollowMe(true);
-            SetTint(sAbeTintTable, mMap.mCurrentLevel);
+            SetLevelTint("abe");
             if (gElum)
             {
                 gElum->SetSpriteScale(GetSpriteScale());
@@ -7045,10 +7062,8 @@ void Abe::Motion_70_Knockback()
 
             MoveWithVelocity(FP_FromDouble(0.7));
 
-            if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-                 || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-                 || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-                && GetAnimation().GetCurrentFrame() == 7)
+            if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
             {
                 Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
                 EventBroadcast(Event::kEventNoise, this);
@@ -7435,35 +7450,19 @@ void Abe::Motion_81_InsideWellExpress()
 
     field_120_x_vel_slow_by = FP_FromInteger(0);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eLines)
+    // The first use of a well with a "once" switch, to its On destination, sets it; with it set the well is a local one (the wells from Lines to the temples)
+    if (pExpressWell->mOnceSwitch.IsSet() && SwitchStates_Get(pExpressWell->mSwitchId))
     {
-        if (field_190_level == EReliveLevelIds::eForest)
+        const u16 onceId = pExpressWell->mOnceSwitch.Resolve();
+        if (SwitchStates_Get(onceId))
         {
-            if (mParamoniaDone)
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bParamoniaDone");
-            mParamoniaDone = true;
+            mWalkToRun = true;
+            field_114_gnFrame = 0;
+            mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
+            Motion_78_InsideWellLocal();
+            return;
         }
-
-        if (field_190_level == EReliveLevelIds::eDesert)
-        {
-            if (mScrabaniaDone)
-            {
-                mWalkToRun = true;
-                field_114_gnFrame = 0;
-                mCurrentMotion = eAbeMotions::Motion_78_InsideWellLocal;
-                Motion_78_InsideWellLocal();
-                return;
-            }
-            LOG_INFO("set bScrabinaDone");
-            mScrabaniaDone = true;
-        }
+        SwitchStates_Set(onceId, 1);
     }
     if (field_190_level != mMap.mCurrentLevel
         || field_192_path != mMap.mCurrentPath
@@ -7695,11 +7694,7 @@ void Abe::Motion_88_HandstoneBegin()
                 {
                     case ReliveTypes::eMovieHandStone:
                     {
-                        auto pFmvInfo = Path_Get_FMV_Record(
-                            mMap.mCurrentLevel,
-                            mMovieStone->mMovieName);
-
-                        relive_new Movie(pFmvInfo->mName, mResMan, mMap);
+                        relive_new Movie(mResMan.LookUpFmv(mMovieStone->mMovieName).mFile.c_str(), mResMan, mMap);
 
                         field_110_state.stone = StoneStates::eHandstoneMovieDone_2;
                         break;
@@ -7835,23 +7830,24 @@ void Abe::Motion_88_HandstoneBegin()
             auto pFade = sObjectIds.Find<Fade>(mFadeId, ReliveTypes::eFade);
             if (pFade && pFade->mDone)
             {
-                Path_Stone_camera camera = {};
+                // The stone's levels are the TLV's own (a mod level has no original game number)
+                struct { EReliveLevelIds level; s16 path; s16 camera; } camera = {};
                 switch (field_16E_cameraIdx)
                 {
                     case 0:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel1);
+                        camera.level = mHandStone->mLevel1;
                         camera.path = mHandStone->mPath1;
                         camera.camera = mHandStone->mCameraId1;
                         break;
 
                     case 1:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel2);
+                        camera.level = mHandStone->mLevel2;
                         camera.path = mHandStone->mPath2;
                         camera.camera = mHandStone->mCameraId2;
                         break;
 
                     case 2:
-                        camera.level = MapWrapper::ToAO(mHandStone->mLevel3);
+                        camera.level = mHandStone->mLevel3;
                         camera.path = mHandStone->mPath3;
                         camera.camera = mHandStone->mCameraId3;
                         break;
@@ -7859,7 +7855,7 @@ void Abe::Motion_88_HandstoneBegin()
                     default:
                         LOG_ERROR("CameraIdx out of bounds %d", field_16E_cameraIdx);
                 }
-                if (field_16E_cameraIdx > 2 || (camera.level == LevelIds::eForestChase_14 || camera.level == LevelIds::eDesertEscape_15))
+                if (field_16E_cameraIdx > 2 || (camera.level == EReliveLevelIds::eForestChase || camera.level == EReliveLevelIds::eDesertEscape))
                 {
                     field_110_state.stone = StoneStates::eSetActiveCamToAbe_12;
                 }
@@ -7870,7 +7866,7 @@ void Abe::Motion_88_HandstoneBegin()
                     field_16E_cameraIdx++;
                     pFade = relive_new Fade(Layer::eLayer_FadeFlash_40, FadeOptions::eFadeOut, 0, 8, relive::TBlendModes::eBlend_2, mResMan, mMap);
                     mFadeId = pFade->mBaseGameObjectId;
-                    mMap.SetActiveCam(MapWrapper::FromAO(camera.level), camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, {}, 0);
+                    mMap.SetActiveCam(camera.level, camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, {}, 0);
                 }
             }
             break;
@@ -9265,7 +9261,7 @@ void Abe::Motion_156_DoorEnter()
             }
             else if (doorIterator.GetTlv<relive::Path_Door>()->mDoorType == relive::Path_Door::DoorTypes::eTrialDoor || doorIterator.GetTlv<relive::Path_Door>()->mDoorType == relive::Path_Door::DoorTypes::eHubDoor)
             {
-                if (mMap.mCurrentLevel != EReliveLevelIds::eRuptureFarmsReturn)
+                if (doorIterator.GetTlv<relive::Path_Door>()->mExitHalfScale)
                 {
                     SetSpriteScale(FP_FromDouble(0.5));
                     SetScale(Scale::Bg);

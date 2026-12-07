@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Scrab.hpp"
+#include "../relive_lib/ObjectInit/ScrabInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Map.hpp"
@@ -90,20 +91,17 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, ResourceManager& resMa
     // TODO: flags
     field_188_flags = 32 * (pTlv->mRoarRandomly) | (((field_188_flags & ~0x11) | 4) & ~0x28);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(30),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() != FP_FromDouble(0.5) ? kFgFloor : kBgFloor)
-        == 1)
+    // Where a Scrab starts and the floor under it are ScrabInit's
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    ScrabInit::RunTime initRunTime;
+    initRunTime.mCameraLeft = camCoords.x;
+    const ScrabInit::Result init = ScrabInit::Run(*pTlv, Placement::Game::eAo, initRunTime, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mXPos = FP_FromInteger(init.mStanding.mX);
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
         ToStand();
 
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)

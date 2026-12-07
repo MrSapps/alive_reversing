@@ -978,6 +978,62 @@ TEST(BotDomain, PlansLeverThenDoorThenExit)
     }
 }
 
+TEST(BotDomain, ALiftAwayIsCalledBackWithItsMoversLeverOnlyAsALastResortInAe)
+{
+    // Zulag 10 (Brewery path 10), the lift at 1962: its mover's switch on, the lift away (sent back up by a rewind), and its
+    // lever by the stop. The walk onto the stop wants the lift brought back (Key::LiftAt); with World::mCallLifts that is
+    // Abe pulling the lever until it comes (eLiftCall, LiftCallTask), and without it nothing gives it, as before.
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 300, 100, 0));
+    NavFeature stop = Feature(FeatureKind::eLiftStop, 300, 100, 375, 124);
+    stop.mSwitch = 74;
+    in.mFeatures.push_back(stop);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 14008, 100, 80, 176, 104);
+    lever.mSwitch = 74;
+    lever.mOp = 2;
+    world.mEntities.push_back(lever);
+    world.mSwitches[74] = 1;
+    ASSERT_FALSE(world.LiftAtStop(300, 375, 100, false));
+    const auto calls = [&g](const World& w)
+    {
+        const Domain d = Domain::Build(g, w, g.NodeAt(12, 100, false), nullptr);
+        std::vector<const Goap::Action*> found;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Call the lift back", 0) == 0)
+            {
+                EXPECT_EQ(d.mSteps[a.mTag].mKind, StepKind::eLiftCall);
+                EXPECT_EQ(d.mSteps[a.mTag].mEntity, 14008u);
+                EXPECT_EQ(d.mSteps[a.mTag].mEdge, 0);
+                EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::LiftAt(0), 1}), a.mEffects.end());
+                found.push_back(&a);
+            }
+        }
+        return found.size();
+    };
+    EXPECT_EQ(calls(world), 0u) << "not without the last resort";
+    world.mCallLifts = true;
+    EXPECT_EQ(calls(world), 1u);
+    // (not with the lift at the stop; and whichever way the switch is: which way the mover sends the lift for it is
+    // LiftCallTask's to find out)
+    world.mLifts.push_back({304, 371, 100});
+    EXPECT_EQ(calls(world), 0u);
+    world.mLifts.clear();
+    world.mSwitches[74] = 0;
+    EXPECT_EQ(calls(world), 1u);
+    world.mCallLifts = false;
+    EXPECT_EQ(calls(world), 0u);
+    world.mCallLifts = true;
+    // (nor in AO)
+    world.mSwitches[74] = 1;
+    in.mIsAe = false;
+    g.Build(in);
+    EXPECT_EQ(calls(world), 0u);
+}
+
 TEST(BotDomain, NoLeverNoPlanAndItSaysWhy)
 {
     NavGraph g;

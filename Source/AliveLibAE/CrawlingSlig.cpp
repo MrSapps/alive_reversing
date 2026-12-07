@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CrawlingSlig.hpp"
+#include "../relive_lib/ObjectInit/CrawlingSligInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "stdlib.hpp"
@@ -31,24 +32,6 @@
 #include "../relive_lib/FatalError.hpp"
 #include "QuikSave.hpp"
 #include "../relive_lib/data_conversion/AnimationConverter.hpp"
-
-const static TintEntry kCrawlingSligTints[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 const static TCrawlingSligMotionFn sCrawlingSligMotions[18] = {
     &CrawlingSlig::Motion_0_Idle,
@@ -95,7 +78,7 @@ CrawlingSlig::CrawlingSlig(relive::Path_CrawlingSlig* pTlv, const Guid& guid, Re
     LoadAnimations();
     Animation_Init(GetAnimRes(AnimId::CrawlingSlig_Idle));
 
-    SetTint(kCrawlingSligTints, mMap.mCurrentLevel);
+    SetLevelTint("crawling_slig");
 
     SetCanBePossessed(true);
 
@@ -145,20 +128,12 @@ CrawlingSlig::CrawlingSlig(relive::Path_CrawlingSlig* pTlv, const Guid& guid, Re
         mCrawlDirection = mTlv.mCrawlDirection;
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(37),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray is CrawlingSligInit's
+    const CrawlingSligInit::Result init = CrawlingSligInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 }
 
@@ -655,7 +630,7 @@ CrawlingSlig::~CrawlingSlig()
     {
         sControlledCharacter = gAbe;
         MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

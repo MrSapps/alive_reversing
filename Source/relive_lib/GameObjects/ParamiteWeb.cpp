@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "../ObjectIds.hpp"
 #include "../SerializedObjectData.hpp"
 #include "ParamiteWeb.hpp"
@@ -17,7 +18,7 @@ ParamiteWeb::ParamiteWeb(FP xpos, s32 bottom, s32 top, FP scale, ResourceManager
 {
     SetType(ReliveTypes::eRope);
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eParamiteWeb));
 
     if (scale == FP_FromInteger(1))
     {

@@ -1,63 +1,89 @@
 #include "ColourPickerProperty.hpp"
-#include "ChangeColourPickerPropertyCommand.hpp"
-#include <QColorDialog>
+#include "PropertyTreeWidget.hpp"
+#include <QSignalBlocker>
 
+#include "../../../relive_lib/ShadowZoneColour.hpp"
+#include <QHBoxLayout>
+#include <QSpinBox>
+
+// The three numbers of a shadow zone's colour are signed amounts added to the object's colour (see ShadowZoneColour), not a colour of their own: the swatch shows what a white sprite in the middle of the
+// zone is drawn with, and the numbers (-255 to 255) are what is edited
 static void UpdateLabelColour(QLabel* l, const RGB16& rgb)
 {
-    l->setStyleSheet("QLabel { background-color : rgba("+ QString("%1,%2,%3,255").arg(rgb.r).arg(rgb.g).arg(rgb.b) +"); }");
+    l->setStyleSheet("QLabel { background-color : rgba(" + QString("%1,%2,%3,255").arg(ShadowZoneColour::LitWhite(rgb.r)).arg(ShadowZoneColour::LitWhite(rgb.g)).arg(ShadowZoneColour::LitWhite(rgb.b)) + "); }");
+    l->setToolTip(QObject::tr("The colour a white sprite in the middle of the zone is drawn with. The numbers are added to the sprite's own colour (127 on each channel is no change), so they can be negative: darker."));
 }
 
-static QLabel* MakeLabel(QWidget* pParent, const RGB16& rgb)
+static QString RGB16ToString(const RGB16& rgb)
 {
-    QLabel* l = new QLabel(pParent);
-    l->setAutoFillBackground(true);
-    UpdateLabelColour(l, rgb);
-    return l;
+    return QString("%1,%2,%3").arg(rgb.r).arg(rgb.g).arg(rgb.b);
 }
 
-static RGB16 QColorToRGB16(const QColor& qcolor)
-{
-    RGB16 rgb;
-    rgb.r = qcolor.red();
-    rgb.g = qcolor.green();
-    rgb.b = qcolor.blue();
-
-    return rgb;
-}
-
-ColourPickerProperty::ColourPickerProperty(PropertyTreeWidget* pParent, RGB16& pProperty, const char* pPropertyName, QUndoStack& undoStack, IGraphicsItem* pGraphicsItem)
+ColourPickerProperty::ColourPickerProperty(PropertyTreeWidget* pParent, RGB16& pProperty, const char* pPropertyName)
     : PropertyTreeItemBase(pParent)
     , mProperty(pProperty)
     , mPropertyName(pPropertyName)
-    , mUndoStack(undoStack)
-    , mGraphicsItem(pGraphicsItem)
+    , mTree(pParent)
 {
     setText(0, mPropertyName);
-    mLabel = MakeLabel(pParent, mProperty);
-    mPrevValue = mProperty;
+    mContainer = new QWidget(pParent);
+    auto* layout = new QHBoxLayout(mContainer);
+    layout->setContentsMargins(0, 0, 0, 0);
+    mLabel = new QLabel(mContainer);
+    mLabel->setAutoFillBackground(true);
+    mLabel->setMinimumWidth(40);
+    layout->addWidget(mLabel);
+    const char* names[3] = {"r", "g", "b"};
+    s16* values[3] = {&mProperty.r, &mProperty.g, &mProperty.b};
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* spin = new QSpinBox(mContainer);
+        spin->setRange(-255, 255);
+        spin->setValue(*values[i]);
+        spin->setObjectName(QString("propertyEditor_%1_%2").arg(mPropertyName, names[i]));
+        spin->setPrefix(QString("%1 ").arg(names[i]));
+        mSpins[i] = spin;
+        layout->addWidget(spin);
+        connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, i, values](int value)
+        {
+            if (*values[i] == value)
+            {
+                return;
+            }
+            const RGB16 oldValue = mProperty;
+            mTree->EditShown(
+                [&]()
+                {
+                    *values[i] = static_cast<s16>(value);
+                },
+                [&]()
+                {
+                    return PropertyTreeWidget::FieldChange{text(0), RGB16ToString(oldValue), RGB16ToString(mProperty)};
+                });
+            Refresh();
+        });
+    }
+    UpdateLabelColour(mLabel, mProperty);
 }
 
-QWidget* ColourPickerProperty::GetEditorWidget(PropertyTreeWidget* pParent)
+QWidget* ColourPickerProperty::GetEditorWidget(PropertyTreeWidget* /*pParent*/)
 {
-    auto colorDialog = new QColorDialog(pParent);
-    connect(colorDialog, &QColorDialog::colorSelected, this, [this, pParent](const QColor& color)
-    {
-        mUndoStack.push(new ChangeColourPickerPropertyCommand(pParent, mProperty, text(0), mPrevValue, QColorToRGB16(color)));
-        mPrevValue = mProperty;
-    });
-    colorDialog->open(); // This opens a blocking dialog that is auto deleted when the user closes it
-
-    // Although we just created a blocking dialog we don't want to set it as the tree widget
-    return nullptr;
+    return nullptr; // (the numbers beside the swatch are edited in place)
 }
 
 QWidget* ColourPickerProperty::GetPersistentEditorWidget(PropertyTreeWidget* /*pParent*/)
 {
     // The persistent widget that shows the active colour
-    return mLabel;
+    return mContainer;
 }
 
 void ColourPickerProperty::Refresh()
 {
     UpdateLabelColour(mLabel, mProperty);
+    const s16 values[3] = {mProperty.r, mProperty.g, mProperty.b};
+    for (int i = 0; i < 3; ++i)
+    {
+        QSignalBlocker block(mSpins[i]);
+        mSpins[i]->setValue(values[i]);
+    }
 }

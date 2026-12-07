@@ -179,6 +179,27 @@ namespace relive
         void TrainDoorAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, ResourceManager& resMan, BaseMap& map);
         void RollingBallAE(Path_TLV* pTlv, const Guid& tlvId, LoadMode loadMode, ResourceManager& resMan, BaseMap& map);
 
+        // Makes what a TLV is for. Tells the spawn observer (if there is one) around it.
         void ConstructTLVObject(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map);
+
+        // Watches what TLVs make, for the automation's spawn dump (see SpawnDump.hpp): Before is called
+        // ahead of each TLV's factory function and After when it has returned, so what was added to the
+        // game's objects between the two is what that TLV made. It changes nothing about what is made.
+        class ISpawnObserver
+        {
+        public:
+            virtual ~ISpawnObserver() = default;
+            virtual void BeforeTlvObject() = 0;
+            virtual void AfterTlvObject(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode) = 0;
+        };
+        void SetSpawnObserver(ISpawnObserver* pObserver)
+        {
+            mSpawnObserver = pObserver;
+        }
+
+    private:
+        void ConstructTLVObjectImpl(Path_TLV* pTlv, const Guid& tlvInfo, LoadMode loadMode, ResourceManager& resMan, BaseMap& map);
+
+        ISpawnObserver* mSpawnObserver = nullptr;
     };
 }

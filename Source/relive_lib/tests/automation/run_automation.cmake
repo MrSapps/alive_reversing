@@ -1,5 +1,5 @@
 # Runs relive with an -automation script from the game data directory. Skips (exit 77) if there's no
-# game data. Pass RELIVE, DATA_DIR and SCRIPT.
+# game data. Pass RELIVE, DATA_DIR and SCRIPT; EXPECT_PATTERN and EXPECT_COUNT (optional) also check that the output has exactly that many lines matching the regex.
 if (NOT DATA_DIR OR NOT EXISTS "${DATA_DIR}/relive_data")
     message("No converted game data in '${DATA_DIR}': skipping")
     return()
@@ -13,4 +13,11 @@ if (NOT result EQUAL 0)
     string(REGEX MATCHALL "[^\n]*\\[automation\\][^\n]*" lines "${out}")
     list(JOIN lines "\n" lines)
     message(FATAL_ERROR "relive exited with ${result}:\n${lines}")
+endif()
+if (EXPECT_PATTERN)
+    string(REGEX MATCHALL "${EXPECT_PATTERN}" found "${out}")
+    list(LENGTH found count)
+    if (NOT count EQUAL ${EXPECT_COUNT})
+        message(FATAL_ERROR "${count} lines match ${EXPECT_PATTERN}, not ${EXPECT_COUNT}")
+    endif()
 endif()

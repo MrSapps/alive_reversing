@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "Rope.hpp"
 #include "../Function.hpp"
 #include "../Animation.hpp"
@@ -34,37 +35,10 @@ void ClipPoly_Vertically(Poly_FT4* pPoly, s32 minY, s32 maxY)
     }
 }
 
-void Rope::InitRopeAnimation()
+void Rope::InitRopeAnimation(const std::string& theme)
 {
-    if (GetGameType() == GameType::eAo)
-    {
-        switch (mMap.mCurrentLevel)
-        {
-            case EReliveLevelIds::eRuptureFarms:
-            case EReliveLevelIds::eDesert:
-            case EReliveLevelIds::eDesertTemple:
-            case EReliveLevelIds::eBoardRoom:
-            case EReliveLevelIds::eRuptureFarmsReturn:
-            case EReliveLevelIds::eDesertEscape:
-            {
-                mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Rope_R1));
-                Animation_Init(GetAnimRes(AnimId::Rope_R1));
-                break;
-            }
-
-            default:
-            {
-                mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Rope_Lines));
-                Animation_Init(GetAnimRes(AnimId::Rope_Lines));
-                break;
-            }
-        }
-    }
-    else
-    {
-        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AE_Rope));
-        Animation_Init(GetAnimRes(AnimId::AE_Rope));
-    }
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Rope_Themed, theme));
+    Animation_Init(GetAnimRes(AnimId::Rope_Themed));
 }
 
 Rope::~Rope()
@@ -72,14 +46,14 @@ Rope::~Rope()
     relive_delete[] mRopeAnim;
 }
 
-Rope::Rope(s32 left, s32 top, s32 bottom, FP scale, ResourceManager& resMan, BaseMap& map)
+Rope::Rope(s32 left, s32 top, s32 bottom, FP scale, const std::string& theme, ResourceManager& resMan, BaseMap& map)
     : ::BaseAnimatedWithPhysicsGameObject(0, resMan, map)
 {
     SetType(ReliveTypes::eRope);
 
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eRope));
 
-    InitRopeAnimation();
+    InitRopeAnimation(theme);
 
     GetAnimation().SetSpriteScale(scale);
     SetSpriteScale(scale);

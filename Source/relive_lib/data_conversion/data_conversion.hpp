@@ -153,10 +153,29 @@ public:
         // 21: AO's levels are named after their data folders in the json (paramonia, paramonia_temple,
         // scrabania, scrabania_temple, monsaic_lines, ...) instead of the engine's old names (forest, desert, lines, ...),
         // so a level reference, e.g. where a path transition goes, reads the same everywhere.
-        // 22: express wells resolve their movie against both destinations (mOnMovie1/2/3 beside mMovie1/2/3).
-        // 23: AO local wells keep their exit/off velocities as the game has them (22 took AE's path start
-        // position off positive ones, so AO's rightward wells threw Abe left).
-        static constexpr u32 kPathVersion = 23;
+        // 22: a floor-standing thing's rectangle is where it stands (its bottom centre on the floor), worked out when the path is converted: see
+        // PathPlacement.hpp. Slig first. The game spawns it at the saved rectangle.
+        // 23: doors and wells are placed too (see PathJsonVersion.hpp), and a placement_report.tsv is written next to each path.json.
+        // 24: (dropped) a placed thing had its bottom on the floor.
+        // 25: no original rectangle is rewritten but the four authoring fixes (see PathJsonVersion.hpp).
+        // 26: "overlay_id" is in the path's map, and a background_animation TLV may be on the well layers (AO's baked wells: Source/Tools/placement_baseline/bake_ao_wells.py, run after the converter).
+        // 27: the TLVs of lifts, trap doors, slam doors, foot switches, levers and pull ring ropes have a "theme" (as doors do): the look the level they are in gave them, see Themes.hpp.
+        // 28: falling items have a "theme" too.
+        // 29: a movie of an original list that two lists give different behaviour is a name of its own (see FmvList.hpp); fmvs.json is written with the paths.
+        // 30: the engine's data is in the json (the camera grid, the throwable, an ender path's music and Mudokon counts, level_info.json's music and counts: see PathMeta.hpp),
+        // and a hidden status board is its camera's "zulag_number" and "muds_in_area" (AE).
+        // 31: level_info.json (and an ender path's map) has "sound_environment": the music tables and special cases of the level (see PathInfoTypes.hpp).
+        // 32: the story Glukkons have "done_switch", the AO wells from Lines to the temples "once_switch", the AO portals that play other movies "movie_switches" (global switches
+        // of the game's story, see DATA_DRIVEN.md section 13); the map has "story_switches".
+        // 33: the single-level hacks of objects are TLV fields: a Slig's "no_eyes_x_offset", a Fleech's "disabled", a rolling ball's "ends_as_crushed_bees" with its place, a z ball's
+        // "use_start_pos_effects", an explosion set's "air_explosions" and "falling_item_theme", a hoist's "rocks", a falling item's tint, and AO's gas countdown has its time and stop switch (see PathMeta.hpp).
+        // 34: more of them: a death drop's "silent_for_mine_car", an AO trial or hub door's "exit_half_scale", an AE lift's "wheel_squeaks_every_frame" and "wheel_in_front_of_lift", and AO's path map has "kills_elum".
+        // 35: level_info.json (and an ender path's map) has "tints" and "palettes": what colour and palette objects of each class get in the level (see LevelColours.hpp).
+        // 36: no "overlay_id" in a path's map (see PathJsonVersion.hpp); a sack, a bone bag or a boom machine gives the path's "throwable" and Abe carries the type of what he picked up.
+        // 37: (from the bot branch, where they were 22 and 23) express wells resolve their movie against both destinations
+        // (mOnMovie1/2/3 beside mMovie1/2/3), and AO local wells keep their exit/off velocities as the game has them.
+        // 38: a hidden AE status board is a TLV of its camera again ("hide_board": true), besides the camera's "zulag_number" and "muds_in_area".
+        static constexpr u32 kPathVersion = 38;
         // 2: not palettes any more but the change of colours from a sprite's palette to it, see
         // PaletteFit.
         // 3: the fonts' sheets in each palette have a mask (SpriteMask.hpp) instead of special alphas.
@@ -171,12 +190,16 @@ public:
         // the pages are made from them, with the packed jsons saying where the frames are on a page.
         // 13: General Dripik's and Phleg's animations and gibs are converted (they were listed under the
         // ender levels, which share a LVL with the level before them and are skipped, so they were missing).
-        static constexpr u32 kAnimationVersion = 13;
+        // 14: lifts, trap doors, slam doors, foot switches, levers, pull ring ropes and ropes are in themes, animations/<type>/<Theme>/<fixed name>, with a theme.json for what is not an image (see Themes.hpp).
+        // 15: falling items are in themes (falling_items/<Theme>/FallingItem_Falling, FallingItem_Waiting).
+        // 16: sacks and bone bags are in themes (sacks/<Rock|Meat|Bone>/Sack_Idle, Sack_SoftHit, Sack_HardHit, see SackLook.hpp).
+        static constexpr u32 kAnimationVersion = 16;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
-        // 4: AE's own saves are in the game's data, the demos' (ATTR*.SAV.json) in kDemosDir and the path skip cheat's
+        // 4: a quicksave also holds the global switch states (ids 256..511) (older ones load, with the story's nine built from their fields)
+        // 5: AE's own saves are in the game's data, the demos' (ATTR*.SAV.json) in kDemosDir and the path skip cheat's
         // (NXTP*.SAV.json) in kPathSkipSavesDir, not the game directory with the player's saves.
-        static constexpr u32 kSaveFileVersion = 4;
+        static constexpr u32 kSaveFileVersion = 5;
         static constexpr u32 kFontFileVersion = 4;
         // 3: the demos (PLAYBK*.JOY.json and AO's ATTR*.SAV.json) are in the game's data (kDemosDir), not the game directory
         // with the saves.
@@ -314,9 +337,10 @@ public:
     // modLayers are the data directories of the active mod and the games' (see
     // SpritePageWriter::Repack), empty if there is no mod: the mod's sprite pages are made once
     // the game's data is up to date.
-    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false);
+    void ConvertAll(GameType game, u32 spritePageSize = DataVersions::kDefaultSpritePageSize, const std::vector<std::string>& modLayers = {}, bool encodeWebm = false, bool removeLegacyOutputs = false);
 
 private:
+    bool mRemoveLegacyOutputs = false;
     std::unique_ptr<ThreadPool> mThreadPool;
     ConversionProgress mProgress;
 };

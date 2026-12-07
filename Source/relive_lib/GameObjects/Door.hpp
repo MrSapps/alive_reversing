@@ -23,13 +23,13 @@ public:
     Door(relive::Path_Door* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~Door();
 
-    void LoadAnimations(const std::string& theme);
+    void LoadAnimations(const relive::Path_Door* pTlv, const Guid& tlvId);
     bool IsOpen();
     void Open();
     void Close();
     
 protected:
-    void HandleFeeCoDepotSwitches();
+    void HandleStoryRules();
     void SetDoorPosition(relive::Path_Door* pTlv);
 
     void SetOpen();
@@ -47,6 +47,7 @@ protected:
 
     s16 mSwitchId = 0;
     s16 mHubIds[8] = {};
+    s32 mThemeYAdjust = 0;
 
 public:
     s16 mDoorId = 0;

@@ -46,7 +46,7 @@ Alarm::Alarm(s32 durationTimer, u16 switchId, s32 pauseTimer, Layer layer, Resou
     }
 
     // Disable red screen flashing in the stock yards
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
+    if (!mMap.GetLevelInfo().mAlarmFlash)
     {
         gObjListDrawables->Remove_Item(this);
         SetDrawable(false);

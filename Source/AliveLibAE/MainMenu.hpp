@@ -69,7 +69,6 @@ enum MenuResIds
     eParamiteSpeak = 10,
 };
 
-extern PerLvlData gPerLvlData_561700[17];
 
 struct Path_TLV;
 class MainMenuTransition;

@@ -2,6 +2,7 @@
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Mudokon.hpp"
+#include "../relive_lib/ObjectInit/MudokonInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "GameSpeak.hpp"
 #include "../relive_lib/Shadow.hpp"
@@ -131,10 +132,6 @@ const TMudBrain gMudBrains_4CD430[] = {
 };
 
 
-static const TintEntry sMudTints_4CD320[] = {
-    {EReliveLevelIds::eStockYards, 25u, 25u, 25u},
-    {EReliveLevelIds::eStockYardsReturn, 25u, 25u, 25u},
-    {EReliveLevelIds::eNone, 87u, 103u, 67u}};
 
 WorldStatic<s16> sAlertedMudCount_507B90("AO.Mudokon.sAlertedMudCount_507B90", 0);
 WorldStatic<s16> sMudRunningToPortalCount_507B94("AO.Mudokon.sMudRunningToPortalCount_507B94", 0);
@@ -170,7 +167,7 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
     field_1B6 = 0;
     field_198_abe_must_face_mud = 0;
 
-    SetTint(sMudTints_4CD320, mCurrentLevel);
+    SetLevelTint("mudokon");
 
     relive::reliveScale scale = relive::reliveScale::eFull;
     switch (pTlv->mTlvType)
@@ -294,23 +291,31 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
         SetScale(Scale::Fg);
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    const s16 bHit = gCollisions->Raycast(
-        FP_FromInteger(pTlv->mTopLeftX),
-        FP_FromInteger(pTlv->mTopLeftY),
-        FP_FromInteger(pTlv->mBottomRightX),
-        FP_FromInteger(pTlv->mBottomRightY),
-        &BaseAliveGameObjectCollisionLine,
-        &hitX,
-        &hitY,
-        GetSpriteScale() != FP_FromDouble(0.5) ? kFgWallsOrFloor : kBgWallsOrFloor) ? 1 : 0;
+    // Where a Mudokon is (the ray across its rectangle that also hits walls, the grid snap, a ring Mudokon's 8 to the right) is MudokonInit's, for each of the three kinds
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    MudokonInit::RunTime initRunTime;
+    initRunTime.mCameraLeft = camCoords.x;
+    MudokonInit::Result init;
+    switch (pTlv->mTlvType)
+    {
+        case ReliveTypes::eLiftMudokon:
+            init = MudokonInit::RunAo(*static_cast<relive::Path_LiftMudokon*>(pTlv), initRunTime, gCollisions->Lines());
+            break;
+        case ReliveTypes::eRingMudokon:
+            init = MudokonInit::RunAo(*static_cast<relive::Path_RingMudokon*>(pTlv), initRunTime, gCollisions->Lines());
+            break;
+        default:
+            init = MudokonInit::RunAo(*static_cast<relive::Path_Mudokon*>(pTlv), initRunTime, gCollisions->Lines());
+            break;
+    }
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
 
     mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
 
-    if (bHit)
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
         if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
         {
             const PSX_RECT bRect = VGetBoundingRect();
@@ -326,7 +331,11 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
     if (field_1B8_brain_state == 9 || field_1B8_brain_state == 8)
     {
         mBit7_Unknown = true;
-        MapFollowMe(mSnapToGrid);
+        if (init.mSnapsToGrid)
+        {
+            mXPos = FP_FromInteger(init.mStanding.mX);
+        }
+        MapFollowMe(false);
     }
     else
     {
@@ -342,7 +351,7 @@ Mudokon::Mudokon(relive::Path_TLV* pTlv, const Guid& tlvId, ResourceManager& res
 
     if (field_188 == 6)
     {
-        mXPos += FP_FromInteger(8);
+        mXPos = FP_FromInteger(init.mStanding.mX);
     }
 
     CreateShadow();
@@ -2236,10 +2245,8 @@ void Mudokon::Motion_46_FallLandDie()
         Environment_SFX(EnvironmentSfx::eKnockback_13, 0, 0x7FFF, this, mMap);
     }
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 7)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }
@@ -2258,10 +2265,8 @@ void Mudokon::Motion_47_Knockback()
     EventBroadcast(Event::kEventNoise, this);
     EventBroadcast(Event::kEventSuspiciousNoise, this);
 
-    if ((mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms
-         || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn
-         || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
-        && GetAnimation().GetCurrentFrame() == 7)
+    if (mMap.GetLevelInfo().mSound.mIndustrialSteps
+         && GetAnimation().GetCurrentFrame() == 7)
     {
         Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
     }

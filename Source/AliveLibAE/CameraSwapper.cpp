@@ -13,16 +13,18 @@
 #include "../relive_lib/GameObjects/ScreenClipper.hpp"
 #include "../relive_lib/FatalError.hpp"
 
-CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map, bool bPutDispEnv1, const char_type* pFmv1, bool bPutDispEnv2, const char_type* pFmv2, bool bPutDispEnv3, const char_type* pFmv3)
+CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseMap& map, bool bPutDispEnv1, const std::string& pFmv1, bool bPutDispEnv2, const std::string& pFmv2, bool bPutDispEnv3, const std::string& pFmv3)
     : BaseGameObject(true, 0, resMan, map),
     mFmvs{ pFmv1, pFmv2, pFmv3 },
     mPutDispEnv{ bPutDispEnv1, bPutDispEnv2, bPutDispEnv3 }
 {
-    if (mFmvs[0] && mFmvs[1] && mFmvs[2])
+    // Every movie a screen change is given, as the caller named them (what the proofs read)
+    LOG_INFO("CameraSwapper movies: [%s] [%s] [%s]", pFmv1.c_str(), pFmv2.c_str(), pFmv3.c_str());
+    if (!mFmvs[0].empty() && !mFmvs[1].empty() && !mFmvs[2].empty())
     {
         Init(camRes, CameraSwapEffects::ePlay3FMVs_10);
     }
-    else if (mFmvs[0] && mFmvs[1])
+    else if (!mFmvs[0].empty() && !mFmvs[1].empty())
     {
         Init(camRes, CameraSwapEffects::ePlay2FMVs_9);
     }
@@ -31,7 +33,7 @@ CameraSwapper::CameraSwapper(CamResource& camRes, ResourceManager& resMan, BaseM
         Init(camRes, CameraSwapEffects::ePlay1FMV_5);
     }
 
-    relive_new Movie(mFmvs[0], resMan, map);
+    relive_new Movie(mFmvs[0].c_str(), resMan, map);
 
     mMoviePutDispEnv = mPutDispEnv[0];
 }
@@ -398,7 +400,7 @@ void CameraSwapper::VUpdate()
             // When no movie is playing start the next one
             if (Movie::gMovieRefCount == 0)
             {
-                relive_new Movie(mFmvs[1], mResMan, mMap);
+                relive_new Movie(mFmvs[1].c_str(), mResMan, mMap);
                 mCamChangeEffect = CameraSwapEffects::ePlay1FMV_5;
                 mMoviePutDispEnv = mPutDispEnv[1]; 
             }
@@ -413,7 +415,7 @@ void CameraSwapper::VUpdate()
             // When no movie is playing start the next one
             if (Movie::gMovieRefCount == 0)
             {
-                relive_new Movie(mFmvs[2], mResMan, mMap);
+                relive_new Movie(mFmvs[2].c_str(), mResMan, mMap);
                 mCamChangeEffect = CameraSwapEffects::ePlay2FMVs_9;
                 mMoviePutDispEnv = mPutDispEnv[1]; // TODO another master branch bug
             }

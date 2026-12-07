@@ -3,6 +3,7 @@
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/MenuFmv.hpp"
 #include "MainMenu.hpp"
+#include "../relive_lib/StoryRules.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "Map.hpp"
@@ -237,49 +238,28 @@ using MenuFMV = relive::MenuFmvEntry;
 
 static const MenuFMV* sActiveList = nullptr;
 
-static const MenuFMV sFmvList[13] = {
-    {"Oddworld Intro", EReliveLevelIds::eMenu, -1, -1, 1, -1, -1},
-    {"This is RuptureFarms", EReliveLevelIds::eRuptureFarms, -1, -1, 1, -1, -1},
-    {"Barrel Ride", EReliveLevelIds::eStockYards, -1, -1, 4, -1, -1},
-    {"Abe's Moon", EReliveLevelIds::eStockYards, -1, -1, 2, -1, -1},
-    {"Paramite Scar", EReliveLevelIds::eLines, -1, -1, 3, -1, -1},
-    {"Scrab Scar", EReliveLevelIds::eLines, -1, -1, 4, -1, -1},
-    {"Shrykull Revealed", EReliveLevelIds::eLines, -1, -1, 16, -1, -1},
-    {"Mullock Watches", EReliveLevelIds::eRuptureFarmsReturn, -1, -1, 2, -1, -1},
-    {"The Factory Halts", EReliveLevelIds::eRuptureFarmsReturn, -1, -1, 1, -1, -1},
-    {"What a Drag", EReliveLevelIds::eRuptureFarmsReturn, -1, -1, 3, -1, -1},
-    {"Bad Ending", EReliveLevelIds::eRuptureFarmsReturn, -1, -1, 4, -1, -1},
-    {"Good Ending", EReliveLevelIds::eRuptureFarmsReturn, -1, -1, 16, -1, -1},
-    {"Credits", EReliveLevelIds::eCredits, -1, -1, -1, -1, -1}};
+// The menu's lists, made from the game's config (game_config.json: movie_select, level_select) the first time a menu needs them. The rows point into the
+// config, which the map keeps.
+static std::vector<MenuFMV> sFmvList;
+static std::vector<MenuFMV> sLevelList;
 
-struct MenuLevel final
+static void EnsureMenuLists(BaseMap& map)
 {
-    const char_type* field_0_name;
-    EReliveLevelIds field_4_level_id;
-    s16 field_6;
-    s16 field_8;
-    s16 field_A;
-    s16 field_C;
-    s16 field_E;
-};
-
-// TODO: Should be MenuFMV or there is a generic structure for "lists" of things?
-static const MenuFMV sLevelList[15] = {
-    {"RuptureFarms", EReliveLevelIds::eRuptureFarms, 15, 1, -1, 1390, 245},
-    {"Stockyard Escape", EReliveLevelIds::eStockYards, 6, 6, -1, 5656, 133},
-    {"Monsaic Lines", EReliveLevelIds::eLines, 1, 14, -1, 11810, 681},
-    {"Paramonia", EReliveLevelIds::eForest, 1, 1, -1, 330, 660},
-    {"Paramonian Temple", EReliveLevelIds::eForestTemple, 1, 1, -1, 565, 170},
-    {"Paramonian Nests", EReliveLevelIds::eForestChase, 9, 1, -1, 2439, 2621},
-    {"Scrabania", EReliveLevelIds::eDesert, 1, 1, -1, 4677, 750},
-    {"Scrabanian Temple", EReliveLevelIds::eDesertTemple, 1, 1, -1, 4410, 203},
-    {"Scrabanian Nests", EReliveLevelIds::eDesertEscape, 11, 1, -1, 466, 2124},
-    {"Stockyards", EReliveLevelIds::eStockYardsReturn, 4, 7, -1, 540, 640},
-    {"Rescue Zulag 1", EReliveLevelIds::eRuptureFarmsReturn, 19, 3, -1, 2589, 193},
-    {"Rescue Zulag 2", EReliveLevelIds::eRuptureFarmsReturn, 1, 1, -1, 1514, 705},
-    {"Rescue Zulag 3", EReliveLevelIds::eRuptureFarmsReturn, 13, 1, -1, 1389, 694},
-    {"Rescue Zulag 4", EReliveLevelIds::eRuptureFarmsReturn, 14, 1, -1, 1390, 700},
-    {"The Boardroom", EReliveLevelIds::eBoardRoom, 6, 1, -1, 592, 157}};
+    if (!map.mStory || !sFmvList.empty())
+    {
+        return;
+    }
+    for (const MenuRow& row : map.mStory->MovieSelect())
+    {
+        MenuFMV entry = {row.mName.c_str(), row.mLevel, -1, -1, static_cast<s16>(row.mMovie.empty() ? -1 : 0), -1, -1};
+        entry.mMovie = row.mMovie.c_str();
+        sFmvList.push_back(entry);
+    }
+    for (const MenuRow& row : map.mStory->LevelSelect())
+    {
+        sLevelList.push_back({row.mName.c_str(), row.mLevel, static_cast<s16>(row.mPath), static_cast<s16>(row.mCamera), -1, static_cast<s16>(row.mAbeX), static_cast<s16>(row.mAbeY)});
+    }
+}
 
 void MainMenuFade::LoadAnimations()
 {
@@ -449,8 +429,9 @@ Menu::Menu(relive::Path_TLV* /*pTlv*/, const Guid& tlvId, ResourceManager& resMa
         field_218_previous_fmv_or_level_selection = 0;
         field_220 = FP_FromInteger(0);
 
-        sActiveList = sFmvList;
-        sListCount = ALIVE_COUNTOF(sFmvList);
+        EnsureMenuLists(mMap);
+        sActiveList = sFmvList.data();
+        sListCount = static_cast<s32>(sFmvList.size());
 
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::MenuAbeSpeak_Idle));
 
@@ -666,8 +647,7 @@ void Menu::FMV_Select_Update()
                 {
                     SND_StopAll();
 
-                    const FmvInfo* pFmvRec = Path_Get_FMV_Record(sActiveList[mSelectedButtonIndex.raw].mLevel, sActiveList[mSelectedButtonIndex.raw].mFmvId);
-                    auto pMovie = relive_new Movie(pFmvRec->mName, mResMan, mMap);
+                    auto pMovie = relive_new Movie(sActiveList[mSelectedButtonIndex.raw].mMovie, mResMan, mMap);
                     mRestoreAfterMovie = true;
 
                     // Start it now rather than when the object loop gets to it, like the
@@ -1069,8 +1049,9 @@ void Menu::MainScreen_Update()
     {
         CheatController::gEnableCheatFMV = false;
         mToFmvSelect = true;
-        sActiveList = sFmvList;
-        sListCount = ALIVE_COUNTOF(sFmvList);
+        EnsureMenuLists(mMap);
+        sActiveList = sFmvList.data();
+        sListCount = static_cast<s32>(sFmvList.size());
        // if (field_E4_res_array[0])
         {
             Mudokon_SFX(MudSounds::eOkay_13, 0, 0, 0, mMap);
@@ -1103,8 +1084,9 @@ void Menu::MainScreen_Update()
     {
         CheatController::gEnableCheatLevelSelect = false;
         mToLevelSelect = true;
-        sActiveList = sLevelList;
-        sListCount = ALIVE_COUNTOF(sLevelList);
+        EnsureMenuLists(mMap);
+        sActiveList = sLevelList.data();
+        sListCount = static_cast<s32>(sLevelList.size());
        // if (field_E4_res_array[0])
         {
             Mudokon_SFX(MudSounds::eOkay_13, 0, 0, 0, mMap);

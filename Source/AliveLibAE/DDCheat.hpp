@@ -79,7 +79,4 @@ extern bool gDDCheat_FlyingEnabled;
 extern s16 gRescuedMudokons;
 extern s16 gKilledMudokons;
 
-extern bool gVisitedBonewerkz;
-extern bool gVisitedBarracks;
-extern bool gVisitedFeecoEnder;
 extern bool gDDCheat_ShowAI_Info;

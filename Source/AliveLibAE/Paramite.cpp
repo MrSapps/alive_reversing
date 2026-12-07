@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Paramite.hpp"
+#include "../relive_lib/ObjectInit/ParamiteInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -33,23 +34,6 @@
 #include "Input.hpp"
 #include "QuikSave.hpp"
 
-const TintEntry kParamiteTints_55D73C[16] = {
-    {EReliveLevelIds::eMenu, 105u, 105u, 105u},
-    {EReliveLevelIds::eMines, 105u, 105u, 105u},
-    {EReliveLevelIds::eNecrum, 105u, 105u, 105u},
-    {EReliveLevelIds::eMudomoVault, 105u, 105u, 105u},
-    {EReliveLevelIds::eMudancheeVault, 105u, 105u, 105u},
-    {EReliveLevelIds::eFeeCoDepot, 105u, 105u, 105u},
-    {EReliveLevelIds::eBarracks, 105u, 105u, 105u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eBonewerkz, 105u, 105u, 105u},
-    {EReliveLevelIds::eBrewery, 105u, 105u, 105u},
-    {EReliveLevelIds::eBrewery_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eMudomoVault_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eBarracks_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eBonewerkz_Ender, 105u, 105u, 105u},
-    {EReliveLevelIds::eCredits, 105u, 105u, 105u}};
 
 
 const TParamiteMotionFn sParamiteMotionTable[44] = {
@@ -99,7 +83,7 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     LoadAnimations();
     Animation_Init(GetAnimRes(AnimId::Paramite_Idle));
 
-    SetTint(kParamiteTints_55D73C, mMap.mCurrentLevel);
+    SetLevelTint("paramite");
 
     SetCanBePossessed(true);
     SetCanSetOffExplosives(true);
@@ -186,28 +170,21 @@ Paramite::Paramite(relive::Path_Paramite* pTlv, const Guid& tlvId, ResourceManag
     mSpawned = false;
     mAlerted = false;
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    // The floor ray and the grid snap are ParamiteInit's (the web entrances start in the air, a slightly higher spawn above its rectangle's top)
+    const ParamiteInit::Result init = ParamiteInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        BaseAliveGameObjectLastLineYPos = hitY;
-        mYPos = hitY;
+        BaseAliveGameObjectLastLineYPos = FP_FromRaw(init.mStanding.mYFixed);
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
         mCurrentMotion = eParamiteMotions::Motion_0_Idle;
         CheckForPlatform();
     }
 
     BaseAliveGameObjectLastLineYPos = mYPos;
     field_140_tlvInfo = tlvId;
-    MapFollowMe(true);
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
 
     VStackOnObjectsOfType(ReliveTypes::eParamite);
 
@@ -4971,7 +4948,7 @@ Paramite::~Paramite()
     if (sControlledCharacter == this)
     {
         sControlledCharacter = gAbe;
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,

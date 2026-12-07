@@ -28,62 +28,6 @@ u8 gRandomBytes[256] =
 
 u8 sRandomSeed = 0;
 
-u32 Math_FixedPoint_Multiply(s32 op1, s32 op2)
-{
-    u32 op1a;   // ecx
-    u32 op2a;   // esi
-    s32 result; // eax
-
-    op1a = op1;
-    if (op1 < 0)
-        op1a = -op1;
-    op2a = op2;
-    if (op2 < 0)
-        op2a = -op2;
-    result = op2a * (op1a >> 16)
-           + (u16) op1a * (op2a >> 16)
-           + ((u16) op1a * (u32)(u16) op2a >> 16);
-    if ((op1 < 0) != (op2 < 0))
-        result = -result;
-    return result;
-}
-
-u32 Math_FixedPoint_Divide(s32 op1, s32 op2)
-{
-    s32 op1a;   // ebx
-    u32 op1b;   // edi
-    u32 op2a;   // ecx
-    u32 v5;     // esi
-    s32 v6;     // edi
-    s32 result; // eax
-
-    op1a = op1;
-    op1b = op1;
-    if (op1 < 0 && op1 != std::numeric_limits<s32>::min())
-    {
-        op1b = static_cast<u32>(-op1);
-    }
-    op2a = op2;
-    if (op2 < 0 && op2 != std::numeric_limits<s32>::min())
-    {
-        op2a = static_cast<u32>(-op2);
-    }
-    v5 = op1b % op2a;
-    v6 = op1b / op2a << 16;
-    if (op2a >= 0x1000000)
-    {
-        result = v5 % (op2a >> 8) / (op2a >> 16) + v6 + (v5 / (op2a >> 8) << 8);
-        op1a = op1;
-    }
-    else
-    {
-        result = ((v5 << 8) % op2a << 8) / op2a + v6 + ((v5 << 8) / op2a << 8);
-    }
-    if ((op1a < 0) != (op2 < 0))
-        result = -result;
-    return result;
-}
-
 s16 Math_RandomRangeSeeded(s16 min, s16 max, u8& seed)
 {
     // The same numbers as Math_RandomRange, from a seed of its own, so who uses them can't move the game's
@@ -153,35 +97,7 @@ u8 Math_NextRandom()
     return static_cast<u8>(GetGameAutoPlayer().Rng(random));
 }
 
-const u16 sSineTable_5466C4[64] = {
-    0, 1633, 3266, 4897, 6525, 8148, 9767, 11380,
-    12985, 14582, 16171, 17749, 19316, 20872, 22414, 23942,
-    25456, 26953, 28434, 29897, 31342, 32767, 34172, 35555,
-    36917, 38255, 39570, 40860, 42125, 43363, 44575, 45758,
-    46914, 48040, 49136, 50202, 51237, 52240, 53210, 54147,
-    55051, 55920, 56754, 57554, 58317, 59044, 59735, 60388,
-    61004, 61582, 62122, 62623, 63085, 63508, 63891, 64235,
-    64539, 64803, 65026, 65209, 65351, 65453, 65514, 65535};
-
-FP Math_Cosine(u8 v)
-{
-    if (v < 64u)
-    {
-        return FP_FromRaw(-sSineTable_5466C4[v]);
-    }
-
-    if (v < 128u)
-    {
-        return FP_FromRaw(-sSineTable_5466C4[127 - v]);
-    }
-
-    if (v < 192u)
-    {
-        return FP_FromRaw(sSineTable_5466C4[v - 128]);
-    }
-
-    return FP_FromRaw(sSineTable_5466C4[255 - v]);
-}
+// The sine table and Math_Cosine(u8), Math_Sine(u8) are in relive_lib/MathTrig.cpp (the editor places the doves of a bird portal with them)
 
 FP Math_Cosine(FP fp)
 {
@@ -204,12 +120,6 @@ FP Math_Sine(FP fp)
 {
     // May actually be Cosine -> Sine here ?? Damn maths :(
     return Math_Cosine(fp + FP_FromInteger(64));
-}
-
-FP Math_Sine(u8 v)
-{
-    // TODO: Relies on underflow
-    return Math_Cosine(v - 64);
 }
 
 s32 Math_Distance(s32 x1, s32 y1, s32 x2, s32 y2)

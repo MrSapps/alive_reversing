@@ -1,16 +1,30 @@
 #pragma once
 
 #include "relive_tlvs.hpp"
+#include "EditorEnumFieldTypes.hpp"
 #include "../Collisions.hpp"
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 // The concrete editor map object types (one per TLV) and their json (de)serialization live in
 // EditorMapObjects.cpp - they are only ever used through MapObjectBase and the factory registry, and
 // instantiating them in every editor TU dominated the editor's build time.
+
+enum class ThemedType;
+
+// What the game does with a switch field of a TLV (derived from the engine code; see SWITCH_ROLES.md for the source lines and what is unclear)
+enum class SwitchRole
+{
+    Reads,   // the object reads the switch (an input)
+    Writes,  // it sets it (an output)
+    Both,    // it does both on the same id
+    NotAnId, // named like a switch, but a value, a flag or a pairing number
+    Unused,  // the TLV has the field but the object never reads it
+};
 
 class IReflector
 {
@@ -18,71 +32,9 @@ public:
     virtual ~IReflector() { }
 
     virtual void Visit(const char* fieldName, ReliveTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveScale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Mudokon::Mud_TLV_Emotion& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BirdPortal::PortalSide& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_FlyingSlig::SpawnDelayStates& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Slig::DeathMode& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Slig::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveXDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveSwitchOp& field) = 0;
-    virtual void Visit(const char* fieldName, eLineTypes& field) = 0;
-    virtual void Visit(const char* fieldName, EReliveLevelIds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::reliveScreenChangeEffects& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ElectricWall::ElectricWallStartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Mudokon::MudJobs& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BirdPortal::PortalType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Door::DoorStates& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Door::DoorTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Lever::LeverSoundType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Lever::LeverSoundDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Hoist::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Hoist::GrabDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BoomMachine::PipeSide& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_EnemyStopper::StopDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_UXB::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Edge::GrabDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ShadowZone::Scale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MusicTrigger::MusicTriggerMusicType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MusicTrigger::TriggeredBy& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_InvisibleSwitch::InvisibleSwitchScale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_GasEmitter::GasColour& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BackgroundAnimation::BgAnimSounds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BackgroundAnimation::Layer& field) = 0;
-    virtual void Visit(const char* fieldName, relive::TBlendModes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftPoint::LiftPointStopType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_PullRingRope::PullRingSwitchSound& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_PullRingRope::PullRingSoundDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ContinuePoint::Scale& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ContinuePoint::spawnDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_WheelSyncer::OutputRequirement& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Drill::DrillBehavior& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Drill::DrillDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_TrapDoor::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftMover::YDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MotionDetector::InitialMoveDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_DoorFlame::Colour& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSlig::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSlig::CrawlDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_CrawlingSligButton::ButtonSounds& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::GlukkonTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::Facing& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::SpawnType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Glukkon::Behavior& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_FootSwitch::FootSwitchTriggerBy& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_SlogSpawner::StartDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Scrab::ScrabPatrolType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ScrabSpawner::SpawnDirection& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_Paramite::EntranceType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BellsongStone::BellsongTypes& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LightEffect::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_RingMudokon::MustFaceMud& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MeatSaw::Type& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_MeatSaw::StartState& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_LiftMudokon::Direction& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_BeeSwarmHole::MovementType& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ZBall::StartPos& field) = 0;
-    virtual void Visit(const char* fieldName, relive::Path_ZBall::Speed& field) = 0;
+#define RELIVE_EDITOR_DECLARE_ENUM_VISIT(enumName) virtual void Visit(const char* fieldName, enumName& field) = 0;
+    RELIVE_EDITOR_ENUM_FIELD_TYPES(RELIVE_EDITOR_DECLARE_ENUM_VISIT)
+#undef RELIVE_EDITOR_DECLARE_ENUM_VISIT
 
     virtual void Visit(const char* fieldName, RGB16& field) = 0;
 
@@ -95,6 +47,22 @@ public:
     virtual void Visit(const char* fieldName, s32& field) = 0;
 
     virtual void Visit(const char* fieldName, std::string& field) = 0;
+    // A switch field that takes a level switch number or the name of a global switch (SwitchId), and a list of them. Every TLV field of the type is reflected through these: nothing else to write when a
+    // field's type changes to SwitchId.
+    virtual void Visit(const char* fieldName, SwitchId& field) = 0;
+    virtual void Visit(const char* fieldName, std::vector<SwitchId>& field) = 0;
+    // A string chosen from the themes the data has for a type (a drop-down in the editor; the file is the same string)
+    // What the field just visited does (its tooltip)
+    virtual void Describe(const char* fieldName, const char* text) = 0;
+    // The game never reads this field for this object as it is set now (another field decides): greyed in the panel with the reason, the value kept
+    virtual void NotUsed(const char* /*fieldName*/, const char* /*reason*/) {}
+    // What the game does with the switch field just visited (an attribute of the field): the links, the Switches panel and SWITCH_ROLES.md are made from it. `source`: where in the engine, `note`: what it means
+    virtual void Role(const char* fieldName, SwitchRole role, const char* source, const char* note) = 0;
+    // A fact shown but not editable
+    virtual void VisitReadOnly(const char* fieldName, const std::string& text) = 0;
+    // A string chosen from a fixed list (a drop-down; the file has the string)
+    virtual void VisitChoice(const char* fieldName, std::string& field, const std::vector<std::string>& choices) = 0;
+    virtual void VisitTheme(const char* fieldName, std::string& field, ThemedType type) = 0;
 };
 
 // TODO: Move back to the editor src
@@ -179,6 +147,29 @@ public:
         return "";
     }
 
+    // A position the object keeps of its own besides its rectangle (where its picture is drawn: a security door's X and Y, a motion detector's device), false if it has none. The values are
+    // as the TLV holds them; one of 0 (AE) means "use the middle of the rectangle" and is not a place.
+    virtual bool OwnPosition(int& /*x*/, int& /*y*/) const
+    {
+        return false;
+    }
+    virtual void SetOwnPosition(int /*x*/, int /*y*/)
+    {
+    }
+    // The rectangle moved by (dx, dy): the own position goes with it, so the picture keeps its place against the rectangle (a value that is no place stays)
+    virtual void TranslateOwnPosition(int /*dx*/, int /*dy*/)
+    {
+    }
+    // Where the own position is by default against the rectangle: what the originals have (the middle of the rectangle, 36 above its bottom: the median of the security doors of AE)
+    virtual void DefaultOwnPosition(int& /*x*/, int& /*y*/) const
+    {
+    }
+
     virtual std::unique_ptr<MapObjectBase> Clone() const = 0;
+
+    // Copies the values of rhs (which must be the same concrete type) into this object, keeping
+    // this object's identity and its mBaseTlv pointer. Restoring an old state this way keeps
+    // every pointer to the object (its handle) valid.
+    virtual void AssignFrom(const MapObjectBase& rhs) = 0;
     virtual nlohmann::json SerializeObject() = 0;
 };

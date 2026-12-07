@@ -59,7 +59,6 @@ class Map final : public BaseMap
 public:
     Map(ResourceManager& resMan, relive::Factory& factory);
 
-    s16 GetOverlayId() override;
 
     BasePath& GetPath() override
     {
@@ -111,6 +110,7 @@ public:
 
     // A saved game's world, as the original game keeps it (SaveData::field_2B0_pSaveBuffer): the switch states, then two bytes
     // (flags and TLV specific meaning) for each TLV of each of the level's paths, in path, camera and TLV order
+    std::vector<BinaryPath*> PathsInIdOrder();
     void SaveBlyData(u8* pSaveBuffer, u32 bufferSize);
     // Puts the world of a loaded saved game back at its camera change, once the level's paths are loaded
     void PendBlyData(const u8* pSaveData, u32 dataSize);

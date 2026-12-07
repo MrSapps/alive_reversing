@@ -23,7 +23,7 @@ TEST(EditorAutomation, CameraAddSaveAndFg1LayerRoundTrip)
         ASSERT_TRUE(fg.save(fgImagePath)) << "failed to write the sample FG1 layer image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -57,6 +57,14 @@ TEST(EditorAutomation, CameraAddSaveAndFg1LayerRoundTrip)
     }
 
     ASSERT_TRUE(QFile::exists(pathDir + "/0fg.png")) << "camera foreground layer image was not saved to disk";
+
+    // The layers sidecar json is written when the path is saved, not on every layer change.
+    ASSERT_FALSE(QFile::exists(pathDir + "/0.json")) << "the layers file was written before the path was saved";
+    {
+        const auto resp = client.Call({{"cmd", "save_path_as"}, {"path", savePath.toStdString()}});
+        ASSERT_TRUE(resp.value("ok", false));
+        ASSERT_TRUE(resp.at("result").value("saved", false));
+    }
     ASSERT_TRUE(QFile::exists(pathDir + "/0.json")) << "FG1 layers sidecar json was not saved to disk";
 
     // The sidecar must actually list the foreground layer - this is what the engine reads to
@@ -119,7 +127,7 @@ TEST(EditorAutomation, PasteClampsBoundsAndPreservesSizeThroughEditAndReload)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -267,7 +275,7 @@ TEST(EditorAutomation, PasteClampsBoundsAndPreservesSizeThroughEditAndReload)
 // calls for every pasted line, same as it always has for every loaded one.
 TEST(EditorAutomation, PasteOfOversizedCollisionLineIntoSmallerPathShrinksToFit)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -325,20 +333,17 @@ TEST(EditorAutomation, PasteOfOversizedCollisionLineIntoSmallerPathShrinksToFit)
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
 }
 
-// Regression test for opening a path whose saved JSON already contains an out-of-bounds
-// collision line (e.g. hand-edited, or from before paste/map-resize bounds clamping existed):
-// the line must be moved back within the map's bounds as soon as the path is opened, and that
-// correction must not be undoable - undoing it back to the out-of-bounds error condition would
-// defeat the point of fixing it on load. EditorTab's constructor builds every collision line via
-// MakeResizeableArrowItem, whose ResizeableArrowItem ctor now self-clamps before any QUndoCommand
-// exists, so there's nothing on the undo stack that could ever put it back.
-TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineClampsOnLoadNonUndoably)
+// Opening a path whose saved JSON has a collision line running past the map's edge (the original
+// levels have some: the game reads them) leaves the line as the file has it: opening and saving an
+// unedited level must not change what the game does. The rule "inside the map" is enforced when the
+// user edits the line (moves or resizes it). Opening puts nothing on the undo stack.
+TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineLeavesItAsTheFileHasIt)
 {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_oob_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -392,20 +397,18 @@ TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineClampsOnLoadNonUnd
     ASSERT_FALSE(afterOpen.empty()) << "collision line missing after opening the path";
 
     const int afterOpenMaxX = std::max(afterOpen.at("x1").get<int>(), afterOpen.at("x2").get<int>());
-    EXPECT_LE(afterOpenMaxX, 1024) << "out-of-bounds line was not clamped to the map's bounds on load";
-    EXPECT_GE(std::min(afterOpen.at("x1").get<int>(), afterOpen.at("x2").get<int>()), 0);
+    EXPECT_EQ(afterOpenMaxX, 5000) << "the line was changed by opening the path";
 
     // Nothing should be on the undo stack for a freshly opened path - clicking undo must be a
     // no-op, not a way back to the on-disk out-of-bounds values.
     ASSERT_TRUE(client.Call({{"cmd", "click"}, {"target", "action_undo"}}).value("ok", false));
 
     const nlohmann::json afterUndo = FindKind(GetSceneItems(client), "collision_line");
-    EXPECT_EQ(afterUndo.value("x1", -1), afterOpen.value("x1", -2)) << "undo changed the clamped-on-load line - the load-time fix must not be undoable";
+    EXPECT_EQ(afterUndo.value("x1", -1), afterOpen.value("x1", -2)) << "undo changed a freshly opened line";
     EXPECT_EQ(afterUndo.value("y1", -1), afterOpen.value("y1", -2));
     EXPECT_EQ(afterUndo.value("x2", -1), afterOpen.value("x2", -2));
     EXPECT_EQ(afterUndo.value("y2", -1), afterOpen.value("y2", -2));
-    const int afterUndoMaxX = std::max(afterUndo.at("x1").get<int>(), afterUndo.at("x2").get<int>());
-    EXPECT_LE(afterUndoMaxX, 1024) << "undo put the line back outside the map's bounds";
+    EXPECT_EQ(std::max(afterUndo.at("x1").get<int>(), afterUndo.at("x2").get<int>()), 5000);
 
     StopEditor(editor);
     ASSERT_TRUE(editor.waitForFinished(5000)) << "editor did not exit after terminate()";
@@ -419,7 +422,7 @@ TEST(EditorAutomation, OpeningPathWithOutOfBoundsCollisionLineClampsOnLoadNonUnd
 // midpoint, and links mNext/mPrevious accordingly - fully undoable/redoable.
 TEST(EditorAutomation, ConnectCollisionsSnapsNearestEndsAndLinksNextPrevious)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -542,7 +545,7 @@ TEST(EditorAutomation, ConnectCollisionsSnapsNearestEndsAndLinksNextPrevious)
 // show a clear error instead of silently doing nothing or connecting an arbitrary subset.
 TEST(EditorAutomation, ConnectCollisionsRequiresExactlyTwoSelected)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -586,7 +589,7 @@ TEST(EditorAutomation, ConnectCollisionsRequiresExactlyTwoSelected)
 // click commits the real collision line at the two clicked points.
 TEST(EditorAutomation, AddCollisionClickToPlaceShowsGhostAndCreatesLine)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -680,7 +683,7 @@ TEST(EditorAutomation, AddCollisionClickToPlaceShowsGhostAndCreatesLine)
 // leave the tool usable again afterward (not "stuck" half-placed).
 TEST(EditorAutomation, AddCollisionClickToPlaceCancelledByEscape)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -726,7 +729,7 @@ TEST(EditorAutomation, AddCollisionClickToPlaceCancelledByEscape)
 // for as long as placement is active, like the grid-snap toggle actions.
 TEST(EditorAutomation, AddCollisionClickToPlaceSuppressesRubberBandAndTogglesButton)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -804,7 +807,7 @@ TEST(EditorAutomation, DeleteObjectUndoRedoAndSaveRemovesIt)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -894,7 +897,7 @@ TEST(EditorAutomation, DeleteCameraUndoRedoAndSaveRemovesCameraAndItsObjects)
         ASSERT_TRUE(main.save(mainImagePath)) << "failed to write the sample main camera image";
     }
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

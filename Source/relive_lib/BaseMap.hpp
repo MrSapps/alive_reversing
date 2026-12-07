@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "MapWrapper.hpp"
@@ -161,7 +162,12 @@ public:
 
     // --- Engine specific virtual interface ---
 
-    virtual s16 GetOverlayId() = 0;
+    // What the level of the current path says of itself (music, Mudokon counts: level_info.json)
+    const LevelInfo& GetLevelInfo() const { return mCurrentLevelInfo; }
+    // The throwable the next path says (path.json "throwable"), known at the start of a screen change as the compiled table was
+    PathThrowable NextThrowable();
+    // Whether the path the map is changing to is one the Elum is killed on the way into (path.json "kills_elum"): both paths are of the same level
+    bool NextPathKillsElum();
 
     // The engine specific Path object this map walks.
     virtual BasePath& GetPath() = 0;
@@ -305,7 +311,10 @@ public:
 
     bool mFreeAllAnimAndPalts = false;
 
-    s16 mOverlayId = 0;
+    // The throwable of the current path: taken from the next path's when a screen change starts
+    PathThrowable mThrowable = PathThrowable::eNone;
+    // The level info of the current path (set with mCurrentLevel and mCurrentPath)
+    LevelInfo mCurrentLevelInfo;
 
     CameraSwapEffects mCameraSwapEffect = CameraSwapEffects::eInstantChange_0;
     FmvIds mFmvIds;
@@ -315,6 +324,12 @@ public:
     // tools (speedrun auto-splitters) read via a fixed memory layout and can't be given a
     // string-based field without breaking that ABI.
     u16 mFmvPending = 0;
+
+    // The story of the game: game_config.json's rules (StoryRules.hpp), null before the game starts
+    std::shared_ptr<const class StoryConfig> mStory;
+    // Whether the game's flow treats the level as its menu or its credits (game_config.json menu_level, credits_level; the menu and the credits before it is read)
+    bool IsMenuLevel(EReliveLevelIds level) const;
+    bool IsCreditsLevel(EReliveLevelIds level) const;
     MapDirections mMapDirection = MapDirections::eMapLeft_0;
     BaseAliveGameObject* mAliveObj = nullptr;
     CamChangeStates mCamState = CamChangeStates::eInactive_0;
@@ -351,6 +366,8 @@ public:
     std::vector<Guid> mRestorePlatformsOrder;
     // What a restore has for the objects the camera's TLVs make, which come after the saved ones: run once they are made
     std::vector<std::function<void()>> mAfterCameraObjects;
+    // Run once, just before the camera's TLVs make their objects (the camera and its path are the loaded ones): a new game made in a level makes Abe here (NewGame.hpp)
+    std::function<void()> mBeforeCameraObjects;
 
 
     Camera* mCurrentCameras[5] = {};

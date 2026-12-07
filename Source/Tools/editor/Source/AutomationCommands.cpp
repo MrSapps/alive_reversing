@@ -11,7 +11,9 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
+#include <QSlider>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
@@ -20,6 +22,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QTabWidget>
 #include <QList>
 #include <QListWidget>
 #include <QMouseEvent>
@@ -47,6 +50,41 @@ namespace Automation
                     throw CommandError("no active modal dialog");
                 }
                 return modal;
+            }
+
+            // "@popup": the open pop-up (a combo box's list, a menu), which is not a child of any window
+            if (name == "@popup")
+            {
+                QWidget* popup = QApplication::activePopupWidget();
+                if (!popup)
+                {
+                    throw CommandError("no pop-up is open");
+                }
+                return popup;
+            }
+
+            // "@visible:<objectName>": the one widget of that name that is shown (the open tabs each have their own graphicsView, only the current tab's is visible)
+            static const std::string kVisiblePrefix = "@visible:";
+            if (name.rfind(kVisiblePrefix, 0) == 0)
+            {
+                const QString wanted = QString::fromStdString(name.substr(kVisiblePrefix.size()));
+                QWidget* found = nullptr;
+                for (QWidget* w : root->findChildren<QWidget*>(wanted))
+                {
+                    if (w->isVisible())
+                    {
+                        if (found)
+                        {
+                            throw CommandError("ambiguous visible target: " + name);
+                        }
+                        found = w;
+                    }
+                }
+                if (!found)
+                {
+                    throw CommandError("no visible widget named " + wanted.toStdString());
+                }
+                return found;
             }
 
             // Same idea as "@active_modal", one level deeper: QMessageBox's standard buttons
@@ -255,6 +293,7 @@ namespace Automation
             // from visualItemRect (column 0's row rect - public) combined with the requested
             // column's own viewport position/width (also public), rather than going through a
             // QModelIndex at all.
+            tree->doItemsLayout();
             const QRect rowRect = tree->visualItemRect(found);
             // Column 0 dead center can land on the expand/collapse branch arrow for a nested,
             // indented item (its horizontal position depends on depth) - a real left-click there
@@ -265,9 +304,14 @@ namespace Automation
             // the existing dead-center targeting.
             const int cellLeft = tree->columnViewportPosition(column);
             const int cellWidth = tree->columnWidth(column);
-            const int x = column == 0 ? (cellLeft + cellWidth - std::min(10, cellWidth / 2)) : (cellLeft + cellWidth / 2);
-            const QPoint center(x, rowRect.center().y());
+            // Column 0 is clicked a little inside the row's own rect (past the branch arrow, on its icon and text), not at the cell's far edge: the first click of a double-click can
+            // show a dock, which grows the window and narrows the tree, and a point at the edge of the wide cell is then outside it (as it would be for a person aiming at the row's name)
+            // "at": "right" aims at the far edge of the cell instead (where a person who clicks the empty part of a wide row would)
+            const bool farRight = request.value("at", std::string()) == "right";
+            const int x = column == 0 ? (farRight ? cellLeft + cellWidth - std::min(10, cellWidth / 2) : std::min(rowRect.x() + 20, cellLeft + cellWidth - 2)) : (cellLeft + cellWidth / 2);
             QWidget* viewport = tree->viewport();
+            // The column can be wider than the viewport (the window still being laid out, a long path name, a horizontal scrollbar): a point beyond the viewport hits no row and the click is lost
+            const QPoint center(std::clamp(x, 1, std::max(1, viewport->width() - 2)), rowRect.center().y());
 
             if (request.value("right_click", false))
             {
@@ -300,6 +344,10 @@ namespace Automation
             j["text"] = item->text(0).toStdString();
             j["expanded"] = item->isExpanded();
             j["selected"] = item->isSelected();
+            // the second column (a property row's value) and whether it is drawn in red (an unknown level, an undeclared switch)
+            j["text1"] = item->columnCount() > 1 ? item->text(1).toStdString() : std::string();
+            const QColor fg = item->columnCount() > 1 ? item->foreground(1).color() : QColor();
+            j["red1"] = item->columnCount() > 1 && item->foreground(1).style() != Qt::NoBrush && fg.red() > 200 && fg.green() < 100;
             nlohmann::json children = nlohmann::json::array();
             for (int i = 0; i < item->childCount(); ++i)
             {
@@ -484,13 +532,40 @@ namespace Automation
             {
                 dspin->setValue(value.get<double>());
             }
+            else if (auto* slider = qobject_cast<QSlider*>(widget))
+            {
+                slider->setValue(value.get<int>());
+            }
             else if (auto* check = qobject_cast<QCheckBox*>(widget))
             {
                 check->setChecked(value.get<bool>());
             }
+            else if (auto* colourDlg = qobject_cast<QColorDialog*>(widget))
+            {
+                // The property panel's colour editor: value is a colour name like "#102030".
+                // accept() emits colorSelected, the same signal a real "OK" click does.
+                colourDlg->setCurrentColor(QColor(QString::fromStdString(value.get<std::string>())));
+                colourDlg->accept();
+            }
+            else if (auto* tabs = qobject_cast<QTabWidget*>(widget))
+            {
+                tabs->setCurrentIndex(value.get<int>());
+            }
             else if (auto* combo = qobject_cast<QComboBox*>(widget))
             {
-                combo->setCurrentText(QString::fromStdString(value.get<std::string>()));
+                if (value.is_number_integer())
+                {
+                    combo->setCurrentIndex(value.get<int>());
+                }
+                else
+                {
+                    combo->setCurrentText(QString::fromStdString(value.get<std::string>()));
+                    // An editable drop-down commits when the user presses Enter or leaves it: the same signal
+                    if (combo->isEditable() && combo->lineEdit())
+                    {
+                        QMetaObject::invokeMethod(combo->lineEdit(), "editingFinished");
+                    }
+                }
             }
             else if (auto* listWidget = qobject_cast<QListWidget*>(widget))
             {
@@ -513,7 +588,7 @@ namespace Automation
             {
                 // The property panel's integer editor (BasicTypeProperty). setValue(v, true)
                 // emits valueChanged(v, false) - same signal BasicTypeProperty::GetEditorWidget
-                // connects to push a ChangeBasicTypePropertyCommand a real "type a value, press
+                // connects to make a property edit a real "type a value, press
                 // Enter" would via BigSpinBox::OnEditComplete (which only differs in emitting
                 // closeEditor=true, cosmetic - whether the transient editor widget is removed).
                 bigSpin->setValue(value.get<qint64>(), true);
@@ -672,6 +747,14 @@ namespace Automation
 
     nlohmann::json ExecuteCommand(QWidget* root, const std::string& cmd, const nlohmann::json& request)
     {
+        if (cmd == "focus")
+        {
+            // Gives a widget the keyboard focus, as a click in it does
+            QWidget* target = RequireWidget(ResolveTargetRequired(root, request));
+            target->window()->activateWindow();
+            target->setFocus(Qt::MouseFocusReason);
+            return nlohmann::json::object();
+        }
         if (cmd == "ping")
         {
             return nlohmann::json::object();

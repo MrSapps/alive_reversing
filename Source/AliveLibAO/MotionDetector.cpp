@@ -2,6 +2,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "MotionDetector.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
 #include "Sfx.hpp"
@@ -17,6 +18,7 @@
 #include "../relive_lib/ObjectIds.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
+#include "../relive_lib/SpriteDrawOffset.hpp"
 
 namespace AO {
 
@@ -34,7 +36,7 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
     GetAnimation().SetSwapXY(true);
     GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
     GetAnimation().SetRenderLayer(Layer::eLayer_Foreground_36);
-    mYOffset = 0;
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMotionDetector));
     mRGB.SetRGB(64, 0, 0);
     mObjectInLaser = false;
     mDontComeBack = true;
@@ -55,8 +57,10 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
     mTopLeftY = FP_FromInteger(pTlv->mTopLeftY);
     mBottomRightY = FP_FromInteger(pTlv->mBottomRightY);
 
-    mXPos = FP_FromInteger(pTlv->mDeviceX);
-    mYPos = FP_FromInteger(pTlv->mDeviceY);
+    // Where a motion detector's device is is MotionDetectorInit's
+    const FixedSpot devicePosition = MotionDetectorInit::Position(*pTlv, Placement::Game::eAo);
+    mXPos = FP_FromInteger(devicePosition.mX);
+    mYPos = FP_FromInteger(devicePosition.mY);
 
     mSpeed = FP_FromRaw(pTlv->mSpeedx256 << 8);
 
@@ -78,7 +82,7 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
             pMotionDetectors->mYPos = mBottomRightY;
 
             pMotionDetectors->SetSpriteScale(GetSpriteScale());
-            pMotionDetectors->mYOffset = 0;
+            pMotionDetectors->mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMotionDetector));
             mLaserId = pMotionDetectors->mBaseGameObjectId;
         }
     }
@@ -97,7 +101,7 @@ MotionDetector::MotionDetector(relive::Path_MotionDetector* pTlv, const Guid& tl
             pMotionDetectors->mXPos = mBottomRightX;
             pMotionDetectors->mYPos = mBottomRightY;
             pMotionDetectors->SetSpriteScale(GetSpriteScale());
-            pMotionDetectors->mYOffset = 0;
+            pMotionDetectors->mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eMotionDetector));
             mLaserId = pMotionDetectors->mBaseGameObjectId;
         }
     }

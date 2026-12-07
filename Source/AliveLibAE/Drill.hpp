@@ -3,6 +3,7 @@
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "../relive_lib/data_conversion/relive_tlvs.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
+#include "../relive_lib/DrillMotion.hpp"
 
 enum class DrillStates : s16
 {
@@ -56,11 +57,13 @@ public:
     FP StrokeSpeed() const;
     FP Offset() const
     {
-        return mXYOff;
+        FP offset = {};
+        offset.fpValue = mMotion.OffsetRaw();
+        return offset;
     }
     s32 Travel() const
     {
-        return mDrillDistance;
+        return mMotion.Distance();
     }
     // Frames until a parked one may start
     s32 PauseLeft() const;
@@ -68,7 +71,7 @@ public:
     s32 RestAfter() const;
     relive::Path_Drill::DrillDirection Direction() const
     {
-        return mDrillDirection;
+        return static_cast<relive::Path_Drill::DrillDirection>(mMotion.GetDirection());
     }
     PSX_RECT KillRect();
     const Guid& TlvId() const
@@ -77,31 +80,14 @@ public:
     }
 
 private:
+    static DrillMotion MakeMotion(const relive::Path_Drill& tlv);
     void EmitSparks();
     s16 DamageTouchingObjects();
 
 private:
-    DrillStates mState = DrillStates::eRestartCycle_0;
-    s16 mDrillDistance = 0;
+    // Where the drill is along its stroke and when the strokes start, turn and end: DrillMotion (the editor previews the same one). The object does what touches the world.
+    DrillMotion mMotion;
     s16 mDrillSwitchId = 0;
-    relive::Path_Drill::DrillDirection mDrillDirection = relive::Path_Drill::DrillDirection::eDown;
-    s16 mOnMinPauseTime = 0;
-    s16 mOnMaxPauseTime = 0;
-    s16 mOffMinPauseTime = 0;
-    s16 mOffMaxPauseTime = 0;
     Guid mTlvInfo;
-    s32 mOffTimer = 0;
     s32 mAudioChannelsMask = 0;
-    FP mAdjustedXPos = {};
-    FP mAdjustedYPos = {};
-    FP mInitialSpeed = {};
-    FP mCurrentSpeed = {};
-    FP mOffSpeed = {};
-    FP mXYOff = {};
-    bool mStartOff = false;
-    bool mToggleStartState_StartOn = false;
-    bool mUseId = false;
-    bool mToggle = false;
-    bool mSpeedChange = false;
-    bool mStartPosIsBottom = false;
 };

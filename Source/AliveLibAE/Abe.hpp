@@ -5,6 +5,7 @@
 #include "../relive_lib/SaveStateBase.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/GameObjects/BaseAbe.hpp"
+#include "../relive_lib/GameObjects/ThrowableCarry.hpp"
 
 class InvisibleEffect;
 
@@ -272,6 +273,7 @@ struct AbeSaveState final : public SaveStateBase
     u32 mAutoSayTimer;
     u32 mRingPulseTimer;
     s8 mBaseThrowableCount;
+    PathThrowable mThrowableType; // what the count is of
     bool mShrivel;
     s8 mHaveShrykull;
     s8 bHaveInvisiblity;
@@ -526,7 +528,6 @@ public:
     bool mLaughAtChantEnd = false;
     bool mPlayLedgeGrabSounds = false;
     bool mHaveHealing = false;
-    bool mMudancheeDone = false;
     s32 field_0_abe_timer = 0;
     s32 mRegenHealthTimer = 0;
     FP field_8_x_vel_slow_by = {};
@@ -537,6 +538,7 @@ public:
     s32 field_124_timer = 0;
     Guid mBirdPortalId;
     s8 mBaseThrowableCount = 0;
+    ThrowableCarry mThrowableCarry;
     Guid mThrowableId;
     s16 field_1A0_door_id = 0;
     s8 mThrowDirection = 0;
@@ -763,7 +765,6 @@ private:
     s16 mDstWellCamera = 0;
     PortalSubStates mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;
     bool mDoQuicksave = false;
-    bool mMudomoDone = false;
     s16 mSaveFileId = 0;
 
     using TAbeMotionFunction = decltype(&Abe::Motion_0_Idle_44EEB0);

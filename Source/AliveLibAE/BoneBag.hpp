@@ -28,7 +28,7 @@ public:
     BoneBag(relive::Path_BoneBag* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~BoneBag();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_BoneBag* pTlv, const Guid& tlvId);
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
@@ -36,6 +36,8 @@ public:
 private:
     Guid mTlvInfo;
     bool mHasBeenHit = false;
+    // The look has a harder hit (Sack_HardHit)
+    bool mThemeHasHardHit = true;
     bool mPlayWobbleSound = true;
     bool mForcePlayWobbleSound = true;
     FP mTlvVelX = {};

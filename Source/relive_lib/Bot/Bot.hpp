@@ -36,6 +36,10 @@ struct PathKnowledge final
     std::map<s32, s32> mExitUses;
     // With no plan otherwise, Sligs may be taken over across scales here (World::mTakeOverAcross)
     bool mAcrossScales = false;
+    // Something was given up here after Abe died at it again and again, and lifts away may be called back with their
+    // levers here (World::mCallLifts)
+    bool mDeathGiveUp = false;
+    bool mCallLifts = false;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
     // AO: throws at a group of mines (the cell thrown from, how) and the mines (their switches) each set off when last

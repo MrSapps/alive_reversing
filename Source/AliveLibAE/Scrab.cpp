@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Scrab.hpp"
+#include "../relive_lib/ObjectInit/ScrabInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Engine.hpp"
 #include "Map.hpp"
@@ -25,23 +26,6 @@
 #include "../relive_lib/FixedPoint.hpp"
 #include "QuikSave.hpp"
 
-static const TintEntry sScrabTints_560260[16] = {
-    {EReliveLevelIds::eMenu, 127u, 127u, 127u},
-    {EReliveLevelIds::eMines, 127u, 127u, 127u},
-    {EReliveLevelIds::eNecrum, 137u, 137u, 137u},
-    {EReliveLevelIds::eMudomoVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery, 127u, 127u, 127u},
-    {EReliveLevelIds::eBrewery_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eMudomoVault_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBarracks_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eBonewerkz_Ender, 127u, 127u, 127u},
-    {EReliveLevelIds::eCredits, 127u, 127u, 127u}};
 
 // TODO: repetition with `MainMenu.cpp`
 static const relive::SfxDefinition scrab_sScrabSfx_560330[9] = {
@@ -140,14 +124,11 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, relive::Path_ScrabSpaw
         SetScale(Scale::Fg);
     }
 
-    if (spawnDirection == relive::Path_ScrabSpawner::SpawnDirection::eLeft)
-    {
-        mXPos -= ScaleToGridSize(GetSpriteScale());
-    }
-    else if (spawnDirection == relive::Path_ScrabSpawner::SpawnDirection::eRight)
-    {
-        mXPos += ScaleToGridSize(GetSpriteScale());
-    }
+    // Where a Scrab starts (a grid to the side for a spawner's) and the floor under it are ScrabInit's (the spawner's direction is its input)
+    ScrabInit::RunTime initRunTime;
+    initRunTime.mSpawnDirection = spawnDirection == relive::Path_ScrabSpawner::SpawnDirection::eLeft ? ScrabInit::SpawnDirection::eLeft : spawnDirection == relive::Path_ScrabSpawner::SpawnDirection::eRight ? ScrabInit::SpawnDirection::eRight : ScrabInit::SpawnDirection::eNone;
+    const ScrabInit::Result init = ScrabInit::Run(*pTlv, Placement::Game::eAe, initRunTime, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
 
     mAttackDelay = pTlv->mAttackDelay;
     mPatrolTypeRunOrWalkChance = pTlv->mPatrolTypeRunOrWalkChance;
@@ -164,14 +145,25 @@ Scrab::Scrab(relive::Path_Scrab* pTlv, const Guid& tlvId, relive::Path_ScrabSpaw
     mRoarRandomly = pTlv->mRoarRandomly;
     mPersistant = pTlv->mPersistant;
 
-    if (!OnFloor())
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
+    {
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
+        ToStand();
+        if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 ||
+            BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
+        {
+            PlatformCollide();
+        }
+    }
+    else
     {
         mCurrentMotion = eScrabMotions::Motion_8_JumpToFall;
         vUpdateAnim();
         SetUpdateDelay(30);
     }
 
-    SetTint(sScrabTints_560260, mMap.mCurrentLevel);
+    SetLevelTint("scrab");
 
     SetDoPurpleLightEffect(true);
 
@@ -441,7 +433,7 @@ Scrab::~Scrab()
     if (sControlledCharacter == this)
     {
         sControlledCharacter = gAbe;
-        if (mMap.mNextLevel != EReliveLevelIds::eMenu)
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
         {
             mMap.SetActiveCam(
                 mAbeLevel,
@@ -468,32 +460,6 @@ void Scrab::VOnTrapDoorOpen()
 void Scrab::vUpdateAnim()
 {
     GetAnimation().Set_Animation_Data(GetAnimRes(sScrabMotionAnimIds[static_cast<u32>(mCurrentMotion)]));
-}
-
-s16 Scrab::OnFloor()
-{
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(30),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
-    {
-        mYPos = hitY;
-        ToStand();
-        if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 ||
-            BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
-        {
-            PlatformCollide();
-        }
-        return true;
-    }
-    return false;
 }
 
 const FP velx_input_entries_546D84[8] = {

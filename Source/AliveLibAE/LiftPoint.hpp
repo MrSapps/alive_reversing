@@ -39,7 +39,7 @@ public:
     LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~LiftPoint();
     
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_LiftPoint* pTlv, const Guid& tlvId);
 
     virtual void VRender(OrderingTable& ot) override;
     virtual void VUpdate() override;
@@ -76,6 +76,7 @@ public:
 private:
     relive::Path_LiftPoint::LiftPointStopType mLiftPointStopType = relive::Path_LiftPoint::LiftPointStopType::eTopFloor;
     Guid mRopeId2;
+    std::string mRopeTheme;
     Guid mRopeId1;
     Animation mLiftWheelAnim = {};
     Animation mPulleyAnim = {};
@@ -90,4 +91,6 @@ private:
     bool mMoveToFloorLevel = false;
     bool mKeepOnMiddleFloor = false;
     bool mIgnoreLiftMover = false;
+    bool mWheelSqueaksEveryFrame = false;
+    bool mWheelInFrontOfLift = false;
 };

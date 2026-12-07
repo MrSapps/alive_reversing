@@ -300,6 +300,11 @@ inline void to_json(nlohmann::json& j, const SaveData& p)
         {"current_controller_idx", p.mCurrentControllerIdx},
         {"save_buffer", p.field_2B0_pSaveBuffer},
     };
+    // What the count is of, written when something is carried (a save from before has none: it is the path's)
+    if (p.mAbe_ThrowableType != PathThrowable::eNone)
+    {
+        j["abe_throwable_type"] = PathThrowableName(p.mAbe_ThrowableType);
+    }
 }
 
 inline void from_json(const nlohmann::json& j, SaveData& p)
@@ -330,6 +335,11 @@ inline void from_json(const nlohmann::json& j, SaveData& p)
     j.at("abe_gnframe").get_to(p.mAbe_GnFrame);
     j.at("abe_timer").get_to(p.mAbe_Timer);
     j.at("abe_throwable_count").get_to(p.mAbe_ThrowableCount);
+    p.mAbe_ThrowableType = PathThrowable::eNone;
+    if (j.contains("abe_throwable_type"))
+    {
+        PathThrowableByName(j["abe_throwable_type"].get<std::string>(), p.mAbe_ThrowableType);
+    }
     j.at("abe_paramonia_done").get_to(p.mAbe_ParamoniaDone);
     j.at("abe_scrabania_done").get_to(p.mAbe_ScrabaniaDone);
     j.at("abe_ring_pulse_timer").get_to(p.mAbe_RingPulseTimer);

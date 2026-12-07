@@ -48,7 +48,7 @@ public:
     LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~LiftPoint();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_LiftPoint* pTlv, const Guid& tlvId);
 
     virtual void VRender(OrderingTable& ot) override;
     virtual void VUpdate() override;
@@ -84,6 +84,8 @@ private:
 
     relive::Path_LiftPoint::LiftPointStopType mLiftPointStopType = relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly;
     Guid mRopeId2 = {};
+    std::string mRopeTheme;
+    s32 mRopeXOffsets[2] = {};
     Guid mRopeId1 = {};
     Animation mLiftWheelAnim;
     Animation mPulleyAnim;

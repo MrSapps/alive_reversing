@@ -1,0 +1,5 @@
+# The game_config.json a mod has is laid over the game's section by section (DATA_DRIVEN.md section 16): the effective file and what the engine made of it are dumped
+timeout 120
+wait_frames 10
+dump_game_config ${OUT}
+quit

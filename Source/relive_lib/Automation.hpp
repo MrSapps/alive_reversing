@@ -10,6 +10,7 @@
 
 class BaseMap;
 class FileSystem;
+class SpawnDump;
 class ResourceManager;
 namespace Bot {
 class Bot;
@@ -22,9 +23,10 @@ class Bot;
 //
 //   start <level> <path> <camera> [<x> <y> [half]]
 //       Start a new game at a camera, like the menus' level select: no movies, Abe made and put at
-//       world position (x, y), or near the middle of the camera. Levels are named as in the path
-//       JSON files, e.g. rupture_farms (see data_conversion/EnumSerialization.hpp). With half, Abe
-//       is at half scale on the background layer, for a start on a background floor.
+//       world position (x, y), or near the middle of the camera. half: Abe at half scale, in the background (sprite scale 0.5,
+//       Scale::Bg, the half scale Abe layer), as a door out into the background makes him; for standing him on a background floor.
+//       His x is put where it is asked, so for a position he can walk to, give one on the grid (see Grid.cpp). Levels are named as in the path
+//       JSON files, e.g. rupture_farms (see data_conversion/EnumSerialization.hpp).
 //   wait_frames <n>
 //       Let n frames run. A modal's frames (the pause menu, a movie) count too.
 //   wait_until in_game
@@ -52,6 +54,15 @@ class Bot;
 //   healing
 //       AE only. Gives Abe the healing power he has in Necrum once both vault trials are done (his chant
 //       then cures sick Mudokons), so that Necrum's last part can be started at without playing the trials.
+//   take_damage <victim type> <damaging type>
+//       The live object of the first type nearest to the controlled character is hit as by an object of the second (a type name as dump_objects shows it,
+//       e.g. take_damage eMudokon eScrab): through its own VTakeDamage, so a knockback or a death plays as in the game.
+//   kill_mudokon
+//       AE only. The Mudokon nearest to the controlled character dies as the game counts a death (health 0, taken away): its destructor tallies it against the Zulag the camera is in.
+//       dump_state then has "killed_mudokons", "rescued_mudokons" and "killed_per_zulag".
+//   give_throwables <count> [rock|meat|bone|grenade]
+//       Abe has that many more throwables, as if he had picked them up (both games). The type is what he then carries if he carried none; with none given a throw makes
+//       the one the path says (its "throwable"), as before the type was kept.
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
@@ -61,15 +72,20 @@ class Bot;
 //       Fail unless the controlled character has that type name (as dump_objects shows it, e.g. eElum).
 //   checkpoint
 //       AO only. Save what dying goes back to, as touching a continue point does.
+//   expect_abe_near <x> <y> <range>
+//       Fail unless the controlled character is within range of that world position on both x and y.
 //   screenshot <file.png>
 //       The next frame's 640x240 framebuffer, before it's scaled to the window.
 //   dump_state <file.json>
 //       The game, level/path/camera, frame numbers, whether a movie or other modal is running.
+//       (AE: also "zulag_number" and "muds_in_area", the area the camera is in.)
 //   dump_objects <file.json>
 //       Every game object, with its position and animation (blend mode, tint, layer...).
 //   fmv <name>
 //       Play a movie (e.g. BA1114), the way the game's camera changes do. It takes over the main loop
 //       until it ends or is skipped: wait_frames counts its frames, and quit quits through it.
+//       `hold confirm 5` (or back or pause) skips it, as a pad's button does; a movie that a door or a camera change plays
+//       runs at its own pace on the wall clock, so a script that does not skip it waits the movie's length.
 //   music <type> [<owner> [<flag4> [<flag20>]]]
 //       Ask the game's MusicController for a music type (name or number, see SoundDebug.hpp) as
 //       abe (default), other (a second dummy object) or none, with the controller's two flags.
@@ -103,11 +119,16 @@ class Bot;
 //       Skipped when the controlled character is dead, as a quicksave isn't taken then.
 //   expect_restore_checks
 //       Fail if any restore_check did.
+//   save_game <file.json> / load_game <file.json>
+//       Write the game as a file the way the pause menu saves (AE: the quicksave; AO: the game's save file, AO::SaveData) and start from one
+//       (what the menu's load does). A save of a mod level carries the level's name.
 //   quicksave
 //       Take a quicksave (AE's DoQuicksave, AO's quicksave) into memory.
 //   quickload
 //       Restore the last quicksave and wait for the camera to load. With hash_log, the lines after
 //       it should repeat the ones after the quicksave if a restore is exact.
+//   (A script runs with the frame skip off: the game never leaves a frame undrawn when it takes long, so screenshot gets the
+//   frame the script asked for on a loaded machine. With it on, 1 run in 6 with the CPU busy got the frame after.)
 //   draw <0|1>
 //       0: run frames without drawing or showing them and without waiting for the frame time (much faster, the
 //       game's state is the same). Screenshots need 1, the default.
@@ -147,6 +168,17 @@ class Bot;
 //       The bot's nav graph of the current path as text: its floors, and every edge that isn't a plain step.
 //   bot_trace <file>
 //       From now on, a line per frame of what Abe does and the buttons held, written when the script ends.
+//   spawn_record <file>
+//       From now on, record every object the level data makes (what each TLV's factory function adds to the
+//       game's objects, the extra objects some TLVs make too) and write them, sorted, one line each, to the
+//       file when the script ends: the level, path and camera of the start that loaded them, the TLV's id,
+//       type and rectangle, the object, where it is, its scale, facing and starting animation, and whether it
+//       is standing on a collision line. While it's on, each start clears the path's "already made" flags first,
+//       so that every start makes what its camera loads from a fresh path, as a first visit would.
+//   spawn_snapshot
+//       Add to the lines of the objects made since the last one how each is a frame later (still there, where,
+//       on a line). A script does start, wait_frames 1, spawn_snapshot for each camera (see
+//       Source/Tools/placement_baseline).
 //   timeout <seconds>
 //       Fail if the script is still running after this long, counted from the start (default 120).
 //   quit
@@ -169,6 +201,25 @@ public:
     static bool Parse(const std::string& script, std::vector<Command>& commands, std::string& error);
 
     Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Command> commands);
+
+    // True if a command begins a new game: then the game_config's own start must not also begin one
+    bool BeginsANewGame() const
+    {
+        for (const Command& command : mCommands)
+        {
+            if (command.mName == "start")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // For -start: run the commands (a `start`), then leave the game to the player instead of quitting; none of what a script run changes (the sound debug's script frame, the timeout) applies
+    void SetPlayMode()
+    {
+        mPlayMode = true;
+    }
     ~Automation();
 
     enum class Result
@@ -203,6 +254,7 @@ private:
     void LogHash(BaseMap& map);
     void FlushHashLog();
     std::string StateJson(BaseMap& map) const;
+    void FlushSpawnDump();
     std::string ObjectsJson() const;
     void Fail(const Command& command, const std::string& why);
 
@@ -212,7 +264,11 @@ private:
     std::size_t mNextCommand = 0;
     bool mFailed = false;
 
+    bool mPlayMode = false;
     u32 mStartTicks = 0;
+    // The timeout clock starts with the first command, not with the process: a first run on data that is still converting (the movies) took more than the default 120 seconds before the script began
+    bool mClockStarted = false;
+    bool mSpawnPended = false; // the spawn command has asked for the animations of what it makes and waits for the loading wait
     u32 mTimeoutMs = 120 * 1000;
     // Frames started since the script began
     u32 mFrames = 0;
@@ -257,6 +313,10 @@ private:
     std::vector<u32> mReplay;
     std::size_t mReplayAt = 0;
     u32 mReplayStartFrame = 0;
+
+    // spawn_record's recorder and where it writes
+    std::unique_ptr<SpawnDump> mSpawnDump;
+    std::string mSpawnDumpPath;
 
     // The invisibility effect the invisible command made
     Guid mInvisibleEffectId;

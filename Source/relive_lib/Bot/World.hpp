@@ -590,7 +590,7 @@ struct World final
     // Rocks Abe has on him, and those lying about
     s32 mRocks = 0;
     // What he has on him (mRocks) and what the sacks give are rocks, not grenades, bones or meat (the level's throwable,
-    // gThrowableFromOverlayId): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
+    // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
@@ -1104,6 +1104,10 @@ struct World final
     // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
     // no plan without it, Bot::NoPlanAtAll)
     bool mTakeOverAcross = false;
+    // AE: a lift a lever's mover sends away, its switch on with the lift ridden off (or sent back by a rewind), may be called back with
+    // that lever (switch off and on again, Domain's LiftCalls): the bot's, for the planner, a last resort once Abe has been killed
+    // into giving something up in the path and there is no way out without it (Bot::Replan)
+    bool mCallLifts = false;
     // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
     std::set<u32> mScrabsKilled;
     std::map<u32, s32> mScrabParked;

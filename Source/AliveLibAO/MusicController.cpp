@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "../relive_lib/Function.hpp"
 #include "MusicController.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "Midi.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "Abe.hpp"
@@ -17,110 +18,6 @@ namespace AO {
 static MusicController* sMusicController = nullptr;
 
 static s32 sMusicTime = 0;
-
-struct MusicController_Record3_Sub final
-{
-    s32 field_0_count;
-    s16 field_4_min;
-    s16 field_6_max;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record3_Sub, 8);
-
-struct MusicController_Record3 final
-{
-    MusicController_Record3_Sub field_0[3];
-    s16 field_18;
-    s16 field_1A;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record3, 0x1C);
-
-const MusicController_Record3 rec3s_4CD798[16] = {
-    {{{640, 112, 116}, {-1, 107, 111}, {-1, 0, 0}}, 1u, 0u},
-    {{{320, 97, 100}, {640, 94, 96}, {-1, 90, 93}}, 1u, 0u},
-    {{{512, 81, 85}, {1024, 76, 80}, {-1, 71, 75}}, 1u, 0u},
-    {{{640, 54, 57}, {1280, 51, 53}, {-1, 48, 50}}, 4u, 0u},
-    {{{512, 64, 64}, {1024, 63, 63}, {-1, 62, 62}}, 1u, 0u},
-    {{{640, 40, 44}, {-1, 35, 39}, {-1, 0, 0}}, 1u, 0u},
-    {{{640, 40, 44}, {-1, 35, 39}, {-1, 0, 0}}, 1u, 0u},
-    {{{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{640, 14, 18}, {1280, 9, 13}, {-1, 6, 8}}, 1u, 0u},
-    {{{448, 27, 28}, {896, 25, 26}, {-1, 23, 24}}, 1u, 0u},
-    {{{640, 112, 116}, {-1, 107, 111}, {-1, 0, 0}}, 1u, 0u},
-    {{{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{320, 97, 100}, {640, 94, 96}, {-1, 90, 93}}, 1u, 0u},
-    {{{-1, 68, 68}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, 32, 32}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u}};
-
-struct MusicController_Record final
-{
-    s16 field_0_seqIdx;
-    s16 field_2;
-    s32 field_4;
-    s16 field_8_bAmibentEnabled;
-    s16 field_A;
-    s16 field_C;
-    s16 field_E;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record, 0x10);
-
-const MusicController_Record array_1_stru_4CD958[] = {
-    {-1, 0, 1, 1, 0, 0, 0},
-    {101, 0, 20, 0, 0, 0, 0},
-    {87, 0, 16, 0, 0, 0, 0},
-    {59, 0, 20, 0, 0, 0, 0},
-    {65, 0, 16, 0, 0, 0, 0},
-    {45, 0, 16, 0, 0, 0, 0},
-    {45, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {20, 0, 20, 0, 0, 0, 0},
-    {29, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {101, 0, 20, 0, 0, 0, 0},
-    {65, 0, 16, 0, 0, 0, 0},
-    {29, 0, 16, 0, 0, 0, 0}};
-
-const MusicController_Record array_2_stru_4CDA58[] = {
-    {-1, 0, 1, 1, 0, 0, 0},
-    {102, 0, 20, 0, 0, 0, 0},
-    {88, 0, 16, 0, 0, 0, 0},
-    {60, 0, 20, 0, 0, 0, 0},
-    {66, 0, 16, 0, 0, 0, 0},
-    {46, 0, 16, 0, 0, 0, 0},
-    {46, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {21, 0, 20, 0, 0, 0, 0},
-    {30, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {102, 0, 20, 0, 0, 0, 0},
-    {66, 0, 16, 0, 0, 0, 0},
-    {30, 0, 16, 0, 0, 0, 0}};
-
-const MusicController_Record array_3_stru_4CDB58[] = {
-    {-1, 0, 1, 1, 0, 0, 0},
-    {103, 0, 20, 0, 0, 0, 0},
-    {89, 0, 16, 0, 0, 0, 0},
-    {61, 0, 20, 0, 0, 0, 0},
-    {67, 0, 16, 0, 0, 0, 0},
-    {47, 0, 16, 0, 0, 0, 0},
-    {47, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {22, 0, 20, 0, 0, 0, 0},
-    {31, 0, 16, 0, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {-1, 0, 1, 1, 0, 0, 0},
-    {103, 0, 20, 0, 0, 0, 0},
-    {67, 0, 16, 0, 0, 0, 0},
-    {31, 0, 16, 0, 0, 0, 0},
-
-    // TODO: Are these part of something else?
-    {20, 20, 1310736, 16, 16, 16, 1},
-    {20, 16, 65556, 1, 20, 16, 16}};
 
 struct MusicController_Record2 final
 {
@@ -370,7 +267,7 @@ void MusicController::VUpdate()
 {
     MusicController::UpdateMusicTime();
     SoundDebug::MusicScope scope;
-    SoundDebug::LogSeqCall("VUPDATE %d %d %d", static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel)), field_16_bScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0);
+    SoundDebug::LogSeqCall("VUPDATE %d %d %d", (LevelRegistry::IsModLevel(mMap.mCurrentLevel) ? -1 : static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel))), field_16_bScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0);
 
     if (EventGet(Event::kEventDeathReset))
     {
@@ -405,6 +302,8 @@ void MusicController::VUpdate()
             }
 
             field_18_level = mMap.mCurrentLevel;
+            // What this level plays (level_info.json), taken when the level is
+            mEnvironment = mMap.GetLevelInfo().mSound;
 
             if (field_10_bEnableMusic)
             {
@@ -703,20 +602,10 @@ void MusicController::UpdateMusic()
         switch (field_3A_type)
         {
             case MusicTypes::eAbeOnElum_1:
-                if (field_18_level == EReliveLevelIds::eLines)
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("abe_on_elum"))
                 {
-                    idx = 86;
-                    field_34_sync_after_beats = 16;
-                }
-                else if (field_18_level == EReliveLevelIds::eForest)
-                {
-                    idx = 58;
-                    field_34_sync_after_beats = 20;
-                }
-                else if (field_18_level == EReliveLevelIds::eDesert)
-                {
-                    idx = 19;
-                    field_34_sync_after_beats = 20;
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
                 }
                 else
                 {
@@ -746,10 +635,10 @@ void MusicController::UpdateMusic()
                 [[fallthrough]];
             case MusicTypes::eSlogChase_5:
             {
-                const MusicController_Record* pRec = field_3A_type == MusicTypes::eChase_4 ? &array_1_stru_4CD958[static_cast<s32>(MapWrapper::ToAO(field_18_level))] : &array_2_stru_4CDA58[static_cast<s32>(MapWrapper::ToAO(field_18_level))];
-                idx = pRec->field_0_seqIdx;
-                field_24_bAmbientMusicEnabled = pRec->field_8_bAmibentEnabled;
-                field_34_sync_after_beats = pRec->field_4;
+                const SoundEnvironment::MusicRecord rec = mEnvironment.Record(field_3A_type == MusicTypes::eChase_4 ? "chase" : "slog_chase");
+                idx = rec.mSeq;
+                field_24_bAmbientMusicEnabled = rec.mAmbient ? 1 : 0;
+                field_34_sync_after_beats = rec.mBeat;
                 field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
                 break;
             }
@@ -757,10 +646,10 @@ void MusicController::UpdateMusic()
             case MusicTypes::ePossessed_6:
                 if (field_44_bTypeChanged)
                 {
-                    const MusicController_Record* pRec = &array_3_stru_4CDB58[static_cast<s32>(MapWrapper::ToAO(field_18_level))];
-                    idx = pRec->field_0_seqIdx;
-                    field_34_sync_after_beats = pRec->field_4;
-                    field_24_bAmbientMusicEnabled = pRec->field_8_bAmibentEnabled;
+                    const SoundEnvironment::MusicRecord rec = mEnvironment.Record("possessed");
+                    idx = rec.mSeq;
+                    field_34_sync_after_beats = rec.mBeat;
+                    field_24_bAmbientMusicEnabled = rec.mAmbient ? 1 : 0;
                     field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
                 }
                 else
@@ -781,10 +670,10 @@ void MusicController::UpdateMusic()
                 break;
 
             case MusicTypes::eIntenseChase_8:
-                if (mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom)
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("intense_chase"))
                 {
-                    idx = 102;
-                    field_34_sync_after_beats = 1;
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
                 }
                 else
                 {
@@ -816,15 +705,10 @@ void MusicController::UpdateMusic()
             case MusicTypes::eType11:
                 if (field_44_bTypeChanged)
                 {
-                    if (field_18_level == EReliveLevelIds::eForestChase)
+                    if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("type11"))
                     {
-                        idx = 69;
-                        field_34_sync_after_beats = 16;
-                    }
-                    else if (field_18_level == EReliveLevelIds::eDesertEscape)
-                    {
-                        idx = 33;
-                        field_34_sync_after_beats = 16;
+                        idx = pOverride->mSeq;
+                        field_34_sync_after_beats = pOverride->mSync;
                     }
                     else
                     {
@@ -847,15 +731,10 @@ void MusicController::UpdateMusic()
                 break;
 
             case MusicTypes::eType12:
-                if (field_18_level == EReliveLevelIds::eForestChase)
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("type12"))
                 {
-                    idx = 70;
-                    field_34_sync_after_beats = 16;
-                }
-                else if (field_18_level == EReliveLevelIds::eDesertEscape)
-                {
-                    idx = 34;
-                    field_34_sync_after_beats = 32;
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
                 }
                 else
                 {
@@ -966,21 +845,19 @@ void MusicController::UpdateAmbiance()
             s16 random = -1;
             if (field_3A_type == MusicTypes::eType0)
             {
-                const MusicController_Record3* pRec = &rec3s_4CD798[static_cast<s32>(MapWrapper::ToAO(field_18_level))];
-                for (const MusicController_Record3_Sub& rec : pRec->field_0)
+                for (const SoundEnvironment::Ambient& rec : mEnvironment.mAmbient)
                 {
                     const auto diff = GetMusicTime() - field_2C_music_start_time;
-                    if (rec.field_0_count < 0 || diff < rec.field_0_count)
+                    if (rec.mCount < 0 || diff < rec.mCount)
                     {
-                        random = MusicRandom(rec.field_4_min, rec.field_6_max);
+                        random = MusicRandom(rec.mMin, rec.mMax);
                         break;
                     }
                 }
             }
             else
             {
-                const MusicController_Record3* pRec = &rec3s_4CD798[static_cast<s32>(MapWrapper::ToAO(field_18_level))];
-                random = MusicRandom(pRec->field_0[0].field_4_min, pRec->field_0[0].field_6_max);
+                random = MusicRandom(mEnvironment.mAmbient[0].mMin, mEnvironment.mAmbient[0].mMax);
             }
 
             if (random < 0)
@@ -993,7 +870,7 @@ void MusicController::UpdateAmbiance()
             {
                 // Play new track
                 field_26_ambient_seq = rec2s_4CD5A8[random].field_0_idx;
-                SND_SEQ_Play(field_26_ambient_seq, rec3s_4CD798[static_cast<s32>(MapWrapper::ToAO(field_18_level))].field_18, field_4C_current_vol, field_4C_current_vol);
+                SND_SEQ_Play(field_26_ambient_seq, mEnvironment.mAmbientRepeat, field_4C_current_vol, field_4C_current_vol);
                 field_28_amibent_seq_duration = GetMusicTime() + rec2s_4CD5A8[random].field_2_duration;
             }
         }

@@ -10,7 +10,6 @@
 #include "../relive_lib/Events.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
 #include "../relive_lib/PathDataExtensionsTypes.hpp"
-#include "PathData.hpp"
 #include "Path.hpp"
 #include "Map.hpp"
 #include "HintFlyData.hpp"

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "MineCar.hpp"
+#include "../relive_lib/ObjectInit/MineCarInit.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "stdlib.hpp"
@@ -60,22 +61,15 @@ MineCar::MineCar(relive::Path_MineCar* pTlv, const Guid& tlvId, s32 /*a4*/, s32 
         SetScale(Scale::Bg);
     }
 
-    MapFollowMe(true);
+    // Where a mine car is (x on the grid, then the floor under it) is MineCarInit's; MapFollowMe is the camera edge handling
+    const MineCarInit::Result init = MineCarInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     field_118_tlvInfo = tlvId;

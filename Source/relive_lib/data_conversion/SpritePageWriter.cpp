@@ -1,4 +1,5 @@
 #include "SpritePageWriter.hpp"
+#include "../Themes.hpp"
 #include "PNGFile.hpp"
 #include "../ResourceManager.hpp"
 #include "../SpriteAtlasPacker.hpp"
@@ -163,6 +164,12 @@ static LayerFiles FindLayerFiles(const PageLayer& layer)
         if (EndsWith(name, SpritePageWriter::kPackedJsonExtension))
         {
             files.mPackedJsons.push_back(name);
+            continue;
+        }
+
+        // A theme's own data is not an animation (Themes.hpp)
+        if (path.filename() == Themes::kDataFileName)
+        {
             continue;
         }
 
@@ -552,6 +559,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     }
     if (!anyPage)
     {
+        LOG_INFO("Sprite pages: stale, there are none");
         return true;
     }
 
@@ -559,6 +567,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     const std::string manifestPath = (std::filesystem::path(layers[0]) / kManifestPath).generic_string();
     if (fs.LoadToString(manifestPath.c_str()) != BuildManifest(sources, pageSize))
     {
+        LOG_INFO("Sprite pages: stale, %s is not what the sheets and the page size of %u say", manifestPath.c_str(), pageSize);
         return true;
     }
 
@@ -567,6 +576,7 @@ bool SpritePageWriter::PagesStale(const std::vector<std::string>& layers, u32 pa
     {
         if (files.mNewestSource > oldestPage)
         {
+            LOG_INFO("Sprite pages: stale, a sheet is newer than the oldest page");
             return true;
         }
     }

@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../relive_lib/LcdLayout.hpp"
+#include "../relive_lib/MeterLayout.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "ColourfulMeter.hpp"
@@ -32,36 +34,13 @@ ColourfulMeter::ColourfulMeter(relive::Path_ColourfulMeter* pTlv, const Guid& tl
     mTextX = FP_GetExponent((FP_FromInteger(pTlv->mTopLeftX)) - gScreenManager->CamXPos());
     mTextY = FP_GetExponent((FP_FromInteger(pTlv->mTopLeftY)) - gScreenManager->CamYPos());
 
-    mBarCount = kMeterBarsXCount / mNumberOfMeterBars + 1;
-
-    if (mNumberOfMeterBars == 4)
-    {
-        mBarCount = 5;
-    }
-    else if (mNumberOfMeterBars == 5)
-    {
-        mBarCount = 4;
-    }
+    mBarCount = static_cast<s16>(MeterLayout::BarsPerMeter(mNumberOfMeterBars));
 
     mStartingSwitchState = static_cast<s16>(SwitchStates_Get(mSwitchId));
     mStartFilled = pTlv->mStartFilled;
     mMinesAlarmCountdown = pTlv->mMinesAlarmCountdown;
 
-    if (mStartFilled)
-    {
-        if (mStartingSwitchState)
-        {
-            mPolysToRenderCount = 0;
-        }
-        else
-        {
-            mPolysToRenderCount = kMeterBarsXCount;
-        }
-    }
-    else
-    {
-        mPolysToRenderCount = mBarCount * gTotalMeterBars;
-    }
+    mPolysToRenderCount = static_cast<s16>(MeterLayout::InitialBars(mStartFilled, mStartingSwitchState != 0, mBarCount, gTotalMeterBars));
 }
 
 ColourfulMeter::~ColourfulMeter()
@@ -93,8 +72,9 @@ void ColourfulMeter::VUpdate()
         gbDrawMeterCountDown = false;
     }
 
-    if (mStartFilled)
+    if (!MeterLayout::CanShowCountdown(mStartFilled))
     {
+        // A start-filled meter never shows the countdown
         gbDrawMeterCountDown = false;
 
         if (SwitchStates_Get(mSwitchId))
@@ -143,29 +123,6 @@ void ColourfulMeter::VUpdate()
     }
 }
 
-static const PSX_Point sMeterBarsInfo[kMeterBarsXCount] = {
-    {0, 9},
-    {2, 7},
-    {4, 5},
-    {6, 4},
-    {8, 3},
-    {10, 2},
-    {13, 1},
-    {15, 1},
-    {17, 0},
-    {20, 0},
-    {22, 0},
-    {25, 0},
-    {27, 1},
-    {29, 1},
-    {32, 2},
-    {34, 3},
-    {36, 4},
-    {38, 5},
-    {40, 7},
-    {42, 9},
-};
-
 std::vector<BaseGameObject::NotStateMemory> ColourfulMeter::VNotStateMemory()
 {
     // The font and its palette are resources, and the polys are what it was last drawn with
@@ -180,37 +137,16 @@ void ColourfulMeter::VRender(OrderingTable& ot)
     for (s16 poly_idx = 0; poly_idx < mPolysToRenderCount && poly_idx < kMeterBarsXCount - 1; poly_idx++)
     {
         Poly_G4* pPolyG4 = &mPolyG4s[poly_idx];
+        const MeterLayout::Bar bar = MeterLayout::BarAt(poly_idx, mTlvX, mTlvY, screenXOff, screenYOff);
 
-        const s16 x0 = mTlvX + (FP_GetExponent(FP_FromInteger(sMeterBarsInfo[poly_idx].x))) - screenXOff;
-        const s16 y0 = FP_GetExponent(FP_FromInteger(sMeterBarsInfo[poly_idx].y)) - screenYOff + mTlvY - 20;
-
-        const s16 x1 = mTlvX + ((poly_idx + 1) * 2) - screenXOff;
-        const s16 y1 = mTlvY - screenYOff - 5;
-
-        const s16 x2 = mTlvX + FP_GetExponent(FP_FromInteger(sMeterBarsInfo[poly_idx + 1].x)) - screenXOff;
-        const s16 y2 = FP_GetExponent(FP_FromInteger(sMeterBarsInfo[poly_idx + 1].y)) - screenYOff + mTlvY - 20;
-
-        pPolyG4->SetXY0(static_cast<s16>(PsxToPCX(x0)), y0);
-        pPolyG4->SetXY1(static_cast<s16>(PsxToPCX(x1)), y1);
-        pPolyG4->SetXY2(static_cast<s16>(PsxToPCX(x2)), y2);
-        pPolyG4->SetXY3(static_cast<s16>(PsxToPCX(x1 + 2)), y1);
-
-        if (((poly_idx + 1)) >= (kMeterBarsXCount / 2) + 1)
-        {
-            // 1st half
-            pPolyG4->SetRGB0(127, static_cast<u8>(240 - 12 * poly_idx), 0);
-            pPolyG4->SetRGB1(127, static_cast<u8>(240 - 12 * poly_idx), 0);
-            pPolyG4->SetRGB2(127, static_cast<u8>(228 - 12 * poly_idx), 0);
-            pPolyG4->SetRGB3(127, static_cast<u8>(228 - 12 * poly_idx), 0);
-        }
-        else
-        {
-            // 2nd half
-            pPolyG4->SetRGB0(static_cast<u8>(12 * poly_idx), 127, 0);
-            pPolyG4->SetRGB1(static_cast<u8>(12 * poly_idx), 127, 0);
-            pPolyG4->SetRGB2(static_cast<u8>(12 * (poly_idx + 1)), 127, 0);
-            pPolyG4->SetRGB3(static_cast<u8>(12 * (poly_idx + 1)), 127, 0);
-        }
+        pPolyG4->SetXY0(bar.mX[0], bar.mY[0]);
+        pPolyG4->SetXY1(bar.mX[1], bar.mY[1]);
+        pPolyG4->SetXY2(bar.mX[2], bar.mY[2]);
+        pPolyG4->SetXY3(bar.mX[3], bar.mY[3]);
+        pPolyG4->SetRGB0(bar.mR[0], bar.mG[0], 0);
+        pPolyG4->SetRGB1(bar.mR[1], bar.mG[1], 0);
+        pPolyG4->SetRGB2(bar.mR[2], bar.mG[2], 0);
+        pPolyG4->SetRGB3(bar.mR[3], bar.mG[3], 0);
 
         pPolyG4->SetSemiTransparent(false);
         ot.Add(Layer::eLayer_Well_23, pPolyG4);
@@ -218,21 +154,13 @@ void ColourfulMeter::VRender(OrderingTable& ot)
 
     if (gbDrawMeterCountDown)
     {
-        char_type text[12] = {};
-        sprintf(text, "%01d:%02d", gExplosionTimer / 1800u, gExplosionTimer / 30u % 60);
-        const s32 textWidth = mFont.MeasureTextWidth(text);
-
-        s16 colourRand = 50;
-        if (gDisableFontFlicker)
-        {
-            colourRand = 0;
-        }
+        const LcdLayout::Row row = LcdLayout::MeterCountdown(mTextX, mTextY, gExplosionTimer);
 
         mFont.DrawString(
             ot,
-            text,
-            mTextX + 1,
-            mTextY - 5,
+            row.mText.c_str(),
+            row.mX,
+            static_cast<s16>(row.mY),
             relive::TBlendModes::eBlend_1,
             1,
             0,
@@ -240,8 +168,8 @@ void ColourfulMeter::VRender(OrderingTable& ot)
             127, 127, 127,
             0,
             FP_FromInteger(1),
-            mTextX + textWidth,
-            colourRand);
+            row.mMaxRenderWidth,
+            LcdLayout::RowFlicker(!gDisableFontFlicker));
     }
 }
 

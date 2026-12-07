@@ -7,7 +7,7 @@ using namespace AutomationTest;
 
 TEST(EditorAutomation, OpenCloseAboutAndExit)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -63,7 +63,7 @@ TEST(EditorAutomation, OpenCloseAboutAndExit)
 // generic "close" command used above.
 TEST(EditorAutomation, ExitActionClosesWindow)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -97,7 +97,7 @@ TEST(EditorAutomation, ExitActionClosesWindow)
 // QWidget/QAction tree get_state can see.
 TEST(EditorAutomation, NewPathAddCollisionAddObject)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -152,7 +152,7 @@ TEST(EditorAutomation, NewPathAddCollisionAddObject)
 // isn't the same as a real display's.
 TEST(EditorAutomation, CollisionLineDragBoundsAndSnap)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -284,7 +284,7 @@ TEST(EditorAutomation, CollisionLineDragBoundsAndSnap)
 // but with its exact shape preserved, the same rigid-box-snap idea as a map object's body drag.
 TEST(EditorAutomation, CollisionLineWholeLineDragSnapsToGrid)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -331,7 +331,7 @@ TEST(EditorAutomation, CollisionLineWholeLineDragSnapsToGrid)
 // branch's new snap support above), not just the rect arm the earlier multi-select tests cover.
 TEST(EditorAutomation, MultiSelectDragWithSnapKeepsLineGrabbedSelectionAligned)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -404,7 +404,7 @@ TEST(EditorAutomation, MultiSelectDragWithSnapKeepsLineGrabbedSelectionAligned)
 // move - order matters here, not just what's tested.
 TEST(EditorAutomation, MapObjectDragResizeBoundsAndSnap)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -570,7 +570,7 @@ TEST(EditorAutomation, SavePathThenReopenPreservesPositions)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -645,7 +645,7 @@ TEST(EditorAutomation, AddMapObjectToEmptyCameraPersistsThroughSaveAndReload)
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -709,7 +709,7 @@ TEST(EditorAutomation, AddMapObjectToEmptyCameraPersistsThroughSaveAndReload)
 // also the one place the production default itself - not just a test-chosen size - is checked.
 TEST(EditorAutomation, NewPathViaMenuDefaultsToFourByFourGrid)
 {
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));
@@ -740,7 +740,7 @@ TEST(EditorAutomation, GridSizePersistsThroughSaveAndReloadEvenWithUntouchedCell
     ASSERT_TRUE(tempDir.isValid()) << "failed to create a temp directory";
     const QString savePath = tempDir.filePath("relive_editor_test_level.json");
 
-    QProcess editor;
+    AutomationTest::EditorProcess editor;
     AutomationClient client;
     QString socketName;
     ASSERT_TRUE(LaunchEditorAndConnect(editor, client, socketName));

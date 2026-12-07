@@ -22531,6 +22531,17 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     const FlownAt& flown = world.mFlown;
     if (++mFrames > 15000)
     {
+        // (the flying Slig burst first: left in it, Abe stood in his trance at the spawner and nothing he was told to do
+        // after got done. Zulag 9 (Brewery path 9), the flying Slig held in cover at 1598,1474 by the Sligs of the
+        // background on its way to the lever at 2008,1173, and "walk from 762,460 stuck" for the rest of the run.)
+        if (flown.mLive && mGiveUpChants < 600)
+        {
+            if (mGiveUpChants++ == 0)
+            {
+                bot.Log("the Sligs are still there after 15000 frames: bursting the flying Slig");
+            }
+            return TaskStep::Do(Prim::Wait(1, Btn::eChant));
+        }
         return TaskStep::Failed("the Sligs are still there after 15000 frames");
     }
     // With a lever to pull: that is all it is for, and it is done when the lever's switch has changed
@@ -22706,6 +22717,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     {
         mPhase = 2;
         mState = 0;
+        mZForce = false;
         bot.Log("in the flying Slig at " + std::to_string(flown.mX100 / 100) + "," + std::to_string(flown.mY100 / 100) + ": " + (lever ? "Lever#" + std::to_string(mLever) + " to pull" : std::to_string(targets.size()) + " Sligs to get"));
         // (the chant let go first, or it would burst)
         return TaskStep::Do(Prim::Wait(2));
@@ -24240,8 +24252,13 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                             ax = mCoverPlan[k].first;
                             ay = mCoverPlan[k].second;
                         }
-                        if (o == 0 || backFor(on, oX1, oX2, bx, mCoverPlan[upTo].first) >= o / 3 + 10)
+                        if (o == 0 || mZForce || backFor(on, oX1, oX2, bx, mCoverPlan[upTo].first) >= o / 3 + 10)
                         {
+                            if (mZForce)
+                            {
+                                bot.Log("in cover at " + std::to_string(bx) + "," + std::to_string(by) + ": 3000 frames waited, on without the Sligs of the background having their backs to it");
+                            }
+                            mZForce = false;
                             const std::pair<s32, s32> hop = mCoverPlan[upTo];
                             bot.Log("in cover at " + std::to_string(bx) + "," + std::to_string(by) + ": over to " + std::to_string(hop.first) + "," + std::to_string(hop.second) + " (" + std::to_string(upTo + 1) + " legs), " + std::to_string(o) + " in the open, while the Sligs of the background have their backs to it");
                             mZStretch.assign(mCoverPlan.begin(), mCoverPlan.begin() + static_cast<std::ptrdiff_t>(upTo + 1));
@@ -24257,7 +24274,14 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                         }
                     }
                 }
-                if (open > 0 && (!clear || !mCoverPlan.empty()) && mZHeld < 3000)
+                // (and not for longer than 3000 frames: some never give it the time. Zulag 9 (Brewery path 9), at 1598,1474 on the
+                // way to the lever at 2008,1173 with 160 in the open on: 63 frames wanted, and its 3000 frames over and over for
+                // the rest of the run. Then on regardless, mZForce.)
+                if (mZHeld >= 3000)
+                {
+                    mZForce = true;
+                }
+                if (open > 0 && (!clear || !mCoverPlan.empty()) && mZHeld < 3000 && !mZForce)
                 {
                     if (mZHeld++ == 0)
                     {
@@ -29809,6 +29833,11 @@ TaskStep LiftCallTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Failed("no such entity");
     }
+    mLever = wheel->mKind == EntityKind::eLever;
+    if (mLever)
+    {
+        return LeverNext(bot, lastFailed);
+    }
     const NavFeature& stop = nav.Input().mFeatures[mStop];
     s32 stopY = 0;
     for (const NavNode& n : nav.Nodes())
@@ -29857,6 +29886,73 @@ TaskStep LiftCallTask::Next(Bot& bot, const std::string& lastFailed)
         return bot.Abe().Settled() ? TaskStep::Done() : TaskStep::Do(Prim::Wait(2));
     }
     return ++mFrames < 900 ? TaskStep::Do(Prim::Wait(2)) : TaskStep::Failed("the lift didn't come back");
+}
+
+TaskStep LiftCallTask::LeverNext(Bot& bot, const std::string& lastFailed)
+{
+    // A lever of a lift's mover (AE, World::mCallLifts): pulled, and the lift watched until it stands still. At the stop, that
+    // is it; elsewhere, pulled again. (Which way the mover sends the lift for its switch depends on where it last sent it:
+    // Zulag 10's lift at 1962, sent back up by a rewind with switch 74 on, came down to 1500 for switch 74 off.)
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const Entity* lever = world.Find(mWheel);
+    const NavFeature& stop = nav.Input().mFeatures[mStop];
+    s32 stopY = 0;
+    for (const NavNode& n : nav.Nodes())
+    {
+        stopY = n.mLiftStop == mStop ? n.mY : stopY;
+    }
+    s32 y = -1;
+    for (const LiftAt& lift : world.mLifts)
+    {
+        y = lift.mX1 <= stop.mX2 && lift.mX2 >= stop.mX1 ? lift.mY : y;
+    }
+    mStill = y == mLastY ? mStill + 1 : 0;
+    mLastY = y;
+    const bool there = world.LiftAtStop(stop.mX1, stop.mX2, stopY, stop.mA != 0);
+    if (mPhase == 0)
+    {
+        if (there && mStill >= 10)
+        {
+            return bot.Abe().Settled() ? TaskStep::Done() : TaskStep::Do(Prim::Wait(1));
+        }
+        if (!there && mStill < 10 && mFrames++ < 120)
+        {
+            // (still on its way somewhere: where it ends up first)
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (there)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (mPulls >= 4)
+        {
+            return TaskStep::Failed("the lift didn't come back");
+        }
+        if (!mOff)
+        {
+            mOff = std::make_unique<UseTask>(mWheel, world.Switch(lever->mSwitch) != 0 ? 0 : 1);
+        }
+        const TaskStep step = mOff->Next(bot, lastFailed);
+        if (step.mKind != TaskStep::Kind::eDone)
+        {
+            return step;
+        }
+        mOff.reset();
+        mPulls++;
+        bot.Log("switch " + std::to_string(lever->mSwitch) + " now " + std::to_string(world.Switch(lever->mSwitch)) + ": is the lift coming back to " + std::to_string(stopY) + "?");
+        mPhase = 1;
+        mFrames = 0;
+        mStill = 0;
+    }
+    // (given the time to set off, then until it stands still)
+    if (mFrames++ < 30 || (mStill < 20 && mFrames < 900))
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    mPhase = 0;
+    mFrames = 0;
+    return TaskStep::Do(Prim::Wait(1));
 }
 
 BackPullTask::~BackPullTask() = default;

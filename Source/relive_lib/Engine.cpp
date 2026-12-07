@@ -1,4 +1,5 @@
 #include "Engine.hpp"
+#include "SwitchStates.hpp"
 #include "StateHash.hpp"
 #include "GameObjects/Leaf.hpp"
 #include "relive_config.h"
@@ -41,7 +42,6 @@
 #include "../AliveLibAE/MusicController.hpp"
 #include "../relive_lib/GameObjects/CheatController.hpp"
 #include "../AliveLibAE/Slurg.hpp"
-#include "../AliveLibAE/PathDataExtensions.hpp"
 #include "../AliveLibAE/GameAutoPlayer.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/GameObjects/ShadowZone.hpp"
@@ -50,6 +50,7 @@
 #include "../AliveLibAE/ColourfulMeter.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "StoryRules.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "../relive_lib/GameObjects/PlatformBase.hpp"
 
@@ -79,7 +80,6 @@
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/Events.hpp"
 #include "../relive_lib/Engine.hpp"
-#include "../AliveLibAO/PathDataExtensions.hpp"
 #include "../AliveLibAO/GameAutoPlayer.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
 #include "../relive_lib/GameObjects/PlatformBase.hpp"
@@ -271,13 +271,14 @@ void Engine::Init_GameStates()
 {
     if (GetGameType() == GameType::eAo)
     {
-        gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
-        gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
+        // AO's tally is its own pair, not AE's (this used to write AE's, so a new Abe left AO's tally as it was)
+        AO::gKilledMudokons = AO::GameEnderController::gRestartRuptureFarmsKilledMuds;
+        AO::gRescuedMudokons = AO::GameEnderController::gRestartRuptureFarmsSavedMuds;
     }
     else
     {
-        gKilledMudokons = gFeeco_Restart_KilledMudCount;
-        gRescuedMudokons = gFeecoRestart_SavedMudCount;
+        gKilledMudokons = 0;
+        gRescuedMudokons = 0;
     }
 
     gDeathGasOn = false; // GasCountDown
@@ -327,6 +328,8 @@ void Engine::Init_Sound_DynamicArrays_And_Others()
         SND_Init_Ambiance();
         AO::MusicController::Create(*mResMan, *mMap);
     }
+    SwitchStates_DeclareGlobals(mResMan->GlobalSwitchNames());
+    mMap->mStory = StoryConfig::Parse(mResMan->GameConfigText());
     Init_GameStates(); // Init other vars + switch states
 
 }
@@ -463,6 +466,21 @@ void Engine::Game_Loop(BaseMap& map)
             // Quit confirmed: abandon whatever was running and shut down normally
             map.EndAllModals();
             break;
+        }
+
+        if (mNewGameStage == 1 && !map.mBeforeCameraObjects)
+        {
+            // Abe's resources are loaded (the wait above is over): he and the pause menu are made before the camera's objects are, once the
+            // map has the path (his constructor asks it for the camera)
+            map.mBeforeCameraObjects = [this, &map]() { NewGame::MakeAbe(*mResMan, map, mNewGameWhere); };
+            mNewGameStage = 2;
+        }
+        else if (mNewGameStage == 2 && (mGameType == GameType::eAe ? gAbe != nullptr : AO::gAbe != nullptr) && !map.GetActiveModal() && mFrameStage == FrameStage::eBegin && !map.DirectCameraChangePending()
+            && map.mCurrentLevel == mNewGameWhere.mLevel && map.mCurrentPath == mNewGameWhere.mPath && map.mCurrentCamera == mNewGameWhere.mCamera
+            && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && gNumCamSwappers == 0)
+        {
+            NewGame::Finish(map, mNewGameWhere);
+            mNewGameStage = 0;
         }
 
         if (mAutomation)
@@ -880,6 +898,13 @@ void Engine::Game_Run(EReliveLevelIds startLevel, s32 startPath, s32 startCamera
 
     Game_Init_LoadingIcon();
 
+    if (mNewGameStage == 1)
+    {
+        // A new game in a level: nothing of an earlier one is left (the globals included), and Abe's resources load with the first camera
+        SwitchStates_ClearRange(0, SwitchStates::kTotal - 1);
+        NewGame::PendAbe(*mResMan);
+    }
+
     mMap->Init(startLevel, static_cast<s16>(startPath), static_cast<s16>(startCamera), CameraSwapEffects::eInstantChange_0, {}, 0);
 
     // Main loop start
@@ -967,6 +992,26 @@ void Engine::Init()
     }
 }
 
+// -start=<level>,<path>,<camera>[,<x>,<y>] as the automation's `start` command line
+static std::string StartCommandLine(const std::string& start)
+{
+    std::string line = "start";
+    std::string field;
+    for (const char ch : start + ",")
+    {
+        if (ch == ',')
+        {
+            line += " " + field;
+            field.clear();
+        }
+        else
+        {
+            field += ch;
+        }
+    }
+    return line;
+}
+
 void Engine::Run()
 {
     GetGameAutoPlayer().ProcessCommandLine(mFs, mOptions);
@@ -983,7 +1028,9 @@ void Engine::Run()
 
         std::vector<Automation::Command> commands;
         std::string error;
-        if (!Automation::Parse(mFs.LoadToString(scriptPath.c_str()), commands, error))
+        // With -start too (a test of it): the script begins with that start
+        const std::string start = mOptions.mStart.empty() ? std::string() : StartCommandLine(mOptions.mStart) + "\n";
+        if (!Automation::Parse(start + mFs.LoadToString(scriptPath.c_str()), commands, error))
         {
             LOG_ERROR("[automation] %s: %s", scriptPath.c_str(), error.c_str());
             mAutomationFailed = true;
@@ -991,15 +1038,31 @@ void Engine::Run()
         }
         mAutomation = std::make_unique<Automation>(mFs, *mResMan, std::move(commands));
     }
+    else if (!mOptions.mStart.empty())
+    {
+        // -start alone: the `start` command, then a normal session
+        std::vector<Automation::Command> commands;
+        std::string error;
+        if (!Automation::Parse(StartCommandLine(mOptions.mStart), commands, error))
+        {
+            LOG_ERROR("[start] -start=%s: %s", mOptions.mStart.c_str(), error.c_str());
+            mAutomationFailed = true;
+            return;
+        }
+        mAutomation = std::make_unique<Automation>(mFs, *mResMan, std::move(commands));
+        mAutomation->SetPlayMode();
+    }
 
-    gCommandLine_NoFrameSkip = mOptions.mNoFrameSkip;
+    // A script's screenshots must be of the frame it asked for, however loaded the machine is: with the frame skip on, a game frame that takes long is not drawn and a
+    // screenshot gets the frame after it (seen on 1 run in 6 with the CPU busy). The game's state is the same either way.
+    gCommandLine_NoFrameSkip = mOptions.mNoFrameSkip || mOptions.mAutomationScript.has_value();
     if (mOptions.mMaxFps)
     {
         PSX_SetMaxFps(*mOptions.mMaxFps);
     }
 
     CmdLineRenderInit(mActiveModDisplayName);
-    if (mAutomation)
+    if (mAutomation && mOptions.mAutomationScript)
     {
         mSys->IgnoreJoystickHotplug();
     }
@@ -1009,7 +1072,7 @@ void Engine::Run()
     GetGameAutoPlayer().DisableRecorder();
 
     // TODO: HACK mini loop till Game.cpp is merged
-    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm);
+    DataConversionUI dcu(mGameType, *mResMan, *mMap, mOptions.mEncodeWebm, mOptions.mSpritePageSize);
     if (dcu.ConversionRequired())
     {
         do
@@ -1053,15 +1116,35 @@ void Engine::Run()
     GetGameAutoPlayer().Pause(false);
     GetGameAutoPlayer().EnableRecorder();
 
-    if (mGameType == GameType::eAe)
+    // The game opens where its game_config.json says (the menu, for the original games)
+    StoryConfig::StartSpec start;
+    start.mLevel = EReliveLevelIds::eMenu;
+    start.mPath = 1;
+    start.mCamera = mGameType == GameType::eAe ? 25 : 10;
+    StoryConfig::ParseStartSpec(mResMan->GameConfigText(), start);
+    EReliveLevelIds startLevel = start.mLevel;
+    s32 startPath = start.mPath;
+    s32 startCamera = start.mCamera;
+    // An explicit -start or a script's `start` wins: it begins the game itself, so the config's start must not begin a second one
+    const bool explicitStart = mAutomation && mAutomation->BeginsANewGame();
+    if (explicitStart)
     {
-        LOG_INFO("AE standalone starting...");
-        //Game_Main(EReliveLevelIds::eMines, 1, 4);
-        Game_Main(EReliveLevelIds::eMenu, 1, 25);
+        startLevel = EReliveLevelIds::eMenu;
+        startPath = 1;
+        startCamera = mGameType == GameType::eAe ? 25 : 10;
     }
-    else
+    if (!explicitStart && !mMap->IsMenuLevel(startLevel) && !mMap->IsCreditsLevel(startLevel))
     {
-        LOG_INFO("AO standalone starting...");
-        Game_Main(EReliveLevelIds::eMenu, 1, 10);
+        mNewGameWhere.mLevel = startLevel;
+        mNewGameWhere.mPath = static_cast<s16>(startPath);
+        mNewGameWhere.mCamera = static_cast<s16>(startCamera);
+        mNewGameWhere.mHasPosition = start.mHasPosition;
+        mNewGameWhere.mX = start.mX;
+        mNewGameWhere.mY = start.mY;
+        mNewGameWhere.mHalf = start.mHalf;
+        mNewGameWhere.mAt = start.mAt == StoryConfig::StartSpec::At::eContinuePoint ? NewGame::Where::At::eContinuePoint : start.mAt == StoryConfig::StartSpec::At::eStart ? NewGame::Where::At::eStart : NewGame::Where::At::eCameraDefault;
+        mNewGameStage = 1;
     }
+    LOG_INFO("%s standalone starting...", mGameType == GameType::eAe ? "AE" : "AO");
+    Game_Main(startLevel, startPath, startCamera);
 }

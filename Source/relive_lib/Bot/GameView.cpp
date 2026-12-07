@@ -670,7 +670,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eSweep, tlv, camera, id);
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
                     // (one that is still until its switch is on: Domain::SligWay goes under it while it is off)
-                    f.mSwitch = t.mDrillBehavior == relive::Path_Drill::DrillBehavior::eToggle && !t.mStartStateOn ? t.mSwitchId : 0;
+                    f.mSwitch = t.mDrillBehavior == relive::Path_Drill::DrillBehavior::eToggle && !t.mStartStateOn ? t.mSwitchId.Resolve() : 0;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -1327,7 +1327,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     {
                         const auto& bombTlv = static_cast<const relive::Path_MovingBomb&>(tlv);
                         const bool waits = bombTlv.mStartMovingSwitchId > 1 && SwitchStates_Get(bombTlv.mStartMovingSwitchId) == 0;
-                        e.mInputs[0] = bombTlv.mStartSpeed == 0 || waits ? bombTlv.mStartMovingSwitchId : 0;
+                        e.mInputs[0] = bombTlv.mStartSpeed == 0 || waits ? static_cast<s32>(bombTlv.mStartMovingSwitchId) : 0;
                     }
                     e.mSwitch = World::HazardSwitch(e.mId);
                     keep = GetGameType() == GameType::eAo;
@@ -1622,7 +1622,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (and with them all on it sets its own switch, Door.cpp: what a door of the hub wants of
                     // this block)
                     e.mState = t.mSwitchId;
-                    const s16 hubs[8] = {t.mHub1, t.mHub2, t.mHub3, t.mHub4, t.mHub5, t.mHub6, t.mHub7, t.mHub8};
+                    const s16 hubs[8] = {static_cast<s16>(t.mHub1), static_cast<s16>(t.mHub2), static_cast<s16>(t.mHub3), static_cast<s16>(t.mHub4), static_cast<s16>(t.mHub5), static_cast<s16>(t.mHub6), static_cast<s16>(t.mHub7), static_cast<s16>(t.mHub8)};
                     s32 count = 0;
                     for (s32 i = 0; i < 8 && count < 8; i++)
                     {
@@ -1655,7 +1655,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     keep = t.mOutputRequirement == relive::Path_WheelSyncer::OutputRequirement::eAllOn;
                     e.mKind = EntityKind::eSwitchLogic;
                     e.mSwitch = t.mOutputSwitchId;
-                    const s16 inputs[6] = {t.mInputSwitchId1, t.mInputSwitchId2, t.mInputSwitchId3, t.mInputSwitchId4, t.mInputSwitchId5, t.mInputSwitchId6};
+                    const s16 inputs[6] = {static_cast<s16>(t.mInputSwitchId1), static_cast<s16>(t.mInputSwitchId2), static_cast<s16>(t.mInputSwitchId3), static_cast<s16>(t.mInputSwitchId4), static_cast<s16>(t.mInputSwitchId5), static_cast<s16>(t.mInputSwitchId6)};
                     for (s32 i = 0; i < 6; i++)
                     {
                         e.mInputs[i] = inputs[i];
@@ -1670,7 +1670,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     const auto& t = static_cast<const relive::Path_TimerTrigger&>(tlv);
                     e.mKind = EntityKind::eSwitchLogic;
                     e.mInputs[0] = t.mInputSwitchId;
-                    const s16 outs[4] = {t.mOutputSwitchId1, t.mOutputSwitchId2, t.mOutputSwitchId3, t.mOutputSwitchId4};
+                    const s16 outs[4] = {static_cast<s16>(t.mOutputSwitchId1), static_cast<s16>(t.mOutputSwitchId2), static_cast<s16>(t.mOutputSwitchId3), static_cast<s16>(t.mOutputSwitchId4)};
                     keep = false;
                     for (s32 i = 0; i < 4; i++)
                     {
@@ -1757,7 +1757,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     const auto& t = static_cast<const relive::Path_SlapLock&>(tlv);
                     e.mKind = EntityKind::eSlapLock;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mHasGhost ? t.mTargetTombSwitchId2 : 0;
+                    e.mSwitch = t.mHasGhost ? t.mTargetTombSwitchId2.Resolve() : 0;
                     // (one whose ghost goes nowhere: the switch the slap sets is all it does. The Mudanchee
                     // trial's last, which turns off the electric walls.)
                     if (e.mSwitch <= 1 && t.mSlapOutputSwitchId > 1 && !t.mGiveInvisibilityPowerup)
@@ -3125,7 +3125,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
-    MarkSlogPens(&input, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkSlogPens(&input, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&input, world);
     MarkBeeHoles(input, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && pathId == 2);
     MarkBallTriggers(input, world);
@@ -3178,7 +3178,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         {
             NavInput in = BuildNavInput(map);
             NavInput scratch = in;
-            MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+            MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
         }
         if (fliers || lockers)
         {
@@ -3186,7 +3186,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             if (slogs)
             {
                 NavInput scratch = in;
-                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
             }
             if (fliers)
             {
@@ -3227,14 +3227,14 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
     if (isAe && map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot)
     {
-        if (!gVisitedFeecoEnder)
+        if (!(SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
         {
-            world.mSwitches[255] = gVisitedBonewerkz ? 1 : world.mSwitches[255];
-            world.mSwitches[254] = gVisitedBarracks ? 1 : world.mSwitches[254];
+            world.mSwitches[255] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[255];
+            world.mSwitches[254] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[254];
         }
-        world.mSwitches[250] = gVisitedBonewerkz ? 1 : world.mSwitches[250];
-        world.mSwitches[251] = gVisitedBarracks ? 1 : world.mSwitches[251];
-        world.mSwitches[253] = gVisitedFeecoEnder ? 1 : world.mSwitches[253];
+        world.mSwitches[250] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[250];
+        world.mSwitches[251] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[251];
+        world.mSwitches[253] = (SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0) ? 1 : world.mSwitches[253];
     }
     world.mRescued = isAe ? gRescuedMudokons : AO::gRescuedMudokons;
     world.mGasClock = isAe && gDeathGasTimer != 0;
@@ -3933,7 +3933,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
     world.mAbeX = isAe ? (gAbe ? FP_GetExponent(gAbe->mXPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mXPos) : 0);
     world.mAbeY = isAe ? (gAbe ? FP_GetExponent(gAbe->mYPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
-    world.mRealRocks = isAe ? gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eRock_105 : gThrowableFromOverlayIdAO[map.mOverlayId] == AOTypes::eRock_70;
+    world.mRealRocks = map.mThrowable == PathThrowable::eRock;
     world.mThrowablesOut = !isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
     world.mLooseRocks.clear();
     for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
@@ -4696,7 +4696,7 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);
-    MarkSlogPens(&in, things, GetGameType() == GameType::eAe && gThrowableFromOverlayIdAE[map.mOverlayId] == AETypes::eBone_11);
+    MarkSlogPens(&in, things, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&in, things);
     MarkBeeHoles(in, things, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
     MarkBallTriggers(in, things);

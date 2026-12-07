@@ -23,6 +23,15 @@
 #include <string>
 #include <vector>
 
+// gtest prints a json value as a container of json values, which never ends: a failed EXPECT_EQ on json overflowed the stack. Print the text.
+namespace nlohmann
+{
+    inline void PrintTo(const json& j, std::ostream* os)
+    {
+        *os << j.dump();
+    }
+}
+
 namespace AutomationTest {
 
     // Sends JSON commands to an editor automation socket and matches responses back to
@@ -160,6 +169,47 @@ namespace AutomationTest {
         int mNextId = 1;
     };
 
+    // The editor process of a test. A test must have stopped its editor (StopEditor and wait, or a
+    // quit it waited for) before it ends: one that is still running at teardown fails the test
+    // (and is killed so it cannot outlive the run).
+    class EditorProcess final : public QProcess
+    {
+    public:
+        // Where this editor keeps its recovery copies (autosave), so a test never touches the real
+        // user's application data. A test that starts the editor again to recover can pass this
+        // directory to the second launch.
+        QString RecoveryDirectory() const
+        {
+            return mRecoveryDir.path();
+        }
+
+        // Stops the editor the way a crash does (no clean quit, no destructors, nothing removed).
+        void Crash()
+        {
+            kill();
+            waitForFinished(10000);
+        }
+
+        ~EditorProcess() override
+        {
+            if (state() != QProcess::NotRunning)
+            {
+                ADD_FAILURE() << "the editor was still running when the test ended";
+                kill();
+                waitForFinished(5000);
+            }
+            Untrack();
+        }
+
+        // Remembers the started editor's pid so that a signal that kills the test binary kills the editor too
+        void Track();
+        void Untrack();
+
+    private:
+        long mTrackedPid = 0;
+        QTemporaryDir mRecoveryDir;
+    };
+
     // Stops an editor a test is finished with, without going through its unsaved-changes
     // prompt. terminate() is SIGTERM on Unix, but on Windows it posts WM_CLOSE to the process's
     // windows, and under QT_QPA_PLATFORM=offscreen the editor has no native windows to receive
@@ -182,7 +232,10 @@ namespace AutomationTest {
 
     // Launches relive-editor with a fresh, PID-qualified automation socket name and connects
     // to it. ASSERTs (via the returned bool) that both steps succeed.
-    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName);
+    // recoveryDirectory is where the editor keeps its recovery copies; by default a directory of its own
+    // (an EditorProcess has one) so that a test never touches the user's real application data. The
+    // autosave delay is short so that tests do not wait long for a copy.
+    bool LaunchEditorAndConnect(QProcess& editor, AutomationClient& client, QString& outSocketName, const QString& recoveryDirectory = QString(), int autosaveDelayMs = 150, const QStringList& extraArguments = QStringList());
 
     // Recursively searches a get_state tree (see AutomationCommands.cpp's DescribeObject) for
     // a node with the given className.

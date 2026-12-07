@@ -1,0 +1,14 @@
+# AO: Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"). Paramonia Temple path 1 is a rock path, path 2 a meat path (path.json "throwable").
+timeout 300
+# While he carries one type he can't pick up another: the meat stays where it lies
+start paramonia_temple 1 2
+wait_frames 100
+give_throwables 1 rock
+spawn item_meat
+wait_frames 90
+hold down 12
+wait_frames 30
+hold action 6
+wait_frames 60
+expect_objects eMeat 1
+quit

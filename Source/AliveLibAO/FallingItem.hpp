@@ -54,7 +54,7 @@ public:
     FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~FallingItem();
 
-    void LoadAnimations();
+    void LoadAnimations(const relive::Path_FallingItem* pTlv, const Guid& tlvId);
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
     virtual void VOnThrowableHit(BaseGameObject* pFrom) override;

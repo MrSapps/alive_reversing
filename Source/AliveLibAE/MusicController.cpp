@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "MusicController.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
 #include "../relive_lib/Function.hpp"
 #include "stdlib.hpp"
 #include "../relive_lib/Sound/Midi.hpp"
@@ -28,172 +29,6 @@ static s32 MusicRandom(s32 min, s32 max)
     SoundDebug::LogSeqCall("RAND %d %d %d", min, max, value);
     return value;
 }
-
-struct MusicController_Record3_Sub final
-{
-    s16 field_0;
-    s8 field_2_min;
-    s8 field_3_max;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record3_Sub, 4);
-
-struct MusicController_Record3 final
-{
-    MusicController_Record3_Sub field_0[3];
-    u8 field_C_repeat_count;
-    u8 field_D_padding;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record3, 0xE);
-
-// TODO: 17 = max levels?
-
-const MusicController_Record3 stru_55D1E0[17] = {
-    {{{2048, 107, 108}, {-1, 109, 109}, {-1, 0, 0}}, 1u, 0u},
-    {{{320, 103, 103}, {1280, 102, 102}, {-1, 101, 101}}, 1u, 0u},
-    {{{512, 8, 8}, {512, 7, 7}, {-1, 6, 6}}, 1u, 0u},
-    {{{512, 17, 17}, {512, 16, 16}, {-1, 15, 15}}, 1u, 0u},
-    {{{1024, 33, 33}, {512, 32, 32}, {-1, 31, 31}}, 1u, 0u},
-    {{{640, 49, 49}, {640, 48, 48}, {-1, 47, 47}}, 1u, 0u},
-    {{{640, 62, 62}, {640, 61, 61}, {-1, 60, 60}}, 1u, 0u},
-    {{{-1, 40, 40}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{320, 72, 72}, {320, 71, 71}, {-1, 70, 70}}, 1u, 0u},
-    {{{320, 88, 88}, {320, 87, 87}, {-1, 86, 86}}, 1u, 0u},
-    {{{512, 97, 97}, {-1, 96, 97}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, 24, 24}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, 56, 56}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, 66, 66}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{-1, 79, 79}, {-1, -1, -1}, {-1, -1, -1}}, 1u, 0u},
-    {{{320, 103, 103}, {1280, 102, 102}, {-1, 101, 101}}, 1u, 0u},
-    {{{-1, 111, 111}, {-1, 0, 0}, {-1, 0, 0}}, 1u, 0u}};
-
-enum class AmbientMusic : s8
-{
-    eOff = 0,
-    eOn = 1
-};
-
-struct MusicController_Record final
-{
-    s8 field_0_seq_id_idx;
-    s8 field_1_unused;
-    AmbientMusic field_2_bAmbient_music_enabled;
-    s8 field_3_padding;
-};
-ALIVE_ASSERT_SIZEOF(MusicController_Record, 0x4);
-
-const MusicController_Record tension_55D2D0[17] = {
-    {SeqId::BonewerkzEnderChase2_111, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzChase2_104, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::HitBottomOfDeathPit_9, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::AbeStopIt_18, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumCalm2_34, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoSafeTension_50, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheePossess_63, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumSafeTension_41, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeEnderSafeTension_73, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksCalm1_89, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzCalm2_98, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::ParamiteNearby_25, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderSafeTension_57, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeEnderCalm_67, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoTension2_80, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzChase2_104, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
-
-const MusicController_Record chase_55D314[17] = {
-    {SeqId::BonewerkzEnderSafeTension_112, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzSafeTension_105, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudokonChant1_10, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::WheelSqueak_19, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumCalm1_35, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderCalm_51, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeTension2_64, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoCalm3_42, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoCalm3_74, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksTension_90, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzCalm1_99, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::SleepingFleechOffscreen_26, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeCalm3_58, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeEnderTension1_68, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoChase2_81, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzSafeTension_105, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
-
-const MusicController_Record possessed_55D358[17] = {
-    {-1, 1u, AmbientMusic::eOn, 0u},
-    {SeqId::BonewerkzEnderCalm_106, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudokonChant_11, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MainMenuParamiteAttack_20, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumTension1_36, 16u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderTension1_52, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeChase2_65, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoCalm2_43, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoCalm2_75, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksPossess_91, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzTension1_100, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::ToCalm1_27, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheeCalm2_59, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::MudancheePossess_69, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoSafeTension_82, 28u, AmbientMusic::eOff, 0u},
-    {SeqId::BonewerkzEnderCalm_106, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
-
-const MusicController_Record slogTension_55D39C[17] = {
-    {-1, 1u, AmbientMusic::eOn, 0u},
-    {SeqId::BreweryCalm3_113, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::Scratching_12, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::WalkingSligOffscreen_21, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumPossess_37, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderPossess_53, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoCalm1_44, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoCalm1_76, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksChase_92, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::ToCalm2_28, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoEnderCalm_83, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BreweryCalm3_113, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
-
-const MusicController_Record slogChase_55D3E0[17] = {
-    {-1, 1u, AmbientMusic::eOn, 0u},
-    {SeqId::BreweryCalm2_114, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::Empty_13, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::SleepingSligOffscreen_22, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumChase1_38, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderChase1_54, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoTension1_45, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoTension1_77, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksEnderCalm_93, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::DeathDrums_29, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoEnderTension_84, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BreweryCalm2_114, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
-
-const MusicController_Record slogChaseTension_55D424[17] = {
-    {-1, 1u, AmbientMusic::eOn, 0u},
-    {SeqId::BreweryCalm1_115, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::Explosion1_14, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::AwakeSlogOffscreen_23, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::NecrumTension2_39, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoEnderTension2_55, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::MudomoChase1_46, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoPossess_78, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BarracksEnderTension_94, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::AbeDeathDrums_30, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOff, 0u},
-    {SeqId::FeecoEnderPossess_85, 20u, AmbientMusic::eOff, 0u},
-    {SeqId::BreweryCalm1_115, 20u, AmbientMusic::eOff, 0u},
-    {-1, 1u, AmbientMusic::eOn, 0u}};
 
 // TODO: 118 = max SEQs?
 struct MusicController_Record2 final
@@ -566,7 +401,7 @@ void MusicController::VUpdate()
 {
     MusicController::UpdateMusicTime();
     SoundDebug::MusicScope scope;
-    SoundDebug::LogSeqCall("VUPDATE %d %d %d %d", static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel)), mScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0, SoundDebug::ObjectOrdinal(gAbe));
+    SoundDebug::LogSeqCall("VUPDATE %d %d %d %d", (LevelRegistry::IsModLevel(mMap.mCurrentLevel) ? -1 : static_cast<s32>(MapWrapper::ToAE(mMap.mCurrentLevel))), mScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0, SoundDebug::ObjectOrdinal(gAbe));
 
     if (EventGet(Event::kEventDeathReset))
     {
@@ -601,6 +436,8 @@ void MusicController::VUpdate()
             }
 
             field_24_currentLevelID = mMap.mCurrentLevel;
+            // What this level plays (level_info.json), taken when the level is: as the level itself was
+            mEnvironment = mMap.GetLevelInfo().mSound;
 
             if (mMusicEnabled)
             {
@@ -688,9 +525,6 @@ void MusicController::PlayMusic(MusicTypes typeToSet, const BaseGameObject* pObj
     }
 }
 
-// The beat period when no music type picks one, per level (from the PS1 executable)
-static const s8 kPs1DefaultBeat[17] = {16, 20, 16, 16, 16, 20, 20, 28, 20, 20, 16, 28, 28, 28, 28, 20, 16};
-
 // The PS1's UpdateMusic (checked against SLES_014.80 0x80046284). It changes the music only when
 // the time since the last change is a multiple of the beat period (set by each music type, from
 // the tables), so a change waits for the next beat; a music type that was just asked for (mUnPause)
@@ -698,7 +532,6 @@ static const s8 kPs1DefaultBeat[17] = {16, 20, 16, 16, 16, 20, 20, 28, 20, 20, 1
 void MusicController::UpdateMusic()
 {
     const s32 now = static_cast<s32>(sMusicTime);
-    const s32 level = static_cast<s32>(MapWrapper::ToAE(field_24_currentLevelID));
 
     SoundDebug::LogSeqCall("DBG %d %d %d %d %d %d", now, mBeatOrigin, mBeatPeriod, static_cast<s32>(field_44), static_cast<s32>(field_42_type), mUnPause ? 1 : 0);
     bool go = false;
@@ -735,7 +568,8 @@ void MusicController::UpdateMusic()
     }
 
     s32 idx = -1;
-    const MusicController_Record* pTable = nullptr;
+    // The table of the level's sound environment this music type goes by (sound_environment.records of the level)
+    const char* pTable = nullptr;
     switch (field_42_type)
     {
         case MusicTypes::eChime_2:
@@ -769,24 +603,24 @@ void MusicController::UpdateMusic()
             SetMusicVolumeDelayed(127, 0);
             break;
         case MusicTypes::eTension_4:
-            pTable = tension_55D2D0;
+            pTable = "tension";
             break;
         case MusicTypes::eSlogTension_5:
-            pTable = slogTension_55D39C;
+            pTable = "slog_tension";
             break;
         case MusicTypes::eSlogChaseTension_6:
-            pTable = slogChaseTension_55D424;
+            pTable = "slog_chase_tension";
             break;
         case MusicTypes::eIntenseChase_7:
-            pTable = slogChase_55D3E0;
+            pTable = "slog_chase";
             break;
         case MusicTypes::eSoftChase_8:
-            pTable = chase_55D314;
+            pTable = "chase";
             break;
         case MusicTypes::ePossessed_9:
             if (mUnPause)
             {
-                pTable = possessed_55D358;
+                pTable = "possessed";
             }
             else
             {
@@ -798,17 +632,17 @@ void MusicController::UpdateMusic()
             break;
         default:
             SetMusicVolumeDelayed(field_20_vol, 30);
-            mBeatPeriod = kPs1DefaultBeat[level];
+            mBeatPeriod = mEnvironment.mBeat;
             mAmbientMusicEnabled = true;
             break;
     }
 
     if (pTable)
     {
-        const MusicController_Record& rec = pTable[level];
-        idx = rec.field_0_seq_id_idx;
-        mBeatPeriod = rec.field_1_unused;
-        mAmbientMusicEnabled = rec.field_2_bAmbient_music_enabled == AmbientMusic::eOn;
+        const SoundEnvironment::MusicRecord rec = mEnvironment.Record(pTable);
+        idx = rec.mSeq;
+        mBeatPeriod = rec.mBeat;
+        mAmbientMusicEnabled = rec.mAmbient;
         SetMusicVolumeDelayed(gSeqData.mSeqs[stru_55D008[idx < 0 ? 0 : idx].field_0_idx].field_9_volume, 0);
     }
 
@@ -866,20 +700,20 @@ void MusicController::UpdateAmbiance()
             if (field_42_type != MusicTypes::eNone_0)
             {
                 random = MusicRandom(
-                    stru_55D1E0[static_cast<s32>(MapWrapper::ToAE(field_24_currentLevelID))].field_0[0].field_2_min,
-                    stru_55D1E0[static_cast<s32>(MapWrapper::ToAE(field_24_currentLevelID))].field_0[0].field_3_max);
+                    mEnvironment.mAmbient[0].mMin,
+                    mEnvironment.mAmbient[0].mMax);
             }
             else
             {
                 const s32 calculatedTime = musicTime - field_34_music_start_time;
                 s32 total = 0;
                 bool found = false;
-                for (const MusicController_Record3_Sub& rec : stru_55D1E0[static_cast<s32>(MapWrapper::ToAE(field_24_currentLevelID))].field_0)
+                for (const SoundEnvironment::Ambient& rec : mEnvironment.mAmbient)
                 {
-                    total += rec.field_0;
-                    if (rec.field_0 < 0 || calculatedTime < total)
+                    total += rec.mCount;
+                    if (rec.mCount < 0 || calculatedTime < total)
                     {
-                        random = MusicRandom(rec.field_2_min, rec.field_3_max);
+                        random = MusicRandom(rec.mMin, rec.mMax);
                         found = true;
                         break;
                     }
@@ -901,7 +735,7 @@ void MusicController::UpdateAmbiance()
             else
             {
                 field_2C_flags_and_seq_idx = stru_55D008[random].field_0_idx;
-                SND_SEQ_Play(field_2C_flags_and_seq_idx, stru_55D1E0[static_cast<s32>(MapWrapper::ToAE(field_24_currentLevelID))].field_C_repeat_count, field_50_current_vol, field_50_current_vol);
+                SND_SEQ_Play(field_2C_flags_and_seq_idx, mEnvironment.mAmbientRepeat, field_50_current_vol, field_50_current_vol);
                 field_30_music_time = sMusicTime + stru_55D008[random].field_2_duration;
             }
         }

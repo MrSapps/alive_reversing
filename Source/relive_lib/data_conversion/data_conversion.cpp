@@ -1,7 +1,15 @@
 #include "stdafx.h"
 #include "data_conversion.hpp"
+#include "FmvList.hpp"
+#include "GameConfig.hpp"
+#include "LegacyOutputs.hpp"
+#include "PathMeta.hpp"
+#include "PathAreaBoards.hpp"
+#include "PathPlacement.hpp"
 #include "file_system.hpp"
 #include "../../AliveLibAO/PathData.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "../../AliveLibAO/Path.hpp"
 #include "../../relive_lib/Font.hpp"
 #include "../AnimResources.hpp"
@@ -32,6 +40,7 @@
 #include "file_system.hpp"
 #include "ThreadPool.hpp"
 #include "TLVConverter.hpp"
+#include "../Themes.hpp"
 #include "CollisionLineConverter.hpp"
 #include "PathDataExtensionsTypes.hpp"
 #include "../../AliveLibAO/DemoPlayback.hpp"
@@ -55,28 +64,7 @@ static bool IsCombinedEnderLevel(::LevelIds levelId)
 // this is needed during sound conversion so we can obtain the correct sound file for the current path.
 static EReliveLevelIds GetLevelIdFromPathId(EReliveLevelIds levelId, u32 pathId)
 {
-    if (levelId == EReliveLevelIds::eMudomoVault && pathId == 13)
-    {
-        return EReliveLevelIds::eMudomoVault_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eMudancheeVault && (pathId == 9 || pathId == 10 || pathId == 11 || pathId == 14))
-    {
-        return EReliveLevelIds::eMudancheeVault_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eFeeCoDepot && pathId == 11)
-    {
-        return EReliveLevelIds::eFeeCoDepot_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eBarracks && (pathId == 11 || pathId == 16))
-    {
-        return EReliveLevelIds::eBarracks_Ender;
-    }
-    else if (levelId == EReliveLevelIds::eBonewerkz && (pathId == 14 || pathId == 9 || pathId == 12))
-    {
-        return EReliveLevelIds::eBonewerkz_Ender;
-    }
-
-    return levelId;
+    return PathMeta::RecordLevel(levelId, pathId);
 }
 
 static bool ReadLvlFileInto(LvlReader& archive, const char_type* fileName, std::vector<u8>& fileBuffer)
@@ -478,6 +466,11 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         SaveJson(soundInfoJson, fs, soundInfoJsonPath);
     }
 
+    if (!isAo)
+    {
+        PathAreaBoards::ToCameras(camerasArray, pathBndChunk.Id());
+    }
+
     nlohmann::json j = {
         {"path_version", DataConversion::DataVersions::LatestVersion().mPathVersion},
         {"game", isAo ? "AO" : "AE"},
@@ -489,9 +482,52 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
         }}
     };
 
+    // The size of the camera grid and the throwable, which the engine reads from here (see PathMeta.hpp)
+    {
+        nlohmann::json& jmap = j["map"];
+        if (pPathExt)
+        {
+            jmap["x_size"] = width;
+            jmap["y_size"] = height;
+            jmap["grid_width"] = pPathExt->mGridWidth;
+            jmap["grid_height"] = pPathExt->mGridHeight;
+            jmap["throwable"] = "none";
+        }
+        else
+        {
+            PathMeta::WritePathKeys(jmap, isAo, reliveLvl, static_cast<u16>(pathBndChunk.Id()));
+            // And the keys of the objects the original games' code treated differently in one level
+            PathMeta::WriteObjectKeys(j, isAo, reliveLvl, false);
+        }
+    }
+
+    // The switches of the story the original games' code set where a TLV was
+    PathMeta::WriteStorySwitches(j, isAo, reliveLvl);
+
+    // Where each floor-standing thing stands is worked out here, once (see PathPlacement.hpp)
+    PathPlacement::Report placementReport;
+    PathPlacement::PlaceOriginals(j, &placementReport);
+
     FileSystem::Path pathJsonFile = LevelDir(path, lvlIdx);
     pathJsonFile.Append(std::to_string(pathBndChunk.Id()));
     fs.CreateDirectory(pathJsonFile);
+
+    // The conversion report: what was placed where, with the reason for what has no floor and the authoring fixes used
+    {
+        FileSystem::Path reportFile = pathJsonFile;
+        reportFile.Append("placement_report.tsv");
+        const std::string text = placementReport.ToTsv();
+        fs.Save(reportFile, std::vector<u8>(text.begin(), text.end()));
+    }
+    if (!placementReport.mProblems.empty())
+    {
+        for (const std::string& problem : placementReport.mProblems)
+        {
+            LOG_ERROR("Placement report: %s", problem.c_str());
+        }
+        ALIVE_FATAL("The placement report of %s path %d has problems: see placement_report.tsv next to its path.json and the log", level, static_cast<s32>(pathBndChunk.Id()));
+    }
+
     pathJsonFile.Append("path.json");
     SaveJson(j, fs, pathJsonFile);
 
@@ -501,7 +537,7 @@ static void ConvertPath(FileSystem& fs, const FileSystem::Path& path, const LvlF
 
 
 template <typename LevelIdType>
-static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /*reliveLvl*/, LevelIdType lvlIdxAsLvl, FileSystem& fs, const ChunkedLvlFile& pathBndFile, bool /* isAo*/)
+static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds reliveLvl, LevelIdType lvlIdxAsLvl, FileSystem& fs, const ChunkedLvlFile& pathBndFile, bool isAo)
 {
     // No separate "paths" subdir under the level - a level's content already *is* its paths (see
     // LevelDir), so that layer was purely redundant nesting.
@@ -529,7 +565,8 @@ static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /
         }
     }
 
-    // TODO: Misc info, back ground music id, reverb etc
+    nlohmann::json levelKeys = nlohmann::json::object();
+    PathMeta::WriteLevelKeys(levelKeys, isAo, reliveLvl);
 
     // TODO: Colour tints per object in this lvl
 
@@ -539,7 +576,7 @@ static void SaveLevelInfoJson(const FileSystem::Path& dataDir, EReliveLevelIds /
     pSoundBlock->
     */
 
-    nlohmann::json j;
+    nlohmann::json j = levelKeys;
     j["paths"] = jsonPathFilesArray;
 
     SaveJson(j, fs, pathJsonFile);
@@ -597,6 +634,71 @@ static void ConvertPals(std::vector<u8>& fileBuffer, LvlReader& lvlReader, bool 
                     }
                 }
             }
+        }
+    }
+}
+
+// The data of the themes that is not an image (see Themes.hpp): what the old code added by level, as the theme's own. The animations of the themes are written with the rest
+// of the animations (AnimConversionInfo.cpp)
+static void ConvertThemeData(const FileSystem::Path& dataDir, FileSystem& fs, bool isAo)
+{
+    struct ThemeDataRec final
+    {
+        ThemedType mType;
+        const char* mTheme;
+        ThemeData mData;
+    };
+
+    static const ThemeDataRec kAe[] = {
+        // Their exits sit lower than the frame of the others'. Barracks' metal doors (a level overlay) sit as the others'
+        {ThemedType::eDoor, "Barracks", {14, 0, "", ""}},
+        {ThemedType::eDoor, "Bonewerkz", {10, 0, "", ""}},
+        {ThemedType::eLiftPoint, "Mines", {0, 0, "Default", ""}},
+        {ThemedType::eLiftPoint, "Necrum", {0, 0, "Default", ""}},
+        {ThemedType::ePullRingRope, "Industrial", {0, 0, "Default", ""}},
+        // Breaks into sticks and an explosion when it lands
+        {ThemedType::eFallingItem, "Crate", {0, 0, "", "", {0, 0}, true}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
+    };
+
+    static const ThemeDataRec kAo[] = {
+        {ThemedType::eLiftPoint, "RuptureFarms", {0, 0, "R1", ""}},
+        {ThemedType::eLiftPoint, "Lines", {0, 0, "Lines", ""}},
+        {ThemedType::eLiftPoint, "Desert", {0, 0, "R1", "", {2, 1}}},
+        {ThemedType::eLiftPoint, "Desert2", {0, 0, "R1", "", {2, 1}}},
+        {ThemedType::eLiftPoint, "Forest", {0, 0, "Lines", ""}},
+        // Where the ring sits on its rope
+        {ThemedType::ePullRingRope, "Farms", {0, -2, "R1", ""}},
+        {ThemedType::ePullRingRope, "Desert", {0, 2, "R1", ""}},
+        {ThemedType::ePullRingRope, "Desert2", {0, 0, "R1", "Desert"}},
+        {ThemedType::ePullRingRope, "Default", {0, 0, "Lines", "Desert"}},
+        // The meat sack has one hit
+        {ThemedType::eSack, "Meat", {0, 0, "", "", {0, 0}, false, false}},
+    };
+
+    const auto write = [&](const ThemeDataRec& rec)
+    {
+        FileSystem::Path dir = dataDir;
+        dir.Append("animations").Append(Themes::TypeName(rec.mType)).Append(rec.mTheme);
+        fs.CreateDirectory(dir);
+        dir.Append(Themes::kDataFileName);
+        const std::string text = Themes::ToJson(rec.mData);
+        fs.Save(dir, std::vector<u8>(text.begin(), text.end()));
+    };
+
+    if (isAo)
+    {
+        for (const auto& rec : kAo)
+        {
+            write(rec);
+        }
+    }
+    else
+    {
+        for (const auto& rec : kAe)
+        {
+            write(rec);
         }
     }
 }
@@ -1441,9 +1543,10 @@ static void ScanPaletteProgressTotal(bool isAo, ConversionProgress& progress)
     progress.AddToTotal(ConversionCategory::Misc, count);
 }
 
-void DataConversion::ConvertAll(GameType game, u32 spritePageSize, const std::vector<std::string>& modLayers, bool encodeWebm)
+void DataConversion::ConvertAll(GameType game, u32 spritePageSize, const std::vector<std::string>& modLayers, bool encodeWebm, bool removeLegacyOutputs)
 {
     mEncodeWebm = encodeWebm;
+    mRemoveLegacyOutputs = removeLegacyOutputs;
     DataVersions zeroVersions;
     zeroVersions.mWantedSpritePageSize = spritePageSize;
 
@@ -1567,6 +1670,22 @@ void DataConversion::ConvertDataAO(const DataVersions& dv)
 
     // The animations' sheets are packed into pages once they are all converted, or again when
     // the pages are for another GPU or older than a sheet
+    if (dv.ConvertAnimations())
+    {
+        ConvertThemeData(dataDir, fs, true);
+    }
+    if (dv.ConvertPaths())
+    {
+        FmvList::Write(fs, dataDir, true);
+        GameConfig::Write(fs, dataDir, true);
+    }
+    // Off unless asked for (-clean_legacy_conversion): what an older conversion left that today's does not write (LegacyOutputs.hpp). Before the sprite pages are
+    // made, as the sheets of a leftover would be on them
+    if (mRemoveLegacyOutputs && !mThreadPool->IsCancelRequested())
+    {
+        LegacyOutputs::Remove(dataDir.GetPath());
+    }
+
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);
@@ -1665,6 +1784,22 @@ void DataConversion::ConvertDataAE(const DataVersions& dv)
 
     // The animations' sheets are packed into pages once they are all converted, or again when
     // the pages are for another GPU or older than a sheet
+    if (dv.ConvertAnimations())
+    {
+        ConvertThemeData(dataDir, fs, false);
+    }
+    if (dv.ConvertPaths())
+    {
+        FmvList::Write(fs, dataDir, false);
+        GameConfig::Write(fs, dataDir, false);
+    }
+    // Off unless asked for (-clean_legacy_conversion): what an older conversion left that today's does not write (LegacyOutputs.hpp). Before the sprite pages are
+    // made, as the sheets of a leftover would be on them
+    if (mRemoveLegacyOutputs && !mThreadPool->IsCancelRequested())
+    {
+        LegacyOutputs::Remove(dataDir.GetPath());
+    }
+
     if ((dv.ConvertAnimations() || dv.RepackPages()) && !mThreadPool->IsCancelRequested())
     {
         SpritePageWriter::Repack(fs, dataDir, dv.mWantedSpritePageSize, &mProgress);

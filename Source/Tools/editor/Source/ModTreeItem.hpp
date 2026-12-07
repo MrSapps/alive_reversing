@@ -18,6 +18,9 @@ public:
     enum class eType
     {
         eModRoot,
+        eGame,
+        eGamePage,
+        eLevels,
         eLevel,
         ePath,
         eCamerasGroup,
@@ -39,6 +42,34 @@ public:
 
 private:
     eType mType;
+};
+
+// The game node above the levels: the mod's game_config.json (global switches, story rules, start, menus)
+class GameTreeItem final : public ModTreeItem
+{
+public:
+    GameTreeItem()
+        : ModTreeItem(eType::eGame, QStringLiteral("Game"))
+    {
+    }
+};
+
+// A page of the game settings (Switches, Story rules, ...): opens the Game tab at that page
+class GamePageTreeItem final : public ModTreeItem
+{
+public:
+    GamePageTreeItem(int page, const QString& name)
+        : ModTreeItem(eType::eGamePage, name), mPage(page)
+    {
+    }
+
+    int Page() const
+    {
+        return mPage;
+    }
+
+private:
+    int mPage;
 };
 
 // A level (a directory under the mod containing a paths/ folder).

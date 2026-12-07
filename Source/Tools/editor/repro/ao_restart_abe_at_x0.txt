@@ -1,0 +1,9 @@
+start rupture_farms 15 1
+wait_frames 60
+story_flag paramonia_done 1
+story_flag got_shrykull 1
+dump_state OUT/h12_A_old.json
+electrocute
+wait_frames 900
+dump_state OUT/h12_B_old.json
+quit

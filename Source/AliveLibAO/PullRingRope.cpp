@@ -2,6 +2,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "PullRingRope.hpp"
+#include "../relive_lib/ObjectInit/FixedPositionInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "Sfx.hpp"
@@ -14,31 +15,14 @@
 
 namespace AO {
 
-void PullRingRope::LoadAnimations()
+void PullRingRope::LoadAnimations(const relive::Path_PullRingRope* pTlv, const Guid& tlvId)
 {
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eRuptureFarmsReturn:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Farms_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Farms_UseBegin));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Farms_UseEnd));
-            break;
-
-        case EReliveLevelIds::eDesert:
-        case EReliveLevelIds::eDesertTemple:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_UseBegin));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_UseEnd));
-            break;
-
-        default:
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_Idle));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_UseBegin));
-            mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Pullring_Desert_UseEnd));
-            break;
-    }
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::ePullRingRope, pTlv->mTheme, "Pull ring rope", tlvId);
+    mRopeTheme = theme.mRopeImages;
+    mXOffset = theme.mData.mXOffset;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_Idle, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_UseBegin, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::PullRingRope_Themed_UseEnd, theme.mImages));
 }
 
 PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
@@ -46,37 +30,14 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
 {
     SetType(ReliveTypes::ePullRingRope);
 
-    LoadAnimations();
+    LoadAnimations(pTlv, tlvId);
 
-    s32 lvl_x_off = 0;
-    switch (mMap.mCurrentLevel)
-    {
-        case EReliveLevelIds::eRuptureFarms:
-        case EReliveLevelIds::eBoardRoom:
-        case EReliveLevelIds::eRuptureFarmsReturn:
-        {
-            Animation_Init(GetAnimRes(AnimId::Pullring_Farms_Idle));
-            lvl_x_off = -2;
-            break;
-        }
-
-        case EReliveLevelIds::eDesert:
-        {
-            Animation_Init(GetAnimRes(AnimId::Pullring_Desert_Idle));
-            lvl_x_off = 2;
-            break;
-        }
-
-        default:
-        {
-            Animation_Init(GetAnimRes(AnimId::Pullring_Desert_Idle));
-            lvl_x_off = 0;
-            break;
-        }
-    }
+    Animation_Init(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
 
     GetAnimation().SetSemiTrans(true);
-    mXPos = FP_FromInteger(pTlv->mTopLeftX + 12);
+    // Where a pull ring rope hangs is PullRingRopeInit's
+    const FixedSpot ringPosition = PullRingRopeInit::Position(*pTlv, Placement::Game::eAo);
+    mXPos = FP_FromInteger(ringPosition.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY + 24);
 
     mSwitchId = pTlv->mSwitchId;
@@ -106,10 +67,10 @@ PullRingRope::PullRingRope(relive::Path_PullRingRope* pTlv, const Guid& tlvId, R
     mOffSound = pTlv->mOffSound;
 
     auto pRope = relive_new Rope(
-        FP_GetExponent(mXPos + FP_FromInteger((lvl_x_off + 1))),
+        FP_GetExponent(mXPos + FP_FromInteger((mXOffset + 1))),
         FP_GetExponent(mYPos) - pTlv->mRopeLength,
         FP_GetExponent(mYPos + (FP_FromInteger(mYOffset))),
-        GetSpriteScale(), mResMan, mMap);
+        GetSpriteScale(), mRopeTheme, mResMan, mMap);
     if (pRope)
     {
         mRopeId = pRope->mBaseGameObjectId;
@@ -160,7 +121,7 @@ void PullRingRope::VUpdate()
                 mVelY = FP_FromInteger(0);
                 mState = States::eTriggerEvent_2;
 
-                if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
+                if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
                 {
                     SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 0);
                 }
@@ -231,14 +192,7 @@ void PullRingRope::VUpdate()
 
             mStayInStateTicks = 3;
 
-            if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Farms_UseEnd));
-            }
-            else
-            {
-                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Desert_UseEnd));
-            }
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_UseEnd));
             break;
 
         case States::eReturnToIdle_3:
@@ -249,14 +203,7 @@ void PullRingRope::VUpdate()
                 mVelY = FP_FromInteger(0);
                 mState = States::eIdle_0;
 
-                if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
-                {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Farms_Idle));
-                }
-                else
-                {
-                    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Desert_Idle));
-                }
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_Idle));
             }
             break;
 
@@ -294,14 +241,7 @@ s16 PullRingRope::Pull(BaseAliveGameObject* pFrom)
 
     SwitchStates_Do_Operation(mSwitchId, mAction);
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarms || mMap.mCurrentLevel == EReliveLevelIds::eBoardRoom || mMap.mCurrentLevel == EReliveLevelIds::eRuptureFarmsReturn)
-    {
-        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Farms_UseBegin));
-    }
-    else
-    {
-        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Pullring_Desert_UseBegin));
-    }
+    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::PullRingRope_Themed_UseBegin));
     SfxPlayMono(relive::SoundEffects::RingRopePull, 0);
     return 1;
 }

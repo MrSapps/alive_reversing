@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../relive_lib/WorldStatic.hpp"
 #include "Slurg.hpp"
+#include "../relive_lib/ObjectInit/SlurgInit.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/Shadow.hpp"
 #include "../relive_lib/Collisions.hpp"
@@ -37,23 +38,6 @@ void Slurg::Clear_Slurg_Step_Watch_Points()
     }
 }
 
-static const TintEntry sSlurgTints[16] = {
-    {EReliveLevelIds::eMenu, 102u, 127u, 118u},
-    {EReliveLevelIds::eMines, 102u, 127u, 118u},
-    {EReliveLevelIds::eNecrum, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudancheeVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery, 102u, 127u, 118u},
-    {EReliveLevelIds::eBrewery_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eMudomoVault_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eFeeCoDepot_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBarracks_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eBonewerkz_Ender, 102u, 127u, 118u},
-    {EReliveLevelIds::eCredits, 102u, 127u, 118u}};
 
 Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseAliveGameObject(0, resMan, map)
@@ -67,7 +51,9 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
     SetCanExplode(true);
     SetType(ReliveTypes::eSlurg);
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    // Where a Slurg is and the floor it is on is SlurgInit's
+    const SlurgInit::Result init = SlurgInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
     mYPos = FP_FromInteger(pTlv->mTopLeftY);
 
     mTlvInfo = tlvId;
@@ -87,22 +73,12 @@ Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMa
     mMovingTimer = pTlv->mMovingTimer;
     mRngForMovingTimer = pTlv->mMovingTimer;
 
-    SetTint(sSlurgTints, mMap.mCurrentLevel);
+    SetLevelTint("slurg");
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos + FP_FromInteger(24),
-            &mSlurgLine,
-            &hitX,
-            &hitY,
-            GetScale() == Scale::Fg ? kFgFloor : kBgFloor)
-        == 1)
+    mSlurgLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
     {
-        mYPos = hitY;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
     }
 
     mSlurgSwitchId = pTlv->mSlurgSwitchId;

@@ -13,7 +13,6 @@
 #include "QuikSave.hpp"
 #include "Mudokon.hpp"
 #include "../relive_lib/Sys.hpp"
-#include "PathDataExtensions.hpp"
 #include "GameAutoPlayer.hpp"
 #include "EvilFart.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
@@ -350,7 +349,7 @@ std::vector<BaseGameObject::NotStateMemory> PauseMenu::VNotStateMemory()
 
 void PauseMenu::VScreenChanged()
 {
-    if (mMap.mNextLevel == EReliveLevelIds::eCredits)
+    if (mMap.IsCreditsLevel(mMap.mNextLevel))
     {
         SetDead(true);
     }
@@ -415,6 +414,7 @@ void PauseMenu::Page_Base_Render(OrderingTable& ot, PauseMenu::PauseMenuPage* pP
 
 void PauseMenu::RestartPath()
 {
+    LOG_INFO("Restart path: going back to the restart point");
     DestroyObjects();
 
     // Objects that removed themselves for good (e.g. an opened slam door) leave their TLV flagged
@@ -1077,7 +1077,7 @@ void PauseMenu::VUpdate()
                     }
                 }
 
-                sprintf(sSavedMudokonsText, "%d OF %d MUDOKONS", gRescuedMudokons, Path_GetTotalMuds(mMap.mCurrentLevel, mMap.mCurrentPath));
+                sprintf(sSavedMudokonsText, "%d OF %d MUDOKONS", gRescuedMudokons, mMap.GetLevelInfo().mMudsTotal);
                 sprintf(sTerminatedMudokonsText, "%d HA%s BEEN TERMINATED", gKilledMudokons, (gKilledMudokons != 1) ? "VE" : "S");
 
                 if (gAbe->mMood == Mud_Emotion::eNormal_0)

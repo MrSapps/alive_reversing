@@ -100,6 +100,7 @@ AO::SaveData AOSaveConverter::Convert(const AO::AOData::SaveData& data)
     d.mAbe_GnFrame = data.field_248_gnFrame;
     d.mAbe_Timer = data.field_24C_field_118;
     d.mAbe_ThrowableCount = data.field_250_throwable_count;
+    d.mAbe_ThrowableType = PathThrowable::eNone; // the original's saves do not say: it is the path's
     d.mAbe_ParamoniaDone = data.mActiveHero_ParamoniaDone;
     d.mAbe_ScrabaniaDone = data.mActiveHero_ScrabaniaDone;
     d.mAbe_RingPulseTimer = data.field_254_ring_pulse_timer;

@@ -1,4 +1,6 @@
 #include "AESaveConverter.hpp"
+#include "original_tables/AEOriginalTables.hpp"
+#include "original_tables/AOOriginalTables.hpp"
 #include "BinaryPath.hpp"
 #include "AESaveSerialization.hpp"
 #include "data_conversion/data_conversion.hpp"

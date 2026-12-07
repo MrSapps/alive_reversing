@@ -2925,6 +2925,10 @@ private:
     s32 mStallsAt = 0;
     s32 mAimWaits = 0;
     s32 mZHeld = 0;
+    // (waited in cover the longest it waits, 3000 frames: on without the Sligs of the background giving it the time)
+    bool mZForce = false;
+    // (given up on: the flying Slig burst first, so that Abe is himself again, as long as that takes)
+    s32 mGiveUpChants = 0;
     s32 mZBack = 0;
     // The Sligs of the background seen from the flying Slig: since when each has faced it or had its back to it,
     // and the least time it has had its back to it, start to end
@@ -3469,16 +3473,22 @@ public:
     }
     std::string Name() const override
     {
-        return "Bring the lift back with WorkWheel#" + std::to_string(mWheel);
+        return (mLever ? "Call the lift back with Lever#" : "Bring the lift back with WorkWheel#") + std::to_string(mWheel);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    // (a wheel, or a lever: mLever, pulled until the lift comes and stays, LeverNext)
     u32 mWheel;
     s32 mStop;
     std::unique_ptr<Task> mOff;
     s32 mPhase = 0;
     s32 mFrames = 0;
+    bool mLever = false;
+    s32 mPulls = 0;
+    s32 mLastY = -100000;
+    s32 mStill = 0;
+    TaskStep LeverNext(Bot& bot, const std::string& lastFailed);
 };
 
 // To the cell given and chant with the Shrykull's power: he turns into it, it zaps what it can on the screen, and

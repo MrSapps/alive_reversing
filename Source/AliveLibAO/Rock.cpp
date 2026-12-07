@@ -45,11 +45,16 @@ Rock::Rock(FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map)
 
     mLoadedPals.push_back(resMan.LoadPal(PalId::BlueRock));
 
-    if (mMap.mCurrentLevel == EReliveLevelIds::eStockYards || mMap.mCurrentLevel == EReliveLevelIds::eStockYardsReturn)
+    // The palette the level gives rocks (the Stock Yards' are blue)
+    const PalId rockPal = LevelPalette("rock");
+    if (rockPal != PalId::Default)
     {
-        // TODO: I think this only existed in certain lvls, will need a way to know
-        // which pal to use per lvl/path
-        GetAnimation().LoadPal(GetPalRes(PalId::BlueRock));
+        if (rockPal != PalId::BlueRock)
+        {
+            // (the blue one is loaded above)
+            mLoadedPals.push_back(resMan.LoadPal(rockPal));
+        }
+        GetAnimation().LoadPal(GetPalRes(rockPal));
     }
     else
     {

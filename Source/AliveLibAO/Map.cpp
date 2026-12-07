@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Map.hpp"
+#include <algorithm>
 #include "../relive_lib/Function.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
@@ -213,10 +214,6 @@ Map::Map(ResourceManager& resMan, relive::Factory& factory)
     Reset();
 }
 
-s16 Map::GetOverlayId()
-{
-    return AO::Path_Get_Bly_Record(mNextLevel, mNextPath)->mOverlayId;
-}
 
 CameraPos Map::Rect_Location_Relative_To_Active_Camera(const PSX_RECT* pRect, s16 width)
 {
@@ -358,7 +355,7 @@ ScreenChangeResult Map::GoTo_Camera()
 ScreenChangeResult Map::StartLoadCamera()
 {
     // NOTE: None check changed to match AE
-    if (mCurrentLevel != EReliveLevelIds::eMenu && mCurrentLevel != EReliveLevelIds::eNone)
+    if (!IsMenuLevel(mCurrentLevel) && mCurrentLevel != EReliveLevelIds::eNone)
     {
         if (LevelChanged() || (PathChanged() && mCameraSwapEffect == CameraSwapEffects::ePlay1FMV_5))
         {
@@ -366,9 +363,10 @@ ScreenChangeResult Map::StartLoadCamera()
         }
     }
 
+    // From the next path's data, as the compiled table was read here
     if (LevelChanged() || PathChanged())
     {
-        mOverlayId = GetOverlayId();
+        mThrowable = NextThrowable();
     }
 
     if (LevelChanged())
@@ -415,11 +413,12 @@ void Map::ContinueLoadCamera()
 {
     if (LevelChanged())
     {
-        // Sound files pended by LoadPathsAndPendSounds
-        SND_Load_VABS(mLoadedPaths[0]->GetSoundInfo(), AO::Path_Get_Reverb(mNextLevel), mResourceManager); // TODO: Remove hard coded data
+        // Sound files pended by LoadPathsAndPendSounds. The reverb and the music are the level's (level_info.json), as every path carries them
+        LOG_INFO("Level changed: reverb %d, background music %d, Mudokons %d", mLoadedPaths[0]->GetLevelInfo().mReverb, mLoadedPaths[0]->GetLevelInfo().mBackgroundMusic, mLoadedPaths[0]->GetLevelInfo().mMudsTotal);
+        SND_Load_VABS(mLoadedPaths[0]->GetSoundInfo(), mLoadedPaths[0]->GetLevelInfo().mReverb, mResourceManager);
         SND_Load_Seqs(g_SeqTable_4C9E70, mLoadedPaths[0]->GetSoundInfo(), mResourceManager);
 
-        relive_new BackgroundMusic(AO::Path_Get_BackGroundMusicId(mNextLevel), mResourceManager, *this); // TODO: Remove hard coded data
+        relive_new BackgroundMusic(mLoadedPaths[0]->GetLevelInfo().mBackgroundMusic, mResourceManager, *this);
 
         // TODO: Re-add function
         for (s32 i = 0; i < 236; i++)
@@ -447,10 +446,11 @@ void Map::ContinueLoadCamera()
     mCurrentCamera = mNextCamera;
     mCurrentPath = mNextPath;
     mCurrentLevel = mNextLevel;
+    // What the level of the current path says of itself, taken where the level and path become the current ones
+    mCurrentLevelInfo = GetPathResourceBlockPtr(mNextPath)->GetLevelInfo();
 
-    const PathBlyRec* pPathRecord = AO::Path_Get_Bly_Record(mNextLevel, mNextPath);
     BinaryPath* pNextPath = GetPathResourceBlockPtr(mNextPath);
-    mPath.Init(pPathRecord->mPathData, mNextLevel, mNextPath, mNextCamera, pNextPath);
+    mPath.Init(pNextPath->Geometry(), mNextLevel, mNextPath, mNextCamera, pNextPath);
 
     mCamsOnX = (mPath.mPathData->mTop - mPath.mPathData->mLeft) / mPath.mPathData->mGridWidth;
     mCamsOnY = (mPath.mPathData->mBottom - mPath.mPathData->mRight) / mPath.mPathData->mGridHeight;
@@ -578,6 +578,13 @@ void Map::FinishLoadCamera()
         gScreenManager = relive_new ScreenManager(mCurrentCameras[0]->mCamRes, &mCameraOffset, mResourceManager, *this);
     }
 
+    if (mBeforeCameraObjects)
+    {
+        std::function<void()> before = std::move(mBeforeCameraObjects);
+        mBeforeCameraObjects = nullptr;
+        before();
+    }
+
     mPath.Loader(mCamIdxOnX, mCamIdxOnY, relive::Factory::LoadMode::ConstructObject_0, ReliveTypes::eNone); // none = load all
 
     for (const auto& afterObjects : mAfterCameraObjects)
@@ -661,7 +668,7 @@ ScreenChangeResult Map::ScreenChange()
         return ScreenChangeResult::eDone;
     }
 
-    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevel != EReliveLevelIds::eBoardRoom)
+    if (mScreenChangeResume == ScreenChangeResume::eNone && gMap_bDoPurpleLightEffect && mCurrentLevelInfo.mPurpleLight)
     {
         if (RemoveObjectsWithPurpleLight(1) == PurpleLightResult::eShowing)
         {
@@ -725,9 +732,10 @@ void Map::NotifyObjectsOfScreenChange()
         }
 
         // TODO: Re-check this logic
-        if (mNextLevel != EReliveLevelIds::eMenu)
+        if (!IsMenuLevel(mNextLevel))
         {
-            if ((mNextLevel != EReliveLevelIds::eRuptureFarmsReturn && mNextLevel != EReliveLevelIds::eForestChase && mNextLevel != EReliveLevelIds::eDesertEscape) || (mNextLevel == EReliveLevelIds::eBoardRoom && mCurrentLevel == EReliveLevelIds::eBoardRoom))
+            // Going into some levels the music goes on (their level_info.json says so: world_rules keep_sound_channels)
+            if (!mResourceManager.PeekKeepSoundChannels(mNextLevel))
             {
                 mSoundChannelsMask = 0;
             }
@@ -948,13 +956,14 @@ s32 Map::VPurpleLightFrameCount(s16 bMakeInvisible)
     return bMakeInvisible != 0 ? 12 : 4;
 }
 
-CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds levelId)
+CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds /*levelId*/)
 {
-    FmvInfo* pFmvRec1 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv1);
-    FmvInfo* pFmvRec2 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv2);
-    FmvInfo* pFmvRec3 = AO::Path_Get_FMV_Record(levelId, pMap->mFmvIds.mFmv3);
+    // Each movie is what fmvs.json says it is (a name it does not list is a plain movie)
+    const ResourceManager::FmvEntry fmv1 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv1);
+    const ResourceManager::FmvEntry fmv2 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv2);
+    const ResourceManager::FmvEntry fmv3 = pMap->mResourceManager.LookUpFmv(pMap->mFmvIds.mFmv3);
 
-    if ((pFmvRec1 && pFmvRec1->mFlags) || (pFmvRec2 && pFmvRec2->mFlags) || (pFmvRec3 && pFmvRec3->mFlags))
+    if ((!pMap->mFmvIds.mFmv1.empty() && fmv1.mStopMusic) || (!pMap->mFmvIds.mFmv2.empty() && fmv2.mStopMusic) || (!pMap->mFmvIds.mFmv3.empty() && fmv3.mStopMusic))
     {
         BackgroundMusic::Stop();
         MusicController::EnableMusic(0);
@@ -964,9 +973,27 @@ CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLev
         ppBits,
         pMap->mResourceManager,
         *pMap,
-        pFmvRec1 && pFmvRec1->mFlag2 == 1, pFmvRec1 ? pFmvRec1->mName : nullptr,
-        pFmvRec2 && pFmvRec2->mFlag2 == 1, pFmvRec2 ? pFmvRec2->mName : nullptr,
-        pFmvRec3 && pFmvRec3->mFlag2 == 1, pFmvRec3 ? pFmvRec3->mName : nullptr);
+        fmv1.mPutDispEnv, pMap->mFmvIds.mFmv1.empty() ? std::string() : fmv1.mFile,
+        fmv2.mPutDispEnv, pMap->mFmvIds.mFmv2.empty() ? std::string() : fmv2.mFile,
+        fmv3.mPutDispEnv, pMap->mFmvIds.mFmv3.empty() ? std::string() : fmv3.mFile);
+}
+
+// The level's paths by id, from 1 (the original walks its path table in that order; the saved flags follow it)
+std::vector<BinaryPath*> Map::PathsInIdOrder()
+{
+    std::vector<BinaryPath*> paths;
+    for (auto& loadedPath : GetLoadedPaths())
+    {
+        if (loadedPath->GetPathId() >= 1)
+        {
+            paths.push_back(loadedPath.get());
+        }
+    }
+    std::sort(paths.begin(), paths.end(), [](const BinaryPath* a, const BinaryPath* b)
+    {
+        return a->GetPathId() < b->GetPathId();
+    });
+    return paths;
 }
 
 void Map::PendBlyData(const u8* pSaveData, u32 dataSize)
@@ -983,14 +1010,8 @@ void Map::RestoreBlyData(const std::vector<u8>& saveData)
     memcpy(gSwitchStates.mData, saveData.data(), sizeof(gSwitchStates.mData));
     size_t pos = sizeof(gSwitchStates.mData);
 
-    for (s16 i = 1; i < AO::Path_Get_Num_Paths(mCurrentLevel); i++)
+    for (BinaryPath* pPathRes : PathsInIdOrder())
     {
-        BinaryPath* pPathRes = GetPathResourceBlockPtr(i);
-        const PathBlyRec* pPathRec = AO::Path_Get_Bly_Record(mCurrentLevel, i);
-        if (!pPathRes || !pPathRec->mBlyName)
-        {
-            continue;
-        }
 
         for (auto& cam : pPathRes->GetCameras())
         {
@@ -1030,14 +1051,8 @@ void Map::SaveBlyData(u8* pSaveBuffer, u32 bufferSize)
     memcpy(pSaveBuffer, gSwitchStates.mData, sizeof(gSwitchStates.mData));
     u32 pos = sizeof(gSwitchStates.mData);
 
-    for (s16 i = 1; i < AO::Path_Get_Num_Paths(mCurrentLevel); i++)
+    for (BinaryPath* pPathRes : PathsInIdOrder())
     {
-        BinaryPath* pPathRes = GetPathResourceBlockPtr(i);
-        const PathBlyRec* pPathRec = AO::Path_Get_Bly_Record(mCurrentLevel, i);
-        if (!pPathRes || !pPathRec->mBlyName)
-        {
-            continue;
-        }
 
         for (auto& cam : pPathRes->GetCameras())
         {

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Well.hpp"
+#include "../relive_lib/ObjectInit/WellInit.hpp"
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/GameObjects/Leaf.hpp"
@@ -25,7 +26,7 @@ static s16 Well_NextRandom()
     return curRand;
 }
 
-Well::Well(relive::Path_WellBase* pTlv, FP xpos, FP ypos, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+Well::Well(relive::Path_WellBase* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
     : BaseGameObject(true, 0, resMan, map)
 {
     mTlvInfo = tlvId;
@@ -33,11 +34,11 @@ Well::Well(relive::Path_WellBase* pTlv, FP xpos, FP ypos, const Guid& tlvId, Res
 
     if (pTlv->mTlvType == ReliveTypes::eWellLocal)
     {
-        WellLocal_Init(static_cast<relive::Path_WellLocal*>(pTlv), xpos, ypos);
+        WellLocal_Init(static_cast<relive::Path_WellLocal*>(pTlv));
     }
     else
     {
-        WellExpress_Init(static_cast<relive::Path_WellExpress*>(pTlv), xpos, ypos);
+        WellExpress_Init(static_cast<relive::Path_WellExpress*>(pTlv));
     }
 }
 
@@ -49,69 +50,37 @@ Well::~Well()
     }
 }
 
-void Well::WellExpress_Init(relive::Path_WellExpress* pTlv, FP /*xpos*/, FP ypos)
+void Well::WellExpress_Init(relive::Path_WellExpress* pTlv)
 {
-    if (pTlv->mScale != relive::reliveScale::eFull)
-    {
-        mLeafScale = FP_FromDouble(0.5);
-    }
-    else
-    {
-        mLeafScale = FP_FromInteger(1);
-    }
+    // Where the leaves come from and their scale: WellInit's (shared with the editor's code)
+    const WellInit::Result init = WellInit::Run(*pTlv, Placement::Game::eAe);
+    mLeafScale = init.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
 
     mSwitchId = pTlv->mSwitchId;
 
     mExitX = FP_FromInteger(pTlv->mExitX) / FP_FromInteger(100);
     mExitY = FP_FromInteger(pTlv->mExitY) / FP_FromInteger(100);
 
-    mEmitLeaves = pTlv->mEmitLeaves;
+    mEmitLeaves = init.mEmitLeaves;
     if (mEmitLeaves)
     {
-        mLeafX = FP_FromInteger(pTlv->mLeafX);
-        if (pTlv->mLeafX <= 0)
-        {
-            const s32 pos = (PsxToPCX(pTlv->Width()) / 2) + pTlv->mTopLeftX;
-            mLeafX = FP_FromInteger(pos);
-        }
-
-        mLeafY = FP_FromInteger(pTlv->mLeafY);
-        if (pTlv->mLeafY <= 0)
-        {
-            mLeafY = ypos;
-        }
+        mLeafX = FP_FromInteger(init.mLeafX);
+        mLeafY = FP_FromInteger(init.mLeafY);
     }
 }
 
-void Well::WellLocal_Init(relive::Path_WellLocal* pTlv, FP /*xpos*/, FP ypos)
+void Well::WellLocal_Init(relive::Path_WellLocal* pTlv)
 {
-    if (pTlv->mScale != relive::reliveScale::eFull)
-    {
-        mLeafScale = FP_FromDouble(0.5);
-    }
-    else
-    {
-        mLeafScale = FP_FromInteger(1);
-    }
+    const WellInit::Result init = WellInit::Run(*pTlv, Placement::Game::eAe);
+    mLeafScale = init.mHalfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
 
     mSwitchId = pTlv->mSwitchId;
 
-    mEmitLeaves = pTlv->mEmitLeaves;
+    mEmitLeaves = init.mEmitLeaves;
     if (mEmitLeaves)
     {
-        mLeafX = FP_FromInteger(pTlv->mLeafX);
-
-        if (pTlv->mLeafX <= 0)
-        {
-            const s32 pos = (PsxToPCX(pTlv->Width()) / 2) + pTlv->mTopLeftX;
-            mLeafX = FP_FromInteger(pos);
-        }
-
-        mLeafY = FP_FromInteger(pTlv->mLeafY);
-        if (pTlv->mLeafY <= 0)
-        {
-            mLeafY = ypos;
-        }
+        mLeafX = FP_FromInteger(init.mLeafX);
+        mLeafY = FP_FromInteger(init.mLeafY);
     }
 }
 

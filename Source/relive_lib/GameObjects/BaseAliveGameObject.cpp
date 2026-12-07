@@ -93,35 +93,17 @@ void BaseAliveGameObject::CheckPlatformCollision(PSX_Point xy, PSX_Point wh, Dyn
     }
 }
 
-s16 BaseAliveGameObject::SetBaseAnimPaletteTint(const TintEntry* pTintArray, EReliveLevelIds level_id, PalId palId)
+void BaseAliveGameObject::SetBaseAnimPaletteTint(const char* tintClass)
 {
-    // NOTE: in AO's SetBaseAnimPaletteTint() function we don't want to set the RGB values
-    // when we hit the end of the tint array
-    if (GetGameType() == GameType::eAe)
-    {
-        SetTintTerminated(pTintArray, level_id);
-    }
-    else
-    {
-        const TintEntry* pIter = pTintArray;
-        while (pIter->field_0_level != level_id)
-        {
-            if (pIter->field_0_level == EReliveLevelIds::eNone) // End of entries
-            {
-                return 0;
-            }
-            pIter++;
-        }
+    // The level's tint of the class, and its palette if it gives one (LevelColours.hpp)
+    SetLevelTint(tintClass);
 
-        mRGB.SetRGB(pIter->field_1_r, pIter->field_2_g, pIter->field_3_b);
-    }
-
+    const PalId palId = LevelPalette(tintClass);
     if (palId != PalId::Default)
     {
         PalResource res = mResMan.LoadPal(palId);
         GetAnimation().LoadPal(res);
     }
-    return 1;
 }
 
 

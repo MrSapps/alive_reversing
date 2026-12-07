@@ -1,5 +1,7 @@
 #include "stdafx.h"
+#include "../SpriteDrawOffset.hpp"
 #include "PlatformBase.hpp"
+#include "../ObjectInit/FixedPositionInit.hpp"
 #include "../MapWrapper.hpp"
 #include "../Collisions.hpp"
 #include "../AliveLibAE/stdlib.hpp"
@@ -94,7 +96,7 @@ void PlatformBase::AddDynamicCollision(AnimId animId, relive::Path_TLV* pTlv, co
 
     if (GetGameType() == GameType::eAo)
     {
-        mYOffset = 0;
+        mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eTrapDoor));
     }
 
     mPlatformBaseCount = 0;
@@ -114,8 +116,10 @@ void PlatformBase::AddDynamicCollision(AnimId animId, relive::Path_TLV* pTlv, co
 
     const PerFrameInfo* pFrameHeader = GetAnimation().Get_FrameHeader(0);
     // TODO: Check field_8_data.points[1].y
-    mYPos += FP_NoFractional(FP_FromInteger(-pFrameHeader->mBoundMin.y) * GetSpriteScale());
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
+    // Where a platform is (x the middle, y the top and the first frame's bound dropped) is PlatformInit's: the editor's display of trap doors and lifts calls the same
+    const FixedSpotRaw platformPosition = PlatformInit::Position({pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), -pFrameHeader->mBoundMin.y);
+    mYPos = FP_FromRaw(platformPosition.mYRaw) + (mYPos - FP_FromInteger(pTlv->mTopLeftY));
+    mXPos = FP_FromRaw(platformPosition.mXRaw);
 
     mPlatformBaseCollisionLine = gCollisions->Add_Dynamic_Collision_Line(
         pTlv->mTopLeftX,
