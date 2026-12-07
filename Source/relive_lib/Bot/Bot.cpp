@@ -2325,6 +2325,45 @@ bool Bot::Replan(BaseMap& map)
                         continue;
                     }
                 }
+                // (AO: nor a plain sack of rocks whose way goes on foot over the screen of a Slig in the background that
+                // shoots into the foreground (Domain::ZShotScreen), from off it: there and back again past it for a hedge.
+                // Scrabania's path 6, the UXB of 2539 off and the beast ready at 2313 for path 7: sent back over the
+                // screen of the two Sligs at 1690 to the sack of 4511,797, he hopped in, had the lift away from 1757, saw no
+                // way out to path 7 and went back to path 4, stuck going to and fro. The guide takes no rock there.)
+                if (plainRocks && !machine && stock.mFound && mKnow && !mAbe.mRiding && AbeNode() >= 0 && !Domain::ZShotScreen(mKnow->mNav, mWorld, AbeNode()))
+                {
+                    const NavGraph& nav = mKnow->mNav;
+                    s32 at = AbeNode();
+                    s32 shotAt = -1;
+                    for (const s32 a : stock.mSteps)
+                    {
+                        const DomainStep& step = domain.mSteps[actions[static_cast<std::size_t>(a)].mTag];
+                        if (step.mKind != StepKind::eCross || step.mEdge < 0)
+                        {
+                            continue;
+                        }
+                        const NavEdge& edge = nav.Edges()[step.mEdge];
+                        std::vector<s32> way;
+                        if (at >= 0 && shotAt < 0 && nav.FindPath(at, edge.mFrom, EdgeCostFn(), way))
+                        {
+                            for (const s32 w : way)
+                            {
+                                const s32 n = nav.Edges()[w].mTo;
+                                shotAt = shotAt < 0 && !nav.Nodes()[n].mRide && Domain::ZShotScreen(nav, mWorld, n) ? n : shotAt;
+                            }
+                        }
+                        at = edge.mTo;
+                    }
+                    if (shotAt >= 0)
+                    {
+                        if (mStockPastSligs.insert({pathKey, st.mEntity}).second)
+                        {
+                            Log("not stocking up from #" + std::to_string(st.mEntity) + ": its way goes on foot over the screen of the Slig in the background at " +
+                                std::to_string(nav.Nodes()[shotAt].mX) + "," + std::to_string(nav.Nodes()[shotAt].mY));
+                        }
+                        continue;
+                    }
+                }
                 if (stock.mFound && !stock.mSteps.empty())
                 {
                     best = stock;
