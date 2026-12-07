@@ -642,7 +642,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "bot_nav_dump")
     {
-        return expectArgs(1, "bot_nav_dump <file>");
+        if (argCount == 2 && command.mArgs[1] == "saves")
+        {
+            return true;
+        }
+        return expectArgs(1, "bot_nav_dump <file> [saves]");
     }
 
     if (name == "bot_log")
@@ -1911,13 +1915,17 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_nav_dump")
     {
+        // (saves: as a run that saves Mudokons has them, NavInput::mSaves and the Domain's)
+        const bool saves = command.mArgs.size() > 1 && command.mArgs[1] == "saves";
+        Bot::NavInput input = Bot::GameView::BuildNavInput(map);
+        input.mSaves = input.mSaves || saves;
         Bot::NavGraph graph;
-        graph.Build(Bot::GameView::BuildNavInput(map));
+        graph.Build(input);
         // And the planning problem made from it, as seen from where Abe is
         Bot::World world;
         Bot::GameView::ReadWorld(map, world);
         const Bot::AbeState abe = Bot::GameView::ReadAbe(map);
-        const Bot::Domain domain = Bot::Domain::Build(graph, world, graph.NodeAt(abe.mX, abe.mY, abe.mHalfScale, 8), nullptr);
+        const Bot::Domain domain = Bot::Domain::Build(graph, world, graph.NodeAt(abe.mX, abe.mY, abe.mHalfScale, 8), nullptr, false, saves);
         std::string regions;
         for (std::size_t i = 0; i < graph.Nodes().size(); i++)
         {

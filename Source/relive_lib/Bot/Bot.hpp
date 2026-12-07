@@ -88,6 +88,8 @@ struct BotMemory
     std::set<u32> mFreed;
     std::set<std::pair<s32, s32>> mVisitedPaths;
     LevelGraph mLevel;
+    FlierClock mFlierClock;
+    s32 mFlierClockPath = -1;
     // (the reason there was no getting away from a woken Slig is logged once)
     s32 mFleeWhy = 0;
     // The levels he has been in: going back to one is not getting on
@@ -98,6 +100,11 @@ struct BotMemory
     std::set<std::pair<s32, u32>> mExplored;
     // How often each was planned for and not got (the path, the key)
     std::map<std::pair<s32, u32>, s32> mExploreTries;
+    // AE, saving them: how often each Mudokon goal was set out on (the path, the goal) since the last one saved, and
+    // the ones given up on for that (Bot::Replan)
+    std::map<std::pair<s32, std::string>, s32> mGoalStarts;
+    std::set<std::pair<s32, std::string>> mGoalsGivenUp;
+    s32 mGoalStartsRescued = -1;
     // The regions (level x 1000 + path, kRegion value) he has stood in, and how often each has been made for
     std::set<std::pair<s32, s32>> mRegionsBeen;
     // The cells (path, node) he has stood on: the region of each counts as been in, whatever it was then (a
@@ -171,6 +178,8 @@ struct BotMemory
     s32 mLastRescued = 0;
     // What each path off the way was found to be worth, by path
     std::map<s32, SideTrip> mSideTrips;
+    // The ways out UsableActions last let through as side trips, by action name
+    std::set<std::string> mSideTripExits;
     // A switch a door of another path wants that he left its path without setting (path, switch): no reason to
     // go there again. And the path he was last in, to tell when he leaves one.
     // (level x 1000 + path, switch)
@@ -318,6 +327,12 @@ public:
     const World& GetWorld() const
     {
         return mWorld;
+    }
+    // AE, a run that saves Mudokons: what has been seen of the map's flying Sligs on this path, every frame, to know
+    // their rounds by (WorkTogetherTask, from below)
+    const FlierClock& Fliers() const
+    {
+        return mFlierClock;
     }
     void LockSlapped(u32 id)
     {

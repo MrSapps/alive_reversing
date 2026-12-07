@@ -164,8 +164,9 @@ class Bot;
 //       Fails if it can't.
 //   bot_log <file>
 //       The bot's decisions, written when the script ends.
-//   bot_nav_dump <file>
+//   bot_nav_dump <file> [saves]
 //       The bot's nav graph of the current path as text: its floors, and every edge that isn't a plain step.
+//       saves: as a run that saves Mudokons has them (its ways and its planning problem).
 //   bot_trace <file>
 //       From now on, a line per frame of what Abe does and the buttons held, written when the script ends.
 //   spawn_record <file>

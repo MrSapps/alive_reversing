@@ -44,6 +44,9 @@ static const s32 kAttemptsPerCheckpoint = 6;
 // round (Bot::SweepInstead)
 static const s32 kSweepTries = 40;
 static const u32 kCheckpointEveryFrames = 90;
+// AE, saving them: how often a Mudokon goal is set out on with none saved meanwhile before it is given up in the path
+// (the most a goal that was then had took in the runs so far: 74, Mudokon#22005)
+static const s32 kGoalStartsMax = 120;
 // Looking ahead: how often a save is taken with a Slig awake on the screen, and how many tries may fail without a
 // save somewhere new before being hurt is put up with (and as many again before it is given up)
 static const u32 kCheckpointEveryFramesWatched = 30;
@@ -1151,6 +1154,13 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             const u32 entity = step.mEntity;
             const u32 other = step.mOther;
+            // (AE: chanted for from a cell of the portal's screen, on a floor he can't get to: Domain's MudokonThing)
+            if (step.mEdge >= 0)
+            {
+                auto rescue = std::make_unique<RescueTask>(entity, other);
+                rescue->ChantFrom(step.mEdge);
+                return rescue;
+            }
             return std::make_unique<ClearSligTask>(entity, [entity, other]() -> std::unique_ptr<Task>
                                                    { return std::make_unique<RescueTask>(entity, other); });
         }
@@ -1205,6 +1215,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             take->PullNext(step.mLever2);
             take->ShootFirst(step.mTarget);
             take->SetSlog(step.mSetSlog);
+            take->WalkOnto(step.mOnto);
             take->Taking(step.mEntity);
             std::unique_ptr<Task> go = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                   { return n == at; });
@@ -1393,10 +1404,31 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                                                            { return n == start; }),
                                                   std::make_unique<SligRollPastTask>(action.mName, out, step.mEntity, step.mEdge, start, wait, to));
         }
+        case StepKind::eDoorDraw:
+        {
+            // (to the door's near end, then DoorDrawTask)
+            const s32 start = mKnow->mNav.Edges()[static_cast<std::size_t>(step.mEdge)].mFrom;
+            std::vector<u32> sligs{step.mEntity};
+            if (step.mOther != 0)
+            {
+                sligs.push_back(step.mOther - 1);
+            }
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
+                                                                                           { return n == start; }),
+                                                  std::make_unique<DoorDrawTask>(action.mName, step.mEdge, sligs));
+        }
         case StepKind::eLeadOff:
         {
             auto lead = std::make_unique<RescueTask>(step.mEntity, step.mOther);
-            lead->LeadOffDrill(static_cast<u32>(step.mEdge));
+            // (mEdge 0: no drill, down to the portal's floor only, Domain's BlindWheelCrews)
+            if (step.mEdge == 0)
+            {
+                lead->LeadDownOnly();
+            }
+            else
+            {
+                lead->LeadOffDrill(static_cast<u32>(step.mEdge));
+            }
             return lead;
         }
         case StepKind::eSorry:
@@ -1750,6 +1782,12 @@ bool Bot::Replan(BaseMap& map)
         }
         if (!e.mGone && mProfile.Rescues(mudIndex))
         {
+            // (AE, saving them: not one given up on for setting out on it over and over with nothing saved)
+            if (mIsAe && SavesMudokons() && mGoalsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(e.mId)}) != 0)
+            {
+                mudIndex++;
+                continue;
+            }
             goals.push_back({"Save Mudokon#" + std::to_string(e.mId), {{Key::Mud(e.mId), 1}}});
         }
         else if (!e.mGone && mProfile.Kills(mudIndex))
@@ -1899,7 +1937,33 @@ bool Bot::Replan(BaseMap& map)
     const bool lookFirst = withMount && !mountOnHalf && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
     // (AO: where the game ends, that before any way out: the Boardroom's only door goes back the way he came)
     const Goap::Plan endGame = mIsAe || keptOn ? Goap::Plan{} : Goap::Planner::Find(domain.mStart, {{Key::kGameEnded, 1}}, actions);
-    const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : endGame.mFound ? endGame : rideOut.mFound ? rideOut : withBones.mFound ? withBones : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
+    // (AE, saving them: a path off the way worth the detour before the way on, wherever in this path he is. Its cheap way
+    // out only won where it was nearer than the way on: the Mines' path 1 was left for path 2 by the wheels of sw109 from
+    // the far end, and path 7's 12 Mudokons, behind the door at 862,1758, were never gone for. The ways on are kept
+    // out of the plan by wanting it done already, so the plan's steps still index the actions.)
+    Goap::Plan sideTrip;
+    if (mIsAe && SavesMudokons() && !keptOn && !lookFirst && !endGame.mFound && !rideOut.mFound && !withBones.mFound && !mSideTripExits.empty())
+    {
+        std::vector<Goap::Action> sideOnly = actions;
+        for (Goap::Action& a : sideOnly)
+        {
+            if (domain.mSteps[a.mTag].mKind == StepKind::eExit && mSideTripExits.count(a.mName) == 0)
+            {
+                a.mPre.push_back({Key::kExited, 1});
+            }
+        }
+        sideTrip = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, sideOnly);
+        // (and before this path's own Mudokons, while it can be got to: what is done here first can shut the way back
+        // to it. The Mines' path 1: up by the lift and door 5037 (sw66) for #6001, and the Slig spawner on the 1400 floor
+        // put sw66 back; the only way down left was the run-jump at 3637,1400, which lands short. The guide does "Secret
+        // #1" from the first screen too.)
+        if (sideTrip.mFound && !order.empty())
+        {
+            Log("a path off the way first, before the " + std::to_string(order.size()) + " Mudokons here");
+            order.clear();
+        }
+    }
+    const Goap::Plan leave = keptOn || lookFirst ? Goap::Plan{} : endGame.mFound ? endGame : rideOut.mFound ? rideOut : withBones.mFound ? withBones : sideTrip.mFound ? sideTrip : Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions);
     const bool wayOut = leave.mFound;
     // No way out as things stand, and there is one with Sligs taken over from a floor of the other scale: that is
     // how this path is gone through. Found here, before anything is explored: Scrabania's path 1, where the Slig of
@@ -2021,6 +2085,51 @@ bool Bot::Replan(BaseMap& map)
         else if (!plan.mFound)
         {
             misses += goal.first + ": " + plan.mMiss + "; ";
+        }
+    }
+    // (AE, with every Mudokon to save: a plan that rides the mine car, after which others that can be had now can't: one of
+    // those first, the cheapest whose plan leaves this one to be had after it, and the way out. The car goes on one way, and
+    // where it is left is where it is ridden on from. The Mines' path 5: the car up to 3937,200 for #16000 left #9000, #10005
+    // and #10006 by the portal of 3312 for good: "Bring all 3 blind Mudokons to the bird portal and chant ... Take the mine car
+    // up the wall and across the ceiling, then up".)
+    bool rides = false;
+    for (const s32 k : mIsAe && SavesMudokons() && !keptOn && best.mFound && bestGoal.rfind("Save Mudokon#", 0) == 0 ? best.mSteps : NoneOf<s32>())
+    {
+        rides = rides || domain.mSteps[actions[static_cast<std::size_t>(k)].mTag].mKind == StepKind::eRide;
+    }
+    if (rides)
+    {
+        const Goap::State after = Goap::Planner::Apply(domain.mStart, best, actions);
+        Goap::Plan first;
+        std::string firstGoal;
+        std::vector<Goap::Fact> firstFacts;
+        for (const auto& entry : order)
+        {
+            const auto& goal = goals[entry.second];
+            if (goal.first == bestGoal || Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, true) || Goap::Planner::Find(after, goal.second, actions).mFound)
+            {
+                continue;
+            }
+            const Goap::Plan plan = Goap::Planner::Find(domain.mStart, goal.second, actions);
+            if (!plan.mFound || plan.mSteps.empty() || (first.mFound && plan.mCost >= first.mCost))
+            {
+                continue;
+            }
+            const Goap::State then = Goap::Planner::Apply(domain.mStart, plan, actions);
+            if (!Goap::Planner::Find(then, bestFacts, actions).mFound || (wayOut && !Goap::Planner::Find(then, {{Key::kExited, 1}}, actions).mFound))
+            {
+                continue;
+            }
+            first = plan;
+            firstGoal = goal.first;
+            firstFacts = goal.second;
+        }
+        if (first.mFound)
+        {
+            Log(firstGoal + " first: the ride for " + bestGoal + " leaves it out of reach");
+            best = first;
+            bestGoal = firstGoal;
+            bestFacts = firstFacts;
         }
     }
     // What a door of another path wants and can be set here: that is what he is in this path for
@@ -2808,6 +2917,31 @@ bool Bot::Replan(BaseMap& map)
     if (first.mName != mTaskAction)
     {
         Log("goal " + bestGoal + " plan=[" + mPlanText + "]" + (misses.empty() ? "" : " (no plan for: " + misses + ")"));
+        // (AE, saving them: a Mudokon goal set out on kGoalStartsMax times with not one Mudokon saved meanwhile is given
+        // up on in this path, and the next is gone for: it does not come of what is done for it. The Mines' path 5: "Save
+        // Mudokon#9000" set out on 943 times in 790,000 frames, each time cut off by the Slig at 3137 the alarm woke, and
+        // the run never left the path. Fewer once one is given up there: the next is likely held up by the same.)
+        if (mIsAe && SavesMudokons() && bestGoal.rfind("Save Mudokon#", 0) == 0)
+        {
+            if (mWorld.mRescued != mGoalStartsRescued)
+            {
+                mGoalStartsRescued = mWorld.mRescued;
+                mGoalStarts.clear();
+            }
+            const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
+            bool givenUpHere = false;
+            for (const auto& g : mGoalsGivenUp)
+            {
+                givenUpHere = givenUpHere || g.first == here;
+            }
+            const s32 starts = ++mGoalStarts[{here, bestGoal}];
+            if (starts >= (givenUpHere ? kGoalStartsMax / 2 : kGoalStartsMax))
+            {
+                Log("giving up on " + bestGoal + ": set out on " + std::to_string(starts) + " times with no Mudokon saved meanwhile");
+                mGoalsGivenUp.insert({here, bestGoal});
+                mGoalStarts.erase({here, bestGoal});
+            }
+        }
     }
     // In a Glukkon, and the next thing is Abe's to do: waited for until he is himself again (the Glukkon's last
     // errand may be the end of it: General Dripik, taken off after the last voice lock), then chanted out of
@@ -6222,6 +6356,7 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
 {
     // Actions that keep failing are left out, and so are ways out that lead back to where the run has been
     std::vector<Goap::Action> actions;
+    mSideTripExits.clear();
     if (mArrivedKey != std::pair<s32, s32>{mAbe.mLevel, mAbe.mPath})
     {
         // Back out of a path there was no way on in: the way out of this one that led there is a dead end, and
@@ -6324,6 +6459,7 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
                 // Before the way on, which may not lead back
                 actions.push_back(a);
                 actions.back().mCost = 1;
+                mSideTripExits.insert(a.mName);
                 continue;
             }
         }
@@ -8309,6 +8445,12 @@ std::unique_ptr<Task> Bot::MakeReflex()
     {
         return nullptr;
     }
+    // (AE, saving Mudokons: nor while he draws Sligs to a door to take them over, Domain's DoorDraws: he goes onto their floor
+    // to be seen, and back through the door, and that is the way)
+    if (mIsAe && SavesMudokons() && mTaskAction.rfind("Draw Slig#", 0) == 0)
+    {
+        return nullptr;
+    }
     // (nor while he goes from shadow to shadow timed by the Sligs' beats, BeatWayTask: the timing is the way past them, and
     // stood in the open waiting for one to walk off, he is where the task wants him)
     if (!mIsAe && mTask && mTask->Name().rfind(BeatWayTask::Prefix(), 0) == 0)
@@ -8450,7 +8592,11 @@ std::unique_ptr<Task> Bot::MakeReflex()
         }
         mFlierDash = here;
     }
-    if (!mWorld.mFliers.empty() && !mFlierDash && AbeNode() != mFlierTimedNode && FlierThreat() && mFlierHides < 40)
+    // (AE: not for Mudokons worked from under their floor, which keeps out of their sight itself, by what each one sees
+    // from where it is: the Mines' path 7, where the two of camera 12 never leave and the way to the next thing is
+    // under their track all along, so this held him in the shadow at 1812,640 for good)
+    const WorkTogetherTask* together = dynamic_cast<const WorkTogetherTask*>(mTask.get());
+    if (!mWorld.mFliers.empty() && !mFlierDash && AbeNode() != mFlierTimedNode && !(mIsAe && together && together->MindsFliers()) && FlierThreat() && mFlierHides < 40)
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 node = AbeNode();
@@ -8502,6 +8648,9 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // unseen: that time is for what the plan has him do unseen.)
         // (AE only: in AO's Rupture Farms the chant took no Slig and he stood in it for 800 frames)
         bool can = mIsAe && mAbe.mMove == Move::eIdle && !mWorld.mInvisCharge && !mWorld.mInvisComing && !mWorld.mInvisible;
+        // (AE, saving Mudokons: nor where the plan takes a Slig over to walk it onto a mine, Domain's take-over onto a mine:
+        // burst from here, the mine stays, and what is behind it with it. The Mines' path 2, Secret 4, the Slig of 3637,1680.)
+        can = can && !(SavesMudokons() && mPlanText.find("and walk it onto Mine#") != std::string::npos);
         for (const Entity& e : mWorld.mEntities)
         {
             can = can && !(e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
@@ -8955,6 +9104,16 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         mIsAe = GetGameType() == GameType::eAe;
         EnsureKnowledge(map);
         GameView::ReadWorld(map, mWorld);
+        if (mIsAe && SavesMudokons())
+        {
+            const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;
+            if (path != mFlierClockPath)
+            {
+                mFlierClock.Clear();
+                mFlierClockPath = path;
+            }
+            mFlierClock.See(static_cast<s32>(mAbe.mFrame), mWorld.mFliers);
+        }
         for (s32 i = 0; i < 256; i++)
         {
             std::vector<u32>& flips = mSwitchFlips[i];

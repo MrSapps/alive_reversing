@@ -78,6 +78,13 @@ bool Domain::CallSpot(const NavGraph& nav, const Entity& mud, const Entity& whee
     const s32 mudX = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 mudY = mud.mLive ? mud.mLiveY : mud.mY2;
     const s32 dir = wheel.CentreX() > mudX ? 1 : -1;
+    // (AE, saving them: and only to a wheel on its screen. A blind one that walks off the screen he is on, with him behind
+    // it, stops there (Mudokon::Brain_ListeningToAbe_State_5). The Mines' path 4, Secret 7: called from 3387,980 to the
+    // wheel at 3137, on the screen before, it stopped at 3337 each time.)
+    if (nav.Input().mIsAe && nav.Input().mSaves && nav.CameraOf(wheel.CentreX(), wheel.mY2 - 5) != nav.CameraOf(mudX, mudY - 5))
+    {
+        return false;
+    }
     return n.mHalf == mud.mHalf && !n.mLow && !n.mHazard && n.mTrapDoor < 0 && n.mSweep < 0 && (n.mX - mudX) * dir > 12 && nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(mudX, mudY - 5);
 }
 
@@ -209,6 +216,52 @@ bool Domain::BlindWay(const NavGraph& nav, const World& world, s32 from, const E
         way.insert(way.begin(), via[n]);
     }
     return true;
+}
+
+s32 Domain::BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir)
+{
+    if (mudNode < 0 || dir == 0)
+    {
+        return -1;
+    }
+    const NavNode& at = nav.Nodes()[mudNode];
+    const s32 cell = NavGraph::GridStep(at.mHalf);
+    const s32 lo = std::min(mudX, carX);
+    const s32 hi = std::max(mudX, carX);
+    std::vector<const BeamArea*> beams;
+    for (const BeamArea& area : world.mBeamAreas)
+    {
+        // (one on its floor, still on, between it and the car)
+        if (area.mHalf != at.mHalf || area.mY2 < at.mY - 30 || area.mY1 > at.mY + 5 || (area.mDisable > 1 && world.Switch(area.mDisable) != 0) || area.mX2 < lo || area.mX1 > hi)
+        {
+            continue;
+        }
+        beams.push_back(&area);
+    }
+    if (beams.empty())
+    {
+        return -1;
+    }
+    const s32 cam = nav.CameraOf(mudX, at.mY - 5);
+    s32 best = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& node = nav.Nodes()[n];
+        if (node.mLine != at.mLine || node.mHalf != at.mHalf || (node.mX - mudX) * dir <= 0 || node.mHazard || nav.CameraOf(node.mX, node.mY - 5) != cam || nav.AtScreenEdge(static_cast<s32>(n)))
+        {
+            continue;
+        }
+        bool inBeam = false;
+        for (const BeamArea* area : beams)
+        {
+            inBeam = inBeam || (node.mX >= area->mX1 - cell && node.mX <= area->mX2 + cell);
+        }
+        if (!inBeam && (best < 0 || std::abs(node.mX - mudX) > std::abs(nav.Nodes()[best].mX - mudX)))
+        {
+            best = static_cast<s32>(n);
+        }
+    }
+    return best;
 }
 
 s32 Domain::BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way)
@@ -3233,7 +3286,7 @@ bool Domain::AngryWorker(const Entity& mud)
     return mud.mKind == EntityKind::eMudokon && !mud.mGone && mud.mInputs[3] == 1 && (mud.mState < 100 || mud.mState / 100 == 8);
 }
 
-bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre)
+bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown)
 {
     team = {};
     pre.clear();
@@ -3321,6 +3374,8 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
         std::vector<s32> mPath;
         // The gates shut now on its way
         s32 mShut = 0;
+        // Brought from its portal's floor, once led down there (Key::LedDown)
+        bool mLedDown = false;
     };
     std::vector<Candidate> candidates;
     const s32 firstWheel = UseNode(nav, free.empty() ? *wheels[0] : *free[0], nullptr);
@@ -3332,7 +3387,22 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
         }
         const s32 node = UseNode(nav, e, nullptr);
         Candidate c{&e, 0, {}};
-        if (node >= 0 && nav.FindPath(node, firstWheel, mudCost, c.mPath, &c.mCost))
+        // (AE save_all: a blind one, to any free wheel it can walk to, as from its portal's floor below)
+        const auto toAnyFree = [&](s32 from)
+        {
+            for (const Entity* w : free)
+            {
+                const s32 to = UseNode(nav, *w, nullptr);
+                c.mPath.clear();
+                c.mCost = 0;
+                if (to >= 0 && nav.FindPath(from, to, mudCost, c.mPath, &c.mCost))
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (node >= 0 && (nav.FindPath(node, firstWheel, mudCost, c.mPath, &c.mCost) || (e.mBlind && nav.Input().mIsAe && nav.Input().mSaves && toAnyFree(node))))
         {
             for (s32 edge : c.mPath)
             {
@@ -3342,6 +3412,21 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
                 c.mShut += nav.Condition(nav.Edges()[edge], &sw, &value) && sw < 256 && world.Switch(sw) != value ? 1 : 0;
             }
             candidates.push_back(std::move(c));
+        }
+        // (AE save_all: a blind one with no way there as it stands, from the floor of its portal it is led down to first. The
+        // Mines' path 4, Secret 7: "Walk the three blind Mudokons from the previous secret left past the bird portal ... They
+        // should stop in front of the wheels")
+        else if (ledDown && e.mBlind && ledDown->count(e.mId) != 0)
+        {
+            // (to any free wheel it can walk to: the first of the switch logic's may be up a hoist, Abe's. Secret 7's top wheel
+            // of 174 at 3287,880, over the three at 980.)
+            if (toAnyFree(ledDown->at(e.mId)))
+            {
+                c.mLedDown = true;
+                // (after the ones there already: a way of its own first)
+                c.mShut += 1;
+                candidates.push_back(std::move(c));
+            }
         }
     }
     // (the ones with the fewest gates shut on the way first, then the nearest: the final Zulag's wheels of 13 and
@@ -3361,7 +3446,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
     team.mFromX = abeWheel->CentreX();
     if (!candidates.empty())
     {
-        team.mFromX = candidates[0].mMud->CentreX();
+        team.mFromX = candidates[0].mLedDown ? nav.Nodes()[ledDown->at(candidates[0].mMud->mId)].mX : candidates[0].mMud->CentreX();
         for (s32 edge : candidates[0].mPath)
         {
             const NavEdge& e = nav.Edges()[edge];
@@ -3372,7 +3457,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
     // where they have one (as far as the floor goes that is the furthest in x; where one wheel is up a hoist from the
     // others it is the one they come round to the long way, if at all. The final Zulag: wheel 18 at 1437,1400, up
     // from the floor of wheel 17, "lead the Mudokon to the bottom wheel. Run and jump to the upper wheel".)
-    const s32 mudFrom = candidates.empty() ? -1 : UseNode(nav, *candidates[0].mMud, nullptr);
+    const s32 mudFrom = candidates.empty() ? -1 : candidates[0].mLedDown ? ledDown->at(candidates[0].mMud->mId) : UseNode(nav, *candidates[0].mMud, nullptr);
     const auto mudWay = [&](const Entity* w)
     {
         std::vector<s32> way;
@@ -3437,6 +3522,10 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
     {
         team.mMuds.push_back(c.mMud->mId);
         pre.push_back({Key::Mud(c.mMud->mId), 0});
+        if (c.mLedDown)
+        {
+            pre.push_back({Key::LedDown(c.mMud->mId), 1});
+        }
         for (s32 edge : c.mPath)
         {
             const NavEdge& e = nav.Edges()[edge];
@@ -3507,6 +3596,216 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
     return true;
 }
 
+void Domain::MudAt(const Entity& mud, s32& x, s32& y)
+{
+    const bool seen = mud.mLive || mud.mLiveY != 0;
+    x = seen ? mud.mLiveX : mud.CentreX();
+    y = seen ? mud.mLiveY : mud.mY2;
+}
+
+bool Domain::PlanFromBelow(const NavGraph& nav, const World& world, const Entity& logic, s32 abeNode, Team& team, std::vector<Goap::Fact>& pre)
+{
+    team = {};
+    pre.clear();
+    if (!nav.Input().mIsAe || logic.mKind != EntityKind::eSwitchLogic || abeNode < 0)
+    {
+        return false;
+    }
+    // (in reach by any way at all, shut or not: what is out of it he never stands on)
+    const std::vector<s32> reach = nav.CostsFrom(abeNode, [](const NavEdge& e)
+                                                 { return e.mCost; });
+    const auto inReach = [&reach](s32 n)
+    {
+        return n >= 0 && reach[n] >= 0;
+    };
+    std::vector<const Entity*> wheels;
+    for (s32 input : logic.mInputs)
+    {
+        if (input <= 1)
+        {
+            continue;
+        }
+        const Entity* wheel = nullptr;
+        for (const Entity& e : world.mEntities)
+        {
+            wheel = e.mKind == EntityKind::eWorkWheel && e.mSwitch == input ? &e : wheel;
+        }
+        if (!wheel)
+        {
+            return false;
+        }
+        if (std::find(wheels.begin(), wheels.end(), wheel) == wheels.end())
+        {
+            wheels.push_back(wheel);
+        }
+    }
+    if (wheels.size() < 2)
+    {
+        return false;
+    }
+    // All on one floor of one screen, none of it in reach
+    const s32 first = UseNode(nav, *wheels[0], nullptr);
+    if (first < 0)
+    {
+        return false;
+    }
+    const s32 line = nav.Nodes()[first].mLine;
+    const s32 floorY = nav.Nodes()[first].mY;
+    const s32 cam = nav.CameraOf(wheels[0]->CentreX(), floorY - 5);
+    s32 centre = 0;
+    for (const Entity* w : wheels)
+    {
+        const s32 n = UseNode(nav, *w, nullptr);
+        if (n < 0 || inReach(n) || nav.Nodes()[n].mLine != line || nav.CameraOf(w->CentreX(), floorY - 5) != cam)
+        {
+            return false;
+        }
+        centre += w->CentreX();
+    }
+    centre /= static_cast<s32>(wheels.size());
+    // He leads from the floor under theirs on that screen (they follow his x along their own floor, and stop at a
+    // wheel they come by whose switch is off: Mudokon::FindWheel)
+    s32 lead = -1;
+    for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        const s32 node = static_cast<s32>(i);
+        if (inReach(node) && !n.mRide && !n.mHazard && !n.mLow && n.mTrapDoor < 0 && n.mHalf == wheels[0]->mHalf && n.mY > floorY + 20 && n.mY - floorY <= 200 &&
+            nav.CameraOf(n.mX, n.mY - 5) == cam && (lead < 0 || std::abs(n.mX - centre) < std::abs(nav.Nodes()[lead].mX - centre)))
+        {
+            lead = node;
+        }
+    }
+    if (lead < 0)
+    {
+        return false;
+    }
+    // The Mudokons: on the wheels' floor already, or brought down onto it by a way of theirs that drops through a
+    // trap door a lever of his opens, with nothing else on that way shut but by the same switch (the Mines' path 7:
+    // the electric wall of 106 on their floor, the trap door of 106 at its end)
+    const NavGraph::EdgeCost mudCost = [](const NavEdge& e)
+    {
+        return e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall ? e.mCost : -1;
+    };
+    std::vector<const Entity*> there;
+    std::vector<const Entity*> dropped;
+    for (const Entity& e : world.mEntities)
+    {
+        if (e.mKind != EntityKind::eMudokon || e.mGone || e.mBlind || e.mMood != MudMood::eNormal || e.mHalf != wheels[0]->mHalf)
+        {
+            continue;
+        }
+        s32 mx = 0;
+        s32 my = 0;
+        MudAt(e, mx, my);
+        const s32 node = nav.NodeAt(mx, my, e.mHalf, 30);
+        if (node < 0 || inReach(node))
+        {
+            continue;
+        }
+        if (nav.Nodes()[node].mLine == line)
+        {
+            there.push_back(&e);
+            continue;
+        }
+        std::vector<s32> way;
+        if (!nav.FindPath(node, [&nav, line](s32 n)
+                          { return nav.Nodes()[n].mLine == line; }, mudCost, way))
+        {
+            continue;
+        }
+        s32 drop = -1;
+        s32 barrier = -1;
+        std::set<s32> switches;
+        for (s32 idx : way)
+        {
+            const NavEdge& edge = nav.Edges()[idx];
+            const FeatureKind kind = edge.mFeature >= 0 ? nav.Input().mFeatures[edge.mFeature].mKind : FeatureKind::eHoist;
+            if (edge.mKind == EdgeKind::eFall && edge.mFeature >= 0 && kind == FeatureKind::eTrapDoor)
+            {
+                drop = drop < 0 ? idx : -2;
+            }
+            else if (kind == FeatureKind::eBarrier)
+            {
+                barrier = barrier < 0 ? edge.mFeature : barrier;
+            }
+            s32 sw = 0;
+            if (nav.Condition(edge, &sw, nullptr))
+            {
+                switches.insert(sw);
+            }
+        }
+        if (drop < 0)
+        {
+            continue;
+        }
+        const NavFeature& trap = nav.Input().mFeatures[nav.Edges()[drop].mFeature];
+        if (switches.size() > 1 || (!switches.empty() && *switches.begin() != trap.mSwitch) || (barrier >= 0 && nav.Input().mFeatures[barrier].mSwitch != trap.mSwitch))
+        {
+            continue;
+        }
+        // (one lever for it, which he can get to, and a cell of its screen he can talk to it from)
+        const Entity* lever = nullptr;
+        for (const Entity& l : world.mEntities)
+        {
+            lever = l.mKind == EntityKind::eLever && l.mSwitch == trap.mSwitch && inReach(UseNode(nav, l, nullptr)) ? &l : lever;
+        }
+        bool talk = false;
+        for (std::size_t i = 0; i < nav.Nodes().size() && !talk; i++)
+        {
+            const NavNode& n = nav.Nodes()[i];
+            talk = inReach(static_cast<s32>(i)) && !n.mRide && nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(mx, my - 5);
+        }
+        if (!lever || !talk || (team.mDrop >= 0 && (drop != team.mDrop || lever->mId != team.mLever || barrier != team.mBarrier)))
+        {
+            continue;
+        }
+        team.mDrop = drop;
+        team.mLever = lever->mId;
+        team.mBarrier = barrier;
+        team.mTrap = nav.Edges()[drop].mFeature;
+        dropped.push_back(&e);
+    }
+    // Those on the floor first. The others are dropped the last of the game's objects first: each one comes down where
+    // the one before it was left turning the wheel there, and a hello said to both is answered by the one that is
+    // first in the game's list (Mudokon::IAmNearestToAbe: the two are as near, and the first to hear it stands up,
+    // which the other then sees, Brain_3_TurnWheel). That has to be the one that has just come down.
+    std::reverse(dropped.begin(), dropped.end());
+    std::vector<const Entity*> muds = there;
+    muds.insert(muds.end(), dropped.begin(), dropped.end());
+    if (muds.size() < wheels.size())
+    {
+        return false;
+    }
+    muds.resize(wheels.size());
+    bool drops = false;
+    for (const Entity* m : muds)
+    {
+        drops = drops || std::find(dropped.begin(), dropped.end(), m) != dropped.end();
+        team.mMuds.push_back(m->mId);
+        pre.push_back({Key::Mud(m->mId), 0});
+    }
+    if (!drops)
+    {
+        team.mDrop = -1;
+        team.mLever = 0;
+        team.mTrap = -1;
+        team.mBarrier = -1;
+    }
+    for (const Entity* w : wheels)
+    {
+        team.mWheels.push_back(w->mId);
+        if (world.Switch(w->mSwitch) == 0)
+        {
+            team.mFree.push_back(w->mId);
+        }
+    }
+    team.mBelow = true;
+    team.mLead = lead;
+    team.mFromX = centre;
+    return true;
+}
+
 // The frames of the power to go unseen that a lock guarded by Fleeches is slapped and left with
 static const s32 kUnseenUse = 150;
 
@@ -3571,6 +3870,7 @@ struct Domain::Builder final
     void SpawnedSligTakeOvers();
     void RunPasts();
     void SligRollPasts();
+    void DoorDraws();
     void ZoneSlogs();
     void TimedMines();
     void SligSmashes();
@@ -3600,6 +3900,7 @@ struct Domain::Builder final
     void ParamiteFleeches();
     void Scrabs();
     void DrillsOverMudokons();
+    void BlindWheelCrews();
     void CarStopSligs();
     void FollowersBelow();
     void LiftCalls();
@@ -3632,6 +3933,18 @@ struct Domain::Builder final
     }
     // Whether Paramites about (packAt) bar him from the region of a cell
     bool packBars(s32 target) const;
+    // Whether he can get to a cell from where he is by any way at all, shut or not (AE: what is out of it, he never
+    // stands on)
+    bool AbeReaches(s32 node)
+    {
+        if (mAbeReach.empty() && mAbeNode >= 0)
+        {
+            mAbeReach = mNav.CostsFrom(mAbeNode, [](const NavEdge& e)
+                                       { return e.mCost; });
+        }
+        return node >= 0 && mAbeNode >= 0 && mAbeReach[node] >= 0;
+    }
+    std::vector<s32> mAbeReach;
 
     const NavGraph& mNav;
     const World& mWorld;
@@ -3653,6 +3966,9 @@ struct Domain::Builder final
     std::set<u32> mShotFromBehind;
     // (and the half-scale Sligs that shoot them)
     std::set<u32> mShootsFromBehind;
+    // AE, saving Mudokons: the doors Sligs are drawn to (Domain::FindDoorDraws), found in Start(): the floors they walk are
+    // cut off from the rest, and gone onto with them dead
+    std::vector<Domain::DoorDraw> mDoorDraws;
     // Switches an angry Mudokon keeps turning over at its lever: the Mudokon's id
     std::map<s32, u32> mCycledBy;
     // (where on those lines the Slogs are: x, and whether half-scale)
@@ -3880,12 +4196,14 @@ Domain Domain::Builder::Run()
     ParamiteFleeches();
     Scrabs();
     DrillsOverMudokons();
+    BlindWheelCrews();
     MudLevers();
     SligBursts();
     CarStopSligs();
     SpawnedSligTakeOvers();
     RunPasts();
     SligRollPasts();
+    DoorDraws();
     ZoneSlogs();
     TimedMines();
     SligSmashes();
@@ -4354,8 +4672,10 @@ void Domain::Builder::Start()
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     mZSights = ZSights(nav, world);
     const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
+    mDoorDraws = nav.Input().mIsAe && mSaves ? FindDoorDraws(nav, world) : std::vector<DoorDraw>{};
+    const std::vector<DoorDraw>& doorDraws = mDoorDraws;
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
-                             { return NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge], nullptr, true) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
+                             { return OntoDoorDrawFloor(nav, doorDraws, nav.Edges()[edge]) || NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge], nullptr, true) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
                                       RideOntoSlig(nav, world, nav.Edges()[edge]) != 0 || OntoLiftAway(nav, world, nav.Edges()[edge]) || IntoZSight(nav, mZSights, nav.Edges()[edge]) ||
                                       (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
                                       SleeperWokenLanding(nav, world, nav.Edges()[edge]) != 0 ||
@@ -4699,7 +5019,13 @@ void Domain::Builder::Crossings()
                          // (AO: nor a getting off the beast on the screen of a Slig in the background that shoots into the
                          // foreground, where another gets off onto the same floor: Paramonia's path 2, off at 4586,317 under
                          // the Slig of 4532 (patrolling, so no ZSight) was the one kept, and he was shot each time)
-                         (e.mKind == EdgeKind::eDismount && ZShotScreen(nav, world, e.mTo) ? 16 : 0);
+                         (e.mKind == EdgeKind::eDismount && ZShotScreen(nav, world, e.mTo) ? 16 : 0) +
+                         // (AE, a run that saves Mudokons: nor one that comes down where a drill at work goes by, where another
+                         // gets to the same place clear of it. The Mines' path 4, back from the ring of 10001: the fall from
+                         // 2162,1400 to 2137,1500 was the one, into the pocket between the drill of 2088 that comes down to 1505
+                         // and the one along the floor of 1900..2126, and they had him on the way out of it four times; "Jump back
+                         // over the drill to the left ledge, and roll to the left" is the hop to 2062,1400.)
+                         (mSaves && nav.Input().mIsAe && world.SweepOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, nav.Nodes()[e.mTo].mHalf) ? 20 : 0);
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)
@@ -5337,6 +5663,15 @@ void Domain::Builder::Crossings()
         // a way that is got off for and back on after has no plan: Scrabania's path 8, off for the Slig taken over from the
         // background and back on to ride by where it slept.)
         std::vector<Goap::Fact> gives{regionFact(e.mTo)};
+        // (AE, a run that saves Mudokons: off a lift at a stop its mover brings it to, the lift is there, for the walk back
+        // onto it (Key::LiftAt). The Mines' path 4: up the lift of 161 from 1920 and off at 462,1500 for the portal at
+        // 1812,1500; the way out after is back onto that stop, and as the lift was planned it stayed at 1920: "the way out
+        // needs it as it is" for every Mudokon there.)
+        if (mSaves && nav.Input().mIsAe && e.mKind != EdgeKind::eLift && nav.Nodes()[e.mFrom].mLiftStop >= 0 && nav.Nodes()[e.mTo].mLiftStop < 0 &&
+            nav.Input().mFeatures[nav.Nodes()[e.mFrom].mLiftStop].mSwitch > 1)
+        {
+            gives.push_back({Key::LiftAt(nav.Nodes()[e.mFrom].mLiftStop), 1});
+        }
         if (e.mKind == EdgeKind::eDismount && world.mMount.mRidden)
         {
             gives.push_back({Key::BeastLeft(e.mTo), 1});
@@ -6950,6 +7285,39 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     {
         return;
     }
+    // AE, with Mudokons to save: wheels on a floor he can't get to, worked from the floor under it (PlanFromBelow).
+    // He goes between the lever that drops them, the cells over them on their screen and that floor: one region.
+    if (mSaves && nav.Input().mIsAe)
+    {
+        Team below;
+        std::vector<Goap::Fact> belowPre;
+        if (PlanFromBelow(nav, world, entity, mAbeNode, below, belowPre))
+        {
+            const Entity* lever = below.mLever ? world.Find(below.mLever) : nullptr;
+            const s32 leverNode = lever ? UseNode(nav, *lever, nullptr) : -1;
+            if (!lever || (leverNode >= 0 && d.mRegions[leverNode] == d.mRegions[below.mLead]))
+            {
+                s32 drops = 0;
+                for (u32 id : below.mMuds)
+                {
+                    const Entity* mud = world.Find(id);
+                    s32 mx = 0;
+                    s32 my = 0;
+                    if (mud)
+                    {
+                        MudAt(*mud, mx, my);
+                    }
+                    drops += mud && below.mDrop >= 0 && nav.NodeAt(mx, my, mud->mHalf, 30) >= 0 && nav.Nodes()[nav.NodeAt(mx, my, mud->mHalf, 30)].mLine != nav.Nodes()[nav.Edges()[below.mDrop].mTo].mLine ? 1 : 0;
+                }
+                belowPre.insert(belowPre.begin(), regionFact(below.mLead));
+                step.mKind = StepKind::eTogether;
+                add("Work together " + name + " sw" + std::to_string(entity.mSwitch) + " from " + std::to_string(nav.Nodes()[below.mLead].mX) + "," + std::to_string(nav.Nodes()[below.mLead].mY) + " under their floor, " +
+                        std::to_string(drops) + " of them dropped onto it first",
+                    belowPre, {{Key::Switch(entity.mSwitch), entity.mOp == 1 ? 0 : 1}}, 1500 + 800 * drops, step);
+                return;
+            }
+        }
+    }
     Team team;
     std::vector<Goap::Fact> teamPre;
     if (PlanTogether(nav, world, entity, team, teamPre))
@@ -7123,6 +7491,51 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
             }
         }
     }
+    // (AE, saving them: the UXBs on its floor that it is driven over on the way along that floor are blown up by it, as good
+    // as turned off. The Mines' path 5: the three of 3237..3287 by the portal of 3312, "use the car to blow up the three
+    // UXBs on the right by the bird portal". Without it they were turned off on foot, and he died at them a dozen times.
+    // (RideCarTask stops short of one with a blind Mudokon past it and turns that one off on foot.))
+    const auto ridden = [&](s32 from, s32 dest)
+    {
+        std::vector<Goap::Fact> gives{regionFact(dest)};
+        const NavNode& a = nav.Nodes()[from];
+        const NavNode& b = nav.Nodes()[dest];
+        if (!mSaves || !nav.Input().mIsAe || a.mLine != b.mLine)
+        {
+            return gives;
+        }
+        for (const Entity& uxb : mWorld.mEntities)
+        {
+            const s32 ux = uxb.CentreX();
+            if (uxb.mKind == EntityKind::eUxb && !uxb.mGone && uxb.mHalf == entity.mHalf && uxb.mSwitch > 1 && std::abs(uxb.mY2 - a.mY) <= 12 && ux > std::min(a.mX, b.mX) &&
+                ux < std::max(a.mX, b.mX) + cell / 2 && (ux - a.mX) * (b.mX - a.mX) > 0)
+            {
+                gives.push_back({Key::Switch(uxb.mSwitch), 1});
+            }
+        }
+        return gives;
+    };
+    // (AE, saving them: not from where it stands towards a blind Mudokon just behind it, a few cells off on its floor: one led
+    // behind the car to be out of its way. The car stops for him at once and he is to be led past it, back the way he was
+    // led from, which the UXBs there shut. The Mines' path 5: #9000 led back to 2212 from the car of 2287, then "Ride to
+    // 1412,720" planned to go round to the portal of 3312 another way, failed ten times over 30,000 frames.)
+    const auto towardLed = [&](s32 dest)
+    {
+        const NavNode& at = nav.Nodes()[node];
+        const s32 dir = nav.Nodes()[dest].mX > at.mX ? 1 : -1;
+        for (const Entity& mud : mSaves && nav.Input().mIsAe ? mWorld.mEntities : NoneOf<Entity>())
+        {
+            s32 mx = 0;
+            s32 my = 0;
+            MudAt(mud, mx, my);
+            if (mud.mKind == EntityKind::eMudokon && mud.mBlind && !mud.mGone && mud.mHalf == entity.mHalf && !d.mStart.Has({Key::Mud(mud.mId), 1}) && std::abs(my - at.mY) <= 25 &&
+                (mx - at.mX) * dir > 0 && std::abs(mx - at.mX) <= 4 * cell)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
     std::set<s32> to;
     std::vector<s32> ends;
     for (const NavLine& line : nav.Input().mLines)
@@ -7140,9 +7553,13 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
                 continue;
             }
             ends.push_back(dest);
+            if (towardLed(dest))
+            {
+                continue;
+            }
             step.mKind = StepKind::eRide;
             step.mEdge = dest;
-            add("Ride " + name + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), open, {regionFact(dest)}, 600 + (std::abs(nav.Nodes()[dest].mX - carX) + std::abs(nav.Nodes()[dest].mY - carY)) / 6, step);
+            add("Ride " + name + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), open, ridden(node, dest), 600 + (std::abs(nav.Nodes()[dest].mX - carX) + std::abs(nav.Nodes()[dest].mY - carY)) / 6, step);
         }
     }
     // With Mudokons to save: to the stretches of its floors between their ends too, walled off for him on foot, that it comes
@@ -7169,6 +7586,19 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
             {
                 continue;
             }
+            // (AE: where it can stand: its middle no nearer a wall of its track across that floor than 13. Driven at the wall
+            // it goes up it, from 13 short of it (measured: the wall of 1375, gone up at 1362). The Mines' path 5, the stretch
+            // of 3312..3337 by the portal, with the wall of 3325: ridden "to 3337,720", it went up the wall and away.)
+            bool byWall = false;
+            for (const NavLine& wall : nav.Input().mIsAe ? nav.Input().mLines : NoneOf<NavLine>())
+            {
+                byWall = byWall || (wall.mType == (entity.mHalf ? kMineCarFloor + 4 : kMineCarFloor + 1) && wall.mX1 == wall.mX2 && std::abs(c.mX - wall.mX1) < 13 &&
+                                    floorY - 20 >= std::min(wall.mY1, wall.mY2) && floorY - 20 <= std::max(wall.mY1, wall.mY2));
+            }
+            if (byWall)
+            {
+                continue;
+            }
             const auto it = stretch.find(region);
             if (it == stretch.end() || std::abs(c.mX - carX) > std::abs(nav.Nodes()[it->second].mX - carX))
             {
@@ -7178,9 +7608,13 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     }
     for (const auto& [region, dest] : stretch)
     {
+        if (towardLed(dest))
+        {
+            continue;
+        }
         step.mKind = StepKind::eRide;
         step.mEdge = dest;
-        add("Ride " + name + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), open, {regionFact(dest)}, 600 + (std::abs(nav.Nodes()[dest].mX - carX) + std::abs(nav.Nodes()[dest].mY - carY)) / 6, step);
+        add("Ride " + name + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), open, ridden(node, dest), 600 + (std::abs(nav.Nodes()[dest].mX - carX) + std::abs(nav.Nodes()[dest].mY - carY)) / 6, step);
     }
     // (and on from such a stretch, where the car was left: one he gets into on foot only off the car's floors is all the
     // car's, as he can't be there without it. The rides above are from where it is now alone, so with a Mudokon saved in
@@ -7197,12 +7631,26 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
         }
         return false;
     };
+    // (AE: not counting a way in from a region that has no way into it: the Mines' path 5, the floor of 1437..2012,460 under
+    // the ceiling the car hangs from, whose only way in on foot is the fall from the ledge of 1412,360, which nothing leads
+    // to. With it counted the car was never ridden on from there, and the three blind Mudokons on it were "the way out needs
+    // it as it is". The walkthrough: "Press square to drop down and crush the Slig ... lead the Mudokons to the right to
+    // chant them free. Get back in the mine car and turn down the corner".)
+    std::set<s32> enterable;
+    for (const NavEdge& e : nav.Input().mIsAe ? mEdges : NoneOf<NavEdge>())
+    {
+        if (d.mRegions[e.mTo] != d.mRegions[e.mFrom])
+        {
+            enterable.insert(d.mRegions[e.mTo]);
+        }
+    }
     for (const auto& [region, from] : stretch)
     {
         bool carOnly = true;
         for (const NavEdge& e : mEdges)
         {
-            carOnly = carOnly && !(d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region && !onCarFloor(nav.Nodes()[e.mFrom]));
+            const bool noWayIn = nav.Input().mIsAe && d.mRegions[e.mFrom] != d.mRegions[node] && enterable.count(d.mRegions[e.mFrom]) == 0;
+            carOnly = carOnly && !(d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region && !onCarFloor(nav.Nodes()[e.mFrom]) && !noWayIn);
         }
         std::vector<s32> onTo = ends;
         for (const auto& [other, dest] : stretch)
@@ -7219,7 +7667,7 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
             pre[0] = regionFact(from);
             step.mKind = StepKind::eRide;
             step.mEdge = dest;
-            add("Ride " + name + " on from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY) + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), pre, {regionFact(dest)},
+            add("Ride " + name + " on from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY) + " to " + std::to_string(nav.Nodes()[dest].mX) + "," + std::to_string(nav.Nodes()[dest].mY), pre, ridden(from, dest),
                 600 + (std::abs(nav.Nodes()[dest].mX - nav.Nodes()[from].mX) + std::abs(nav.Nodes()[dest].mY - nav.Nodes()[from].mY)) / 6, step);
         }
     }
@@ -7768,6 +8216,22 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                 {
                     need({Key::Switch(stop.mSwitch), 1});
                 }
+                // (AE, saving them: one Abe brings by riding it there, from where its mover brings it, with that mover on: he
+                // gets onto it there only then. The Mines' path 4, the lift of 412..462 brought down to 2020 for the blind
+                // Mudokon of 562: got onto at 462,1500, which the lever of 637 (sw160) shuts once it is pulled back off.
+                // The rescue failed on "no route" three times and was given up.)
+                else if (!world.LiftAtStop(stop.mX1, stop.mX2, onto.mY, stop.mA != 0) && mSaves && nav.Input().mIsAe)
+                {
+                    s32 mover = 0;
+                    for (const NavFeature& other : nav.Input().mFeatures)
+                    {
+                        mover = other.mKind == FeatureKind::eLiftStop && other.mB == stop.mB && other.mSwitch > 1 ? other.mSwitch : mover;
+                    }
+                    if (mover > 1)
+                    {
+                        need({Key::Switch(mover), 1});
+                    }
+                }
             }
             for (s32 high = 0; high < 2; high++)
             {
@@ -7850,6 +8314,79 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     }
     add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4, step);
     d.mRescuable.push_back(entity.mId);
+    // AE, with Mudokons to save: one on a floor he can never get to, on its portal's screen: chanted for from a cell of
+    // that screen he can get to, and it goes by its own way (the chant opens the portal, and those on its screen that
+    // can make for it do: Brain_1_Chisle, Brain_3_TurnWheel). The Mines' path 7: "Make them Work all three wheels ...
+    // then chant to free them. Go left and chant 2 screens later to save a whack of Mudokons", the nine of camera 15
+    // on the trap doors behind the walls at 401 and 651, and the three at the wheels over him.
+    if (mSaves && nav.Input().mIsAe && !entity.mBlind && !AbeReaches(node) && mAbeNode >= 0)
+    {
+        s32 mx = 0;
+        s32 my = 0;
+        MudAt(entity, mx, my);
+        const s32 px = best->CentreX();
+        const s32 py = best->mY2;
+        const s32 cam = nav.CameraOf(px, py - 5);
+        std::map<s32, s32> spots;
+        for (std::size_t i = 0; nav.CameraOf(mx, my - 5) == cam && i < nav.Nodes().size(); i++)
+        {
+            const NavNode& n = nav.Nodes()[i];
+            const s32 at = static_cast<s32>(i);
+            // (not so near that its birds fly off: RescueTask)
+            if (!AbeReaches(at) || n.mRide || n.mHazard || n.mLow || n.mTrapDoor >= 0 || n.mHalf != best->mHalf || nav.CameraOf(n.mX, n.mY - 5) != cam || (std::abs(n.mX - px) <= 110 && std::abs(n.mY - py) <= 40))
+            {
+                continue;
+            }
+            auto it = spots.find(d.mRegions[at]);
+            if (it == spots.end() || std::abs(n.mX - px) + std::abs(n.mY - py) < std::abs(nav.Nodes()[it->second].mX - px) + std::abs(nav.Nodes()[it->second].mY - py))
+            {
+                spots[d.mRegions[at]] = at;
+            }
+        }
+        // One at a wheel on its floor leaves it, and what the wheels turned together held goes back (Brain_3_TurnWheel
+        // goes to the portal too): so the Mines' path 7's slam door of 33, that the nine of camera 15 are chanted for
+        // from behind, shuts again once the three at the wheels have gone
+        std::vector<Goap::Fact> leaves = effects;
+        // (and he is to be under the wheels for it, on the side of what it held that he goes out by: chanted for from
+        // the other side of the slam door, he is shut in there once it has gone. The Mines' path 7: from 1287,980, not
+        // 1137,980)
+        std::set<s32> underWheels;
+        for (const Entity& wheel : spots.empty() ? NoneOf<Entity>() : world.mEntities)
+        {
+            const s32 at = wheel.mKind == EntityKind::eWorkWheel && wheel.mSwitch > 1 ? UseNode(nav, wheel, nullptr) : -1;
+            if (at < 0 || nav.Nodes()[at].mLine != nav.Nodes()[nav.NodeAt(mx, my, entity.mHalf, 30) >= 0 ? nav.NodeAt(mx, my, entity.mHalf, 30) : node].mLine)
+            {
+                continue;
+            }
+            for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+            {
+                const NavNode& n = nav.Nodes()[i];
+                if (AbeReaches(static_cast<s32>(i)) && std::abs(n.mX - nav.Nodes()[at].mX) <= 30 && n.mY > nav.Nodes()[at].mY && n.mY - nav.Nodes()[at].mY <= 150)
+                {
+                    underWheels.insert(d.mRegions[i]);
+                }
+            }
+            for (const Entity& logic : world.mEntities)
+            {
+                if (logic.mKind == EntityKind::eSwitchLogic && logic.mSwitch > 1 && std::find(std::begin(logic.mInputs), std::end(logic.mInputs), wheel.mSwitch) != std::end(logic.mInputs))
+                {
+                    leaves.push_back({Key::Switch(logic.mSwitch), logic.mOp == 1 ? 1 : 0});
+                }
+            }
+        }
+        for (const auto& spot : spots)
+        {
+            if (leaves.size() > effects.size() && !underWheels.empty() && underWheels.count(spot.first) == 0)
+            {
+                continue;
+            }
+            DomainStep chant = step;
+            chant.mEdge = spot.second;
+            std::vector<Goap::Fact> from = pre;
+            from[0] = regionFact(spot.second);
+            add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId) + " by a chant from " + std::to_string(nav.Nodes()[spot.second].mX) + "," + std::to_string(nav.Nodes()[spot.second].mY), from, leaves, 500 + bestDist / 4, chant);
+        }
+    }
 }
 
 
@@ -8929,7 +9466,11 @@ void Domain::Builder::VoiceLocks()
     // lift back down, climb back up via the yellow ledges to the left, and summon another Glukkon.")
     // (and any, where a lift is only where it is ridden to, NavInput::mLiftsStay: Scrabania's path 6, the lift of 4576
     // taken down to 1757 on the way back from the ring Mudokon, for the beast to be ridden up on later)
-    if (!world.mGlukkonSpawn.empty() || nav.Input().mLiftsStay)
+    // (and AE, a run that saves Mudokons: a lift a mover brought to a stop, ridden off since, is back there once he rides it
+    // there. The Mines' path 4: the lift of 161 taken down to 1920 for the ring of the Slig's drills, and the way out from
+    // the portal at 1812,1500 is onto its stop at 437,1500. Thought out again at 1062,1400 every rescue there was "the way
+    // out needs it as it is", and he left #7008, #11006, #11007 and #14005.)
+    if (!world.mGlukkonSpawn.empty() || nav.Input().mLiftsStay || (nav.Input().mIsAe && nav.Input().mSaves))
     {
         for (std::size_t i = 0; i < mEdges.size(); i++)
         {
@@ -9032,6 +9573,7 @@ void Domain::Builder::TimedTrapDoors()
             i++;
         }
         const std::size_t count = d.mActions.size();
+        std::map<s32, std::vector<s32>> fromLever;
         for (const Goap::Action& cross : through)
         {
             const DomainStep crossStep = d.mSteps[cross.mTag];
@@ -9045,6 +9587,25 @@ void Domain::Builder::TimedTrapDoors()
                 if (leverStep.mKind != StepKind::eUse || !opensIt(lever, sw, open, false))
                 {
                     continue;
+                }
+                // (from where the lever is pulled to where the crossing starts by some way at all: the Mines' path 7,
+                // the lever of 106 on the walkway at 1237,640 over a trap door that only the Mudokons' floor under it
+                // comes to, planned as his way down to their wheels)
+                const Entity* leverEntity = world.Find(leverStep.mEntity);
+                const s32 leverNode = leverEntity ? UseNode(nav, *leverEntity, nullptr) : -1;
+                if (leverNode >= 0)
+                {
+                    auto known = fromLever.find(leverNode);
+                    if (known == fromLever.end())
+                    {
+                        known = fromLever.emplace(leverNode, nav.CostsFrom(leverNode, [](const NavEdge& e)
+                                                                          { return e.mCost; }))
+                                    .first;
+                    }
+                    if (known->second[nav.Edges()[crossStep.mEdge].mFrom] < 0)
+                    {
+                        continue;
+                    }
                 }
                 std::vector<Goap::Fact> pre = lever.mPre;
                 for (const Goap::Fact& fact : cross.mPre)
@@ -10847,6 +11408,29 @@ void Domain::Builder::SligBursts()
                 }
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre, {{Key::Mud(slig.mId), 2}}, 600, step);
                 const std::size_t burst = d.mActions.size() - 1;
+                // AE, for a run that saves Mudokons: or walked onto a mine on a floor it can get to first, which blows up with it,
+                // where nothing else clears that mine. The Mines' path 2, Secret 4: "possess the Slig below and walk him onto
+                // the mine below him", the mine of 3511,1740 in front of the door the Mudokons are behind, with no rocks there.
+                // (Measured: run off the end of its floor at 3524,1680 it came down past the mine, at 3481,1740, and walked back
+                // right onto it, the two went up together, and he was back by his chant at 3485,1621.)
+                const s32 sligNode = nav.Input().mIsAe && mSaves ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                for (const Entity& mine : sligNode >= 0 ? world.mEntities : NoneOf<Entity>())
+                {
+                    if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mSwitch <= 1 || mine.mHalf != slig.mHalf || d.mStart.Has({Key::Switch(mine.mSwitch), 1}))
+                    {
+                        continue;
+                    }
+                    const s32 mineNode = nav.NodeAt(mine.CentreX(), mine.mY2, mine.mHalf, 30);
+                    std::vector<s32> way;
+                    if (mineNode < 0 || mineNode == sligNode || !nav.FindPath(sligNode, mineNode, SligWaysOnto(nav, world, mineNode), way))
+                    {
+                        continue;
+                    }
+                    DomainStep onto = step;
+                    onto.mOnto = mine.mId + 1;
+                    add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and walk it onto Mine#" + std::to_string(mine.mId), pre,
+                        {{Key::Mud(slig.mId), 2}, {Key::Switch(mine.mSwitch), 1}}, 700, onto);
+                }
                 // (AO: or the Slog set on another Slig it can't shoot, a wall between: "Here boy", along to that one's screen,
                 // "Get 'em", and the Slog called back and shot. Zulag 2's path 10: "possess the Slig and command the Slog
                 // to follow you to the right. Have him attack the other Slig before you kill him and yourself": the Slig of
@@ -11492,6 +12076,129 @@ void Domain::Builder::RunPasts()
 // The guide's way into Secret 5: "walk off the edge. You will then have just enough time to duck and roll left past the
 // Slig ... roll back only one space into the previous screen ... roll one space past him and quickly climb back up". The
 // plain ways up off that floor want the Slig dead while there is such a way past it.
+std::vector<Domain::DoorDraw> Domain::FindDoorDraws(const NavGraph& nav, const World& world)
+{
+    std::vector<DoorDraw> out;
+    const std::vector<NavEdge>& edges = nav.Edges();
+    const std::vector<NavNode>& nodes = nav.Nodes();
+    for (std::size_t i = 0; i < edges.size(); i++)
+    {
+        const NavEdge& e = edges[i];
+        if (e.mKind != EdgeKind::eDoor)
+        {
+            continue;
+        }
+        const NavNode& from = nodes[e.mFrom];
+        const NavNode& to = nodes[e.mTo];
+        const s32 cam = nav.CameraOf(to.mX, to.mY - 5);
+        if (from.mLine == to.mLine || nav.CameraOf(from.mX, from.mY - 5) != cam || (from.mHalf == to.mHalf && std::abs(from.mY - to.mY) <= 40))
+        {
+            continue;
+        }
+        bool bad = false;
+        std::vector<u32> sligs;
+        for (const Entity& s : world.mEntities)
+        {
+            // (an orb on the door's screen zaps the chant)
+            bad = bad || (s.mKind == EntityKind::eSecurityOrb && !s.mGone && nav.CameraOf(s.mX1, s.mY1) == cam);
+            if (s.mKind != EntityKind::eSlig || s.mGone || s.mSwitch > 1)
+            {
+                continue;
+            }
+            const s32 at = nav.NodeAt(s.CentreX(), s.mY2, s.mHalf, 30);
+            if (at < 0 || nodes[at].mLine != to.mLine)
+            {
+                continue;
+            }
+            // (by the map: asleep, or on the door's screen already, it is not drawn there)
+            bad = bad || s.mState == 1 || nav.CameraOf(s.CentreX(), s.mY2 - 5) == cam;
+            sligs.push_back(s.mId);
+        }
+        if (bad || sligs.empty() || sligs.size() > 2)
+        {
+            continue;
+        }
+        DoorDraw draw;
+        draw.mEdge = static_cast<s32>(i);
+        draw.mLine = to.mLine;
+        draw.mSligs = sligs;
+        out.push_back(draw);
+    }
+    return out;
+}
+
+bool Domain::OntoDoorDrawFloor(const NavGraph& nav, const std::vector<DoorDraw>& draws, const NavEdge& e)
+{
+    for (const DoorDraw& draw : draws)
+    {
+        if (nav.Nodes()[e.mTo].mLine == draw.mLine && nav.Nodes()[e.mFrom].mLine != draw.mLine)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// AE, for a run that saves Mudokons: Sligs drawn to a door and taken over from its far end (Domain::DoorDraw). And every way
+// onto their floor (cut off from the rest, Start()) with them dead.
+void Domain::Builder::DoorDraws()
+{
+    const NavGraph& nav = mNav;
+    Domain& d = mD;
+    for (const DoorDraw& draw : mDoorDraws)
+    {
+        const NavEdge& e = nav.Edges()[static_cast<std::size_t>(draw.mEdge)];
+        if (d.mRegions[e.mFrom] < 0)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
+        std::vector<Goap::Fact> effects;
+        std::string name = "Draw ";
+        for (std::size_t k = 0; k < draw.mSligs.size(); k++)
+        {
+            name += (k > 0 ? " and Slig#" : "Slig#") + std::to_string(draw.mSligs[k]);
+            pre.push_back({Key::Mud(draw.mSligs[k]), 0});
+            effects.push_back({Key::Mud(draw.mSligs[k]), 2});
+        }
+        const NavNode& at = nav.Nodes()[e.mFrom];
+        DomainStep step;
+        step.mKind = StepKind::eDoorDraw;
+        step.mEdge = draw.mEdge;
+        step.mEntity = draw.mSligs[0];
+        step.mOther = draw.mSligs.size() > 1 ? draw.mSligs[1] + 1 : 0;
+        add(name + " to the door at " + std::to_string(at.mX) + "," + std::to_string(at.mY) + " and take them over", pre, effects, 900, step);
+    }
+    for (Goap::Action& action : d.mActions)
+    {
+        if (mDoorDraws.empty())
+        {
+            break;
+        }
+        const DomainStep& st = d.mSteps[static_cast<std::size_t>(action.mTag)];
+        if (st.mKind != StepKind::eCross || st.mEdge < 0)
+        {
+            continue;
+        }
+        const NavEdge& e = nav.Edges()[static_cast<std::size_t>(st.mEdge)];
+        for (const DoorDraw& draw : mDoorDraws)
+        {
+            if (nav.Nodes()[e.mTo].mLine != draw.mLine || nav.Nodes()[e.mFrom].mLine == draw.mLine)
+            {
+                continue;
+            }
+            for (const u32 id : draw.mSligs)
+            {
+                const Goap::Fact dead{Key::Mud(id), 2};
+                if (std::find(action.mPre.begin(), action.mPre.end(), dead) == action.mPre.end())
+                {
+                    action.mPre.push_back(dead);
+                }
+            }
+        }
+    }
+}
+
 void Domain::Builder::SligRollPasts()
 {
     const NavGraph& nav = mNav;
@@ -11927,6 +12634,19 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
             }
         }
         return e.mCost;
+    };
+}
+
+NavGraph::EdgeCost Domain::SligWaysOnto(const NavGraph& nav, const World& world, s32 mineNode)
+{
+    const NavGraph::EdgeCost base = SligWays(nav, world, true);
+    return [&nav, base, mineNode](const NavEdge& e) -> s32
+    {
+        if (e.mTo == mineNode && e.mFrom != mineNode && (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall) && !nav.Nodes()[e.mFrom].mRide)
+        {
+            return e.mCost;
+        }
+        return e.mFrom == mineNode ? -1 : base(e);
     };
 }
 
@@ -15331,6 +16051,106 @@ void Domain::Builder::CarStopSligs()
 }
 
 // Scrabs got out of the way without a Scrab's death
+// AE, with Mudokons to save: wheels that only count turned together, whose team is blind Mudokons that walk to them from
+// the floor of their portal: each led down there first and left there (Key::LedDown, RescueTask::LeadDownOnly), not chanted
+// through, then the work together, and their rescues after. The Mines' path 4, Secret 7: the four wheels of 174..177 at
+// 3137..3287 (a multi switch that wants them all on within 60 frames, MultiSwitchController) that bring the lift of 179
+// down to the four Mudokons over them, and Secret 6's three blind ones on the trap doors at 580, their portal at 3437,980:
+// "Get them on the bottom level, but DO NOT CHANT TO FREE THEM yet ... Walk the three blind Mudokons from the previous
+// secret left past the bird portal ... Go to the top wheel and all "Work" together to bring the lift down".
+void Domain::Builder::BlindWheelCrews()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe)
+    {
+        return;
+    }
+    // (the cell of the portal's floor each blind one's rescue leads it to, and that rescue)
+    std::map<u32, s32> ledDown;
+    std::map<u32, std::size_t> rescueOf;
+    for (std::size_t i = 0; i < d.mActions.size(); i++)
+    {
+        const DomainStep& st = d.mSteps[d.mActions[i].mTag];
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        const Entity* portal = mud ? world.Find(st.mOther) : nullptr;
+        const s32 node = portal ? UseNode(nav, *portal, nullptr) : -1;
+        if (!mud || !mud->mBlind || mud->mGone || node < 0 || ledDown.count(mud->mId) != 0)
+        {
+            continue;
+        }
+        ledDown[mud->mId] = node;
+        rescueOf[mud->mId] = i;
+        // (one there already, on the portal's floor where RescueTask's lead ends (LeadBlind, its way there empty): led
+        // down. Without it, its "Lead ... down" was planned again each time it was done, on the same frame for ever.)
+        std::vector<s32> way;
+        const s32 mudNode = UseNode(nav, *mud, nullptr);
+        if (mudNode >= 0 && BlindWay(nav, world, mudNode, *portal, true, way) && way.empty())
+        {
+            d.mStart.Set(Key::LedDown(mud->mId), 1);
+        }
+    }
+    std::set<u32> leads;
+    for (const Entity& logic : ledDown.empty() ? NoneOf<Entity>() : world.mEntities)
+    {
+        if (logic.mKind != EntityKind::eSwitchLogic || logic.mHoldOnly || world.Switch(logic.mSwitch) == (logic.mOp == 1 ? 0 : 1))
+        {
+            continue;
+        }
+        bool planned = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            planned = planned || (d.mSteps[a.mTag].mKind == StepKind::eTogether && d.mSteps[a.mTag].mEntity == logic.mId);
+        }
+        Team team;
+        std::vector<Goap::Fact> pre;
+        if (planned || !Domain::PlanTogether(nav, world, logic, team, pre, &ledDown))
+        {
+            continue;
+        }
+        std::vector<u32> led;
+        for (const Goap::Fact& f : pre)
+        {
+            if (f.mKey > Key::LedDown(0) && f.mKey < Key::LedDown(0) + 1000000 && f.mValue == 1)
+            {
+                led.push_back(f.mKey - Key::LedDown(0));
+            }
+        }
+        const Entity* wheel = world.Find(team.mAbeWheel);
+        const s32 wheelNode = wheel ? UseNode(nav, *wheel, nullptr) : -1;
+        if (led.empty() || wheelNode < 0 || d.mRegions[wheelNode] < 0)
+        {
+            continue;
+        }
+        pre.insert(pre.begin(), regionFact(wheelNode));
+        DomainStep step;
+        step.mKind = StepKind::eTogether;
+        step.mEntity = logic.mId;
+        const std::string name = std::string(EntityKindName(logic.mKind)) + "#" + std::to_string(logic.mId);
+        add("Work together " + name + " sw" + std::to_string(logic.mSwitch) + ", " + std::to_string(led.size()) + " of them led down to it", pre,
+            {{Key::Switch(logic.mSwitch), logic.mOp == 1 ? 0 : 1}}, 600 + 200 * static_cast<s32>(led.size()), step);
+        for (const u32 id : led)
+        {
+            if (!leads.insert(id).second)
+            {
+                continue;
+            }
+            const Goap::Action rescue = d.mActions[rescueOf[id]];
+            const DomainStep rescueStep = d.mSteps[rescue.mTag];
+            std::vector<Goap::Fact> leadPre = rescue.mPre;
+            leadPre.push_back({Key::LedDown(id), 0});
+            DomainStep down;
+            down.mKind = StepKind::eLeadOff;
+            down.mEntity = id;
+            down.mOther = rescueStep.mOther;
+            // (no drill: down to the portal's floor)
+            down.mEdge = 0;
+            add("Lead Mudokon#" + std::to_string(id) + " down to the floor of BirdPortal#" + std::to_string(rescueStep.mOther), leadPre, {{Key::LedDown(id), 1}}, rescue.mCost, down);
+        }
+    }
+}
+
 void Domain::Builder::DrillsOverMudokons()
 {
     // A lever that starts a drill over a blind Mudokon: with Mudokons to save, it is led out from under it first
@@ -15768,10 +16588,37 @@ SideTrip Domain::WeighSideTrip(const NavGraph& nav, const World& world, s32 entr
             continue;
         }
         trip.mThere++;
-        if (inReach(UseNode(nav, e, nullptr)))
+        const s32 node = UseNode(nav, e, nullptr);
+        if (inReach(node))
         {
             trip.mMudokons++;
             trip.mRescuable += portal[e.mHalf ? 1 : 0] ? 1 : 0;
+        }
+        else if (nav.Input().mIsAe && node >= 0)
+        {
+            // AE: one on a floor he can't get to, that walks (or drops) to a portal, with a cell he can get to on its
+            // screen and on the portal's: talked to and chanted for from there (Domain::PlanFromBelow, the chant in
+            // MudokonThing). The Mines' path 7, all twelve of them.
+            const auto seen = [&](s32 x, s32 y)
+            {
+                for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+                {
+                    if (inReach(static_cast<s32>(i)) && nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5) == nav.CameraOf(x, y - 5))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            bool saved = false;
+            for (const Entity& p : seen(e.CentreX(), e.mY2) ? world.mEntities : NoneOf<Entity>())
+            {
+                std::vector<s32> way;
+                const s32 pnode = p.mKind == EntityKind::eBirdPortal && p.mRescuePortal && p.mHalf == e.mHalf && !saved ? UseNode(nav, p, nullptr) : -1;
+                saved = saved || (pnode >= 0 && seen(p.CentreX(), p.mY2) && nav.FindPath(node, pnode, [](const NavEdge& edge)
+                                                                              { return edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eFall ? edge.mCost : -1; }, way));
+            }
+            trip.mRescuable += saved ? 1 : 0;
         }
     }
     for (const NavExit& x : nav.Exits())

@@ -3908,6 +3908,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             flier.mVelY = pObj->mVelY.fpValue / 256;
             flier.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
             flier.mFacingLeft = pObj->GetAnimation().GetFlipX();
+            for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+            {
+                if (world.mEntities[k].mKind == EntityKind::eFlier && world.mTlvs[k] && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
+                {
+                    flier.mEntity = world.mEntities[k].mId;
+                }
+            }
             world.mFliers.push_back(flier);
         }
     }

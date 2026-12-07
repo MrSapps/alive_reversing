@@ -5,6 +5,7 @@
 #include "World.hpp"
 #include "FlierFlight.hpp"
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -88,6 +89,12 @@ inline u32 BeastLeft(s32 node)
 inline u32 LiftAt(s32 stop)
 {
     return 7000000 + static_cast<u32>(stop);
+}
+// A blind Mudokon has been led down to the floor of its portal and left there, not chanted through: for a team of
+// wheels on that floor (save_all: the Mines' path 4, Secret 7)
+inline u32 LedDown(u32 entityId)
+{
+    return 2000000 + entityId;
 }
 // A blind Mudokon has been led out from under the drill a lever is to start (save_all: the Mines' path 4)
 inline u32 OffDrill(u32 entityId)
@@ -184,7 +191,7 @@ enum class StepKind : u8
                     // foot of the hoist up to that floor and up to hang there unseen until the Slig has walked off
                     // it, up, take it over, have it pull lever mEdge (an entity id, 0: none) and burst it
     eLeadOff,       // lead the blind Mudokon mEntity (its portal mOther) out from under Drill mEdge (an entity id), and
-                    // leave it there
+                    // leave it there (mEdge 0: down to the portal's floor, and leave it there)
     eSorry,         // say sorry to the Mudokon mEntity that works a lever in anger, so that it leaves it be
     ePantsSlig,     // kill Slig mEntity with the Slig a Glukkon calls: hello from node mEdge, the gate's lever mOther
     eTimedDoor,     // use the lever mEntity (to the value mOther) and at once cross the edge mEdge, which a trap door
@@ -248,6 +255,9 @@ enum class StepKind : u8
                  // turned and rolled past it without a stop to the cell mOther off its screen (Domain's SligRollPasts)
     eRollPast,   // AE: from the cell mOther off the screen of Slig mEntity (not made yet) behind its back, rolled in to the cell
                  // mTarget - 1, stopped there a few frames, on past it without a stop and up the hoist mEdge (SligRollPasts)
+    eDoorDraw,   // AE: through the door mEdge onto the floor of Slig mEntity (and Slig mOther - 1), seen there, back through it,
+                 // and the first of them that comes after him onto the door's screen taken over from there: it shoots the
+                 // other and bursts (Domain::DoorDraw, DoorDrawTask)
 };
 
 // What a planned action means to the bot
@@ -271,6 +281,8 @@ struct DomainStep final
     // (AO, eBurstSlig: a cell + 1 in the trigger zone of the Slog kennel whose Slig a spawner makes: walked into first, and back
     // up to the take-over cell mEdge at once by a running jump, LureKennelTask)
     s32 mLure = 0;
+    // (AE, eBurstSlig: the mine + 1 the Slig is walked onto, which blows it up with it: SligBursts' take-over onto a mine)
+    u32 mOnto = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
     // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
@@ -319,6 +331,17 @@ struct Team final
     // their floor
     std::vector<u32> mFree;
     s32 mFromX = 0;
+    // AE, from below (Domain::PlanFromBelow): the wheels are on a floor he can't get to, and he works them from the
+    // floor under it on their screen (mLead, a cell of it). Every wheel wants a Mudokon (mAbeWheel is 0), and those
+    // not on the wheels' floor yet are dropped onto it, one at a time in mMuds' order, through the trap door
+    // (feature mTrap) that lever mLever opens, the barrier (feature mBarrier, or -1) on their way to it on the same
+    // switch. The edge mDrop is their fall through it.
+    bool mBelow = false;
+    s32 mLead = -1;
+    u32 mLever = 0;
+    s32 mTrap = -1;
+    s32 mBarrier = -1;
+    s32 mDrop = -1;
 };
 
 // What a path off the way has for a run that wants Mudokons, seen from where Abe would come into it
@@ -507,6 +530,23 @@ struct Domain final
     // AO: SligWays, and not through an electric wall that is on, unless it is of openSwitch (one a lever pulled on the way
     // turns off): the wall kills the Slig
     static NavGraph::EdgeCost SligWaysPastWalls(const NavGraph& nav, const World& world, bool liveLifts, s32 openSwitch);
+    // AE: SligWays, and onto the cell of a mine (mineNode) as the last step, by a walk or a drop (a take-over onto a mine)
+    static NavGraph::EdgeCost SligWaysOnto(const NavGraph& nav, const World& world, s32 mineNode);
+    // AE, saving Mudokons: a door (the edge mEdge) from a floor of another level onto the floor (its line mLine) that one or
+    // two Sligs of the map walk, awake and off the door's screen, both ends of the door on one screen with no orb. Gone
+    // through and out onto their floor to be seen, and back through, he draws them after him onto the door's screen, where
+    // one is taken over from the door's far end and shoots the other (DoorDrawTask). The Mines' path 2, Secret 4: "Go through
+    // the door, then go right and get the Sligs to chase you. Go back through the door, and stand in the doorway to possess
+    // a Slig." Their floor is cut off from the rest (Builder::Start) and gone onto with them dead (Builder::DoorDraws).
+    struct DoorDraw final
+    {
+        s32 mEdge = -1;
+        s32 mLine = -1;
+        std::vector<u32> mSligs;
+    };
+    static std::vector<DoorDraw> FindDoorDraws(const NavGraph& nav, const World& world);
+    // Whether the edge comes onto such a floor from off it
+    static bool OntoDoorDrawFloor(const NavGraph& nav, const std::vector<DoorDraw>& draws, const NavEdge& e);
     // AO: the cell a Slig taken over pulls a lever from that it can get to from the cell from that way, either side of it,
     // or -1 (faceLeft: which way it faces there)
     static s32 SligUseNode(const NavGraph& nav, const World& world, const Entity& lever, s32 from, s32 openSwitch, bool liveLifts, bool* faceLeft);
@@ -626,6 +666,11 @@ struct Domain final
     // The first cell of a blind Mudokon's way (BlindWay) that is a lift's stop the lift is not at: where it is to be
     // brought, or -1
     static s32 BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way);
+    // AE, saving them: where a blind Mudokon is told to follow from when it is led back behind a mine car past the beam of a
+    // motion detector on its floor (RescueTask::LeadBlind): the cell of its floor and screen furthest from it on the car's
+    // side (dir) that is out of every such beam by a cell, or -1 where no beam is between it and the car. In the beam the
+    // hello is a motion the beam sees, and the alarm wakes the Sligs asleep about him (the Mines' path 5).
+    static s32 BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir);
     // A lever or ring that flips a switch both ways: one of its own, or one a timer trigger passes on to it (the Mines'
     // path 4, Lever#17002's switch 170 to the trap doors of 171 and 172). leverSwitch: the switch the lever itself sets.
     static const Entity* SwitchLever(const World& world, s32 sw, bool half, s32* leverSwitch);
@@ -874,7 +919,17 @@ struct Domain final
     static std::vector<ThrowSpot> ThrowSpots(const NavGraph& nav, s32 x, s32 y, bool half, const World* world = nullptr);
     // A Mudokon that pulls the lever by it in anger, and has not been told sorry
     static bool AngryWorker(const Entity& mud);
-    static bool PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre);
+    // ledDown (AE save_all): blind Mudokons with no way to the wheels as they stand, and the cell of their portal's floor they
+    // would stand at once led down there (Key::LedDown): one of the team from there, with that as a precondition
+    static bool PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown = nullptr);
+    // AE: wheels together on a floor Abe can't get to (none of their cells is in reach from abeNode), worked from the
+    // floor under it on their screen, with Mudokons on their floor or dropped onto it (Team::mBelow). The Mines' path
+    // 7: "pull the lever once as they near the fence, then again once they're over the trapdoor. ... Repeat this
+    // twice more, then jump into the well. Now, move the Mudokons in front of the three wheels"
+    static bool PlanFromBelow(const NavGraph& nav, const World& world, const Entity& logic, s32 abeNode, Team& team, std::vector<Goap::Fact>& pre);
+    // Where a Mudokon is: where it was last seen once it has been about (a Mudokon off its screen is not about, and
+    // one that has been moved is not at its TLV any more), else at its TLV
+    static void MudAt(const Entity& mud, s32& x, s32& y);
     // Weighs a detour into a path: entryNode is where Abe comes in, leadsOn says which of its exits are a way on
     static SideTrip WeighSideTrip(const NavGraph& nav, const World& world, s32 entryNode, const std::function<bool(const NavFeature&)>& leadsOn);
     std::string Text() const;

@@ -404,6 +404,9 @@ private:
     bool CeilingOver(s32 x, s32 y, bool half) const;
     // overLift: the jumps there are over a lift's shaft when the lift is away (the edge's feature is the stop)
     void AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool overLift = false) const;
+    // AE, in the graph of a run that saves Mudokons (NavInput::mSaves): off the very end of a floor at a run, down into a
+    // well far below the flight
+    void AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) const;
     // From a ledge too short for that run-up: over a gap to the hoist at the edge of the ledge across, which he
     // catches and pulls himself up by
     // Whether that edge or hoist is one a running jump off `takeoff` at height y catches on its way up

@@ -67,6 +67,10 @@ struct Prim final
     // A roll from where down is the way to climb down a hoist: he walks at the low ceiling instead, and both
     // games duck him under it (a wall at his head and none at his knees, where his walk starts)
     bool mWalkIn = false;
+    // A walk off where he can stand idle with no floor under him (stopped right at its end, BaseAliveGameObjectCollisionLine
+    // gone): not in the air until he moves. Mines path 2, at 3524,1680 after the Slig set off the mine below: the walk
+    // off was taken to have begun, and ended, before a press.
+    bool mIdleOffLine = false;
 
     static Prim Wait(s32 frames, u32 bits = 0);
     static Prim MoveTo(s32 x, Gait gait = Gait::eWalk);

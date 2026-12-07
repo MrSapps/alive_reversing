@@ -831,7 +831,7 @@ PilotStatus Pilot::StepWalkOff(const AbeState& abe, u32& bits)
     }
     if (mPhase == 0)
     {
-        if (abe.mMove == Move::eAir || !abe.mOnGround)
+        if (abe.mMove == Move::eAir || (!abe.mOnGround && !(mPrim.mIdleOffLine && abe.mMove == Move::eIdle)))
         {
             mPhase = 1;
             mFrames = 0;

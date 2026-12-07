@@ -93,6 +93,52 @@ private:
     s32 mFrame = -1;
 };
 
+// The map's flying Sligs that go round a track, each on its own (FlierAt::mEntity): what was seen of each, with frames
+// missed or not, gives where it is so many frames on: where it went on from last time it went as it goes now (Period),
+// and the length of its usual round. Seen further off than it flies in the time, what was seen of it before is let go;
+// back to an earlier frame (a rewind), what was seen after it. The Mines' path 7: the one of camera 12 goes round in
+// 302 or 303 frames, or some 460 when it stops on the way.
+class FlierClock final
+{
+public:
+    // Whenever it can, with the flying Sligs there are now (a frame earlier than the last: the game went back)
+    void See(s32 frame, const std::vector<FlierAt>& fliers);
+    // All of it let go (another path)
+    void Clear()
+    {
+        mSeen.clear();
+        mRound.clear();
+        mPeriod.clear();
+        mLast = -1;
+    }
+    // Where that one is at frame (now or later): false while its round isn't known
+    bool At(u32 entity, s32 frame, s32& x, s32& y, bool& left) const;
+    // The length of its round as now seen, or 0
+    s32 Round(u32 entity) const;
+
+    struct Seen final
+    {
+        s32 mFrame = 0;
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mLeft = false;
+    };
+    // The round of what was seen (in frame order), from the last 200 frames of it: 0 if none fits
+    static s32 RoundOf(const std::vector<Seen>& seen);
+
+    // Where it was matched to where it was before, a round or more back: the frames from then to now (0: no match)
+    s32 Period(u32 entity) const;
+
+private:
+    static const Seen* Find(const std::vector<Seen>& seen, s32 frame);
+    static bool Sample(const std::vector<Seen>& all, s32 frame, Seen& out);
+    mutable std::map<u32, std::pair<s32, s32>> mPeriod;
+    std::map<u32, std::vector<Seen>> mSeen;
+    // (each one's round, and the frame it was found at)
+    mutable std::map<u32, std::pair<s32, s32>> mRound;
+    s32 mLast = -1;
+};
+
 // Turn a UXB off: crouch a cell from it, facing it, and slap it as its light turns green
 class DisarmTask final : public Task
 {
@@ -624,6 +670,20 @@ private:
     std::unique_ptr<Task> mLureDisarm;
     std::unique_ptr<Task> mAside;
     std::vector<u32> mLed;
+    // AE, saving them: the floor it is to get to is under the ceiling it hangs from: dropped onto it, onto the Slig there
+    bool DropStep(Bot& bot, const Entity& car, s32 x, s32 y, bool moved, s32 goingX, TaskStep& step);
+    std::vector<s32> mDropCells;
+    bool mDropped = false;
+    s32 mDropWaits = 0;
+    // The frames waited in it for an alarm to stop before getting out by a Mudokon ahead
+    s32 mAlarmHeld = 0;
+    s32 mDropSligX = 1 << 30;
+    // ... stuck on a wall over it, dropped from there and ridden on; done with
+    bool mDropFixed = false;
+    bool mDropDone = false;
+    s32 mDropPush = 0;
+    // The frames waited in it, stopped short of a Mudokon, for a Slig between them to come near enough to run over
+    s32 mSquishWaits = 0;
 };
 
 // Throw rocks at a mine until it goes off: from one place after another, keeping what missed and what killed
@@ -2081,6 +2141,10 @@ public:
         {
             return "Lead Mudokon#" + std::to_string(mMud) + " from under Drill#" + std::to_string(mOffDrill);
         }
+        if (mDownOnly)
+        {
+            return "Lead Mudokon#" + std::to_string(mMud) + " down to the floor of BirdPortal#" + std::to_string(mPortal);
+        }
         return "Rescue Mudokon#" + std::to_string(mMud) + " via BirdPortal#" + std::to_string(mPortal);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
@@ -2089,10 +2153,22 @@ public:
     {
         mOffDrill = drillId;
     }
+    // (AE save_all) Only as far as the portal's floor, and left there, not chanted through: one of a team of wheels there
+    // (Domain's BlindWheelCrews, Key::LedDown)
+    void LeadDownOnly()
+    {
+        mDownOnly = true;
+    }
     // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
     void LeadGroup(s32 others)
     {
         mGroup = others;
+    }
+    // AE: it is on a floor he can't get to, on the portal's screen: chanted for from the cell node, and it goes by
+    // itself (Domain's MudokonThing)
+    void ChantFrom(s32 node)
+    {
+        mChantFrom = node;
     }
 
 private:
@@ -2101,20 +2177,26 @@ private:
     // True once it is there, else step is what to do.
     bool LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, const std::string& lastFailed, TaskStep& step);
 
-    // Led off far enough: out from under the drill, or behind the mine car (a cell past it, away from where it was)
-    bool OffDone(const Entity& off, const Entity& mud, s32 x, s32 y)
+    // Led off far enough: out from under the drill, or behind the mine car (a cell past it, away from where it was; AE,
+    // saving them: two, the car set off kills one a cell from it. The Mines' path 5: #9000 stood at 2212 behind the car of
+    // 2237, and the car's first move right ran it over.)
+    bool OffDone(const Entity& off, const Entity& mud, s32 x, s32 y, bool twoCells = false)
     {
         if (off.mKind == EntityKind::eMineCar)
         {
             const s32 carX = off.mLive ? off.mLiveX : off.CentreX();
-            return mBehindDir != 0 && (x - carX) * mBehindDir <= -NavGraph::GridStep(mud.mHalf);
+            return mBehindDir != 0 && (x - carX) * mBehindDir <= -(twoCells ? 2 : 1) * NavGraph::GridStep(mud.mHalf);
         }
         return !Domain::UnderDrill(off, mud, x, y);
     }
 
     u32 mMud;
     u32 mPortal;
+    s32 mChantFrom = -1;
+    s32 mChants = 0;
+    s32 mChantGoes = 0;
     u32 mOffDrill = 0;
+    bool mDownOnly = false;
     s32 mGroup = 0;
     s32 mBehindDir = 0;
     s32 mCarHeld = 0;
@@ -2148,6 +2230,8 @@ private:
     s32 mLiftFetches = 0;
     // (AE, saving them: where it is talked to from when its floor has no cell for it ahead of it, see LeadBlind)
     s32 mBlindTalk = -1;
+    // (AE, saving them: and told with "all o' ya" from there, the others behind the car with it, see LeadBlind)
+    bool mBlindTalkAll = false;
     // (AE, saving them: a switch that shuts its way flipped with its lever between two stretches, and the times)
     std::unique_ptr<UseTask> mBlindFlip;
     s32 mFlips = 0;
@@ -2396,6 +2480,48 @@ private:
     s32 mLeverStage = 0;
     s32 mPlaceWaits = 0;
     s32 mLastMudX = 0;
+public:
+    // Planned from below (Team::mBelow): it keeps him out of the flying Sligs' sight itself
+    bool MindsFliers() const
+    {
+        return mPlanned && mTeam.mBelow;
+    }
+
+private:
+    // From below (Team::mBelow): the Mudokons dropped onto the wheels' floor one at a time, and each sent to a wheel
+    // from the floor under it. What is done is read from where they are each time (the plan may start it over).
+    TaskStep FromBelow(Bot& bot, const std::string& lastFailed);
+    // Hello until it listens, then word (a word at most every so often)
+    TaskStep BelowTalk(Bot& bot, const Entity& mud, u32 word, const char* what);
+    // All o' ya, then word (to all of them on his screen)
+    TaskStep GroupSay(Bot& bot, u32 word, const char* what);
+    bool mBelowAllYa = false;
+    s32 mBelowSaidAt = -1000;
+    // From the flying Sligs' rounds (Bot::Fliers), the frames from now to the first in [from, to] in which one would see
+    // him at x, y (to + 1: none would; from: one is on that screen whose round isn't known)
+    s32 BelowSeen(const Bot& bot, s32 x, s32 y, s32 from, s32 to) const;
+    std::string BelowFliersNote(const Bot& bot) const;
+    // Where he was when he went to hide, and what is to be clear of them from there to go back
+    s32 mBelowBack = -1;
+    bool mBelowBanned = false;
+    u32 mBelowMud = 0;
+    s32 mBelowLastX = 0;
+    s32 mBelowStill = 0;
+    s32 mBelowSince = 1000;
+    s32 mBelowPulled = 1000;
+    s32 mBelowTalks = 0;
+    s32 mBelowWaits = 0;
+    s32 mBelowFrames = 0;
+    s32 mBelowGoes = 0;
+    s32 mBelowLeads = 0;
+    bool mBelowHiding = false;
+    s32 mBelowAway = 0;
+    s32 mBelowHides = 0;
+    s32 mBelowWaitsHidden = 0;
+    // (the frame until which the way he is going was seen to be clear of them)
+    s32 mBelowGoUntil = -1;
+    // (each Mudokon's x as last seen, and for how many calls it has been there)
+    std::map<u32, std::pair<s32, s32>> mBelowStillAt;
 };
 
 // Slap a Mudokon until it is dead
@@ -2549,6 +2675,12 @@ public:
     {
         mSetSlog = slogPlusOne;
     }
+    // AE: the mine (its entity + 1) the Slig he takes over is walked onto first, which blows up the two of them (Domain's
+    // take-over onto a mine)
+    void WalkOnto(u32 minePlusOne)
+    {
+        mOnto = minePlusOne;
+    }
     // The Slig to take over: chanted at even asleep
     void Taking(u32 slig)
     {
@@ -2609,6 +2741,9 @@ private:
     // The flying mine the Slig is walked into (0: none), and the frames it has been walked for
     u32 mMine = 0;
     s32 mMineFrames = 0;
+    // AE: the mine + 1 on a floor it is walked onto (WalkOnto), and the frames it has been walked for
+    u32 mOnto = 0;
+    s32 mOntoFrames = 0;
     bool mBehind = false;
     // The power to go unseen kept for the last cell before the Slig's beat: 0 not looked at, 1 to the last cell
     // off its level, 2 waiting there for its back, 3 to that cell, 4 chanting, 5 done with
@@ -2638,6 +2773,39 @@ public:
     // The place for a sortie to the thing at node `use`: the nearest cell by it (three moves at most) that a
     // Slig on that floor doesn't see, on that screen. -1: none.
     static s32 Haven(const NavGraph& nav, const NavGraph::EdgeCost& cost, s32 use);
+};
+
+// AE, saving Mudokons: Sligs drawn to a door and taken over from its far end (Domain::DoorDraw). From the door's near end
+// (he is there): through it onto their floor, at a run to the last cell of it on the door's screen towards them, there till
+// one has seen him, at a run back and through the door again; and the first of them that comes after him onto the door's
+// screen taken over from there (ClearSligTask's ambush): it shoots the other and bursts. Again, up to three times, while
+// one of them is about. Measured in the Mines' path 2 (Secret 4): through the door at 3312,2020, out to 3366,1920, the Slig
+// of 3498 said "Freeze" 14 frames after he stood there and came after him; back in the doorway at 3312,2020 he chanted,
+// it was his at 3244,1920, walked right it shot the other at 3439, and burst. Nothing shot him.
+class DoorDrawTask final : public Task
+{
+public:
+    DoorDrawTask(std::string name, s32 edge, std::vector<u32> sligs)
+        : mName(std::move(name))
+        , mEdge(edge)
+        , mSligs(std::move(sligs))
+    {
+    }
+    std::string Name() const override
+    {
+        return mName;
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::string mName;
+    s32 mEdge;
+    std::vector<u32> mSligs;
+    s32 mPhase = 0;
+    s32 mFrames = 0;
+    s32 mSeenFor = 0;
+    s32 mRounds = 0;
+    std::unique_ptr<ClearSligTask> mTake;
 };
 
 // A floor of Scrabs cleared with one of them: taken over from a ledge, it kills the other Scrabs (a howl gives it

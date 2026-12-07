@@ -1106,6 +1106,75 @@ void NavGraph::AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind k
     edges.push_back(e);
 }
 
+// AE: off the very end of a floor with nothing under the flight for five cells, down into a well far below: he flies some five
+// and a half cells and then comes straight down. From a stand two or three cells short of the end (as far back as the floor
+// lets him: a wall behind leaves two). The Mines' path 2, "run and jump off the very end of the ledge you were hanging on.
+// You'll land in a hidden well": measured, from 3712,1960 (the wall of 3725 behind) off 3662 to the left he came down at
+// 3524 into the well of 3500..3524,2260, which threw him up behind the rocks at 3387,2020 (Secret 4). Only in the graph of a
+// run that saves Mudokons, which is what it is there for.
+void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) const
+{
+    const NavNode& n = mNodes[from];
+    if (!mInput.mIsAe || !mInput.mSaves || n.mLow || n.mHazard || n.mLiftStop >= 0)
+    {
+        return;
+    }
+    const s32 step = GridStep(n.mHalf);
+    const auto plain = [&](s32 at)
+    {
+        const s32 node = NodeOnLine(n.mLine, at);
+        return node >= 0 && std::abs(mNodes[node].mX - at) <= step / 2 && !mNodes[node].mHazard && !mNodes[node].mLow && mNodes[node].mLiftStop < 0;
+    };
+    s32 x = n.mX;
+    s32 cells = 0;
+    while (cells < 3 && plain(x + dir * step) && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
+    {
+        x += dir * step;
+        cells++;
+    }
+    // (x: the take-off, the floor's end; and from the cell furthest back that the floor gives, three at most)
+    if (cells < 2 || plain(x + dir * step) || (cells == 2 && plain(n.mX - dir * step) && !WallBetween(n.mX, n.mX - dir * step, n.mY, n.mHalf)))
+    {
+        return;
+    }
+    const s32 y = n.mY;
+    for (s32 k = 1; k <= kRunJumpLedgeCells; k++)
+    {
+        const s32 at = x + dir * k * step;
+        if (WallBetween(at - dir * step, at, y, n.mHalf) || CeilingOver(at, y, n.mHalf))
+        {
+            return;
+        }
+        s32 fy = 0;
+        const s32 line = FloorNear(at, y, n.mHalf, 12, &fy);
+        const s32 node = line >= 0 ? NodeOnLine(line, at) : -1;
+        if (node >= 0 && std::abs(mNodes[node].mX - at) <= step / 2 && !mNodes[node].mHazard)
+        {
+            return;
+        }
+    }
+    const s32 downX = x + dir * (11 * step / 2);
+    s32 belowY = 0;
+    const bool under = FloorBelow(downX, y + 1, n.mHalf, &belowY) >= 0;
+    for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
+    {
+        const NavFeature& w = mInput.mFeatures[i];
+        // (far below, with no floor over it on the way down: the well's box stands on the floor it comes down to, or hangs
+        // in the air)
+        if ((w.mKind == FeatureKind::eWellLocal || w.mKind == FeatureKind::eWellExpress) && w.mHalf == n.mHalf && downX >= w.mX1 - step / 2 && downX <= w.mX2 + step / 2 &&
+            w.mY1 > y + 150 && (!under || belowY >= w.mY1 - 5))
+        {
+            const std::size_t had = edges.size();
+            AddWellEdges(edges, from, static_cast<s32>(i), EdgeKind::eRunJump, kRunJumpCost + kWellCost, -1, dir < 0);
+            for (std::size_t e = had; e < edges.size(); e++)
+            {
+                edges[e].mX = x;
+            }
+            return;
+        }
+    }
+}
+
 void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool overLift) const
 {
     const NavNode& n = mNodes[from];
@@ -1223,6 +1292,15 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // the middle platform ... then jump the gap and stand against the right edge of the screen".)
         const bool floorEnds = node < 0 || std::abs(mNodes[node].mX - nx) > step / 2;
         if (!mInput.mIsAe && !overLift && k >= 1 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
+        {
+            break;
+        }
+        // (AE, a run that saves Mudokons: two cells of run-up to the floor's end, where there is no third behind him (a low
+        // ceiling, a wall: `backed`). Measured in the Mines' path 4: from a stand at 2012,1400 facing right, run held five to
+        // seven frames then hop, he is off at 2062 and down at 2161 on the floor of 2150..2425 over the gap of the drill at
+        // 2087..2110, which a jump from 2037 falls short of. The walkthrough, Secret 9: "Take a couple steps forward, then
+        // turn, run and jump to the right over the vertical drill, then climb up".)
+        if (mInput.mIsAe && mInput.mSaves && backed && !overLift && k == 2 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
         {
             break;
         }
@@ -2684,6 +2762,7 @@ void NavGraph::Build(const NavInput& input)
             }
             AddRunJumps(edges, from, dir);
             AddRunJumps(edges, from, dir, true);
+            AddWellRunJump(edges, from, dir);
             AddLedgeCatches(edges, from, dir);
 
             // A hop over a gap to a ledge on its far side, two to four cells off: he catches it as he passes or
@@ -3064,7 +3143,12 @@ void NavGraph::Build(const NavInput& input)
 
         s32 featureIdx = -1;
         // Up: the hoist is looked for a little above the floor
-        if (FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 10, n.mHalf, &featureIdx))
+        // (AE, a run that saves Mudokons: or one that ends just over his head, which he jumps up into: rising, he catches
+        // one he is in, Abe's Motion_14_HoistIdle, 8 a frame up from his feet. The Mines' path 5, the way back up out of Secret 10:
+        // the hoist of 2700..2724,100..182 over the ledge at 2712,200, "Go back through the door, climb up and roll back
+        // to the right".)
+        if (FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 10, n.mHalf, &featureIdx) ||
+            (mInput.mIsAe && mInput.mSaves && FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 20, n.mHalf, &featureIdx)))
         {
             s32 fy = 0;
             const s32 above = FloorAbove(n.mX, n.mY, n.mHalf, 20, &fy);

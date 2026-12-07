@@ -279,6 +279,8 @@ struct FlierAt final
     s32 mVelY = 0;
     bool mHalf = false;
     bool mFacingLeft = false;
+    // The map's flying Slig (EntityKind::eFlier) it is, by its TLV: 0 for a spawner's
+    u32 mEntity = 0;
 };
 
 // The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
