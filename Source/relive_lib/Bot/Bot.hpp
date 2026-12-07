@@ -47,6 +47,9 @@ struct PathKnowledge final
     std::map<std::pair<s32, s32>, std::vector<s32>> mGroupThrowsSeen;
     // Edges kept off once as they go into cells of a drill whose screen was not about yet (GoToTask)
     std::set<s32> mBlindDrillEdges;
+    // AE, saving Mudokons: the floors (lines) from which the ways down by a bird portal that scare its doves off are let
+    // after all: he was left there with no other way on (FallScaresPortal, Bot::NoWayOut)
+    std::set<s32> mDovesLet;
 };
 
 enum class BotState : u8
@@ -86,6 +89,8 @@ struct BotMemory
     // ... and those of them (and the ones that stood by them) that have come free since: gone for before any other
     // Mudokon while they can be got at
     std::set<u32> mFreed;
+    // AE, saving Mudokons: the drills that Mudokons under them were told to step out from under (DrillOffTask)
+    std::set<u32> mDrillOffs;
     std::set<std::pair<s32, s32>> mVisitedPaths;
     LevelGraph mLevel;
     FlierClock mFlierClock;
@@ -763,6 +768,7 @@ public:
     // AO: a cell in the gap past a screen's edge, where he can't stand, that a walk goes on from to the next screen: the cell
     // that walk comes out at. Any other: the cell itself.
     s32 PastScreenGap(s32 node, bool log);
+    s32 PastRunningDrills(s32 to, s32 fromX);
     // Only the time a bone thrown to Slogs is eaten in (RunFor)
     bool BoneRunOn() const
     {
@@ -860,6 +866,7 @@ private:
     void RewindLoss(BaseMap& map);
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
+    bool GiveUpTrip(BaseMap& map, const std::string& why);
     // AO, the last resort of a death that would leave the bot stuck: the newest save again, each try held back two
     // frames more (mResort tries so far, 0 while none). False when that is spent too.
     bool SweepInstead(BaseMap& map, const std::string& why);
@@ -998,6 +1005,13 @@ private:
     std::map<std::pair<s32, s32>, std::set<s32>> mLookEdgeDeaths;
     // The paths (level x 1000 + path) looking ahead gave up in: played on without it there
     std::set<s32> mLookGivenUp;
+    // AE save_all: the side trips (level x 1000 + path) given up after he was stuck in them: gone back to before he went in,
+    // and not gone into again (RewindStuck)
+    std::set<s32> mTripsGivenUp;
+    // (deaths in each side trip's path, by level * 1000 + path: not put back by a rewind)
+    std::map<s32, s32> mTripDeaths;
+    // (the rescued count as he came into each side trip's path: given up for nothing to be had, only if none were saved there)
+    std::map<s32, s32> mTripRescued;
     std::map<std::pair<s32, s32>, std::set<s32>> mDeadlyEdges;
     // AO: deaths while stocking up before leaving, by path (level x 1000 + path), past the rewinds: a stock that keeps
     // killing him is done without (PlanAndAct). And whether the goal in hand is such a stock.
@@ -1054,6 +1068,8 @@ private:
     bool mRunSlogs = false;
     // Bones thrown to Slogs on their own floor, beyond the plan's
     s32 mRefeeds = 0;
+    // AE save_all: times he has gone to crouch under a drill for Fleeches after him (DrillShelterTask)
+    s32 mDrillShelters = 0;
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;
@@ -1149,6 +1165,25 @@ private:
     s32 mTriesSince = 0;
     s32 mTryFrames = 0;
     bool mTolerant = false;
+    // AE, saving them: a secret gone into by a bird portal past a Scrab (ScrabPortalTask), with no way back out but
+    // through what is in it: no save is made in it until its Mudokons are saved or he is out of it (a save in it, after
+    // the drills over the Mudokons were started, was a save they always died from), and after a few deaths in it its
+    // Mudokons are given up on, from the save before it (kept here, not in BotMemory: going back puts that back too).
+    // The Mudanchee vault's path 2, Secret 15.
+    // (and by ScrabPortalDashTask: the Mudanchee hub's Secret 13, whose Fleeches are let out some 800 frames after he
+    // drops in by the trap door; a save in it was one the Mudokons always died from, and each death a rewind, for good)
+    s32 mSecretPortal = -1;
+    s32 mSecretPath = -1;
+    s32 mSecretDeaths = 0;
+    std::set<u32> mSecretMuds;
+    std::set<std::pair<s32, u32>> mSecretsGivenUp;
+    void SecretFailed();
+    // Into the secret by the bird portal crossing through: its Mudokons (the ones on the portal's far screen's column,
+    // from its screen down, not on Abe's: notHere). False if none.
+    bool IntoSecret(s32 through, bool notHere);
+    // (the Mudokons alive the frame before, of the path seen then: which one a death was)
+    std::set<u32> mMudsAlive;
+    s32 mMudsAlivePath = -1;
     // How many saves there have to be left when it goes back one: two fewer than at the first failure since it
     // last got somewhere new (0: none has failed since)
     std::size_t mPopFloor = 0;

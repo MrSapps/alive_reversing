@@ -3854,12 +3854,28 @@ void GameView::ReadWorld(BaseMap& map, World& world)
 
     // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
     world.mPortalsOpen.clear();
+    world.mPortalsIdle.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eBirdPortal)
         {
             IBirdPortal* pPortal = static_cast<IBirdPortal*>(pObj);
+            if (isAe && pPortal->mState == PortalStates::IdlePortal_1 && pPortal->mPortalType == relive::Path_BirdPortal::PortalType::eWorker)
+            {
+                RockAt idle;
+                idle.mX = FP_GetExponent(pPortal->mXPos);
+                idle.mY = FP_GetExponent(pPortal->mHitY);
+                // (its scale is the TLV's: IBirdPortal keeps its own out of reach)
+                for (const Entity& e : world.mEntities)
+                {
+                    if (e.mKind == EntityKind::eBirdPortal && std::abs(e.CentreX() - idle.mX) <= 40 && std::abs(e.mY2 - idle.mY) <= 60)
+                    {
+                        idle.mHalf = e.mHalf;
+                    }
+                }
+                world.mPortalsIdle.push_back(idle);
+            }
             if (pPortal->IsActivePortalState())
             {
                 RockAt at;

@@ -261,6 +261,8 @@ enum class StepKind : u8
     eDoorDraw,   // AE: through the door mEdge onto the floor of Slig mEntity (and Slig mOther - 1), seen there, back through it,
                  // and the first of them that comes after him onto the door's screen taken over from there: it shoots the
                  // other and bursts (Domain::DoorDraw, DoorDrawTask)
+    eWallFry,    // AE, saving them: the Fleeches under lever mEntity's electric wall let out, led back over the top through
+                 // the wall and fried with it as they come (Domain::WallFleeches, WallFryTask)
 };
 
 // What a planned action means to the bot
@@ -526,6 +528,9 @@ struct Domain final
     // AO: whether the screen of a full size cell has a Slig of the map in the background that shoots into the foreground
     // and is not asleep, whatever it starts as (one that walks a beat too): what stops there is shot
     static bool ZShotScreen(const NavGraph& nav, const World& world, s32 node);
+    // AE: whether the screen of a full size cell has a Slig in the background, of the map or seen there, that is not taken
+    // over or dead: one that shoots into the foreground (GoToTask's z cover)
+    static bool BackgroundShooters(const NavGraph& nav, const World& world, s32 node);
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
@@ -794,6 +799,35 @@ struct Domain final
     // plate, which drops the gate. Once the Fleeches are coming down to meet you, run left over the other pressure
     // plate to trap them"). gate: its feature. open, shut: the cells of the two switches. group: the Fleeches.
     static bool FleechPen(const NavGraph& nav, const World& world, const Entity& lever, s32* gate, s32* open, s32* shut, std::vector<u32>* group);
+    // AE, saving them: a lever whose electric wall only flashes on (a zone round the cell it is pulled from puts its switch
+    // off again at once), over a floor under it where Fleeches are shut in by gates, with Mudokons further along that
+    // floor. The gate beyond the Fleeches is opened, they come up after him and back over the top through the wall,
+    // and the lever is pulled as each goes through it. The walkthrough's Secret 14 (the fourth Mudanchee vault, path 8):
+    // "pull the lever. Have the Fleeches chase you back up and across the left ... stand and pull the lever to fry
+    // those little buggers. Repeat for any remaining straggling Fleeches".
+    struct WallFry final
+    {
+        // The cell the lever is pulled from, and the way he faces to pull it
+        s32 mStand = -1;
+        bool mFaceLeft = false;
+        // The floor the walls stand on, and where a Fleech's middle is in a wall's flash (the beams' x: ElectricWall
+        // zaps what overlaps 4 either side of it, and a Fleech is some 14 either side of its middle)
+        s32 mWallY = 0;
+        s32 mBeamX1 = 0;
+        s32 mBeamX2 = 0;
+        // The Fleeches' floor
+        s32 mFloorY = 0;
+        // The lever of the gate that shuts them in from beyond (0: none), and its switch
+        u32 mFarLever = 0;
+        s32 mFarSwitch = 0;
+        // The switch of the foot switch (Abe's) whose clocks open the gates on the Mudokons' side (0: none), and the
+        // switches those clocks set
+        s32 mPlate = 0;
+        std::vector<s32> mClocked;
+        std::vector<u32> mFleeches;
+        std::vector<u32> mMuds;
+    };
+    static bool WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry);
     // Whether a loose Scrab or a pack of Paramites gets at him at x, y if he is seen
     static bool HuntedAt(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
     {

@@ -40,6 +40,7 @@ static bool RockSackHere(const World& world)
 }
 static const s32 kMaxCheckpoints = 8;
 static const s32 kAttemptsPerCheckpoint = 6;
+static const s32 kTripDeaths = 15;
 // AO: the last-resort tries from one save, each held back two frames more: 0 to 78 frames, past a Scrab's whole
 // round (Bot::SweepInstead)
 static const s32 kSweepTries = 40;
@@ -226,6 +227,47 @@ bool Bot::WorkerTurns(s32 sw) const
         }
     }
     return false;
+}
+
+// (AE, saving them: a crossing (and those gone through with it) that ends under a drill at work, with a cell past the drills
+// along that floor and no gate between: on to the first of those, not stopped under it. The Mudanchee hub's Secret 13: the
+// walk through where slam door #9017 was ends at 887,1240 under the first of the four drills of 875..975, the way to
+// Lever#9005; no moment to stop there was ever found in 1,000 frames. fromX is where the walk comes from, for its way.)
+s32 Bot::PastRunningDrills(s32 to, s32 fromX)
+{
+    const NavGraph& nav = mKnow->mNav;
+    if (!mIsAe || !SavesMudokons() || to < 0 || !GoToTask::SweepOver(nav, mWorld, to))
+    {
+        return to;
+    }
+    const bool left = nav.Nodes()[to].mX < fromX;
+    s32 past = to;
+    for (s32 guard = 0; guard < 12 && GoToTask::SweepOver(nav, mWorld, past); guard++)
+    {
+        s32 next = -1;
+        const NavNode& n = nav.Nodes()[past];
+        for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
+        {
+            if (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mLeft == left)
+            {
+                next = nav.Edges()[k].mTo;
+            }
+        }
+        if (next < 0)
+        {
+            break;
+        }
+        past = next;
+    }
+    // (no region check: with the drills known to run, the cells under them are regions of their own, and the cells past
+    // them another; a gate between is what would make it another way)
+    if (past != to && !GoToTask::SweepOver(nav, mWorld, past) && nav.Nodes()[past].mLine == nav.Nodes()[to].mLine &&
+        !Domain::GateBetween(nav, mWorld, nav.Nodes()[to].mX, nav.Nodes()[past].mX, nav.Nodes()[to].mY, nav.Nodes()[to].mHalf))
+    {
+        Log("the walk ends under a drill at work: on past the drills to " + std::to_string(nav.Nodes()[past].mX) + "," + std::to_string(nav.Nodes()[past].mY));
+        return past;
+    }
+    return to;
 }
 
 s32 Bot::PastScreenGap(s32 node, bool log)
@@ -775,6 +817,40 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             // (or the cell past the Scrab's reach that a crossing onto its floor makes for)
             s32 to = step.mOther != 0 ? static_cast<s32>(step.mOther) - 1 : mKnow->mNav.Edges()[step.mEdge].mTo;
+            // AE, a run that saves Mudokons: into a bird portal on the floors of a Scrab that strikes at once, by the wells
+            // that loop there (ScrabPortalTask, the Mudanchee vault's path 2, Secret 15), or on a loose Scrab's floor, from a
+            // ledge over it: down behind the Scrab as it walks off and a running jump in (ScrabPortalDashTask, the Mudanchee
+            // hub's Secret 13). Either way a secret: no saves in it, given up after a few deaths (mSecretPortal).
+            if (step.mOther == 0 && mIsAe && SavesMudokons() && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal)
+            {
+                ScrabPortalTask::Dash wells;
+                std::string why;
+                if (!ScrabPortalTask::Find(*this, step.mEdge, wells, why))
+                {
+                    Log("not by the wells into the bird portal: " + why);
+                }
+                else
+                {
+                    Log("the bird portal at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[step.mEdge].mFrom].mX) + " is on the floors of Scrab #" + std::to_string(wells.mScrab) + ": by the wells");
+                    // (the Mudokons only had through it: the ones on its far screen's column, from its screen down, but
+                    // not on his: the Mudanchee vault's path 2, cameras 6 and 7. By the nav they were got to neither
+                    // way: their gates are shut.)
+                    if (mSecretPortal < 0)
+                    {
+                        IntoSecret(step.mEdge, true);
+                    }
+                    return std::make_unique<ScrabPortalTask>(wells);
+                }
+                ScrabPortalDashTask::Dash dash;
+                if (ScrabPortalDashTask::Find(*this, step.mEdge, dash))
+                {
+                    if (mSecretPortal < 0)
+                    {
+                        IntoSecret(step.mEdge, true);
+                    }
+                    return std::make_unique<ScrabPortalDashTask>(action.mName, dash);
+                }
+            }
             // AO: up into the zone that drops web Paramites onto the ledge: hung from it until they have run off past him
             if (step.mOther == 0 && Domain::ParamiteWebHoist(mKnow->mNav, mWorld, mKnow->mNav.Edges()[step.mEdge]))
             {
@@ -957,6 +1033,11 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             if (step.mOther == 0)
             {
                 to = PastScreenGap(to, true);
+            }
+            // (AE, saving them: one that ends under a drill at work: on past the drills, PastRunningDrills)
+            if (step.mOther == 0 && to >= 0)
+            {
+                to = PastRunningDrills(to, mKnow->mNav.Nodes()[mKnow->mNav.Edges()[step.mEdge].mFrom].mX);
             }
             // (AO: more than one Scrab on the floor the way leads over: the one on his screen set on the next first,
             // ScrabFightTask)
@@ -1461,6 +1542,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<FeedSlogsTask>(step.mEntity, step.mEdge, step.mOther);
         case StepKind::eZapWait:
             return std::make_unique<ZapWaitTask>(step.mEntity);
+        case StepKind::eWallFry:
+            return std::make_unique<WallFryTask>(step.mEntity);
         case StepKind::eBaitSlog:
         {
             // (the Slogs' floor: the one under the falling thing)
@@ -1663,9 +1746,49 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
 
 bool Bot::Replan(BaseMap& map)
 {
+    if (mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0)
+    {
+        mTripRescued.emplace(mAbe.mLevel * 1000 + mAbe.mPath, mWorld.mRescued);
+    }
     const PathKnowledge* know = mKnow;
     const s32 abeNode = AbeNode();
     NoteGrenadeTargets(know, abeNode);
+    // (AE, saving them: in a secret by a save made in it (loaded there), by its bird portal's far end, as if gone in by
+    // the portal: mSecretPortal. The save there is the one before it.)
+    if (mIsAe && SavesMudokons() && mSecretPortal < 0 && !mCheckpoints.empty() && know && abeNode >= 0)
+    {
+        const NavGraph& nav = know->mNav;
+        const NavNode& at = nav.Nodes()[abeNode];
+        std::vector<char> hot;
+        for (s32 k = 0; k < static_cast<s32>(nav.Edges().size()); k++)
+        {
+            const NavEdge& e = nav.Edges()[k];
+            const NavNode& out = nav.Nodes()[e.mTo];
+            if (e.mKind != EdgeKind::ePortal || out.mLine != at.mLine || std::abs(out.mX - at.mX) > 3 * NavGraph::GridStep(at.mHalf))
+            {
+                continue;
+            }
+            if (hot.empty())
+            {
+                hot = ScrabWaryTask::Hot(*this);
+            }
+            if (hot[e.mFrom] && IntoSecret(k, false))
+            {
+                break;
+            }
+        }
+    }
+    // (nor is the plan in hand for a Mudokon of a secret given up on kept: going back puts it back, and it led into the
+    // secret again, three more deaths at its portal's Scrab, seed 2 from the Mudanchee hub)
+    if (mIsAe && SavesMudokons() && !mKeptPlan.empty() && mKeptGoalName.rfind("Save Mudokon#", 0) == 0 && !mSecretsGivenUp.empty())
+    {
+        const u32 id = static_cast<u32>(std::strtoul(mKeptGoalName.c_str() + 13, nullptr, 10));
+        if (mSecretsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, id}) != 0)
+        {
+            Log("the plan in hand is for Mudokon#" + std::to_string(id) + " of a secret given up on: thought out again");
+            mKeptPlan.clear();
+        }
+    }
     // In his trance (Abe's Motion_112_Chant, with nothing held) and what he is in not to be seen: it is on its way
     // somewhere (a Glukkon through a teleporter, to another level's copy of the path). Looked at again shortly.
     if (mIsAe && mAbe.mMotion == 112 && !(mBits & Btn::eChant))
@@ -1798,7 +1921,9 @@ bool Bot::Replan(BaseMap& map)
         {
             // (AE, saving them: not one given up on for setting out on it over and over with nothing saved)
             // (nor a sick one while he has no power to cure it: Domain::SickForNow. Necrum's path 3, till after the trials.)
-            if (mIsAe && SavesMudokons() && (mWorld.CantCure(e) || mGoalsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(e.mId)}) != 0))
+            // (nor one in a secret area given up on: Bot::SecretFailed)
+            if (mIsAe && SavesMudokons() && (mWorld.CantCure(e) || mGoalsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(e.mId)}) != 0 ||
+                                             mSecretsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, e.mId}) != 0))
             {
                 mudIndex++;
                 continue;
@@ -2363,6 +2488,18 @@ bool Bot::Replan(BaseMap& map)
     {
         const Goap::Plan& plan = leave;
         // (an errand open is no bar once a door into a path not yet been in has all it wants: NoWayOut)
+        // AE, saving them all: in a side trip none of whose Mudokons can be had any more, and none saved in it, the trip is
+        // given up from the save before he went in, not left from where he is. The Mudomo vault's path 15: its angry worker
+        // given up after its drills had him, the way out from the floor of its bird portal is up a hoist a drill goes over
+        // for good once the Fleeches are dead, 10,000 frames waited there.
+        const s32 tripKey = mAbe.mLevel * 1000 + mAbe.mPath;
+        if (mIsAe && SavesMudokons() && plan.mFound && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(tripKey) == 0 &&
+            mTripRescued.count(tripKey) != 0 && mTripRescued[tripKey] == mWorld.mRescued && misses.find("Save Mudokon") != std::string::npos &&
+            GiveUpTrip(map, "none of its Mudokons can be had now"))
+        {
+            // (rewound: planned again from there on the next frame)
+            return false;
+        }
         if (plan.mFound && !plan.mSteps.empty() && (!errandOpen || mNewPathWanted == mAbe.mPath))
         {
             best = plan;
@@ -3022,6 +3159,8 @@ bool Bot::Replan(BaseMap& map)
         }
         if (to != firstEdge.mTo)
         {
+            // (and past the drills at work it would end under, as MakeTask has it)
+            to = PastRunningDrills(to, nav.Nodes()[firstEdge.mFrom].mX);
             to = PastScreenGap(to, true);
             mTask = std::make_unique<GoToTask>(first.mName, [to](s32 node)
                                                { return node == to; });
@@ -3082,6 +3221,7 @@ bool Bot::Replan(BaseMap& map)
             }
             else if (merged > 0)
             {
+                to = PastRunningDrills(to, nav.Nodes()[nav.Edges()[domain.mSteps[first.mTag].mEdge].mFrom].mX);
                 Log("a crowd after him: the next " + std::to_string(merged + 1) + " crossings in one go, to " + std::to_string(nav.Nodes()[to].mX) + "," + std::to_string(nav.Nodes()[to].mY));
                 to = PastScreenGap(to, true);
                 mTask = std::make_unique<GoToTask>(first.mName, [to](s32 node)
@@ -3290,7 +3430,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // Off the way (a secret area, a dead end): only for an ending that wants Mudokons, only once, and only if
     // looking at that path says there's something there to be had and a way back from it
     // (AE save_all: sick ones count only once he can cure them)
-    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0)
+    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0 &&
+        mTripsGivenUp.count(destLevel * 1000 + destPath) == 0)
     {
         auto known = mSideTrips.find(destPath);
         if (known == mSideTrips.end())
@@ -3522,8 +3663,38 @@ bool Bot::MineBlockEdge(s32 edge)
 // stopped. The Stock Yards' way back, path 2: off the floor's end at 1464,315 he landed at 1514,722, 74 off the portal of
 // 1590, and it was gone; the hoist down at 1464 lands out of its reach. (Kept from both the plan (Bot's domain) and the
 // ways (EdgeCostFn).)
-static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e)
+static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let)
 {
+    // (AE, in a run that saves Mudokons: any way at all from out of the reach of the doves of a Mudokons' bird portal that wait
+    // for the chant into it (World::mPortalsIdle, BirdPortal::IsScaredAway: under 75 off, within 30 of their floor). Necrum's
+    // path 2, Secret 11: down from 1912,1640 to 1937,1780 by the portal of 1912 for the UXBs, its doves flew off, and the
+    // Mudokons were chanted for in vain. The guide comes onto that floor from the right and chants from right of the drill.)
+    // (only a way down, more than 30 lower, that he can't take back: along a floor or up, he goes on off the screen and
+    // back, and the doves are there again. The Mines' path 4: the walk along 1500 past the portal of 1812 and the one
+    // along 980 past the portal of 3437 are the only ways on, and refused they cut the path in two.)
+    if (nav.Input().mIsAe && nav.Input().mSaves)
+    {
+        const NavNode& to = nav.Nodes()[e.mTo];
+        const NavNode& from = nav.Nodes()[e.mFrom];
+        const s32 scale = to.mHalf ? 2 : 1;
+        // (and from a floor he was left on with no way on but such a one, PathKnowledge::mDovesLet: down there all the
+        // same, and the doves are brought back later. The Mines' path 4: the ledge of 1837..2062,1400, whose fall and hoist
+        // down by the portal of 1812,1500 are its ways off but back past the drills; he died there 175 times.)
+        if ((to.mY - from.mY) * scale <= 30 || (let && let->count(from.mLine) != 0))
+        {
+            return false;
+        }
+        for (const RockAt& doves : world.mPortalsIdle)
+        {
+            const bool toIn = doves.mHalf == to.mHalf && std::abs(to.mX - doves.mX) * scale < 75 && std::abs(to.mY - doves.mY) * scale < 30;
+            const bool fromIn = doves.mHalf == from.mHalf && std::abs(from.mX - doves.mX) * scale < 75 && std::abs(from.mY - doves.mY) * scale < 30;
+            if (toIn && !fromIn)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     if (nav.Input().mIsAe || e.mKind != EdgeKind::eFall)
     {
         return false;
@@ -3795,7 +3966,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             return -1;
         }
         // (AO: no fall down to within three cells of a bird portal of his that isn't open, FallScaresPortal)
-        if (FallScaresPortal(know->mNav, *world, e))
+        if (FallScaresPortal(know->mNav, *world, e, &know->mDovesLet))
         {
             *refused = __LINE__;
             return -1;
@@ -4361,7 +4532,12 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                     // down: GoToTask waits for that. The brewery's third Zulag, "continue left across the top,
                     // jumping across each gap": every gap of its top has such a drill, its tip at the floors'
                     // height at the top of its stroke.)
-                    if (know->mNav.Input().mIsAe && f.mY2 - f.mY1 > f.mX2 - f.mX1 && std::abs(from.mY - to.mY) * scale <= 20)
+                    // (AE, in a run that saves Mudokons: and one that comes down past the end of a floor, jumped off
+                    // that end down onto a floor beyond it, 60 to 110 lower. Necrum's path 2, Secret 11: "the bone drill
+                    // starts dropping. Stand and hop across to the center raised platform, then jump to the right past
+                    // the well", the drill of 2087..2110 going up and down between 2062,1640 and the well.)
+                    const bool downPast = know->mNav.Input().mIsAe && know->mNav.Input().mSaves && to.mY > from.mY && (to.mY - from.mY) * scale >= 60 && (to.mY - from.mY) * scale <= 110;
+                    if (know->mNav.Input().mIsAe && f.mY2 - f.mY1 > f.mX2 - f.mX1 && (std::abs(from.mY - to.mY) * scale <= 20 || downPast))
                     {
                         timedDrill = true;
                         (void) timedDrill;
@@ -5118,6 +5294,21 @@ bool Bot::Resting()
 
 void Bot::MaybeCheckpoint(BaseMap& map)
 {
+    // (AE, saving them: none in a secret gone into by a bird portal past a Scrab, mSecretPortal)
+    if (mSecretPortal >= 0)
+    {
+        bool left = false;
+        for (const Entity& e : mWorld.mEntities)
+        {
+            left = left || (e.mKind == EntityKind::eMudokon && !e.mGone && mSecretMuds.count(e.mId) != 0);
+        }
+        if (left && mAbe.mLevel * 1000 + mAbe.mPath == mSecretPath)
+        {
+            return;
+        }
+        Log("out of the secret, or its Mudokons saved: saves again");
+        mSecretPortal = -1;
+    }
     // Standing or crouched only: a save taken hanging from a ledge or holding a lift's rope didn't come back right
     // (looking ahead it is taken hanging too, and with Sligs about: a save nothing gets on from is found out by
     // the tries from it, and the one before it gone back to)
@@ -5262,6 +5453,22 @@ void Bot::MaybeCheckpoint(BaseMap& map)
         if (sligs && e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && e.mMood == MudMood::eWired)
         {
             return;
+        }
+    }
+    // AE, saving them: nor with the Fleeches under a wall that flashes let loose (Domain::WallFleeches: its foot
+    // switch's clocks going, or the gate beyond them open) and alive. The gates by the Mudokons open on their clocks,
+    // and a save from then on was one a Mudokon always died from, gone back to for good (Secret 14, the fourth
+    // Mudanchee vault). Deaths there go back to before them.
+    if (IsAe() && SavesMudokons() && mKnow && !mCheckpoints.empty())
+    {
+        for (const Entity& lever : mWorld.mEntities)
+        {
+            Domain::WallFry fry;
+            if (lever.mKind == EntityKind::eLever && lever.mOp == 2 && Domain::WallFleeches(mKnow->mNav, mWorld, lever, &fry) &&
+                ((fry.mPlate > 1 && mWorld.Switch(fry.mPlate, true) != 0) || (fry.mFarLever != 0 && mWorld.Switch(fry.mFarSwitch, true) != 0)))
+            {
+                return;
+            }
         }
     }
     if (static_cast<s32>(mCheckpoints.size()) >= kMaxCheckpoints)
@@ -5654,6 +5861,7 @@ bool Bot::ThrowIsBad(u32 mine, const ThrowSpot& spot) const
 
 void Bot::TryFailed(BaseMap& map, const std::string& what)
 {
+    SecretFailed();
     mTryFailed = false;
     mTries++;
     mTriesSince++;
@@ -5823,8 +6031,58 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     mLastCheckpointFrame = saved.mCheckpoint.mFrame;
 }
 
+// AE, saving them: in a secret gone into past a Scrab (mSecretPortal), after a few deaths or failed tries in it, its
+// Mudokons are given up on
+void Bot::SecretFailed()
+{
+    if (mSecretPortal >= 0 && ++mSecretDeaths >= 3)
+    {
+        for (u32 id : mSecretMuds)
+        {
+            mSecretsGivenUp.insert({mSecretPath, id});
+        }
+        Log("giving up on the secret past the Scrab: " + std::to_string(mSecretDeaths) + " deaths in it");
+        mSecretPortal = -1;
+    }
+}
+
+bool Bot::IntoSecret(s32 through, bool notHere)
+{
+    const NavGraph& nav = mKnow->mNav;
+    const NavNode& out = nav.Nodes()[nav.Edges()[through].mTo];
+    const s32 outCam = nav.CameraOf(out.mX, out.mY - 5);
+    const s32 abeCam = notHere ? nav.CameraOf(mAbe.mX, mAbe.mY - 5) : -2;
+    const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;
+    std::set<u32> muds;
+    for (const Entity& e : mWorld.mEntities)
+    {
+        const s32 cam = nav.CameraOf(e.CentreX(), e.mY2 - 5);
+        if (e.mKind == EntityKind::eMudokon && !e.mGone && mSecretsGivenUp.count({path, e.mId}) == 0 && cam != abeCam && e.CentreX() / 375 == out.mX / 375 && e.mY2 > out.mY - 260 &&
+            (cam == outCam || e.mY2 > out.mY))
+        {
+            muds.insert(e.mId);
+        }
+    }
+    if (muds.empty())
+    {
+        return false;
+    }
+    mSecretMuds = muds;
+    mSecretPortal = through;
+    mSecretPath = path;
+    mSecretDeaths = 0;
+    std::string ids;
+    for (u32 id : mSecretMuds)
+    {
+        ids += " #" + std::to_string(id);
+    }
+    Log("into a secret: no saves until its Mudokons (" + ids + " ) are saved; given up on after 3 deaths in it");
+    return true;
+}
+
 void Bot::OnDeath(BaseMap& map)
 {
+    SecretFailed();
     const bool look = mAuto && LookNow();
     if (!look)
     {
@@ -5964,6 +6222,13 @@ void Bot::OnDeath(BaseMap& map)
         }
     }
     mMissRewind = false;
+    // AE, saving them all: a side trip that has killed him 15 times is given up (the Mudomo vault's secret, path 15: its
+    // Fleeches and drills had him 92 times in 20,000 frames, each rewind a new try from a save in it)
+    if (!sweeping && mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0 &&
+        ++mTripDeaths[mAbe.mLevel * 1000 + mAbe.mPath] >= kTripDeaths && GiveUpTrip(map, "died " + std::to_string(kTripDeaths) + " times in it"))
+    {
+        return;
+    }
     if (mCheckpoints.empty())
     {
         Stuck("died with nothing to go back to");
@@ -6364,7 +6629,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
             return false;
         }
         // (nor down near a bird portal not open yet, FallScaresPortal)
-        if (FallScaresPortal(know->mNav, mWorld, e))
+        if (FallScaresPortal(know->mNav, mWorld, e, &know->mDovesLet))
         {
             return false;
         }
@@ -6666,6 +6931,23 @@ bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
 s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan, bool errandOpen, s32& plansFound, Goap::Plan& best, std::string& bestGoal,
                   std::vector<Goap::Fact>& bestFacts, std::string& misses)
 {
+    // (AE, saving Mudokons: with a way down from the floor he is on refused for a bird portal's doves it scares off
+    // (FallScaresPortal): that way let first, from this floor, for the rest of the visit)
+    if (mIsAe && SavesMudokons() && mKnow && !mWorld.mPortalsIdle.empty() && AbeNode() >= 0)
+    {
+        const NavGraph& nav = mKnow->mNav;
+        const s32 line = nav.Nodes()[AbeNode()].mLine;
+        bool refused = false;
+        for (const NavEdge& e : nav.Edges())
+        {
+            refused = refused || (nav.Nodes()[e.mFrom].mLine == line && FallScaresPortal(nav, mWorld, e, &mKnow->mDovesLet));
+        }
+        if (refused && mKnow->mDovesLet.insert(line).second)
+        {
+            Log("no way on from here but down by a bird portal, which scares its doves off: down that way after all");
+            return ThinkAgain() ? 1 : 0;
+        }
+    }
     // A shut door of this path into one of the level not yet been in, with every switch it wants on now: that
     // path before anything is tried here (Zulag 9: the tasks door to path 21 opened by the three executive
     // offices, and the security orbs farted at instead). With an errand open too: the wheel of 131 that path 24's
@@ -7376,12 +7658,50 @@ void Bot::PutMemoryBack(const Saved& saved)
     }
 }
 
+// AE, saving them all: a path gone into for its Mudokons only (a side trip) given up, and the run on from the save before
+// he went in, with what he knew then. False where there is no save from before it.
+bool Bot::GiveUpTrip(BaseMap& map, const std::string& why)
+{
+    const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
+    std::size_t before = mCheckpoints.size();
+    while (before > 0 && mCheckpoints[before - 1].mPathKey == key)
+    {
+        before--;
+    }
+    if (before == 0)
+    {
+        return false;
+    }
+    mTripsGivenUp.insert(key);
+    mCheckpoints.resize(before);
+    Saved& out = mCheckpoints.back();
+    Log("path " + std::to_string(mAbe.mPath) + " is a side trip (" + why.substr(0, 70) + "): given up, back to f=" + std::to_string(out.mCheckpoint.mFrame) + " before he went in");
+    PutMemoryBack(out);
+    mFailedActions.clear();
+    mDeathCells.clear();
+    if (mKnow)
+    {
+        mKnow->mBannedEdges.clear();
+    }
+    RewindTo(map, out);
+    return true;
+}
+
 void Bot::RewindStuck(BaseMap& map)
 {
     const std::string why = mStuckRewind;
     mStuckRewind.clear();
     // The newest save of this path led here: the one before it, while that is of this path too
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
+    // AE, saving them all: stuck in a path gone into for its Mudokons only (a side trip), from the second time on: the
+    // trip is given up, and the run goes on from before he went in. The Mudomo vault's secret (path 15): its Fleeches
+    // got him wherever he was, and each way back led into them again.
+    if (mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(key) == 0 &&
+        (mStuckRewinds[key] >= 2 || mCheckpoints.size() < 2 || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key) &&
+        GiveUpTrip(map, "stuck: " + why))
+    {
+        return;
+    }
     if (mCheckpoints.size() < 2 || mCheckpoints.back().mPathKey != key || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key)
     {
         StuckNow(why);
@@ -8588,6 +8908,30 @@ std::unique_ptr<Task> Bot::MakeReflex()
     {
         return nullptr;
     }
+    // (AE, saving Mudokons: Mudokons under a drill at work on his screen that it will come down on before they can be got out
+    // the usual way: told to step out from under it first, DrillOffTask. Necrum's path 2, Secret 11: the three UXBs by them
+    // are off by then, some 280 frames in, and the drill is on them some 500 frames in.)
+    if (mIsAe && SavesMudokons() && mAbe.Settled() && AbeNode() >= 0)
+    {
+        const u32 drill = DrillOffTask::Wanted(*this, 300);
+        if (drill != 0 && mDrillOffs.insert(drill).second)
+        {
+            return std::make_unique<DrillOffTask>(drill);
+        }
+    }
+    // AE, saving them all: Fleeches after him, and a corner under a drill they have to come down through to get at him:
+    // crouched there until it has had them (DrillShelterTask, the Mudomo vault's path 15). Stood where he was, under a
+    // low ceiling at 1262,620, he was eaten there over and over.
+    if (mIsAe && SavesMudokons() && mDrillShelters < 6 && mAbe.Settled() && !dynamic_cast<const DrillShelterTask*>(mTask.get()) && !dynamic_cast<const TimedDoorTask*>(mTask.get()))
+    {
+        const s32 shelter = DrillShelterTask::Find(*this);
+        if (shelter >= 0)
+        {
+            mDrillShelters++;
+            Log("Fleeches after him and a corner under a drill at " + std::to_string(mKnow->mNav.Nodes()[shelter].mX) + "," + std::to_string(mKnow->mNav.Nodes()[shelter].mY) + ": crouched there till they are drilled");
+            return std::make_unique<DrillShelterTask>(shelter);
+        }
+    }
     // On the Slogs' own floor, with one bone or none lying there: another, so that they go from one to the next
     // and not for him between ("Walk down, throw down another bone for good measure"). Not the bones the plan
     // has throws for later.
@@ -9564,7 +9908,42 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         mInvisRun = mInvisCross;
     }
     mWasInvisible = mWorld.mInvisible;
-    if (mAuto && mProfile.mEnding == Ending::eSaveAll && mWorld.mKilled > mLastKilled && !mCheckpoints.empty() && mState == BotState::eRunning)
+    // (AE, saving them: a Mudokon given up on that dies (by Fleeches let out in a secret left to them) is no failure:
+    // going back for it led to the same each time, for good. The Mudanchee hub's Secret 13.)
+    bool givenUpDied = false;
+    if (mIsAe && SavesMudokons() && mWorld.mKilled > mLastKilled)
+    {
+        const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;
+        bool other = false;
+        for (const Entity& e : mWorld.mEntities)
+        {
+            if (e.mKind != EntityKind::eMudokon || !e.mGone || mMudsAlivePath != path || mMudsAlive.count(e.mId) == 0)
+            {
+                continue;
+            }
+            const bool gaveUp = mSecretsGivenUp.count({path, e.mId}) != 0 || mGoalsGivenUp.count({path, "Save Mudokon#" + std::to_string(e.mId)}) != 0;
+            givenUpDied = givenUpDied || gaveUp;
+            other = other || !gaveUp;
+        }
+        givenUpDied = givenUpDied && !other;
+        if (givenUpDied)
+        {
+            Log("a Mudokon given up on died (killed " + std::to_string(mWorld.mKilled) + "): no going back for it");
+        }
+    }
+    if (mIsAe && SavesMudokons())
+    {
+        mMudsAlive.clear();
+        mMudsAlivePath = mAbe.mLevel * 1000 + mAbe.mPath;
+        for (const Entity& e : mWorld.mEntities)
+        {
+            if (e.mKind == EntityKind::eMudokon && !e.mGone)
+            {
+                mMudsAlive.insert(e.mId);
+            }
+        }
+    }
+    if (!givenUpDied && mAuto && mProfile.mEnding == Ending::eSaveAll && mWorld.mKilled > mLastKilled && !mCheckpoints.empty() && mState == BotState::eRunning)
     {
         Log("a Mudokon died (killed " + std::to_string(mWorld.mKilled) + ")");
         mLastKilled = mWorld.mKilled;

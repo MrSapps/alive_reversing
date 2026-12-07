@@ -278,6 +278,8 @@ struct ThrowMemo;
 class NavGraph final
 {
 public:
+    // A ceiling too low for him to stand under (what the games look for before letting Abe stand up)
+    bool CeilingOver(s32 x, s32 y, bool half) const;
     void Build(const NavInput& input);
 
     const std::vector<NavNode>& Nodes() const
@@ -401,7 +403,6 @@ private:
     bool WallBetween(s32 xa, s32 xb, s32 y, bool half, s32 height = 0) const;
     // A hoist's top is at this cell: down held here climbs down it
     bool HoistTopAt(const NavNode& n) const;
-    bool CeilingOver(s32 x, s32 y, bool half) const;
     // overLift: the jumps there are over a lift's shaft when the lift is away (the edge's feature is the stop)
     void AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool overLift = false) const;
     // AE, in the graph of a run that saves Mudokons (NavInput::mSaves): off the very end of a floor at a run, down into a

@@ -1219,6 +1219,55 @@ TEST(BotDomain, ARescueOpensTheDoorItsSwitchIsOn)
     EXPECT_EQ(first.mOther, 1003u);
 }
 
+// AE save_all: a drill at work between a Mudokon and its portal that an angry worker's wheel keeps going (the Mudomo
+// vault's path 15, sw23): "sorry" to that one first
+TEST(BotDomain, ADrillAnAngryWorkersWheelRunsWantsHimCalmBeforeARescuePastIt)
+{
+    NavInput in = CorridorWithDoor();
+    in.mIsAe = true;
+    in.mSaves = true;
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 1002, 100, 80, 124, 100);
+    world.mEntities.push_back(mud);
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 1003, 160, 80, 184, 104);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    Entity drill = MakeEntity(EntityKind::eDrill, 1004, 125, 60, 165, 80);
+    drill.mSwitch = 23;
+    drill.mInputs[0] = 1;
+    world.mEntities.push_back(drill);
+    world.mSwitches[23] = 1;
+    Entity wheel = MakeEntity(EntityKind::eWorkWheel, 1005, 25, 80, 49, 100);
+    wheel.mSwitch = 23;
+    world.mEntities.push_back(wheel);
+    Entity angry = MakeEntity(EntityKind::eMudokon, 1006, 25, 80, 49, 100);
+    angry.mInputs[3] = 1;
+    world.mEntities.push_back(angry);
+    const auto rescuePre = [&g](const World& w, bool saves)
+    {
+        const Domain d = Domain::Build(g, w, g.NodeAt(12, 100, false), nullptr, false, saves);
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Rescue Mudokon#1002 via", 0) == 0)
+            {
+                return a.mPre;
+            }
+        }
+        return std::vector<Goap::Fact>{};
+    };
+    const std::vector<Goap::Fact> pre = rescuePre(world, true);
+    EXPECT_NE(std::find(pre.begin(), pre.end(), Goap::Fact{Key::Calm(1006), 1}), pre.end());
+    // (not in `any`, nor with the drill stopped)
+    const std::vector<Goap::Fact> any = rescuePre(world, false);
+    EXPECT_EQ(std::find(any.begin(), any.end(), Goap::Fact{Key::Calm(1006), 1}), any.end());
+    World off = world;
+    off.mSwitches[23] = 0;
+    const std::vector<Goap::Fact> stopped = rescuePre(off, true);
+    EXPECT_EQ(std::find(stopped.begin(), stopped.end(), Goap::Fact{Key::Calm(1006), 1}), stopped.end());
+}
+
 TEST(BotDomain, AMudokonAlreadyGoneIsNotAGoalAgain)
 {
     NavGraph g;
@@ -2690,6 +2739,63 @@ TEST(BotSweep, ADrillIsFollowedOutAndBack)
     EXPECT_TRUE(waiting.Hits(0, 60, 290, 40, 310, 100));
 }
 
+TEST(BotNav, ANarrowGapToALowerFloorIsRolledOffInAeSaveAll)
+{
+    // (the Mudomo vault's path 12, the way back from Secret 17: walked off 637,1220 to the left he falls past the end of the
+    // floor at 1240 to his death at 1500; rolled off from crouched he comes down on it at 587)
+    for (const bool saves : {false, true})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = saves;
+        in.mLines.push_back(Line(625, 1220, 1100, 1220, 0));
+        in.mLines.push_back(Line(475, 1240, 600, 1240, 0));
+        in.mLines.push_back(Line(300, 1500, 800, 1500, 0));
+        NavGraph g;
+        g.Build(in);
+        const s32 from = g.NodeAt(637, 1220, false);
+        const s32 to = g.NodeAt(587, 1240, false);
+        ASSERT_GE(from, 0);
+        ASSERT_GE(to, 0);
+        bool rolled = false;
+        for (const NavEdge& e : g.Edges())
+        {
+            rolled = rolled || (e.mFrom == from && e.mTo == to && e.mKind == EdgeKind::eFall && e.mCrouched);
+        }
+        EXPECT_EQ(rolled, saves);
+    }
+}
+
+TEST(BotSweep, APortalUnderADrillIsChantedForFromThreeCellsOffInAeSaveAll)
+{
+    // (the Mudomo vault's path 15: the portal at 1262,719 on a floor that is rolls only for the drills over it. Stood at it
+    // to chant, he scared its doves off; three cells off, as on a floor that is walked, they stay)
+    for (const bool saves : {false, true})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = saves;
+        in.mLines.push_back(Line(0, 100, 800, 100, 0));
+        in.mFeatures.push_back(Feature(FeatureKind::eSweep, 200, 40, 600, 64));
+        NavGraph g;
+        g.Build(in);
+        const s32 at = g.NodeAt(400, 100, false);
+        ASSERT_GE(at, 0);
+        ASSERT_TRUE(g.Nodes()[at].mLow);
+        const Entity portal = MakeEntity(EntityKind::eBirdPortal, 7, 388, 80, 412, 100);
+        const s32 node = Domain::UseNode(g, portal, nullptr);
+        ASSERT_GE(node, 0);
+        if (saves)
+        {
+            EXPECT_EQ(std::abs(g.Nodes()[node].mX - g.Nodes()[at].mX), 75);
+        }
+        else
+        {
+            EXPECT_EQ(node, at);
+        }
+    }
+}
+
 TEST(BotSweep, TheWayPastADrillIsTakenBehindIt)
 {
     NavInput in;
@@ -2870,6 +2976,142 @@ TEST(BotDomain, ABlindMudokonsWayNeedsTheDrillOnItStopped)
     // From there it is there already
     EXPECT_TRUE(Domain::BlindWay(g, world, g.NodeAt(612, 100, false), portal, true, way));
     EXPECT_TRUE(way.empty());
+}
+
+// (AE, saving them: the Mudanchee hub's Secret 13, the drills of 875..975,1240 that Lever#9018 starts and Lever#9005 stops,
+// between the Mudokons and their portal: a Mudokon that is led there wants them stopped, as a blind one does)
+TEST(BotDomain, ALedMudokonsWayNeedsTheDrillsAtWorkOnItStoppedInAeSaveAll)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    NavFeature sweep = Feature(FeatureKind::eSweep, 300, 70, 324, 94);
+    sweep.mId = 9;
+    in.mFeatures.push_back(sweep);
+    World world;
+    Entity drill = MakeEntity(EntityKind::eDrill, 9, 300, 70, 324, 94);
+    drill.mSwitch = 151;
+    drill.mInputs[0] = 1;
+    world.mEntities.push_back(drill);
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 20, 700, 80, 724, 104);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 30, 100, 80, 124, 100));
+    const auto wants = [&](bool saves)
+    {
+        in.mSaves = saves;
+        NavGraph g;
+        g.Build(in);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, saves);
+        bool found = false;
+        bool stopped = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (d.mSteps[a.mTag].mKind == StepKind::eRescue && d.mSteps[a.mTag].mEntity == 30u)
+            {
+                found = true;
+                stopped = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(151), 0}) != a.mPre.end();
+            }
+        }
+        EXPECT_TRUE(found);
+        return stopped;
+    };
+    // Stopped: nothing wanted
+    EXPECT_FALSE(wants(true));
+    // At work
+    world.mSwitches[151] = 1;
+    EXPECT_TRUE(wants(true));
+    // (the other runs as before)
+    EXPECT_FALSE(wants(false));
+}
+
+// (AE, saving them: a gate taken away once it opened (World::mGatesGone) stays open, so a lever that sets its switch back
+// leaves it as it is. The Mudanchee hub's slam door #9017 (sw144) and Lever#9005, which sets 144 off.)
+TEST(BotDomain, ALeverLeavesTheSwitchOfAGateGoneForGoodAsItIsInAeSaveAll)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9005, 300, 80, 374, 104);
+    lever.mSwitch = 144;
+    // (set_false)
+    lever.mOp = 1;
+    world.mEntities.push_back(lever);
+    world.mSwitches[144] = 1;
+    const auto sets = [&](bool saves, bool gone)
+    {
+        in.mSaves = saves;
+        world.mGatesGone.clear();
+        if (gone)
+        {
+            world.mGatesGone[144] = 1;
+        }
+        NavGraph g;
+        g.Build(in);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, saves);
+        bool found = false;
+        bool off = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == 9005u)
+            {
+                found = true;
+                off = off || std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(144), 0}) != a.mEffects.end();
+            }
+        }
+        EXPECT_TRUE(found) << d.Text();
+        return off;
+    };
+    EXPECT_TRUE(sets(true, false));
+    EXPECT_FALSE(sets(true, true));
+    EXPECT_TRUE(sets(false, true));
+}
+
+// (AE, saving them: a timer trigger follows the switch of a gate gone for good as the game has it, not as the gate
+// counts it: the Mudanchee hub's Lever#9005, pulled already (sw144 off, gate #9017 gone at 1), stopped drills 151 it
+// was then planned to stop again for good)
+TEST(BotDomain, ATimerTriggerFollowsTheRealSwitchOfAGateGoneInAeSaveAll)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9005, 300, 80, 374, 104);
+    lever.mSwitch = 144;
+    lever.mOp = 1;
+    world.mEntities.push_back(lever);
+    Entity timer = MakeEntity(EntityKind::eSwitchLogic, 9013, 500, 80, 524, 104);
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 144;
+    timer.mSwitch = 151;
+    world.mEntities.push_back(timer);
+    world.mGatesGone[144] = 1;
+    const auto drills = [&](s8 now)
+    {
+        world.mSwitches[144] = now;
+        world.mSwitches[151] = now;
+        NavGraph g;
+        g.Build(in);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        s32 value = -1;
+        for (const Goap::Action& a : d.mActions)
+        {
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == 9005u && f.mKey == Key::Switch(151))
+                {
+                    value = f.mValue;
+                }
+            }
+        }
+        return value;
+    };
+    // Not pulled yet: it stops them
+    EXPECT_EQ(drills(1), 0);
+    // Pulled: they are left off (it toggled them on again, as the gate had 144)
+    EXPECT_EQ(drills(0), 0);
 }
 
 // (AE, saving them: the Mines' path 5, #10005 at 2937 led back behind the mine car of 2612 past the motion detector of
@@ -4010,6 +4252,38 @@ TEST(BotNecrum, ABirdPortalOfAbesOwnIsAWayOnceItsSwitchIsOn)
     EXPECT_EQ(value, 1);
 }
 
+TEST(BotNav, AHalfScalePortalWithAFullScaleExitInItsPathIsAWayInARunThatSavesMudokons)
+{
+    // The Mudanchee vault's path 2, Secret 15: Abe's half scale portal of 52..66,708..726 (entered from the right) in
+    // camera 5, its exit of 301..326,860..900 at full scale in camera 6 of the same path
+    NavInput in;
+    in.mLines.push_back(Line(25, 720, 375, 720, 4));
+    in.mLines.push_back(Line(250, 900, 367, 900, 0));
+    NavFeature portal = Feature(FeatureKind::ePortal, 52, 708, 66, 726);
+    portal.mDir = 1;
+    portal.mHalf = true;
+    portal.mSwitch = 1;
+    portal.mCamera = 5;
+    portal.mDestCamera = 6;
+    in.mFeatures.push_back(portal);
+    NavFeature out = Feature(FeatureKind::ePortalExit, 301, 860, 326, 900);
+    out.mCamera = 6;
+    in.mFeatures.push_back(out);
+    NavGraph g;
+    g.Build(in);
+    // (a run that doesn't save them: a way out of the path, as before)
+    EXPECT_FALSE(g.Exits().empty());
+
+    in.mSaves = true;
+    g.Build(in);
+    const s32 from = g.NodeAt(84, 720, true);
+    const s32 to = g.NodeAt(312, 900, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    EXPECT_NE(FindEdge(g, from, to, EdgeKind::ePortal), nullptr);
+    EXPECT_TRUE(g.Exits().empty());
+}
+
 TEST(BotNecrum, ATasksDoorIsOpenOnceAllItsHubsAreOn)
 {
     World world;
@@ -4496,6 +4770,62 @@ TEST(BotVault, ScrabsAreLuredOffALedgeAndShutInBehindAGateToGetAtALock)
     EXPECT_EQ(names[1], "Shut the Scrabs in right of the gate at 212,204 with Lever#3");
     EXPECT_EQ(names[2], "Use SlapLock#4 sw219 on");
     EXPECT_EQ(d.mSteps[d.mActions[plan.mSteps[0]].mTag].mKind, StepKind::eScrabLure);
+}
+
+TEST(BotVault, AMudokonsGateByAScrabIsOpenedWithTheScrabShutInBehindAnotherGateInAeSaveAll)
+{
+    // The Mudanchee vault's path 2, camera 6 (Secret 15): the Mudokon behind the gate of 87 (lever 5, which only sets
+    // it), the Scrab that walks the floor, and the gate of 287 that the lever on the ledge over them toggles
+    NavInput in;
+    in.mLines.push_back(Line(25, 200, 350, 200, 0));
+    in.mLines.push_back(Line(75, 100, 125, 100, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 100, 100, 124, 202);
+    hoist.mDir = 0;
+    in.mFeatures.push_back(hoist);
+    NavFeature muds = Feature(FeatureKind::eBarrier, 75, 180, 99, 204);
+    muds.mSolid = true;
+    muds.mStartClosed = true;
+    muds.mSwitch = 210;
+    in.mFeatures.push_back(muds);
+    NavFeature pen = Feature(FeatureKind::eBarrier, 275, 180, 300, 204);
+    pen.mSolid = true;
+    pen.mStartClosed = false;
+    pen.mSwitch = 209;
+    in.mFeatures.push_back(pen);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 6, 25, 180, 50, 200));
+    world.mEntities.push_back(MakeEntity(EntityKind::eScrab, 2, 125, 180, 149, 204));
+    Entity top = MakeEntity(EntityKind::eLever, 3, 50, 80, 125, 100);
+    top.mSwitch = 209;
+    top.mOp = 2;
+    world.mEntities.push_back(top);
+    Entity low = MakeEntity(EntityKind::eLever, 5, 99, 180, 174, 200);
+    low.mSwitch = 210;
+    world.mEntities.push_back(low);
+    const s32 abe = g.NodeAt(112, 100, false);
+    ASSERT_GE(abe, 0);
+    const auto names = [&](bool saves)
+    {
+        std::vector<std::string> out;
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, saves);
+        const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Switch(210), 1}}, d.mActions);
+        for (s32 step : plan.mFound ? plan.mSteps : std::vector<s32>())
+        {
+            if (d.mSteps[d.mActions[step].mTag].mKind != StepKind::eCross)
+            {
+                out.push_back(d.mActions[step].mName);
+            }
+        }
+        return out;
+    };
+    // (without the power to go unseen, as here, there was no way)
+    EXPECT_TRUE(names(false).empty());
+    const std::vector<std::string> plan = names(true);
+    ASSERT_EQ(plan.size(), 2u);
+    EXPECT_EQ(plan[0].rfind("Shut the Scrabs in right of the gate at 287", 0), 0u);
+    EXPECT_EQ(plan[1], "Use Lever#5 sw210 on, the Scrabs shut in");
 }
 
 TEST(BotVault, AHopDownOntoAWellGoesWhereTheWellLeads)
@@ -5480,6 +5810,55 @@ TEST(BotParamite, OneParamiteOrNoMeatOrAGhostLockLeavesTheWayOutAlone)
     EXPECT_FALSE(throws);
 }
 
+// AE save_all: a door at the end of a short floor with a Paramite on its own on it (the Mudomo vault's path 12, door
+// #8007 to path 15): it turns on him there, so the way out is only taken unseen. Not in `any`, nor with room behind it.
+static bool CorneredExitWantsUnseen(s32 floorEnd, bool saves, bool possessed)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = saves;
+    in.mLines.push_back(Line(0, 100, floorEnd, 100, 0));
+    NavFeature exit = Feature(FeatureKind::eDoor, 10, 80, 34, 104);
+    exit.mDestPath = 2;
+    exit.mDestCamera = 1;
+    in.mFeatures.push_back(exit);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eParamite, 10, 100, 80, 124, 104));
+    if (possessed)
+    {
+        ParamiteAt p = SeenParamite(112, 0);
+        p.mId = 10;
+        p.mPossessed = true;
+        world.mParamites.push_back(p);
+    }
+    const Domain d = Domain::Build(g, world, g.NodeAt(62, 100, false), nullptr, false, saves);
+    bool unseen = false;
+    bool offered = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.compare(0, 5, "Exit ") == 0)
+        {
+            offered = true;
+            unseen = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
+        }
+    }
+    EXPECT_TRUE(offered);
+    return unseen;
+}
+
+TEST(BotParamite, ADoorWhereALoneParamiteCornersHimIsGoneThroughUnseen)
+{
+    EXPECT_TRUE(CorneredExitWantsUnseen(175, true, false));
+    // (room behind it to back off into)
+    EXPECT_FALSE(CorneredExitWantsUnseen(400, true, false));
+    // (not saving them all: as before)
+    EXPECT_FALSE(CorneredExitWantsUnseen(175, false, false));
+    // (one he is in is no threat)
+    EXPECT_FALSE(CorneredExitWantsUnseen(175, true, true));
+}
+
 TEST(BotParamite, ParamitesOnAnotherFloorOfTheScreenAreNotOnTheWaysLevel)
 {
     NavInput in = PackCorridor();
@@ -5576,6 +5955,76 @@ TEST(BotVault, ALeverThatWakesFleechesIsOfferedWithTheGateShutBehindThem)
     };
     EXPECT_TRUE(offered(FleechPenWorld(false)));
     EXPECT_FALSE(offered(FleechPenWorld(true)));
+}
+
+// The fourth Mudanchee vault's Secret 14, cut down: a lever on a top floor whose electric wall a zone round it puts off
+// again at once (a flash), a Fleech on the floor under the wall and a Mudokon further along that floor
+static NavInput WallFryRoom(bool flash)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(0, 200, 400, 200, 0));
+    NavFeature wall = Feature(FeatureKind::eBarrier, 200, 80, 224, 104);
+    wall.mSwitch = 39;
+    wall.mBeam = true;
+    in.mFeatures.push_back(wall);
+    if (flash)
+    {
+        NavFeature zone = Feature(FeatureKind::eSwitchZone, 0, 0, 400, 250);
+        zone.mSwitch = 39;
+        zone.mA = 1;
+        in.mFeatures.push_back(zone);
+    }
+    return in;
+}
+
+static World WallFryWorld()
+{
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 1, 25, 80, 99, 104));
+    world.mEntities.back().mSwitch = 39;
+    world.mEntities.back().mOp = 2;
+    world.mEntities.push_back(MakeEntity(EntityKind::eFleech, 2, 300, 180, 324, 204));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 3, 25, 180, 49, 204));
+    return world;
+}
+
+TEST(BotVault, FleechesUnderAWallThatFlashesAreFriedForTheMudokonsAlongTheirFloor)
+{
+    NavGraph g;
+    g.Build(WallFryRoom(true));
+    const World world = WallFryWorld();
+    Domain::WallFry fry;
+    ASSERT_TRUE(Domain::WallFleeches(g, world, world.mEntities[0], &fry));
+    ASSERT_EQ(fry.mFleeches.size(), 1u);
+    EXPECT_EQ(fry.mFleeches[0], 2u);
+    ASSERT_EQ(fry.mMuds.size(), 1u);
+    EXPECT_EQ(fry.mMuds[0], 3u);
+    EXPECT_EQ(fry.mBeamX1, 200);
+    EXPECT_EQ(fry.mWallY, 100);
+    EXPECT_EQ(fry.mFloorY, 204);
+    // A wall that stays on is not this (nor is a run with no Mudokons to save)
+    NavGraph steady;
+    steady.Build(WallFryRoom(false));
+    EXPECT_FALSE(Domain::WallFleeches(steady, world, world.mEntities[0], &fry));
+    World none = world;
+    none.mEntities.pop_back();
+    EXPECT_FALSE(Domain::WallFleeches(g, none, none.mEntities[0], &fry));
+    // Offered only when saving them
+    const auto offered = [&](bool saves)
+    {
+        const Domain d = Domain::Build(g, world, g.NodeAt(112, 100, false), nullptr, false, saves);
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Fry the Fleeches with Lever#1", 0) == 0)
+            {
+                return std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Mud(2), 2}) != a.mEffects.end();
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(offered(true));
+    EXPECT_FALSE(offered(false));
 }
 
 static const NavEdge* FindWellEdge(const NavGraph& g, s32 from, s32 to)
@@ -13281,4 +13730,122 @@ TEST(BotDomain, SavingMudokonsAeAGreeterBehindASlamDoorIsLuredOntoAUxb)
         EXPECT_EQ(armed, saves) << domain.Text();
         EXPECT_EQ(rescueWantsIt, saves) << domain.Text();
     }
+}
+
+TEST(BotNecrum, ARunningJumpPastAWellOntoALowerFloor)
+{
+    // As measured in Necrum's path 2, Secret 11: from a stand at 2037,1640 (run a frame, then the hop) or 2012 (four
+    // frames) he is down at 2187,1700, past the well of 2150..2174 that the hop off the end at 2062 comes down in
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1975, 1640, 2075, 1640, 0));
+    in.mLines.push_back(Line(2150, 1700, 2250, 1700, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eWellLocal, 2150, 1690, 2174, 1700));
+    NavGraph g;
+    g.Build(in);
+    const s32 land = g.NodeAt(2187, 1700, false);
+    ASSERT_GE(land, 0);
+    const NavEdge* fromTwo = FindEdge(g, g.NodeAt(2012, 1640, false), land, EdgeKind::eRunJump);
+    ASSERT_NE(fromTwo, nullptr) << g.Text();
+    EXPECT_EQ(fromTwo->mX, 2062);
+    EXPECT_FALSE(fromTwo->mLeft);
+    EXPECT_NE(FindEdge(g, g.NodeAt(2037, 1640, false), land, EdgeKind::eRunJump), nullptr);
+
+    // Only for a run that saves Mudokons: the others' graphs are as they were
+    in.mSaves = false;
+    g.Build(in);
+    EXPECT_EQ(FindEdge(g, g.NodeAt(2012, 1640, false), g.NodeAt(2187, 1700, false), EdgeKind::eRunJump), nullptr);
+}
+
+TEST(BotNecrum, ARollOutFromUnderALowCeilingIntoARunningJumpCatchesALedge)
+{
+    // As measured in Necrum's path 2, Secret 11, "Roll while holding run and jump and pull up to the next ledge at the
+    // right side": crouched at 1687,1780 under the ceiling of 1740, the roll right comes up into a run at 1774, he is off
+    // at 1793 and up on 1812,1720 by the hoist of 1800..1824
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1375, 1780, 2250, 1780, 0));
+    in.mLines.push_back(Line(1450, 1740, 1750, 1740, 3));
+    in.mLines.push_back(Line(1800, 1720, 1875, 1720, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 1800, 1720, 1824, 1781);
+    hoist.mDir = 1;
+    in.mFeatures.push_back(hoist);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(1687, 1780, false);
+    const s32 to = g.NodeAt(1812, 1720, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    ASSERT_TRUE(g.Nodes()[from].mLow);
+    const NavEdge* jump = FindEdge(g, from, to, EdgeKind::eRunJump);
+    ASSERT_NE(jump, nullptr) << g.Text();
+    EXPECT_FALSE(jump->mLeft);
+    // (taken off from the first cell out from under the ceiling)
+    EXPECT_FALSE(g.Nodes()[g.NodeAt(jump->mX, 1780, false)].mLow);
+
+    // Not to a ledge grabbed facing the other way
+    in.mFeatures[0].mDir = 0;
+    g.Build(in);
+    EXPECT_EQ(FindEdge(g, g.NodeAt(1687, 1780, false), g.NodeAt(1812, 1720, false), EdgeKind::eRunJump), nullptr);
+
+    // Only for a run that saves Mudokons
+    in.mFeatures[0].mDir = 1;
+    in.mSaves = false;
+    g.Build(in);
+    EXPECT_EQ(FindEdge(g, g.NodeAt(1687, 1780, false), g.NodeAt(1812, 1720, false), EdgeKind::eRunJump), nullptr);
+}
+
+TEST(BotNecrum, OutOfACoverFromBackgroundSligsTheCrossingIntoACoverIsKept)
+{
+    // Necrum's path 2, Secret 11, "jump down to the tall pipe": from 1162,1660 in a cover, the drop to 1187,1780 comes down
+    // in the open and the hop to 1262,1780 in the pipe's cover. With a Slig in the background on that screen the hop is the
+    // crossing kept.
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1100, 1660, 1175, 1660, 0));
+    in.mLines.push_back(Line(1150, 1540, 1150, 1820, 1));
+    in.mLines.push_back(Line(1175, 1660, 1175, 1820, 1));
+    in.mLines.push_back(Line(1125, 1780, 1325, 1780, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 1125, 1560, 1200, 1680));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 1225, 1680, 1290, 1799));
+    NavGraph g;
+    g.Build(in);
+    const s32 top = g.NodeAt(1162, 1660, false);
+    const s32 open = g.NodeAt(1187, 1780, false);
+    const s32 pipe = g.NodeAt(1262, 1780, false);
+    ASSERT_GE(top, 0);
+    ASSERT_GE(open, 0);
+    ASSERT_GE(pipe, 0);
+    ASSERT_TRUE(g.Nodes()[top].mZCover);
+    ASSERT_FALSE(g.Nodes()[open].mZCover);
+    ASSERT_TRUE(g.Nodes()[pipe].mZCover);
+    ASSERT_TRUE(HasEdge(g, top, open, EdgeKind::eFall)) << g.Text();
+    ASSERT_TRUE(HasEdge(g, top, pipe, EdgeKind::eHop)) << g.Text();
+
+    World world;
+    EXPECT_FALSE(Domain::BackgroundShooters(g, world, open));
+    SligAt slig;
+    slig.mX = 1300;
+    slig.mY = 1690;
+    slig.mZShoot = true;
+    world.mSligs.push_back(slig);
+    EXPECT_TRUE(Domain::BackgroundShooters(g, world, open));
+
+    const Domain d = Domain::Build(g, world, top, nullptr, false, true);
+    s32 down = 0;
+    for (const Goap::Action& a : d.mActions)
+    {
+        const DomainStep& step = d.mSteps[a.mTag];
+        if (step.mKind != StepKind::eCross)
+        {
+            continue;
+        }
+        const NavEdge& e = g.Edges()[step.mEdge];
+        if (e.mFrom == top && d.mRegions[e.mTo] == d.mRegions[pipe])
+        {
+            down++;
+            EXPECT_EQ(e.mTo, pipe) << a.mName;
+        }
+    }
+    EXPECT_EQ(down, 1);
 }

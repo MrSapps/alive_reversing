@@ -694,6 +694,21 @@ bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
 {
     lo = lo * mInput.mZBodyScale / 100;
     hi = hi * mInput.mZBodyScale / 100;
+    // (AE, in a run that saves Mudokons: the game goes by the first cover it finds at the top of him, his x (Bullet's
+    // InZBulletCover), and he has to be wholly in that one: where two overlap, the other is no help. Necrum's path 2,
+    // Secret 11: crouched at 1287,1780 he is inside the cover of 1249..1311, but the first at that point is the tall pipe's
+    // of 1225..1290, and he was shot there, twice to his death.)
+    if (mInput.mIsAe && mInput.mSaves)
+    {
+        for (const NavFeature& f : mInput.mFeatures)
+        {
+            if (f.mKind == FeatureKind::eZCover && x >= f.mX1 && x <= f.mX2 && y - tall >= f.mY1 && y - tall <= f.mY2 && (f.mCell < 0 || f.mCell == CameraOf(x, y - tall)))
+            {
+                return x + lo >= f.mX1 && x + hi <= f.mX2 && y - 1 <= f.mY2;
+            }
+        }
+        return false;
+    }
     for (const NavFeature& f : mInput.mFeatures)
     {
         // (the game looks for the cover among what belongs to the screen the top of him is on: one of the next
@@ -722,6 +737,22 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
         {
             const s32 prev = NodeOnLine(line, mNodes[node].mX + back * GridStep(half));
             if (prev < 0 || prev == node || std::abs(mNodes[prev].mX - fromX) >= std::abs(mNodes[node].mX - fromX) || !WallBetween(mNodes[node].mX, mNodes[prev].mX, mNodes[node].mY, half, half ? 50 : 100))
+            {
+                break;
+            }
+            node = prev;
+        }
+        // (AE, in a run that saves Mudokons: a tall wall two or more cells back, flown into on the way: he comes down this
+        // side of it. Necrum's path 2, the hidden well of Secret 11: well #8000 at 1211,1780 throws him left to some 1112,
+        // past the wall at 1150 that reaches up to 1540; measured, he lands at 1162,1660 on this side of it.)
+        for (s32 k = 0; mInput.mIsAe && mInput.mSaves && node >= 0 && k < 4; k++)
+        {
+            if (!WallBetween(mNodes[node].mX, fromX, mNodes[node].mY, half, half ? 50 : 100))
+            {
+                break;
+            }
+            const s32 prev = NodeOnLine(line, mNodes[node].mX + back * GridStep(half));
+            if (prev < 0 || prev == node || std::abs(mNodes[prev].mX - fromX) >= std::abs(mNodes[node].mX - fromX))
             {
                 break;
             }
@@ -2476,6 +2507,45 @@ void NavGraph::Build(const NavInput& input)
         {
             const bool left = dir < 0;
             const s32 nx = StepX(n.mX, dir, n.mHalf);
+            // (AE, in a run that saves Mudokons: from under a low ceiling, a roll out from under it that comes up into a run
+            // and a running jump at once, caught by the ledge of a floor 60 over him a cell on: "Roll while holding run and
+            // jump and pull up to the next ledge at the right side", Necrum's path 2, Secret 11. Measured: crouched at
+            // 1687,1780, the roll right with run held is up running at 1774, off at 1793 and on the ledge of 1800..1824,
+            // stood at 1812,1720 some 35 frames on. GoToTask begins it as a roll, Prim::mRunUp.)
+            if (mInput.mIsAe && mInput.mSaves && !n.mHalf && n.mLow && !n.mHazard)
+            {
+                s32 out = -1;
+                s32 at = from;
+                for (s32 k = 0; k < 4; k++)
+                {
+                    const s32 next = NodeAt(mNodes[at].mX + dir * step, n.mY, false, 4);
+                    if (next < 0 || next == at || mNodes[next].mLine != n.mLine || mNodes[next].mHazard || WallBetween(mNodes[at].mX, mNodes[next].mX, n.mY, false, 20))
+                    {
+                        break;
+                    }
+                    at = next;
+                    if (!mNodes[next].mLow)
+                    {
+                        out = next;
+                        break;
+                    }
+                }
+                for (const NavFeature& f : out >= 0 ? mInput.mFeatures : std::vector<NavFeature>())
+                {
+                    const s32 ledgeX = (f.mX1 + f.mX2) / 2;
+                    const s32 off = (ledgeX - mNodes[out].mX) * dir;
+                    if (f.mKind != FeatureKind::eHoist || f.mHalf || f.mDir != (left ? 0 : 1) || off < step / 2 || off > 2 * step || std::abs(f.mY2 - n.mY) > 10 || n.mY - f.mY1 < 50 || n.mY - f.mY1 > 70)
+                    {
+                        continue;
+                    }
+                    const s32 land = NodeAt(ledgeX, f.mY1, false, 6);
+                    if (land >= 0 && !mNodes[land].mHazard && !mNodes[land].mLow && !WallBetween(mNodes[out].mX, ledgeX, n.mY, false, 20))
+                    {
+                        AddEdge(edges, from, land, EdgeKind::eRunJump, kRunJumpCost + 10, -1, left);
+                        edges.back().mX = mNodes[out].mX;
+                    }
+                }
+            }
             // A wall that stops short of the floor lets a roll through
             if (WallBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf, n.mHalf ? 10 : 20))
             {
@@ -2627,6 +2697,25 @@ void NavGraph::Build(const NavInput& input)
                         edges.back().mCrouched = crouched;
                     }
                 }
+                // (AE, saving them all: rolled off from crouched, a floor a little lower a cell out over a narrow gap, which a
+                // walk off misses. Measured in the Mudomo vault's path 12, the way back from its Secret 17: walked off 637,1220
+                // to the left he fell past the end of the floor at 1240 to his death at 1500; rolled off, he came down on it
+                // at 587. The walkthrough: "Roll back out at the lower left".)
+                if (mInput.mIsAe && mInput.mSaves && !n.mLow && !crouched)
+                {
+                    s32 nearY = 0;
+                    s32 nearHeight = 0;
+                    const s32 nearX = nx + dir * step;
+                    const s32 nearLine = FloorBelow(nearX, n.mY + 1, n.mHalf, &nearY, &nearHeight);
+                    const s32 out = nearLine >= 0 && nearLine != belowLine ? NodeOnLine(nearLine, nearX) : -1;
+                    const s32 scale = n.mHalf ? 2 : 1;
+                    if (out >= 0 && nearHeight * scale >= 5 && nearHeight * scale <= 60 && std::abs(mNodes[out].mX - nearX) <= step / 2 && !mNodes[out].mHazard &&
+                        (belowLine < 0 || (fy - n.mY) * scale >= kDeadlyFall) && !WallBetween(n.mX, nearX, n.mY, n.mHalf, n.mHalf ? 9 : 19))
+                    {
+                        AddEdge(edges, from, out, EdgeKind::eFall, 30 + nearHeight / 4, -1, left);
+                        edges.back().mCrouched = true;
+                    }
+                }
                 // A well on the floor he comes down on swallows him as he lands in it, however far he fell
                 // (rolled off he drifts a few cells on the way down)
                 bool intoWell = false;
@@ -2760,8 +2849,29 @@ void NavGraph::Build(const NavInput& input)
             {
                 continue;
             }
+            const std::size_t runJumpsFrom = edges.size();
             AddRunJumps(edges, from, dir);
             AddRunJumps(edges, from, dir, true);
+            // (AE, in a run that saves Mudokons: the same running jumps from a cell on into the run-up, where that cell is in
+            // a cover from the Sligs in the background: he waits there, hidden, and runs from there. Measured in Necrum's path
+            // 2, Secret 11, "run one step and jump across the gap": from a stand at 1262,1780 in the tall pipe's cover, run
+            // held four frames then hop, he is off at 1312 and down at 1412, as from 1237, which is in the open.)
+            if (mInput.mIsAe && mInput.mSaves && !n.mHalf)
+            {
+                const s32 nearX = n.mX + dir * GridStep(n.mHalf);
+                const s32 near = NodeOnLine(n.mLine, nearX);
+                const std::size_t added = edges.size();
+                for (std::size_t k = runJumpsFrom; near >= 0 && std::abs(mNodes[near].mX - nearX) <= GridStep(n.mHalf) / 2 && mNodes[near].mZCover && !mNodes[near].mHazard && k < added; k++)
+                {
+                    const NavEdge e = edges[k];
+                    if (e.mKind == EdgeKind::eRunJump && e.mFrom == from && e.mFeature < 0 && e.mWell < 0 && e.mCost < 400 && e.mTo != near && (e.mX - nearX) * dir >= GridStep(n.mHalf))
+                    {
+                        edges.push_back(e);
+                        edges.back().mFrom = near;
+                        edges.back().mCost = e.mCost + 1;
+                    }
+                }
+            }
             AddWellRunJump(edges, from, dir);
             AddLedgeCatches(edges, from, dir);
 
@@ -2871,6 +2981,7 @@ void NavGraph::Build(const NavInput& input)
                         clear = false;
                     }
                 }
+                bool met = false;
                 for (std::size_t k = 1; clear && k < rows; k++)
                 {
                     s32 x = n.mX + dir * kDrop[k][0] / scale;
@@ -2878,6 +2989,7 @@ void NavGraph::Build(const NavInput& input)
                     const s32 line = FloorBelow(x, n.mY + kDrop[k - 1][1] / scale + 1, n.mHalf, &gy);
                     if (line >= 0 && gy <= n.mY + kDrop[k][1] / scale)
                     {
+                        met = true;
                         // (how far out he is when he gets to that floor: between the two frames it is met in. The
                         // Barracks' rifle range, from 1437,380 down to the floor that ends at 1362,420: he came
                         // down in its last cell, 1350 and not the 1349 of the frame after)
@@ -2998,6 +3110,57 @@ void NavGraph::Build(const NavInput& input)
                             }
                         }
                         break;
+                    }
+                }
+                // (AE, in a run that saves Mudokons: no floor met on the way, he drifts on to the drop's last reach and
+                // straight down, and a well there takes him. Necrum's path 2, Secret 11, "hop to a well hidden on the
+                // screen below": off 562,960 to the right, measured, past the end of the floor at 980 (650) at 1030 and
+                // into the express well of 650..674 at 1240, out at 1162,1660.)
+                if (clear && !met && mInput.mIsAe && mInput.mSaves)
+                {
+                    const s32 x = n.mX + dir * kDrop[rows - 1][0] / scale;
+                    s32 gy = 0;
+                    const s32 line = FloorBelow(x, n.mY + kDrop[rows - 1][1] / scale + 1, n.mHalf, &gy);
+                    const s32 well = WellInFall(x, n.mY, line >= 0 ? gy + 30 / scale : n.mY + 2000, n.mHalf);
+                    if (well >= 0 && !WallBetween(n.mX, x, n.mY + kDrop[rows - 1][1] / scale, n.mHalf))
+                    {
+                        AddWellEdges(edges, from, well, EdgeKind::eHop, kHopCost + 10, -1, left);
+                    }
+                }
+                // (AE, in a run that saves Mudokons: a running jump off the end with a run-up of a cell or two, down onto a
+                // floor 60 to 110 under it, 125 out, past a well the hop off the end comes down in. Necrum's path 2, Secret
+                // 11, "hop across to the center raised platform, then jump to the right past the well": measured, from a
+                // stand at 2037,1640 run held a frame then hop, or from 2012 four frames, he is down at 2187,1700 past the well
+                // of 2150..2174, where the hop off 2062 goes into it.)
+                if (clear && mInput.mIsAe && mInput.mSaves && !n.mHalf)
+                {
+                    const s32 x = n.mX + dir * 125;
+                    s32 gy = 0;
+                    const s32 line = FloorBelow(x, n.mY + 1, n.mHalf, &gy);
+                    const s32 land = line >= 0 && gy - n.mY >= 60 && gy - n.mY <= 110 ? NodeAt(x, gy, n.mHalf, 12) : -1;
+                    bool inWell = false;
+                    bool hopWell = false;
+                    for (const NavFeature& w : mInput.mFeatures)
+                    {
+                        if ((w.mKind == FeatureKind::eWellLocal || w.mKind == FeatureKind::eWellExpress) && w.mHalf == n.mHalf && std::abs(w.mY1 - gy) <= 40)
+                        {
+                            inWell = inWell || (land >= 0 && mNodes[land].mX >= w.mX1 - step / 2 && mNodes[land].mX <= w.mX2 + step / 2);
+                            hopWell = hopWell || (w.mX1 - n.mX) * dir > 0;
+                        }
+                    }
+                    if (land >= 0 && hopWell && !inWell && !mNodes[land].mHazard && !mNodes[land].mLow && !WallBetween(n.mX, x, n.mY, n.mHalf) && !WallBetween(mNodes[land].mX - dir * step, mNodes[land].mX, gy, n.mHalf))
+                    {
+                        for (s32 k = 1; k <= 2; k++)
+                        {
+                            const s32 bx = n.mX - dir * k * step;
+                            const s32 b = NodeAt(bx, n.mY, n.mHalf, 4);
+                            if (b < 0 || mNodes[b].mLine != n.mLine || std::abs(mNodes[b].mX - bx) > step / 2 || mNodes[b].mHazard || mNodes[b].mLow)
+                            {
+                                break;
+                            }
+                            AddEdge(edges, b, land, EdgeKind::eRunJump, kRunJumpCost + 20, -1, left);
+                            edges.back().mX = n.mX;
+                        }
                     }
                 }
             }
@@ -3293,10 +3456,18 @@ void NavGraph::Build(const NavInput& input)
             // (one that leads out of the path is a way out of it, from the cell it is hopped into from: ExitTask. So
             // is one into a screen of the path with nowhere there to come out: the game's end, its movie plays. The
             // final Zulag's at 687,1160, to camera 15: "chant and jump through the bird portal ... the bad ending")
+            // (AE, a run that saves Mudokons: an exit of the other scale too. The Mudanchee vault's path 2, Secret 15: the
+            // half scale portal of 52,708 lets him out at full scale on the ledge of 262..362,900 of camera 6, and was taken
+            // for a way out of the path.)
+            const bool anyScale = mInput.mIsAe && mInput.mSaves;
+            const auto exitOf = [&](const NavFeature& out)
+            {
+                return out.mKind == FeatureKind::ePortalExit && out.mCamera == portal.mDestCamera && (out.mHalf == portal.mHalf || anyScale);
+            };
             bool comesOut = false;
             for (const NavFeature& out : mInput.mFeatures)
             {
-                comesOut = comesOut || (out.mKind == FeatureKind::ePortalExit && out.mCamera == portal.mDestCamera && out.mHalf == portal.mHalf);
+                comesOut = comesOut || exitOf(out);
             }
             if (portal.mDestPath >= 0 || !comesOut)
             {
@@ -3331,9 +3502,15 @@ void NavGraph::Build(const NavInput& input)
             {
                 continue;
             }
+            // (one of its own scale first)
+            const NavFeature* exit = nullptr;
             for (const NavFeature& out : mInput.mFeatures)
             {
-                if (out.mKind == FeatureKind::ePortalExit && out.mCamera == portal.mDestCamera && out.mHalf == portal.mHalf)
+                exit = exitOf(out) && (!exit || (out.mHalf == portal.mHalf && exit->mHalf != portal.mHalf)) ? &out : exit;
+            }
+            for (const NavFeature& out : mInput.mFeatures)
+            {
+                if (&out == exit)
                 {
                     s32 fy = 0;
                     const s32 cx = (out.mX1 + out.mX2) / 2;

@@ -1227,6 +1227,43 @@ private:
     std::unique_ptr<Task> mUse;
     std::unique_ptr<GoToTask> mGo;
     bool mPulled = false;
+    // Frames waited for a drill to be clear of where he lands
+    s32 mDrillWaits = 0;
+    // AE save_all: where his way off a drill's floor he is dropped onto ends (-1: none): gone on to with no stop
+    s32 mOut = -1;
+    // The frames from the press under a ring to his feet on the floor its trap door drops him to (measured, 100 down)
+    static const s32 kRingDropFrames = 30;
+    // And from his feet there to rolling on (turned and crouched), about
+    static const s32 kRingTurnFrames = 35;
+};
+
+// AE, saving them all: Fleeches after him, and a corner at the end of a floor that a drill sweeps at the height of a
+// standing Abe and over a crouched one: there he crouches. They come down to him through the drill's sweep and are
+// drilled as they fall (on the floor, under it, they are not), the walkthrough's Secret 17 in the Mudomo vault's path
+// 15: "Crouch in the left corner and wait for the Fleeches to come. They should all get chewed up as they try to come
+// down to you." Whether they are is the drill's stroke as they fall: see TimedDoorTask's way out. Until none is after him.
+class DrillShelterTask final : public Task
+{
+public:
+    explicit DrillShelterTask(s32 node)
+        : mNode(node)
+    {
+    }
+    ~DrillShelterTask() override;
+    std::string Name() const override
+    {
+        return "Crouch under the drill at node " + std::to_string(mNode) + " for the Fleeches";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The cell to crouch in (-1: none): in his reach, at an end of its floor, under a running drill that clears him
+    // crouched, with Fleeches after him within range
+    static s32 Find(Bot& bot);
+
+private:
+    s32 mNode;
+    std::unique_ptr<GoToTask> mGo;
+    bool mThere = false;
+    s32 mWaits = 0;
 };
 
 // An electric wall has come on across the floor a Slig walks (Domain, StepKind::eZapWait): where he is, until it
@@ -1492,6 +1529,8 @@ public:
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
+    // (AE, saving them: where the way on out of a cover to `far` goes into a roll, the cell it is to begin by; 0: none)
+    static s32 ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far);
     // The same for a roll from a crouch where he is, frame by frame as it was measured: for a row of drills that
     // SweepsClear's margins never find a moment under
     // Whether he can stand up where he crouches at x, y and stay stood for that many frames, clear of drills
@@ -1610,6 +1649,12 @@ public:
     {
         mChased = chased;
     }
+    // AE: in a hurry, a roll that ends at the edge of a drop goes on off it with no stop, as AO's does (TimedDoorTask: the
+    // way off a drill's floor after a ring's trap door, timed against what waits below)
+    void SetRollOff()
+    {
+        mRollOff = true;
+    }
     // Over the floors of Scrabs too, the way being by them or none (Bot::EdgeCostFn's pastScrabs)
     void SetPastScrabs(bool past)
     {
@@ -1688,6 +1733,7 @@ private:
     bool mPastScrabs = false;
     bool mHurry = false;
     bool mChased = false;
+    bool mRollOff = false;
     bool mDropTimed = false;
     // Turned away from a running jump with a one-cell run-up, so that its run starts out of the turn
     bool mJumpTurned = false;
@@ -1795,6 +1841,9 @@ private:
     s32 mFallerWaits = 0;
     s32 mFallerLeft = -1;
     s32 mDrillWaits = 0;
+    // (the hoist timed with 3 either side of him, not 12: no time for it in a whole stroke the wider way)
+    bool mHoistNarrow = false;
+    s32 mHoistCommit = -1;
     s32 mSlogHangs = 0;
     s32 mHopOverAt = -1;
     bool mFallerUnder = false;
@@ -1839,6 +1888,8 @@ private:
     // have gone by under the tunnel's end
     FlierWatch mFlierWatch;
     s32 mFlierWaits = 0;
+    // (AE, saving them: waited at the top of a hoist under a drill over his head for the walk on, RollStep)
+    s32 mWalkInWaits = 0;
     static bool FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge);
 public:
     // AE: what a thing that falls over and over (FallingItem) says of the way ahead from the cell cur: go, wait
@@ -2174,6 +2225,10 @@ private:
     s32 mTalks = 0;
     s32 mHeld = 0;
     s32 mCloseIns = 0;
+    // (moves out from under a drill at work, AE saving them)
+    s32 mSweepMoves = 0;
+    // (frames waited for a drill to be out of the way of the Mudokon's walk to him, AE saving them)
+    s32 mSweepHeld = 0;
     // (AO: frames waited for it to come onto a floor out of the gap between screens)
     s32 mOffFloor = 0;
     s32 mWaits = 0;
@@ -2259,6 +2314,15 @@ private:
     std::unique_ptr<GoToTask> mGo;
     std::unique_ptr<RecruitTask> mRecruit;
     std::unique_ptr<UseTask> mUse;
+    // (AE save_all: one that stays up on its floor, farted off it from beside it)
+    std::unique_ptr<GoToTask> mPushGo;
+    s32 mPushes = 0;
+    s32 mPushGoes = 0;
+    s32 mPushWait = 0;
+    s32 mPushLastX = -1;
+    s32 mPushLastY = -1;
+    s32 mPushSince = 0;
+    s32 mPushLine = -1;
     s32 mRecruits = 0;
     s32 mPhase = 0;
     s32 mWaits = 0;
@@ -3552,6 +3616,39 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
+// AE, saving Mudokons: Mudokons under a drill at work, which will come down on them before he can get them out the
+// usual way, told from a side with nothing in the way to step out from under it, and to wait there. Necrum's path 2,
+// Secret 11: "as soon as you enter the screen, the bone drill starts dropping ... Say 'All o' ya' and 'Follow me' to
+// make the Mudokons take one step to the right, then 'Wait'" (from the ledge right of the well at 2137..2237,1700).
+class DrillOffTask final : public Task
+{
+public:
+    explicit DrillOffTask(u32 drill)
+        : mDrill(drill)
+    {
+    }
+    ~DrillOffTask() override;
+    std::string Name() const override
+    {
+        return "Mudokons out from under Drill#" + std::to_string(mDrill);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The drill on Abe's screen that has Mudokons under it it is about to come down on (within `frames`), or 0
+    static u32 Wanted(const Bot& bot, s32 frames);
+
+private:
+    u32 mDrill;
+    // -1 left, 1 right, 0 not chosen yet
+    s32 mSide = 0;
+    s32 mRounds = 0;
+    s32 mGoes = 0;
+    // How far past the drill's edge on that side the way is clear for them
+    s32 mReach = 0;
+    s32 mSaid = 0;
+    bool mFollowed = false;
+    std::unique_ptr<GoToTask> mGo;
+};
+
 // Into a cell that is in a zone which sets a switch when he is in it (an invisible switch)
 class SwitchZoneTask final : public Task
 {
@@ -4021,6 +4118,44 @@ private:
     std::set<s32> mNoWay;
 };
 
+// AE, saving them: the Fleeches under a lever's electric wall that only flashes (Domain::WallFleeches, eWallFry): the
+// gate beyond them opened, back over the top to the lever with them after him, and the lever pulled as each comes
+// through the wall; again for the stragglers, shown where he is from beyond the wall. Done once they are all dead and
+// the gates the foot switch's clocks open are open.
+class WallFryTask final : public Task
+{
+public:
+    explicit WallFryTask(u32 lever)
+        : mLever(lever)
+    {
+    }
+    ~WallFryTask() override;
+    std::string Name() const override
+    {
+        return "Fry the Fleeches with Lever#" + std::to_string(mLever);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The frames from the press to the wall's flash (measured: the lever's switch is set on the 12th or 13th)
+    static constexpr s32 kFlashLead = 13;
+
+private:
+    u32 mLever;
+    // 0 the gate beyond them, 1 back to the lever, 2 there, pulled as they come through the wall, 3 out beyond the
+    // wall to be seen by stragglers, 4 there until one comes, 5 until the clocks' gates are open
+    s32 mPhase = 0;
+    s32 mFrames = 0;
+    s32 mWaits = 0;
+    s32 mIdle = 0;
+    s32 mPulls = 0;
+    s32 mLures = 0;
+    bool mFound = false;
+    Domain::WallFry mFry;
+    // Where the Fleeches were the frame before (how fast each comes)
+    std::vector<RockAt> mLast;
+    std::unique_ptr<GoToTask> mGo;
+    std::unique_ptr<UseTask> mUse;
+};
+
 class FleechLeadTask final : public Task
 {
 public:
@@ -4226,6 +4361,55 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
+// AE, a run that saves Mudokons: into a bird portal on the floor of a loose Scrab that strikes at once, with two wells
+// that loop between its floor and one over it. Down onto its floors, then from floor to floor at a run back and forth
+// (it is left behind at each drop) and into the well of the portal's floor, which throws him up where it can't get at
+// him; the portal chanted open from there; down to the other well, where he waits for the Scrab to be far off on
+// the side away from the portal; through that well onto the portal's floor and into the portal at a running jump.
+// The Mudanchee vault's path 2, Secret 15: "Run right, left, right, left and jump into the bottom well. Chant to open
+// the bird portal. Jump into the upper well when the Scrab is on the right and run and jump into the portal as he
+// chases you."
+class ScrabPortalTask final : public Task
+{
+public:
+    struct Dash final
+    {
+        u32 mScrab = 0;
+        // The portal's edge, the cell he lets himself down from onto the Scrab's floors, and the edge he does
+        s32 mPortal = -1;
+        s32 mTop = -1;
+        s32 mDown = -1;
+        // The well on the portal's floor out to where the Scrab can't get at him, and the one back onto that floor
+        s32 mOut = -1;
+        s32 mBack = -1;
+        // Which way to run on each floor (a line) on the way down to the first well: -1 left, 1 right
+        std::map<s32, s32> mDirs;
+    };
+    explicit ScrabPortalTask(Dash dash)
+        : mDash(std::move(dash))
+    {
+    }
+    ~ScrabPortalTask() override;
+    std::string Name() const override
+    {
+        return "Into the bird portal past the Scrab by the wells";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // One for the portal edge, if he is off the Scrab's floors and there are two such wells
+    static bool Find(const Bot& bot, s32 portalEdge, Dash& dash, std::string& why);
+
+private:
+    Dash mDash;
+    // 0 to the top, 1 down, 2 floor to floor, 3 into the first well, 4 out of it, 5 chant, 6 to the other well,
+    // 7 until the Scrab is far off, 8 through it, 9 to the portal and in
+    s32 mPhase = 0;
+    s32 mFrames = 0;
+    s32 mWaits = 0;
+    s32 mGoes = 0;
+    u32 mHeld = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
 // AO: two Scrabs on one floor that runs from screen to screen fight each other as soon as both are on the screen he is
 // on (Scrab::FindScrabToFight), and leave him be meanwhile. With more than one on the floor a way leads over, the one
 // on his screen is set on the next: from where it can't get at him he waits until it is a little behind the way, runs
@@ -4304,6 +4488,70 @@ private:
     bool mSaid = false;
     std::unique_ptr<GoToTask> mGo;
     std::unique_ptr<Task> mUse;
+    // AE, saving them: the Scrab taken over and walked to its side of the gate (Park). 0 not looked at, 1 to where the
+    // way to the lever goes onto its floor, 2 chant, 3 walk it, 4 let it go, 5 on to the lever at a run, 6 pull at
+    // once, 7 on the way, 8 done with
+    bool Park(Bot& bot, const std::string& lastFailed, const NavFeature& gate, s32 at, s32 shutValue, TaskStep& out);
+    s32 mPark = 0;
+    s32 mParks = 0;
+    s32 mParkFrames = 0;
+    s32 mParkStill = 0;
+    s32 mParkLastX = 0;
+    s32 mParkFrom = -1;
+    s32 mParkJump = -1;
+    bool mParkJumped = false;
+    s32 mParkTakeoff = 0;
+    bool mParkLeft = false;
+    bool mPullAtOnce = false;
+    std::unique_ptr<GoToTask> mParkGo;
+};
+
+// AE, saving them: into a bird portal of his on the floor of a loose Scrab that walks a beat, from a ledge over that
+// floor. The portal is chanted open from the ledge, and as the Scrab walks off the other way under the ledge he hops
+// down behind it and runs and jumps into the portal (VIntoBirdPortal takes a running jump from three cells off). The
+// Mudanchee hub's Secret 13 (path 7, camera 7): "When the Scrab is all the way to the left, jump over him and run to the
+// portal and jump in". The way the plan has (on foot to the portal, stopped and hopped in from two cells) was too slow
+// for every timing ScrabWaryTask knows, and refused. Measured (build-bot/nec/w5/y3): the hop from 462,620 with the
+// Scrab at 557 walking left lands at 562 23 frames later, the run takes off at 612 ten frames after, and the Scrab
+// only turned at the end of its beat (487) as he was in the portal.
+class ScrabPortalDashTask final : public Task
+{
+public:
+    struct Dash final
+    {
+        // The portal's crossing, the ledge he waits on, the hop down from it and where it lands
+        s32 mEdge = -1;
+        s32 mPerch = -1;
+        s32 mHop = -1;
+        s32 mLand = -1;
+        // Where the running jump takes off, and the way he runs
+        s32 mTakeoff = 0;
+        bool mLeft = false;
+        s32 mPortalX = 0;
+        s32 mPortalY = 0;
+    };
+    // Whether the crossing is one for this, and how
+    static bool Find(const Bot& bot, s32 edge, Dash& dash);
+    ScrabPortalDashTask(std::string name, const Dash& dash)
+        : mName(std::move(name))
+        , mDash(dash)
+    {
+    }
+    ~ScrabPortalDashTask() override;
+    std::string Name() const override
+    {
+        return mName;
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::string mName;
+    Dash mDash;
+    std::unique_ptr<GoToTask> mGo;
+    // 0 to the ledge, 1 there (face, chant, wait for the moment), 2 hopped down, 3 at the running jump
+    s32 mPhase = 0;
+    s32 mChants = 0;
+    s32 mWaits = 0;
 };
 
 // A way that leads over the floor of a Scrab that waits before it strikes (its attack delay), by a player's

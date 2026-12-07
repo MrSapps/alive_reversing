@@ -1186,6 +1186,10 @@ struct World final
     std::vector<RockAt> mFleechesAsleep;
     // Where the bird portals that are open now are
     std::vector<RockAt> mPortalsOpen;
+    // AE: where the Mudokons' bird portals are whose doves sit waiting for the chant (BirdPortal's IdlePortal_1), x and the
+    // floor they sit on (its mHitY). Abe within 75 of one, and 30 of that floor, scares them off (IsScaredAway), and it is
+    // gone until its screen is come back to.
+    std::vector<RockAt> mPortalsIdle;
     std::vector<LiftAt> mLifts;
     // Where each lift was when it was last about
     // What a Slig has to say to each Slig lock, in turn: the numbers of the speak buttons (1 to 8)

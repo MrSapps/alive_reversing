@@ -942,7 +942,12 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
                         // the slam door of 200, which its own rescue opens, two cells to the left of it.)
                         s32 sw = 0;
                         s32 value = 0;
-                        if (e.mKind == EdgeKind::eWalk && nav.Nodes()[e.mTo].mLine == n.mLine && (nav.Nodes()[e.mTo].mX - n.mX) * side > 0 && !nav.Condition(e, &sw, &value))
+                        // (AE, saving them all: or a roll that is one only for a drill going over it, with no ceiling: the Mudomo
+                        // vault's path 15, the portal at 1262,719 under the drills that sorry to its angry worker stops. Chanted
+                        // for from the portal's own cell, its doves were scared off, every time.)
+                        const bool drillRoll = e.mKind == EdgeKind::eRoll && nav.Input().mIsAe && nav.Input().mSaves &&
+                            !nav.CeilingOver(n.mX, n.mY, n.mHalf) && !nav.CeilingOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, n.mHalf);
+                        if ((e.mKind == EdgeKind::eWalk || drillRoll) && nav.Nodes()[e.mTo].mLine == n.mLine && (nav.Nodes()[e.mTo].mX - n.mX) * side > 0 && !nav.Condition(e, &sw, &value))
                         {
                             next = e.mTo;
                         }
@@ -2858,6 +2863,145 @@ bool Domain::FleechPen(const NavGraph& nav, const World& world, const Entity& le
     return false;
 }
 
+bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry)
+{
+    if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mOp != 2 || lever.mSwitch <= 1)
+    {
+        return false;
+    }
+    WallFry out;
+    out.mStand = UseNode(nav, lever, &out.mFaceLeft);
+    if (out.mStand < 0)
+    {
+        return false;
+    }
+    const NavNode& at = nav.Nodes()[out.mStand];
+    // Its walls: off to start with, on the floor he pulls it from, a few cells off
+    bool walls = false;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mSwitch == lever.mSwitch && !f.mStartClosed && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) <= 30 && std::abs(f.mX1 - at.mX) <= 250)
+        {
+            out.mBeamX1 = walls ? std::min(out.mBeamX1, f.mX1) : f.mX1;
+            out.mBeamX2 = walls ? std::max(out.mBeamX2, f.mX1) : f.mX1;
+            walls = true;
+        }
+    }
+    // (flashes only: a zone that puts the switch off again at once takes in the cell he pulls it from, InvisibleSwitch)
+    bool flash = false;
+    for (const NavFeature& z : nav.Input().mFeatures)
+    {
+        flash = flash || (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == lever.mSwitch && z.mA == 1 && z.mB <= 15 && z.Contains(at.mX, at.mY - 10));
+    }
+    if (!walls || !flash)
+    {
+        return false;
+    }
+    // (pulled from its side toward the walls: there sooner on the way back, with them after him. From the far side
+    // he was there after the first of them had come through, and it had him.)
+    {
+        bool towardLeft = false;
+        const s32 toward = UseNode(nav, lever, &towardLeft, out.mBeamX1 > lever.CentreX() ? 1 : -1);
+        if (toward >= 0 && nav.Nodes()[toward].mY == at.mY && (nav.Nodes()[toward].mX > lever.CentreX()) == (out.mBeamX1 > lever.CentreX()))
+        {
+            out.mStand = toward;
+            out.mFaceLeft = towardLeft;
+        }
+    }
+    out.mWallY = at.mY;
+    const s32 mid = (out.mBeamX1 + out.mBeamX2) / 2;
+    // The Fleeches on a floor under the walls
+    s32 minX = 0;
+    s32 maxX = 0;
+    for (const Entity& f : world.mEntities)
+    {
+        if (f.mKind != EntityKind::eFleech || f.mGone || world.mFleechKilled.count(f.mId) != 0 || f.mHalf != at.mHalf || std::abs(f.CentreX() - mid) > 400 || f.mY2 - at.mY < 40 ||
+            f.mY2 - at.mY > 160 || (!out.mFleeches.empty() && std::abs(f.mY2 - out.mFloorY) > 30))
+        {
+            continue;
+        }
+        minX = out.mFleeches.empty() ? f.CentreX() : std::min(minX, f.CentreX());
+        maxX = out.mFleeches.empty() ? f.CentreX() : std::max(maxX, f.CentreX());
+        out.mFloorY = f.mY2;
+        out.mFleeches.push_back(f.mId);
+    }
+    if (out.mFleeches.empty())
+    {
+        return false;
+    }
+    // ...and Mudokons along it, all on one side of them
+    s32 mudX = 0;
+    for (const Entity& m : world.mEntities)
+    {
+        if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == at.mHalf && std::abs(m.mY2 - out.mFloorY) <= 30 && std::abs(m.CentreX() - mid) <= 600 && (m.CentreX() < minX || m.CentreX() > maxX))
+        {
+            if (!out.mMuds.empty() && (m.CentreX() < minX) != (mudX < minX))
+            {
+                return false;
+            }
+            mudX = m.CentreX();
+            out.mMuds.push_back(m.mId);
+        }
+    }
+    if (out.mMuds.empty())
+    {
+        return false;
+    }
+    const bool mudsLeft = mudX < minX;
+    // The gate that shuts them in from the far side, and its lever
+    s32 bestGap = 401;
+    for (const NavFeature& g : nav.Input().mFeatures)
+    {
+        const s32 gx = (g.mX1 + g.mX2) / 2;
+        const s32 gap = mudsLeft ? gx - maxX : minX - gx;
+        if (g.mKind != FeatureKind::eBarrier || !g.mSolid || !g.mStartClosed || g.mSwitch <= 1 || g.mHalf != at.mHalf || std::abs(g.mY2 - out.mFloorY) > 30 || gap <= 0 || gap >= bestGap)
+        {
+            continue;
+        }
+        for (const Entity& l : world.mEntities)
+        {
+            if (l.mKind == EntityKind::eLever && l.mSwitch == g.mSwitch && UseNode(nav, l, nullptr) >= 0)
+            {
+                bestGap = gap;
+                out.mFarLever = l.mId;
+                out.mFarSwitch = g.mSwitch;
+            }
+        }
+    }
+    // The foot switch (that Abe sets) whose clocks open the gates on their floor
+    for (const Entity& plate : world.mEntities)
+    {
+        if (plate.mKind != EntityKind::eFootSwitch || plate.mGone || plate.mInputs[0] != 0 || plate.mOp != 0 || plate.mSwitch <= 1 || plate.mHalf != at.mHalf)
+        {
+            continue;
+        }
+        std::vector<s32> clocked;
+        for (const Entity& clock : world.mEntities)
+        {
+            if (clock.mKind != EntityKind::eSwitchLogic || !clock.mHoldOnly || clock.mInputs[0] != plate.mSwitch || clock.mSwitch <= 1)
+            {
+                continue;
+            }
+            for (const NavFeature& g : nav.Input().mFeatures)
+            {
+                if (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == clock.mSwitch && g.mHalf == at.mHalf && std::abs(g.mY2 - out.mFloorY) <= 30 &&
+                    std::find(clocked.begin(), clocked.end(), clock.mSwitch) == clocked.end())
+                {
+                    clocked.push_back(clock.mSwitch);
+                }
+            }
+        }
+        if (!clocked.empty())
+        {
+            out.mPlate = plate.mSwitch;
+            out.mClocked = clocked;
+            break;
+        }
+    }
+    *fry = out;
+    return true;
+}
+
 bool Domain::WebUp(const NavGraph& nav, s32 from, s32 to, s32* webX)
 {
     // Paramite.cpp: one that is played grabs a web (a track line, type 8) within a cell ahead of it as it comes
@@ -3973,6 +4117,7 @@ struct Domain::Builder final
     void Zones();
     void FootSwitchGates();
     void ParamiteFleeches();
+    void WallFries();
     void Scrabs();
     void DrillsOverMudokons();
     void BlindWheelCrews();
@@ -3997,6 +4142,12 @@ struct Domain::Builder final
         bool mOut = false;
     };
     std::vector<GlukkonSource> GlukkonSources() const;
+    // AE, a run that saves Mudokons: the stretch beside the nearest gate on a cell's floor level that a toggle lever
+    // works (one the Scrabs can be shut in behind, eScrabPen), on the cell's side of it: the one that is clear of
+    // Scrabs once they are shut in on the other side. -1: none. The Mudanchee vault's path 2, camera 6: Scrab#6006
+    // walks the left floor, the lift's top and the right one; shut in right of the gate of 287 (Lever#6003) it gets at
+    // nothing left of it, the Mudokons' gate of 87 and its lever among them.
+    s32 PenZone(s32 node) const;
     // What a Glukkon is had to do (first, then what its way needs): by one he is in, from where he stands; else
     // taken over from a cell of its screen, once no orb is over that screen. The cell goes in the step's mEdge, or
     // with takeOverInOther in its mOther (as the node + 1).
@@ -4118,7 +4269,12 @@ void Domain::Builder::add(std::string name, std::vector<Goap::Fact> pre, std::ve
                 // on by then. And one that came on with its lever goes off with it: the Mudanchee vault's path 4,
                 // the lever of 166 and the slam doors of 167 and 168, planned as off for both ways of the lever, the
                 // lever was pulled to and fro for ever.)
-                const s32 inNow = world.Switch(f.first) != 0 ? 1 : 0;
+                // (AE, saving them: as the game has it, for a gate's switch taken for on for good once the gate went,
+                // World::mGatesGone: the trigger follows the switch, not the gate. The Mudanchee hub's slam door #9017
+                // and Lever#9005: pulled, its sw144 counted on still, so pulling it again looked to stop the drills
+                // of 151..171 it had stopped, and the plan in hand kept it, done at once six times.)
+                const bool goneGate = mSaves && mNav.Input().mIsAe && world.mGatesGone.count(f.first) != 0;
+                const s32 inNow = world.Switch(f.first, goneGate) != 0 ? 1 : 0;
                 const s32 outNow = world.Switch(f.second) != 0 ? 1 : 0;
                 const s32 inAfter = effects[i].mValue != 0 ? 1 : 0;
                 const Goap::Fact with{Key::Switch(f.second), inAfter != inNow ? 1 - outNow : outNow};
@@ -4159,6 +4315,21 @@ void Domain::Builder::add(std::string name, std::vector<Goap::Fact> pre, std::ve
             if (all && inputs >= 2 && !have)
             {
                 effects.push_back({Key::Switch(logic.mSwitch), 0});
+            }
+        }
+        // (AE, saving them: a gate taken away for good once it opened (World::mGatesGone) is open whatever its switch
+        // does after, as World counts it: what sets that switch otherwise leaves it as it is. The Mudanchee hub's
+        // slam door #9017 (sw144): Lever#9005 sets 144 off to stop the drills that Lever#9018 started with it, and
+        // the rescue it is pulled for walks through where the door was.)
+        if (mSaves && mNav.Input().mIsAe && !world.mGatesGone.empty())
+        {
+            for (std::size_t i = effects.size(); i-- > 0;)
+            {
+                const bool isSwitch = effects[i].mKey >= Key::Switch(0) && effects[i].mKey < Key::Switch(256);
+                if (isSwitch && world.mGatesGone.count(static_cast<s32>(effects[i].mKey - Key::Switch(0))) != 0)
+                {
+                    effects.erase(effects.begin() + static_cast<std::ptrdiff_t>(i));
+                }
             }
         }
         Goap::Action a;
@@ -4269,6 +4440,7 @@ Domain Domain::Builder::Run()
     Zones();
     FootSwitchGates();
     ParamiteFleeches();
+    WallFries();
     Scrabs();
     DrillsOverMudokons();
     BlindWheelCrews();
@@ -5100,7 +5272,12 @@ void Domain::Builder::Crossings()
                          // 2162,1400 to 2137,1500 was the one, into the pocket between the drill of 2088 that comes down to 1505
                          // and the one along the floor of 1900..2126, and they had him on the way out of it four times; "Jump back
                          // over the drill to the left ledge, and roll to the left" is the hop to 2062,1400.)
-                         (mSaves && nav.Input().mIsAe && world.SweepOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, nav.Nodes()[e.mTo].mHalf) ? 20 : 0);
+                         (mSaves && nav.Input().mIsAe && world.SweepOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, nav.Nodes()[e.mTo].mHalf) ? 20 : 0) +
+                         // (AE, a run that saves Mudokons: nor one out of a cover from the Sligs in the background into the
+                         // open, where another goes from it into a cover. Necrum's path 2, Secret 11, "jump down to the tall
+                         // pipe": the drop from 1162,1660 to 1187,1780 left him three cells in the open and was never timed
+                         // (GoToTask::ZLeap), the hop to 1262,1780 comes down in the pipe's cover.)
+                         (mSaves && nav.Input().mIsAe && nav.Nodes()[e.mFrom].mZCover && !nav.Nodes()[e.mTo].mZCover && BackgroundShooters(nav, world, e.mTo) ? 2 : 0);
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)
@@ -5413,6 +5590,13 @@ void Domain::Builder::Crossings()
                 }
                 keep.insert(keep.end(), shut.begin(), shut.end());
                 both = canShut && fits(keep);
+                // (AE, saving them: or with the Scrabs shut in behind a gate on that floor, PenZone)
+                const s32 pen = both ? -1 : PenZone(e.mTo);
+                if (pen >= 0)
+                {
+                    keep = {{Key::ScrabClear(pen), 1}};
+                    both = true;
+                }
                 other.insert(other.end(), keep.begin(), keep.end());
             }
             else if (!toNow && !fromNow && !keep.empty())
@@ -5929,6 +6113,47 @@ void Domain::Builder::Crossings()
             }
         }
     }
+}
+
+s32 Domain::Builder::PenZone(s32 node) const
+{
+    const NavGraph& nav = mNav;
+    if (!mSaves || !nav.Input().mIsAe || node < 0)
+    {
+        return -1;
+    }
+    const NavNode& at = nav.Nodes()[node];
+    const s32 scale = at.mHalf ? 2 : 1;
+    const NavFeature* best = nullptr;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mSwitch <= 1 || f.mHalf != at.mHalf || std::abs(f.mY2 - at.mY) * scale > 30)
+        {
+            continue;
+        }
+        // (and Mudokons to be had on that floor of its screen: that is what it is for)
+        const s32 gx = (f.mX1 + f.mX2) / 2;
+        const s32 cam = nav.CameraOf(gx, f.mY2 - 5);
+        bool toggled = false;
+        bool muds = false;
+        for (const Entity& e : mWorld.mEntities)
+        {
+            toggled = toggled || (e.mKind == EntityKind::eLever && e.mSwitch == f.mSwitch && e.mOp == 2);
+            muds = muds || (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == f.mHalf && std::abs(e.mY2 - f.mY2) * scale <= 30 && nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam);
+        }
+        if (toggled && muds && (!best || std::abs(gx - at.mX) < std::abs((best->mX1 + best->mX2) / 2 - at.mX)))
+        {
+            best = &f;
+        }
+    }
+    if (!best)
+    {
+        return -1;
+    }
+    const s32 cell = NavGraph::GridStep(best->mHalf);
+    const s32 gx = (best->mX1 + best->mX2) / 2;
+    const s32 side = at.mX < gx ? nav.NodeAt(best->mX1 - cell / 2, best->mY2, best->mHalf, 30) : nav.NodeAt(best->mX2 + cell / 2, best->mY2, best->mHalf, 30);
+    return side >= 0 ? ScrabZone(nav, side) : -1;
 }
 
 // The locks Fleeches guard that can be got at by leading them off
@@ -6879,6 +7104,21 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
             if (!wakes)
             {
                 add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on", pre, gives, useCost + (sligGuards.empty() ? 0 : 1500), step);
+                // (AE, saving them: a gate let open on a Scrab, or with it shut in behind another gate first, PenZone)
+                const s32 pen = freesOn ? PenZone(node) : -1;
+                if (pen >= 0)
+                {
+                    std::vector<Goap::Fact> penned;
+                    for (const Goap::Fact& f : pre)
+                    {
+                        if (!(f == Goap::Fact{Key::kInvisNow, 1}))
+                        {
+                            penned.push_back(f);
+                        }
+                    }
+                    penned.push_back({Key::ScrabClear(pen), 1});
+                    add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on, the Scrabs shut in", penned, gives, useCost + 100, step);
+                }
             }
         }
         // With Paramites loose on its floor and nothing that rids it of them: all the same, dear, so that
@@ -8514,6 +8754,66 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             pre.push_back({Key::Mud(greeter.mId), 2});
         }
     }
+    // (AE, saving them: drills at work on the portal's floor between the Mudokon and the portal that an angry worker's
+    // wheel keeps going: "sorry" to that one first, and his wheel stops them. The Mudomo vault's path 15: the drills of
+    // sw23 over the floor of 719 run while Mudokon#6002 turns wheel #6017, which goes off when it is let go.)
+    if (!entity.mBlind && mSaves && nav.Input().mIsAe)
+    {
+        const s32 ex = nav.Nodes()[node].mX;
+        const s32 px = best->CentreX();
+        for (const Entity& drill : world.mEntities)
+        {
+            if (drill.mKind != EntityKind::eDrill || drill.mHalf != entity.mHalf || !world.SweepRuns(drill) || drill.mSwitch <= 1 || drill.mX2 < std::min(ex, px) || drill.mX1 > std::max(ex, px) ||
+                drill.mY2 < best->mY2 - (entity.mHalf ? 30 : 60) || drill.mY1 > best->mY2)
+            {
+                continue;
+            }
+            for (const Entity& wheel : world.mEntities)
+            {
+                for (const Entity& angry : wheel.mKind == EntityKind::eWorkWheel && wheel.mSwitch == drill.mSwitch ? world.mEntities : NoneOf<Entity>())
+                {
+                    const Goap::Fact calm{Key::Calm(angry.mId), 1};
+                    if (angry.mKind == EntityKind::eMudokon && !angry.mGone && AngryWorker(angry) && std::abs((angry.mLive ? angry.mLiveX : angry.CentreX()) - wheel.CentreX()) < 60 &&
+                        std::abs((angry.mLive ? angry.mLiveY : angry.mY2) - wheel.mY2) < 40 && std::find(pre.begin(), pre.end(), calm) == pre.end())
+                    {
+                        pre.push_back(calm);
+                    }
+                }
+            }
+        }
+    }
+    // (AE, saving them: one that is led, the same for the drills at work on the way it walks to the portal, where
+    // a switch stops them. The Mudanchee hub's Secret 13: the four drills of 875..975,1240 that Lever#9018 starts
+    // (with the slam door the Mudokons come through) and Lever#9005 stops: "stand to pull the lever ... chant to save
+    // your friends". Led through them while they ran, the Mudokon kept wandering off and the rescue was given up.)
+    if (!entity.mBlind && mSaves && nav.Input().mIsAe)
+    {
+        const s32 pnode = UseNode(nav, *best, nullptr);
+        const NavGraph::EdgeCost mudWalk = [](const NavEdge& e)
+        {
+            return e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift ? e.mCost : -1;
+        };
+        std::vector<s32> way;
+        if (pnode >= 0 && nav.FindPath(node, pnode, mudWalk, way))
+        {
+            for (const s32 idx : way)
+            {
+                for (s32 high = 0; high < 2; high++)
+                {
+                    const Entity* drill = DrillAt(nav, world, nav.Edges()[idx].mTo, high != 0);
+                    if (!drill || drill->mHalf != entity.mHalf || !world.SweepRuns(*drill) || drill->mInputs[0] != 1 || drill->mInputs[2] != 0 || drill->mSwitch <= 1)
+                    {
+                        continue;
+                    }
+                    const Goap::Fact stopped{Key::Switch(drill->mSwitch), drill->mInputs[1] ? 1 : 0};
+                    if (std::find(pre.begin(), pre.end(), stopped) == pre.end())
+                    {
+                        pre.push_back(stopped);
+                    }
+                }
+            }
+        }
+    }
     if (best->mInputs[0] > 1)
     {
         // The portal isn't there until its switch is on
@@ -8763,6 +9063,49 @@ void Domain::Builder::Exits()
                 at.mY <= drill.mY2 + 10)
             {
                 pre.push_back({Key::Switch(drill.mSwitch), drill.mInputs[1] ? 1 : 0});
+            }
+        }
+        // AE, saving them all: a way out on the floor of a Paramite on its own, with too little of that floor behind it
+        // for it to back off from him (ParamiteCornered, from where it is or where the map puts it while it is not
+        // about yet): only unseen. The Mudomo vault's path 12, door #8007 to the secret of path 15 at 787,1120, up the
+        // hoist at 912 by the Paramite of 887 with the floor ending at 750: he died there over 400 times. The
+        // walkthrough parks it first; the lock of 612,1160 makes him invisible, and that does as well.
+        if (mSaves && nav.Input().mIsAe && x.mNode >= 0 && nav.Nodes()[x.mNode].mLine >= 0)
+        {
+            const NavNode& at = nav.Nodes()[x.mNode];
+            const NavLine& line = nav.Input().mLines[at.mLine];
+            const s32 lo = std::min(line.mX1, line.mX2);
+            const s32 hi = std::max(line.mX1, line.mX2);
+            bool cornered = false;
+            for (const Entity& para : world.mEntities)
+            {
+                if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf)
+                {
+                    continue;
+                }
+                s32 px = para.CentreX();
+                s32 py = para.mY2;
+                bool taken = false;
+                for (const ParamiteAt& p : world.mParamites)
+                {
+                    if (p.mId == para.mId)
+                    {
+                        px = p.mX;
+                        py = p.mY;
+                        taken = p.mPossessed || p.Hidden();
+                    }
+                }
+                const s32 on = nav.NodeAt(px, py, at.mHalf, 30);
+                if (taken || on < 0 || nav.Nodes()[on].mLine != at.mLine || WallBetween(nav, px, at.mX, at.mY, at.mHalf) || GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
+                {
+                    continue;
+                }
+                const s32 room = px >= at.mX ? hi - at.mX : at.mX - lo;
+                cornered = cornered || room < 8 * NavGraph::GridStep(at.mHalf);
+            }
+            if (cornered && std::find(pre.begin(), pre.end(), Goap::Fact{Key::kInvisNow, 1}) == pre.end())
+            {
+                pre.push_back({Key::kInvisNow, 1});
             }
         }
         // Fleeches asleep by the way out that a Scrab can be had to kill: dead first (they wake as he comes up)
@@ -10757,6 +11100,32 @@ bool Domain::ZShotScreen(const NavGraph& nav, const World& world, s32 node)
             taken = taken || (live.mId == slig.mId && (live.mPossessed || live.mAsleep));
         }
         if (!taken)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::BackgroundShooters(const NavGraph& nav, const World& world, s32 node)
+{
+    const NavNode& at = nav.Nodes()[node];
+    if (!nav.Input().mIsAe || at.mHalf || world.mInvisible)
+    {
+        return false;
+    }
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    for (const SligAt& slig : world.mSligs)
+    {
+        if (slig.mZShoot && !slig.mPossessed && !slig.mAsleep && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
+        {
+            return true;
+        }
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind == EntityKind::eSlig && !slig.mGone && !slig.mLive && slig.mHalf && slig.mState != 1 &&
+            nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == cam)
         {
             return true;
         }
@@ -16046,6 +16415,66 @@ void Domain::Builder::FootSwitchGates()
         if (nearest)
         {
             a.mPre.push_back({Key::kPlate, static_cast<s32>(nearest->mId)});
+        }
+    }
+}
+
+// AE, saving them: Fleeches fried with a lever's electric wall that only flashes (Domain::WallFleeches): one action
+// that lets them out, leads them back through the wall and pulls the lever as they come. It gives what it opens on
+// the way: the gate beyond them, and the foot switch on the way over the top whose clocks open the gates on the
+// Mudokons' side. Those Mudokons are rescued only once the Fleeches are dead.
+void Domain::Builder::WallFries()
+{
+    if (!mNav.Input().mIsAe || !mSaves)
+    {
+        return;
+    }
+    for (const Entity& lever : mWorld.mEntities)
+    {
+        WallFry fry;
+        if (lever.mKind != EntityKind::eLever || !WallFleeches(mNav, mWorld, lever, &fry))
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> pre{regionFact(fry.mStand)};
+        std::vector<Goap::Fact> gives{regionFact(fry.mStand)};
+        std::vector<Goap::Fact> dead;
+        for (u32 id : fry.mFleeches)
+        {
+            pre.push_back({Key::Mud(id), 0});
+            dead.push_back({Key::Mud(id), 2});
+        }
+        gives.insert(gives.end(), dead.begin(), dead.end());
+        if (fry.mFarLever != 0)
+        {
+            gives.push_back({Key::Switch(fry.mFarSwitch), 1});
+        }
+        if (fry.mPlate > 1)
+        {
+            gives.push_back({Key::Switch(fry.mPlate), 1});
+        }
+        for (s32 sw : fry.mClocked)
+        {
+            gives.push_back({Key::Switch(sw), 1});
+        }
+        DomainStep step;
+        step.mKind = StepKind::eWallFry;
+        step.mEntity = lever.mId;
+        add("Fry the Fleeches with Lever#" + std::to_string(lever.mId) + "'s electric wall", pre, gives, 800, step);
+        for (Goap::Action& a : mD.mActions)
+        {
+            const DomainStep& s = mD.mSteps[a.mTag];
+            if (s.mKind != StepKind::eRescue || std::find(fry.mMuds.begin(), fry.mMuds.end(), s.mEntity) == fry.mMuds.end())
+            {
+                continue;
+            }
+            for (const Goap::Fact& f : dead)
+            {
+                if (std::find(a.mPre.begin(), a.mPre.end(), f) == a.mPre.end())
+                {
+                    a.mPre.push_back(f);
+                }
+            }
         }
     }
 }
