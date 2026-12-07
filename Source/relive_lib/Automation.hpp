@@ -55,6 +55,12 @@ class Bot;
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
+//   expect_switch <id> <value>
+//       Fail unless that switch has that state.
+//   expect_controlled <type|none>
+//       Fail unless the controlled character has that type name (as dump_objects shows it, e.g. eElum).
+//   checkpoint
+//       AO only. Save what dying goes back to, as touching a continue point does.
 //   screenshot <file.png>
 //       The next frame's 640x240 framebuffer, before it's scaled to the window.
 //   dump_state <file.json>

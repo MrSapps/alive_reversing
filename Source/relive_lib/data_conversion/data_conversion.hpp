@@ -174,12 +174,20 @@ public:
         static constexpr u32 kAnimationVersion = 13;
         // 9: dropped the redundant "paths" subdir under each level, same as kPathVersion 17.
         static constexpr u32 kCameraVersion = 9;
-        static constexpr u32 kSaveFileVersion = 3;
+        // 4: AE's own saves are in the game's data, the demos' (ATTR*.SAV.json) in kDemosDir and the path skip cheat's
+        // (NXTP*.SAV.json) in kPathSkipSavesDir, not the game directory with the player's saves.
+        static constexpr u32 kSaveFileVersion = 4;
         static constexpr u32 kFontFileVersion = 4;
-        static constexpr u32 kDemoFileVersion = 2;
+        // 3: the demos (PLAYBK*.JOY.json and AO's ATTR*.SAV.json) are in the game's data (kDemosDir), not the game directory
+        // with the saves.
+        static constexpr u32 kDemoFileVersion = 3;
 
         static constexpr char_type kDataVersionFileName[] = "data_version.json";
     public:
+        // The folder in a game's converted data (relive_data/ao or ae) the demos are in
+        static constexpr char_type kDemosDir[] = "demos";
+        // The folder in AE's converted data the path skip cheat's saves are in
+        static constexpr char_type kPathSkipSavesDir[] = "path_skip_saves";
         // The biggest sprite page there is, and the smallest one we make, see SpritePageSizeFor
         static constexpr u32 kDefaultSpritePageSize = 2048;
         static constexpr u32 kMinSpritePageSize = 512;

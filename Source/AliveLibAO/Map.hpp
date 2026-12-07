@@ -6,6 +6,7 @@
 #include "../relive_lib/BaseMap.hpp"
 #include "../relive_lib/Factory.hpp"
 #include "Path.hpp"
+#include <vector>
 
 enum class ReliveTypes : s16;
 class CamResource;
@@ -93,6 +94,11 @@ private:
     s16 mLoadCameraPrevPath = 0;
     EReliveLevelIds mLoadCameraPrevLevel = EReliveLevelIds::eNone;
 
+    void RestoreBlyData(const std::vector<u8>& saveData);
+
+    // The world of a saved game being loaded, see PendBlyData
+    std::vector<u8> mPendingBlyData;
+
     // Handle_PathTransition's state kept while its camera change waits
     bool mPathTransitionFromTlv = false;
     relive::reliveScale mPathTransitionScale = {};
@@ -102,6 +108,12 @@ public:
     s32 VPurpleLightFrameCount(s16 bMakeInvisible) override;
 
     static CameraSwapper* FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLevelIds levelId);
+
+    // A saved game's world, as the original game keeps it (SaveData::field_2B0_pSaveBuffer): the switch states, then two bytes
+    // (flags and TLV specific meaning) for each TLV of each of the level's paths, in path, camera and TLV order
+    void SaveBlyData(u8* pSaveBuffer, u32 bufferSize);
+    // Puts the world of a loaded saved game back at its camera change, once the level's paths are loaded
+    void PendBlyData(const u8* pSaveData, u32 dataSize);
 
     s16 mMapChanged = 0;
 

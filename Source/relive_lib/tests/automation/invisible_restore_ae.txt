@@ -1,0 +1,16 @@
+# AE: Abe's invisibility power's effect is part of the save, and a restore keeps that one: it doesn't make him a second
+timeout 120
+start mines 1 6
+draw 0
+wait_until in_game
+wait_frames 60
+invisible now
+wait_frames 30
+expect_objects eInvisibleEffect 1
+quicksave
+wait_frames 30
+quickload
+expect_objects eInvisibleEffect 1
+wait_frames 30
+expect_objects eInvisibleEffect 1
+quit

@@ -6,6 +6,8 @@
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/GameObjects/BaseAbe.hpp"
 
+class InvisibleEffect;
+
 enum class eAbeMotions
 {
     None_m1 = -1,
@@ -321,6 +323,9 @@ struct AbeSaveState final : public SaveStateBase
     bool mShadowAtBottom;
     eAbeMotions mPreviousMotion;
     AnimationSaveState mAnim;
+    // The effect that makes him invisible, which is saved too. Not valid for a save without it (the original game's),
+    // whose restore makes him a new one
+    Guid mInvisibleEffectId;
 };
 
 class Bullet;
@@ -479,6 +484,8 @@ public:
     virtual void VScreenChanged() override;
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     void GetSaveState(AbeSaveState& pSaveBuffer);
+    // The effect of his invisibility power, made if he has none
+    InvisibleEffect* InvisibilityEffect();
     
     virtual void VOnTlvCollision(TlvIterator tlvIterator) override;
     virtual IBirdPortal* VIntoBirdPortal(s16 gridBlocks) override;

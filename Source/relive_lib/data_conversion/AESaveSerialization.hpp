@@ -2573,6 +2573,7 @@ inline void to_json(nlohmann::json& j, const LiftMoverSaveState& p)
         {"target_saved", p.mTargetSaved},
         {"moving", p.mMoving},
         {"target_lift_id", p.mTargetLiftId},
+        {"lift_speed", p.mLiftSpeed},
     };
 }
 
@@ -2586,6 +2587,11 @@ inline void from_json(const nlohmann::json& j, LiftMoverSaveState& p)
         p.mTargetSaved = true;
         j.at("moving").get_to(p.mMoving);
         j.at("target_lift_id").get_to(p.mTargetLiftId);
+    }
+    if (j.contains("lift_speed"))
+    {
+        p.mLiftSpeedSaved = true;
+        j.at("lift_speed").get_to(p.mLiftSpeed);
     }
 }
 
@@ -4102,6 +4108,7 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"throwable_id", p.mThrowableId},
         {"invisibility_timer", p.mInvisibilityTimer},
         {"invisibility_duration", p.mInvisibilityDuration},
+        {"invisible_effect_id", p.mInvisibleEffectId},
         {"handstone_cam_idx", p.mHandStoneCamIdx},
         {"handstone_type", p.mHandStoneType},
         {"fmv_id", p.mFmvId},
@@ -4196,6 +4203,10 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     j.at("throwable_id").get_to(p.mThrowableId);
     j.at("invisibility_timer").get_to(p.mInvisibilityTimer);
     j.at("invisibility_duration").get_to(p.mInvisibilityDuration);
+    if (j.contains("invisible_effect_id"))
+    {
+        j.at("invisible_effect_id").get_to(p.mInvisibleEffectId);
+    }
     j.at("handstone_cam_idx").get_to(p.mHandStoneCamIdx);
     j.at("handstone_type").get_to(p.mHandStoneType);
     j.at("fmv_id").get_to(p.mFmvId);
@@ -4959,6 +4970,24 @@ inline void to_json(nlohmann::json& j, const BirdPortalBaseState& p)
         {"screen_clipper_id2", p.mScreenClipperId2},
         {"orb_whirl_wind_id", p.mOrbWhirlWindId},
     };
+    if (p.mPlaceSaved)
+    {
+        j["place"] = nlohmann::json{
+            {"portal_type", p.mPortalType},
+            {"enter_side", p.mEnterSide},
+            {"xpos", p.mXPos},
+            {"ypos", p.mYPos},
+            {"exit_x", p.mExitX},
+            {"exit_y", p.mExitY},
+            {"sprite_scale", p.mSpriteScale},
+            {"current_level", p.mCurrentLevel},
+            {"current_path", p.mCurrentPath},
+            {"exit_level", p.mExitLevel},
+            {"exit_path", p.mExitPath},
+            {"exit_camera", p.mExitCamera},
+            {"delete_portal_switch_id", p.mDeletePortalSwitchId},
+        };
+    }
 }
 
 inline void from_json(const nlohmann::json& j, BirdPortalBaseState& p)
@@ -4981,6 +5010,24 @@ inline void from_json(const nlohmann::json& j, BirdPortalBaseState& p)
     j.at("screen_clipper_id1").get_to(p.mScreenClipperId1);
     j.at("screen_clipper_id2").get_to(p.mScreenClipperId2);
     j.at("orb_whirl_wind_id").get_to(p.mOrbWhirlWindId);
+    if (j.contains("place"))
+    {
+        const nlohmann::json& place = j.at("place");
+        p.mPlaceSaved = true;
+        place.at("portal_type").get_to(p.mPortalType);
+        place.at("enter_side").get_to(p.mEnterSide);
+        place.at("xpos").get_to(p.mXPos);
+        place.at("ypos").get_to(p.mYPos);
+        place.at("exit_x").get_to(p.mExitX);
+        place.at("exit_y").get_to(p.mExitY);
+        place.at("sprite_scale").get_to(p.mSpriteScale);
+        place.at("current_level").get_to(p.mCurrentLevel);
+        place.at("current_path").get_to(p.mCurrentPath);
+        place.at("exit_level").get_to(p.mExitLevel);
+        place.at("exit_path").get_to(p.mExitPath);
+        place.at("exit_camera").get_to(p.mExitCamera);
+        place.at("delete_portal_switch_id").get_to(p.mDeletePortalSwitchId);
+    }
 }
 
 inline void to_json(nlohmann::json& j, const BirdPortalSaveState& p)

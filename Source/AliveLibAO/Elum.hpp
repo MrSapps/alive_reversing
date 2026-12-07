@@ -10,6 +10,8 @@ enum eLineTypes : s16;
 
 namespace AO {
 
+struct SaveData;
+
 enum class EnvironmentSfx : u8;
 
 #define ELUM_MOTIONS_ENUM(ENTRY)                \
@@ -202,6 +204,12 @@ public:
         AnimId::None};
 
     static void Spawn(const Guid& tlvInfo, ResourceManager& resMan, BaseMap& map);
+    // Puts him where a loaded saved game has him (Abe::Motion_62_LoadedSaveSpawn), Abe being placed already
+    void RestoreFromSavedGame(const SaveData& saveData);
+    // What Abe's death does to him (kEventDeathReset): he stays where he is, waiting, if Abe has reached a
+    // continue point past his, else he dies, to come back at his own continue point once Abe has (Motion_19_Dead).
+    // True if he stays
+    bool DeathReset();
 
     virtual void VUpdate() override;
     virtual GameSpeakListenerBase* VListener() override

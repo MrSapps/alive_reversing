@@ -26,10 +26,7 @@ enum class LiftMoverStates : s16
     eMovingDone_5 = 5,
 };
 
-// Only mTlvId + mState are persisted - mTargetLift is a runtime object id
-// that isn't meaningful across a save/load (matches AE's LiftMover, which
-// re-resolves its target LiftPoint by the TLV-derived mTargetLiftPointId
-// rather than trying to carry the id itself across a restore).
+// The rest of the lift mover (switch and lift point ids) comes from its TLV
 struct LiftMoverSaveState final : public SaveStateBase
 {
     LiftMoverSaveState()
@@ -38,6 +35,8 @@ struct LiftMoverSaveState final : public SaveStateBase
     Guid mTlvId;
     LiftMoverStates mState = LiftMoverStates::eInactive_0;
     Guid mTargetLift;
+    // Reversed when the lift turns round at the end of its track
+    FP mLiftSpeed;
 };
 
 class LiftMover final : public ::BaseGameObject

@@ -85,6 +85,9 @@ class SaveGame final
 public:
     static void LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map);
     static void SaveToMemory(SaveData* pSaveData, BaseMap& map);
+    // What touching a continue point saves: the game's own save (gSaveBuffer, which the pause menu's save writes out)
+    // and the checkpoint a death goes back to (QuikSave::SaveCheckpoint)
+    static void SaveCheckpoint(BaseMap& map);
     static s16 LoadFromFile(const char_type* name, BaseMap& map);
     static bool SaveToFile(const char_type* name);
 

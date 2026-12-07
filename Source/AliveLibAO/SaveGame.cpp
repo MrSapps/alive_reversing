@@ -14,6 +14,7 @@
 #include "../relive_lib/data_conversion/data_conversion.hpp"
 #include "Map.hpp"
 #include "GameEnderController.hpp"
+#include "QuikSave.hpp"
 
 namespace AO {
 
@@ -59,12 +60,9 @@ void SaveGame::LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map)
         Kill_Objects();
     }
 
-    // Legacy SaveData is a flatter, older format than AbeSaveState (no TLV
-    // bly flags, no Guid object references, no handstone/portal/well
-    // state) - fields it doesn't have are left at AbeSaveState's defaults,
-    // same as a freshly spawned Abe. This is what lets LoadFromMemory reach
-    // Abe::CreateFromSaveState/QuikSave::RestoreWorldInfo generically
-    // instead of poking Map fields directly.
+    // The original game's save has less than AbeSaveState (no Guid object references, no handstone/portal/well state): what
+    // it doesn't have is left at AbeSaveState's defaults, as a freshly spawned Abe has them. He's placed (and Elum put
+    // back) once the save's camera is loaded, by Motion_62_LoadedSaveSpawn, as the original game does.
     AbeSaveState abeState = {};
     abeState.mIsAbeControlled = true;
     abeState.mXPos = FP_FromInteger(pData->mAbe_XPos);
@@ -85,6 +83,8 @@ void SaveGame::LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map)
     abeState.mFrameChangeCounter = 1;
     abeState.mAnimRender = false;
     abeState.mIsDrawable = true;
+    abeState.mRenderLayer = static_cast<s8>(pData->mAbe_SpriteScale == FP_FromDouble(0.5) ? Layer::eLayer_AbeMenu_Half_13 : Layer::eLayer_AbeMenu_32);
+    abeState.mShadowEnabled = true;
     abeState.mHealth = FP_FromInteger(1);
     abeState.mInternalState = static_cast<s16>(pData->mAbe_StoneState);
     abeState.mGnFrame = 0;
@@ -121,6 +121,10 @@ void SaveGame::LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map)
 
     gAbe->mbGotShot = 0;
     gAbe->mShrivel = false;
+    gAbe->StartLoadedSaveSpawn(*pData, pData == &gSaveBuffer);
+
+    // The switches and what the level's TLVs made, put back when the save's camera loads
+    static_cast<Map&>(map).PendBlyData(pData->field_2B0_pSaveBuffer, sizeof(pData->field_2B0_pSaveBuffer));
 
     if (pData->mDeathGasTimer)
     {
@@ -191,6 +195,12 @@ s16 SaveGame::GetPathId(s16 pathToFind, s16* outFoundPathRow)
         }
     }
     return path_id;
+}
+
+void SaveGame::SaveCheckpoint(BaseMap& map)
+{
+    SaveToMemory(&gSaveBuffer, map);
+    QuikSave::SaveCheckpoint(map);
 }
 
 void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
@@ -287,9 +297,7 @@ void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
         pSaveData->mDeathGasTimer = 0;
     }
     pSaveData->mCurrentControllerIdx = Input().CurrentController() == InputObject::PadIndex::First ? 0 : 1;
-
-    // TLV bly flags aren't part of this legacy format (see LoadFromMemory) -
-    // field_2B0_pSaveBuffer is left zeroed.
+    static_cast<Map&>(map).SaveBlyData(pSaveData->field_2B0_pSaveBuffer, sizeof(pSaveData->field_2B0_pSaveBuffer));
 }
 
 

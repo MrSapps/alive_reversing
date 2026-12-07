@@ -74,8 +74,6 @@ namespace AO {
 s16 gAbeInvulnerableCheat = 0;
 s16 gAbeInvisibleCheat = 0;
 
-extern SaveData gSaveBuffer;
-
 using TAbeMotionFunction = decltype(&Abe::Motion_0_Idle);
 
 const TAbeMotionFunction sAbeMotionMachineTable_4C5F08[] = {
@@ -2428,7 +2426,7 @@ void Abe::VOnTlvCollision(TlvIterator tlvIterator)
                     GameEnderController::gRestartRuptureFarmsSavedMuds = gRescuedMudokons;
                 }
 
-                QuikSave::SaveCheckpoint(mMap);
+                SaveGame::SaveCheckpoint(mMap);
 
                 const FP camXPos = FP_NoFractional(gScreenManager->CamXPos());
 
@@ -2796,6 +2794,10 @@ void Abe::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resM
 
 void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan, BaseMap& map)
 {
+    // The chant loops until it's stopped, and the sound isn't part of the save: a restored Abe who chants starts it
+    // again in his next update (Motion_150_Chant)
+    SND_SEQ_Stop(SeqId::eMudokonChant1_11);
+
     Abe* pAbe = gAbe;
     if (!gAbe)
     {
@@ -6719,15 +6721,109 @@ void Abe::Motion_61_Respawn()
     }
 }
 
+void Abe::StartLoadedSaveSpawn(const SaveData& saveData, bool isCheckpoint)
+{
+    mLoadedSave = std::make_unique<SaveData>(saveData);
+    mLoadedSaveIsCheckpoint = isCheckpoint;
+    mCurrentMotion = eAbeMotions::Motion_62_LoadedSaveSpawn;
+    field_114_gnFrame = 0;
+    GetAnimation().SetRender(false);
+}
+
 void Abe::Motion_62_LoadedSaveSpawn()
 {
-    // Dead code: nothing sets mCurrentMotion to this anymore now that
-    // checkpoint/quicksave restore goes through Abe::CreateFromSaveState
-    // (see QuikSave::RestoreCheckpoint/RestoreObjectState), which restores
-    // position/animation/motion directly instead of this two-stage
-    // SaveData-pointer-chasing landing fix-up. Kept only so the motion
-    // dispatch table (sMotionFuncs) doesn't need restructuring.
-    ToIdle();
+    EventBroadcast(Event::kEventResetting, this);
+
+    if (!mLoadedSave)
+    {
+        // Only StartLoadedSaveSpawn starts this motion, with the save
+        ToIdle();
+        return;
+    }
+
+    // The first update is before the saved game's camera is loaded: he's placed at the next
+    if (!field_114_gnFrame)
+    {
+        field_114_gnFrame = 1;
+        return;
+    }
+
+    const std::unique_ptr<SaveData> pSaveData = std::move(mLoadedSave);
+    mYPos = FP_FromInteger(pSaveData->mAbe_YPos);
+    mXPos = FP_FromInteger(pSaveData->mAbe_XPos);
+
+    PathLine* pLine = nullptr;
+    FP hitX = {};
+    FP hitY = {};
+    if (gCollisions->Raycast(
+            mXPos,
+            mYPos - FP_FromInteger(60),
+            mXPos,
+            mYPos + FP_FromInteger(60),
+            &pLine,
+            &hitX,
+            &hitY,
+            CollisionMask(static_cast<eLineTypes>(pSaveData->mAbe_LineType))))
+    {
+        BaseAliveGameObjectCollisionLine = pLine;
+        mYPos = hitY;
+        mCurrentMotion = eAbeMotions::Motion_0_Idle;
+    }
+    else
+    {
+        mCurrentMotion = eAbeMotions::Motion_3_Fall;
+    }
+    mLandSoft = false;
+    BaseAliveGameObjectLastLineYPos = mYPos;
+    field_110_state.raw = static_cast<s16>(pSaveData->mAbe_StoneState);
+    field_114_gnFrame = pSaveData->mAbe_GnFrame;
+    mBaseAliveGameObjectLastAnimFrame = pSaveData->mAbe_CurrentFrame;
+    GetAnimation().SetFlipX(pSaveData->mAbe_FlipX & 1);
+    MapFollowMe(true);
+    GetAnimation().SetRender(true);
+    if (field_19C_throwable_count)
+    {
+        if (!gThrowableArray)
+        {
+            LoadRockTypes(pSaveData->mCurrentLevel, pSaveData->mCurrentPath);
+
+            gThrowableArray = relive_new ThrowableArray(mResMan, mMap);
+        }
+        gThrowableArray->Add(field_19C_throwable_count);
+    }
+    if (pSaveData->mInfiniteGrenades == -1)
+    {
+        LoadRockTypes(EReliveLevelIds::eRuptureFarmsReturn, 19);
+        if (!gThrowableArray)
+        {
+            gThrowableArray = relive_new ThrowableArray(mResMan, mMap);
+        }
+        gThrowableArray->Add(1);
+        gInfiniteThrowables = true;
+    }
+    else
+    {
+        gInfiniteThrowables = false;
+    }
+    if (pSaveData->mElumExists)
+    {
+        if (!gElum)
+        {
+            Elum::Spawn(Guid{}, mResMan, mMap);
+        }
+
+        if (gElum)
+        {
+            gElum->RestoreFromSavedGame(*pSaveData);
+        }
+    }
+
+    // The game's own save is where he went back to when he died, as at a checkpoint: dying before the next one brings
+    // this back
+    if (mLoadedSaveIsCheckpoint)
+    {
+        QuikSave::SaveCheckpoint(mMap);
+    }
 }
 
 void Abe::Motion_63_TurnToRun()

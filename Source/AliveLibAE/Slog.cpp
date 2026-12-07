@@ -1252,11 +1252,8 @@ enum class Brain_0_ListeningToSligs : s16
 
 s16 Slog::Brain_0_ListeningToSlig()
 {
-    if (!mListeningToSligId.IsValid())
-    {
-        ALIVE_FATAL("Slog wants to listen to a slig, but we ain't got one");
-    }
-
+    // No Slig (a save made while the one it listened to was gone) finds nothing, as one that has died does: it goes
+    // back to idle below, as the original game does
     auto pObj = static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(mListeningToSligId));
 
     // TODO: OG bug - return never used?

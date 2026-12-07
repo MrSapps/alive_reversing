@@ -47,6 +47,8 @@ public:
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
+    // The look it has given its target isn't in the target's save: it's put back from how far the fade had got
+    virtual void VPostRestore() override;
 
     void InstantInvisibility();
     void BecomeVisible();

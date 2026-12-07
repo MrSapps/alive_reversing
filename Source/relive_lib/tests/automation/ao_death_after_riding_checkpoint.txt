@@ -1,0 +1,38 @@
+# AO: a death after a checkpoint taken riding Elum brings Abe back on foot with the controls, as the original's death
+# restore does, and Elum gets what Abe's death does to him: with no continue point of his own he's gone.
+timeout 200
+# Ring Paramonia's bell from its ledge, so Elum comes, then go down to him (the floor's Slig sleeps on)
+start paramonia 1 4 2480 320
+draw 0
+wait_until in_game
+wait_frames 30
+switch 150 1
+wait_frames 300
+start paramonia 1 3 2200 797
+wait_until in_game
+wait_frames 250
+bot_do move 2263
+# The first turns him to face Elum
+hold up 10
+wait_frames 60
+hold up 10
+wait_frames 60
+expect_controlled eElum
+checkpoint
+# Off (down only counts while Elum stands still, not while he scratches: pressed again), and dead on foot
+wait_frames 30
+hold down 5
+wait_frames 40
+hold down 5
+wait_frames 40
+hold down 5
+wait_frames 40
+hold down 5
+wait_frames 60
+expect_controlled eAbe
+electrocute
+wait_frames 600
+wait_until in_game
+expect_controlled eAbe
+expect_objects eElum 0
+quit

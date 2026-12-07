@@ -4,6 +4,7 @@
 #include "../relive_lib/GameObjects/BaseAbe.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
+#include <memory>
 
 class SerializedObjectData;
 enum eLineTypes : s16;
@@ -614,6 +615,9 @@ public:
     Abe(ResourceManager& resMan, BaseMap& map);
     ~Abe();
 
+    // Spawns him from a saved game that SaveGame::LoadFromMemory has just loaded (see Motion_62_LoadedSaveSpawn)
+    void StartLoadedSaveSpawn(const SaveData& saveData, bool isCheckpoint);
+
     virtual void VUpdate() override;
     virtual void VPostRestore() override;
     virtual void VPostRestoreFromTlv() override;
@@ -907,7 +911,10 @@ public:
     bool mElumMountBegin = false;
     bool mElumMountEnd = false;
     bool mElumUnmountBegin = false;
-    SaveData* field_2AC_pSaveData = nullptr;
+    // The saved game Motion_62_LoadedSaveSpawn puts him (and Elum) back from, and whether it's the game's own (gSaveBuffer):
+    // that one is where he respawns until the next checkpoint, a demo's isn't
+    std::unique_ptr<SaveData> mLoadedSave;
+    bool mLoadedSaveIsCheckpoint = false;
     bool mRidingElum = false;
     eAbeMotions mPreviousMotion = eAbeMotions::Motion_0_Idle;
     eAbeMotions mCurrentMotion = eAbeMotions::Motion_0_Idle;

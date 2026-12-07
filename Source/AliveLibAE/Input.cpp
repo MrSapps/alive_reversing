@@ -454,8 +454,9 @@ s32 Input_Remap_492680(InputCommands inputCmd)
         u32 buttons = 0;
         Input_GetJoyState_460280(&x1, &y1, &x2, &y2, &buttons);
 
-        // Mask of buttons that exist for this controller
-        const s32 allButtonsMask = (1 << sJoystickNumButtons_5C2EFC) - 1;
+        // The buttons Input_GetJoyState_SDL reports: a slot for each binding (the triggers and Back/Start too, which a
+        // pad's own count of its buttons needn't reach)
+        const s32 allButtonsMask = (1 << ALIVE_COUNTOF(sGamePadBindings_5C98E0)) - 1;
 
         const s32 buttonsToRebind = allButtonsMask & buttons;
 
@@ -1146,7 +1147,7 @@ void Input_InitJoyStick_460080()
 
         if (SDL_IsGamepad(id))
         {
-            pSDLController = SDL_OpenGamepad(i); // TODO: SDL_GameControllerClose is never called on this
+            pSDLController = SDL_OpenGamepad(id); // TODO: SDL_GameControllerClose is never called on this
             if (pSDLController)
             {
                 LOG_INFO("Controller name is %s", SDL_GetGamepadName(pSDLController));

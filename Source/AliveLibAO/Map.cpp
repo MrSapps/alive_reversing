@@ -502,6 +502,12 @@ void Map::ContinueLoadCamera()
         gCollisions = relive_new Collisions(GetPathResourceBlockPtr(mCurrentPath)->GetCollisions());
     }
 
+    if (!mPendingBlyData.empty())
+    {
+        RestoreBlyData(mPendingBlyData);
+        mPendingBlyData.clear();
+    }
+
     if (mPendingSaveRestore)
     {
         // The platforms get the counts they were saved with: the characters made from the save don't add themselves
@@ -961,6 +967,101 @@ CameraSwapper* Map::FMV_Camera_Change(CamResource& ppBits, Map* pMap, EReliveLev
         pFmvRec1 && pFmvRec1->mFlag2 == 1, pFmvRec1 ? pFmvRec1->mName : nullptr,
         pFmvRec2 && pFmvRec2->mFlag2 == 1, pFmvRec2 ? pFmvRec2->mName : nullptr,
         pFmvRec3 && pFmvRec3->mFlag2 == 1, pFmvRec3 ? pFmvRec3->mName : nullptr);
+}
+
+void Map::PendBlyData(const u8* pSaveData, u32 dataSize)
+{
+    mPendingBlyData.assign(pSaveData, pSaveData + dataSize);
+}
+
+void Map::RestoreBlyData(const std::vector<u8>& saveData)
+{
+    if (saveData.size() < sizeof(gSwitchStates.mData))
+    {
+        return;
+    }
+    memcpy(gSwitchStates.mData, saveData.data(), sizeof(gSwitchStates.mData));
+    size_t pos = sizeof(gSwitchStates.mData);
+
+    for (s16 i = 1; i < AO::Path_Get_Num_Paths(mCurrentLevel); i++)
+    {
+        BinaryPath* pPathRes = GetPathResourceBlockPtr(i);
+        const PathBlyRec* pPathRec = AO::Path_Get_Bly_Record(mCurrentLevel, i);
+        if (!pPathRes || !pPathRec->mBlyName)
+        {
+            continue;
+        }
+
+        for (auto& cam : pPathRes->GetCameras())
+        {
+            for (auto& pTlv : cam->mTlvs.mTlvs)
+            {
+                if (pos + 2 > saveData.size())
+                {
+                    // A level with more TLVs than the save has room for (a mod's): the rest keep the flags they were loaded with
+                    LOG_WARNING("The saved game has no flags for all the level's TLVs");
+                    return;
+                }
+
+                const bool isLastTlv = pTlv->mTlvFlags.Get(relive::eBit3_End_TLV_List);
+
+                pTlv->mTlvFlags.Raw().all = saveData[pos++];
+
+                // OG bug: the bly data can overwrite the end tlv list flag so we restore it
+                if (pTlv->mTlvFlags.Get(relive::eBit3_End_TLV_List) != isLastTlv)
+                {
+                    LOG_WARNING("Bly data load removed end list terminator flag, putting it back");
+                    pTlv->mTlvFlags.Set(relive::eBit3_End_TLV_List);
+                }
+
+                pTlv->mTlvSpecificMeaning = saveData[pos++];
+            }
+        }
+    }
+}
+
+void Map::SaveBlyData(u8* pSaveBuffer, u32 bufferSize)
+{
+    memset(pSaveBuffer, 0, bufferSize);
+    if (bufferSize < sizeof(gSwitchStates.mData))
+    {
+        return;
+    }
+    memcpy(pSaveBuffer, gSwitchStates.mData, sizeof(gSwitchStates.mData));
+    u32 pos = sizeof(gSwitchStates.mData);
+
+    for (s16 i = 1; i < AO::Path_Get_Num_Paths(mCurrentLevel); i++)
+    {
+        BinaryPath* pPathRes = GetPathResourceBlockPtr(i);
+        const PathBlyRec* pPathRec = AO::Path_Get_Bly_Record(mCurrentLevel, i);
+        if (!pPathRes || !pPathRec->mBlyName)
+        {
+            continue;
+        }
+
+        for (auto& cam : pPathRes->GetCameras())
+        {
+            for (auto& pTlv : cam->mTlvs.mTlvs)
+            {
+                if (pos + 2 > bufferSize)
+                {
+                    LOG_WARNING("The level has more TLVs than a saved game has room for: the rest aren't saved");
+                    return;
+                }
+
+                // What was made is made again from its TLV when the save is loaded
+                BitField8<relive::TlvFlags> flags = pTlv->mTlvFlags;
+                if (flags.Get(relive::eBit1_Created))
+                {
+                    flags.Clear(relive::eBit1_Created);
+                    flags.Clear(relive::eBit2_Destroyed);
+                }
+
+                pSaveBuffer[pos++] = flags.Raw().all;
+                pSaveBuffer[pos++] = pTlv->mTlvSpecificMeaning;
+            }
+        }
+    }
 }
 
 relive::Path_TLV* Path_TLV::Next_446460(relive::Path_TLV* pTlv)

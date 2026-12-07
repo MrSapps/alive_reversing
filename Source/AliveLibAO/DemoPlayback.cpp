@@ -77,7 +77,7 @@ void DemoPlayback::VUpdate()
             gAbe->GetAnimation().SetRender(true);
 
             char_type fileName[32];
-            sprintf(fileName, "PLAYBK%02d.JOY", gJoyResId);
+            sprintf(fileName, "PLAYBK%02d.JOY.json", gJoyResId);
             Input().InitDemo(GetResMan().LoadDemoFile(fileName));
 
             SetDrawable(true);

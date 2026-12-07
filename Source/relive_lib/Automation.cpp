@@ -34,6 +34,7 @@
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/SaveGame.hpp"
 #include <SDL3/SDL_timer.h>
 #include <sstream>
 
@@ -457,6 +458,21 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "expect_objects")
     {
         return expectArgs(2, "expect_objects <type> <count>") && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "expect_switch")
+    {
+        return expectArgs(2, "expect_switch <id> <value>") && expectNumber(command.mArgs[0], 0) && expectNumber(command.mArgs[1], 0);
+    }
+
+    if (name == "expect_controlled")
+    {
+        return expectArgs(1, "expect_controlled <type|none>");
+    }
+
+    if (name == "checkpoint")
+    {
+        return expectArgs(0, "checkpoint");
     }
 
     if (name == "screenshot")
@@ -978,11 +994,20 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             Fail(command, "invisible needs AE and a controlled character");
             return true;
         }
-        auto* pEffect = static_cast<InvisibleEffect*>(sObjectIds.Find_Impl(mInvisibleEffectId));
-        if (!pEffect || pEffect->GetDead())
+        InvisibleEffect* pEffect = nullptr;
+        if (sControlledCharacter == gAbe)
         {
-            pEffect = relive_new InvisibleEffect(sControlledCharacter, mResMan, map);
-            mInvisibleEffectId = pEffect->mBaseGameObjectId;
+            // His own power's, which a save keeps with him
+            pEffect = gAbe->InvisibilityEffect();
+        }
+        else
+        {
+            pEffect = static_cast<InvisibleEffect*>(sObjectIds.Find_Impl(mInvisibleEffectId));
+            if (!pEffect || pEffect->GetDead())
+            {
+                pEffect = relive_new InvisibleEffect(sControlledCharacter, mResMan, map);
+                mInvisibleEffectId = pEffect->mBaseGameObjectId;
+            }
         }
         if (args[0] == "out")
         {
@@ -1087,6 +1112,41 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         if (count != std::stoi(args[1]))
         {
             Fail(command, "expected " + args[1] + " " + args[0] + ", found " + std::to_string(count));
+        }
+        return true;
+    }
+
+    if (name == "expect_controlled")
+    {
+        const std::string type = sControlledCharacter ? TypeName(sControlledCharacter->Type()) : "none";
+        if (type != args[0])
+        {
+            Fail(command, "expected " + args[0] + " to be controlled, it is " + type);
+        }
+        return true;
+    }
+
+    if (name == "checkpoint")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            Fail(command, "checkpoint is AO only");
+            return false;
+        }
+        AO::SaveGame::SaveCheckpoint(map);
+        return true;
+    }
+
+    if (name == "expect_switch")
+    {
+        const s32 value = SwitchStates_Get(static_cast<u16>(std::stoi(args[0])));
+        if (value != std::stoi(args[1]))
+        {
+            Fail(command, "expected switch " + args[0] + " to be " + args[1] + ", it is " + std::to_string(value));
         }
         return true;
     }

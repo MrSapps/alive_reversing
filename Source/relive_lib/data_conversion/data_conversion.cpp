@@ -223,16 +223,15 @@ static FileSystem::Path SoundsThemeDir(const FileSystem::Path& dataDir, const st
     return p;
 }
 
-template <typename LevelIdType>
-static void ConvertDemo(const std::string& fileName, const FileSystem::Path& dataDir, LvlReader& lvlReader, LevelIdType lvlIdxAsLvl, std::vector<u8>& fileBuffer, bool isAo)
+static void ConvertDemo(FileSystem& fs, const std::string& fileName, const FileSystem::Path& dataDir, LvlReader& lvlReader, std::vector<u8>& fileBuffer, bool isAo)
 {
     ReadLvlFileInto(lvlReader, fileName.c_str(), fileBuffer);
 
-    FileSystem::Path filePath = LevelDir(dataDir, lvlIdxAsLvl);
+    // In the game's own data, not the game directory: that's where the saves are, which the load menus list
+    FileSystem::Path demosDir = dataDir;
+    demosDir.Append(DataConversion::DataVersions::kDemosDir);
 
-    FileSystem fs;
-    fs.CreateDirectory(filePath);
-    filePath.Append(fileName);
+    fs.CreateDirectory(demosDir);
 
     nlohmann::json commandsArray = nlohmann::json::array();
 
@@ -256,7 +255,11 @@ static void ConvertDemo(const std::string& fileName, const FileSystem::Path& dat
 
         char_type name[32];
         sprintf(name, "ATTR%04d.SAV.json", demoId);
-        SaveJson(saveJson, fs, name);
+        FileSystem::Path savePath = demosDir;
+        savePath.Append(name);
+        SaveJson(saveJson, fs, savePath);
+        // Where an older conversion put it
+        std::remove(name);
         idx = 2051; // skip save game data in demo file + random seed?
     }
     else
@@ -297,7 +300,11 @@ static void ConvertDemo(const std::string& fileName, const FileSystem::Path& dat
         {"commands", commandsArray}
     };
 
-    SaveJson(playbackJson, fs, (fileName + ".json").c_str());
+    FileSystem::Path playbackPath = demosDir;
+    playbackPath.Append(fileName + ".json");
+    SaveJson(playbackJson, fs, playbackPath);
+    // Where an older conversion put it
+    std::remove((fileName + ".json").c_str());
 }
 
 template <typename LevelIdType>
@@ -1151,9 +1158,18 @@ static void ConvertFilesInLvl(ThreadPool& tp, const FileSystem::Path& dataDir, F
             // Remove the resource header
             fileBuffer.erase(fileBuffer.begin(), fileBuffer.begin() + sizeof(ResourceHeader));
 
+            // In the game's own data, not the game directory: that's where the player's saves are, which the load menu lists
+            const bool isPathSkipSave = fileName.rfind("NXTP", 0) == 0;
+            FileSystem::Path savePath = dataDir;
+            savePath.Append(isPathSkipSave ? DataConversion::DataVersions::kPathSkipSavesDir : DataConversion::DataVersions::kDemosDir);
+            fs.CreateDirectory(savePath);
+            savePath.Append(fileName + ".json");
+
             // TODO: Actually convert at some later point
             AESaveConverter saveConverter(fs);
-            saveConverter.Convert(fileBuffer, (fileName + ".json").c_str(), pathsCache);
+            saveConverter.Convert(fileBuffer, savePath.GetPath().c_str(), pathsCache);
+            // Where an older conversion put it
+            std::remove((fileName + ".json").c_str());
 
             progress.AddCompleted(ConversionCategory::Misc, 1);
             progress.ReportItemFinished(fileName);
@@ -1184,7 +1200,7 @@ static void ConvertFilesInLvl(ThreadPool& tp, const FileSystem::Path& dataDir, F
             }
             else if (bConvertDemos)
             {
-                ConvertDemo(fileName, dataDir, lvlReader, lvlIdxAsLvl, fileBuffer, isAo);
+                ConvertDemo(fs, fileName, dataDir, lvlReader, fileBuffer, isAo);
 
                 progress.AddCompleted(ConversionCategory::Misc, 1);
                 progress.ReportItemFinished(fileName);

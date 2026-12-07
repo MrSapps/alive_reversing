@@ -740,6 +740,10 @@ AOTypes BaseGameObject::ToAO(ReliveTypes reliveType)
             return AOTypes::eCameraSwapper_102;
         case ReliveTypes::eElectrocute:
             return AOTypes::eElectrocute_103;
+        // The original game's never set a type: they kept the 0 every object starts with
+        case ReliveTypes::eThrowableArray:
+        case ReliveTypes::eTimerTrigger:
+            return AOTypes::eNone_0;
         default:
             ALIVE_FATAL("No AO type for this relive type");
     }

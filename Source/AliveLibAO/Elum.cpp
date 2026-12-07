@@ -23,6 +23,7 @@
 #include "../relive_lib/Sound/Midi.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "../relive_lib/FixedPoint.hpp"
+#include "SaveGame.hpp"
 
 namespace AO {
 
@@ -3371,27 +3372,16 @@ void Elum::VUpdate()
 
         if (EventGet(Event::kEventDeathReset))
         {
-            if (!field_154_bAbeForcedDownFromElum)
+            if (DeathReset())
             {
-                if (gAbe->mContinuePointZoneNumber != mPreviousContinuePointZoneNumber)
+                if (sControlledCharacter == this)
                 {
-                    mBrainIdx = 0;
-                    mBrainSubState = 6;
-                    mDontFollowAbe = 1;
-
-                    if (sControlledCharacter == this)
-                    {
-                        gAbe->mXPos = mXPos;
-                        gAbe->mYPos = mYPos;
-                        gAbe->GetAnimation().SetFlipX(GetAnimation().GetFlipX());
-                    }
-                    return;
+                    gAbe->mXPos = mXPos;
+                    gAbe->mYPos = mYPos;
+                    gAbe->GetAnimation().SetFlipX(GetAnimation().GetFlipX());
                 }
+                return;
             }
-
-            GetAnimation().SetRender(false);
-            mCurrentMotion = eElumMotions::Motion_19_Dead;
-            VOnTrapDoorOpen();
         }
 
         if (sControlledCharacter == this)
@@ -3402,6 +3392,25 @@ void Elum::VUpdate()
         }
         return;
     }
+}
+
+bool Elum::DeathReset()
+{
+    if (!field_154_bAbeForcedDownFromElum)
+    {
+        if (gAbe->mContinuePointZoneNumber != mPreviousContinuePointZoneNumber)
+        {
+            mBrainIdx = 0;
+            mBrainSubState = 6;
+            mDontFollowAbe = 1;
+            return true;
+        }
+    }
+
+    GetAnimation().SetRender(false);
+    mCurrentMotion = eElumMotions::Motion_19_Dead;
+    VOnTrapDoorOpen();
+    return false;
 }
 
 void Elum::VRender(OrderingTable& ot)
@@ -3471,6 +3480,79 @@ s16 word_4C52FA = 0;
 void Elum::Spawn(const Guid& tlvInfo, ResourceManager& resMan, BaseMap& map)
 {
     relive_new Elum(tlvInfo, resMan, map);
+}
+
+void Elum::RestoreFromSavedGame(const SaveData& saveData)
+{
+    SetUpdatable(false);
+    GetAnimation().SetRender(false);
+    mContinuePointRect = saveData.mElum_ContinuePointRect;
+    mPreviousContinuePointZoneNumber = saveData.mElum_PreviousContinueZonePointNumber;
+    mAbeZoneNumber = saveData.mElum_AbeZoneNumber;
+    mContinuePointPath = saveData.mElum_ContinuePointPath;
+    mContinuePointLevel = saveData.mElum_ContinuePointLevel;
+    mContinuePointSpriteScale = saveData.mElum_ContinuePointSpriteScale;
+    mRespawnOnDead = saveData.mElum_RespawnOnDead;
+    mCurrentLevel = saveData.mElum_CurrentLevel;
+    mCurrentPath = saveData.mElum_CurrentPath;
+    mXPos = FP_FromInteger(saveData.mElum_XPos);
+    mYPos = FP_FromInteger(saveData.mElum_YPos);
+    GetAnimation().SetFlipX(saveData.mElum_FlipX & 1);
+    mBaseAliveGameObjectLastAnimFrame = 0;
+    field_120_bUnknown = 1;
+    mDontFollowAbe = saveData.mElum_DontFollowAbe;
+    mBrainIdx = saveData.mElum_BrainIdx;
+    mBrainSubState = saveData.mElum_BrainSubState;
+    mHoneyXPos = static_cast<s16>(saveData.mElum_HoneyXPos);
+    mHoneyCamera = saveData.mElum_HoneyCamera;
+
+    mFoundHoney = saveData.mElum_FoundHoney & 1;
+    mFalling = saveData.mElum_Falling & 1;
+    mStungByBees = saveData.mElum_StungByBees & 1;
+    if (mCurrentPath == gAbe->mCurrentPath)
+    {
+        if (saveData.mElum_LineType != eLineTypes::eNone_m1)
+        {
+            PathLine* pLine = nullptr;
+            FP hitX = {};
+            FP hitY = {};
+            if (gCollisions->Raycast(
+                    mXPos,
+                    mYPos - FP_FromInteger(60),
+                    mXPos,
+                    mYPos + FP_FromInteger(60),
+                    &pLine,
+                    &hitX,
+                    &hitY,
+                    CollisionMask(static_cast<eLineTypes>(saveData.mElum_LineType))))
+            {
+                BaseAliveGameObjectCollisionLine = pLine;
+                mCurrentMotion = eElumMotions::Motion_1_Idle;
+                mPreviousMotion = eElumMotions::Motion_1_Idle;
+            }
+            else
+            {
+                mCurrentMotion = eElumMotions::Motion_21_Land;
+                mPreviousMotion = eElumMotions::Motion_21_Land;
+            }
+        }
+    }
+    else
+    {
+        // He's on another path, whose lines aren't loaded: he finds his line when that path is next the current one, as
+        // when Abe leaves him behind (VScreenChanged). (The original game set the line to -2 here.)
+        BaseAliveGameObjectCollisionLine = nullptr;
+        mChangedPathMounted = true;
+    }
+
+    if (mFoundHoney)
+    {
+        mCurrentMotion = eElumMotions::Motion_25_LickingHoney;
+        mPreviousMotion = eElumMotions::Motion_25_LickingHoney;
+    }
+    MapFollowMe(true);
+    SetUpdatable(true);
+    GetAnimation().SetRender(true);
 }
 
 void Elum::LoadAnimations()

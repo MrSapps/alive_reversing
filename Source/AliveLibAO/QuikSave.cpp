@@ -869,8 +869,13 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
     map.mAfterCameraObjects.push_back([objectOrder]() { BaseGameObject::ReorderObjects(objectOrder); });
     map.mAfterCameraObjects.push_back([]() { BaseGameObject::PostRestoreAllFromTlv(); });
     map.mAfterCameraObjects.push_back([]() { BaseGameObject::MarkDrawnObjects(); });
+    // A death restores the checkpoint, which keeps its own switches; the statics are at the end of either's objects
+    const bool isCheckpoint = &pSaveData == &gActiveQuicksaveData.mRestartPathObjectData;
+    const SwitchStates& savedSwitches = isCheckpoint ? gActiveQuicksaveData.mRestartPathSwitchStates : gActiveQuicksaveData.mSwitchStates;
+    const SerializedObjectData& savedObjects = pSaveData.mObjectsStateData;
+
     // What the objects the camera made did to the switches in their constructors is not part of the save
-    map.mAfterCameraObjects.push_back([switchStates = gActiveQuicksaveData.mSwitchStates]()
+    map.mAfterCameraObjects.push_back([switchStates = savedSwitches]()
                                       {
                                           for (u32 i = 0; i < ALIVE_COUNTOF(gSwitchStates.mData); i++)
                                           {
@@ -882,12 +887,16 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
                                           gSwitchStates = switchStates;
                                       });
     // The same for the statics: a constructor (the gas, a bee) changes them, as it did in the world that was saved
-    map.mAfterCameraObjects.push_back([]()
+    map.mAfterCameraObjects.push_back([&savedObjects]()
                                       {
                                           const std::string before = WorldStatics::Describe();
-                                          RestoreWorldStatics(gActiveQuicksaveData.mObjectsStateData);
+                                          RestoreWorldStatics(savedObjects);
                                           WorldStatics::LogChangedSince(before, "restore");
                                       });
+    if (isCheckpoint)
+    {
+        map.mAfterCameraObjects.push_back([]() { FinishDeathRestore(); });
+    }
 
     map.RestoreQuicksaveBlyData(pSaveData.mObjectBlyData);
     BaseGameObject::PostRestoreAll();
@@ -920,6 +929,30 @@ void QuikSave::SaveCheckpoint(BaseMap& map)
     gActiveQuicksaveData.mRestartPathObjectData.mObjectsStateData.Write(EventsGetSaveState());
 
     map.SaveQuicksaveBlyData(gActiveQuicksaveData.mRestartPathObjectData.mObjectBlyData);
+}
+
+void QuikSave::FinishDeathRestore()
+{
+    // As the original's death restore (SaveGame::LoadFromMemory(&gSaveBuffer, 0)): Abe comes back on foot, with the
+    // controls. A checkpoint reached riding saved Elum as the one in control, but Abe's death took him off and did to
+    // Elum what it does (Abe::Motion_60_Dead, Elum::VUpdate), which the restore made him again without
+    if (gElum && sControlledCharacter == gElum)
+    {
+        if (gElum->mRespawnOnDead)
+        {
+            gElum->DeathReset();
+        }
+        else
+        {
+            // No continue point of his own to come back at
+            gElum->SetDead(true);
+        }
+    }
+    if (gAbe)
+    {
+        sControlledCharacter = gAbe;
+        gAbe->mRidingElum = false;
+    }
 }
 
 void QuikSave::RestoreCheckpoint(ResourceManager& resMan, BaseMap& map)
