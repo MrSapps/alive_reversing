@@ -113,6 +113,8 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // The UXB (still on) that a hop from fromX to toX goes over, or null
     static const UxbAt* Under(const World& world, s32 fromX, s32 toX, s32 y, bool half);
+    // The first UXB (still on) that a hop or running jump among the first 40 edges of a way goes over, or null
+    static const UxbAt* OnWay(const World& world, const NavGraph& nav, const std::vector<s32>& path);
     // Turn on one that is off instead (a trap for a Slig that walks over it)
     void Arm()
     {
@@ -1996,6 +1998,11 @@ public:
     bool Ducked() const
     {
         return mGo && (mGo->Ducked() || mGo->Disarming());
+    }
+    // Turning off a UXB right by the Mudokon: crouched for it, he stays down
+    bool Disarming() const
+    {
+        return mDisarm != nullptr;
     }
 
 private:

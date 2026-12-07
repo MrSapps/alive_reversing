@@ -1389,6 +1389,46 @@ TEST(BotTasks, AUxbUnderAHopIsFoundWhileItIsOn)
     EXPECT_EQ(DisarmTask::Under(world, 1762, 1687, 1400, false), nullptr);
 }
 
+TEST(BotTasks, AUxbOnAWayIsTheOneItsHopGoesOver)
+{
+    // A floor with a UXB in the middle of it: the walk over it waits for it to be off, the hop goes over it on
+    // (Mines path 1: Mudokon#8005 led west past the UXBs at 1663 and 1713, which they can't hop, so they are
+    // turned off for them first)
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    NavFeature bomb = Feature(FeatureKind::eHazard, 400, 80, 424, 104);
+    bomb.mSwitch = World::HazardSwitch(6003);
+    in.mFeatures.push_back(bomb);
+    NavGraph g;
+    g.Build(in);
+    const auto unconditioned = [&g](const NavEdge& e) -> s32
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        return g.Condition(e, &sw, &value) ? -1 : e.mCost;
+    };
+    std::vector<s32> way;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(312, 100, false), g.NodeAt(512, 100, false), unconditioned, way)) << g.Text();
+
+    World world;
+    UxbAt uxb;
+    uxb.mX = 412;
+    uxb.mY = 100;
+    world.mUxbs.push_back(uxb);
+    const UxbAt* on = DisarmTask::OnWay(world, g, way);
+    ASSERT_NE(on, nullptr);
+    EXPECT_EQ(on->mX, 412);
+
+    // Once it is off, or on a way that doesn't go over it, none
+    world.mUxbs[0].mOff = true;
+    EXPECT_EQ(DisarmTask::OnWay(world, g, way), nullptr);
+    world.mUxbs[0].mOff = false;
+    std::vector<s32> before;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(112, 100, false), g.NodeAt(312, 100, false), unconditioned, before));
+    EXPECT_EQ(DisarmTask::OnWay(world, g, before), nullptr);
+    EXPECT_EQ(DisarmTask::OnWay(world, g, {}), nullptr);
+}
+
 TEST(BotTasks, ASligWatchesItsOwnFloorWhenAwake)
 {
     World world;

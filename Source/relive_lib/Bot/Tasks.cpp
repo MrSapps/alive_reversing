@@ -2677,6 +2677,14 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             following = following || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing);
         }
+        // (AE: unless what keeps them from it is a UXB that his way hops over: that is turned off for them below, not
+        // waited for. Mines path 1, Mudokon#8005 led from 2412,1400 to the portal at 1012 past the UXBs at 1663 and
+        // 1713: waited for until it went back to its work, six times over, and never saved.)
+        std::vector<s32> way;
+        if (following && bot.IsAe() && mDisarms < 4 && nav.FindPath(cur, mIsGoal, bot.EdgeCostFn(mPastScrabs, true, mDropTimed), way) && DisarmTask::OnWay(bot.GetWorld(), nav, way))
+        {
+            following = false;
+        }
         if (following)
         {
             if (mLeadNoWay == 0)
@@ -2973,22 +2981,12 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             followed = followed || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing);
         }
-        for (std::size_t i = 0; followed && i < path.size() && i < 40; i++)
+        if (const UxbAt* uxb = followed ? DisarmTask::OnWay(bot.GetWorld(), nav, path) : nullptr)
         {
-            const NavEdge& e = nav.Edges()[path[i]];
-            if (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump)
-            {
-                continue;
-            }
-            const NavNode& a = nav.Nodes()[e.mFrom];
-            const NavNode& b = nav.Nodes()[e.mTo];
-            if (const UxbAt* uxb = DisarmTask::Under(bot.GetWorld(), a.mX, b.mX, a.mY, a.mHalf))
-            {
-                mDisarms++;
-                bot.Log("a UXB at " + std::to_string(uxb->mX) + " is in the way of the Mudokons: turning it off");
-                mDisarm = std::make_unique<DisarmTask>(uxb->mX, uxb->mY, uxb->mHalf);
-                return Next(bot, "");
-            }
+            mDisarms++;
+            bot.Log("a UXB at " + std::to_string(uxb->mX) + " is in the way of the Mudokons: turning it off");
+            mDisarm = std::make_unique<DisarmTask>(uxb->mX, uxb->mY, uxb->mHalf);
+            return Next(bot, "");
         }
     }
     if (led)
@@ -15276,6 +15274,25 @@ const UxbAt* DisarmTask::Under(const World& world, s32 fromX, s32 toX, s32 y, bo
     return nullptr;
 }
 
+const UxbAt* DisarmTask::OnWay(const World& world, const NavGraph& nav, const std::vector<s32>& path)
+{
+    for (std::size_t i = 0; i < path.size() && i < 40; i++)
+    {
+        const NavEdge& e = nav.Edges()[path[i]];
+        if (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eRunJump)
+        {
+            continue;
+        }
+        const NavNode& a = nav.Nodes()[e.mFrom];
+        const NavNode& b = nav.Nodes()[e.mTo];
+        if (const UxbAt* uxb = Under(world, a.mX, b.mX, a.mY, a.mHalf))
+        {
+            return uxb;
+        }
+    }
+    return nullptr;
+}
+
 TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -19084,7 +19101,10 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (crouched on his way where there is no room to stand: the way there knows when he can get up)
     mNoStand = abe.mMove == Move::eCrouch && (mNoStand || lastFailed.find("no reaction") != std::string::npos);
-    if (abe.mMove == Move::eCrouch && !mNoStand && !(mGo && (mGo->Disarming() || mGo->Ducked())) && !(mRecruit && mRecruit->Ducked()) && !GoToTask::SweepOver(bot.Nav(), bot.GetWorld(), bot.AbeNode()))
+    // (AE: nor while the talk to it has him crouched to turn off a UXB right by it. Mines path 1, Mudokon#6005 between
+    // the UXBs at 1663 and 1713: stood up each time he had crouched for the first, for 80,000 frames.)
+    const bool recruitDown = mRecruit && (mRecruit->Ducked() || (bot.IsAe() && mRecruit->Disarming()));
+    if (abe.mMove == Move::eCrouch && !mNoStand && !(mGo && (mGo->Disarming() || mGo->Ducked())) && !recruitDown && !GoToTask::SweepOver(bot.Nav(), bot.GetWorld(), bot.AbeNode()))
     {
         return TaskStep::Do(Prim::Press(Btn::eUp));
     }
