@@ -49,9 +49,33 @@ bool ResourceManager::SaveSettingsIni(const IniFile& ini)
     return ini.Save(mFs, kSettingsIniPath);
 }
 
+std::string ResourceManager::LoadOwnGameFile(const char_type* dir, const std::string& fileName)
+{
+    // The mod's and the game's own, not the other game's: the two games' files have the same names
+    std::vector<std::string> paths = BuildSearchPaths(GetGameType(), mModPath);
+    paths.pop_back();
+    for (const std::string& basePath : paths)
+    {
+        FileSystem::Path filePath(basePath);
+        filePath.Append(dir);
+        filePath.Append(fileName);
+        if (mFs.FileExists(filePath.GetPath().c_str()))
+        {
+            return mFs.LoadToString(filePath);
+        }
+    }
+    LOG_WARNING("%s/%s is missing", dir, fileName.c_str());
+    return {};
+}
+
 std::string ResourceManager::LoadDemoFile(const std::string& fileName)
 {
-    return mFs.LoadToString(fileName.c_str());
+    return LoadOwnGameFile(DataConversion::DataVersions::kDemosDir, fileName);
+}
+
+std::string ResourceManager::LoadPathSkipSave(const std::string& fileName)
+{
+    return LoadOwnGameFile(DataConversion::DataVersions::kPathSkipSavesDir, fileName);
 }
 
 std::vector<std::string> ResourceManager::BuildSearchPaths(GameType gameType, const std::string& modPath)

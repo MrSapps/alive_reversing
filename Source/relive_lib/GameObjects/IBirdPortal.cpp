@@ -40,7 +40,43 @@ BirdPortalBaseState IBirdPortal::GetBaseState() const
     state.mScreenClipperId1 = mScreenClipperId1;
     state.mScreenClipperId2 = mScreenClipperId2;
     state.mOrbWhirlWindId = mOrbWhirlWind ? mOrbWhirlWind->mBaseGameObjectId : Guid{};
+
+    state.mPlaceSaved = true;
+    state.mPortalType = mPortalType;
+    state.mEnterSide = mEnterSide;
+    state.mXPos = mXPos;
+    state.mYPos = mYPos;
+    state.mExitX = mExitX;
+    state.mExitY = mExitY;
+    state.mSpriteScale = mSpriteScale;
+    state.mCurrentLevel = mCurrentLevel;
+    state.mCurrentPath = mCurrentPath;
+    state.mExitLevel = mExitLevel;
+    state.mExitPath = mExitPath;
+    state.mExitCamera = mExitCamera;
+    state.mDeletePortalSwitchId = mDeletePortalSwitchId;
     return state;
+}
+
+void IBirdPortal::SetPlace(const BirdPortalBaseState& state)
+{
+    if (!state.mPlaceSaved)
+    {
+        return;
+    }
+    mPortalType = state.mPortalType;
+    mEnterSide = state.mEnterSide;
+    mXPos = state.mXPos;
+    mYPos = state.mYPos;
+    mExitX = state.mExitX;
+    mExitY = state.mExitY;
+    mSpriteScale = state.mSpriteScale;
+    mCurrentLevel = state.mCurrentLevel;
+    mCurrentPath = state.mCurrentPath;
+    mExitLevel = state.mExitLevel;
+    mExitPath = state.mExitPath;
+    mExitCamera = state.mExitCamera;
+    mDeletePortalSwitchId = state.mDeletePortalSwitchId;
 }
 
 void IBirdPortal::SetBaseState(const BirdPortalBaseState& state)
@@ -63,6 +99,7 @@ void IBirdPortal::SetBaseState(const BirdPortalBaseState& state)
     mScreenClipperId1 = state.mScreenClipperId1;
     mScreenClipperId2 = state.mScreenClipperId2;
     mRestoredOrbWhirlWindId = state.mOrbWhirlWindId;
+    SetPlace(state);
 }
 
 std::vector<BaseGameObject::NotStateMemory> IBirdPortal::VNotStateMemory()

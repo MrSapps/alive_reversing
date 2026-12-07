@@ -80,6 +80,16 @@ BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, Resourc
     mYPos = mHitY - (FP_FromInteger(55) * mSpriteScale);
 }
 
+BirdPortal::BirdPortal(const BirdPortalBaseState& place, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : IBirdPortal(resMan, map)
+{
+    mTlvInfo = tlvId;
+    SetType(ReliveTypes::eBirdPortal);
+    mBaseGameObjectTlvInfo = tlvId;
+    LoadAnimations();
+    SetPlace(place);
+}
+
 BirdPortal::~BirdPortal()
 {
     BaseGameObject* pTerminator1 = sObjectIds.Find_Impl(mTerminatorId1);
@@ -784,10 +794,23 @@ void BirdPortal::RestoreFromSaveState(const BirdPortalSaveState& state)
 void BirdPortal::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
 {
     const auto pSaveState = pBuffer.ReadTmpPtr<BirdPortalSaveState>();
-    auto tlvIterator = map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvInfo);
-    auto pTlv = tlvIterator.GetTlvChecked<relive::Path_BirdPortal>(ReliveTypes::eBirdPortal);
+    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvInfo).GetTlv<relive::Path_BirdPortal>();
 
-    auto pPortal = relive_new BirdPortal(pTlv, pSaveState->mTlvInfo, resMan, map);
+    BirdPortal* pPortal = nullptr;
+    if (pTlv)
+    {
+        pPortal = relive_new BirdPortal(pTlv, pSaveState->mTlvInfo, resMan, map);
+    }
+    else if (pSaveState->mBase.mPlaceSaved)
+    {
+        // Abe has left through it: it's at its exit
+        pPortal = relive_new BirdPortal(pSaveState->mBase, pSaveState->mTlvInfo, resMan, map);
+    }
+    else
+    {
+        ALIVE_FATAL("A saved bird portal's TLV is missing");
+    }
+
     if (pPortal)
     {
         pPortal->SetUpdateDelay(1);

@@ -233,6 +233,7 @@ void LiftMover::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mTlvId = mTlvId;
     data.mState = mState;
     data.mTargetLift = mTargetLift;
+    data.mLiftSpeed = mLiftSpeed;
 
     pSaveBuffer.Write(data);
 }
@@ -255,6 +256,7 @@ void LiftMover::CreateFromSaveState(SerializedObjectData& pData, ResourceManager
         // VUpdate above).
         pLiftMover->mState = pState->mState;
         pLiftMover->mTargetLift = pState->mTargetLift;
+        pLiftMover->mLiftSpeed = pState->mLiftSpeed;
     }
 }
 

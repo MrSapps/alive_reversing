@@ -80,6 +80,13 @@ add_test(NAME automation_restore
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/restore.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AE: a restore keeps Abe's invisibility effect, and makes him no second one
+add_test(NAME automation_invisible_restore_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/invisible_restore_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # The same script run twice must hash the whole world the same on every frame
 add_test(NAME automation_determinism
     COMMAND ${CMAKE_COMMAND}
@@ -112,3 +119,17 @@ add_test(NAME bot_replay
         -DSCRIPT_REPLAY=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_replay_replay.txt
         -DWORK_DIR=${CMAKE_BINARY_DIR}/bot_replay
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_bot_replay.cmake)
+
+# AO: dying restores the checkpoint's switches, not the last quicksave's
+add_test(NAME automation_ao_death_keeps_checkpoint_switches
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_keeps_checkpoint_switches.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a death after a checkpoint taken riding Elum gives Abe the controls back
+add_test(NAME automation_ao_death_after_riding_checkpoint
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_after_riding_checkpoint.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

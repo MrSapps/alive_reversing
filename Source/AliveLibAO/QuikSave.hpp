@@ -70,6 +70,8 @@ public:
     // Checkpoint snapshot/respawn - see mRestartPath* fields above.
     static void SaveCheckpoint(BaseMap& map);
     static void RestoreCheckpoint(ResourceManager& resMan, BaseMap& map);
+    // The end of RestoreCheckpoint, once its objects are made
+    static void FinishDeathRestore();
 
 public:
     static Quicksave gActiveQuicksaveData;

@@ -562,6 +562,10 @@ void Abe::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resM
 
 void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan, BaseMap& map)
 {
+    // The chant loops until it's stopped, and the sound isn't part of the save: a restored Abe who chants starts it
+    // again in his next update (Motion_112_Chant)
+    SND_SEQ_Stop(SeqId::MudokonChant1_10);
+
     Abe* pAbe = gAbe;
     if (!gAbe)
     {
@@ -678,7 +682,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mPullRingRopeId = pData.mPullRingRopeId;
     gAbe->mSlappableOrPickupId = pData.mSlappableOrPickupId;
     gAbe->mWorkWheelId = pData.mWorkWheelId;
-    gAbe->mInvisibleEffectId = Guid{};
+    gAbe->mInvisibleEffectId = pData.mInvisibleEffectId;
 
     gAbe->mInvisibilityTimer = pData.mInvisibilityTimer;
     gAbe->mInvisibilityDuration = pData.mInvisibilityDuration;
@@ -832,8 +836,10 @@ void Abe::VPostRestore()
     mPullRingRopeId = BaseGameObject::RefreshId(mPullRingRopeId);
     mSlappableOrPickupId = BaseGameObject::RefreshId(mSlappableOrPickupId);
     mWorkWheelId = BaseGameObject::RefreshId(mWorkWheelId);
+    mInvisibleEffectId = BaseGameObject::RefreshId(mInvisibleEffectId);
 
-    if (GetInvisible())
+    // A save of ours has the effect too, which puts back how invisible he was (InvisibleEffect::VPostRestore)
+    if (GetInvisible() && !sObjectIds.Find(mInvisibleEffectId, ReliveTypes::eInvisibleEffect))
     {
         if (!mInvisibilityTimer)
         {
@@ -1567,6 +1573,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mInvisibilityTimer = mInvisibilityTimer;
     pSaveState.mInvisibilityDuration = mInvisibilityDuration;
+    pSaveState.mInvisibleEffectId = mInvisibleEffectId;
     pSaveState.mHandStoneCamIdx = mHandStoneCamIdx;
     pSaveState.mHandStoneType = mHandStoneType;
     pSaveState.mFmvId = mFmvId;
@@ -1599,6 +1606,17 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
+}
+
+InvisibleEffect* Abe::InvisibilityEffect()
+{
+    InvisibleEffect* pInvisible = static_cast<InvisibleEffect*>(sObjectIds.Find_Impl(mInvisibleEffectId));
+    if (!pInvisible || pInvisible->GetDead())
+    {
+        pInvisible = relive_new InvisibleEffect(this, mResMan, mMap);
+        mInvisibleEffectId = pInvisible->mBaseGameObjectId;
+    }
+    return pInvisible;
 }
 
 bool Abe::VTakeDamage(BaseGameObject* pFrom)
@@ -6708,13 +6726,7 @@ void Abe::Motion_112_Chant()
                         mInvisibilityTimer = MakeTimer(mInvisibilityDuration);
                     }
 
-                    InvisibleEffect* pInvisible = static_cast<InvisibleEffect*>(sObjectIds.Find_Impl(mInvisibleEffectId));
-                    if (!pInvisible || pInvisible->GetDead())
-                    {
-                        pInvisible = relive_new InvisibleEffect(this, mResMan, mMap);
-                        mInvisibleEffectId = pInvisible->mBaseGameObjectId;
-                    }
-                    pInvisible->BecomeInvisible();
+                    InvisibilityEffect()->BecomeInvisible();
                 }
 
                 if (mRingPulseTimer)

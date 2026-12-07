@@ -193,6 +193,23 @@ void InvisibleEffect::VUpdate()
     }
 }
 
+void InvisibleEffect::VPostRestore()
+{
+    auto pTarget = static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(mTargetId));
+    if (!pTarget || !pTarget->GetInvisible())
+    {
+        // Not invisible yet, or visible again
+        return;
+    }
+
+    // As eSetInvisibile_1 made it, faded as far as it had got
+    pTarget->GetAnimation().Fx().mForceBlend = 1;
+    pTarget->GetAnimation().SetBlending(false);
+    pTarget->GetAnimation().SetSemiTrans(true);
+    pTarget->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
+    pTarget->GetAnimation().Fx().mSubtract = mFadeSteps * kFadeStep;
+}
+
 void InvisibleEffect::VScreenChanged()
 {
 

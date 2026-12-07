@@ -27,6 +27,8 @@ class BirdPortal final : public IBirdPortal
 {
 public:
     BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
+    // A portal Abe left through to another path or level, made from its save there (where its TLV isn't)
+    BirdPortal(const BirdPortalBaseState& place, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~BirdPortal();
 
     virtual void VUpdate() override;

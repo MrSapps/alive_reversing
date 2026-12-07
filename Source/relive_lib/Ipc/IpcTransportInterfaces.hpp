@@ -18,11 +18,15 @@ class IServer
 public:
     virtual ~IServer() = default;
 
-    // Call before WaitForClient once
-    virtual void Listen() = 0;
+    // Call before WaitForClient once. False if the server can't take clients
+    virtual bool Listen() = 0;
 
-    // Blocks until a client connects, returns a connected endpoint
+    // Blocks until a client connects, returns a connected endpoint. Null after Interrupt, or on an error
     virtual std::unique_ptr<IConnection> WaitForClient() = 0;
+
+    // From another thread: WaitForClient returns null, and so does any wait after it, and the reads of the connections
+    // it made fail (a client that stops sending doesn't hold up a shutdown)
+    virtual void Interrupt() = 0;
 };
 
 class IClient

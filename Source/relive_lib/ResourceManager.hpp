@@ -275,9 +275,11 @@ public:
     IniFile LoadSettingsIni();
     bool SaveSettingsIni(const IniFile& ini);
 
-    // A demo's recorded input (PLAYBK*.JOY.json) or starting save (ATTR*.SAV.json), in the game
-    // directory. Empty if it's missing.
+    // A demo's recorded input (PLAYBK*.JOY.json) or starting save (ATTR*.SAV.json), in the demos folder of the mod's or
+    // the game's data. Empty if it's missing.
     std::string LoadDemoFile(const std::string& fileName);
+    // One of the saves AE's path skip cheat loads (NXTP*.SAV.json), in the mod's or the game's data. Empty if it's missing.
+    std::string LoadPathSkipSave(const std::string& fileName);
     ~ResourceManager();
 
     // TODO: Remove/unify when both games resource managers are merged into one object
@@ -458,6 +460,8 @@ public:
     }
     
     std::vector<std::string> mSearchPaths;
+    // A file in a folder of the mod's or the game's own data (not the other game's)
+    std::string LoadOwnGameFile(const char_type* dir, const std::string& fileName);
     std::string mModPath;
 private:
 

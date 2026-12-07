@@ -1045,8 +1045,8 @@ void Menu::MainScreen_Update()
             gAttract = 1;
 
             char_type fileNameBuf[20] = {};
-            sprintf(fileNameBuf, "PLAYBK%02d.JOY", gJoyResId);
-            sprintf(gActiveDemoName, "PLAYBK%02d.JOY", gJoyResId);
+            sprintf(fileNameBuf, "PLAYBK%02d.JOY.json", gJoyResId);
+            sprintf(gActiveDemoName, "PLAYBK%02d.JOY.json", gJoyResId);
             //ResourceManager::LoadResourceFile_4551E0(fileNameBuf, 0, 0, 0);
 
             auto pMenuTrans = sObjectIds.Find_Impl(mMenuTransId);

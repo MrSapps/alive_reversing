@@ -6,6 +6,8 @@
 #include <atomic>
 
 static constexpr u8 kPacketHeaderMagic = 0x2A;
+// The payload is a file name: anything longer is a bad packet, not something to allocate
+static constexpr u32 kMaxPayloadLength = 64 * 1024;
 
 struct PacketHeader final
 {
@@ -33,7 +35,11 @@ public:
 
     void Listen(relive::TOnPacket fnOnPacket)
     {
-        mServer->Listen();
+        if (!mServer->Listen())
+        {
+            LOG_ERROR("The IPC server can't listen: the editor can't tell the game about changes");
+            return;
+        }
 
         mOnPacket = fnOnPacket;
 
@@ -47,8 +53,12 @@ public:
 
         mAcceptConnections = false;
 
-        // Destroy server to unblock WaitForClient if it uses blocking primitives
-        mServer.reset();
+        // Wakes the accept thread from its wait for a client or for a client's data. The server is only destroyed once
+        // the thread is done with it
+        if (mServer)
+        {
+            mServer->Interrupt();
+        }
 
         if (mAcceptThread)
         {
@@ -60,6 +70,8 @@ public:
             }
             mAcceptThread.reset();
         }
+
+        mServer.reset();
     }
 
     void SendLevelChanged(const std::string& fileName)
@@ -98,11 +110,12 @@ private:
         {
             LOG_INFO("Waiting for client connection...");
             auto conn = mServer->WaitForClient();
-            LOG_INFO("Client connected or error");
-            if (conn)
+            if (!conn)
             {
-                HandleConnection(*conn);
+                // Interrupted, or the server can't take clients any more: waiting again would only fail again
+                break;
             }
+            HandleConnection(*conn);
         }
     }
 
@@ -118,6 +131,12 @@ private:
         if (header.mMagic != kPacketHeaderMagic)
         {
             LOG_ERROR("Bad packet magic in header");
+            return;
+        }
+
+        if (header.mLength > kMaxPayloadLength)
+        {
+            LOG_ERROR("Packet payload of %u bytes is too long", header.mLength);
             return;
         }
 

@@ -101,8 +101,7 @@ static void CheatController_Cheat_PathSkip(BaseMap& map)
     DestroyObjects();
     sprintf(nameBuffer, "NXTP%04d.SAV.json", QuikSave::gActiveQuicksaveData.mWorldInfo.mSaveFileId);
 
-    FileSystem fs;
-    std::string jsonStr = fs.LoadToString(nameBuffer);
+    std::string jsonStr = map.GetResourceManager().LoadPathSkipSave(nameBuffer);
 
     if (jsonStr.empty())
     {

@@ -51,6 +51,23 @@ struct BirdPortalBaseState final
     Guid mScreenClipperId1;
     Guid mScreenClipperId2;
     Guid mOrbWhirlWindId;
+
+    // Where it is and where it leads, which it has from its TLV until Abe leaves through it: then it's at the exit, on a
+    // path (or level) where its TLV isn't. False for a save without it, whose portal is made where its TLV says
+    bool mPlaceSaved;
+    relive::Path_BirdPortal::PortalType mPortalType;
+    relive::Path_BirdPortal::PortalSide mEnterSide;
+    FP mXPos;
+    FP mYPos;
+    FP mExitX;
+    FP mExitY;
+    FP mSpriteScale;
+    EReliveLevelIds mCurrentLevel;
+    s16 mCurrentPath;
+    EReliveLevelIds mExitLevel;
+    s16 mExitPath;
+    s16 mExitCamera;
+    s16 mDeletePortalSwitchId; // AE only
 };
 
 // Temp glue interface
@@ -60,6 +77,8 @@ public:
     BirdPortalBaseState GetBaseState() const;
     // The objects it names are made by the save too, and the orb is looked up once all are
     void SetBaseState(const BirdPortalBaseState& state);
+    // The place part of the state (see BirdPortalBaseState::mPlaceSaved)
+    void SetPlace(const BirdPortalBaseState& state);
     virtual void VPostRestoreFromTlv() override;
     // The channels its sound plays on are the sound engine's, a restore starts the sound again
     virtual std::vector<NotStateMemory> VNotStateMemory() override;

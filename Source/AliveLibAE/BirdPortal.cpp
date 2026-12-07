@@ -75,6 +75,16 @@ BirdPortal::BirdPortal(relive::Path_BirdPortal* pTlv, const Guid& tlvId, Resourc
     mYPos = mHitY - (FP_FromInteger(55) * mSpriteScale);
 }
 
+BirdPortal::BirdPortal(const BirdPortalBaseState& place, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : IBirdPortal(resMan, map)
+{
+    mTlvInfo = tlvId;
+    SetType(ReliveTypes::eBirdPortal);
+    mBaseGameObjectTlvInfo = tlvId;
+    LoadAnimations();
+    SetPlace(place);
+}
+
 BirdPortal::~BirdPortal()
 {
     BaseGameObject* pTerminator1 = sObjectIds.Find_Impl(mTerminatorId1);
@@ -800,12 +810,24 @@ void BirdPortal::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMana
 {
     const auto pSaveState = pBuffer.ReadTmpPtr<BirdPortalSaveState>();
     auto pTlv = map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvInfo).GetTlv<relive::Path_BirdPortal>();
-    if (!pTlv)
+
+    BirdPortal* pPortal = nullptr;
+    if (pTlv)
     {
+        pPortal = relive_new BirdPortal(pTlv, pSaveState->mTlvInfo, resMan, map);
+    }
+    else if (pSaveState->mBase.mPlaceSaved)
+    {
+        // Abe has left through it: it's at its exit
+        pPortal = relive_new BirdPortal(pSaveState->mBase, pSaveState->mTlvInfo, resMan, map);
+    }
+    else
+    {
+        // The original game's save of a portal Abe has left through: it only had the TLV to say where it was
+        LOG_WARNING("A saved bird portal's TLV is missing and the save doesn't say where it is: it's left out");
         return;
     }
 
-    auto pPortal = relive_new BirdPortal(pTlv, pSaveState->mTlvInfo, resMan, map);
     if (pPortal)
     {
         pPortal->mMudCountForShrykull -= pSaveState->mMudCountForShrykull;

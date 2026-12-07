@@ -32,6 +32,10 @@ struct LiftMoverSaveState final : public SaveStateBase
     bool mTargetSaved;
     bool mMoving;
     Guid mTargetLiftId;
+    // Reversed when the lift turns round at the end of its track. False for a save without it (the original game's, an
+    // older one of ours), which keeps the speed of its TLV
+    bool mLiftSpeedSaved;
+    FP mLiftSpeed;
 };
 
 class LiftMover final : public BaseGameObject
