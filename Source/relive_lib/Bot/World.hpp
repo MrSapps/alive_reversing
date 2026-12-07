@@ -190,6 +190,8 @@ struct Entity final
     bool mLiveFacingLeft = false;
     // A live Mudokon's mood
     MudMood mMood = MudMood::eNormal;
+    // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)
+    bool mSick = false;
 
     s32 CentreX() const
     {
@@ -967,6 +969,17 @@ struct World final
     bool mInvisible = false;
     // He has the Shrykull's power: a chant where he stands turns him into it (Abe::Motion_0_Idle_44EEB0)
     bool mShrykull = false;
+    // AE: he has the power to heal (Abe::mHaveHealing, given in Necrum once both trials are done): his chant cures a
+    // sick Mudokon. Until then a sick one hears nothing he says and can't be saved (Entity::mSick, CantCure). It is used
+    // up by the chant that cures (Abe.cpp: the healing ring, then mHaveHealing false).
+    bool mHealing = false;
+    // A sick Mudokon (by its TLV) while he has no power to cure it, and not seen cured: nothing can be done with it yet.
+    // (Necrum's path 3, the five by the wheels: the walkthrough's "after the trials ... chant to cure your friends". The
+    // one chant cures all five and takes the power: from then on they are seen well.)
+    bool CantCure(const Entity& e) const
+    {
+        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick);
+    }
     // The frames of it that are left (0 when he is not): what is left on its timer and the 140 he takes to come
     // back into sight after (measured: the timer out at f=1727, seen again at 1869)
     s32 mInvisLeft = 0;

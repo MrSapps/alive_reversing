@@ -1303,6 +1303,94 @@ TEST(BotDomain, WheelsTurnedTogetherNeedAMudokonEach)
     EXPECT_EQ(team.mAbeWheel, 2u);
 }
 
+// AE save_all: a sick Mudokon hears nothing until a chant with the healing power cures it (Necrum's path 3 before the
+// trials): it is no one of a wheel team and no rescue until he has that power, and the level counts it only then
+TEST(BotDomain, ASickMudokonIsLeftOutUntilAbeCanHeal)
+{
+    NavInput in = CorridorWithDoor();
+    in.mIsAe = true;
+    in.mSaves = true;
+    NavGraph g;
+    g.Build(in);
+    World world = TwoWheels();
+    Entity mud = MakeEntity(EntityKind::eMudokon, 4, 25, 80, 49, 100);
+    mud.mSick = true;
+    world.mEntities.push_back(mud);
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 6, 60, 80, 84, 100);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    const auto rescues = [](const Domain& domain)
+    {
+        bool found = false;
+        for (const DomainStep& step : domain.mSteps)
+        {
+            found = found || (step.mKind == StepKind::eRescue && step.mEntity == 4u);
+        }
+        return found;
+    };
+
+    Domain domain = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+    EXPECT_FALSE(Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, domain.mActions).mFound) << domain.Text();
+    EXPECT_FALSE(rescues(domain)) << domain.Text();
+    Team team;
+    std::vector<Goap::Fact> pre;
+    EXPECT_FALSE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
+    SideTrip trip = Domain::WeighSideTrip(g, world, g.NodeAt(12, 100, false), nullptr);
+    EXPECT_EQ(trip.mThere, 0);
+    // Nor wheels that stay on, where the logic wants them all on within 60 frames (a multi switch controller sets
+    // them back): he can't turn both in time alone (Necrum's path 3)
+    {
+        World onTime = world;
+        onTime.mEntities[0].mHoldOnly = false;
+        onTime.mEntities[1].mHoldOnly = false;
+        onTime.mEntities[2].mState = 60;
+        const Domain alone = Domain::Build(g, onTime, g.NodeAt(12, 100, false), nullptr, false, true);
+        EXPECT_FALSE(Goap::Planner::Find(alone.mStart, {{Key::kExited, 1}}, alone.mActions).mFound) << alone.Text();
+        // (given as long as he likes, one after the other will do)
+        onTime.mEntities[2].mState = 0;
+        const Domain slow = Domain::Build(g, onTime, g.NodeAt(12, 100, false), nullptr, false, true);
+        EXPECT_TRUE(Goap::Planner::Find(slow.mStart, {{Key::kExited, 1}}, slow.mActions).mFound) << slow.Text();
+    }
+
+    // With the power: as any other
+    world.mHealing = true;
+    domain = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+    const Goap::Plan plan = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, domain.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss << "\n" << domain.Text();
+    EXPECT_TRUE(rescues(domain)) << domain.Text();
+    EXPECT_TRUE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
+    trip = Domain::WeighSideTrip(g, world, g.NodeAt(12, 100, false), nullptr);
+    EXPECT_EQ(trip.mThere, 1);
+    EXPECT_EQ(trip.mRescuable, 1);
+
+    // Cured, the power used up by that chant: as any other
+    world.mHealing = false;
+    world.mEntities[3].mLive = true;
+    world.mEntities[3].mLiveX = 37;
+    world.mEntities[3].mLiveY = 100;
+    world.mEntities[3].mMood = MudMood::eNormal;
+    EXPECT_TRUE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
+    // (still sick as seen: not)
+    world.mEntities[3].mMood = MudMood::eSick;
+    EXPECT_FALSE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
+    world.mEntities[3].mLive = false;
+
+    // Not saving them (the any ending): as it was, sick or not
+    in.mSaves = false;
+    g.Build(in);
+    EXPECT_TRUE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
+
+    // The level's count of a path's Mudokons, without the sick ones
+    LevelGraph level;
+    PathSummary path;
+    path.mPath = 3;
+    path.mMudokons = 7;
+    path.mSick = 5;
+    level.Build(0, {path});
+    EXPECT_EQ(level.Mudokons(3), 7);
+    EXPECT_EQ(level.Mudokons(3, false), 2);
+}
+
 // AE: wheels on a floor Abe can't get to, with Mudokons on the floor over it behind an electric wall, dropped onto
 // theirs through a trap door his lever opens (the Mines' path 7)
 TEST(BotDomain, WheelsOnAFloorHeCantGetToAreWorkedFromUnderItWithMudokonsDroppedOntoIt)
@@ -3772,6 +3860,34 @@ TEST(BotMines, AHopHangsFromALedgeAcrossAGapAndLetsGoOntoTheFloorUnderIt)
     in.mSaves = false;
     g.Build(in);
     EXPECT_FALSE(HasEdge(g, g.NodeAt(1612, 460, false), g.NodeAt(1712, 640, false), EdgeKind::eHop));
+}
+
+TEST(BotNav, AHopThatHangsFromAHalfScaleLedgeCountsTheDropAtHisScale)
+{
+    // The Mudanchee vault's path 2 (half scale): off 253,320 he hung from the ledge at 292,320, let go and died on
+    // 460, 140 under it: 280 at his scale, where 180 is the most he lives through
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(149, 320, 266, 320, 4));
+    in.mLines.push_back(Line(292, 320, 446, 320, 4));
+    in.mLines.push_back(Line(19, 460, 331, 460, 4));
+    NavFeature edge = Feature(FeatureKind::eEdge, 288, 320, 300, 332);
+    edge.mA = 1;
+    edge.mDir = 1;
+    edge.mHalf = true;
+    in.mFeatures.push_back(edge);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(253, 320, true);
+    const s32 to = g.NodeAt(292, 460, true);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    EXPECT_FALSE(HasEdge(g, from, to, EdgeKind::eHop));
+
+    // 80 under it (160 at his scale) he lives through
+    in.mLines[2] = Line(19, 400, 331, 400, 4);
+    g.Build(in);
+    EXPECT_TRUE(HasEdge(g, g.NodeAt(253, 320, true), g.NodeAt(292, 400, true), EdgeKind::eHop));
 }
 
 TEST(BotMines, ARunningJumpWithTwoCellsOfRunUpToTheFloorsEndUnderALowCeiling)
@@ -13065,4 +13181,104 @@ TEST(BotDomain, AHelloIsAnsweredByTheNearestMudokonAbeFaces)
     EXPECT_FALSE(Domain::HelloReaches(3462, 720, true, mid, {left, right}));
     // Alone, it answers from anywhere he faces it
     EXPECT_TRUE(Domain::HelloReaches(3512, 720, true, mid, {}));
+}
+
+// ---- Necrum's secret 12 ----
+
+TEST(BotDomain, SavingMudokonsAeAUxbIsTurnedOffFromATrapDoorAZoneOpensByTurns)
+{
+    // Necrum's path 5: the zone of sw22 over the whole screen opens and shuts its trap doors by turns while he is on it,
+    // and the UXB between two of them is done from one: "roll to the UXB, deactivate it, and roll forward before the
+    // trapdoor drops away". Saving them, the crossings onto the doors want nothing of sw22, and the UXB is turned off
+    // from the door; not without saves.
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 225, 100, 0));
+    in.mLines.push_back(Line(250, 100, 400, 100, 0));
+    in.mLines.push_back(Line(0, 200, 400, 200, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 225, 100, 250, 120);
+    trap.mSwitch = 22;
+    trap.mStartClosed = true;
+    in.mFeatures.push_back(trap);
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 0, 20, 400, 212);
+    zone.mSwitch = 22;
+    zone.mA = 2;
+    zone.mAnyScale = true;
+    in.mFeatures.push_back(zone);
+    NavGraph g;
+    g.Build(in);
+    const s32 door = g.NodeAt(237, 100, false);
+    ASSERT_GE(door, 0);
+    ASSERT_GE(g.Nodes()[door].mTrapDoor, 0);
+    EXPECT_TRUE(Domain::ZoneCycled(g, 22, 237, 100));
+    EXPECT_FALSE(Domain::ZoneCycled(g, 22, 500, 100));
+    for (const bool saves : {false, true})
+    {
+        World world;
+        Entity uxb = MakeEntity(EntityKind::eUxb, 4000, 250, 80, 274, 104);
+        uxb.mSwitch = World::HazardSwitch(uxb.mId);
+        world.mEntities.push_back(uxb);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(112, 100, false), nullptr, false, saves);
+        bool fromDoor = false;
+        bool wants22 = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep& step = domain.mSteps[a.mTag];
+            fromDoor = fromDoor || (step.mKind == StepKind::eDisarm && step.mEdge == door);
+            wants22 = wants22 || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(22), 0}) != a.mPre.end() ||
+                      std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(22), 1}) != a.mPre.end();
+        }
+        EXPECT_EQ(fromDoor, saves) << domain.Text();
+        EXPECT_EQ(wants22, !saves) << domain.Text();
+    }
+}
+
+TEST(BotDomain, SavingMudokonsAeAGreeterBehindASlamDoorIsLuredOntoAUxb)
+{
+    // Necrum's path 5: the Greeter of 2375 behind the slam door of 2450 (sw25), the UXB of 2487 off. Saving them, the UXB
+    // is armed from the cell away from the Greeter while the door is shut, and the rescue at the portal on the Greeter's
+    // floor wants it dead; not without saves.
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 200, 700, 200, 0));
+    NavFeature gate = Feature(FeatureKind::eBarrier, 300, 180, 324, 204);
+    gate.mSolid = true;
+    gate.mStartClosed = true;
+    gate.mSwitch = 25;
+    in.mFeatures.push_back(gate);
+    NavGraph g;
+    g.Build(in);
+    for (const bool saves : {false, true})
+    {
+        World world;
+        Entity uxb = MakeEntity(EntityKind::eUxb, 4000, 350, 180, 374, 204);
+        uxb.mSwitch = World::HazardSwitch(uxb.mId);
+        uxb.mGone = true;
+        world.mEntities.push_back(uxb);
+        world.mEntities.push_back(MakeEntity(EntityKind::eGreeter, 4001, 200, 180, 224, 204));
+        Entity portal = MakeEntity(EntityKind::eBirdPortal, 4002, 100, 180, 124, 204);
+        portal.mRescuePortal = true;
+        world.mEntities.push_back(portal);
+        Entity mud = MakeEntity(EntityKind::eMudokon, 4003, 50, 180, 74, 204);
+        world.mEntities.push_back(mud);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(612, 200, false), nullptr, false, saves);
+        bool armed = false;
+        bool rescueWantsIt = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep& step = domain.mSteps[a.mTag];
+            if (step.mKind == StepKind::eDisarm && step.mOther == 2)
+            {
+                armed = true;
+                EXPECT_EQ(g.Nodes()[step.mEdge].mX, 387) << a.mName;
+                EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(25), 0}), a.mPre.end()) << a.mName;
+            }
+            if (step.mKind == StepKind::eRescue)
+            {
+                rescueWantsIt = rescueWantsIt || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(4001), 2}) != a.mPre.end();
+            }
+        }
+        EXPECT_EQ(armed, saves) << domain.Text();
+        EXPECT_EQ(rescueWantsIt, saves) << domain.Text();
+    }
 }

@@ -3326,6 +3326,34 @@ static const s32 kZapFloorCost = 1500;
 // that he pulls them one after the other himself
 static const s32 kLeversTogether = 90;
 
+bool Domain::SickForNow(const NavGraph& nav, const World& world, const Entity& mud)
+{
+    return nav.Input().mIsAe && nav.Input().mSaves && world.CantCure(mud);
+}
+
+bool Domain::ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y)
+{
+    if (sw <= 1 || !nav.Input().mIsAe)
+    {
+        return false;
+    }
+    for (const NavFeature& zone : nav.Input().mFeatures)
+    {
+        if (zone.mKind != FeatureKind::eSwitchZone || zone.mA != 2 || zone.mSwitch != sw || x < zone.mX1 || x > zone.mX2 || y < zone.mY1 || y > zone.mY2 + 20)
+        {
+            continue;
+        }
+        for (const NavFeature& door : nav.Input().mFeatures)
+        {
+            if (door.mKind == FeatureKind::eTrapDoor && door.mSwitch == sw && door.mX2 >= zone.mX1 && door.mX1 <= zone.mX2 && door.mY1 >= zone.mY1 && door.mY1 <= zone.mY2)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool Domain::AngryWorker(const Entity& mud)
 {
     // (its brain as last seen, once it has been: 8 is the one at the lever. Before that the map's word for it.)
@@ -3391,7 +3419,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
             const s32 y = e.mLive ? e.mLiveY : e.mY2;
             const bool taken = std::find(manned.begin(), manned.end(), &e) != manned.end();
             const bool by = w->mKind == EntityKind::eLever ? std::abs(x - w->CentreX()) <= (w->mHalf ? 20 : 40) : x >= w->mX1 && x <= w->mX2;
-            if (!at && !taken && e.mKind == EntityKind::eMudokon && !e.mGone && !e.mBlind && by && std::abs(y - w->mY2) < 30)
+            if (!at && !taken && e.mKind == EntityKind::eMudokon && !e.mGone && !e.mBlind && !SickForNow(nav, world, e) && by && std::abs(y - w->mY2) < 30)
             {
                 at = &e;
             }
@@ -3427,7 +3455,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
     const s32 firstWheel = UseNode(nav, free.empty() ? *wheels[0] : *free[0], nullptr);
     for (const Entity& e : world.mEntities)
     {
-        if (e.mKind != EntityKind::eMudokon || e.mGone || free.size() < 2 || std::find(manned.begin(), manned.end(), &e) != manned.end())
+        if (e.mKind != EntityKind::eMudokon || e.mGone || SickForNow(nav, world, e) || free.size() < 2 || std::find(manned.begin(), manned.end(), &e) != manned.end())
         {
             continue;
         }
@@ -3737,7 +3765,7 @@ bool Domain::PlanFromBelow(const NavGraph& nav, const World& world, const Entity
     std::vector<const Entity*> dropped;
     for (const Entity& e : world.mEntities)
     {
-        if (e.mKind != EntityKind::eMudokon || e.mGone || e.mBlind || e.mMood != MudMood::eNormal || e.mHalf != wheels[0]->mHalf)
+        if (e.mKind != EntityKind::eMudokon || e.mGone || e.mBlind || e.mMood != MudMood::eNormal || SickForNow(nav, world, e) || e.mHalf != wheels[0]->mHalf)
         {
             continue;
         }
@@ -3893,6 +3921,7 @@ struct Domain::Builder final
     // AO: throws at a group of mines that set off several at once
     void MineGroupThrows(const Entity& entity, const std::string& name, DomainStep& step);
     void MudokonThing(const Entity& entity, const std::string& name, DomainStep& step);
+    void GreeterUxb(const Entity& entity, const std::string& name, DomainStep& step);
     // The parts of the path's problem, in the order Run works them out
     void Start();
     void Crossings();
@@ -5166,7 +5195,11 @@ void Domain::Builder::Crossings()
         {
             pre.push_back({Key::Mud(guard), 2});
         }
-        if (barrier)
+        // (AE, saving them: trap doors that a zone over their screen opens and shuts by turns while he is on it: no
+        // condition, the GoToTask crosses them as they shut and goes down with them as they open. Necrum's path 5.)
+        const bool zoneTimed = barrier && mSaves && Domain::ZoneCycled(nav, condSwitch, nav.Nodes()[e.mFrom].mX, nav.Nodes()[e.mFrom].mY) &&
+                               Domain::ZoneCycled(nav, condSwitch, nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY);
+        if (barrier && !zoneTimed)
         {
             // (an electric wall whose lever an angry Mudokon keeps pulling is off by turns: crossed while he is at
             // it, when it is off (the GoToTask times it). Zulag 6: "Walk through the electric fences when turned
@@ -7461,6 +7494,23 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     {
         return;
     }
+    // (AE save_all: nor wheels whose logic wants them all on within a short while, a multi switch controller that sets its
+    // inputs off again once that is past (MultiSwitchController::WaitingForAllOn): he can't turn two of them in time on his
+    // own. Necrum's path 3, five wheels within 60 frames: with its sick Mudokons left out, he went round them one by one
+    // and back to the first for 30,000 frames.)
+    s32 wheelsOn = 0;
+    const bool inTime = mSaves && nav.Input().mIsAe && entity.mSwitch < 256 && entity.mState > 0 && entity.mState <= kLeversTogether;
+    for (s32 input : entity.mInputs)
+    {
+        for (const Entity& w : inTime ? world.mEntities : NoneOf<Entity>())
+        {
+            wheelsOn += input > 1 && w.mKind == EntityKind::eWorkWheel && w.mSwitch == input ? 1 : 0;
+        }
+    }
+    if (wheelsOn >= 2)
+    {
+        return;
+    }
     std::vector<Goap::Fact> pre;
     for (s32 input : entity.mInputs)
     {
@@ -7806,11 +7856,91 @@ void Domain::Builder::PantsLockerThing(const Entity& entity, const std::string& 
     }
 }
 
+// AE, saving them: a Greeter on a UXB's floor, kept from it by a slam door. The UXB is armed from the cell beside it away
+// from the Greeter while the door keeps it off; then, with the door open, he hangs from the ledge over the UXB till the
+// beam is on him and pulls up, and it comes after him onto the bomb. Necrum's path 5, secret 12: "activate the UXB, back
+// up and run-jump over it to grab the ledge above ... jump to end up hanging over the active UXB again. Wait until the
+// Greeter's beam is on you and pull up, prompting the Greeter to chase you and blow himself up."
+void Domain::Builder::GreeterUxb(const Entity& entity, const std::string& name, DomainStep& step)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    if (!mSaves || !nav.Input().mIsAe || entity.mSwitch <= 1)
+    {
+        return;
+    }
+    const s32 at = nav.NodeAt(entity.CentreX(), entity.mY2, entity.mHalf, 12);
+    if (at < 0)
+    {
+        return;
+    }
+    const NavNode& on = nav.Nodes()[at];
+    for (const Entity& greeter : world.mEntities)
+    {
+        if (greeter.mKind != EntityKind::eGreeter || greeter.mGone || greeter.mHalf != entity.mHalf || std::abs(greeter.mY2 - entity.mY2) > 30 || std::abs(greeter.CentreX() - entity.CentreX()) > 300)
+        {
+            continue;
+        }
+        // (the slam doors between them on that floor: shut to arm it, open for the lure)
+        std::vector<s32> doors;
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            if (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && f.mSwitch > 1 && f.mHalf == entity.mHalf && f.mY1 <= on.mY && f.mY2 >= on.mY - 40 &&
+                f.mX2 >= std::min(greeter.CentreX(), entity.CentreX()) && f.mX1 <= std::max(greeter.CentreX(), entity.CentreX()))
+            {
+                doors.push_back(static_cast<s32>(&f - nav.Input().mFeatures.data()));
+            }
+        }
+        if (doors.empty())
+        {
+            continue;
+        }
+        const s32 away = entity.CentreX() > greeter.CentreX() ? 1 : -1;
+        const s32 stand = nav.NodeAt(on.mX + away * NavGraph::GridStep(entity.mHalf), on.mY, entity.mHalf, 12);
+        if (entity.mGone && stand >= 0 && stand != at && nav.Nodes()[stand].mLine == on.mLine && !nav.Nodes()[stand].mHazard && !nav.Nodes()[stand].mLow)
+        {
+            std::vector<Goap::Fact> pre{regionFact(stand), {Key::Mud(greeter.mId), 0}, {Key::Switch(entity.mSwitch), 1}};
+            for (s32 k : doors)
+            {
+                const NavFeature& f = nav.Input().mFeatures[k];
+                pre.push_back({Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1});
+            }
+            DomainStep arm = step;
+            arm.mKind = StepKind::eDisarm;
+            arm.mEdge = stand;
+            arm.mOther = 2;
+            add("Arm " + name + " for Greeter#" + std::to_string(greeter.mId) + " from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY), pre, {{Key::Switch(entity.mSwitch), 0}}, 300, arm);
+        }
+        // The ledge over it: a hoist down onto its cell
+        for (const NavEdge& e : nav.Edges())
+        {
+            if (e.mKind != EdgeKind::eHoistDown || e.mTo != at)
+            {
+                continue;
+            }
+            std::vector<Goap::Fact> pre{regionFact(e.mFrom), {Key::Mud(greeter.mId), 0}, {Key::Switch(entity.mSwitch), 0}};
+            for (s32 k : doors)
+            {
+                const NavFeature& f = nav.Input().mFeatures[k];
+                pre.push_back({Key::Switch(f.mSwitch), f.mStartClosed ? 1 : 0});
+            }
+            DomainStep lure = step;
+            lure.mKind = StepKind::eGreeterLure;
+            lure.mEdge = e.mFrom;
+            lure.mOther = greeter.mId;
+            add("Lure Greeter#" + std::to_string(greeter.mId) + " onto " + name + " from the hang at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY), pre,
+                {{Key::Mud(greeter.mId), 2}, {Key::Switch(entity.mSwitch), 1}}, 600, lure);
+            break;
+        }
+    }
+}
+
 void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
+    GreeterUxb(entity, name, step);
     if (entity.mGone)
     {
         d.mStart.Set(Key::Switch(entity.mSwitch), 1);
@@ -7891,18 +8021,42 @@ void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, Do
             continue;
         }
         const NavNode& on = nav.Nodes()[stand];
-        if (on.mLow || (on.mHazard && on.mClear < 0) || on.mLine != nav.Nodes()[at].mLine)
+        // (AE, saving them: or from a trap door beside it that a zone opens by turns, done between its openings:
+        // DisarmTask. Necrum's path 5, secret 12: "roll to the UXB, deactivate it, and roll forward before the
+        // trapdoor drops away".)
+        const bool timedDoor = mSaves && on.mTrapDoor >= 0 && on.mY == nav.Nodes()[at].mY &&
+                               Domain::ZoneCycled(nav, nav.Input().mFeatures[on.mTrapDoor].mSwitch, on.mX, on.mY);
+        // (low there is no bar to it: it is done crouched, and the doors of secret 12 are under the ledge of 320)
+        if ((on.mLow && !timedDoor) || (on.mHazard && on.mClear < 0) || (on.mLine != nav.Nodes()[at].mLine && !timedDoor))
         {
             continue;
         }
         std::vector<Goap::Fact> pre{regionFact(stand)};
+        std::vector<Goap::Fact> gives{{Key::Switch(entity.mSwitch), 1}};
+        // (from the door: done from the cell before it, which the task rolls onto it from, timed, and it ends on the
+        // UXB's cell, rolled on there before the door opens)
+        if (timedDoor)
+        {
+            const s32 before = nav.NodeAt(on.mX + side * cell, on.mY, entity.mHalf, 12);
+            if (before < 0 || before == at || nav.Nodes()[before].mTrapDoor >= 0 || (nav.Nodes()[before].mHazard && nav.Nodes()[before].mClear < 0))
+            {
+                continue;
+            }
+            pre[0] = regionFact(before);
+            // (the cell before it the UXB beside that, off by then: the second of secret 12's, done from 2387 after 2412)
+            if (nav.Nodes()[before].mHazard)
+            {
+                pre.push_back({Key::Switch(nav.Input().mFeatures[nav.Nodes()[before].mClear].mSwitch), 1});
+            }
+            gives.push_back(regionFact(at));
+        }
         if (on.mClear >= 0)
         {
             pre.push_back({Key::Switch(nav.Input().mFeatures[on.mClear].mSwitch), 1});
         }
         step.mKind = StepKind::eDisarm;
         step.mEdge = stand;
-        add("Turn off " + name + " from " + std::to_string(on.mX) + "," + std::to_string(on.mY), pre, {{Key::Switch(entity.mSwitch), 1}}, 260, step);
+        add("Turn off " + name + " from " + std::to_string(on.mX) + "," + std::to_string(on.mY), pre, gives, 260, step);
     }
 }
 
@@ -8121,6 +8275,13 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     const s32 led = entity.mLive && (std::abs(entity.mLiveX - entity.CentreX()) > 40 || std::abs(entity.mLiveY - entity.mY2) > 20) ? nav.NodeAt(entity.mLiveX, entity.mLiveY, entity.mHalf, 20) : -1;
     const s32 node = led >= 0 ? led : home;
     if (node < 0)
+    {
+        return;
+    }
+    // (AE save_all: a sick one, with no power yet to cure it: it hears nothing, works no wheel and can't be led. It waits
+    // for the way back through after both trials. Necrum's path 3, the first time through: "the Mudokon stayed sick"
+    // over and over, 60,000 frames.)
+    if (SickForNow(nav, world, entity))
     {
         return;
     }
@@ -8344,6 +8505,15 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             }
         }
     }
+    // (AE, saving them: a Greeter on the portal's floor zaps any Mudokon that moves in its beam: dead first. Necrum's path
+    // 5, secret 12: "prompting the Greeter to chase you and blow himself up. Go say Hello and Sorry to the Mudokons")
+    for (const Entity& greeter : mSaves && nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    {
+        if (greeter.mKind == EntityKind::eGreeter && !greeter.mGone && greeter.mHalf == best->mHalf && std::abs(greeter.mY2 - best->mY2) <= 30 && std::abs(greeter.CentreX() - best->CentreX()) <= 300)
+        {
+            pre.push_back({Key::Mud(greeter.mId), 2});
+        }
+    }
     if (best->mInputs[0] > 1)
     {
         // The portal isn't there until its switch is on
@@ -8353,6 +8523,13 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     {
         s32 condSwitch = 0;
         s32 condValue = 0;
+        // (AE, saving them: not trap doors a zone over the screen opens by turns while he is on it: they drop it when they
+        // open. Necrum's path 5, secret 12: "get them to Follow me onto the trapdoor".)
+        const NavEdge& acrossEdge = nav.Edges()[idx];
+        if (nav.Condition(acrossEdge, &condSwitch, &condValue) && mSaves && Domain::ZoneCycled(nav, condSwitch, nav.Nodes()[acrossEdge.mFrom].mX, nav.Nodes()[acrossEdge.mFrom].mY))
+        {
+            continue;
+        }
         if (nav.Condition(nav.Edges()[idx], &condSwitch, &condValue) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(condSwitch), condValue}) == pre.end())
         {
             pre.push_back({Key::Switch(condSwitch), condValue});
@@ -10133,7 +10310,7 @@ void Domain::Builder::MudLevers()
     Domain& d = mD;
     for (const Entity& mud : world.mEntities)
     {
-        if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.mBlind || AngryWorker(mud) || mud.mFollowing)
+        if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.mBlind || SickForNow(nav, world, mud) || AngryWorker(mud) || mud.mFollowing)
         {
             continue;
         }
@@ -15636,6 +15813,14 @@ void Domain::Builder::PantsSligs()
             }
         }
     }
+    // (AE, saving them: a Greeter blown up)
+    for (const Entity& greeter : mSaves && nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    {
+        if (greeter.mKind == EntityKind::eGreeter && greeter.mGone)
+        {
+            d.mStart.Set(Key::Mud(greeter.mId), 2);
+        }
+    }
     for (const Entity& slig : world.mEntities)
     {
         // (gone, or dropped through a trap door: World::mFleechKilled holds whatever was got rid of that way)
@@ -16629,7 +16814,8 @@ SideTrip Domain::WeighSideTrip(const NavGraph& nav, const World& world, s32 entr
     }
     for (const Entity& e : world.mEntities)
     {
-        if (e.mKind != EntityKind::eMudokon || e.mGone)
+        // (nor a sick one he can't cure yet)
+        if (e.mKind != EntityKind::eMudokon || e.mGone || SickForNow(nav, world, e))
         {
             continue;
         }

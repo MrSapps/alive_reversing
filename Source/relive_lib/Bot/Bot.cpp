@@ -200,6 +200,11 @@ bool Bot::SwitchTurns(s32 sw) const
     return SwitchCycles(sw, nullptr) || WorkerTurns(sw);
 }
 
+bool Bot::ZoneCyclesHere(s32 sw) const
+{
+    return SavesMudokons() && mKnow && IsAe() && Domain::ZoneCycled(mKnow->mNav, sw, mAbe.mX, mAbe.mY);
+}
+
 bool Bot::WorkerTurns(s32 sw) const
 {
     if (sw <= 1)
@@ -1354,7 +1359,16 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 task->Arm();
             }
+            else if (step.mOther == 2)
+            {
+                task->ArmStay();
+            }
             return task;
+        }
+        case StepKind::eGreeterLure:
+        {
+            const Entity* uxb = mWorld.Find(step.mEntity);
+            return std::make_unique<GreeterLureTask>(step.mOther, step.mEdge, uxb ? uxb->CentreX() : 0);
         }
         case StepKind::eFartBomb:
             return std::make_unique<FartBombTask>(step.mEntity, step.mOther, step.mEdge);
@@ -1783,7 +1797,8 @@ bool Bot::Replan(BaseMap& map)
         if (!e.mGone && mProfile.Rescues(mudIndex))
         {
             // (AE, saving them: not one given up on for setting out on it over and over with nothing saved)
-            if (mIsAe && SavesMudokons() && mGoalsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(e.mId)}) != 0)
+            // (nor a sick one while he has no power to cure it: Domain::SickForNow. Necrum's path 3, till after the trials.)
+            if (mIsAe && SavesMudokons() && (mWorld.CantCure(e) || mGoalsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(e.mId)}) != 0))
             {
                 mudIndex++;
                 continue;
@@ -3274,7 +3289,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     }
     // Off the way (a secret area, a dead end): only for an ending that wants Mudokons, only once, and only if
     // looking at that path says there's something there to be had and a way back from it
-    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0)
+    // (AE save_all: sick ones count only once he can cure them)
+    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0)
     {
         auto known = mSideTrips.find(destPath);
         if (known == mSideTrips.end())
@@ -3284,6 +3300,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
             World world;
             if (GameView::ReadPath(map, destPath, input, world))
             {
+                world.mHealing = mWorld.mHealing;
                 NavGraph nav;
                 input.mSaves = SavesMudokons();
                 nav.Build(input);
@@ -5195,6 +5212,21 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     {
         return;
     }
+    // (AE, every Mudokon to save: nor with a Fleech after him. A Fleech does not give him up within 750 px and
+    // 260 px of it, so a save made with one after him is made in the middle of the race it is running: the Mudanchee
+    // vault's path 2, saved on the way back to its second lock 9 frames before the last place to turn back, died,
+    // and from there no way to lead them off was left, then or ever after: stuck.)
+    if (IsAe() && SavesMudokons())
+    {
+        for (const RockAt& f : mWorld.mFleechesAwake)
+        {
+            const s32 scale = f.mHalf ? 2 : 1;
+            if (f.mChasing && f.mHalf == mAbe.mHalfScale && std::abs(f.mX - mAbe.mX) * scale < 750 && std::abs(f.mY - mAbe.mY) * scale < 260)
+            {
+                return;
+            }
+        }
+    }
     // Nor with a Slog awake and near: it would be saved with its teeth in him
     for (const SlogAt& slog : mWorld.mSlogs)
     {
@@ -5411,6 +5443,52 @@ bool Bot::BeamRoll()
     return false;
 }
 
+bool Bot::PennedGreeterBeams() const
+{
+    const NavGraph& nav = mKnow->mNav;
+    std::vector<s32> penned;
+    for (const Entity& greeter : mWorld.mEntities)
+    {
+        if (greeter.mKind != EntityKind::eGreeter || greeter.mGone || greeter.mHalf != mAbe.mHalfScale || std::abs(greeter.mY2 - mAbe.mY) > 150 || std::abs(greeter.CentreX() - mAbe.mX) > 400)
+        {
+            continue;
+        }
+        bool shut = false;
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            shut = shut || (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && f.mSwitch > 1 && f.mHalf == greeter.mHalf && f.mY1 <= greeter.mY2 + 10 && f.mY2 >= greeter.mY2 - 40 &&
+                            f.mX2 >= std::min(greeter.CentreX(), mAbe.mX) && f.mX1 <= std::max(greeter.CentreX(), mAbe.mX) && mWorld.Switch(f.mSwitch) == (f.mStartClosed ? 0 : 1));
+        }
+        if (!shut)
+        {
+            return false;
+        }
+        penned.push_back(greeter.CentreX());
+    }
+    if (penned.empty())
+    {
+        return false;
+    }
+    // (and every beam about him is one of theirs)
+    for (const BeamAt& beam : mWorld.mBeams)
+    {
+        if (beam.mHalf != mAbe.mHalfScale || std::abs((beam.mX1 + beam.mX2) / 2 - mAbe.mX) > 400)
+        {
+            continue;
+        }
+        bool theirs = false;
+        for (const s32 x : penned)
+        {
+            theirs = theirs || std::abs((beam.mX1 + beam.mX2) / 2 - x) <= 300;
+        }
+        if (!theirs)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool Bot::BeamHolds() const
 {
     if (mWorld.mBeams.empty() || !mAbe.mValid)
@@ -5433,6 +5511,13 @@ bool Bot::BeamHolds() const
     // (AO: nor while a Slog is lured onto a mine (SlogMineTask): it is on its way, and kept still for a beam in the pit he
     // was stood at 415 for 33 frames as it came, short of the cell out of the blast. The Stock Yards' way back, path 2.)
     if (!mIsAe && dynamic_cast<const SlogMineTask*>(mTask.get()) != nullptr)
+    {
+        return false;
+    }
+    // (AE, saving them: nor for the beam of a Greeter shut away from him by a slam door on its floor: it comes after him
+    // only as far as the door, and zaps no further than 60 from itself. Necrum's path 5, secret 12: the Greeter of 2375
+    // behind the slam door of 2450, its beam over the door onto 2562 where he runs to jump for the ledge.)
+    if (mIsAe && SavesMudokons() && mKnow && PennedGreeterBeams())
     {
         return false;
     }
@@ -8265,6 +8350,20 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     shadows = shadows || (n.mHidden && n.mHalf == mAbe.mHalfScale && std::abs(n.mY - mAbe.mY) <= 30 && nav.CameraOf(n.mX, n.mY - 5) == cam);
                 }
                 if (shadows)
+                {
+                    continue;
+                }
+            }
+            // (AE, saving them: nor one well behind him as he is about to go off its screen away from it, his floor going on
+            // onto the next: on and off the screen, out of its sight. Necrum's path 5, secret 12: the lower Slig of 2762 woke as
+            // he rolled out at 2637, and sent back into the shadow at 2687 he was shot there five times. "Wait until he goes
+            // right again and sneak off the screen to the left.")
+            if (mIsAe && SavesMudokons() && std::abs(slig.mX - mAbe.mX) >= 100)
+            {
+                const s32 away = mAbe.mX > slig.mX ? 1 : -1;
+                const s32 camW = nav.Input().mCamW;
+                const s32 edge = camW > 0 ? (mAbe.mX / camW + (away > 0 ? 1 : 0)) * camW : 0;
+                if (camW > 0 && std::abs(edge - mAbe.mX) <= 50 && nav.NodeAt(edge + away * 37, mAbe.mY, mAbe.mHalfScale, 12) >= 0)
                 {
                     continue;
                 }

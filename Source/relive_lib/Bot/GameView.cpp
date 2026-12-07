@@ -1595,6 +1595,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mSwitch = t.mRescueSwitchId;
                     e.mState = static_cast<s32>(t.mEmotion);
                     e.mBlind = t.mBlind;
+                    e.mSick = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick;
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
                     break;
@@ -3435,6 +3436,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // (AO's too: given in Monsaic Lines once both temples are done, Abe.cpp's mGiveShrykullFromBigFace. "Chant to unleash
     // your awesome new powers ... blue death obliterates everything on the screen.")
     world.mShrykull = isAe ? (gAbe && gAbe->mRingPulseTimer != 0 && gAbe->mHaveShrykull != 0) : (AO::gAbe && AO::gAbe->mRingPulseTimer != 0 && AO::gAbe->mHaveShrykull != 0);
+    world.mHealing = isAe && gAbe && gAbe->mHaveHealing;
     world.mInvisible = isAe && gAbe && gAbe->GetInvisible();
     {
         const s32 timer = world.mInvisible ? gAbe->InvisibilityTimer() - static_cast<s32>(sGnFrame) : 0;
@@ -4602,6 +4604,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
             for (auto& tlv : cam->mTlvs.mTlvs)
             {
                 summary.mMudokons += tlv->mTlvType == ReliveTypes::eMudokon ? 1 : 0;
+                summary.mSick += tlv->mTlvType == ReliveTypes::eMudokon && static_cast<const relive::Path_Mudokon&>(*tlv).mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick ? 1 : 0;
                 // (AO's boom machines are rock sacks to the bot: by the TLV)
                 summary.mRockSacks += tlv->mTlvType == ReliveTypes::eRockSack ? 1 : 0;
                 // (a tasks door sets its own switch once all its hubs are on)

@@ -178,13 +178,13 @@ s32 LevelGraph::DistanceOn(s32 path, const std::set<s32>& levels) const
     return it == distance.end() ? -1 : it->second;
 }
 
-s32 LevelGraph::Mudokons(s32 path) const
+s32 LevelGraph::Mudokons(s32 path, bool sick) const
 {
     for (const PathSummary& p : mPaths)
     {
         if (p.mPath == path)
         {
-            return p.mMudokons;
+            return p.mMudokons - (sick ? 0 : p.mSick);
         }
     }
     return 0;

@@ -14,6 +14,8 @@ struct PathSummary final
 {
     s32 mPath = 0;
     s32 mMudokons = 0;
+    // Of them, the ones the map makes sick: saved only once Abe can heal (AE, Necrum)
+    s32 mSick = 0;
     // Where its doors, wells and other ways out lead: level and path (a path of another level ends this one)
     std::vector<std::pair<s32, s32>> mExits;
     // The switches its things can set (levers, wheels, a tasks door's own switch)
@@ -51,7 +53,8 @@ public:
     // ends open): they are no ways on any more, and the distances are measured again without them. False, and
     // nothing changed, if it had none or there is no other way from it.
     bool Shut(s32 path);
-    s32 Mudokons(s32 path) const;
+    // sick: with the sick ones (PathSummary::mSick)
+    s32 Mudokons(s32 path, bool sick = true) const;
     // What the map has of a path of this level, or null
     const PathSummary* Summary(s32 path) const;
     // The switches a door of another path wants, where that door is the way on from its path towards the level's

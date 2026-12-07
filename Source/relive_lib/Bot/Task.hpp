@@ -166,6 +166,12 @@ public:
     {
         mArm = true;
     }
+    // (armed for a Greeter: stayed by, not rolled off the floor as for a Slig)
+    void ArmStay()
+    {
+        mArm = true;
+        mArmStay = true;
+    }
     bool Arming() const
     {
         return mArm;
@@ -177,6 +183,7 @@ private:
     bool mHalf;
     s32 mStand;
     bool mArm = false;
+    bool mArmStay = false;
     s32 mArmWaits = 0;
     s32 mRollOffs = 0;
     std::unique_ptr<GoToTask> mGo;
@@ -186,6 +193,47 @@ private:
     s32 mFrames = 0;
     s32 mSlaps = 0;
     s32 mBeamWaits = 0;
+    // AE, saving them: done from a trap door beside it that a zone opens by turns (Domain::ZoneCycled): rolled onto it from
+    // the cell before it as it shuts, slapped, and rolled on over the UXB before it opens again. DoorNext: its step, or
+    // none (mKind eFailed with no text) when this isn't such a door.
+    bool DoorNext(Bot& bot, const UxbAt& uxb, TaskStep& out);
+    // (the frame its light was last seen to go green, AE, for the door's window; the frame the roll onto it began; the
+    // windows waited out)
+    u32 mDoorGreenAt = 0;
+    bool mDoorWasGreen = false;
+    u32 mDoorRollAt = 0;
+    s32 mDoorWaits = 0;
+    bool mDoorOn = false;
+    bool mDoorBack = false;
+};
+
+// AE: a Greeter blown up on a UXB it is kept from by nothing (Domain::GreeterUxb): hung from the ledge over the UXB till
+// the Greeter's beam is on him, and up: it comes after him, onto the bomb
+class GreeterLureTask final : public Task
+{
+public:
+    GreeterLureTask(u32 greeter, s32 ledge, s32 uxbX)
+        : mGreeter(greeter)
+        , mLedge(ledge)
+        , mUxbX(uxbX)
+    {
+    }
+    ~GreeterLureTask() override;
+    std::string Name() const override
+    {
+        return "Lure Greeter#" + std::to_string(mGreeter) + " onto the UXB at " + std::to_string(mUxbX);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mGreeter;
+    s32 mLedge;
+    s32 mUxbX;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mWaits = 0;
+    s32 mHangs = 0;
+    s32 mAfter = 0;
+    bool mHung = false;
 };
 
 // Ring the bells (Domain::ChimeLocks): at the cell mAt on their screen, chant until he is in them, ring the notes of
@@ -2215,6 +2263,7 @@ private:
     s32 mPhase = 0;
     s32 mWaits = 0;
     s32 mRespawns = 0;
+    s32 mStandUps = 0; // presses up to stand from a crouch to chant
     bool mBlindThere = false;
     bool mNoStand = false;
     // Pulling the lever of a drill that is between a blind Mudokon and its portal
@@ -2856,6 +2905,8 @@ private:
     s32 mStamps = 0;
     s32 mTrapX = 0;
     s32 mTrapSwitch = 0;
+    // (save_all) It got shut in the trap with the floor not clear: let go, then failed
+    bool mShutIn = false;
     std::unique_ptr<GoToTask> mGo;
 };
 

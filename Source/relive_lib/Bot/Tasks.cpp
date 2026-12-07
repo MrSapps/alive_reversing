@@ -4589,7 +4589,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
             }
             landingWatched = landingWatched && !hangsOff;
-            if (!shutNow || (!onIt && (since > 3 || landingWatched)))
+            // (AE, saving them, a roll from a low cell beside the doors: not till they are floor again, some 10 frames after
+            // their switch goes over (the closing), and no later than a few frames after that: Necrum's secret 12)
+            const bool lowRoll = bot.SavesMudokons() && bot.ZoneCyclesHere(sw) && (nav.Nodes()[cur].mLow || abe.mMove == Move::eCrouch);
+            if (lowRoll && !onIt && shutNow && (since < 8 || since > 10) && mCycleWaits++ < 3000)
+            {
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            if (!shutNow || (!onIt && ((since > 3 && !lowRoll) || landingWatched)))
             {
                 if (mCycleWaits++ == 0)
                 {
@@ -4611,6 +4619,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             s32 rollFrom = -1;
             s32 beyond = -1;
             const s32 curNode = cur;
+            // (AE, saving them: from a low cell, where he can't stand to run, at a roll from where he is: the doors of
+            // Necrum's secret 12 under the ledge of 320; set to run there, he never moved for 6000 frames)
+            const bool lowStart = bot.SavesMudokons() && bot.ZoneCyclesHere(sw) && (nav.Nodes()[curNode].mLow || abe.mMove == Move::eCrouch);
             for (s32 x = nav.Nodes()[curNode].mX + dir * cell, steps = 0; steps < 10 && beyond < 0; x += dir * cell, steps++)
             {
                 const s32 n = nav.NodeAt(x, nav.Nodes()[curNode].mY, abe.mHalfScale, 8);
@@ -4627,7 +4638,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 // (never over a mine: those the way hops, a hop at a time. "When the trapdoors close, hold the Triangle
                 // button to hop 4 times to safety", Zulag 1's mines between the doors at 1625..1775. Run at, one went off.)
-                if (nav.Nodes()[n].mHazard)
+                // (AE, saving them: one turned off already is floor: secret 12's UXBs between its doors)
+                const bool clearedHazard = lowStart && nav.Nodes()[n].mClear >= 0 && bot.GetWorld().Switch(nav.Input().mFeatures[nav.Nodes()[n].mClear].mSwitch) != 0;
+                if (nav.Nodes()[n].mHazard && !clearedHazard)
                 {
                     beyond = -1;
                     break;
@@ -4641,6 +4654,24 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     beyond = x;
                 }
+            }
+            // (AE, saving them, at a roll from a low cell: on over the rest of the row in the one roll, a roll stopping a
+            // cell past a door goes on onto the next. Necrum's secret 12, from 2362 to 2412: he rolled on onto the door of
+            // 2437 and fell through it to the Greeter, six times.)
+            for (s32 k = 0; lowStart && beyond >= 0 && k < 6; k++)
+            {
+                const s32 n1 = nav.NodeAt(beyond + dir * cell, nav.Nodes()[curNode].mY, abe.mHalfScale, 8);
+                const s32 n2 = nav.NodeAt(beyond + 2 * dir * cell, nav.Nodes()[curNode].mY, abe.mHalfScale, 8);
+                if (n1 < 0 || n2 < 0 || nav.Nodes()[n1].mTrapDoor < 0 || nav.Input().mFeatures[nav.Nodes()[n1].mTrapDoor].mSwitch != sw || nav.Nodes()[n2].mTrapDoor >= 0)
+                {
+                    break;
+                }
+                const NavNode& land = nav.Nodes()[n2];
+                if (land.mHazard && !(land.mClear >= 0 && bot.GetWorld().Switch(nav.Input().mFeatures[land.mClear].mSwitch) != 0))
+                {
+                    break;
+                }
+                beyond += 2 * dir * cell;
             }
             // (and on past an electric wall of the same switch just beyond them, off while they are shut, to the first
             // cell it does not reach: the game's wall gets what is within 4 of where the map puts it, and he is some
@@ -4707,7 +4738,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 mCycleDashTo = beyond;
                 mCycleDashDir = dir;
                 mCycleGoalX = nav.Nodes()[nav.Edges()[path.back()].mTo].mX;
-                return TaskStep::Do(rollFrom >= 0 ? Prim::RunRoll(rollFrom, beyond) : Prim::MoveTo(beyond, Gait::eRun));
+                return TaskStep::Do(lowStart ? Prim::MoveTo(beyond, Gait::eRoll) : rollFrom >= 0 ? Prim::RunRoll(rollFrom, beyond) : Prim::MoveTo(beyond, Gait::eRun));
             }
         }
         else
@@ -16232,6 +16263,269 @@ const UxbAt* DisarmTask::OnWay(const World& world, const NavGraph& nav, const st
     return nullptr;
 }
 
+bool DisarmTask::DoorNext(Bot& bot, const UxbAt& uxb, TaskStep& out)
+{
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    if (mArm || mStand < 0 || mStand >= static_cast<s32>(nav.Nodes().size()) || !bot.IsAe() || !bot.SavesMudokons())
+    {
+        return false;
+    }
+    const NavNode& stand = nav.Nodes()[mStand];
+    if (stand.mTrapDoor < 0 || !Domain::ZoneCycled(nav, nav.Input().mFeatures[stand.mTrapDoor].mSwitch, stand.mX, stand.mY))
+    {
+        return false;
+    }
+    const NavFeature& door = nav.Input().mFeatures[stand.mTrapDoor];
+    const s32 cell = NavGraph::GridStep(mHalf);
+    const s32 dir = mX > stand.mX ? 1 : -1;
+    const u32 toward = dir > 0 ? Btn::eRight : Btn::eLeft;
+    // (its light goes green every 24 frames for 12, the pattern of these: one red, one green (UXB.cpp, a tick each 12))
+    if (uxb.mGreen && !mDoorWasGreen)
+    {
+        mDoorGreenAt = abe.mFrame;
+    }
+    mDoorWasGreen = uxb.mGreen;
+    const bool onDoor = abe.mX >= door.mX1 - 4 && abe.mX <= door.mX2 + 4 && std::abs(abe.mY - stand.mY) <= 12;
+    // Off: on over where it was at once, a roll, before the door opens under him
+    if (uxb.mOff)
+    {
+        if (onDoor && abe.mOnGround)
+        {
+            out = TaskStep::Do(abe.mMove == Move::eCrouch ? Prim::Press(toward, 4) : Prim::Wait(1));
+            return true;
+        }
+        if (abe.mMove == Move::eRoll)
+        {
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        bot.Log("the UXB at " + std::to_string(mX) + " is off, and he is off the trap door");
+        out = TaskStep::Done();
+        return true;
+    }
+    if (onDoor && abe.mOnGround && mDoorBack)
+    {
+        out = TaskStep::Do(Prim::Press(dir > 0 ? Btn::eLeft : Btn::eRight, 4));
+        return true;
+    }
+    if (onDoor && abe.mOnGround)
+    {
+        if (!mDoorOn)
+        {
+            mDoorOn = true;
+            bot.Log("on the trap door by the UXB at " + std::to_string(mX) + " " + std::to_string(abe.mFrame - mDoorRollAt) + " frames after the roll");
+        }
+        if (abe.mMove != Move::eCrouch || abe.mFacingLeft != (dir < 0))
+        {
+            out = TaskStep::Do(abe.mMove == Move::eCrouch ? Prim::Press(toward, 4) : Prim::Wait(1));
+            return true;
+        }
+        // (too late in the door's turn for a slap and the roll on: back off it the way he came, and another turn)
+        s32 sinceShut = 0;
+        bot.SwitchCycles(door.mSwitch, &sinceShut);
+        if (bot.GetWorld().Switch(door.mSwitch) == (door.mStartClosed ? 0 : 1) && sinceShut >= 36)
+        {
+            bot.Log("too late in the trap door's turn for the UXB at " + std::to_string(mX) + ": back off it");
+            mDoorBack = true;
+            out = TaskStep::Do(Prim::Press(dir > 0 ? Btn::eLeft : Btn::eRight, 4));
+            return true;
+        }
+        // (slapped early in a green, the slap lands half a dozen frames on, still in it)
+        if (uxb.mGreen && abe.mFrame - mDoorGreenAt <= 4 && mSlaps < 6)
+        {
+            mSlaps++;
+            bot.Log("slaps the UXB at " + std::to_string(mX) + " from the trap door, " + std::to_string(abe.mFrame - mDoorRollAt) + " frames after the roll");
+            out = TaskStep::Do(Prim::Press(Btn::eAction));
+            return true;
+        }
+        out = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
+    mDoorOn = false;
+    mDoorBack = false;
+    if (abe.mMove == Move::eRoll || abe.mMove == Move::eAir || abe.mMove == Move::eBusy)
+    {
+        out = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
+    // To the cell before the door, crouched, facing it
+    const s32 before = nav.NodeAt(stand.mX - dir * cell, stand.mY, mHalf, 8);
+    if (before < 0)
+    {
+        return false;
+    }
+    if (bot.AbeNode() != before)
+    {
+        if (!mGo)
+        {
+            mGo = std::make_unique<GoToTask>("to the cell before the trap door", [before](s32 n)
+                                             { return n == before; });
+            mGo->SetStayDown();
+        }
+        TaskStep go;
+        if (!RunGo(mGo, bot, "", go))
+        {
+            out = go;
+            return true;
+        }
+        if (go.mKind == TaskStep::Kind::eFailed)
+        {
+            out = go;
+            return true;
+        }
+        out = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
+    mGo.reset();
+    if (abe.mMove != Move::eCrouch)
+    {
+        out = TaskStep::Do(abe.mFacingLeft != (dir < 0) ? Prim::Face(dir < 0) : Prim::Press(Btn::eDown));
+        return true;
+    }
+    if (abe.mFacingLeft != (dir < 0))
+    {
+        out = TaskStep::Do(Prim::Press(Btn::eUp));
+        return true;
+    }
+    // Onto it as it shuts, timed so that a green comes on as he is crouched on it: the door is floor from some 10
+    // frames after its switch goes over till 51 after, the roll is some kDoorRoll frames, and the slap and the roll on
+    // some 20 more. (A door's turn is 102 frames, the light's 24: a turn that fits comes within four.)
+    constexpr s32 kDoorRollFrom = 8;
+    constexpr s32 kDoorRoll = 7;
+    s32 since = 0;
+    const bool cycles = bot.SwitchCycles(door.mSwitch, &since);
+    const bool shut = bot.GetWorld().Switch(door.mSwitch) == (door.mStartClosed ? 0 : 1);
+    bool greenFits = false;
+    if (mDoorGreenAt != 0)
+    {
+        const s32 arrive = static_cast<s32>(abe.mFrame) + kDoorRoll;
+        s32 green = static_cast<s32>(mDoorGreenAt);
+        while (green < arrive)
+        {
+            green += 24;
+        }
+        greenFits = green - arrive <= 4;
+    }
+    if (cycles && shut && since >= kDoorRollFrom && since <= kDoorRollFrom + 2 && greenFits && mDoorWaits < 6000)
+    {
+        mDoorRollAt = abe.mFrame;
+        bot.Log("rolls onto the trap door by the UXB at " + std::to_string(mX) + ", " + std::to_string(since) + " frames after it shut");
+        out = TaskStep::Do(Prim::Press(toward, 4));
+        return true;
+    }
+    if (mDoorWaits++ == 0)
+    {
+        bot.Log("the UXB at " + std::to_string(mX) + " is done from the trap door beside it, which opens by turns: waits for a turn that fits its light");
+    }
+    if (mDoorWaits > 6000)
+    {
+        out = TaskStep::Failed("no turn of the trap door fits the UXB's light");
+        return true;
+    }
+    out = TaskStep::Do(Prim::Wait(1));
+    return true;
+}
+
+GreeterLureTask::~GreeterLureTask() = default;
+
+TaskStep GreeterLureTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    const World& world = bot.GetWorld();
+    const Entity* greeter = world.Find(mGreeter);
+    if (!greeter || greeter->mGone)
+    {
+        if (abe.mMove == Move::eHang)
+        {
+            return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        }
+        if (!abe.Settled())
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        bot.Log("Greeter#" + std::to_string(mGreeter) + " is gone");
+        return TaskStep::Done();
+    }
+    if (mLedge < 0 || mLedge >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no ledge");
+    }
+    const NavNode& ledge = nav.Nodes()[mLedge];
+    // (is the beam on him: the laser's box about his x)
+    bool beamOn = false;
+    for (const BeamAt& beam : world.mBeams)
+    {
+        beamOn = beamOn || (beam.mHalf == abe.mHalfScale && abe.mX >= beam.mX1 - 6 && abe.mX <= beam.mX2 + 6);
+    }
+    if (abe.mMove == Move::eHang)
+    {
+        if (!mHung)
+        {
+            mHung = true;
+            mWaits = 0;
+            bot.Log("hangs over the UXB at " + std::to_string(mUxbX) + " till Greeter#" + std::to_string(mGreeter) + "'s beam is on him");
+        }
+        if (beamOn || ++mWaits > 1500)
+        {
+            bot.Log(beamOn ? "the beam is on him: up, and the Greeter comes after him" : "no beam on him: up");
+            mAfter = 0;
+            return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (mHung)
+    {
+        // Up again: the Greeter comes, onto the bomb
+        if (!abe.Settled() || ++mAfter < 150)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        mHung = false;
+    }
+    if (bot.AbeNode() != mLedge)
+    {
+        TaskStep step;
+        if (!mGo)
+        {
+            const s32 at = mLedge;
+            mGo = std::make_unique<GoToTask>("to the ledge over the UXB", [at](s32 n)
+                                             { return n == at; });
+        }
+        if (!RunGo(mGo, bot, lastFailed, step) || step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (!abe.Settled())
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    // Down to hang from the ledge (down at the top of a hoist), from standing: crouched, down again is no hang. Pressed
+    // only for a moment: held on into the hang, it lets go of the ledge onto the bomb.
+    (void) ledge;
+    if (abe.mMove == Move::eCrouch)
+    {
+        return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+    }
+    // (not with the Greeter by the bomb already: hung there in its reach (60 from it) as it came by, he was zapped)
+    for (const BeamAt& beam : world.mBeams)
+    {
+        if (std::abs((beam.mX1 + beam.mX2) / 2 - mUxbX) < 120 && ++mWaits < 2000)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+    }
+    // (a press that doesn't get him hung, and he's asked again: counted only when he isn't hung after it)
+    if (++mHangs > 40)
+    {
+        return TaskStep::Failed("the Greeter never came onto the UXB");
+    }
+    return TaskStep::Do(Prim::Press(Btn::eDown, 3));
+}
+
 TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -16276,12 +16570,19 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         }
         return TaskStep::Failed("the UXB isn't there");
     }
+    {
+        TaskStep door;
+        if (DoorNext(bot, *uxb, door))
+        {
+            return door;
+        }
+    }
     // (under a flying mine's track he stays down throughout: up is into the mine)
     const bool mines = GoToTask::MinesOverhead(bot, bot.AbeNode());
     // Armed: rolled off the floor on the side it was armed from, at once, before the Slig is back over it (it is
     // crouched for the slap, and a roll is quick and quiet). Scrabania's path 1: "then roll to the right off the
     // ledge".
-    if (mArm && !uxb->mOff && mStand >= 0 && std::abs(abe.mY - mY) <= (mHalf ? 15 : 30) && mRollOffs < 120)
+    if (mArm && !mArmStay && !uxb->mOff && mStand >= 0 && std::abs(abe.mY - mY) <= (mHalf ? 15 : 30) && mRollOffs < 120)
     {
         mRollOffs++;
         const bool right = nav.Nodes()[mStand].mX > mX;
@@ -20454,6 +20755,50 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                                                  });
                 return Next(bot, "");
             }
+            // (AE, saving them: one on a floor over the portal's with trap doors along it that a zone opens by turns: led
+            // over them, to a cell past two of them, so that it stands on one behind him and goes down when it opens, and
+            // chanted for from there. Necrum's path 5, secret 12: "get them to Follow me onto the trapdoor ... chant to free
+            // the pair".)
+            if (bot.IsAe() && bot.SavesMudokons() && mud->mLive && mud->mLiveY < portal->mY2 - 40)
+            {
+                const NavGraph& g = bot.Nav();
+                for (s32 dir = 1; dir >= -1; dir -= 2)
+                {
+                    s32 doors = 0;
+                    s32 target = -1;
+                    bool lastDoor = false;
+                    for (s32 k = 1; k <= 8 && target < 0; k++)
+                    {
+                        const s32 n = g.NodeAt(mud->mLiveX + dir * k * cell, mud->mLiveY, mud->mHalf, 12);
+                        if (n < 0)
+                        {
+                            break;
+                        }
+                        const NavNode& at = g.Nodes()[n];
+                        const bool door = at.mTrapDoor >= 0 && Domain::ZoneCycled(g, g.Input().mFeatures[at.mTrapDoor].mSwitch, at.mX, at.mY);
+                        if (door && !lastDoor)
+                        {
+                            doors++;
+                        }
+                        lastDoor = door;
+                        if (!door && !at.mHazard && doors >= 2)
+                        {
+                            target = n;
+                        }
+                    }
+                    if (target >= 0)
+                    {
+                        mPhase = 7;
+                        mWaits = 0;
+                        bot.Log("leading Mudokon#" + std::to_string(mMud) + " onto the trap doors that open by turns, to " + std::to_string(g.Nodes()[target].mX) + "," + std::to_string(g.Nodes()[target].mY) +
+                                ": down it goes to its portal's floor");
+                        mGo = std::make_unique<GoToTask>("lead onto the trap doors", [target](s32 n)
+                                                         { return n == target; });
+                        mGo->SetLeading(true);
+                        return Next(bot, "");
+                    }
+                }
+            }
             // Either side of it will do: the one that doesn't mean walking through it (see Bot::EdgeCostFn)
             const s32 side = 3;
             const s32 px = bot.Nav().Nodes()[node].mX < portal->CentreX() ? bot.Nav().Nodes()[node].mX + 2 * side * cell : bot.Nav().Nodes()[node].mX - 2 * side * cell;
@@ -20483,7 +20828,65 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             mPhase = 0;
             return Next(bot, "");
 
+        case 7: // led onto the trap doors: till it is down on the portal's floor, then chant
+            if (!mud->mLive)
+            {
+                return TaskStep::Failed("lost the Mudokon");
+            }
+            if (mud->mLiveY < portal->mY2 - 40 && ++mWaits < 60)
+            {
+                return TaskStep::Do(Prim::Wait(10));
+            }
+            // (down there: led to the portal from its floor as any other, he goes down after it. Chanted for from the
+            // floor over it, no portal opened for it, Necrum's secret 12.)
+            bot.Log(mud->mLiveY < portal->mY2 - 40 ? "Mudokon#" + std::to_string(mMud) + " is still over the portal's floor: chanting" : "Mudokon#" + std::to_string(mMud) + " is down on the portal's floor: down after it to lead it to the portal");
+            mWaits = 0;
+            if (mud->mLiveY < portal->mY2 - 40)
+            {
+                mPhase = 4;
+                return Next(bot, "");
+            }
+            // Its birds flew off at the talk (Dove: a word said scares them): off the portal's screen and back to bring
+            // them home, not leading it, and chanted for from where he comes back. ("Roll off the screen to the right and
+            // back, then chant to free the pair.")
+            {
+                const NavGraph* g = &bot.Nav();
+                const s32 cam = g->CameraOf(portal->CentreX(), portal->mY2 - 5);
+                mPhase = 8;
+                bot.Log("Mudokon#" + std::to_string(mMud) + " is down on the portal's floor: off the screen and back for the birds, then chant");
+                mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
+                                                 { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
+                return Next(bot, "");
+            }
+
+        case 8: // off the portal's screen: back onto it
+        {
+            const NavGraph* g = &bot.Nav();
+            const s32 cam = g->CameraOf(portal->CentreX(), portal->mY2 - 5);
+            const s32 px = portal->CentreX();
+            const s32 py = portal->mY2;
+            mPhase = 9;
+            mGo = std::make_unique<GoToTask>("back onto the portal's screen", [g, cam, px, py](s32 n)
+                                             {
+                                                 const NavNode& at = g->Nodes()[n];
+                                                 return g->CameraOf(at.mX, at.mY - 5) == cam && !at.mHazard && !at.mLow && at.mTrapDoor < 0 && (std::abs(at.mX - px) > 110 || std::abs(at.mY - py) > 40);
+                                             });
+            return Next(bot, "");
+        }
+
+        case 9: // back: chant
+            mPhase = 4;
+            mWaits = 0;
+            return Next(bot, "");
+
         default: // chant
+            // Crouched (come back onto the portal's screen with a roll) he can't chant: up first. (Necrum's secret 12:
+            // crouched at 2612,460 the chant did nothing and the birds were taken for scared off.)
+            if (bot.SavesMudokons() && bot.Abe().mMove == Move::eCrouch && mStandUps < 5)
+            {
+                mStandUps++;
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
             // Brain_6_Escape: it has seen the portal open and is on its way
             if (++mWaits > 8 && mud->mState / 100 != 6 && mRespawns < 2)
             {
@@ -23191,6 +23594,10 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
     {
         if (!me)
         {
+            if (mShutIn)
+            {
+                return TaskStep::Failed("the Scrab got shut in before the floor was clear");
+            }
             bot.Log("out of the Scrab, shut in at " + std::to_string(mTrapX));
             return TaskStep::Done();
         }
@@ -23200,9 +23607,81 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Failed("lost the Scrab");
     }
+    // (save_all, AE) Until the floor is clear the Scrab is kept out of the trap: short of the foot switch that
+    // opens the trap's gate. A spinning run at a Scrab near the trap carried it over that switch, through the gate
+    // and onto the one that shuts it, so it was shut in with the rest still loose and walked at the shut gate for
+    // good (mudanchee_vault 6, the timing of the first kill).
+    s32 trapSide = 0;
+    s32 trapGate = 0;
+    s32 limit = 0;
+    if (mPhase == 2 && bot.IsAe() && bot.SavesMudokons())
+    {
+        s32 trapSwitch = 0;
+        for (const Entity& off : world.mEntities)
+        {
+            if (off.mKind != EntityKind::eFootSwitch || off.mOp != 1 || !onFloor(off))
+            {
+                continue;
+            }
+            for (const NavFeature& gate : nav.Input().mFeatures)
+            {
+                if (gate.mKind == FeatureKind::eBarrier && gate.mSolid && gate.mSwitch == off.mSwitch)
+                {
+                    trapGate = (gate.mX1 + gate.mX2) / 2;
+                    trapSide = off.CentreX() < trapGate ? -1 : 1;
+                    trapSwitch = off.mSwitch;
+                }
+            }
+        }
+        if (trapSide != 0)
+        {
+            limit = trapGate - trapSide * 40;
+            for (const Entity& on : world.mEntities)
+            {
+                if (on.mKind == EntityKind::eFootSwitch && on.mOp != 1 && on.mSwitch == trapSwitch && onFloor(on) && trapSide * (on.CentreX() - trapGate) < 0)
+                {
+                    limit = trapSide < 0 ? std::max(limit, on.mX2 + 40) : std::min(limit, on.mX1 - 40);
+                }
+            }
+            bool shut = false;
+            for (const NavFeature& gate : nav.Input().mFeatures)
+            {
+                shut = shut || (gate.mKind == FeatureKind::eBarrier && gate.mSolid && gate.mSwitch == trapSwitch && world.Switch(gate.mSwitch) != (gate.mStartClosed ? 1 : 0));
+            }
+            if (shut && trapSide * (me->mX - trapGate) > 12)
+            {
+                // (it can't get out: it is left there, and another Scrab is used if there is one)
+                bot.Log("the Scrab is shut in at " + std::to_string(me->mX) + " with the floor not clear: letting it go");
+                bot.ScrabParked(mSelf, me->mX);
+                mShutIn = true;
+                mPhase = 4;
+                return TaskStep::Do(Prim::Wait(10));
+            }
+        }
+    }
+    // How far it may go towards the trap
+    const auto room = [&]() -> s32
+    {
+        return trapSide < 0 ? me->mX - limit : limit - me->mX;
+    };
     const auto hold = [&](s32 x, u32 extra, s32 frames) -> TaskStep
     {
-        return TaskStep::Do(Prim::Wait(frames, static_cast<u32>(x > me->mX ? Btn::eRight : Btn::eLeft) | extra));
+        const s32 dir = x > me->mX ? 1 : -1;
+        if (trapSide != 0 && dir == trapSide)
+        {
+            // (a run makes about eight a frame, a walk three)
+            const bool run = (extra & Btn::eRun) != 0;
+            const s32 allowed = room() / (run ? 8 : 3);
+            if (allowed < frames)
+            {
+                if (allowed < (run ? 6 : 1))
+                {
+                    return TaskStep::Do(Prim::Wait(4));
+                }
+                frames = allowed;
+            }
+        }
+        return TaskStep::Do(Prim::Wait(frames, static_cast<u32>(dir > 0 ? Btn::eRight : Btn::eLeft) | extra));
     };
     if (mPhase == 2)
     {
@@ -23308,6 +23787,13 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
             mLeft.push_back(target->mId);
             return TaskStep::Do(Prim::Wait(4));
         }
+        // (save_all) One in the trap is out of reach as well: the Scrab is not to go in there
+        if (trapSide != 0 && trapSide * (tx - trapGate) > 0)
+        {
+            bot.Log(std::string(isScrab ? "Scrab #" : "Fleech #") + std::to_string(target->mId) + " is in the trap, out of the Scrab's reach: left");
+            mLeft.push_back(target->mId);
+            return TaskStep::Do(Prim::Wait(4));
+        }
         // (a Fleech that sleeps is come at like a Scrab, with the power and at a run: it wakes as the gate before
         // it opens and is up the nearest hoist in forty frames. One that is awake and near is stamped on.)
         if (!isScrab && (dist <= 60 || mFleechRuns >= 2))
@@ -23329,9 +23815,10 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
         // Another Scrab: the howl first, from out of its reach, then at it at a run, spinning
         if (!mCharged)
         {
-            if (seen && dist < 180)
+            const s32 away = tx > me->mX ? -1 : 1;
+            if (seen && dist < 180 && (trapSide == 0 || away != trapSide || room() > 60))
             {
-                // (too near to stand and howl: back off)
+                // (too near to stand and howl: back off, but not into the trap)
                 return TaskStep::Do(Prim::Wait(6, static_cast<u32>(tx > me->mX ? Btn::eLeft : Btn::eRight) | Btn::eRun));
             }
             if (!seen && dist > 260)

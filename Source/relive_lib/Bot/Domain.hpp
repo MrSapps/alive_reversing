@@ -120,7 +120,10 @@ enum class StepKind : u8
     eKill,      // slap Mudokon mEntity until it is dead
     eRocks,     // jump into rock sack mEntity and pick up what falls out
     eBlow,      // throw rocks at mine mEntity until it goes off
-    eDisarm,    // turn UXB mEntity off with a slap, crouched in the cell mEdge beside it (mOther 1: on, one that is off)
+    eDisarm,    // turn UXB mEntity off with a slap, crouched in the cell mEdge beside it (mOther 1: on, one that is off; 2: on,
+                // for a Greeter, and stayed by)
+    eGreeterLure, // AE: hang from the ledge over UXB mEntity (on), from the cell mEdge over it, till Greeter mOther's beam
+                  // is on him, and pull up: it comes after him onto the UXB (GreeterLureTask)
     eSend,      // call blind Mudokon mEntity so that it walks to wheel mOther, and tell it to work
     eMudLever,  // say hello and work to Mudokon mEntity, which stands a cell from Lever mOther, from two cells of it
     eBurstSlig, // go to cell mEdge, off the floor of Slig mEntity on its screen, take it over by chanting and burst it
@@ -932,6 +935,14 @@ struct Domain final
     static std::vector<ThrowSpot> ThrowSpots(const NavGraph& nav, s32 x, s32 y, bool half, const World* world = nullptr);
     // A Mudokon that pulls the lever by it in anger, and has not been told sorry
     static bool AngryWorker(const Entity& mud);
+    // AE: a switch that an invisible switch toggles over and over while he is in its zone (the zone sets it going again
+    // as soon as it has fired: InvisibleSwitch::VUpdate), with trap doors of that switch in it: they open and shut by turns
+    // as long as he is on that screen. (x, y): where he is, or the cell in question. Necrum's path 5, secret 12: the zone
+    // of sw22 over the whole of camera 12 and its three trap doors, "roll to the UXB, deactivate it, and roll forward
+    // before the trapdoor drops away".
+    static bool ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y);
+    // AE save_all: a sick Mudokon while he has no healing power (World::CantCure): it is left out of every plan
+    static bool SickForNow(const NavGraph& nav, const World& world, const Entity& mud);
     // ledDown (AE save_all): blind Mudokons with no way to the wheels as they stand, and the cell of their portal's floor they
     // would stand at once led down there (Key::LedDown): one of the team from there, with that as a precondition
     static bool PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown = nullptr);

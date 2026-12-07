@@ -3075,7 +3075,10 @@ void NavGraph::Build(const NavInput& input)
                 const s32 below = belowLine >= 0 ? NodeOnLine(belowLine, hx) : -1;
                 // (a drop no deeper than a hoist's: the drop from hanging there is 108. Not the falls of 380 and more past
                 // ledges under the edges of the Rupture Farms return's path 7, into a lever's pocket with no way out.)
-                if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && by - f.mY1 <= (mInput.mIsAe ? 180 : 130))
+                // (AE: the drop at his scale. Half scale, 140 down from the ledge is 280 of his: off the ledge at 292,320 of
+                // the Mudanchee vault's path 2 he hung, let go and died on 460.)
+                const s32 drop = (by - f.mY1) * (mInput.mIsAe && n.mHalf ? 2 : 1);
+                if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && drop <= (mInput.mIsAe ? 180 : 130))
                 {
                     AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
                     edges.back().mHung = true;

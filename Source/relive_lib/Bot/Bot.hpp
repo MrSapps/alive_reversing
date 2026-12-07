@@ -497,8 +497,13 @@ public:
         {
             *sinceChange = last < 0 ? 100000 : static_cast<s32>(mAbe.mFrame) - last;
         }
-        return recent >= 3;
+        return recent >= 3 || ZoneCyclesHere(sw);
     }
+    // AE, saving them: a switch that the zone he is in toggles over and over (Domain::ZoneCycled), from the moment he is
+    // in it, before it has been seen to turn over
+    bool ZoneCyclesHere(s32 sw) const;
+    // AE: the motion detectors' beams about him are all of Greeters a shut slam door keeps from him (BeamHolds)
+    bool PennedGreeterBeams() const;
     // Whether an edge of this path's graph is one he was stopped on and keeps off
     bool Banned(s32 edge) const
     {
