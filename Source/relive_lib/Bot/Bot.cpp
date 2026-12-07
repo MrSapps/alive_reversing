@@ -1380,6 +1380,19 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                                                                                            { return n == start; }),
                                                   std::make_unique<RunThroughTask>(left, target.mX, target.mY));
         }
+        case StepKind::eDropPast:
+        case StepKind::eRollPast:
+        {
+            // (to the top of the drop, or to the cell off the Slig's screen to roll in from, then past it: SligRollPastTask)
+            const NavGraph& nav = mKnow->mNav;
+            const bool out = step.mKind == StepKind::eRollPast;
+            const s32 start = out ? static_cast<s32>(step.mOther) : nav.Edges()[step.mEdge].mFrom;
+            const s32 to = out ? nav.Edges()[step.mEdge].mTo : static_cast<s32>(step.mOther);
+            const s32 wait = out ? static_cast<s32>(step.mTarget) - 1 : -1;
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
+                                                                                           { return n == start; }),
+                                                  std::make_unique<SligRollPastTask>(action.mName, out, step.mEntity, step.mEdge, start, wait, to));
+        }
         case StepKind::eLeadOff:
         {
             auto lead = std::make_unique<RescueTask>(step.mEntity, step.mOther);
@@ -1763,6 +1776,59 @@ bool Bot::Replan(BaseMap& map)
 
     std::string misses;
     Goap::Plan best = KeptPlan(domain, actions, order.size());
+    // (AE, with every Mudokon to save: nor once one that was left as it was for something else then is free of that and
+    // can be got at: it is weighed against the plan while he is by it. The Mines' path 1: the two wired Mudokons of the
+    // wheels of 110, free once they had turned them, were left there for the plan for #6001 far off, and the door of 66
+    // behind which they are was shut for good when its Slig died. The walkthrough: "Have them both Work to operate them,
+    // then bring them ahead to the next portal and free them".)
+    std::set<u32> wantedNow;
+    for (const auto& entry : mIsAe && SavesMudokons() ? order : NoneOf<std::pair<s32, std::size_t>>())
+    {
+        const Goap::Fact& fact = goals[entry.second].second[0];
+        if (Domain::WantedAsItIs(domain.mStart, fact, actions, false))
+        {
+            wantedNow.insert(fact.mKey);
+        }
+        else if (best.mFound && mKeptWanted.count(fact.mKey) != 0)
+        {
+            Log(goals[entry.second].first + " is no longer wanted as it is: the plan for " + mKeptGoalName + " thought out again");
+            best = Goap::Plan{};
+            // (it first, and the ones that stood by it with it: the wheels of 110 had #32003 in the plan's team and
+            // #32002 tagging along, both at the wheels after. Weighed by cost alone the plan for #6001 came first again.)
+            mFreed.insert(fact.mKey);
+            if (const Entity* freed = mWorld.Find(fact.mKey - Key::Mud(0)))
+            {
+                const s32 fx = freed->mLive ? freed->mLiveX : freed->CentreX();
+                const s32 fy = freed->mLive ? freed->mLiveY : freed->mY2;
+                for (const Entity& e : mWorld.mEntities)
+                {
+                    const s32 ex = e.mLive ? e.mLiveX : e.CentreX();
+                    const s32 ey = e.mLive ? e.mLiveY : e.mY2;
+                    if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == freed->mHalf && std::abs(ex - fx) <= 150 && std::abs(ey - fy) <= 30)
+                    {
+                        mFreed.insert(Key::Mud(e.mId));
+                    }
+                }
+            }
+        }
+    }
+    // (the ones come free first, while they are still to be got at)
+    if (!mFreed.empty())
+    {
+        std::set<u32> still;
+        for (const auto& entry : order)
+        {
+            const u32 key = goals[entry.second].second[0].mKey;
+            if (mFreed.count(key) != 0)
+            {
+                still.insert(key);
+            }
+        }
+        mFreed = still;
+        std::stable_partition(order.begin(), order.end(), [&](const std::pair<s32, std::size_t>& entry)
+                              { return mFreed.count(goals[entry.second].second[0].mKey) != 0; });
+    }
+    bool tookFreed = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     const bool keptOn = best.mFound;
 
@@ -1890,31 +1956,56 @@ bool Bot::Replan(BaseMap& map)
         const auto& goal = goals[entry.second];
         // Something else has a use for this Mudokon as it is (its rescue sets a switch, or it is one of the hands
         // for a set of wheels): it is left for that, whether or not the whole way out is known yet
-        bool wanted = false;
-        const Goap::Fact asItIs{goal.second[0].mKey, 0};
-        for (const Goap::Action& a : actions)
-        {
-            bool needs = false;
-            bool same = false;
-            bool more = false;
-            for (const Goap::Fact& p : a.mPre)
-            {
-                needs = needs || p == asItIs;
-            }
-            for (const Goap::Fact& e : a.mEffects)
-            {
-                same = same || e == goal.second[0];
-                more = more || e.mKey != asItIs.mKey;
-            }
-            wanted = wanted || (needs && !same && more);
-        }
+        // (AE, with every Mudokon to save: only for what can't be had another way once it is saved, Domain::WantedAsItIs)
+        const bool wanted = Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, mIsAe && SavesMudokons());
         if (wanted)
         {
             misses += goal.first + ": something else needs it as it is; ";
             continue;
         }
-        const Goap::Plan plan = Goap::Planner::Find(domain.mStart, goal.second, actions);
-        if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || plan.mCost < best.mCost))
+        Goap::Plan plan = Goap::Planner::Find(domain.mStart, goal.second, actions);
+        // AE, a run that saves Mudokons: not down where there is no coming back from, unless the way back is planned with it.
+        // The Mines' path 4: off 1612,460 into Secret 6 by the hop that hangs and lets go (NavInput::mSaves), whose way back
+        // is the well up to the mine of 1812,460, there still: shut in. ("Blow up the mines ... then jump across the gap so
+        // that you hang from the far edge.") Back to where the hop was from, with the rest of the goal.
+        std::vector<Goap::Fact> facts = goal.second;
+        for (std::size_t k = 0; mIsAe && SavesMudokons() && mKnow && plan.mFound && k < plan.mSteps.size(); k++)
+        {
+            const Goap::Action& a = actions[plan.mSteps[k]];
+            const DomainStep& st = domain.mSteps[a.mTag];
+            if (st.mKind != StepKind::eCross || st.mEdge < 0)
+            {
+                continue;
+            }
+            const NavEdge& e = mKnow->mNav.Edges()[st.mEdge];
+            const NavNode& from = mKnow->mNav.Nodes()[e.mFrom];
+            if (e.mKind != EdgeKind::eHop || !e.mHung || mKnow->mNav.Nodes()[e.mTo].mY <= from.mY + 30)
+            {
+                continue;
+            }
+            s32 region = -1;
+            for (const Goap::Fact& p : a.mPre)
+            {
+                region = p.mKey == Key::kRegion ? p.mValue : region;
+            }
+            if (region < 0 || Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kRegion, region}}, actions).mFound)
+            {
+                break;
+            }
+            facts.push_back({Key::kRegion, region});
+            plan = Goap::Planner::Find(domain.mStart, facts, actions);
+            if (!plan.mFound)
+            {
+                misses += goal.first + ": no coming back from it; ";
+            }
+            break;
+        }
+        if (!plan.mFound && facts.size() > goal.second.size())
+        {
+            continue;
+        }
+        const bool freedGoal = mFreed.count(goal.second[0].mKey) != 0;
+        if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || (freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -1923,7 +2014,8 @@ bool Bot::Replan(BaseMap& map)
             }
             best = plan;
             bestGoal = goal.first;
-            bestFacts = goal.second;
+            bestFacts = facts;
+            tookFreed = freedGoal;
             plansFound++;
         }
         else if (!plan.mFound)
@@ -2352,6 +2444,45 @@ bool Bot::Replan(BaseMap& map)
                         continue;
                     }
                 }
+                // (AO: nor a plain sack of rocks whose way goes on foot over the screen of a Slig in the background that
+                // shoots into the foreground (Domain::ZShotScreen), from off it: there and back again past it for a hedge.
+                // Scrabania's path 6, the UXB of 2539 off and the beast ready at 2313 for path 7: sent back over the
+                // screen of the two Sligs at 1690 to the sack of 4511,797, he hopped in, had the lift away from 1757, saw no
+                // way out to path 7 and went back to path 4, stuck going to and fro. The guide takes no rock there.)
+                if (plainRocks && !machine && stock.mFound && mKnow && !mAbe.mRiding && AbeNode() >= 0 && !Domain::ZShotScreen(mKnow->mNav, mWorld, AbeNode()))
+                {
+                    const NavGraph& nav = mKnow->mNav;
+                    s32 at = AbeNode();
+                    s32 shotAt = -1;
+                    for (const s32 a : stock.mSteps)
+                    {
+                        const DomainStep& step = domain.mSteps[actions[static_cast<std::size_t>(a)].mTag];
+                        if (step.mKind != StepKind::eCross || step.mEdge < 0)
+                        {
+                            continue;
+                        }
+                        const NavEdge& edge = nav.Edges()[step.mEdge];
+                        std::vector<s32> way;
+                        if (at >= 0 && shotAt < 0 && nav.FindPath(at, edge.mFrom, EdgeCostFn(), way))
+                        {
+                            for (const s32 w : way)
+                            {
+                                const s32 n = nav.Edges()[w].mTo;
+                                shotAt = shotAt < 0 && !nav.Nodes()[n].mRide && Domain::ZShotScreen(nav, mWorld, n) ? n : shotAt;
+                            }
+                        }
+                        at = edge.mTo;
+                    }
+                    if (shotAt >= 0)
+                    {
+                        if (mStockPastSligs.insert({pathKey, st.mEntity}).second)
+                        {
+                            Log("not stocking up from #" + std::to_string(st.mEntity) + ": its way goes on foot over the screen of the Slig in the background at " +
+                                std::to_string(nav.Nodes()[shotAt].mX) + "," + std::to_string(nav.Nodes()[shotAt].mY));
+                        }
+                        continue;
+                    }
+                }
                 if (stock.mFound && !stock.mSteps.empty())
                 {
                     best = stock;
@@ -2474,6 +2605,7 @@ bool Bot::Replan(BaseMap& map)
         mKeptGoalName = bestGoal;
         mKeptForMudokon = !bestFacts.empty() && bestFacts[0].mKey >= 1000000;
         mKeptOpen = openGoals;
+        mKeptWanted = wantedNow;
     }
     // The power to go invisible, and a step ahead that wants him unseen: kept for that, and used as late as can
     // be (it lasts some 390 frames and the way from there to safety is about that long): before that step or
@@ -3019,6 +3151,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
             if (GameView::ReadPath(map, destPath, input, world))
             {
                 NavGraph nav;
+                input.mSaves = SavesMudokons();
                 nav.Build(input);
                 // Where Abe comes in: the door or well this one is paired with, else anywhere on its camera
                 s32 entry = -1;
@@ -3467,10 +3600,42 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
     }
+    // AO: a Scrab that waits before it strikes (ScrabReaches leaves those out: they are timed or run from), after him
+    // and stood still facing a wall or a ceiling too low for it on its floor: it was stopped there, and it stays so,
+    // facing that way, while he is anywhere about. It has him at once by it, its wait spent, so the cells by it are not
+    // gone to from elsewhere; a way round is. The Scrabanian Temple's path 2 (the guide's door #1): after the torch's
+    // lever at 1589,798 the Scrab stood at 1489 by the low way of 1514..1564, and had him at the hoist of 1514 on the
+    // way to the bells 54 times in a run. Round by the hoist at 340 and the ledges of 706 and 698 he got there with no
+    // death: "climb where you see the falling debris. Hang from the ledge until the Scrab moves to the right then climb
+    // up and run to the right jumping and grabbing the ledge". (Not by where he is: worked out from him, the cells
+    // were left out near it and not far off, and he went to and fro between the two ways for good.)
+    std::vector<std::array<s32, 3>> guards;
+    for (const ScrabAt& scrab : mIsAe || !mKnow ? NoneOf<ScrabAt>() : mWorld.mScrabs)
+    {
+        const Entity* en = scrab.mId != 0 ? mWorld.Find(scrab.mId) : nullptr;
+        const bool stood = scrab.mMotion == 0 || scrab.mMotion == 26 || scrab.mMotion == 122;
+        if (!en || en->mInputs[0] < 30 || !scrab.mChasing || !stood || scrab.mPossessed || scrab.mFighting)
+        {
+            continue;
+        }
+        const NavGraph& nav = mKnow->mNav;
+        const s32 step = NavGraph::GridStep(scrab.mHalf);
+        const s32 dir = scrab.mFacesLeft ? -1 : 1;
+        bool stopped = Domain::WallBetween(nav, scrab.mX, scrab.mX + dir * 4 * step, scrab.mY, scrab.mHalf);
+        for (s32 k = 1; k <= 3 && !stopped; k++)
+        {
+            const s32 n = nav.NodeAt(scrab.mX + dir * k * step, scrab.mY, scrab.mHalf, 10);
+            stopped = n >= 0 && nav.Nodes()[n].mLow;
+        }
+        if (stopped)
+        {
+            guards.push_back({scrab.mX, scrab.mY, scrab.mHalf ? 1 : 0});
+        }
+    }
     // (AE, with lifts called back with their levers here, World::mCallLifts: onto a stop of a lift's mover with the lift there is
     // open whichever way the mover's switch is, as Domain has it)
     const bool callLifts = mIsAe && know && know->mCallLifts;
-    const auto firstBase = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, callLifts](const NavEdge& e) -> s32
+    const auto firstBase = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, guards, callLifts](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -3775,6 +3940,29 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             *refused = __LINE__;
             return -1;
+        }
+        // (nor to by a Scrab after him that was stopped, see guards: the low cells by it too, where he is had crouched;
+        // past Scrabs too, the way a timed crossing is looked for, ScrabWaryTask: through the low way by it, one was
+        // waited 5,000 frames for there and gone anyway, where the way round wants no waiting)
+        if (only->empty() && !guards.empty())
+        {
+            const auto guarded = [&guards, know](const NavNode& at)
+            {
+                for (const std::array<s32, 3>& g : guards)
+                {
+                    const s32 scale = g[2] != 0 ? 2 : 1;
+                    if ((g[2] != 0) == at.mHalf && std::abs(g[1] - at.mY) * scale <= 30 && std::abs(g[0] - at.mX) * scale <= 75 && !Domain::WallBetween(know->mNav, g[0], at.mX, at.mY, at.mHalf))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (guarded(to) && !guarded(from))
+            {
+                *refused = __LINE__;
+                return -1;
+            }
         }
         // Onto a floor Sligs watch with no shadow to go by (Domain::SligWatched): only unseen
         // (with the power in hand too, whatever step it is kept for: the chant comes before he is on it,
@@ -4657,7 +4845,9 @@ void Bot::EnsureKnowledge(BaseMap& map)
     if (it == mKnowledge.end())
     {
         PathKnowledge know;
-        know.mNav.Build(GameView::BuildNavInput(map));
+        NavInput input = GameView::BuildNavInput(map);
+        input.mSaves = SavesMudokons();
+        know.mNav.Build(input);
         it = mKnowledge.emplace(key, std::move(know)).first;
         mVisitedPaths.insert(key);
         Log("nav graph for " + GameView::LevelName(mAbe.mLevel) + " " + std::to_string(mAbe.mPath) + ": " + std::to_string(it->second.mNav.Nodes().size()) + " cells, " + std::to_string(it->second.mNav.Edges().size()) + " edges");
@@ -8113,6 +8303,12 @@ std::unique_ptr<Task> Bot::MakeReflex()
     {
         return nullptr;
     }
+    // (AE: nor while he rolls past a Slig just made, Domain's SligRollPasts: the roll is the way past it. A run off its floor
+    // from in front of it, as the reflex has it, is into its shots.)
+    if (mIsAe && (mTaskAction.rfind("Drop past Slig#", 0) == 0 || mTaskAction.rfind("Roll past Slig#", 0) == 0))
+    {
+        return nullptr;
+    }
     // (nor while he goes from shadow to shadow timed by the Sligs' beats, BeatWayTask: the timing is the way past them, and
     // stood in the open waiting for one to walk off, he is where the task wants him)
     if (!mIsAe && mTask && mTask->Name().rfind(BeatWayTask::Prefix(), 0) == 0)
@@ -8643,6 +8839,17 @@ void Bot::Think(BaseMap& map)
                 else
                 {
                     mDoneAgain = 0;
+                }
+                // (AE, a run that saves Mudokons: a use done over and over, whose switch is back as it was each time it is planned
+                // again, is given up for good. The Mines' path 4, Secret 7: the four wheels by the lift of 179, turned one by one,
+                // each off again once the next was turned; 21001 and 21002 by turns for 30,000 frames.)
+                if (mIsAe && SavesMudokons() && mAuto && mTask->Name().rfind("Use #", 0) == 0 && mTaskAction.rfind("Use ", 0) == 0 && mTaskAction.find(" and at once ") == std::string::npos &&
+                    ++mUsesDone[std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " " + mTaskAction] >= 6)
+                {
+                    Log("action_failed: " + mTask->Name() + ": done 6 times, and wanted again each time");
+                    mFailedActions[mTaskAction] = 2;
+                    mFailedTotal[mTaskAction] = 6;
+                    mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
                 }
                 mDoneAgainName = mTask->Name();
                 mDoneAgainFrame = mAbe.mFrame;

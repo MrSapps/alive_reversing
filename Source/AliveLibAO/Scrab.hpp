@@ -243,6 +243,11 @@ public:
     {
         return mBrainState == &Scrab::Brain_Fighting;
     }
+    // (and after him: it stays so, stood where it was stopped, while he is anywhere on its floor's level)
+    bool Chasing() const
+    {
+        return mBrainState == &Scrab::Brain_ChasingEnemy;
+    }
 
 public:
 

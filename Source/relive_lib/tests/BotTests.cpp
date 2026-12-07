@@ -1445,6 +1445,46 @@ TEST(BotTasks, AUxbUnderAHopIsFoundWhileItIsOn)
     EXPECT_EQ(DisarmTask::Under(world, 1762, 1687, 1400, false), nullptr);
 }
 
+TEST(BotTasks, AUxbOnAWayIsTheOneItsHopGoesOver)
+{
+    // A floor with a UXB in the middle of it: the walk over it waits for it to be off, the hop goes over it on
+    // (Mines path 1: Mudokon#8005 led west past the UXBs at 1663 and 1713, which they can't hop, so they are
+    // turned off for them first)
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    NavFeature bomb = Feature(FeatureKind::eHazard, 400, 80, 424, 104);
+    bomb.mSwitch = World::HazardSwitch(6003);
+    in.mFeatures.push_back(bomb);
+    NavGraph g;
+    g.Build(in);
+    const auto unconditioned = [&g](const NavEdge& e) -> s32
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        return g.Condition(e, &sw, &value) ? -1 : e.mCost;
+    };
+    std::vector<s32> way;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(312, 100, false), g.NodeAt(512, 100, false), unconditioned, way)) << g.Text();
+
+    World world;
+    UxbAt uxb;
+    uxb.mX = 412;
+    uxb.mY = 100;
+    world.mUxbs.push_back(uxb);
+    const UxbAt* on = DisarmTask::OnWay(world, g, way);
+    ASSERT_NE(on, nullptr);
+    EXPECT_EQ(on->mX, 412);
+
+    // Once it is off, or on a way that doesn't go over it, none
+    world.mUxbs[0].mOff = true;
+    EXPECT_EQ(DisarmTask::OnWay(world, g, way), nullptr);
+    world.mUxbs[0].mOff = false;
+    std::vector<s32> before;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(112, 100, false), g.NodeAt(312, 100, false), unconditioned, before));
+    EXPECT_EQ(DisarmTask::OnWay(world, g, before), nullptr);
+    EXPECT_EQ(DisarmTask::OnWay(world, g, {}), nullptr);
+}
+
 TEST(BotTasks, ASligWatchesItsOwnFloorWhenAwake)
 {
     World world;
@@ -1598,6 +1638,83 @@ TEST(BotTasks, ATeleporterLeadsToAFloorNotSeenYet)
     // Not back to where it has been, and not one that is off its floor
     EXPECT_EQ(ClearSligTask::NextTeleporter(g, world, 400, 700, 200, false, {first, second}, nullptr), nullptr);
     EXPECT_EQ(ClearSligTask::NextTeleporter(g, world, 150, 300, 100, false, {first}, nullptr), nullptr);
+}
+
+// The Mines' path 1: the Slig of 812,1140 taken where it woke, its floor's teleporter, and the Slig of 3012..3287 under the
+// orb by #33006
+TEST(BotTasks, ASligTakenWhereItWokeIsSentRoundToOneThatKeepsAMudokonForGood)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 300, 100, 0));
+    in.mLines.push_back(Line(400, 200, 700, 200, 0));
+    in.mLines.push_back(Line(760, 200, 1490, 200, 0));
+    in.mLines.push_back(Line(0, 230, 300, 230, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity a = MakeEntity(EntityKind::eTeleporter, 1, 100, 80, 124, 100);
+    a.mCamera = 1;
+    a.mInputs[0] = 2;
+    a.mInputs[1] = 10;
+    a.mInputs[2] = 11;
+    world.mEntities.push_back(a);
+    Entity b = MakeEntity(EntityKind::eTeleporter, 2, 500, 180, 524, 200);
+    b.mCamera = 2;
+    b.mInputs[0] = 1;
+    b.mInputs[1] = 11;
+    b.mInputs[2] = 10;
+    world.mEntities.push_back(b);
+    Entity keeper = MakeEntity(EntityKind::eSlig, 3, 1200, 180, 1224, 200);
+    keeper.mBeatMin = 1140;
+    keeper.mBeatMax = 1460;
+    world.mEntities.push_back(keeper);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 4, 1300, 120, 1324, 144));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 5, 1250, 180, 1274, 200));
+    SligAt me;
+    me.mX = 212;
+    me.mY = 100;
+    me.mPossessed = true;
+    me.mId = 6;
+
+    EXPECT_TRUE(ClearSligTask::RaidFromHere(g, world, me));
+    // Not from a floor with no teleporter on it
+    SligAt below = me;
+    below.mY = 230;
+    EXPECT_FALSE(ClearSligTask::RaidFromHere(g, world, below));
+    // Nor for one whose beat goes off its screen (it is waited out), one with no orb by it (it is chanted at), one
+    // asleep, or one with no Mudokon left on its floor
+    world.mEntities[2].mBeatMin = 900;
+    EXPECT_FALSE(ClearSligTask::RaidFromHere(g, world, me));
+    world.mEntities[2].mBeatMin = 1140;
+    world.mEntities[3].mGone = true;
+    EXPECT_FALSE(ClearSligTask::RaidFromHere(g, world, me));
+    world.mEntities[3].mGone = false;
+    world.mEntities[2].mState = 1;
+    EXPECT_FALSE(ClearSligTask::RaidFromHere(g, world, me));
+    world.mEntities[2].mState = 0;
+    world.mEntities[4].mGone = true;
+    EXPECT_FALSE(ClearSligTask::RaidFromHere(g, world, me));
+}
+
+// The Mines' path 1: #33001 by the lever of 115 that Abe can pull too, and the wired Mudokons of the wheels of 110
+TEST(BotDomain, AMudokonIsWantedAsItIsOnlyForWhatCantBeHadWithoutIt)
+{
+    const u32 here = Key::kRegion;
+    const Goap::Fact saved{Key::Mud(7), 1};
+    std::vector<Goap::Action> actions;
+    actions.push_back({"Rescue", {{here, 1}, {Key::Mud(7), 0}}, {saved}, 400});
+    actions.push_back({"Have it work the lever", {{here, 1}, {Key::Mud(7), 0}, {Key::Switch(115), 0}}, {{Key::Switch(115), 1}}, 100});
+    Goap::State start;
+    start.Set(here, 1);
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, false));
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true));
+    // Abe can pull it as well: no use of it, once that is looked at
+    actions.push_back({"Use the lever", {{here, 1}, {Key::Switch(115), 0}}, {{Key::Switch(115), 1}}, 100});
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, false));
+    EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, true));
+    // Nothing wants it as it is
+    actions.erase(actions.begin() + 1);
+    EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, false));
 }
 
 TEST(BotDomain, AMudokonIsSentThroughAPortalItCanWalkTo)
@@ -2343,6 +2460,63 @@ TEST(BotDomain, ABlindMudokonsWayNeedsTheDrillOnItStopped)
     EXPECT_TRUE(way.empty());
 }
 
+// (AE, saving them: the Mines' path 4, the blind Mudokon of 562,2020 brought back up the lift of 400..476, which no
+// switch brings down: Abe rides it to it)
+TEST(BotDomain, ABlindMudokonRidesALiftAbeBringsToIt)
+{
+    NavGraph g;
+    g.Build(WheelsOverALift());
+    World world;
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 20, 600, 80, 624, 104);
+    portal.mRescuePortal = true;
+    const s32 from = g.NodeAt(212, 300, false);
+    ASSERT_GE(from, 0);
+    std::vector<s32> way;
+    // Up the lift: not without Abe to bring it
+    EXPECT_FALSE(Domain::BlindWay(g, world, from, portal, false, way));
+    ASSERT_TRUE(Domain::BlindWay(g, world, from, portal, false, way, true));
+    bool ride = false;
+    for (const s32 idx : way)
+    {
+        ride = ride || g.Edges()[idx].mKind == EdgeKind::eLift;
+    }
+    EXPECT_TRUE(ride);
+    // It is brought down to the Mudokon's floor first
+    const s32 bring = Domain::BlindLiftAway(g, world, way);
+    ASSERT_GE(bring, 0);
+    EXPECT_EQ(g.Nodes()[bring].mY, 300);
+    EXPECT_FALSE(Domain::BlindWay(g, world, from, portal, true, way));
+    // Once it is there, it is walked on and ridden up as things are
+    world.mLifts.push_back({304, 371, 300});
+    ASSERT_TRUE(Domain::BlindWay(g, world, from, portal, true, way));
+    EXPECT_LT(Domain::BlindLiftAway(g, world, way), 0);
+}
+
+// (the Mines' path 4, secret 6: Lever#17002 of switch 170 opens and shuts the trap doors of 171 and 172 through a timer)
+TEST(BotDomain, ATrapDoorsLeverIsFoundThroughATimer)
+{
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 1, 100, 80, 176, 104);
+    lever.mSwitch = 170;
+    lever.mOp = 2;
+    Entity timer = MakeEntity(EntityKind::eSwitchLogic, 2, 200, 80, 224, 104);
+    timer.mSwitch = 171;
+    timer.mInputs[0] = 170;
+    timer.mHoldOnly = true;
+    world.mEntities = {lever, timer};
+    s32 leverSwitch = 0;
+    const Entity* found = Domain::SwitchLever(world, 171, false, &leverSwitch);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->mId, 1u);
+    EXPECT_EQ(leverSwitch, 170);
+    ASSERT_NE(Domain::SwitchLever(world, 170, false, &leverSwitch), nullptr);
+    EXPECT_EQ(leverSwitch, 170);
+    // Nothing for another switch, nor for a lever that only sets it one way
+    EXPECT_EQ(Domain::SwitchLever(world, 172, false, &leverSwitch), nullptr);
+    world.mEntities[0].mOp = 0;
+    EXPECT_EQ(Domain::SwitchLever(world, 171, false, &leverSwitch), nullptr);
+}
+
 TEST(BotDomain, APortalIsStoodByOnItsOwnSideOfAWall)
 {
     NavInput in;
@@ -2845,6 +3019,113 @@ TEST(BotDomain, TheMineCarNeedsTheDoorsAcrossItsTrackOpen)
     EXPECT_TRUE(ride) << domain.Text();
 }
 
+TEST(BotDomain, SavingMudokonsTheCarIsRiddenToAStretchOfItsFloorWalledOffForHimToo)
+{
+    // The Mines' path 5: a car floor with walls across his floor at 300 and 600; the middle stretch has no end of the
+    // car's floor in it, so only riding to it as a stretch gets him there
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 900, 100, 0));
+    in.mLines.push_back(Line(0, 80, 900, 80, 11));
+    in.mLines.push_back(Line(300, 0, 300, 200, 1));
+    in.mLines.push_back(Line(600, 0, 600, 200, 1));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMineCar, 7, 100, 80, 124, 100));
+    const s32 middle = g.NodeAt(450, 100, false);
+    ASSERT_GE(middle, 0);
+    for (const bool saves : {false, true})
+    {
+        const Domain domain = Domain::Build(g, world, g.NodeAt(112, 100, false), nullptr, false, saves);
+        bool toMiddle = false;
+        // (and on from there to the far end, where the car was left: he can't get into the middle but by car)
+        bool onFromMiddle = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep& step = domain.mSteps[a.mTag];
+            toMiddle = toMiddle || (step.mKind == StepKind::eRide && domain.mRegions[step.mEdge] == domain.mRegions[middle]);
+            bool fromMiddle = false;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                fromMiddle = fromMiddle || (f.mKey == Key::kRegion && f.mValue == domain.mRegions[middle] + 1);
+            }
+            onFromMiddle = onFromMiddle || (step.mKind == StepKind::eRide && fromMiddle && g.Nodes()[step.mEdge].mX > 600);
+        }
+        EXPECT_EQ(toMiddle, saves) << domain.Text();
+        EXPECT_EQ(onFromMiddle, saves) << domain.Text();
+    }
+}
+
+// The Mines' path 10: the car comes down onto the screen of blind Mudokons that a Slig walks among. Saving them, the
+// ride there waits on that Slig, shot from behind by the half-scale Slig over it, taken over from a ledge.
+static void CarStopSligScene(NavGraph& g, World& world)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(500, 600, 1350, 600, 4));
+    in.mLines.push_back(Line(1050, 560, 1120, 560, 4));
+    in.mLines.push_back(Line(250, 720, 1550, 720, 0));
+    in.mLines.push_back(Line(260, 700, 1540, 700, 11));
+    in.mLines.push_back(Line(1700, 720, 2400, 720, 0));
+    in.mLines.push_back(Line(1710, 700, 2390, 700, 11));
+    g.Build(in);
+    Entity sleeper = MakeEntity(EntityKind::eSlig, 19002, 933, 580, 957, 604);
+    sleeper.mHalf = true;
+    sleeper.mState = 1;
+    world.mEntities.push_back(sleeper);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 20008, 1275, 700, 1299, 724));
+    for (const s32 x : {1175, 1300})
+    {
+        Entity mud = MakeEntity(EntityKind::eMudokon, static_cast<u32>(20000 + x), x, 700, x + 24, 724);
+        mud.mBlind = true;
+        world.mEntities.push_back(mud);
+    }
+    world.mEntities.push_back(MakeEntity(EntityKind::eMineCar, 25000, 2000, 700, 2024, 724));
+    // (and a lever by the sleeper: its pull wakes it)
+    Entity lever = MakeEntity(EntityKind::eLever, 19001, 854, 580, 894, 604);
+    lever.mHalf = true;
+    lever.mSwitch = 221;
+    lever.mOp = 2;
+    world.mEntities.push_back(lever);
+}
+
+TEST(BotDomain, SavingMudokonsTheCarWaitsOnTheSligAmongThemThatASligBehindShoots)
+{
+    for (const bool saves : {false, true})
+    {
+        NavGraph g;
+        World world;
+        CarStopSligScene(g, world);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(2012, 720, false), nullptr, false, saves);
+        bool shoot = false;
+        bool ride = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep& step = domain.mSteps[a.mTag];
+            if (step.mKind == StepKind::eBurstSlig && step.mEntity == 19002 && step.mTarget == 20008 + 1)
+            {
+                shoot = true;
+                EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Mud(20008), 2}), a.mEffects.end()) << a.mName;
+            }
+            if (step.mKind == StepKind::eUse && step.mEntity == 19001)
+            {
+                // (the sleeper taken over first, before the lever's pull wakes it)
+                EXPECT_EQ(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(19002), 2}) != a.mPre.end(), saves) << a.mName;
+            }
+            if (step.mKind != StepKind::eRide || g.Nodes()[step.mEdge].mX > 1600)
+            {
+                continue;
+            }
+            ride = true;
+            const bool waits = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(20008), 2}) != a.mPre.end();
+            EXPECT_EQ(waits, saves) << a.mName;
+        }
+        EXPECT_EQ(shoot, saves) << domain.Text();
+        EXPECT_TRUE(ride) << domain.Text();
+    }
+}
+
 // ---- What Necrum took (measured on its path 2 and 3) ----
 
 TEST(BotNecrum, AHopOffALedgeEndComesDownFourCellsOutOnAFloorBelow)
@@ -2932,6 +3213,39 @@ TEST(BotNecrum, AHopCatchesALedgeTwoCellsOffAndHigher)
     ASSERT_GE(from, 0);
     ASSERT_GE(to, 0);
     EXPECT_TRUE(HasEdge(g, from, to, EdgeKind::eHop));
+}
+
+TEST(BotMines, AHopHangsFromALedgeAcrossAGapAndLetsGoOntoTheFloorUnderIt)
+{
+    // As measured in the Mines' path 4, the way into the guide's Secret 6: off 1612,460 he hangs from the ledge at
+    // 1712 and lets go onto 1712,640, 180 under it, on his feet
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1500, 460, 1625, 460, 0));
+    in.mLines.push_back(Line(1700, 460, 1800, 460, 0));
+    in.mLines.push_back(Line(1650, 640, 1850, 640, 0));
+    NavFeature edge = Feature(FeatureKind::eEdge, 1700, 460, 1724, 484);
+    edge.mA = 1;
+    edge.mDir = 1;
+    in.mFeatures.push_back(edge);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(1612, 460, false);
+    const s32 to = g.NodeAt(1712, 640, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    EXPECT_TRUE(HasEdge(g, from, to, EdgeKind::eHop));
+
+    // Further down than that he does not live through
+    in.mLines[2] = Line(1650, 700, 1850, 700, 0);
+    g.Build(in);
+    EXPECT_FALSE(HasEdge(g, g.NodeAt(1612, 460, false), g.NodeAt(1712, 700, false), EdgeKind::eHop));
+
+    // And only for a run that saves Mudokons: the others' graphs are as they were
+    in.mLines[2] = Line(1650, 640, 1850, 640, 0);
+    in.mSaves = false;
+    g.Build(in);
+    EXPECT_FALSE(HasEdge(g, g.NodeAt(1612, 460, false), g.NodeAt(1712, 640, false), EdgeKind::eHop));
 }
 
 TEST(BotNecrum, AFallThroughAWellInTheAirGoesWhereTheWellThrows)
@@ -11850,4 +12164,84 @@ TEST(BotSlogs, AWayOutUnderADrillASwitchSetsGoingWantsThatSwitchOff)
     aside.mEntities[1].mX1 = 200;
     aside.mEntities[1].mX2 = 224;
     EXPECT_FALSE(exitWants(aside));
+}
+
+// The Mines' path 2 by Secret 5: a ledge on one screen over the floor of an awake Slig on the screen below, a hoist up from
+// that floor a cell past the Slig, and the floor going on left onto the next screen. The Slig is of the map, not made yet.
+static NavInput RollPastRoom()
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(600, 720, 824, 720, 0));
+    in.mLines.push_back(Line(650, 880, 875, 880, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 800, 720, 824, 875));
+    return in;
+}
+
+TEST(BotDomain, ARunThatSavesRollsPastASligNotMadeYet)
+{
+    NavGraph g;
+    g.Build(RollPastRoom());
+    World world;
+    // (facing right, on the screen of 750..1125, 780..1040)
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 13000, 775, 860, 799, 884));
+    const s32 top = g.NodeAt(612, 720, false);
+    const s32 floor = g.NodeAt(712, 880, false);
+    ASSERT_GE(top, 0);
+    ASSERT_GE(floor, 0);
+    const auto stepsOf = [](const Domain& d, const Goap::Plan& plan, StepKind kind)
+    {
+        s32 n = 0;
+        for (s32 s : plan.mSteps)
+        {
+            n += d.mSteps[d.mActions[s].mTag].mKind == kind ? 1 : 0;
+        }
+        return n;
+    };
+
+    // (a region as the planner has it: its number + 1)
+    const auto region = [](const Domain& d, s32 node)
+    {
+        return Goap::Fact{1, d.mRegions[node] + 1};
+    };
+
+    // In: off the ledge in front of it and rolled past it, onto the next screen
+    const Domain in = Domain::Build(g, world, top, nullptr, false, true);
+    s32 drops = 0;
+    for (const Goap::Action& a : in.mActions)
+    {
+        const DomainStep& st = in.mSteps[a.mTag];
+        if (st.mKind == StepKind::eDropPast)
+        {
+            drops++;
+            EXPECT_EQ(st.mEntity, 13000u);
+            EXPECT_EQ(g.Nodes()[g.Edges()[st.mEdge].mFrom].mX, 812);
+            EXPECT_EQ(g.Nodes()[st.mOther].mX, 712);
+            EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), region(in, top)), a.mPre.end());
+            EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), region(in, floor)), a.mEffects.end());
+        }
+    }
+    EXPECT_EQ(drops, 1);
+
+    // Out: rolled in behind it, past it and up the hoist; the hoist on its own wants it dead
+    const Domain out = Domain::Build(g, world, floor, nullptr, false, true);
+    const Goap::Plan up = Goap::Planner::Find(out.mStart, {region(out, top)}, out.mActions);
+    ASSERT_TRUE(up.mFound) << up.mMiss;
+    EXPECT_EQ(stepsOf(out, up, StepKind::eRollPast), 1);
+    for (std::size_t a = 0; a < out.mActions.size(); a++)
+    {
+        const DomainStep& st = out.mSteps[out.mActions[a].mTag];
+        if (st.mKind == StepKind::eCross && g.Edges()[st.mEdge].mKind == EdgeKind::eHoistUp && g.Edges()[st.mEdge].mFrom == g.NodeAt(812, 880, false))
+        {
+            EXPECT_NE(std::find(out.mActions[a].mPre.begin(), out.mActions[a].mPre.end(), Goap::Fact{Key::Mud(13000), 2}), out.mActions[a].mPre.end());
+        }
+    }
+
+    // A run that saves nobody leaves it all as it was
+    const Domain any = Domain::Build(g, world, top, nullptr);
+    for (const DomainStep& st : any.mSteps)
+    {
+        EXPECT_NE(st.mKind, StepKind::eDropPast);
+        EXPECT_NE(st.mKind, StepKind::eRollPast);
+    }
 }

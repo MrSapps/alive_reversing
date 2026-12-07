@@ -113,6 +113,8 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // The UXB (still on) that a hop from fromX to toX goes over, or null
     static const UxbAt* Under(const World& world, s32 fromX, s32 toX, s32 y, bool half);
+    // The first UXB (still on) that a hop or running jump among the first 40 edges of a way goes over, or null
+    static const UxbAt* OnWay(const World& world, const NavGraph& nav, const std::vector<s32>& path);
     // Turn on one that is off instead (a trap for a Slig that walks over it)
     void Arm()
     {
@@ -779,6 +781,42 @@ private:
     s32 mFromY = -1;
     s32 mFrames = 0;
     bool mOff = false;
+};
+
+// AE: past a Slig of the map whose screen is not loaded, by a roll (Domain's SligRollPasts). From the top of the fall mEdge
+// (he is there): at full health, off the ledge onto its floor in front of it, crouched, turned and rolled past it without
+// a stop to the cell mTo off its screen. Or (out) from the cell mFrom off its screen behind it: rolled in to the cell mWait,
+// stopped there a few frames, rolled on past it without a stop to the foot of the hoist mEdge, and up it.
+class SligRollPastTask final : public Task
+{
+public:
+    SligRollPastTask(std::string name, bool out, u32 slig, s32 edge, s32 from, s32 wait, s32 to)
+        : mName(std::move(name))
+        , mOut(out)
+        , mSlig(slig)
+        , mEdge(edge)
+        , mFrom(from)
+        , mWait(wait)
+        , mTo(to)
+    {
+    }
+    std::string Name() const override
+    {
+        return mName;
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::string mName;
+    bool mOut;
+    u32 mSlig;
+    s32 mEdge;
+    s32 mFrom;
+    s32 mWait;
+    s32 mTo;
+    s32 mPhase = 0;
+    s32 mSteps = 0;
+    s32 mRest = 0;
 };
 
 // AO: a Slig on the floor under a trap door, a grenade thrown onto the door from by its lever, and the door opened with
@@ -1997,6 +2035,11 @@ public:
     {
         return mGo && (mGo->Ducked() || mGo->Disarming());
     }
+    // Turning off a UXB right by the Mudokon: crouched for it, he stays down
+    bool Disarming() const
+    {
+        return mDisarm != nullptr;
+    }
 
 private:
     u32 mMud;
@@ -2101,6 +2144,13 @@ private:
     s32 mOffWaits = 0;
     s32 mBlindStill = 0;
     bool mBlindAhead = false;
+    // (AE, saving them: a lift on its way brought to its stop first, and the times that was done)
+    s32 mLiftFetches = 0;
+    // (AE, saving them: where it is talked to from when its floor has no cell for it ahead of it, see LeadBlind)
+    s32 mBlindTalk = -1;
+    // (AE, saving them: a switch that shuts its way flipped with its lever between two stretches, and the times)
+    std::unique_ptr<UseTask> mBlindFlip;
+    s32 mFlips = 0;
 };
 
 // A Slig walks a floor under a drill that comes down once when its ring is pulled: the ring is pulled as the Slig
@@ -2430,6 +2480,10 @@ public:
     // The teleporter a controlled Slig on the floor from x1 to x2 at y takes next: one that leads to a floor not
     // in seen. Null when there is none. dest is the one it comes out of.
     static const Entity* NextTeleporter(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 y, bool half, const std::vector<s32>& seen, const Entity** dest);
+    // The Slig "me" he is in can be sent round by the teleporters of its floor to a Slig that keeps a Mudokon for good:
+    // one awake on that Mudokon's floor, its beat all on one screen with a security orb there (never quiet to talk in,
+    // and not to be chanted at from there)
+    static bool RaidFromHere(const NavGraph& nav, const World& world, const SligAt& me);
 
 private:
     // The Slig that woke, his: first to a shut Slig lock near, for its code (Zulag 12: "possess the lower Slig and
@@ -2530,8 +2584,15 @@ private:
     s32 mLiftTargetY = 0;
     s32 mLiftHoldFrames = 0;
     s32 mLeverShotAt = 0;
+    // (AE: the frames waited, chant let go of, for the Slig being taken over to come back onto his screen)
+    s32 mBackWait = 0;
+    // (AE: the beat of the Slig to shoot from behind, as seen so far)
+    s32 mBeatSeenMin = 0;
+    s32 mBeatSeenMax = 0;
     std::vector<s32> mRaidLines;
     s32 mRaidLine = -1;
+    // (frames waited on that floor for a Slig hit to go down)
+    s32 mHitWait = 0;
     s32 mFloorFrames = 0;
     s32 mPullTries = 0;
     s32 mPullWait = 0;

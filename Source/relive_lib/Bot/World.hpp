@@ -528,6 +528,8 @@ struct ScrabAt final
     bool mFacesLeft = false;
     // Fighting another Scrab (AO's Brain_Fighting): after no one else meanwhile
     bool mFighting = false;
+    // After him (AO's Brain_ChasingEnemy)
+    bool mChasing = false;
 };
 
 // A Paramite that is about. Alone on its screen it keeps away from Abe and only goes for him cornered; with

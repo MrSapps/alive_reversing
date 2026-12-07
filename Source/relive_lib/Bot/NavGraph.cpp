@@ -2976,7 +2976,9 @@ void NavGraph::Build(const NavInput& input)
             // the ledge in front of the Paramite then turn and jump back and hang. Drop down to flip the lever": off
             // 440,2618 to hang from the ledge at 540 (measured: hung at 540,2617 20 frames on) and down onto 540,2726.
             // (whatever is in the gap: there a lift's shaft, its platform up at another stop)
-            for (std::size_t fi = 0; !mInput.mIsAe && fi < mInput.mFeatures.size(); fi++)
+            // (AE too, from as far up as 180, measured: the Mines' path 4, the way into the guide's Secret 6, off 1612,460
+            // to hang from the ledge at 1712 and down onto 1712,640 on his feet. Only for a run that saves Mudokons, NavInput::mSaves.)
+            for (std::size_t fi = 0; (!mInput.mIsAe || mInput.mSaves) && fi < mInput.mFeatures.size(); fi++)
             {
                 const NavFeature& f = mInput.mFeatures[fi];
                 if (f.mKind != FeatureKind::eEdge || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
@@ -2994,7 +2996,7 @@ void NavGraph::Build(const NavInput& input)
                 const s32 below = belowLine >= 0 ? NodeOnLine(belowLine, hx) : -1;
                 // (a drop no deeper than a hoist's: the drop from hanging there is 108. Not the falls of 380 and more past
                 // ledges under the edges of the Rupture Farms return's path 7, into a lever's pocket with no way out.)
-                if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && by - f.mY1 <= 130)
+                if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && by - f.mY1 <= (mInput.mIsAe ? 180 : 130))
                 {
                     AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
                     edges.back().mHung = true;

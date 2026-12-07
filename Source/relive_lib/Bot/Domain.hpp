@@ -244,6 +244,10 @@ enum class StepKind : u8
                   // they come for him: its rocks come down on them (Domain's PlateAmbushes)
     ePlateLure,  // AO: from the cell mEdge by Paramite mEntity, which follows him as he walks off, at a walk without a stop over
                  // the foot switch that drops a rock behind him, on to the cell mOther: the rock comes down on the Paramite
+    eDropPast,   // AE: off the ledge by the fall mEdge onto the floor of Slig mEntity (not made yet) in front of it, crouched,
+                 // turned and rolled past it without a stop to the cell mOther off its screen (Domain's SligRollPasts)
+    eRollPast,   // AE: from the cell mOther off the screen of Slig mEntity (not made yet) behind its back, rolled in to the cell
+                 // mTarget - 1, stopped there a few frames, on past it without a stop and up the hoist mEdge (SligRollPasts)
 };
 
 // What a planned action means to the bot
@@ -616,7 +620,15 @@ struct Domain final
     // floor, no wall between, within a screen): along floors, off their ends, and down through a trap door it
     // stands on. As edges. strict: only what is open and safe as things are now; else also what a switch would
     // open or stop.
-    static bool BlindWay(const NavGraph& nav, const World& world, s32 from, const Entity& portal, bool strict, std::vector<s32>& way);
+    // bringLifts (AE, saving them): not strict, a lift's stop that Abe can ride the lift to is as good as one its
+    // mover brings it to, and a drill that is still now is no bar (RescueTask::LeadBlind brings the lift first).
+    static bool BlindWay(const NavGraph& nav, const World& world, s32 from, const Entity& portal, bool strict, std::vector<s32>& way, bool bringLifts = false);
+    // The first cell of a blind Mudokon's way (BlindWay) that is a lift's stop the lift is not at: where it is to be
+    // brought, or -1
+    static s32 BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way);
+    // A lever or ring that flips a switch both ways: one of its own, or one a timer trigger passes on to it (the Mines'
+    // path 4, Lever#17002's switch 170 to the trap doors of 171 and 172). leverSwitch: the switch the lever itself sets.
+    static const Entity* SwitchLever(const World& world, s32 sw, bool half, s32* leverSwitch);
     // Whether a cell is one to call a blind Mudokon from so that it walks to a wheel: on its screen (it hears
     // nothing from another) and on the wheel's side of it
     static bool CallSpot(const NavGraph& nav, const Entity& mud, const Entity& wheel, s32 node);
@@ -658,6 +670,10 @@ struct Domain final
     static std::vector<LooseScrab> LooseScrabs(const World& world, bool waiting = false);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
+    // Something else has a use for a Mudokon as it is (goal: the fact of its rescue or death): an action needs it so and
+    // gets something besides. With 'spare' set, only what can't be had any more once that goal is got (the plan for it
+    // found from start): what another way gets as well is no use of it.
+    static bool WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare);
     // Whether a loose Scrab (AO) stands on a lift that a lever of the path can send away with it (AoScrabLifts)
     static bool AoScrabOnLift(const NavGraph& nav, const World& world);
     // Whether two or more Paramites are on the floor at x, y with no wall between them and there: together they
