@@ -3479,7 +3479,39 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
     }
-    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs](const NavEdge& e) -> s32
+    // AO: a Scrab that waits before it strikes (ScrabReaches leaves those out: they are timed or run from), after him
+    // and stood still facing a wall or a ceiling too low for it on its floor: it was stopped there, and it stays so,
+    // facing that way, while he is anywhere about. It has him at once by it, its wait spent, so the cells by it are not
+    // gone to from elsewhere; a way round is. The Scrabanian Temple's path 2 (the guide's door #1): after the torch's
+    // lever at 1589,798 the Scrab stood at 1489 by the low way of 1514..1564, and had him at the hoist of 1514 on the
+    // way to the bells 54 times in a run. Round by the hoist at 340 and the ledges of 706 and 698 he got there with no
+    // death: "climb where you see the falling debris. Hang from the ledge until the Scrab moves to the right then climb
+    // up and run to the right jumping and grabbing the ledge". (Not by where he is: worked out from him, the cells
+    // were left out near it and not far off, and he went to and fro between the two ways for good.)
+    std::vector<std::array<s32, 3>> guards;
+    for (const ScrabAt& scrab : mIsAe || !mKnow ? NoneOf<ScrabAt>() : mWorld.mScrabs)
+    {
+        const Entity* en = scrab.mId != 0 ? mWorld.Find(scrab.mId) : nullptr;
+        const bool stood = scrab.mMotion == 0 || scrab.mMotion == 26 || scrab.mMotion == 122;
+        if (!en || en->mInputs[0] < 30 || !scrab.mChasing || !stood || scrab.mPossessed || scrab.mFighting)
+        {
+            continue;
+        }
+        const NavGraph& nav = mKnow->mNav;
+        const s32 step = NavGraph::GridStep(scrab.mHalf);
+        const s32 dir = scrab.mFacesLeft ? -1 : 1;
+        bool stopped = Domain::WallBetween(nav, scrab.mX, scrab.mX + dir * 4 * step, scrab.mY, scrab.mHalf);
+        for (s32 k = 1; k <= 3 && !stopped; k++)
+        {
+            const s32 n = nav.NodeAt(scrab.mX + dir * k * step, scrab.mY, scrab.mHalf, 10);
+            stopped = n >= 0 && nav.Nodes()[n].mLow;
+        }
+        if (stopped)
+        {
+            guards.push_back({scrab.mX, scrab.mY, scrab.mHalf ? 1 : 0});
+        }
+    }
+    const auto base = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, guards](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
@@ -3774,6 +3806,29 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             *refused = __LINE__;
             return -1;
+        }
+        // (nor to by a Scrab after him that was stopped, see guards: the low cells by it too, where he is had crouched;
+        // past Scrabs too, the way a timed crossing is looked for, ScrabWaryTask: through the low way by it, one was
+        // waited 5,000 frames for there and gone anyway, where the way round wants no waiting)
+        if (only->empty() && !guards.empty())
+        {
+            const auto guarded = [&guards, know](const NavNode& at)
+            {
+                for (const std::array<s32, 3>& g : guards)
+                {
+                    const s32 scale = g[2] != 0 ? 2 : 1;
+                    if ((g[2] != 0) == at.mHalf && std::abs(g[1] - at.mY) * scale <= 30 && std::abs(g[0] - at.mX) * scale <= 75 && !Domain::WallBetween(know->mNav, g[0], at.mX, at.mY, at.mHalf))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (guarded(to) && !guarded(from))
+            {
+                *refused = __LINE__;
+                return -1;
+            }
         }
         // Onto a floor Sligs watch with no shadow to go by (Domain::SligWatched): only unseen
         // (with the power in hand too, whatever step it is kept for: the chant comes before he is on it,

@@ -3803,6 +3803,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         scrab.mMotion = motion == static_cast<s32>(AO::eScrabMotions::Motion_1_Stand) ? 0 : motion == static_cast<s32>(AO::eScrabMotions::Motion_20_HowlBegin) ? 26 : 100 + motion;
         scrab.mFacesLeft = pObj->GetAnimation().GetFlipX();
         scrab.mFighting = static_cast<const AO::Scrab*>(pObj)->Fighting();
+        scrab.mChasing = static_cast<const AO::Scrab*>(pObj)->Chasing();
         world.mScrabs.push_back(scrab);
     }
 
