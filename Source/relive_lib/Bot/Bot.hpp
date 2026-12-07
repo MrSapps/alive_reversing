@@ -76,6 +76,12 @@ struct BotMemory
     bool mKeptForMudokon = false;
     // How many Mudokons could be got at when it was made
     std::size_t mKeptOpen = 0;
+    // AE, with every Mudokon to save: the Mudokons (their rescue's fact key) that could be got at and were left as they
+    // were for something else when it was made
+    std::set<u32> mKeptWanted;
+    // ... and those of them (and the ones that stood by them) that have come free since: gone for before any other
+    // Mudokon while they can be got at
+    std::set<u32> mFreed;
     std::set<std::pair<s32, s32>> mVisitedPaths;
     LevelGraph mLevel;
     // (the reason there was no getting away from a woken Slig is logged once)
@@ -916,6 +922,8 @@ private:
     s32 mDoneAgainX = 0;
     s32 mDoneAgainY = 0;
     s32 mDoneAgain = 0;
+    // AE, a run that saves Mudokons: how often each planned use has been done in each path (Bot::Update's eDone)
+    std::map<std::string, s32> mUsesDone;
     bool mQuietLogging = false;
     bool mMissRewind = false;
     bool mLossRewind = false;

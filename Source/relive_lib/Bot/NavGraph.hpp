@@ -125,6 +125,9 @@ struct NavFeature final
 struct NavInput final
 {
     bool mIsAe = true;
+    // The run saves Mudokons (Bot::SavesMudokons): AE ways only such a run takes are in its graph, and in no other
+    // run's (the hop that hangs from a ledge and lets go, into the Mines' Secret 6)
+    bool mSaves = false;
     // How high above his feet a ceiling has to be for Abe to stand up from a crouch (AE's Is_Celling_Above: 45; AO's
     // Motion_19_CrouchIdle looks 60 up)
     s32 mStandRoom = 45;
