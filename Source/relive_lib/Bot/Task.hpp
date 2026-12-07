@@ -2085,6 +2085,11 @@ public:
     {
         mRemote = remote;
     }
+    // Done once it listens: the follow me is said from elsewhere
+    void SetHelloOnly(bool only)
+    {
+        mHelloOnly = only;
+    }
     // Done once one that works a lever in anger has left it: no follow me
     void SetSorryOnly(bool only)
     {
@@ -2107,6 +2112,7 @@ private:
     s32 mSide = 0;
     bool mRemote = false;
     bool mSorryOnly = false;
+    bool mHelloOnly = false;
     bool mAll = false;
     std::unique_ptr<GoToTask> mGo;
     std::unique_ptr<DisarmTask> mDisarm;
@@ -2232,6 +2238,12 @@ private:
     s32 mBlindTalk = -1;
     // (AE, saving them: and told with "all o' ya" from there, the others behind the car with it, see LeadBlind)
     bool mBlindTalkAll = false;
+    // (AE, saving them: where its hello is said from, when from mBlindTalk another Mudokon would answer it, see LeadBlind;
+    // and that hello is being said)
+    s32 mBlindHello = -1;
+    bool mBlindHelloing = false;
+    // (true but where it is to be seen to, see LeadBlind)
+    bool mBlindHelloChecked = true;
     // (AE, saving them: a switch that shuts its way flipped with its lever between two stretches, and the times)
     std::unique_ptr<UseTask> mBlindFlip;
     s32 mFlips = 0;

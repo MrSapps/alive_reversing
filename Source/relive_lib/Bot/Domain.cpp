@@ -218,6 +218,52 @@ bool Domain::BlindWay(const NavGraph& nav, const World& world, s32 from, const E
     return true;
 }
 
+static bool AbeFaces(s32 abeX, bool abeLeft, const Domain::Hearer& mud)
+{
+    return (mud.mX == abeX && mud.mFacingLeft != abeLeft) || (mud.mX > abeX && !abeLeft) || (mud.mX < abeX && abeLeft);
+}
+
+static s32 HelloDistance(s32 x1, s32 y1, s32 x2, s32 y2)
+{
+    const s32 dx = std::abs(x1 - x2);
+    const s32 dy = std::abs(y1 - y2);
+    return dx <= dy ? dy + dx / 2 : dx + dy / 2;
+}
+
+bool Domain::FaceForHello(s32 abeX, const Hearer& mud)
+{
+    return mud.mX == abeX ? !mud.mFacingLeft : mud.mX < abeX;
+}
+
+bool Domain::HelloReaches(s32 abeX, s32 abeY, bool abeLeft, const Hearer& mud, const std::vector<Hearer>& others)
+{
+    const bool facesMud = AbeFaces(abeX, abeLeft, mud);
+    const s32 mudDist = HelloDistance(abeX, abeY, mud.mX, mud.mY);
+    for (const Hearer& other : others)
+    {
+        const bool facesOther = AbeFaces(abeX, abeLeft, other);
+        if (facesOther && !facesMud)
+        {
+            return false;
+        }
+        if (facesOther == facesMud && mudDist > HelloDistance(abeX, abeY, other.mX, other.mY))
+        {
+            return false;
+        }
+    }
+    // (and the other way about: the others ask the same of it, and the nearer one he faces answers)
+    for (const Hearer& other : others)
+    {
+        const bool facesOther = AbeFaces(abeX, abeLeft, other);
+        const s32 otherDist = HelloDistance(abeX, abeY, other.mX, other.mY);
+        if (!(facesMud && !facesOther) && !(facesMud == facesOther && otherDist > mudDist))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 s32 Domain::BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir)
 {
     if (mudNode < 0 || dir == 0)

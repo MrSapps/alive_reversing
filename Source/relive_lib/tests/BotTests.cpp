@@ -13046,3 +13046,23 @@ TEST(BotFliers, FlierClockFindsTheRoundWithFramesMissedAndForgetsAFlierThatLeftI
     }
     EXPECT_EQ(FlierClock::RoundOf(still), 0);
 }
+
+// The Mines' path 4: the three blind Mudokons of the ledge at 580, facing right, Abe on the floor at 720 under it. A
+// hello from 3512 is answered by the one of 3462, the nearest; from 3437, facing left, by the one of 3437 over him.
+TEST(BotDomain, AHelloIsAnsweredByTheNearestMudokonAbeFaces)
+{
+    const Domain::Hearer left{3412, 580, false};
+    const Domain::Hearer mid{3437, 580, false};
+    const Domain::Hearer right{3462, 580, false};
+    EXPECT_FALSE(Domain::HelloReaches(3512, 720, true, mid, {left, right}));
+    EXPECT_TRUE(Domain::HelloReaches(3512, 720, true, right, {left, mid}));
+    // Level with it he faces it facing the other way to it
+    EXPECT_TRUE(Domain::FaceForHello(3437, mid));
+    EXPECT_FALSE(Domain::FaceForHello(3512, Domain::Hearer{3600, 580, true}));
+    EXPECT_TRUE(Domain::HelloReaches(3437, 720, true, mid, {left, right}));
+    EXPECT_FALSE(Domain::HelloReaches(3437, 720, false, mid, {left, right}));
+    // From 3462 facing left the one level with him is nearest
+    EXPECT_FALSE(Domain::HelloReaches(3462, 720, true, mid, {left, right}));
+    // Alone, it answers from anywhere he faces it
+    EXPECT_TRUE(Domain::HelloReaches(3512, 720, true, mid, {}));
+}

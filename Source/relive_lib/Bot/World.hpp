@@ -186,6 +186,8 @@ struct Entity final
     s32 mLiveTop = 0;
     bool mFollowing = false;
     s32 mState = 0;
+    // The way a live Mudokon faces
+    bool mLiveFacingLeft = false;
     // A live Mudokon's mood
     MudMood mMood = MudMood::eNormal;
 

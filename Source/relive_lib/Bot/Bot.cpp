@@ -5719,6 +5719,7 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     mRepeatAt = 0;
     mRng.SetState(saved.mRng);
     PutMemoryBack(saved);
+    ForgetTimedRun();
     mKeptPlan.clear();
     if (!givenUp.empty())
     {
@@ -5862,11 +5863,20 @@ void Bot::OnDeath(BaseMap& map)
         }
         mCurrentEdge = -1;
     }
+    if (mTask && mTaskOptional && !mTaskAction.empty() && mMudDeath)
+    {
+        mActionMudDeaths[mTaskAction]++;
+    }
     // Three deaths at a rescue or a kill: not worth a fourth, the run goes on without it
     if (mTask && mTaskOptional && !mTaskAction.empty() && ++mActionDeaths[mTaskAction] >= 3 && mFailedActions[mTaskAction] < 2)
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": it killed Abe " + std::to_string(mActionDeaths[mTaskAction]) + " times");
+        // (AE, every Mudokon to save: a rescue given up for Mudokons killed alone, once, is tried again after the next saved)
+        if (mIsAe && SavesMudokons() && mTaskAction.rfind("Rescue ", 0) == 0 && mActionMudDeaths[mTaskAction] >= mActionDeaths[mTaskAction] && mMudRetried.count(mTaskAction) == 0)
+        {
+            mMudGiveUps.insert(mTaskAction);
+        }
     }
     mMissRewind = false;
     if (mCheckpoints.empty())
@@ -7226,6 +7236,7 @@ bool Bot::ThinkAgain()
 
 void Bot::RewindTo(BaseMap& map, Saved& saved)
 {
+    ForgetTimedRun();
     mPilotActive = false;
     mBits = 0;
     mCurrentEdge = -1;
@@ -7247,6 +7258,19 @@ void Bot::RewindTo(BaseMap& map, Saved& saved)
         mAmbushes = 0;
         mSlogFlees = 0;
         mScrabFlees = 0;
+    }
+}
+
+// AE, save_all: the run through a door that shuts by itself is the TimedDoorTask's, and a rewind drops that task, its
+// TimedRun(false) with it. Left on, every walk after was a run: the Mines' path 4, killed on the way through the trap door
+// of Lever#17002 at f=46,800, every leg after was a run ("a timed run"), and in path 5, 47,000 frames later, he ran at
+// the Slig asleep at 662,359 instead of sneaking, it woke, and he was left hung from its ledge at 612,360 with it below,
+// to die there 100 times (seed 2).
+void Bot::ForgetTimedRun()
+{
+    if (mIsAe && SavesMudokons())
+    {
+        mTimedRun = false;
     }
 }
 
@@ -9450,13 +9474,27 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             TryFailed(map, "a Mudokon died");
             return;
         }
+        mMudDeath = true;
         OnDeath(map);
+        mMudDeath = false;
         mDeaths--;
         return;
     }
     if (mWorld.mKilled != mLastKilled || mWorld.mRescued != mLastRescued)
     {
         Log("Mudokons: rescued " + std::to_string(mWorld.mRescued) + " killed " + std::to_string(mWorld.mKilled));
+        if (mWorld.mRescued > mLastRescued && !mMudGiveUps.empty())
+        {
+            for (const std::string& action : mMudGiveUps)
+            {
+                mFailedActions.erase(action);
+                mActionDeaths.erase(action);
+                mActionMudDeaths.erase(action);
+                mMudRetried.insert(action);
+                Log(action + ", given up for the Mudokons killed at it, is tried once more: what killed them may be over");
+            }
+            mMudGiveUps.clear();
+        }
         if (mWorld.mKilled > mLastKilled)
         {
             mKillFrame = mAbe.mFrame;

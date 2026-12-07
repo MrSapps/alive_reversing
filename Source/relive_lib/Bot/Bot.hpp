@@ -914,6 +914,14 @@ private:
     bool mTaskOptional = false;
     // Deaths while at each action
     std::map<std::string, s32> mActionDeaths;
+    // (AE, every Mudokon to save: of those, the ones that were a Mudokon's, not Abe's; the rescues given up for those
+    // alone, tried once more after the next Mudokon saved, as what killed it may be over by then; and those tried again.
+    // The Mines' path 1: #6001's rescue given up for #33006 shot three times in the raid on its Slig, and never gone back
+    // to, with that raid over and #33006 saved a moment later.)
+    std::map<std::string, s32> mActionMudDeaths;
+    std::set<std::string> mMudGiveUps;
+    std::set<std::string> mMudRetried;
+    bool mMudDeath = false;
     std::string mPlanText;
     s8 mLastSwitches[256] = {};
     // Each switch as it was last frame, and the frames it changed on (the last few: SwitchCycles)
@@ -1107,6 +1115,8 @@ private:
     std::vector<Saved> mCheckpoints;
     // The game put back to a save, and the inputs since it let go
     void RewindTo(BaseMap& map, Saved& saved);
+    // AE, save_all: TimedRun off, for a rewind (which drops the TimedDoorTask that would have turned it off)
+    void ForgetTimedRun();
     // What the bot knew as a save was made put back: its memory, and the edges ruled out and learnt by path
     void PutMemoryBack(const Saved& saved);
     bool mRestoring = false;

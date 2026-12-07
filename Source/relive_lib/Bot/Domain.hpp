@@ -671,6 +671,19 @@ struct Domain final
     // side (dir) that is out of every such beam by a cell, or -1 where no beam is between it and the car. In the beam the
     // hello is a motion the beam sees, and the alarm wakes the Sligs asleep about him (the Mines' path 5).
     static s32 BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir);
+    // AE: whether a hello Abe says at abeX,abeY facing abeLeft is answered by the Mudokon mud and none of the others,
+    // as Mudokon::IAmNearestToAbe picks the one that answers: the nearest he faces (Math_Distance), of those on his
+    // screen that aren't listening to him already. others: those, at their places. A Mudokon level with him faces him
+    // when it faces the other way (BaseAnimatedWithPhysicsGameObject::VIsFacingMe).
+    struct Hearer final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mFacingLeft = false;
+    };
+    static bool HelloReaches(s32 abeX, s32 abeY, bool abeLeft, const Hearer& mud, const std::vector<Hearer>& others);
+    // AE: which way Abe faces to say a hello to a Mudokon from abeX: towards it, or level with it, the other way to it
+    static bool FaceForHello(s32 abeX, const Hearer& mud);
     // A lever or ring that flips a switch both ways: one of its own, or one a timer trigger passes on to it (the Mines'
     // path 4, Lever#17002's switch 170 to the trap doors of 171 and 172). leverSwitch: the switch the lever itself sets.
     static const Entity* SwitchLever(const World& world, s32 sw, bool half, s32* leverSwitch);

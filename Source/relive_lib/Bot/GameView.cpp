@@ -4508,6 +4508,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         match->mLiveX = x;
         match->mLiveY = y;
         match->mLiveTop = pObj->VGetBoundingRect().y;
+        match->mLiveFacingLeft = pObj->GetAnimation().GetFlipX();
         if (isAe)
         {
             match->mFollowing = static_cast<::Mudokon*>(pObj)->IsFollowingAbe();
