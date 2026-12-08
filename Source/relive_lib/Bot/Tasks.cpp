@@ -34038,6 +34038,9 @@ static constexpr s32 kAbeChant = 112;
 // Scrab::Motion_2_Run, Motion_4_RunToStand
 static constexpr s32 kScrabRun = 2;
 static constexpr s32 kScrabRunToStand = 4;
+// Scrab::Motion_1_Walk, Motion_18_Knockback
+static constexpr s32 kScrabWalk = 1;
+static constexpr s32 kScrabKnockback = 18;
 
 bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeature& gate, s32 at, s32 shutValue, TaskStep& out)
 {
@@ -34082,6 +34085,7 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                 }
                 bot.Log("at the lever with the Scrab on the wrong side of the gate at " + std::to_string(gx) + ": taken over and walked to the other side, and the gate shut as it is let go");
                 mPullAtOnce = true;
+                mParkFar = false;
                 mParks++;
                 mParkFrames = 0;
                 mPark = 2;
@@ -34131,6 +34135,8 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             // Motion_4_RunToStand's KillTarget). The Mudanchee vault's path 2, Secret 15, from the hub: s15f/dd, 2 of 3 tries.)
             mParkHop = false;
             mParkHopWait = false;
+            mParkFar = false;
+            mParkAwayFrames = 0;
             if (mParkJump >= 0 && nav.Input().mIsAe && bot.SavesMudokons())
             {
                 const NavNode& rf = nav.Nodes()[nav.Edges()[mParkJump].mFrom];
@@ -34145,8 +34151,18 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                     {
                         mParkJump = static_cast<s32>(e);
                         mParkHop = true;
+                        mParkLandX = ht.mX;
                     }
                 }
+                // (AE, saving them, by the hop: the Scrab is walked the other way, to the lever's end of its floor, and let
+                // go there. Let go at the far end, past the gate, it shook off his hold, turned from the wall, paused (20) and
+                // walked back his way while his own chant played out (no kEventAbeOhm while unpossessing); unless it roared
+                // at random (30 in 256) it saw him as he landed (Scrab::CanSeeAbe: no facing, only 45 above it), stood and
+                // ran, and slid into him before his chant held it: the Mudanchee vault's path 2, Secret 15, the run from the
+                // Mines, nec/pen/fd. Let go at the lever's end it turns there and walks back the other way, and he hops as it
+                // walks off from where he comes down: seen as he lands, it stops and turns round first (Brain_1's Idle_1),
+                // his chant holds it before it runs. From the lever it is taken over again and walked behind the gate.)
+                mParkFar = mParkHop;
             }
             if (mParkJump >= 0)
             {
@@ -34213,11 +34229,13 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                 out = TaskStep::Do(Prim::Wait(2, Btn::eChant));
                 return true;
             }
-            bot.Log("in the Scrab at " + std::to_string(me->mX) + ": to the far end of its side of the gate");
+            bot.Log("in the Scrab at " + std::to_string(me->mX) + (mParkFar ? ": to the lever's end of its floor" : ": to the far end of its side of the gate"));
             mPark = 3;
             mParkFrames = 0;
             mParkStill = 0;
             mParkLastX = me->mX;
+            mFreezeFrames = 0;
+            mFreezePrev = me->mX;
             [[fallthrough]];
         case 3:
             if (!me)
@@ -34225,7 +34243,7 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                 out = TaskStep::Failed("lost the Scrab");
                 return true;
             }
-            if ((me->mX - mParkLastX) * side > 0)
+            if ((me->mX - mParkLastX) * (mParkFar ? -side : side) > 0)
             {
                 mParkStill = 0;
                 mParkLastX = me->mX;
@@ -34233,6 +34251,23 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             else
             {
                 mParkStill++;
+            }
+            if (mParkFar)
+            {
+                // (at a run until it is stopped, against the wall or a shut door, knocked back off it, and let go there
+                // stood facing it. Walked there, 212 to 112 took 92 frames, and with the drills over the Mudokons (see
+                // ResetDrills) a Mudokon was cut down as he made for the lift after the gate was shut, nec/pen/v1d1.)
+                mFreezeFrames = mFreezeFrames || me->mMotion == kScrabKnockback || (mParkStill >= 2 && me->mMotion == 0 && me->mX != mFreezePrev) ? 1 : 0;
+                // (and not before it has moved: taken over, it stands some frames before the run starts, nec/pen/v2d1)
+                if ((mParkStill < 3 || me->mMotion != 0 || (me->mX == mFreezePrev && mParkFrames < 60)) && ++mParkFrames < 300)
+                {
+                    out = TaskStep::Do(Prim::Wait(1, mFreezeFrames ? 0u : static_cast<u32>(side < 0 ? Btn::eRight : Btn::eLeft) | static_cast<u32>(Btn::eRun)));
+                    return true;
+                }
+                bot.Log("the Scrab left at " + std::to_string(me->mX) + ", the lever's end of its floor");
+                mPark = 4;
+                mParkFrames = 0;
+                return Park(bot, lastFailed, gate, at, shutValue, out);
             }
             // (stopped means stood still against the wall, not slowing from the run to a walk: let go at 321, short of
             // the wall, it was back on him as he landed, x/w7b/b4)
@@ -34336,6 +34371,31 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                     mPark = 4;
                     out = TaskStep::Do(Prim::Wait(1));
                     return true;
+                }
+                // (let go at the lever's end: the hop as it walks off from where he comes down, 1 to 4 cells past it, so
+                // that it is still on its way off, short of its floor's far end, as he lands some 20 frames on)
+                if (mParkHop && mParkFar)
+                {
+                    const ScrabAt* loose = nullptr;
+                    for (const ScrabAt& scrab : world.mScrabs)
+                    {
+                        if (!scrab.mPossessed && scrab.mHalf == gate.mHalf && std::abs(scrab.mY - gate.mY2) * scale <= 30 &&
+                            (!loose || std::abs(scrab.mX - mParkLandX) < std::abs(loose->mX - mParkLandX)))
+                        {
+                            loose = &scrab;
+                        }
+                    }
+                    const s32 off = loose ? (loose->mX - mParkLandX) * side : 0;
+                    const bool away = loose && loose->mFacesLeft == (side < 0) && loose->mMotion == kScrabWalk && off >= cell && off <= 4 * cell;
+                    if (loose && !away && ++mParkAwayFrames < 900)
+                    {
+                        mParkHopWait = true;
+                        mPark = 4;
+                        out = TaskStep::Do(Prim::Wait(1));
+                        return true;
+                    }
+                    bot.Log(loose ? "the Scrab at " + std::to_string(loose->mX) + " walks off from where he comes down, " + std::to_string(mParkAwayFrames) + " frames: down by the hop"
+                                  : std::string("no Scrab on its floor: down by the hop"));
                 }
                 mParkJumped = true;
                 mPark = 4;
@@ -34463,6 +34523,7 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                 // behind the gate and let go with the lever pulled at once, x/w7b/x/r2.)
                 bot.Log("up at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", out of the Scrab's sight: chanting to take it over again from the lever");
                 mPullAtOnce = true;
+                mParkFar = false;
                 mParkFrames = 0;
                 mPark = 2;
                 out = TaskStep::Do(Prim::Wait(2, Btn::eChant));

@@ -4565,6 +4565,11 @@ private:
     bool mParkHop = false;
     // (and the howl it is off at seen: waiting for him to stand, the chant over, to hop)
     bool mParkHopWait = false;
+    // (AE, saving them, by the hop: the Scrab walked to the lever's end of its floor and let go there, and the hop
+    // made as it walks back away from where he comes down, mParkLandX; mParkAwayFrames counts the wait for that)
+    bool mParkFar = false;
+    s32 mParkLandX = 0;
+    s32 mParkAwayFrames = 0;
     s32 mParkTakeoff = 0;
     bool mParkLeft = false;
     bool mPullAtOnce = false;
