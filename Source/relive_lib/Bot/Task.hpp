@@ -1197,6 +1197,8 @@ private:
     s32 mFrames = 0;
     // Frames until the next thing is said, and what was said last (0 nothing, 1 help, 2 hey, 3 come here, 4 do it)
     s32 mQuiet = 0;
+    // (AE, saving them: the x of the Slig last said to be shut off from the lever)
+    s32 mShutSaid = -1;
     s32 mSaid = 0;
     s32 mOrders = 0;
 };
@@ -1500,7 +1502,7 @@ public:
     // ends), added to out
     // (ran: the walks run, about 4 frames a cell)
     // (dwell: the frames of that moment where the way ends, if more than the 12 it is otherwise)
-    static void Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran = false, s32 dwell = 0);
+    static void Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran = false, s32 dwell = 0, bool sneaks = false);
     // His box as the flying mines are kept clear of
     static BombCycle::Box BombBody(const Body& body);
     // A body on a riding cell made the beast's and his together
@@ -1795,6 +1797,16 @@ private:
     // The way out of a cover is a hop, a drop or a hoist: it waits there for the frame to make it on
     // (`lead`: the cells of floor before it, rolled if he is crouched and walked if he stands)
     bool ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path, s32 cur, std::size_t lead, TaskStep& step);
+    // AE, saving Mudokons: down or up in a cover, for the way's first edge (logged as it changes); stood up and crouched
+    // again and again in one cell, the way's first edge differing with the stance: the one he stood up for is left out
+    // (mZAvoid), and the crouched one kept
+    void ZStance(Bot& bot, const NavGraph& nav, s32 cur, bool up, s32 edge, const char* why);
+    s32 mZStanceAt = -1;
+    bool mZStanceUp = false;
+    s32 mZStanceEdge = -1;
+    s32 mZStanceUpEdge = -1;
+    s32 mZStanceFlips = 0;
+    std::string mZStanceSaid;
     // Such a way was made and the cover it was for is not reached yet
     bool mZLeapt = false;
     // Frames such a way has been held back for flying mines over it
@@ -1899,6 +1911,8 @@ private:
     bool mLedgeAway = false;
     u32 mLedgeSince = 0;
     s32 mLedgeWaits = 0;
+    // (AE, saving them: the height of the floor last said to have a Slig over the next hoist up)
+    s32 mTopSligSaid = -1;
     s32 mLedgeRetreats = 0;
     // The last cell he was in that is in a shadow, and the way back to it
     s32 mSafeNode = -1;
@@ -2083,6 +2097,8 @@ private:
     s32 mHangWaits = 0;
     bool mHangSaid = false;
     s32 mLiftGlide = 0;
+    // AE, saving Mudokons: the screen of a lift's stop last turned back from for its Sligs in the background, and when
+    std::map<s32, s32> mLiftFaced;
     // Where the lift was a step ago, and the steps it has stood there between two stops
     s32 mLiftGlideY = -100000;
     s32 mLiftStood = 0;
@@ -2246,6 +2262,8 @@ public:
 private:
     u32 mMud;
     bool mCalm;
+    // (AE, saving them: presses in a row that came to nothing)
+    s32 mPrimFails = 0;
     s32 mSide = 0;
     bool mRemote = false;
     bool mSorryOnly = false;
@@ -3519,6 +3537,9 @@ private:
     // For a lock: what was last said of another flying Slig on its screen (0 nothing, 1 behind it, 2 keeping
     // back, 3 thrown), and the grenades thrown at such
     s32 mFoeSaid = 0;
+    // (AE, saving them: the chant protector orb it is flown to before it is burst, and the frames of that)
+    u32 mOrbRun = 0;
+    s32 mOrbFrames = 0;
     // Another flying Slig on the next screen on the way, waited for from this one with a grenade: 0 none / 1 at the
     // place or on the way to it / 2 thrown at least once; the place; the frames of it; which track (the first
     // corner of its box) and the tracks done with

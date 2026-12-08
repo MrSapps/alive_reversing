@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "BotRng.hpp"
 #include "Checkpoint.hpp"
 #include "Lookahead.hpp"
@@ -680,6 +682,8 @@ public:
     // for the rest of the visit (PathKnowledge::mDovesLet), for a task whose lever is down there and off the portal's
     // screen again after (WallFryTask)
     void LetDovesDownTo(s32 node);
+    void SayStandUp(const Prim& prim, const std::string& who);
+    std::string mStandUpSaid;
     // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
     bool InScrabSecret() const
     {
@@ -1124,6 +1128,22 @@ private:
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;
+    // AE save_all: ways out (level, path, feature) that did not lead out of the path at all, for the rest of the run
+    std::set<std::tuple<s32, s32, s32>> mExitsNowhere;
+    // (the thousand-frame block the flying-Slig-first rule was last said in, see Bot::Think)
+    s32 mFlierFirstSaid = -1;
+    // AE save_all: the Mudokons left in each path (level*1000+path) and the switches when he was last in it, the switches of
+    // its doors, gates and walls, and the returns made or said for a way those are (ExitAllowed)
+    struct PathLeft final
+    {
+        s32 mMudokons = 0;
+        std::array<u8, 256> mSwitches{};
+    };
+    std::map<s32, PathLeft> mPathLeft;
+    std::map<s32, std::vector<s32>> mPathDoorSwitches;
+    std::set<std::pair<s32, u64>> mReturnsDone;
+    std::set<std::pair<s32, u64>> mReturnSaid;
+    u64 DoorsHash(const std::vector<s32>& switches) const;
     mutable std::string mFlierWhy;
     // Whether an invisible zone can be got to from a cell on foot in so many moves; way: how, cost: in about
     // how many frames

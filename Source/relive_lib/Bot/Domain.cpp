@@ -9304,6 +9304,74 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             }
         }
     }
+    // (AE, saving them: an upset one on a floor Sligs walk that electric walls can get: with them got first. It stands and
+    // sighs every so often of itself (Mudokon::Brain_2_CrouchScrub, sad), and a Slig of its floor facing it shoots it while
+    // it is on Abe's screen (Slig::Brain_Walking, "Is a mud being noisy"). The Barracks' Trophy Room: the sad ones the ghost
+    // lock of 551,460 drops to the floor of 460; the Slig walking it shot #2009 at 549 as Abe waited on the ledge of 412,360,
+    // 41 killed in all. "Chant to become invisible ... pull the lever to fry the Sligs ... Now go back, say Sorry".)
+    if (mSaves && nav.Input().mIsAe && world.mBarracks && entity.mLive && entity.mMood == MudMood::eUpset)
+    {
+        const auto zap = mZapLines.find(nav.Nodes()[node].mLine);
+        for (const u32 id : zap != mZapLines.end() ? zap->second : std::vector<u32>{})
+        {
+            const Goap::Fact got{Key::Mud(id), 2};
+            if (std::find(pre.begin(), pre.end(), got) == pre.end())
+            {
+                pre.push_back(got);
+            }
+        }
+    }
+    // (AE, saving them: the chant is on the portal's screen, and a security orb there zaps him for it (SecurityOrb, kEventAbeOhm):
+    // with each such orb blown up first. The Barracks' Bombing Range, path 14: chanted for #6002/#6003 at portal #5002 of
+    // 1212,1500 under orb #5001 at 1275, knocked back each time, "chanting didn't send the Mudokon through" for good.)
+    if (mSaves && nav.Input().mIsAe && world.mBarracks)
+    {
+        const s32 portalCam = nav.CameraOf(best->CentreX(), best->mY2 - 5);
+        for (const Entity& orb : world.mEntities)
+        {
+            const Goap::Fact blown{Key::Switch(World::HazardSwitch(orb.mId)), 1};
+            if (orb.mKind == EntityKind::eSecurityOrb && !orb.mGone && nav.CameraOf(orb.mX1, orb.mY1) == portalCam && std::find(pre.begin(), pre.end(), blown) == pre.end())
+            {
+                pre.push_back(blown);
+            }
+        }
+    }
+    // (AE, saving them: every Mudokon on the portal's screen runs for it at the chant, through what is in the way: an electric
+    // wall on between another one and the portal is off first. The Barracks' Suite B, path 15: chanted for #2018 at 587,200,
+    // #2005 between the walls of switch 221 at 475 and 550 ran into the one at 550, 15 times. "Possess the Slig, then have
+    // him open the Slig Voice Lock ... chant to save the pair".)
+    if (mSaves && nav.Input().mIsAe && world.mBarracks)
+    {
+        const s32 portalCam = nav.CameraOf(best->CentreX(), best->mY2 - 5);
+        const s32 px = best->CentreX();
+        for (const Entity& other : world.mEntities)
+        {
+            if (other.mKind != EntityKind::eMudokon || other.mGone || other.mId == entity.mId || other.mHalf != best->mHalf)
+            {
+                continue;
+            }
+            const s32 ox = other.mLive ? other.mLiveX : other.CentreX();
+            const s32 oy = other.mLive ? other.mLiveY : other.mY2;
+            if (nav.CameraOf(ox, oy - 5) != portalCam || std::abs(oy - best->mY2) > 30)
+            {
+                continue;
+            }
+            for (const NavFeature& wall : nav.Input().mFeatures)
+            {
+                const s32 wx = (wall.mX1 + wall.mX2) / 2;
+                if (wall.mKind != FeatureKind::eBarrier || !wall.mBeam || wall.mSwitch <= 1 || wall.mHalf != best->mHalf || wx <= std::min(ox, px) || wx >= std::max(ox, px) ||
+                    oy < wall.mY1 - 10 || oy - 30 > wall.mY2)
+                {
+                    continue;
+                }
+                const Goap::Fact off{Key::Switch(wall.mSwitch), wall.mStartClosed ? 1 : 0};
+                if (std::find(pre.begin(), pre.end(), off) == pre.end())
+                {
+                    pre.push_back(off);
+                }
+            }
+        }
+    }
     if (best->mInputs[0] > 1)
     {
         // The portal isn't there until its switch is on

@@ -2551,8 +2551,13 @@ void NavGraph::Build(const NavInput& input)
             }
             // (standing still his box is 52 high: the rifle range's cutout at 1262,420 is a cover that begins
             // just 52 over its floor)
-            n.mZCover = !half && ZCovered(x, n.mY, -13, 13, 52);
-            n.mZLow = !half && ZCovered(x, n.mY, -13, 13, 34);
+            // (AE, saving Mudokons: standing still his box is 14 to the side he faces away from and 13 to the other
+            // (-14..13 facing left): a cell is only cover that has him in it either way. The Barracks' Block 1, path 10:
+            // at 2187,460 in the cover of 2174..2259 he stood facing left with his box from 2173 and was shot down to a
+            // third of his health over and over, waiting there to heal.)
+            const s32 side = mInput.mIsAe && mInput.mSaves ? 14 : 13;
+            n.mZCover = !half && ZCovered(x, n.mY, -side, side, 52);
+            n.mZLow = !half && ZCovered(x, n.mY, -side, side, 34);
             const s32 madeBy = i >= realLines ? stopOfLine[i - realLines] : -1;
             const bool trap = madeBy >= 0 && mInput.mFeatures[madeBy].mKind == FeatureKind::eTrapDoor;
             n.mLiftStop = trap ? -1 : madeBy;

@@ -1153,6 +1153,8 @@ struct World final
     // Fleeches (their entities) that a Scrab has been made to kill in this path
     // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
     std::set<u32> mNoBomb;
+    // In the Slig Barracks (barracks or barracks_ender): the rules made for its save_all only hold there (set by the Bot)
+    bool mBarracks = false;
     // Spawners of flying Sligs (their entities) that gave none when he waited for one: nothing is planned with
     // a flying Slig of theirs after
     std::set<u32> mNoFlier;
