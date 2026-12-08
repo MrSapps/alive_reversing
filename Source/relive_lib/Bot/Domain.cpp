@@ -95,6 +95,129 @@ const Entity* Domain::DrillAt(const NavGraph& nav, const World& world, s32 node,
     return drill && drill->mKind == EntityKind::eDrill ? drill : nullptr;
 }
 
+bool Domain::SlogPen::Shut(const World& world, s32 i) const
+{
+    // (SlamDoor: shut while the switch is the opposite of how it starts)
+    return (world.Switch(mDoorSwitch[i]) != 0) != mStartClosed[i];
+}
+
+bool Domain::FindSlogPen(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal, SlogPen& pen)
+{
+    pen = SlogPen{};
+    const s32 mx = mud.CentreX();
+    const s32 px = portal.CentreX();
+    if (!nav.Input().mIsAe || mud.mHalf || portal.mHalf || px <= mx || std::abs(portal.mY2 - mud.mY2) > 30)
+    {
+        return false;
+    }
+    const s32 at = nav.NodeAt(mx, mud.mY2, false, 12);
+    if (at < 0)
+    {
+        return false;
+    }
+    pen.mFloorY = nav.Nodes()[at].mY;
+    // The doors across its floor between it and the portal
+    std::vector<const NavFeature*> doors;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        const s32 fx = (f.mX1 + f.mX2) / 2;
+        if (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && !f.mHalf && f.mSwitch > 1 && fx > mx && fx < px && std::abs(f.mY1 - pen.mFloorY) <= 30)
+        {
+            doors.push_back(&f);
+        }
+    }
+    if (doors.size() != 4)
+    {
+        return false;
+    }
+    std::sort(doors.begin(), doors.end(), [](const NavFeature* a, const NavFeature* b)
+              { return a->mX1 < b->mX1; });
+    for (s32 i = 0; i < 4; i++)
+    {
+        pen.mDoorX[i] = (doors[i]->mX1 + doors[i]->mX2) / 2;
+        pen.mDoorSwitch[i] = doors[i]->mSwitch;
+        pen.mStartClosed[i] = doors[i]->mStartClosed;
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eLever && !e.mHalf && e.mSwitch == pen.mDoorSwitch[i] && e.mY2 < pen.mFloorY - 40 && std::abs(e.CentreX() - pen.mDoorX[i]) < 400)
+            {
+                if (pen.mLever[i] != 0)
+                {
+                    return false;
+                }
+                pen.mLever[i] = e.mId;
+            }
+        }
+        if (pen.mLever[i] == 0)
+        {
+            return false;
+        }
+    }
+    // The foot switches of the floor, in the order the walk to the portal steps on them: the last door's in front of the
+    // first door, the third's between the first two, the second's between the last two, the first's past the last
+    const s32 from[4] = {mx, pen.mDoorX[0], pen.mDoorX[2], pen.mDoorX[3]};
+    const s32 to[4] = {pen.mDoorX[0], pen.mDoorX[1], pen.mDoorX[3], px + 30};
+    const s32 sw[4] = {pen.mDoorSwitch[3], pen.mDoorSwitch[2], pen.mDoorSwitch[1], pen.mDoorSwitch[0]};
+    for (s32 i = 0; i < 4; i++)
+    {
+        bool found = false;
+        for (const Entity& e : world.mEntities)
+        {
+            found = found || (e.mKind == EntityKind::eFootSwitch && e.mInputs[0] == 1 && !e.mHalf && e.mSwitch == sw[i] && std::abs(e.mY2 - pen.mFloorY) <= 30 && e.CentreX() > from[i] && e.CentreX() < to[i]);
+        }
+        if (!found)
+        {
+            return false;
+        }
+    }
+    bool slog = false;
+    for (const Entity& e : world.mEntities)
+    {
+        slog = slog || (e.mKind == EntityKind::eSlog && !e.mGone && !e.mHalf && std::abs(e.mY2 - pen.mFloorY) <= 30 && e.CentreX() > mx - 400 && e.CentreX() < px + 100);
+    }
+    // (one put there asleep is no entity: GameView keeps where it sleeps, and it is about as a Slog once woken)
+    for (const RockAt& at : world.mSlogsAsleepAt)
+    {
+        slog = slog || (!at.mHalf && std::abs(at.mY - pen.mFloorY) <= 30 && at.mX > mx - 400 && at.mX < px + 100);
+    }
+    for (const SlogAt& at : world.mSlogs)
+    {
+        slog = slog || (std::abs(at.mY - pen.mFloorY) <= 30 && at.mX > mx - 400 && at.mX < px + 100);
+    }
+    if (!slog)
+    {
+        return false;
+    }
+    // The cells he works it from, on the floor of the levers
+    const s32 cam = nav.CameraOf(mx, pen.mFloorY - 5);
+    pen.mScreenEdge = (cam % 256 + 1) * nav.Input().mCamW;
+    const Entity* last = world.Find(pen.mLever[3]);
+    pen.mFarCell = last ? UseNode(nav, *last, nullptr) : -1;
+    // (on to the far end of that floor: by the last lever he stands in the sight of the Slig of the background there,
+    // which shot him as he chanted to burst it; at the end of the floor, as by hand, it didn't)
+    if (pen.mFarCell >= 0)
+    {
+        const NavNode& use = nav.Nodes()[pen.mFarCell];
+        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            if (nav.Nodes()[n].mLine == use.mLine && nav.Nodes()[n].mX > nav.Nodes()[pen.mFarCell].mX)
+            {
+                pen.mFarCell = n;
+            }
+        }
+    }
+    for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (!c.mHalf && !c.mHazard && !c.mRide && c.mY < pen.mFloorY - 40 && pen.mFloorY - c.mY < 200 && c.mX > pen.mDoorX[1] && c.mX < pen.mDoorX[2] && nav.CameraOf(c.mX, c.mY - 5) == cam &&
+            (pen.mCallCell < 0 || c.mX > nav.Nodes()[pen.mCallCell].mX))
+        {
+            pen.mCallCell = n;
+        }
+    }
+    return pen.mFarCell >= 0 && pen.mCallCell >= 0 && nav.Nodes()[pen.mFarCell].mX > pen.mDoorX[3];
+}
+
 bool Domain::BlindWay(const NavGraph& nav, const World& world, s32 from, const Entity& portal, bool strict, std::vector<s32>& way, bool bringLifts)
 {
     way.clear();
@@ -4881,11 +5004,23 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (!nav.Input().mLiftsStay || e.mKind == EdgeKind::eLift || to.mLiftStop < 0 || (from.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[from.mLiftStop], nav.Input().mFeatures[to.mLiftStop])))
+    if (e.mKind == EdgeKind::eLift || to.mLiftStop < 0 || (from.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[from.mLiftStop], nav.Input().mFeatures[to.mLiftStop])))
     {
         return false;
     }
     const NavFeature& stop = nav.Input().mFeatures[to.mLiftStop];
+    // (AE, saving them: the same for a lift a mover takes to a middle stop, as no one calls an AE lift either. FeeCo's path
+    // 4: the lift of 176, at 680 and taken to 920 by the lever of 175, was planned to be got onto at its bottom stop at
+    // 1140 from the portal's floor, over the Slogs' floor, and the rescues of #12000 and #13000 tried from there)
+    bool aeMover = false;
+    for (const std::array<s32, 2>& m : nav.Input().mIsAe && nav.Input().mSaves ? nav.Input().mMoverStops : std::vector<std::array<s32, 2>>{})
+    {
+        aeMover = aeMover || nav.Input().mFeatures[static_cast<std::size_t>(m[1])].mB == stop.mB;
+    }
+    if (!nav.Input().mLiftsStay && !aeMover)
+    {
+        return false;
+    }
     return stop.mSwitch <= 1 && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
 }
 
@@ -8956,6 +9091,18 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     {
         // From where it ends up, with its way open and the drills on it stopped
         pre[0] = regionFact(nav.Edges()[blindWay.back()].mTo);
+        // (AE, saving them: one taken down on a lift that he works goes with him from where it gets on, so that is where
+        // he starts from. FeeCo's path 4: #13000 led onto the lift of 182 at 720, down to 920, over to that of 176 and down
+        // to the portal at 1140: planned from the portal's floor, he went down there over the Slogs' floor first, and
+        // back up over it to lead it, and the Slogs had him.)
+        for (std::size_t k = 0; mSaves && nav.Input().mIsAe && k < blindWay.size(); k++)
+        {
+            if (nav.Edges()[blindWay[k]].mKind == EdgeKind::eLift)
+            {
+                pre[0] = regionFact(nav.Edges()[blindWay[k]].mFrom);
+                break;
+            }
+        }
         const auto need = [&pre](const Goap::Fact& fact)
         {
             bool have = false;
@@ -8978,8 +9125,19 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             {
                 need({Key::Switch(condSwitch), condValue});
             }
-            // (a lift that isn't at the stop it is walked onto: the switch that brings it)
+            // (AE, saving them: the middle stop a mover takes its lift to, anywhere on its way, with the mover's switch off:
+            // that switch. FeeCo's path 4: #13000 and #13006 led over from the lift of 182 at 920 onto that of 176, which the
+            // lever of 175 brings down there from 680; planned without it, the rescues failed on "no route" at 537,920.)
             const NavNode& onto = nav.Nodes()[e.mTo];
+            for (const std::array<s32, 2>& m : mSaves && nav.Input().mIsAe && onto.mLiftStop >= 0 ? nav.Input().mMoverStops : std::vector<std::array<s32, 2>>{})
+            {
+                const NavFeature& stop = nav.Input().mFeatures[static_cast<std::size_t>(m[1])];
+                if (m[1] == onto.mLiftStop && stop.mSwitch > 1 && !world.Switch(stop.mSwitch) && !world.LiftAtStop(stop.mX1, stop.mX2, onto.mY, stop.mA != 0))
+                {
+                    need({Key::Switch(stop.mSwitch), 1});
+                }
+            }
+            // (a lift that isn't at the stop it is walked onto: the switch that brings it)
             if (onto.mLiftStop >= 0 && nav.Nodes()[e.mFrom].mLiftStop < 0)
             {
                 const NavFeature& stop = nav.Input().mFeatures[onto.mLiftStop];
@@ -9158,6 +9316,25 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         {
             pre.push_back({Key::Switch(condSwitch), condValue});
         }
+    }
+    // (AE, saving them: one penned in with a Slog by gates its own steps flip, FeeCo's Secret 21: worked from the floor
+    // above by SlogPenTask, from the cell he calls it from. Led along its floor as above, it walked into the Slog.)
+    Domain::SlogPen pen;
+    if (entity.mBlind && mSaves && nav.Input().mIsAe && FindSlogPen(nav, world, entity, *best, pen))
+    {
+        DomainStep penStep = step;
+        penStep.mKind = StepKind::eSlogPen;
+        penStep.mEntity = entity.mId;
+        penStep.mOther = best->mId;
+        penStep.mEdge = pen.mCallCell;
+        std::vector<Goap::Fact> penPre{regionFact(pen.mCallCell), {Key::Mud(entity.mId), 0}};
+        if (best->mInputs[0] > 1)
+        {
+            penPre.push_back({Key::Switch(best->mInputs[0]), 1});
+        }
+        add("Lead " + name + " past the Slog of its pen to BirdPortal#" + std::to_string(best->mId), penPre, effects, 600, penStep);
+        d.mRescuable.push_back(entity.mId);
+        return;
     }
     add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4, step);
     d.mRescuable.push_back(entity.mId);

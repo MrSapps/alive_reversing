@@ -265,6 +265,8 @@ enum class StepKind : u8
                  // other and bursts (Domain::DoorDraw, DoorDrawTask)
     eWallFry,    // AE, saving them: the Fleeches under lever mEntity's electric wall let out, led back over the top through
                  // the wall and fried with it as they come (Domain::WallFleeches, WallFryTask)
+    eSlogPen,    // AE, saving them: blind Mudokon mEntity walked to portal mOther past the Slog of its floor, shut away by its
+                 // gates from the floor above, from the cell mEdge on (Domain::FindSlogPen, SlogPenTask)
 };
 
 // What a planned action means to the bot
@@ -673,6 +675,28 @@ struct Domain final
     // bringLifts (AE, saving them): not strict, a lift's stop that Abe can ride the lift to is as good as one its
     // mover brings it to, and a drill that is still now is no bar (RescueTask::LeadBlind brings the lift first).
     static bool BlindWay(const NavGraph& nav, const World& world, s32 from, const Entity& portal, bool strict, std::vector<s32>& way, bool bringLifts = false);
+    // AE, saving them: a blind Mudokon whose floor to its portal is cut by four slam doors, each worked by a lever on the
+    // floor above, with a Slog after Abe on it and the foot switches anyone steps on in the order that toggles the doors
+    // as it walks (FeeCo's path 4, Secret 21: the Mudokon's first steps flip the two far doors, its last ones the two
+    // near ones). See SlogPenTask for the way through.
+    struct SlogPen final
+    {
+        // The doors from the Mudokon's side on: x, switch, and whether shut while the switch is off
+        s32 mDoorX[4] = {};
+        s32 mDoorSwitch[4] = {};
+        bool mStartClosed[4] = {};
+        u32 mLever[4] = {};
+        s32 mFloorY = 0;
+        // The cell over the floor between the second and third doors, on the Mudokon's screen, furthest on: he calls
+        // it from there. And the one the last door's lever is pulled from: the Slog is kept under it, and he chants there.
+        s32 mCallCell = -1;
+        s32 mFarCell = -1;
+        // The right edge of the Mudokon's screen (the portal is to its right; the mirror of it isn't looked for)
+        s32 mScreenEdge = 0;
+        // Whether door i is shut now
+        bool Shut(const World& world, s32 i) const;
+    };
+    static bool FindSlogPen(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal, SlogPen& pen);
     // The first cell of a blind Mudokon's way (BlindWay) that is a lift's stop the lift is not at: where it is to be
     // brought, or -1
     static s32 BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way);

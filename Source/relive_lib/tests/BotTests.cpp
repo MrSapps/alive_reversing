@@ -966,6 +966,90 @@ TEST(BotDomain, ABlindMudokonIsCalledOnlyToAWheelOnItsScreenInAeSaveAll)
     }
 }
 
+// FeeCo's path 4, Secret 21 as its data has it: a blind Mudokon, a Slog and four slam doors on the floor of 480, their levers
+// on the floors of 380 above, and the foot switches that flip them as the Mudokon walks to the portal
+static void SlogPenSecret(NavInput& in, World& world)
+{
+    in.mIsAe = true;
+    in.mLines.push_back(Line(3012, 480, 3712, 480, 0));
+    in.mLines.push_back(Line(3037, 380, 3187, 380, 0));
+    in.mLines.push_back(Line(3262, 380, 3487, 380, 0));
+    in.mLines.push_back(Line(3562, 380, 3687, 380, 0));
+    const s32 doorX[4] = {3125, 3300, 3450, 3575};
+    const s32 sw[4] = {2, 3, 4, 6};
+    const s32 leverX[4] = {3100, 3251, 3425, 3600};
+    for (s32 i = 0; i < 4; i++)
+    {
+        NavFeature door = Feature(FeatureKind::eBarrier, doorX[i], 480, doorX[i] + 24, 504);
+        door.mSwitch = sw[i];
+        door.mSolid = true;
+        in.mFeatures.push_back(door);
+        Entity lever = MakeEntity(EntityKind::eLever, 100 + static_cast<u32>(i), leverX[i], 360, leverX[i] + 76, 384);
+        lever.mSwitch = sw[i];
+        lever.mOp = 2;
+        world.mEntities.push_back(lever);
+    }
+    const s32 plateX[4] = {3101, 3225, 3500, 3600};
+    const s32 plateSw[4] = {6, 4, 3, 2};
+    for (s32 i = 0; i < 4; i++)
+    {
+        Entity plate = MakeEntity(EntityKind::eFootSwitch, 200 + static_cast<u32>(i), plateX[i], 460, plateX[i] + 24, 484);
+        plate.mSwitch = plateSw[i];
+        plate.mInputs[0] = 1;
+        world.mEntities.push_back(plate);
+    }
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlog, 300, 3175, 459, 3200, 479));
+}
+
+TEST(BotDomain, FindsTheSlogPenOfFeeCosSecret21)
+{
+    NavInput in;
+    World world;
+    SlogPenSecret(in, world);
+    NavGraph g;
+    g.Build(in);
+    Entity mud = MakeEntity(EntityKind::eMudokon, 1, 3075, 461, 3099, 485);
+    mud.mBlind = true;
+    const Entity portal = MakeEntity(EntityKind::eBirdPortal, 2, 3651, 458, 3675, 482);
+    Domain::SlogPen pen;
+    ASSERT_TRUE(Domain::FindSlogPen(g, world, mud, portal, pen));
+    EXPECT_EQ(pen.mDoorX[0], 3137);
+    EXPECT_EQ(pen.mDoorSwitch[3], 6);
+    EXPECT_EQ(pen.mLever[1], 101u);
+    // (called from the floor over the stretch between the second and third doors, on the Mudokon's screen: up to 3375)
+    ASSERT_GE(pen.mCallCell, 0);
+    EXPECT_EQ(g.Nodes()[pen.mCallCell].mY, 380);
+    EXPECT_GT(g.Nodes()[pen.mCallCell].mX, 3312);
+    EXPECT_LT(g.Nodes()[pen.mCallCell].mX, 3375);
+    ASSERT_GE(pen.mFarCell, 0);
+    EXPECT_GT(g.Nodes()[pen.mFarCell].mX, 3587);
+    // The doors start open: the switch on shuts them
+    world.mSwitches[6] = 1;
+    EXPECT_TRUE(pen.Shut(world, 3));
+    EXPECT_FALSE(pen.Shut(world, 0));
+    // Not without the Slog, nor with the foot switches in another order, nor in AO
+    World noSlog = world;
+    noSlog.mEntities.pop_back();
+    EXPECT_FALSE(Domain::FindSlogPen(g, noSlog, mud, portal, pen));
+    // (as the game has it: put there asleep, so only where it sleeps is kept)
+    World asleep = noSlog;
+    RockAt sleeps;
+    sleeps.mX = 3187;
+    sleeps.mY = 479;
+    asleep.mSlogsAsleepAt.push_back(sleeps);
+    EXPECT_TRUE(Domain::FindSlogPen(g, asleep, mud, portal, pen));
+    World swapped = world;
+    for (Entity& e : swapped.mEntities)
+    {
+        e.mSwitch = e.mKind == EntityKind::eFootSwitch && e.mSwitch == 6 ? 4 : e.mKind == EntityKind::eFootSwitch && e.mSwitch == 4 ? 6 : e.mSwitch;
+    }
+    EXPECT_FALSE(Domain::FindSlogPen(g, swapped, mud, portal, pen));
+    in.mIsAe = false;
+    NavGraph ao;
+    ao.Build(in);
+    EXPECT_FALSE(Domain::FindSlogPen(ao, world, mud, portal, pen));
+}
+
 TEST(BotDomain, ABarrierSplitsTheFloorIntoRegions)
 {
     NavGraph g;

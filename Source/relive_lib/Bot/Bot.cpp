@@ -1636,6 +1636,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<ParamiteTourTask>(step.mOther, step.mEdge, false, true);
         case StepKind::eSligDrop:
             return std::make_unique<SligDropTask>(step.mEntity, step.mOther, step.mEdge);
+        case StepKind::eSlogPen:
+            return std::make_unique<SlogPenTask>(step.mEntity, step.mOther);
         case StepKind::eSlogRing:
             return std::make_unique<SlogRingTask>(step.mEntity, step.mEdge, step.mOther == 1);
         case StepKind::eStepOn:
@@ -5101,6 +5103,13 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             return cost;
         }
+        // (AE, saving them: a fall that lands in the open is that open twice over, he lands and gets up in it. FeeCo's
+        // path 4, the way back from Secret 21: off the ledge at 1387,620 to 1362,720 rather than the hoist down into the
+        // cover of 1387, shot as he got up.)
+        if (e.mKind == EdgeKind::eFall && know->mNav.Input().mIsAe && know->mNav.Input().mSaves)
+        {
+            cost += seen(to.mX, to.mY);
+        }
         return cost + seen(to.mX, to.mY);
     };
 }
@@ -5644,9 +5653,11 @@ void Bot::MaybeCheckpoint(BaseMap& map)
         }
     }
     // Nor with a Slog awake and near: it would be saved with its teeth in him
+    // (unless a task asked for one now, Bot::SaveSoon, with it shut in under him)
+    const bool saveSoon = mIsAe && SavesMudokons() && mAbe.mFrame <= mSaveSoonUntil;
     for (const SlogAt& slog : mWorld.mSlogs)
     {
-        if (!slog.mAsleep && std::abs(slog.mX - mAbe.mX) < 400 && std::abs(slog.mY - mAbe.mY) < 200)
+        if (!saveSoon && !slog.mAsleep && std::abs(slog.mX - mAbe.mX) < 400 && std::abs(slog.mY - mAbe.mY) < 200)
         {
             return;
         }
@@ -5661,7 +5672,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
         // an orb has no screen without a Slig, and a death at its end was all of it over again)
         const s32 at = AbeNode();
         const bool unseen = at >= 0 && mAbe.mMove == Move::eIdle && mKnow->mNav.Nodes()[at].mHidden && (slig.mMotion == 0 || slig.mMotion == 2 || slig.mMotion == 5);
-        if (!look && !in && !unseen && !slig.mPossessed && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5))
+        if (!saveSoon && !look && !in && !unseen && !slig.mPossessed && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5))
         {
             return;
         }
@@ -5718,6 +5729,11 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     }
     Saved saved;
     saved.mCheckpoint.Save(map);
+    if (mSaveSoonUntil != 0 && mAbe.mFrame <= mSaveSoonUntil)
+    {
+        Log("saved as asked, at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY));
+    }
+    mSaveSoonUntil = 0;
     saved.mInputCount = mInputs.size();
     saved.mRng = mRng.State();
     saved.mGatesGone = mWorld.mGatesGone;
@@ -9539,7 +9555,17 @@ std::unique_ptr<Task> Bot::MakeReflex()
         const NavNode& at = mKnow->mNav.Nodes()[AbeNode()];
         for (const Entity& e : mWorld.mEntities)
         {
-            if (e.mKind != EntityKind::eSlog || e.mGone || e.mInputs[3] <= e.mInputs[2] || e.mHalf != at.mHalf || at.mX < e.mInputs[2] || at.mX > e.mInputs[3] || std::abs(at.mY - e.mInputs[4]) > 10 || mWorld.mRocks <= later)
+            // (AE, saving them: or on a ledge over it, about to drop down onto it: the second bone before he goes, as in
+            // the guide's Terminal 4 ("throw a bone down and drop to the ground. Throw another bone so that you'll have
+            // time to pull the lever and get back up"). With the one bone the four Slogs were back on him at the lever of
+            // 15004, at 62, before he was.)
+            const bool dropping = SavesMudokons() && !mKeptPlan.empty() && mKeptPlan[0].rfind("Cross fall ", 0) == 0 && at.mY < e.mInputs[4] - 10 && at.mY >= e.mInputs[4] - 150;
+            // (and from just past the end of their stretch: the lever of 15004 at 37, past the door of 100, pulled with the
+            // last bone kept, and the Slogs back on him at 45..70 as he walked back to the ledge, five times in the full run)
+            const s32 beyond = SavesMudokons() ? 100 : 0;
+            if (e.mKind != EntityKind::eSlog || e.mGone || e.mInputs[3] <= e.mInputs[2] || e.mHalf != at.mHalf || at.mX < e.mInputs[2] - beyond || at.mX > e.mInputs[3] + beyond ||
+                (std::abs(at.mY - e.mInputs[4]) > 10 && !dropping) ||
+                mWorld.mRocks <= later)
             {
                 continue;
             }

@@ -2416,6 +2416,11 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
 void NavGraph::Build(const NavInput& input)
 {
     mInput = input;
+    for (const std::array<s32, 2>& stop : mInput.mIsAe && mInput.mSaves ? mInput.mMoverStops : std::vector<std::array<s32, 2>>{})
+    {
+        mInput.mFeatures[static_cast<std::size_t>(stop[1])].mSwitch = mInput.mFeatures[static_cast<std::size_t>(stop[0])].mSwitch;
+        mInput.mFeatures[static_cast<std::size_t>(stop[0])].mSwitch = 0;
+    }
     mThrows.reset();
     mLearnt.clear();
     mBuiltTo.clear();

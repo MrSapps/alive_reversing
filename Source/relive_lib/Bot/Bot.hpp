@@ -743,6 +743,13 @@ public:
     static bool OntoDovesScreen(const NavGraph& nav, const World& world, s32 node);
     static bool BeatEndsBy(const NavGraph& nav, const World& world, s32 node);
     void Log(const std::string& text);
+    // AE, saving them: a save let be made over the next frames with a Slog awake near and Sligs on the screen, a task's
+    // that has just got its Mudokon through from where they always are (SlogPenTask: the pen's Slog under him, the
+    // Sligs of the background over it; with no save after it, a death on the next goal went back to before the pen)
+    void SaveSoon(s32 frames)
+    {
+        mSaveSoonUntil = mAbe.mFrame + frames;
+    }
     // See World::QuietFrames, with the beats this run has seen
     s32 QuietFrames(s32 x, s32 y, bool half) const;
     // Whether a flying Slig is coming Abe's way, is on his screen, or is on the side of him he has to go to
@@ -1176,6 +1183,7 @@ private:
     s32 mDeaths = 0;
     s32 mRestores = 0;
     u32 mLastCheckpointFrame = 0;
+    u32 mSaveSoonUntil = 0;
     // Looking ahead (see Lookahead): the frames still to hold back in the try under way, his health a frame ago,
     // whether the try has just failed, how many have, how many since a save was last taken further on than any
     // before, and whether being hurt is put up with for now (nothing got through unhurt)

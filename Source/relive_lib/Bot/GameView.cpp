@@ -415,6 +415,8 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::vector<std::array<s32, 2>> sleeperHazards;
     // (the points a lift only starts at, between its stops: x, y, id)
     std::vector<std::array<s32, 3>> startOnly;
+    // (the stops a lift mover takes the lift past, middle ones that say so: x, y, id)
+    std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
     const bool isAe = GetGameType() == GameType::eAe;
@@ -860,6 +862,10 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     }
                     NavFeature f = MakeFeature(FeatureKind::eLiftStop, tlv, camera, id);
                     f.mHalf = static_cast<const relive::Path_LiftPoint&>(tlv).mScale == relive::reliveScale::eHalf;
+                    if (static_cast<const relive::Path_LiftPoint&>(tlv).mIgnoreLiftMover)
+                    {
+                        moverPasses.insert({tlv.mTopLeftX, tlv.mTopLeftY, static_cast<const relive::Path_LiftPoint&>(tlv).mLiftPointId});
+                    }
                     // (where the lift is to start with)
                     f.mA = static_cast<const relive::Path_LiftPoint&>(tlv).mIsStartPoint ? 1 : 0;
                     f.mB = static_cast<const relive::Path_LiftPoint&>(tlv).mLiftPointId;
@@ -1022,6 +1028,30 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         if (end)
         {
             end->mSwitch = mover[0];
+            // (AE: the stop it really stops at, from where the lift starts: the first of its way a lift mover can stop at,
+            // a middle one not set to be passed (LiftMover.cpp, LiftPoint::OnAFloorLiftMoverCanUse), for the runs that
+            // save Mudokons (NavGraph::Build). FeeCo's path 4: the lever of 175 takes the lift of 176 from its top stop at
+            // 680 down to 920, where the blind Mudokons #12000 and #12001 wait, not on to 1140.)
+            const NavFeature* first = nullptr;
+            for (const NavFeature& f : in.mFeatures)
+            {
+                first = isAe && f.mKind == FeatureKind::eLiftStop && f.mB == mover[1] && f.mA != 0 ? &f : first;
+            }
+            const NavFeature* stop = nullptr;
+            for (std::size_t k = 0; first && k < in.mFeatures.size(); k++)
+            {
+                const NavFeature& f = in.mFeatures[k];
+                const bool between = mover[2] ? (f.mY1 < first->mY1 && f.mY1 > end->mY1) : (f.mY1 > first->mY1 && f.mY1 < end->mY1);
+                if (f.mKind == FeatureKind::eLiftStop && f.mB == mover[1] && f.mC == 0 && f.mA == 0 && between && std::abs(f.mX1 - first->mX1) <= 4 &&
+                    moverPasses.count({f.mX1, f.mY1, f.mB}) == 0 && (!stop || std::abs(f.mY1 - first->mY1) < std::abs(stop->mY1 - first->mY1)))
+                {
+                    stop = &f;
+                }
+            }
+            if (stop)
+            {
+                in.mMoverStops.push_back({static_cast<s32>(end - in.mFeatures.data()), static_cast<s32>(stop - in.mFeatures.data())});
+            }
         }
     }
     // A lift none of whose points says it starts there is made at the first of them the game loads, which is the

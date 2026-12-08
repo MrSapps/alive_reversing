@@ -3260,6 +3260,71 @@ private:
     std::unique_ptr<Task> mUse;
 };
 
+// AE, saving them: a blind Mudokon penned in with a Slog on a floor cut by four slam doors (Domain::FindSlogPen; FeeCo's
+// Secret 21). The Slog follows Abe along the floor above, and goes for a Mudokon that is listening to him; one that has
+// lost him (he has gone to another screen) it leaves alone, and that one still makes for an open portal in its reach.
+// The foot switches flip the doors under whoever steps on them, the Slog too. Worked out by hand (build-bot/fee/s21):
+//  1. the Slog under the cell he calls from, between the second and third doors; the second shut behind it, the third
+//     and fourth shut; the Slig of the portal's screen taken over and burst (he chants for the portal there)
+//  2. called from there, the Mudokon walks to the second door (its steps open the far two)
+//  3. from the far cell (the last door's lever): the Slog follows, through to the last stretch, and its own steps open
+//     the second door; the last door shut on it
+//  4. called again, the Mudokon walks on past the second door to under him, near enough to the portal
+//  5. from the far cell, the last door open, the chant: the Mudokon, no longer listening, goes through by itself.
+class SlogPenTask final : public Task
+{
+public:
+    SlogPenTask(u32 mud, u32 portal)
+        : mMud(mud)
+        , mPortal(portal)
+    {
+    }
+    ~SlogPenTask() override;
+    std::string Name() const override
+    {
+        return "Lead Mudokon#" + std::to_string(mMud) + " past the Slog of its pen";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    // Go to the cell (true: on the way, step set)
+    bool GoTo(Bot& bot, s32 node, const std::string& lastFailed, TaskStep& step);
+    // Set door i shut or open by its lever (true: under way, step set)
+    bool SetDoor(Bot& bot, s32 i, bool shut, const std::string& lastFailed, TaskStep& step);
+    // Take over the Slig of the portal's screen and burst it, from where he stands (true: under way, step set)
+    bool BurstSlig(Bot& bot, TaskStep& step);
+    // Hello and Follow me from where he stands, once the Sligs of the background aren't facing him
+    TaskStep Call(Bot& bot);
+    u32 mMud;
+    u32 mPortal;
+    bool mFound = false;
+    Domain::SlogPen mPen;
+    s32 mFrames = 0;
+    s32 mMudX = 0;
+    s32 mSlogX = 0;
+    // The frames the Mudokon has stood where it is
+    s32 mMudStill = 0;
+    s32 mLastMudX = 0;
+    // Waits for the Slog to come where it is wanted, for a Slig to turn, after a call
+    s32 mWaits = 0;
+    s32 mSaveWaits = 0;
+    bool mLeverGo = false;
+    s32 mZWaits = 0;
+    s32 mCalls = 0;
+    s32 mCallWait = 0;
+    s32 mChants = 0;
+    s32 mPossessChants = 0;
+    s32 mPossessedFor = 0;
+    s32 mGoes = 0;
+    s32 mUses = 0;
+    s32 mGoTo = -1;
+    s32 mPhaseLogged = -1;
+    // The Slig of the portal's screen seen gone, from the far cell
+    bool mSligDone = false;
+    std::unique_ptr<GoToTask> mGo;
+    std::unique_ptr<UseTask> mUse;
+};
+
 class SligDropTask final : public Task
 {
 public:
