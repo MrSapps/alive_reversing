@@ -3891,7 +3891,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eBirdPortal)
         {
             IBirdPortal* pPortal = static_cast<IBirdPortal*>(pObj);
-            if (isAe && pPortal->mState == PortalStates::IdlePortal_1 && pPortal->mPortalType == relive::Path_BirdPortal::PortalType::eWorker)
+            // (and a Shrykull portal's, BirdPortal::IsScaredAway is the same for both: Bonewerkz' path 3, #12015 led to 1972,379
+            // by the portal of 1980,380 for the chant, its doves flew off, and three hundred frames of chant opened nothing)
+            if (isAe && pPortal->mState == PortalStates::IdlePortal_1 && (pPortal->mPortalType == relive::Path_BirdPortal::PortalType::eWorker || pPortal->mPortalType == relive::Path_BirdPortal::PortalType::eShrykull))
             {
                 RockAt idle;
                 idle.mX = FP_GetExponent(pPortal->mXPos);

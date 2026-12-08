@@ -1535,6 +1535,15 @@ public:
     // The same for a roll from a crouch where he is, frame by frame as it was measured: for a row of drills that
     // SweepsClear's margins never find a moment under
     // Whether he can stand up where he crouches at x, y and stay stood for that many frames, clear of drills
+    // A thing that falls over and over comes down on him stood at x, y (AE's FallingItem)
+    static bool UnderFaller(const World& world, s32 x, s32 y, bool half);
+    // One that comes down between x1 and x2 on the floor at y, or none
+    static const RockAt* FallerBetween(const World& world, s32 x1, s32 x2, s32 y, bool half);
+    // The frames until it lands on the floor at floorY, from where it waits at topY
+    static s32 FramesToSmash(const RockAt& r, s32 topY, s32 floorY);
+    // A follow me now gets the Mudokon at mudX past the things that fall between it and toX unhurt, if it sets off that many
+    // frames after
+    static bool FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
     // The frames he can stand at the cell from `from` on before a mine meets him, up to `within` (within + 1: none does;
     // 0: one whose way isn't known yet can)
@@ -1623,6 +1632,12 @@ public:
     void SetPullGates(bool pull)
     {
         mPullGates = pull;
+    }
+    // Leading: the ones following told to wait while he goes past a thing that falls over and over on his own, to be told
+    // to follow again from there (AE saving them)
+    bool FallerLeading() const
+    {
+        return mFallerLead != 0;
     }
     // The frames he stays at the goal once there, kept clear of drills with the way (DisarmTask: crouched by a UXB
     // and up again)
@@ -2012,6 +2027,13 @@ private:
     bool mLeading = false;
     // Leading: the ones seen following him, and how often one was told to again
     std::vector<u32> mFollowers;
+    // Leading past a thing that falls over and over (AE saving them): 1 the ones following told to wait, he on his way past
+    // it; 2 told to follow again, timed for it (RecruitTask). Its box, and the ones got past already.
+    s32 mFallerLead = 0;
+    s32 mFallerLeadX1 = 0;
+    s32 mFallerLeadX2 = 0;
+    s32 mFallerLeadFrames = 0;
+    std::vector<s32> mFallersPast;
     s32 mRegains = 0;
     // Crouched before a drill, to roll through under it
     bool mSweepDuck = false;
@@ -2232,6 +2254,10 @@ private:
     s32 mTalks = 0;
     s32 mHeld = 0;
     s32 mCloseIns = 0;
+    // (the follow me timed for a thing that falls between it and him, AE saving them)
+    s32 mFallerTop = -1;
+    s32 mFallerTalkWaits = 0;
+    s32 mFallerLearnWaits = 0;
     // (steps out from under a thing that falls, AE saving them)
     s32 mFallerSteps = 0;
     // (moves out from under a drill at work, AE saving them)
@@ -2335,6 +2361,13 @@ private:
     s32 mRecruits = 0;
     s32 mPhase = 0;
     s32 mWaits = 0;
+    s32 mPortalLogs = 0;
+    bool mDovesWait = false;
+    bool mDovesWaitSaid = false;
+    s32 mDovesRetries = 0;
+    s32 mDovesSettle = 0;
+    std::unique_ptr<Task> mShut;
+    bool mShutTried = false;
     s32 mRespawns = 0;
     s32 mStandUps = 0; // presses up to stand from a crouch to chant
     bool mBlindThere = false;

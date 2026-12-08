@@ -593,6 +593,24 @@ std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge
     return region;
 }
 
+bool NavGraph::DeepByLift(const NavNode& n, s32 fy) const
+{
+    // (Bonewerkz' path 3, Annex 7: let go from 2141,380 by the shaft of lift 230 to 2141,589, beside its stop of 2148..2186,
+    // he died as he landed, six times, and #9001 and #9002 were given up; ridden down, the lift takes him there.)
+    if (!mInput.mIsAe || !mInput.mSaves || (fy - n.mY) * (n.mHalf ? 2 : 1) < kDeadlyFall)
+    {
+        return false;
+    }
+    for (const NavFeature& f : mInput.mFeatures)
+    {
+        if (f.mKind == FeatureKind::eLiftStop && std::abs(f.mY1 - fy) <= 15 && n.mX >= f.mX1 - 30 && n.mX <= f.mX2 + 30)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 const NavFeature* NavGraph::FeatureAt(FeatureKind kind, s32 x, s32 y, bool half, s32* index) const
 {
     for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
@@ -3411,7 +3429,7 @@ void NavGraph::Build(const NavInput& input)
             // (AO: let go from the hang he falls as from the ledge, less some 40 he hangs below it, with the game's 240
             // forgiven: the Scrabanian Temple's path 7, down from 4536,216 to the floor at 795 a screen down, dead.
             // Its path 3, down from 1589,747 to 1176, he lives through.)
-            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall))
+            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall) && !DeepByLift(n, fy))
             {
                 AddEdge(edges, from, NodeOnLine(below, n.mX), EdgeKind::eHoistDown, kHoistCost + (fy - n.mY) / 6, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }

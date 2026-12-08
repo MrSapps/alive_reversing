@@ -419,6 +419,9 @@ private:
     void AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) const;
     s32 BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const;
     const NavFeature* FeatureAt(FeatureKind kind, s32 x, s32 y, bool half, s32* index = nullptr) const;
+    // AE, a run that saves Mudokons: a hoist down from n to the floor at fy is as deep as a deadly fall, beside a lift's
+    // stop on that floor (down its shaft, not ridden)
+    bool DeepByLift(const NavNode& n, s32 fy) const;
     void AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind kind, s32 cost, s32 feature, bool left) const;
     void AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const;
     // The riding cells and their edges (NavInput::mRide), and where a flight of the beast comes down

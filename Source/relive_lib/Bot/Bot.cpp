@@ -4409,8 +4409,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             const NavFeature& stop = know->mNav.Input().mFeatures[to.mLiftStop];
             return stop.mSwitch == condSwitch && world->LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
         };
+        // (AE, saving them: nor where the lift is at that stop now, whatever its mover's switch says: ridden there with the
+        // switch as it was. Bonewerkz' path 3, lift 6 ridden down to 379 with sw5 off: the walk off it and back taken for
+        // shut, and the runjump over its shaft for refused with it there, the way left cut off both ways.)
         if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
-            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !(callLifts && liftThere()))
+            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !((callLifts || savesAe) && liftThere()))
         {
             if (condValue == 1 && sligPairs.count(condSwitch) != 0)
             {
@@ -11029,6 +11032,13 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             for (const LiftAt& lift : mWorld.mLifts)
             {
                 mTrace += " lift" + std::to_string(lift.mX1) + ".." + std::to_string(lift.mX2) + "," + std::to_string(lift.mY);
+            }
+            for (const RockAt& r : mWorld.mFallers)
+            {
+                if (std::abs(r.mX - mAbe.mX) < 200)
+                {
+                    mTrace += " fall" + std::to_string(r.mBoxX1) + ".." + std::to_string(r.mBoxX2) + "," + std::to_string(r.mY) + "i" + std::to_string(r.mFallIn);
+                }
             }
             for (const RockAt& r : mWorld.mLooseRocks)
             {
