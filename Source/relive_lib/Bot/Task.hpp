@@ -1694,6 +1694,11 @@ public:
     }
 
 private:
+    // AE, saving them: crouched at the start of a row of drills along the floor (the cells of `path` on, at a roll),
+    // the next roll to make, a cell or more on to one where he can stay crouched till the next, or a frame's wait.
+    // False when the drills leave no way through in the frames looked at and where he is won't stay clear.
+    bool LaneHop(Bot& bot, const std::vector<s32>& path, TaskStep& step);
+
     // What GoToTask::Next has found by the time it comes to the step along the edge in hand
     struct Way final
     {
@@ -2008,6 +2013,10 @@ private:
     s32 mInvisWaits = 0;
     // Frames spent waiting for a drill to be out of the way
     s32 mSweepWait = 0;
+    // (AE, saving them: under a row of drills too long to roll under in one, a cell or more at a time, crouched between
+    // (LaneHop); and the frames waited so with no way through in sight)
+    bool mLaneHop = false;
+    s32 mLaneWait = 0;
     // Walking the stretch a drill sweeps is never clear in the frames ahead, as worked out when the wait began
     bool mWalkHopeless = false;
     s32 mDwell = 0;

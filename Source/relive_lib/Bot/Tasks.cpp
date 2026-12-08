@@ -3667,6 +3667,17 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return SweepsClear(nav, world, path, edges, bot.SweepLate(), rolled, false, mDwell) && (followLag < 0 || SweepsClear(nav, world, path, edges, bot.SweepLate() + followLag, false));
         };
+        // (AE, saving them: on under a row of drills begun a cell or more at a time, from each stop crouched; dropped once past)
+        if (mLaneHop && (inside || ahead) && followLag < 0)
+        {
+            TaskStep hop = TaskStep::Done();
+            if (LaneHop(bot, path, hop))
+            {
+                return hop;
+            }
+            bot.Log("(under the row of drills a cell or more at a time: no way on from here in sight)");
+        }
+        mLaneHop = mLaneHop && (inside || ahead) && followLag < 0;
         // (cells a drill reaches that stands still as its switch is: a cell at a time, so that it is looked at again
         // when it has been set going. The Executive Office of Bonewerkz: the drills of the last platform are set
         // going by his coming up onto it, a few frames on; the walk to the well under one of them was begun as
@@ -3858,6 +3869,24 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     // SweepsClear's margins found no moment in 1,000 frames there, and the Fleeches came.)
                     const bool rowWave = bot.IsAe() && bot.SavesMudokons() && count >= 4 && count <= 6 && mSweepWait >= 70;
                     const bool byFrame = ((count > 6 && mSweepWait >= 300) || rowWave) && lead + 1 >= count && RollClear(nav, world, path, lead);
+                    // (AE, saving them: a row too long to roll under in one, and no moment for that: a cell or more at a time,
+                    // crouched between, each roll timed by the frame from where he is (LaneHop). Bonewerkz' Secret 24 after the
+                    // rescue: four fast drills (36-frame stroke, in step) between three slow ones (some 119) fill 800..974,980,
+                    // and a roll from 787 to 1012 never fits. Guide: "roll your way past them when the opportunity arises. It
+                    // will help to stop in each of the slow-moving drill's lanes." Worked out on his trace, rolls of two cells,
+                    // stopped in those lanes, get through from every frame begun, timed two frames early or late.)
+                    if (bot.IsAe() && bot.SavesMudokons() && !byFrame && count > 6 && lead + 1 >= count && abe.mMove == Move::eCrouch && mSweepWait >= 300 &&
+                        !clear(count, true))
+                    {
+                        TaskStep hop = TaskStep::Done();
+                        mLaneWait = 0;
+                        if (LaneHop(bot, path, hop))
+                        {
+                            mLaneHop = true;
+                            mSweepWait = 0;
+                            return hop;
+                        }
+                    }
                     if (byFrame || clear(count, true))
                     {
                         bot.Log(byFrame ? "rolling through under the row of drills, timed by the frame" : "rolling through under the drill");
@@ -9385,6 +9414,231 @@ bool GoToTask::RollClear(const NavGraph& nav, const World& world, const std::vec
             }
         }
     }
+    return true;
+}
+
+bool GoToTask::LaneHop(Bot& bot, const std::vector<s32>& path, TaskStep& step)
+{
+    const NavGraph& nav = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    if (abe.mMove != Move::eCrouch || path.empty())
+    {
+        return false;
+    }
+    // The cells on at a roll, along his floor his way, to the first past the last a drill reaches
+    const bool left = nav.Edges()[path[0]].mLeft;
+    const s32 y = abe.mY;
+    std::vector<s32> xs = {abe.mX};
+    std::size_t lastSwept = path.size();
+    for (std::size_t k = 0; k < path.size() && k < 16; k++)
+    {
+        const NavEdge& e = nav.Edges()[path[k]];
+        const NavNode& n = nav.Nodes()[e.mTo];
+        if ((e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRoll) || e.mLeft != left || n.mY != y || n.mHazard || n.mHalf != abe.mHalfScale)
+        {
+            break;
+        }
+        xs.push_back(n.mX);
+        if (SweepOver(nav, world, e.mTo))
+        {
+            lastSwept = k;
+        }
+        else if (lastSwept != path.size())
+        {
+            break;
+        }
+    }
+    if (lastSwept == path.size() || xs.size() < 2 + lastSwept + 1 || abe.mFacingLeft != left)
+    {
+        return false;
+    }
+    xs.resize(lastSwept + 3);
+    const s32 cells = static_cast<s32>(xs.size());
+    const s32 lo = std::min(xs.front(), xs.back()) - 40;
+    const s32 hi = std::max(xs.front(), xs.back()) + 40;
+
+    // Where each drill by the row kills, frame by frame from now (SweepAt::At: frame 0 is as it is now)
+    constexpr s32 kAhead = 240;
+    constexpr s32 kFrames = kAhead + 40;
+    struct Box final
+    {
+        s32 mX1, mY1, mX2, mY2;
+    };
+    std::vector<std::vector<Box>> boxes(kFrames);
+    s32 unclocked = 0;
+    for (const SweepAt& sweep : world.mSweeps)
+    {
+        if (sweep.mHalf != abe.mHalfScale || std::max(sweep.mX2, sweep.mX1) < lo - 200 || std::min(sweep.mX1, sweep.mX2) > hi + 200)
+        {
+            continue;
+        }
+        // (by its stroke as seen, frame by frame, where that repeats: SweepAt::At's sum drifted from the drills of Secret 24
+        // by some frames a stroke, its kill box going down and up by its animation, not evenly, and a roll timed by it
+        // was drilled at 812 and 887. Seen for long enough, a drill that does the same stroke over and over is
+        // where it was a period back.)
+        const auto it = sweep.mId != 0 ? bot.SweepsSeen().find(sweep.mId) : bot.SweepsSeen().end();
+        const std::vector<SweepSeen>* seen = it != bot.SweepsSeen().end() ? &it->second : nullptr;
+        s32 n = 0;
+        if (seen && !seen->empty() && seen->back().mFrame == static_cast<s32>(abe.mFrame))
+        {
+            n = 1;
+            while (n < static_cast<s32>(seen->size()) && (*seen)[seen->size() - 1 - n].mFrame == seen->back().mFrame - n)
+            {
+                n++;
+            }
+        }
+        s32 period = 0;
+        for (s32 p = 1; p <= 240 && period == 0; p++)
+        {
+            const s32 window = std::max(p, 60);
+            if (p + window > n)
+            {
+                break;
+            }
+            bool same = true;
+            for (s32 i = 0; i < window && same; i++)
+            {
+                const std::size_t at = seen->size() - 1 - static_cast<std::size_t>(i);
+                same = (*seen)[at].Same((*seen)[at - static_cast<std::size_t>(p)]);
+            }
+            period = same ? p : 0;
+        }
+        unclocked += period == 0 ? 1 : 0;
+        for (s32 t = 0; t < kFrames; t++)
+        {
+            Box b{};
+            bool on = false;
+            if (period > 0)
+            {
+                const SweepSeen& was = (*seen)[seen->size() - 1 - static_cast<std::size_t>(period * ((t + period - 1) / period) - t)];
+                b = Box{was.mX1, was.mY1, was.mX2, was.mY2};
+                on = was.mMoving;
+            }
+            else
+            {
+                on = sweep.At(t, b.mX1, b.mY1, b.mX2, b.mY2);
+            }
+            if (on && b.mX2 >= lo && b.mX1 <= hi && y >= b.mY1 && y - 60 <= b.mY2)
+            {
+                boxes[t].push_back(b);
+            }
+        }
+    }
+    const auto hit = [&](s32 t, s32 x, s32 tall)
+    {
+        if (t < 0)
+        {
+            t = 0;
+        }
+        if (t >= kFrames)
+        {
+            return true;
+        }
+        for (const Box& b : boxes[t])
+        {
+            if (x + 3 >= b.mX1 && x - 3 <= b.mX2 && y - tall <= b.mY2)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    // (measured there: asked for on frame 0, crouched where he is for frames 0 and 1, down into the roll on 2, then 6.24 a
+    // frame, crouched again where it ends; the next roll can be asked for 3 frames after that, as the move ends)
+    constexpr s32 kSlack = 2;
+    constexpr s32 kSettle = 3;
+    const auto rollFrames = [](s32 dist)
+    {
+        return 2 + (dist * 100 + 623) / 624;
+    };
+    const auto rollClear = [&](s32 i, s32 j, s32 t0)
+    {
+        const s32 dist = std::abs(xs[j] - xs[i]);
+        const s32 dir = xs[j] > xs[i] ? 1 : -1;
+        const s32 end = rollFrames(dist);
+        for (s32 k = 0; k <= end + kSettle; k++)
+        {
+            const s32 gone = k <= 2 ? 0 : std::min(dist, ((k - 2) * 624 + 50) / 100);
+            const s32 tall = gone >= dist ? 34 : k <= 2 ? 33 : k == 3 ? 32 : k == 4 ? 28 : 26;
+            for (s32 d = -kSlack; d <= kSlack; d++)
+            {
+                if (hit(t0 + k + d, xs[i] + dir * gone, tall))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    // Soonest frame through from each cell, crouched there on each frame (backwards from the last)
+    constexpr s32 kNever = 1 << 28;
+    std::vector<std::vector<s32>> done(cells, std::vector<s32>(kAhead + 1, kNever));
+    for (s32 t = 0; t <= kAhead; t++)
+    {
+        done[cells - 1][t] = t;
+    }
+    for (s32 t = kAhead - 1; t >= 0; t--)
+    {
+        for (s32 i = cells - 2; i >= 0; i--)
+        {
+            s32 best = kNever;
+            bool stay = true;
+            for (s32 d = -kSlack; d <= kSlack && stay; d++)
+            {
+                stay = !hit(t + 1 + d, xs[i], 34);
+            }
+            if (stay)
+            {
+                best = done[i][t + 1];
+            }
+            for (s32 j = i + 1; j < cells && j <= i + 6; j++)
+            {
+                const s32 at = t + rollFrames(std::abs(xs[j] - xs[i])) + kSettle;
+                if (at <= kAhead && done[j][at] < best && rollClear(i, j, t))
+                {
+                    best = done[j][at];
+                }
+            }
+            done[i][t] = best;
+        }
+    }
+    // Now: the roll that gets through soonest, the shortest of those; else a frame's wait if that does as well
+    s32 to = -1;
+    for (s32 j = 1; j < cells && j <= 6 && to < 0; j++)
+    {
+        const s32 at = rollFrames(std::abs(xs[j] - xs[0])) + kSettle;
+        if (at <= kAhead && done[j][at] == done[0][0] && done[0][0] < kNever && rollClear(0, j, 0))
+        {
+            to = j;
+        }
+    }
+    if (to > 0)
+    {
+        bot.Log("under the row of drills a cell or more at a time: a roll to " + std::to_string(xs[to]) + " (through to " + std::to_string(xs.back()) + " in about " +
+                std::to_string(done[0][0]) + " frames" + (unclocked > 0 ? ", " + std::to_string(unclocked) + " drills by their sum" : std::string()) + ")");
+        mLaneWait = 0;
+        mSweepDuck = true;
+        step = TaskStep::Do(Prim::MoveTo(xs[to], Gait::eRoll));
+        return true;
+    }
+    // (waiting where he is, crouched, while that stays clear: for a way through to come in sight)
+    bool stay = true;
+    for (s32 t = 0; t <= kSlack + 2 && stay; t++)
+    {
+        stay = !hit(t, xs[0], 34);
+    }
+    if (!stay || (done[0][0] >= kNever && ++mLaneWait > 600))
+    {
+        return false;
+    }
+    if (mLaneWait == 1 && done[0][0] >= kNever)
+    {
+        bot.Log("(under the row of drills a cell or more at a time: no way through in sight yet, waiting crouched at " + std::to_string(abe.mX) + ")");
+    }
+    mSteps--;
+    mSweepDuck = true;
+    step = TaskStep::Do(Prim::Wait(1));
     return true;
 }
 
@@ -22427,6 +22681,34 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 side = 3;
             const s32 px = bot.Nav().Nodes()[node].mX < portal->CentreX() ? bot.Nav().Nodes()[node].mX + 2 * side * cell : bot.Nav().Nodes()[node].mX - 2 * side * cell;
             const s32 other = bot.Nav().NodeAt(px, bot.Nav().Nodes()[node].mY, portal->mHalf, 10);
+            // (AE, saving them: not to a side under a drill's stroke: he would stand there, and the one behind him a cell
+            // back, as it comes down. Up to three cells on toward the portal instead, the first where neither he nor the
+            // one behind him is under one. Bonewerkz' Secret 24, portal 1012,980: led at a run to 937, under the drill of
+            // 926..949, both drilled three times; its other side, 1087, is past the wall of 1025.)
+            if (bot.Nav().Input().mIsAe && bot.SavesMudokons() && GoToTask::SweepOver(bot.Nav(), world, node))
+            {
+                const NavNode& at = bot.Nav().Nodes()[node];
+                const s32 dir = at.mX < portal->CentreX() ? 1 : -1;
+                s32 clearAt = -1;
+                for (s32 k = 1; k <= 3 && clearAt < 0; k++)
+                {
+                    const s32 n = bot.Nav().NodeAt(at.mX + dir * k * cell, at.mY, portal->mHalf, 5);
+                    const s32 back = bot.Nav().NodeAt(at.mX + dir * (k - 1) * cell, at.mY, portal->mHalf, 5);
+                    if (n >= 0 && back >= 0 && bot.Nav().Nodes()[n].mLine == at.mLine && !GoToTask::SweepOver(bot.Nav(), world, n) && !GoToTask::SweepOver(bot.Nav(), world, back))
+                    {
+                        clearAt = n;
+                    }
+                }
+                if (clearAt >= 0)
+                {
+                    bot.Log("leading Mudokon#" + std::to_string(mMud) + " to its portal at " + std::to_string(bot.Nav().Nodes()[clearAt].mX) + "," + std::to_string(bot.Nav().Nodes()[clearAt].mY) + ": its side at " +
+                            std::to_string(at.mX) + " is under a drill");
+                    mGo = std::make_unique<GoToTask>("lead to portal", [clearAt](s32 n)
+                                                     { return n == clearAt; });
+                    mGo->SetLeading(true);
+                    return Next(bot, "");
+                }
+            }
             bot.Log("leading Mudokon#" + std::to_string(mMud) + " to its portal at " + std::to_string(bot.Nav().Nodes()[node].mX) + "," + std::to_string(bot.Nav().Nodes()[node].mY) + (other >= 0 ? " or " + std::to_string(bot.Nav().Nodes()[other].mX) : std::string()));
             mGo = std::make_unique<GoToTask>("lead to portal", [node, other](s32 n)
                                              { return n == node || n == other; });
@@ -22539,6 +22821,24 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             const bool half = portal->mHalf;
             mPhase = 11;
             const s32 from = bot.AbeNode();
+            // (AE, saving them: the ways onto the portal's screen from off it that he can't stop on and that land in a drill's
+            // reach are kept off from the start, there and back: the drill isn't about until its screen is, and such a way
+            // is banned then, half way. Bonewerkz' Secret 24: off by the well of 1037,880 to 1959,558, whose way back
+            // lands at 937,980 under the drill of 926..949: banned there, he had no way back, and the Mudokon was lost.)
+            if (bot.IsAe() && bot.SavesMudokons())
+            {
+                for (s32 e = 0; e < static_cast<s32>(g->Edges().size()); e++)
+                {
+                    const NavEdge& be = g->Edges()[e];
+                    if (be.mKind != EdgeKind::eWalk && be.mKind != EdgeKind::eRoll && g->Nodes()[be.mTo].mSweep >= 0 &&
+                        g->CameraOf(g->Nodes()[be.mTo].mX, g->Nodes()[be.mTo].mY - 5) == cam && g->CameraOf(g->Nodes()[be.mFrom].mX, g->Nodes()[be.mFrom].mY - 5) != cam &&
+                        bot.BanBlindDrill(e))
+                    {
+                        bot.Log("(kept off: " + std::string(EdgeKindName(be.mKind)) + " " + std::to_string(g->Nodes()[be.mFrom].mX) + "," + std::to_string(g->Nodes()[be.mFrom].mY) + "->" +
+                                std::to_string(g->Nodes()[be.mTo].mX) + "," + std::to_string(g->Nodes()[be.mTo].mY) + ", into a drill's reach on the portal's screen)");
+                    }
+                }
+            }
             const NavGraph::EdgeCost cost = bot.EdgeCostFn();
             std::vector<char> off(g->Nodes().size(), 0);
             if (from >= 0)
@@ -22554,6 +22854,7 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             { return at.mHalf == half && std::abs(at.mX - left) * scale < 75 + 2 && std::abs(at.mY - py) * scale < 30; };
             std::shared_ptr<std::vector<char>> clean = std::make_shared<std::vector<char>>(g->Nodes().size(), 0);
             s32 cleanCount = 0;
+            const bool savesAe = bot.IsAe() && bot.SavesMudokons();
             for (s32 n = 0; n < static_cast<s32>(off.size()); n++)
             {
                 std::vector<s32> back;
@@ -22566,6 +22867,24 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                 for (const s32 e : back)
                 {
                     through = through || inReach(g->Nodes()[g->Edges()[e].mTo]);
+                    // (AE, saving them: nor a way back that comes onto the portal's screen by a way he can't stop on, into a
+                    // drill's reach: the drill isn't about until its screen is, and that way is banned then. Bonewerkz'
+                    // Secret 24: off by the well of 1037,880, its way back lands at 937,980 under the drill of 926..949.)
+                    const NavEdge& be = g->Edges()[e];
+                    through = through || (savesAe && be.mKind != EdgeKind::eWalk && be.mKind != EdgeKind::eRoll && g->Nodes()[be.mTo].mSweep >= 0 &&
+                                          g->CameraOf(g->Nodes()[be.mFrom].mX, g->Nodes()[be.mFrom].mY - 5) != cam);
+                }
+                // (and the way there likewise: off by the well of 1037,880 and on, the way went back down onto the portal's
+                // screen under the drill, and was banned half way)
+                std::vector<s32> there;
+                if (!through && savesAe && from >= 0 && g->FindPath(from, [n](s32 m) { return m == n; }, cost, there))
+                {
+                    for (const s32 e : there)
+                    {
+                        const NavEdge& te = g->Edges()[e];
+                        through = through || (te.mKind != EdgeKind::eWalk && te.mKind != EdgeKind::eRoll && g->Nodes()[te.mTo].mSweep >= 0 &&
+                                              g->CameraOf(g->Nodes()[te.mFrom].mX, g->Nodes()[te.mFrom].mY - 5) != cam);
+                    }
                 }
                 if (!through)
                 {

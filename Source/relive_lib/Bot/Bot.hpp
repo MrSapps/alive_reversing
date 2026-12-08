@@ -95,6 +95,9 @@ struct BotMemory
     LevelGraph mLevel;
     FlierClock mFlierClock;
     s32 mFlierClockPath = -1;
+    // AE, saving them: each drill's kill box as seen every frame on this path, by its entity (GoToTask::LaneHop finds the
+    // stroke's period in it)
+    std::map<u32, std::vector<SweepSeen>> mSweepSeen;
     // (the reason there was no getting away from a woken Slig is logged once)
     s32 mFleeWhy = 0;
     // The levels he has been in: going back to one is not getting on
@@ -349,6 +352,11 @@ public:
     const FlierClock& Fliers() const
     {
         return mFlierClock;
+    }
+    // ... and the drills: what was seen of each, a frame at a time up to now
+    const std::map<u32, std::vector<SweepSeen>>& SweepsSeen() const
+    {
+        return mSweepSeen;
     }
     void LockSlapped(u32 id)
     {

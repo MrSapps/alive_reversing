@@ -4842,8 +4842,7 @@ Domain Domain::Builder::Run()
     ZoneSlogs();
     TimedMines();
     SligSmashes();
-    // (HangDrillSligs, the drill dropped on a Slig from a hang: Bonewerkz' Secret 24. Not called yet: past the Slig the
-    // rescue works, but the way out after it, under the fast drills it sets going, is not solved, and the run stalled there.)
+    HangDrillSligs();
     RingMuds();
     FlyingMineRocks();
     AlarmSligs();

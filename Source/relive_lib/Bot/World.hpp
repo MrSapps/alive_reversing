@@ -387,6 +387,21 @@ struct BeamArea final
 
 // Something that goes to and fro and kills what it meets on the way (a drill), as it is now. It is parked at one
 // end for a while, goes out to the other and comes straight back.
+// A drill's kill box seen on a frame (Bot::SweepsSeen), and whether it was on a stroke then
+struct SweepSeen final
+{
+    s32 mFrame = 0;
+    s32 mX1 = 0;
+    s32 mY1 = 0;
+    s32 mX2 = 0;
+    s32 mY2 = 0;
+    bool mMoving = false;
+    bool Same(const SweepSeen& o) const
+    {
+        return mX1 == o.mX1 && mY1 == o.mY1 && mX2 == o.mX2 && mY2 == o.mY2 && mMoving == o.mMoving;
+    }
+};
+
 struct SweepAt final
 {
     // The entity it is

@@ -2190,7 +2190,15 @@ bool Bot::Replan(BaseMap& map)
     // at 1962: sent back up by a rewind (the mover's speed is restored as it was), its switch 74 still on, the walk onto it at
     // 1987,1500 wanted it brought back, and only the wheels' Mudokon was known to work its lever: the hoist at 2287 tried
     // until it was the end. (Only then: offered sooner, it changes the plans of the AE run, which got by without it.)
-    if (mIsAe && !keptOn && !wayOut && mKnow && mKnow->mDeathGiveUp && !mKnow->mCallLifts)
+    // (AE, saving them: and with Mudokons of this path still to rescue, killed or not. Bonewerkz' path 3 after Secret 24,
+    // done with no death: lift 6 left at the top (sw5 on), its stop at 1946,379 wanted for #13005/#13009/#13010, and the
+    // run stuck at 1933,439; given up after deaths at the secret's hop, the same lever call got him there.)
+    bool mudsLeft = false;
+    for (const DomainStep& step : mIsAe && SavesMudokons() ? domain.mSteps : NoneOf<DomainStep>())
+    {
+        mudsLeft = mudsLeft || step.mKind == StepKind::eRescue;
+    }
+    if (mIsAe && !keptOn && !wayOut && mKnow && (mKnow->mDeathGiveUp || mudsLeft) && !mKnow->mCallLifts)
     {
         mKnow->mCallLifts = true;
         mWorld.mCallLifts = true;
@@ -6747,6 +6755,31 @@ void Bot::OnDeath(BaseMap& map)
         }
         return;
     }
+    // (AE, saving them: a switch only tried for what it may open, that a Slog awake by him killed him on the way to: not
+    // tried again in this path. Bonewerkz' path 4, Try switch 131: PullRing#10002 past the floor of the three Slogs of
+    // 1551..1625,1760, which woke; 15 deaths a run, and the way on (wheel 133) never wanted it.)
+    if (mIsAe && SavesMudokons() && mExploring >= 1000 && mExplored.count({mAbe.mLevel * 1000 + mAbe.mPath, mExploring}) == 0)
+    {
+        bool slogBy = false;
+        for (const SlogAt& slog : mWorld.mSlogs)
+        {
+            slogBy = slogBy || (!slog.mAsleep && std::abs(slog.mX - mAbe.mX) < 300 && std::abs(slog.mY - mAbe.mY) < 100);
+        }
+        if (slogBy)
+        {
+            Log("switch " + std::to_string(mExploring - 1000) + " was tried for what it may open, and a Slog got Abe on the way: no more of it in this path");
+            mExplored.insert({mAbe.mLevel * 1000 + mAbe.mPath, mExploring});
+            // (and what was being done for it is not gone on with from the rewind: it went on, 14 more deaths)
+            if (mTask && !mTaskAction.empty())
+            {
+                mFailedActions[mTaskAction] = 2;
+            }
+            if (mKnow)
+            {
+                mKnow->mDeathGiveUp = true;
+            }
+        }
+    }
     mPilotActive = false;
     mBits = 0;
     if (mCurrentEdge >= 0 && mKnow)
@@ -7797,13 +7830,30 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         if (sub.mFound && mIsAe)
         {
             bool wakes = false;
+            // (AE, saving them: and a lever or ring pulled along the floor of Slogs asleep from where he comes into its region:
+            // the walk to it goes by them. Bonewerkz' path 4, Try switch 131: in by the door to 1612,1660 and down onto the
+            // floor of the three asleep at 1551..1625,1760 on the way to PullRing#10002; they woke, 15 deaths a run. Not
+            // wanted for the way on: the guide never pulls it.)
+            s32 fromX = mAbe.mX;
+            s32 fromY = mAbe.mY;
             for (s32 step : sub.mSteps)
             {
                 const DomainStep& st = domain.mSteps[actions[step].mTag];
+                if (SavesMudokons() && st.mKind == StepKind::eUse)
+                {
+                    const Entity* used = mWorld.Find(st.mEntity);
+                    for (const RockAt& slog : used ? mWorld.mSlogsAsleepAt : NoneOf<RockAt>())
+                    {
+                        wakes = wakes || (slog.mHalf == mAbe.mHalfScale && std::abs(slog.mY - fromY) <= 120 && slog.mX >= std::min(fromX, used->CentreX()) - 150 &&
+                                          slog.mX <= std::max(fromX, used->CentreX()) + 150);
+                    }
+                }
                 if (st.mKind != StepKind::eCross || st.mEdge < 0 || st.mEdge >= static_cast<s32>(mKnow->mNav.Edges().size()))
                 {
                     continue;
                 }
+                fromX = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo].mX;
+                fromY = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo].mY;
                 const NavNode& to = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo];
                 for (const RockAt& slog : mWorld.mSlogsAsleepAt)
                 {
@@ -10281,8 +10331,34 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 mFlierClockPath = path;
                 mFlierLooseNode = -1;
                 mFlierHeld.clear();
+                mSweepSeen.clear();
             }
             mFlierClock.See(static_cast<s32>(mAbe.mFrame), mWorld.mFliers);
+            for (const SweepAt& sweep : mWorld.mSweeps)
+            {
+                if (sweep.mId == 0)
+                {
+                    continue;
+                }
+                std::vector<SweepSeen>& seen = mSweepSeen[sweep.mId];
+                // (a rewind takes the frame back: what was after it never happened)
+                while (!seen.empty() && seen.back().mFrame >= static_cast<s32>(mAbe.mFrame))
+                {
+                    seen.pop_back();
+                }
+                SweepSeen now;
+                now.mFrame = static_cast<s32>(mAbe.mFrame);
+                now.mX1 = sweep.mX1;
+                now.mY1 = sweep.mY1;
+                now.mX2 = sweep.mX2;
+                now.mY2 = sweep.mY2;
+                now.mMoving = sweep.mPhase != 0;
+                seen.push_back(now);
+                if (seen.size() > 800)
+                {
+                    seen.erase(seen.begin(), seen.begin() + 200);
+                }
+            }
         }
         for (s32 i = 0; i < 256; i++)
         {
