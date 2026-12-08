@@ -1628,6 +1628,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<FleechLureTask>(step.mEntity, 1);
         case StepKind::eParamiteTour:
             return std::make_unique<ParamiteTourTask>(step.mOther, step.mEdge);
+        case StepKind::eParamiteOrders:
+            return std::make_unique<ParamiteTourTask>(step.mOther, step.mEdge, false, true);
         case StepKind::eSligDrop:
             return std::make_unique<SligDropTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eSlogRing:
@@ -1800,6 +1802,29 @@ bool Bot::Replan(BaseMap& map)
             Log("the plan in hand is for Mudokon#" + std::to_string(id) + " of a secret given up on: thought out again");
             mKeptPlan.clear();
         }
+    }
+    // AE, saving them: in a Paramite no task has: chanted out of. The chant for a rescue takes the nearest Paramite on his
+    // screen as well, of the other size where there is none of his ("after releasing the Paramite that you unintentionally
+    // possessed while keeping the bird portal open"): the Mudomo vault's path 14, the one on the plate at 412,379.
+    if (mIsAe && SavesMudokons())
+    {
+        bool inParamite = false;
+        for (const ParamiteAt& p : mWorld.mParamites)
+        {
+            inParamite = inParamite || p.mPossessed;
+        }
+        if (inParamite && mStrayParamiteChants < 60)
+        {
+            if (mStrayParamiteChants++ == 0)
+            {
+                Log("in a Paramite that no task has: chanted out of");
+            }
+            mPilot.Start(Prim::Wait(20, Btn::eChant), mAbe);
+            mPilotActive = true;
+            mPilotForTask = false;
+            return true;
+        }
+        mStrayParamiteChants = inParamite ? mStrayParamiteChants : 0;
     }
     // In his trance (Abe's Motion_112_Chant, with nothing held) and what he is in not to be seen: it is on its way
     // somewhere (a Glukkon through a teleporter, to another level's copy of the path). Looked at again shortly.
@@ -3235,6 +3260,15 @@ bool Bot::Replan(BaseMap& map)
                 {
                     break;
                 }
+                // (AE, saving them all: not on into a crossing that wants him unseen: that one is a step of its own, to be
+                // thought about with the power as it is by then. The Mudomo vault's path 12: from the Fleeches of 1500
+                // straight on to the way out, past the lock of 612,1160 that gives the power again, the power used on
+                // the Fleeches ran out before the cornered Paramites above)
+                const std::vector<Goap::Fact>& nextPre = actions[best.mSteps[i]].mPre;
+                if (SavesMudokons() && mIsAe && std::find(nextPre.begin(), nextPre.end(), Goap::Fact{Key::kInvisNow, 1}) != nextPre.end())
+                {
+                    break;
+                }
                 to = nav.Edges()[next.mEdge].mTo;
                 merged++;
             }
@@ -3386,8 +3420,22 @@ static std::map<std::string, s32> FailuresKept(const std::map<std::string, s32>&
 
 bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
 {
-    const s32 destLevel = exit.mDestLevel;
-    const s32 destPath = exit.mDestPath;
+    s32 destLevel = exit.mDestLevel;
+    s32 destPath = exit.mDestPath;
+    // AE, saving them: an express well that leads out of the path only with its switch on: to where it leads then. The
+    // Mudomo vault's path 3, the well at 2537,1259 that the Paramite's ring (sw100) turns to path 14, Secret 16; read as a
+    // well within the path it was a way out to nowhere, and path 14 was never gone to.
+    const bool onWell = mIsAe && SavesMudokons() && exit.mKind == FeatureKind::eWellExpress && exit.mSwitch > 1 && exit.mDestPath < 0 && exit.mOnDestPath >= 0 && exit.mOnDestLevel == mAbe.mLevel;
+    if (onWell)
+    {
+        destLevel = exit.mOnDestLevel;
+        destPath = exit.mOnDestPath;
+        // (not one whose path was given up after deaths in it: SecretFailed)
+        if (mSecretPathsGivenUp.count(destLevel * 1000 + destPath) != 0)
+        {
+            return false;
+        }
+    }
     *sideTrip = false;
     if (destLevel != mAbe.mLevel)
     {
@@ -3473,8 +3521,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 s32 entry = -1;
                 for (const NavFeature& f : nav.Input().mFeatures)
                 {
-                    const bool pair = (exit.mKind == FeatureKind::eDoor && f.mKind == FeatureKind::eDoor && f.mA == exit.mB) || (exit.mKind == FeatureKind::eWellExpress && (f.mKind == FeatureKind::eWellExpress || f.mKind == FeatureKind::eWellLocal) && f.mB == exit.mA);
-                    if (pair && f.mCamera == exit.mDestCamera && entry < 0)
+                    const bool pair = (exit.mKind == FeatureKind::eDoor && f.mKind == FeatureKind::eDoor && f.mA == exit.mB) || (exit.mKind == FeatureKind::eWellExpress && (f.mKind == FeatureKind::eWellExpress || f.mKind == FeatureKind::eWellLocal) && f.mB == (onWell ? exit.mOnA : exit.mA));
+                    if (pair && f.mCamera == (onWell ? exit.mOnDestCamera : exit.mDestCamera) && entry < 0)
                     {
                         entry = nav.NodeAt((f.mX1 + f.mX2) / 2, f.mY2, f.mHalf, 60);
                     }
@@ -3483,7 +3531,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 {
                     for (const NavFeature& f : nav.Input().mFeatures)
                     {
-                        if (f.mCamera == exit.mDestCamera && nav.CameraOf(f.mX1, f.mY1) == nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5))
+                        if (f.mCamera == (onWell ? exit.mOnDestCamera : exit.mDestCamera) && nav.CameraOf(f.mX1, f.mY1) == nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5))
                         {
                             entry = static_cast<s32>(i);
                             break;
@@ -3505,6 +3553,11 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
         if (worth > 0 && trip.mWayBack)
         {
             *sideTrip = true;
+            // (gone into by such a well: no saves in it until its Mudokons are saved, given up after a few deaths, MaybeCheckpoint)
+            if (onWell)
+            {
+                mSideTripWellPath = destLevel * 1000 + destPath;
+            }
             return true;
         }
         return false;
@@ -5318,6 +5371,32 @@ bool Bot::Resting()
 
 void Bot::MaybeCheckpoint(BaseMap& map)
 {
+    // (AE, saving them: in a path off the way gone into by an express well that a switch turns to it (ExitAllowed): a secret
+    // as one gone into by a bird portal is (mSecretPortal), with its deaths counted over every time it is gone into. The
+    // Mudomo vault's path 14, Secret 16: Abe lands in a pit that rocks fall into 420 frames on, and only the Paramite's ring
+    // lets him out; a save in it, or after the plate of camera 9 that drops rocks on the Mudokons 300 frames on, was one he
+    // could die from for good.)
+    if (mIsAe && SavesMudokons() && mSecretPortal < 0 && mSideTripWellPath >= 0 && mAbe.mLevel * 1000 + mAbe.mPath == mSideTripWellPath)
+    {
+        const s32 path = mSideTripWellPath;
+        mSideTripWellPath = -1;
+        std::set<u32> muds;
+        for (const Entity& e : mWorld.mEntities)
+        {
+            if (e.mKind == EntityKind::eMudokon && !e.mGone && mSecretsGivenUp.count({path, e.mId}) == 0)
+            {
+                muds.insert(e.mId);
+            }
+        }
+        if (!muds.empty())
+        {
+            mSecretMuds = muds;
+            mSecretPortal = kSecretByWell;
+            mSecretPath = path;
+            mSecretDeaths = mSecretPathDeaths[path];
+            Log("into a path off the way by a well: no saves until its " + std::to_string(muds.size()) + " Mudokons are saved; given up on after 3 deaths in it (" + std::to_string(mSecretDeaths) + " so far)");
+        }
+    }
     // (AE, saving them: none in a secret gone into by a bird portal past a Scrab, mSecretPortal)
     if (mSecretPortal >= 0)
     {
@@ -6090,6 +6169,15 @@ void Bot::SecretFailed()
         mSecretLed = false;
     }
     mSecretDrawn = 0;
+    // (a path gone into by a well: its count kept for the next time it is gone into, and the path itself given up)
+    if (mSecretPortal == kSecretByWell)
+    {
+        mSecretPathDeaths[mSecretPath] = mSecretDeaths + 1;
+        if (mSecretDeaths + 1 >= 3)
+        {
+            mSecretPathsGivenUp.insert(mSecretPath);
+        }
+    }
     if (mSecretPortal >= 0 && ++mSecretDeaths >= 3)
     {
         for (u32 id : mSecretMuds)
@@ -9284,7 +9372,8 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // (not while a Scrab is penned, ScrabPenTask, nor in a secret gone into past a Scrab, mSecretPortal: the pen sees to
     // the drills itself, by a lift ride off the screen and back (ResetDrills), and the rescue there by its own calls and
     // rides (RescueTask::DrillRide). Called out under them, at the Mudanchee vault's path 2, Secret 15, one died.)
-    if (mIsAe && SavesMudokons() && mAbe.Settled() && AbeNode() >= 0 && !dynamic_cast<const ScrabPenTask*>(mTask.get()) && !InScrabSecret())
+    if (mIsAe && SavesMudokons() && mAbe.Settled() && AbeNode() >= 0 && !dynamic_cast<const ScrabPenTask*>(mTask.get()) &&
+        (mSecretPortal < 0 || mSecretPortal == kSecretByWell))
     {
         const u32 drill = DrillOffTask::Wanted(*this, 300);
         if (drill != 0 && mDrillOffs.insert(drill).second)
@@ -9297,7 +9386,8 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // low ceiling at 1262,620, he was eaten there over and over.
     // (not in a secret gone into past a Scrab, mSecretPortal: its Mudokons are led to the portal under the drills, and
     // crouched in the corner there as they came, the Mudanchee hub's Secret 13, one of them died)
-    if (mIsAe && SavesMudokons() && mDrillShelters < 6 && mAbe.Settled() && !dynamic_cast<const DrillShelterTask*>(mTask.get()) && !dynamic_cast<const TimedDoorTask*>(mTask.get()) && !InScrabSecret())
+    if (mIsAe && SavesMudokons() && mDrillShelters < 6 && mAbe.Settled() && !dynamic_cast<const DrillShelterTask*>(mTask.get()) && !dynamic_cast<const TimedDoorTask*>(mTask.get()) &&
+        (mSecretPortal < 0 || mSecretPortal == kSecretByWell))
     {
         const s32 shelter = DrillShelterTask::Find(*this);
         if (shelter >= 0)

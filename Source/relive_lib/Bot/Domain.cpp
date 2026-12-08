@@ -1423,6 +1423,57 @@ bool Domain::SligWatched(const NavGraph& nav, const World& world, s32 x, s32 y, 
 // Down onto a floor into the beat of a Slig awake there that is so short that he lands in it wherever it is: it is
 // never far enough off to be got by, and nor is there time to get off its floor. The Slig, or 0. (Zulag 14: down at
 // 1650,980 by the Slig at 1625 bounded by 1575..1699, six times shot.)
+// AE, saving them all: an edge onto another floor where a Paramite has too little of that floor behind it to back off from
+// him (Domain::ParamiteCornered's rule), from where it is or, while it is not about, where the map puts it (one that
+// patrols; not one up its web). A way of its own (Regions), and taken unseen (Crossings). The Mudomo vault's path 12 on
+// the way back from path 11: up the hoist onto the floor of 1100 by the Paramite of 637, and the hop onto the narrow
+// ledge of 612,940 with the Paramite of 612 on it: "Chant, then climb past the Paramite, and hop across the three narrow
+// ledges".
+static bool OntoCorneredParamite(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& at = nav.Nodes()[e.mTo];
+    if (!nav.Input().mSaves || !nav.Input().mIsAe || at.mLine < 0 || at.mLine == nav.Nodes()[e.mFrom].mLine)
+    {
+        return false;
+    }
+    const NavLine& line = nav.Input().mLines[at.mLine];
+    const s32 lo = std::min(line.mX1, line.mX2);
+    const s32 hi = std::max(line.mX1, line.mX2);
+    for (const Entity& para : world.mEntities)
+    {
+        if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf)
+        {
+            continue;
+        }
+        s32 px = para.CentreX();
+        s32 py = para.mY2;
+        bool live = false;
+        bool taken = para.mInputs[0] != 0;
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            if (p.mId == para.mId)
+            {
+                px = p.mX;
+                py = p.mY;
+                live = true;
+                taken = p.mPossessed || p.Hidden();
+            }
+        }
+        (void)live;
+        const s32 on = nav.NodeAt(px, py, at.mHalf, 30);
+        if (taken || on < 0 || nav.Nodes()[on].mLine != at.mLine || Domain::WallBetween(nav, px, at.mX, at.mY, at.mHalf) || Domain::GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
+        {
+            continue;
+        }
+        const s32 room = px >= at.mX ? hi - at.mX : at.mX - lo;
+        if (room < 8 * NavGraph::GridStep(at.mHalf))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
@@ -2444,7 +2495,7 @@ s32 Domain::ParamiteFloor(const NavGraph& nav, const World& world, s32 x, s32 y,
     return -1;
 }
 
-bool Domain::ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s32 to, std::vector<ParaLeg>* legs, s32* cost)
+bool Domain::ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s32 to, std::vector<ParaLeg>* legs, s32* cost, bool webHops)
 {
     if (from < 0 || to < 0)
     {
@@ -2567,6 +2618,39 @@ bool Domain::ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s3
             const s32 x = (l.mX1 + l.mX2) / 2;
             const s32 top = std::min(l.mY1, l.mY2);
             const s32 bottom = std::max(l.mY1, l.mY2);
+            // (AE, saving them: hopped into from a floor beside it, up to four cells off and facing it: a hop that meets a
+            // web has hold of it (Paramite::Motion_5_Hop, WebCollision), some 22 over the floor it went from. Then up it
+            // or down it. The Mudomo vault's path 14, from the ledge at 662,700 to the web at 625, from 612,640 to the one
+            // at 539, and from 537,720 to the one at 475: "jump left and hold up on the D-pad to grab the web. Climb up and
+            // jump left again, slide down, jump left again and climb up again". Dear, so as to be the way only where it
+            // is the only one.)
+            if (webHops && nav.Input().mIsAe && nav.Input().mSaves && std::abs(x - a.mX) > cell / 2 && std::abs(x - a.mX) <= 4 * cell && top <= a.mY - 20 / scale && bottom >= a.mY - 25 / scale &&
+                standable(n) && !wall(a.mX, x, a.mY))
+            {
+                s32 hopOver = nav.NodeAt(x - cell / 2, top, half, 20);
+                hopOver = standable(hopOver) && std::abs(nav.Nodes()[hopOver].mX - x) <= cell ? hopOver : nav.NodeAt(x + cell / 2, top, half, 20);
+                s32 hopFy = 1000000;
+                for (s32 off : {0, -cell / 2, cell / 2})
+                {
+                    s32 y = 0;
+                    if (nav.FloorBelow(x + off, bottom - 25, half, &y) >= 0 && y < hopFy)
+                    {
+                        hopFy = y;
+                    }
+                }
+                const s32 hopUnder = hopFy - bottom <= 50 / scale ? nav.NodeAt(x, hopFy, half, 13) : -1;
+                const bool overOk = standable(hopOver) && std::abs(nav.Nodes()[hopOver].mX - x) <= cell;
+                const bool underOk = standable(hopUnder) && (!overOk || nav.Nodes()[hopOver].mY < nav.Nodes()[hopUnder].mY);
+                const s32 hopCost = 30 + (bottom - top) * scale / 25;
+                if (overOk && hopOver != n && nav.Nodes()[hopOver].mLine != a.mLine)
+                {
+                    out.push_back({hopOver, hopCost, ParaLeg::eHop, x});
+                }
+                if (underOk && hopUnder != n && nav.Nodes()[hopUnder].mLine != a.mLine)
+                {
+                    out.push_back({hopUnder, hopCost, ParaLeg::eHop, x});
+                }
+            }
             if (std::abs(x - a.mX) > cell)
             {
                 continue;
@@ -2695,6 +2779,179 @@ std::vector<u32> Domain::ParamiteTour(const NavGraph& nav, const World& world, s
         at = nextNode;
     }
     return tour;
+}
+
+bool Domain::ParamiteOrdersFrom(const NavGraph& nav, const World& world, u32 paramite, s32 from, ParamiteOrders& out)
+{
+    out = ParamiteOrders{};
+    if (from < 0 || !nav.Input().mIsAe)
+    {
+        return false;
+    }
+    const bool half = nav.Nodes()[from].mHalf;
+    const s32 cell = NavGraph::GridStep(half);
+    struct Other final
+    {
+        u32 mId;
+        s32 mX;
+        s32 mY;
+        s32 mNode;
+        s32 mCam;
+    };
+    std::vector<Other> others;
+    for (const Entity& p : world.mEntities)
+    {
+        if (p.mKind != EntityKind::eParamite || p.mGone || p.mId == paramite || p.mHalf != half)
+        {
+            continue;
+        }
+        s32 px = p.CentreX();
+        s32 py = p.mY2;
+        bool down = p.mInputs[0] == 0;
+        for (const ParamiteAt& live : world.mParamites)
+        {
+            if (live.mId == p.mId)
+            {
+                px = live.mX;
+                py = live.mY;
+                down = !live.Hidden() && !live.mPossessed;
+            }
+        }
+        const s32 at = down ? nav.NodeAt(px, py, half, 20) : -1;
+        if (at >= 0)
+        {
+            others.push_back({p.mId, px, py, at, nav.CameraOf(px, py - 5)});
+        }
+    }
+    // (a ring straight over where one stands, of its size, still to pull)
+    const auto ringOver = [&](s32 line, s32 x, const std::vector<u32>& not_)
+    {
+        for (const Entity& r : world.mEntities)
+        {
+            if (r.mKind != EntityKind::ePullRing || r.mGone || r.mHalf != half || r.mSwitch <= 1 || world.Switch(r.mSwitch) != 0 || std::find(not_.begin(), not_.end(), r.mId) != not_.end())
+            {
+                continue;
+            }
+            const s32 u = UseNode(nav, r, nullptr);
+            if (u >= 0 && nav.Nodes()[u].mLine == line && std::abs(r.CentreX() - x) <= cell / 2)
+            {
+                return r.mId;
+            }
+        }
+        return 0u;
+    };
+    std::set<s32> cams;
+    for (const Other& o : others)
+    {
+        cams.insert(o.mCam);
+    }
+    for (const s32 cam : cams)
+    {
+        ParamiteOrders orders;
+        std::set<s32> lines;
+        for (const Other& o : others)
+        {
+            if (o.mCam != cam)
+            {
+                continue;
+            }
+            lines.insert(nav.Nodes()[o.mNode].mLine);
+            const u32 work = ringOver(nav.Nodes()[o.mNode].mLine, o.mX, orders.mWork);
+            if (work)
+            {
+                orders.mWork.push_back(work);
+            }
+        }
+        if (orders.mWork.empty())
+        {
+            continue;
+        }
+        // Where it speaks from: a cell of that screen off their floors it can be walked to, the nearest of a few
+        std::vector<s32> spots;
+        for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+        {
+            const NavNode& n = nav.Nodes()[i];
+            if (n.mHalf == half && !n.mRide && lines.count(n.mLine) == 0 && nav.CameraOf(n.mX, n.mY - 5) == cam && ParamiteFloor(nav, world, n.mX, n.mY, half) >= 0)
+            {
+                spots.push_back(static_cast<s32>(i));
+            }
+        }
+        const NavNode& at = nav.Nodes()[from];
+        std::sort(spots.begin(), spots.end(), [&](s32 a, s32 b)
+                  { return std::abs(nav.Nodes()[a].mX - at.mX) + std::abs(nav.Nodes()[a].mY - at.mY) < std::abs(nav.Nodes()[b].mX - at.mX) + std::abs(nav.Nodes()[b].mY - at.mY); });
+        std::set<s32> tried;
+        for (const s32 spot : spots)
+        {
+            if (tried.size() >= 6 || !tried.insert(nav.Nodes()[spot].mLine).second)
+            {
+                continue;
+            }
+            if (spot == from || ParamiteRoute(nav, world, from, spot, nullptr))
+            {
+                orders.mTalk = spot;
+                break;
+            }
+        }
+        if (orders.mTalk < 0)
+        {
+            continue;
+        }
+        // Then each, followed toward it: its floor's end two cells on stops it, or a wall, or a gate the first rings do
+        // not open (Paramite::Brain_8, Check_IsOnEndOfLine(dir, 2), WallHit a cell on)
+        const s32 tx = nav.Nodes()[orders.mTalk].mX;
+        for (const Other& o : others)
+        {
+            if (o.mCam != cam)
+            {
+                continue;
+            }
+            orders.mHeard.push_back(o.mId);
+            const s32 dir = tx < o.mX ? -1 : 1;
+            s32 x = nav.Nodes()[o.mNode].mX;
+            for (s32 k = 0; k < 30; k++)
+            {
+                const s32 next = x + dir * cell;
+                if (ParamiteFloor(nav, world, x + 2 * dir * cell, o.mY, half) < 0 || ParamiteWall(nav, x, next, o.mY, half))
+                {
+                    break;
+                }
+                // (a gate in the cell it goes into, or between: one standing on a cell's mark is in that cell)
+                bool shut = false;
+                for (const NavFeature& f : nav.Input().mFeatures)
+                {
+                    const s32 gx = (f.mX1 + f.mX2) / 2;
+                    if (f.mKind == FeatureKind::eBarrier && f.mSolid && f.mHalf == half && std::abs(f.mY2 - o.mY) * (half ? 2 : 1) <= 30 &&
+                        (dir < 0 ? gx >= next - cell / 2 && gx < x : gx > x && gx <= next + cell / 2) && world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0))
+                    {
+                        bool opened = false;
+                        for (const u32 id : orders.mWork)
+                        {
+                            const Entity* r = world.Find(id);
+                            opened = opened || (r && r->mSwitch == f.mSwitch && f.mStartClosed);
+                        }
+                        shut = shut || !opened;
+                    }
+                }
+                if (shut)
+                {
+                    break;
+                }
+                x = next;
+            }
+            std::vector<u32> taken = orders.mWork;
+            taken.insert(taken.end(), orders.mFollow.begin(), orders.mFollow.end());
+            const u32 follow = x != nav.Nodes()[o.mNode].mX ? ringOver(nav.Nodes()[o.mNode].mLine, x, taken) : 0u;
+            if (follow)
+            {
+                orders.mFollow.push_back(follow);
+            }
+        }
+        if (orders.mWork.size() + orders.mFollow.size() > out.mWork.size() + out.mFollow.size())
+        {
+            out = orders;
+        }
+    }
+    return out.mTalk >= 0;
 }
 
 bool Domain::ParamiteWebElsewhere(const NavGraph& nav, const World& world, s32 topNode)
@@ -4073,6 +4330,7 @@ struct Domain::Builder final
     void FleechScrabs();
     void Entities();
     void ParamitePacks();
+    void ParamiteOrderSteps();
     void Exits();
     void TrapDoorSligs();
     void Farts();
@@ -4422,6 +4680,7 @@ Domain Domain::Builder::Run()
     FleechScrabs();
     Entities();
     ParamitePacks();
+    ParamiteOrderSteps();
     Exits();
     TrapDoorSligs();
     Farts();
@@ -4927,7 +5186,7 @@ void Domain::Builder::Start()
                                       (SleeperWoken(nav, world, nav.Edges()[edge].mTo) != 0 && SleeperWoken(nav, world, nav.Edges()[edge].mFrom) == 0) ||
                                       SleeperWokenLanding(nav, world, nav.Edges()[edge]) != 0 ||
                                       OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts) ||
-                                      Domain::ParamiteWebHoist(nav, world, nav.Edges()[edge]) ||
+                                      Domain::ParamiteWebHoist(nav, world, nav.Edges()[edge]) || OntoCorneredParamite(nav, world, nav.Edges()[edge]) ||
                                       world.mMineBlocked.count(edge) != 0 ||
                                       // (AO: and a hoist up where bats fly, dear, so that the plan weighs it against another way
                                       // (NavGraph::BatHung): taken as part of a walk about a region, it was never weighed. The
@@ -4978,6 +5237,13 @@ void Domain::Builder::Start()
     d.mStart.Set(world.CarriesMeat() ? Key::kMeat : Key::kRocks, world.mRocks);
     d.mStart.Set(Key::kInvis, world.mInvisEver ? 1 : 0);
     d.mStart.Set(Key::kInvisNow, world.mInvisCharge || world.mInvisible || world.mInvisComing ? 1 : 0);
+    // (AE, saving them all: on, and nearly run out, with none held: as good as none for what is planned now. The Mudomo
+    // vault's path 12: the power of the lock of 1380, used on the Fleeches of 1500, ran out on the way up to the Paramites
+    // it was planned for; the lock of 612,1160 on the way gives it again)
+    if (mSaves && nav.Input().mIsAe && world.mInvisible && !world.mInvisCharge && !world.mInvisComing && world.mInvisLeft < 150)
+    {
+        d.mStart.Set(Key::kInvisNow, 0);
+    }
     d.mStart.Set(Key::kShrykull, world.mShrykull ? 1 : 0);
     if (world.mRing)
     {
@@ -5950,6 +6216,19 @@ void Domain::Builder::Crossings()
                 }
             }
         }
+        // AE, saving them all: onto another floor where a Paramite has too little of it behind it to back off from him
+        // (ParamiteCornered): unseen, or dearly as he is. The Mudomo vault's path 12 on the way back from path 11: up the
+        // hoist to 687,960 and the hop onto the narrow ledge of 612,940 with the Paramite of 612 on it, the power from
+        // the lock of 1380 spent on the Fleeches of 1500 and run out by then: dead 17 times. The walkthrough: "slap the
+        // Ghost Lock to get the invisibility ring. Chant, then climb past the Paramite, and hop across the three narrow
+        // ledges". (As the way out's rule, Exits.)
+        std::vector<Goap::Fact> seenPre;
+        const bool paraCornered = mSaves && unseen(pre) == 0 && OntoCorneredParamite(nav, world, e);
+        if (paraCornered)
+        {
+            seenPre = pre;
+            pre.push_back({Key::kInvisNow, 1});
+        }
         const s32 crossCost = 100 + e.mCost + (both ? unseen(pre) : 0) + beat + (zapped.empty() ? 0 : kZapFloorCost) + throughGate + facingCost + (IntoZSight(nav, mZSights, e) ? 3000 : 0) + DismountBySleeper(nav, world, e) +
                               // (AO: and off the beast where a Slig in the background sees him: getting off is some 75 frames stood still.
                               // Paramonia's path 2, off at 4586,317 under the Slig of 4532 he was shot each time; ridden on without a stop
@@ -5957,6 +6236,10 @@ void Domain::Builder::Crossings()
                               (e.mKind == EdgeKind::eDismount && (InZSight(nav, mZSights, e.mTo) || ZShotScreen(nav, world, e.mTo)) ? 3000 : 0);
         const std::string crossName = "Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);
         add(crossName, pre, gives, crossCost + (wokenBy != 0 ? kSleeperWokenCost : 0), step);
+        if (paraCornered)
+        {
+            add(crossName, seenPre, gives, crossCost + 3000, step);
+        }
         if (wokenBy != 0)
         {
             std::vector<Goap::Fact> dead = pre;
@@ -6030,7 +6313,10 @@ void Domain::Builder::Crossings()
         // Or seen, onto the Scrab's floor and straight off it: to a cell of that floor a few along which the
         // Scrab can't get to (behind a wall, or under a block too low for it), timed against the Scrab
         // (`ScrabWaryTask`). The Mudanchee trial: "once you land, run and roll to the left".
-        if (unseen(pre) != 0 && !both && !sligFloor)
+        // (AE, saving them all: not where it is only a cornered Paramite that wants him unseen: there is no Scrab to dash
+        // past, and the dash stops him by the Paramite. The Mudomo vault's path 7 from path 10: the drop of 1212,1400 onto
+        // the Paramites' floor, "and on to 1212 past the Scrab", 17 deaths; run off the edge as before, it went on.)
+        if (unseen(pre) != 0 && !both && !sligFloor && !paraCornered)
         {
             const NavNode& landing = nav.Nodes()[e.mTo];
             const s32 cell = NavGraph::GridStep(landing.mHalf);
@@ -6508,7 +6794,15 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
         s32 nearest = 100000;
         for (const Entity& para : world.mEntities)
         {
-            if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf || para.mInputs[0] != 0 || !nav.Input().mIsAe)
+            // (one that came down its web counts as well, once it is down: the second Mudomo vault's #3000, let go
+            // at the right end of the locks' floor, was left out, and the plan went on to the second lock with no
+            // gate shut behind him. Saving runs only)
+            bool webDown = false;
+            for (const ParamiteAt& live : world.mParamites)
+            {
+                webDown = webDown || (live.mId == para.mId && !live.Hidden() && !live.mPossessed);
+            }
+            if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf || (para.mInputs[0] != 0 && !(nav.Input().mSaves && webDown)) || !nav.Input().mIsAe)
             {
                 continue;
             }
@@ -6523,16 +6817,31 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 }
             }
             const s32 on = nav.NodeAt(px, py, para.mHalf, 30);
+            // (of the gates between, the one nearest the lock: shut now, it is the one kept shut; open, with another
+            // shut further off, that further one is no matter, as this one may be shut instead. The second Mudomo
+            // vault: #3000 behind the first lock's gate 106, kept by it for the second lock, which can't be got to
+            // with 106 shut, where the second lock's own gate 107 would do. Saving runs only)
+            const NavFeature* nearGate = nullptr;
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                const s32 gx = (f.mX1 + f.mX2) / 2;
+                if (nav.Input().mSaves && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && gx > std::min(px, at.mX) && gx < std::max(px, at.mX) &&
+                    (!nearGate || std::abs(gx - at.mX) < std::abs((nearGate->mX1 + nearGate->mX2) / 2 - at.mX)))
+                {
+                    nearGate = &f;
+                }
+            }
+            const bool nearOpen = nearGate && world.Switch(nearGate->mSwitch) == (nearGate->mStartClosed ? 1 : 0);
             // (one shut out now behind a gate: that gate kept shut while it is worked. The second Mudomo vault's
             // locks: shut in with the lock by the plate, the plan stepped on the other plate first, which let the
             // Paramites back in on him.)
-            if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
+            if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && GateBetween(nav, world, px, at.mX, at.mY, at.mHalf) && !nearOpen)
             {
                 for (const NavFeature& f : nav.Input().mFeatures)
                 {
                     const s32 gx = (f.mX1 + f.mX2) / 2;
                     const bool shutNow = f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0);
-                    if (shutNow && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && gx > std::min(px, at.mX) && gx < std::max(px, at.mX))
+                    if (shutNow && (!nearGate || &f == nearGate) && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && gx > std::min(px, at.mX) && gx < std::max(px, at.mX))
                     {
                         const Goap::Fact keepIt{Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1};
                         if (std::find(packKept.begin(), packKept.end(), keepIt) == packKept.end())
@@ -6543,7 +6852,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                     }
                 }
             }
-            if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && !GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
+            if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && (!GateBetween(nav, world, px, at.mX, at.mY, at.mHalf) || nearOpen))
             {
                 pack.push_back(para.mId);
                 nearest = std::min(nearest, std::abs(px - at.mX));
@@ -6612,7 +6921,11 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
     // One that has given it already gives it again when its screen comes back (InvisAgainTask): off it and back.
     // FeeCo's Executive Offices (path 11): given at 932,376 for the way past the luggage, the power ran out, and the
     // drop to the Sligs' floor at 873,389 had no way: "Slap it, turn invisible and drop to the bottom level".
-    if (entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0 && node >= 0 && world.mInvisEver && entity.mSwitch <= 1)
+    // (AE, saving them all: a tomb's lock too, once slapped: it gives it again the same way, SlapLock.cpp's state 4 when
+    // its screen comes back. The Mudomo vault's path 12 on the way back from path 11: the lock of 612,1160, slapped on the
+    // way to path 15, on the way up to the Paramite of the ledge of 612,940; the guide's "slap the Ghost Lock to get the
+    // invisibility ring. Chant, then climb past the Paramite")
+    if (entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0 && node >= 0 && world.mInvisEver && (entity.mSwitch <= 1 || (mSaves && nav.Input().mIsAe && world.Switch(entity.mSwitch) == 1)))
     {
         DomainStep again;
         again.mKind = StepKind::eInvisAgain;
@@ -7373,7 +7686,18 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
                 for (std::size_t n = 0; n < nav.Nodes().size(); n++)
                 {
                     const NavNode& spot = nav.Nodes()[n];
-                    if (spot.mLow || spot.mHazard || spot.mHalf || nav.CameraOf(spot.mX, spot.mY - 5) != cam || (!under.mHalf && std::abs(spot.mY - nav.Nodes()[at].mY) * scale <= 45) || !nearest(spot) || !from.insert(d.mRegions[n]).second)
+                    // (AE, saving them: not from on a plate, the next cell of that region instead: the Mudomo vault's path 3,
+                    // the plate at 2414,1259 drops rocks on the Paramite's floor 170 frames on, before the chant had it)
+                    bool onPlate = false;
+                    if (nav.Input().mIsAe && mSaves)
+                    {
+                        for (const Entity& plate : world.mEntities)
+                        {
+                            onPlate = onPlate || (plate.mKind == EntityKind::eFootSwitch && !plate.mGone && plate.mHalf == spot.mHalf && plate.mSwitch > 1 && std::abs(plate.mY2 - spot.mY) <= 30 &&
+                                                  spot.mX >= plate.mX1 - 5 && spot.mX <= plate.mX2 + 5);
+                        }
+                    }
+                    if (onPlate || spot.mLow || spot.mHazard || spot.mHalf || nav.CameraOf(spot.mX, spot.mY - 5) != cam || (!under.mHalf && std::abs(spot.mY - nav.Nodes()[at].mY) * scale <= 45) || !nearest(spot) || !from.insert(d.mRegions[n]).second)
                     {
                         continue;
                     }
@@ -8912,6 +9236,114 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     }
 }
 
+
+// AE, saving them: a Paramite taken over to pull the rings it can get to, then walked to a screen of other Paramites to
+// have them pull theirs by GameSpeak (ParamiteOrdersFrom), and let go there (ParamiteTourTask). From a cell of its own
+// screen it is the nearest Paramite to, at either size. The Mudomo vault's path 14, Secret 16: Abe comes out of the well
+// into the pit at 654,638 (half size), the Paramite of 687,700 pulls the ring of 462 that opens the pit's trap doors
+// under him, climbs to the plate at 412,379 of camera 9, and there "All o' ya" and "Work" have the two of camera 9
+// pull 171 and 172 (sw45: the Mudokons' floor), and "All o' ya", "Follow me", "Work" 173 and 174 (sw175).
+void Domain::Builder::ParamiteOrderSteps()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe)
+    {
+        return;
+    }
+    for (const Entity& para : world.mEntities)
+    {
+        if (para.mKind != EntityKind::eParamite || para.mGone)
+        {
+            continue;
+        }
+        s32 px = para.CentreX();
+        s32 py = para.mY2;
+        bool down = para.mInputs[0] == 0;
+        for (const ParamiteAt& live : world.mParamites)
+        {
+            if (live.mId == para.mId)
+            {
+                px = live.mX;
+                py = live.mY;
+                down = !live.Hidden() && !live.mPossessed;
+            }
+        }
+        const s32 at = down ? nav.NodeAt(px, py, para.mHalf, 30) : -1;
+        if (at < 0)
+        {
+            continue;
+        }
+        const s32 cam = nav.CameraOf(px, nav.Nodes()[at].mY - 5);
+        ParamiteOrders orders;
+        if (!ParamiteOrdersFrom(nav, world, para.mId, at, orders) || nav.CameraOf(nav.Nodes()[orders.mTalk].mX, nav.Nodes()[orders.mTalk].mY - 5) == cam)
+        {
+            continue;
+        }
+        bool watched = false;
+        for (const Entity& o : world.mEntities)
+        {
+            watched = watched || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
+        }
+        if (watched)
+        {
+            continue;
+        }
+        // (its own round without the others' rings, then theirs)
+        std::vector<u32> rings = ParamiteTour(nav, world, at);
+        rings.erase(std::remove_if(rings.begin(), rings.end(), [&](u32 id)
+                                   { return std::find(orders.mWork.begin(), orders.mWork.end(), id) != orders.mWork.end() || std::find(orders.mFollow.begin(), orders.mFollow.end(), id) != orders.mFollow.end(); }),
+                    rings.end());
+        rings.insert(rings.end(), orders.mWork.begin(), orders.mWork.end());
+        rings.insert(rings.end(), orders.mFollow.begin(), orders.mFollow.end());
+        std::vector<Goap::Fact> pre{regionFact(at), {Key::kInvisNow, 0}};
+        std::vector<Goap::Fact> gives;
+        std::string names;
+        for (const u32 id : rings)
+        {
+            const Entity* r = world.Find(id);
+            pre.push_back({Key::Switch(r->mSwitch), 0});
+            gives.push_back({Key::Switch(r->mSwitch), 1});
+            names += (names.empty() ? "PullRing#" : ", PullRing#") + std::to_string(id);
+        }
+        // (the chant takes the nearest on his screen: from where this one is the nearest)
+        const auto nearest = [&](const NavNode& spot)
+        {
+            const auto far = [&](s32 x, s32 y)
+            {
+                return (x - spot.mX) * (x - spot.mX) + (y - spot.mY) * (y - spot.mY);
+            };
+            const s32 own = far(px, py);
+            for (const ParamiteAt& o : world.mParamites)
+            {
+                if (o.mId != para.mId && !o.Hidden() && nav.CameraOf(o.mX, o.mY - 5) == cam && far(o.mX, o.mY) <= own)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        std::set<s32> from;
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& spot = nav.Nodes()[n];
+            if (spot.mLow || spot.mHazard || nav.CameraOf(spot.mX, spot.mY - 5) != cam || (spot.mHalf == para.mHalf && std::abs(spot.mY - nav.Nodes()[at].mY) <= 45) || !nearest(spot) ||
+                !from.insert(d.mRegions[n]).second)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eParamiteOrders;
+            step.mOther = para.mId;
+            step.mEdge = static_cast<s32>(n);
+            pre[0] = regionFact(static_cast<s32>(n));
+            add("Have Paramite#" + std::to_string(para.mId) + " pull " + names + ", the last by GameSpeak at " + std::to_string(nav.Nodes()[orders.mTalk].mX) + "," + std::to_string(nav.Nodes()[orders.mTalk].mY) + ", from " +
+                    std::to_string(spot.mX) + "," + std::to_string(spot.mY),
+                pre, gives, 600 + 100 * static_cast<s32>(rings.size()), step);
+        }
+    }
+}
 
 // Paramites that team up over the way out
 void Domain::Builder::ParamitePacks()
@@ -16509,7 +16941,10 @@ void Domain::Builder::ParamiteFleeches()
                 continue;
             }
             const s32 on = nav.NodeAt(f.CentreX(), f.mY2, f.mHalf, 30);
-            if (on >= 0 && ParamiteRoute(nav, world, at, on, nullptr))
+            // (by the ways it walks and hops along its floors, not a hop onto a web: the Mudomo vault's path 12, the
+            // Paramite of 637,1100 reached the Fleeches of 1500 only by the web at 625, so every way down onto their
+            // floor waited for it to eat them, and from 487,1380, where it can't be taken over, there was no plan)
+            if (on >= 0 && ParamiteRoute(nav, world, at, on, nullptr, nullptr, false))
             {
                 eaten.push_back({Key::Mud(f.mId), 2});
                 lines.insert(nav.Nodes()[on].mLine);
@@ -16614,6 +17049,10 @@ void Domain::Builder::ParamiteFleeches()
     // What is done on those floors, and the ways onto them, wait for that
     if (!eatenAll.empty())
     {
+        // (AE, saving them all: a way onto them is taken unseen as well, dearly: the Mudomo vault's path 12 back from path
+        // 15, down from 487,1380 onto the Fleeches of 1500 with the Paramite of 637 able to walk to them by then, and none
+        // to be taken over from there; the lock of 1380 by it gives the power, "a crowd after him" the first time down)
+        std::vector<Goap::Action> unseenWays;
         for (Goap::Action& a : d.mActions)
         {
             const DomainStep& s = d.mSteps[a.mTag];
@@ -16629,9 +17068,20 @@ void Domain::Builder::ParamiteFleeches()
             }
             if (where >= 0 && linesAll.count(nav.Nodes()[where].mLine) != 0)
             {
+                if (mSaves && nav.Input().mIsAe && s.mKind == StepKind::eCross && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 0}) == a.mPre.end())
+                {
+                    Goap::Action unseen = a;
+                    if (std::find(unseen.mPre.begin(), unseen.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) == unseen.mPre.end())
+                    {
+                        unseen.mPre.push_back({Key::kInvisNow, 1});
+                    }
+                    unseen.mCost += 1000;
+                    unseenWays.push_back(unseen);
+                }
                 a.mPre.insert(a.mPre.end(), eatenAll.begin(), eatenAll.end());
             }
         }
+        d.mActions.insert(d.mActions.end(), unseenWays.begin(), unseenWays.end());
     }
 }
 

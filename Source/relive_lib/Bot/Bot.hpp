@@ -660,10 +660,10 @@ public:
     // for the rest of the visit (PathKnowledge::mDovesLet), for a task whose lever is down there and off the portal's
     // screen again after (WallFryTask)
     void LetDovesDownTo(s32 node);
-    // In a secret gone into by a bird portal past a Scrab (mSecretPortal)
+    // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
     bool InScrabSecret() const
     {
-        return mSecretPortal >= 0;
+        return mSecretPortal >= 0 && mSecretPortal != kSecretByWell;
     }
     bool MayStopSweep() const
     {
@@ -1217,6 +1217,15 @@ private:
     std::unique_ptr<Task> SecretMudsStep();
     // The cell a secret's Mudokon is chanted for from, as it waits on its portal's floor with a clear way there (-1: none)
     s32 SecretChantFrom(u32 mudId, u32 portalId) const;
+    // (a path off the way gone into by an express well that a switch turns to it, ExitAllowed: as a secret, mSecretPortal
+    // being kSecretByWell. mSideTripWellPath: the one the last plan let through (level x 1000 + path), its deaths so far
+    // over every time it is gone into, and the ones given up)
+    static constexpr s32 kSecretByWell = 1 << 30;
+    s32 mSideTripWellPath = -1;
+    std::map<s32, s32> mSecretPathDeaths;
+    std::set<s32> mSecretPathsGivenUp;
+    // Chants in a row to get out of a Paramite that no task has (AE, saving them: Replan)
+    s32 mStrayParamiteChants = 0;
     // (the Mudokons alive the frame before, of the path seen then: which one a death was)
     std::set<u32> mMudsAlive;
     s32 mMudsAlivePath = -1;

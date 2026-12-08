@@ -12,6 +12,9 @@ namespace Bot {
 // frame, so one of ten is awake a third of a second into a walk (Bonewerkz' path 1, the Slog at 3300: "Sneak past
 // the Slog")
 static const s32 kLightSleeper = 10;
+// AE, saving them all: how far off (in cells walked; a drop, hoist or jump counts four) a crossing that wants him unseen is
+// chanted for, with no Scrab's or Slig's floor on the way to time it by
+static const s32 kInvisCrossLead = 6;
 // The longest he watches Sligs in the background from a cover for their round before going by what he sees
 static const s32 kZWatchMost = 1500;
 // From up pressed under a hoist to hanging from its ledge (measured, AE: ten frames of the crouch, eight in the air)
@@ -3876,6 +3879,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 };
                 // (a stretch walked in one go is not stopped in for this: with one such cell left, here)
                 s32 laterFree = 0;
+                bool timedAt = false;
                 for (std::size_t i = 0; near && i < path.size(); i++)
                 {
                     const NavNode& to = nav.Nodes()[nav.Edges()[path[i]].mTo];
@@ -3884,9 +3888,24 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     if (watched || Domain::HuntedAt(nav, w, to.mX, to.mY, to.mHalf))
                     {
                         near = i == 0 || (watched && laterFree <= 1);
+                        timedAt = true;
                         break;
                     }
                     laterFree += orbAt(to) ? 0 : 1;
+                }
+                // (AE, saving them all: for a crossing with no such floor on the way to it, not until it is a few cells off:
+                // the power of a tomb's lock is short. The Mudomo vault's path 12: the lock of 612,1160 gives 200 frames, chanted
+                // for by it, the hoist up to the floor of 1120 by the Paramite of 887 was some 320 frames on; the power all but
+                // gone there, the door of 787 to path 15 had no plan, and he went back to the lock for it forty times over.)
+                if (near && !timedAt && !awake && bot.IsAe() && bot.SavesMudokons() && bot.InvisForCrossing() && path.size() > 1)
+                {
+                    s32 before = 0;
+                    for (std::size_t i = 0; i + 1 < path.size(); i++)
+                    {
+                        const EdgeKind kind = nav.Edges()[path[i]].mKind;
+                        before += kind == EdgeKind::eWalk || kind == EdgeKind::eRoll ? 1 : 4;
+                    }
+                    near = before <= kInvisCrossLead;
                 }
                 // (where every cell on the way to that floor is on an orb's screen it is here all the same, at the
                 // last cell: the power takes on the chant's first frame and the orb's zap, 20 frames on, knocks him
@@ -24993,6 +25012,70 @@ TaskStep ScrabKillTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Failed("lost its place");
 }
 
+// AE, saving them: where a Paramite he is in waits for rocks set falling onto its floor (by a foot switch he came over):
+// kNoRocks if none still to come down is over it or over its way to toX; else the x of the nearest cell of its floor that
+// none is over (its own x: wait there). A rock is over a cell if it is within a cell of it and the first floor under it
+// is the Paramite's. The Mudomo vault's path 3: Abe's plate at 2414,1199 drops eleven rocks over
+// 2287..2587, one at a time to 240 frames on, the three at 2537 on onto the ledge at 1079; the Paramite was killed at
+// 2512 where it stood, 200 frames after. "move him to the right under the ledge until the rocks stop falling".
+static const s32 kNoRocks = -1000000;
+static s32 ParamiteRockCover(const NavGraph& nav, const World& world, const ParamiteAt& me, s32 toX)
+{
+    const s32 cell = NavGraph::GridStep(me.mHalf);
+    // (a rock over a cell: within a cell of it, falling onto its floor; within: one to come down in that many frames)
+    const auto over = [&](s32 x, s32 within)
+    {
+        for (const RockAt& r : world.mFallers)
+        {
+            if (r.mHalf != me.mHalf || r.mFallIn < 0 || r.mFallIn > within || std::abs(r.mX - x) > cell || r.mY > me.mY - 10)
+            {
+                continue;
+            }
+            s32 fy = 0;
+            if (nav.FloorBelow(r.mX, r.mY + 2, me.mHalf, &fy) >= 0 && std::abs(fy - me.mY) <= 12)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    const s32 ever = 1000000;
+    bool way = over(me.mX, ever);
+    for (s32 x = me.mX; !way && std::abs(x - me.mX) <= std::abs(toX - me.mX); x += toX > me.mX ? cell : -cell)
+    {
+        way = over(x, ever);
+    }
+    if (!way)
+    {
+        return kNoRocks;
+    }
+    if (!over(me.mX, ever))
+    {
+        return me.mX;
+    }
+    // (the nearest cell none is over, by a way none comes down on as it runs under: a cell in some 6 frames, and a rock
+    // takes some 8 to come down. Going left from 2512 it was killed at 2488 by the rock that came down 12 frames on; with
+    // a cell walked in 12 frames, the one at 2512 19 frames off shut the way right, under the ledge, as well.)
+    for (s32 k = 1; k <= 12; k++)
+    {
+        for (s32 dir = -1; dir <= 1; dir += 2)
+        {
+            const s32 x = me.mX + dir * k * cell;
+            bool clear = true;
+            for (s32 j = 1; clear && j <= k; j++)
+            {
+                const s32 at = me.mX + dir * j * cell;
+                clear = Domain::ParamiteFloor(nav, world, at, me.mY, me.mHalf) >= 0 && !over(at, j < k ? 6 * j + 4 : ever);
+            }
+            if (clear && !Domain::ParamiteWall(nav, me.mX, x, me.mY, me.mHalf))
+            {
+                return x;
+            }
+        }
+    }
+    return me.mX;
+}
+
 TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -25020,6 +25103,27 @@ TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
     {
         case 0:
         {
+            // (AE, saving them: with rocks still to fall on the Paramite's screen, chanted from where he lands on the
+            // spot's floor and screen, not walked on to it first: the Mudomo vault's path 3, the plate at 2414,1199 sets
+            // rocks going that reach the Paramite at 2512 190 frames on, the chant takes 140, and he lands at 2437 16
+            // frames before he is back at 2412. "The instant that you land, start chanting.")
+            if (bot.IsAe() && bot.SavesMudokons() && bot.AbeNode() >= 0 && bot.Abe().Settled())
+            {
+                const NavNode& abeAt = nav.Nodes()[bot.AbeNode()];
+                const NavNode& spot = nav.Nodes()[mSpot];
+                bool rocks = false;
+                for (const RockAt& r : world.mFallers)
+                {
+                    rocks = rocks || (r.mFallIn > 0 && nav.CameraOf(r.mX, r.mY) == nav.CameraOf(spot.mX, spot.mY - 5));
+                }
+                if (rocks && !abeAt.mLow && abeAt.mLine == spot.mLine && nav.CameraOf(abeAt.mX, abeAt.mY - 5) == nav.CameraOf(spot.mX, spot.mY - 5) && !Domain::WallBetween(nav, abeAt.mX, spot.mX, spot.mY, spot.mHalf))
+                {
+                    mPhase = 1;
+                    mFrames = 0;
+                    bot.Log("rocks are falling: chanting from here for the ring at " + std::to_string(ring->CentreX()) + "," + std::to_string(ring->mY1));
+                    return TaskStep::Do(Prim::Wait(2));
+                }
+            }
             if (!mGo)
             {
                 mGo = GoToNode(mSpot);
@@ -25120,6 +25224,32 @@ TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
             if (mPhase == 2)
             {
                 mPulls = 0;
+            }
+            // (AE, saving them: under cover from rocks still to fall onto its floor, until its way is clear: ParamiteRockCover)
+            if (mPhase == 2 && bot.IsAe() && bot.SavesMudokons() && meNode >= 0)
+            {
+                s32 cover = ParamiteRockCover(nav, world, *me, ring->CentreX());
+                // (kept to until it is there: worked out again on the way, the rock it runs from shut the way to it, and it
+                // stood where it had turned round until that rock came down on it)
+                if (cover != kNoRocks && mRockCover != kNoRocks && std::abs(mRockCover - me->mX) > cell / 2)
+                {
+                    cover = mRockCover;
+                }
+                mRockCover = cover;
+                if (cover != kNoRocks)
+                {
+                    if (mRockWait++ == 0)
+                    {
+                        bot.Log("rocks to fall over the Paramite's way: it waits at " + std::to_string(cover) + " until they are down");
+                    }
+                    // (run to it, more than a cell off: a cell in some 6 frames, walked in 12)
+                    const s32 cx = cover - me->mX;
+                    if (std::abs(cx) > cell / 2 && (std::abs(cx) > cell || me->mMotion == 0))
+                    {
+                        return TaskStep::Do(Prim::Wait(2, (cx > 0 ? Btn::eRight : Btn::eLeft) | (std::abs(cx) > cell ? Btn::eRun : 0u)));
+                    }
+                    return TaskStep::Do(Prim::Wait(1));
+                }
             }
             // (Paramite.hpp: motion 0 stands. It walks a cell at a time while a way is held and stops on the
             // next one when let go; the ring has to be straight over it.)
@@ -29964,6 +30094,7 @@ TaskStep ParamiteTourTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 mPulled++;
                 bot.Log("ring #" + std::to_string(mRing) + " is pulled");
+                mDone.push_back(mRing);
                 mRing = 0;
                 mPhase = 2;
                 mWait = 60;
@@ -30309,7 +30440,22 @@ TaskStep ParamiteTourTask::Next(Bot& bot, const std::string& lastFailed)
             // The next ring, and the way to it
             if (!mRing)
             {
-                const std::vector<u32> tour = Domain::ParamiteTour(nav, world, at);
+                std::vector<u32> tour = Domain::ParamiteTour(nav, world, at);
+                if (mOrders)
+                {
+                    // (not the rings the others are to pull: ParamiteOrdersFrom, worked out once from where it was first)
+                    if (!mOrdKnown)
+                    {
+                        mOrdKnown = true;
+                        Domain::ParamiteOrdersFrom(nav, world, mParamite, at, mOrd);
+                    }
+                    const auto skip = [&](u32 id)
+                    {
+                        const auto in = [&](const std::vector<u32>& ids) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+                        return in(mDone) || in(mOrd.mWork) || in(mOrd.mFollow);
+                    };
+                    tour.erase(std::remove_if(tour.begin(), tour.end(), skip), tour.end());
+                }
                 if (tour.empty() && mClear && !mParked)
                 {
                     // (said in turn, a second apart)
@@ -30497,6 +30643,125 @@ TaskStep ParamiteTourTask::Next(Bot& bot, const std::string& lastFailed)
                     mLegX = legs[0].mX;
                     mLegFrames = 0;
                     return TaskStep::Do(Prim::Wait(1));
+                }
+                // AE, saving them: then to the screen of the other Paramites, and what they are told (Domain::ParamiteOrdersFrom,
+                // Paramite::Brain_8_ControlledByGameSpeak: "All o' ya" has each on the screen turn to it and listen, "Work" jump
+                // up at what is over it, "Follow me" walk toward it to its floor's end; it is back on its round after a pull).
+                // Measured in the Mudomo vault's path 14 from the plate at 412,379: the two pulls 60 frames after "Work", the
+                // two at 637 30 frames after "Follow me".
+                if (tour.empty() && mOrders && mTalk < 10)
+                {
+                    const auto heardPulled = [&](const std::vector<u32>& ids)
+                    {
+                        bool all = true;
+                        for (const u32 id : ids)
+                        {
+                            const Entity* r = world.Find(id);
+                            all = all && r && world.Switch(r->mSwitch) != 0;
+                        }
+                        return all;
+                    };
+                    const auto say = [&](u32 word, s32 next, const char* what)
+                    {
+                        bot.Log(std::string("the Paramite at ") + std::to_string(me->mX) + "," + std::to_string(me->mY) + " says " + what);
+                        mTalk = next;
+                        mTalkFrames = 0;
+                        mWait = 30;
+                        return TaskStep::Do(Prim::Wait(3, word));
+                    };
+                    mTalkFrames++;
+                    switch (mTalk)
+                    {
+                        case 0:
+                            if (mOrd.mTalk < 0 && !Domain::ParamiteOrdersFrom(nav, world, mParamite, at, mOrd))
+                            {
+                                bot.Log("no Paramites to have pull rings by GameSpeak from here");
+                                mTalk = 10;
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            bot.Log("to " + std::to_string(nav.Nodes()[mOrd.mTalk].mX) + "," + std::to_string(nav.Nodes()[mOrd.mTalk].mY) + " to have " + std::to_string(mOrd.mHeard.size()) +
+                                    " Paramites pull " + std::to_string(mOrd.mWork.size()) + " rings where they stand and " + std::to_string(mOrd.mFollow.size()) + " where they follow it to");
+                            mTalk = 1;
+                            mTalkFrames = 0;
+                            return TaskStep::Do(Prim::Wait(1));
+                        case 1:
+                        {
+                            if (at != mOrd.mTalk)
+                            {
+                                std::vector<Domain::ParaLeg> legs;
+                                if (mTalkFrames > 1500 || !Domain::ParamiteRoute(nav, world, at, mOrd.mTalk, &legs) || legs.empty())
+                                {
+                                    return giveUp("no way for the Paramite to where it is to speak");
+                                }
+                                mLeg = legs[0].mKind;
+                                mLegTo = legs[0].mTo;
+                                mLegX = legs[0].mX;
+                                mLegFrames = 0;
+                                static const char* const kLegs[] = {"walk", "web up", "web down", "hop", "drop"};
+                                bot.Log(std::string("Paramite: ") + kLegs[mLeg] + " to " + std::to_string(nav.Nodes()[mLegTo].mX) + "," + std::to_string(nav.Nodes()[mLegTo].mY));
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            return say(Btn::eSpeak6, 2, "all of you");
+                        }
+                        case 2:
+                            return say(Btn::eSpeak4, 3, "work");
+                        case 3:
+                            if (!heardPulled(mOrd.mWork) && mTalkFrames < 240)
+                            {
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            bot.Log(heardPulled(mOrd.mWork) ? "the rings over them are pulled" : "the rings over them were not pulled");
+                            mPulled += heardPulled(mOrd.mWork) ? static_cast<s32>(mOrd.mWork.size()) : 0;
+                            if (mOrd.mFollow.empty())
+                            {
+                                mTalk = 10;
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            mTalk = 4;
+                            mTalkFrames = 0;
+                            // (back from their pull: a moment first)
+                            mWait = 20;
+                            return TaskStep::Do(Prim::Wait(1));
+                        case 4:
+                            return say(Btn::eSpeak6, 5, "all of you");
+                        case 5:
+                            mHeardX.clear();
+                            mTalkStill = 0;
+                            return say(Btn::eSpeak2, 6, "follow me");
+                        case 6:
+                        {
+                            // (until none of them has moved for a while: they stop where their floor ends)
+                            std::vector<s32> xs;
+                            for (const u32 id : mOrd.mHeard)
+                            {
+                                s32 x = -1;
+                                for (const ParamiteAt& p : world.mParamites)
+                                {
+                                    x = p.mId == id ? p.mX : x;
+                                }
+                                xs.push_back(x);
+                            }
+                            mTalkStill = xs == mHeardX ? mTalkStill + 1 : 0;
+                            mHeardX = xs;
+                            if ((mTalkStill < 20 || mTalkFrames < 40) && mTalkFrames < 300)
+                            {
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            return say(Btn::eSpeak4, 7, "work");
+                        }
+                        case 7:
+                            if (!heardPulled(mOrd.mFollow) && mTalkFrames < 240)
+                            {
+                                return TaskStep::Do(Prim::Wait(1));
+                            }
+                            bot.Log(heardPulled(mOrd.mFollow) ? "the rings where they followed it to are pulled" : "the rings where they followed it to were not pulled");
+                            mPulled += heardPulled(mOrd.mFollow) ? static_cast<s32>(mOrd.mFollow.size()) : 0;
+                            mTalk = 10;
+                            return TaskStep::Do(Prim::Wait(1));
+                        default:
+                            mTalk = 10;
+                            return TaskStep::Do(Prim::Wait(1));
+                    }
                 }
                 if (tour.empty())
                 {
@@ -35047,7 +35312,11 @@ TaskStep ParamiteAsideTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 end = x;
             }
-            if ((end - me->mX) * mDir > cell)
+            // (run up against the wall at the end, where the floor goes on under it: it is there. The second Mudomo
+            // vault, at 412: held running into the wall for some 2,500 frames. Saving runs only)
+            mStill = me->mX == mLastX ? mStill + 1 : 0;
+            mLastX = me->mX;
+            if ((end - me->mX) * mDir > cell && !(bot.SavesMudokons() && mStill >= 15))
             {
                 return TaskStep::Do(Prim::Wait(2, (mDir < 0 ? Btn::eLeft : Btn::eRight) | Btn::eRun));
             }
@@ -35060,6 +35329,12 @@ TaskStep ParamiteAsideTask::Next(Bot& bot, const std::string& lastFailed)
             if (!me)
             {
                 return TaskStep::Done();
+            }
+            // (its chant to be let go, motion 29, held through as ParamitePullTask does: waited out without the chant it
+            // stops, and it went on so for some 2,700 frames in the second Mudomo vault. Saving runs only)
+            if (bot.SavesMudokons() && me->mMotion == 29)
+            {
+                return TaskStep::Do(Prim::Wait(2, Btn::eChant));
             }
             if (me->mMotion != 0 && mFrames < 1200)
             {

@@ -425,8 +425,9 @@ private:
     s32 WellLanding(const NavFeature& well) const;
     // Where Abe ends up thrown at a point from a well at fromX: into the well that is there, or onto the floor
     // (knownSwitch, knownValue: the switch the first well of a chain was taken with, and its value, for the wells
-    // after it that go by the same one)
-    s32 Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch = -1, s32 knownValue = 0) const;
+    // after it that go by the same one; fromY: the floor of the well he is thrown from, when the game aims him from it with
+    // Abe::Calc_Well_Velocity, or -1)
+    s32 Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch = -1, s32 knownValue = 0, s32 fromY = -1) const;
     // Where he comes down shot out of the well (as mThrowSpeed has it) at speeds vx100, vy100: the point just over the
     // floor he lands on
     void ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32& y) const;

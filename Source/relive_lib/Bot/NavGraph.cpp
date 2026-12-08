@@ -2,6 +2,7 @@
 #include "BombCycle.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <queue>
 
@@ -721,7 +722,7 @@ bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
     return false;
 }
 
-s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch, s32 knownValue) const
+s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch, s32 knownValue, s32 fromY) const
 {
     // (not past a wall on the way that is taller than he flies: he flies into it and comes down on this side. The
     // Scrabanian Temple's path 6: the background well at 6506 throws him at the lever's ledge past the wall at 7772,
@@ -729,6 +730,29 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
     // thrown over: the Mudanchee vaults' path 6, whose well at 912 puts him at 1012 past a wall 60 high at 1000. Only
     // back the way he came, to no nearer than where he was thrown from: the Brewery's path 17, whose well at 412 puts
     // him down at 410 under a ledge's wall at 425, stays at 412.)
+    // (AE, saving them all: the x of the top of his flight, as Abe::Calc_Well_Velocity aims him from a well's floor at
+    // fromY: up at a speed that tops out 80 over the point, and across so as to be over it 8.9 frames past the top; at a
+    // point below the well, up at 16.1 and over it after (drop - 41) / 20 + 20.01 frames. -1: not known.)
+    s32 apexX = -1;
+    if (mInput.mIsAe && mInput.mSaves && fromY >= 0 && !(x == 0 && y == 0))
+    {
+        const double scale = half ? 0.5 : 1.0;
+        const double gravity = 1.8 * scale;
+        double up = 0.0;
+        double all = 0.0;
+        if (y > fromY)
+        {
+            up = 16.1 * scale / gravity;
+            all = std::max(0.0, (y - fromY) - 41.0 * scale) / (20.0 * scale) + 20.01;
+        }
+        else
+        {
+            const double vy = (std::sqrt(8.0 * gravity * ((fromY - y) + 80.0 * scale) + gravity * gravity) - gravity) * 0.5;
+            up = vy / gravity;
+            all = up + 8.9;
+        }
+        apexX = fromX + static_cast<s32>((x - fromX) * up / all);
+    }
     const auto nodeOnLine = [&](s32 line, s32 at) -> s32
     {
         s32 node = NodeOnLine(line, at);
@@ -744,10 +768,18 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
         }
         // (AE, in a run that saves Mudokons: a tall wall two or more cells back, flown into on the way: he comes down this
         // side of it. Necrum's path 2, the hidden well of Secret 11: well #8000 at 1211,1780 throws him left to some 1112,
-        // past the wall at 1150 that reaches up to 1540; measured, he lands at 1162,1660 on this side of it.)
+        // past the wall at 1150 that reaches up to 1540; measured, he lands at 1162,1660 on this side of it. Only a wall
+        // he comes to on the way down: on the way up he goes through them all (Abe's Motion_80_WellShotOut), so only those
+        // between the top of his flight and where he lands. Necrum's path 1: well #3000 at 662,1140 throws him at 550,400,
+        // up past the wall at 600 that reaches to 220 and over the top of his flight at some 576; he lands at 512,460 by
+        // the slap lock, not on the cell past the wall at 612.)
+        // (a wall that stands over where he is thrown from, fromY: one whose top is under him there he flies up over.
+        // The Mudomo vault's path 11, well #1001 at 1812,360 aimed at 1712,390: the side of its own ledge at 1775 is
+        // no wall he flies into, and moved on to 1787,480 under that ledge the way in from the well had no plan.)
+        const s32 flownFrom = apexX >= 0 ? apexX : fromX;
         for (s32 k = 0; mInput.mIsAe && mInput.mSaves && node >= 0 && k < 4; k++)
         {
-            if (!WallBetween(mNodes[node].mX, fromX, mNodes[node].mY, half, half ? 50 : 100))
+            if (!WallBetween(mNodes[node].mX, flownFrom, mNodes[node].mY, half, half ? 50 : 100) || (fromY >= 0 && !WallBetween(mNodes[node].mX, fromX, fromY, half, half ? 10 : 20)))
             {
                 break;
             }
@@ -989,7 +1021,7 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
                 }
             }
         }
-        return Thrown(x, y, centre, f.mHalf, depth, knownSwitch, knownValue);
+        return Thrown(x, y, centre, f.mHalf, depth, knownSwitch, knownValue, f.mY2);
     }
     // An express well: he is put in the well it names in the camera it names, and shot out of that one
     if ((when == 1 ? f.mOnDestPath : f.mDestPath) >= 0)
@@ -1018,7 +1050,7 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
             s32 x = 0;
             s32 y = 0;
             ShotOut(other, vx, vy, x, y);
-            return Thrown(x, y, from, other.mHalf, depth, knownSwitch, knownValue);
+            return Thrown(x, y, from, other.mHalf, depth, knownSwitch, knownValue, other.mY2);
         }
         if (other.mKind == FeatureKind::eWellLocal)
         {
@@ -1037,6 +1069,23 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
             }
             s32 fy = 0;
             const s32 line = FloorBelow(from, other.mY1 - 60, other.mHalf, &fy);
+            // (AE, saving them: an express well with no point to throw him at shoots him up and two cells to its right
+            // (Abe::Calc_Well_Velocity_45C530: 2.796 across a frame, as high as 80), as a local one does: where that is
+            // on another floor, there, over whatever is between. The Mudomo vault's path 14: out of #10006 at 629,600
+            // he comes down at 654 in the pit by it, over its wall at 635, on the trap doors at 638; out of #9013 at
+            // 495,449 at 524,449, not on the trap doors at 388 over it.)
+            if (mInput.mIsAe && mInput.mSaves)
+            {
+                s32 ry = 0;
+                const s32 right = FloorBelow(from + 2 * GridStep(other.mHalf), other.mY1 - 20, other.mHalf, &ry);
+                // (only from a well in a floor, or one with a floor over it: not from one high over the floor under it. The
+                // Mudomo vault's path 11: out of the well at 1636,400, the floor at 480 some 140 under the well it comes out
+                // of was the one planned with.)
+                if (right >= 0 && right != line && (line < 0 || fy < other.mY1 + 60))
+                {
+                    return NodeOnLine(right, from + 2 * GridStep(other.mHalf));
+                }
+            }
             return line >= 0 ? NodeOnLine(line, from) : -1;
         }
         // (thrown at a point below its own floor: he comes down on the first floor under him on the way, its own
@@ -1051,7 +1100,7 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
                 return NodeOnLine(line, other.mC);
             }
         }
-        return Thrown(other.mC, other.mD, from, other.mHalf, depth, knownSwitch, knownValue);
+        return Thrown(other.mC, other.mD, from, other.mHalf, depth, knownSwitch, knownValue, other.mY2);
     }
     return -1;
 }
@@ -1118,7 +1167,7 @@ s32 NavGraph::WellInFall(s32 x, s32 fromY, s32 toY, bool half) const
 s32 NavGraph::WellLanding(const NavFeature& well) const
 {
     // (where it throws him, by the same rule as a well he jumps into: Thrown)
-    return Thrown(well.mC, well.mD, (well.mX1 + well.mX2) / 2, well.mHalf, 0);
+    return Thrown(well.mC, well.mD, (well.mX1 + well.mX2) / 2, well.mHalf, 0, -1, 0, well.mY2);
 }
 
 void NavGraph::AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind kind, s32 cost, s32 feature, bool left) const
@@ -3145,7 +3194,10 @@ void NavGraph::Build(const NavInput& input)
                         if ((w.mKind == FeatureKind::eWellLocal || w.mKind == FeatureKind::eWellExpress) && w.mHalf == n.mHalf && std::abs(w.mY1 - gy) <= 40)
                         {
                             inWell = inWell || (land >= 0 && mNodes[land].mX >= w.mX1 - step / 2 && mNodes[land].mX <= w.mX2 + step / 2);
-                            hopWell = hopWell || (w.mX1 - n.mX) * dir > 0;
+                            // (one the hop off the end comes down in: between the end and where he lands. Any well on
+                            // the way at all, the Mudomo vault's path 11 had running jumps off 1762 and 1787,420 for the
+                            // local well at 562,480 a screen away.)
+                            hopWell = hopWell || (land >= 0 && (dir > 0 ? w.mX1 > n.mX && w.mX2 < mNodes[land].mX : w.mX2 < n.mX && w.mX1 > mNodes[land].mX));
                         }
                     }
                     if (land >= 0 && hopWell && !inWell && !mNodes[land].mHazard && !mNodes[land].mLow && !WallBetween(n.mX, x, n.mY, n.mHalf) && !WallBetween(mNodes[land].mX - dir * step, mNodes[land].mX, gy, n.mHalf))

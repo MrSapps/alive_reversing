@@ -155,6 +155,8 @@ enum class StepKind : u8
                 // the way out
     eParamiteTour, // take over Paramite mOther from the cell mEdge and have it pull every ring it can get to
                 // (Domain::ParamiteTour), the nearest first, and let it go under the last
+    eParamiteOrders, // AE, saving them: as eParamiteTour, and then have the other Paramites of a screen pull rings by
+                // GameSpeak (Domain::ParamiteOrdersFrom) before it is let go
     eMeatFeed,  // on the way to the cell mEdge, from the last cell before the level of Paramites that team up:
                 // throw meat onto their level away from the way, and wait until they are off after it
     eFleechPen, // pull lever mEntity, which wakes Fleeches, lead them over the top to behind the gate (feature
@@ -766,10 +768,24 @@ struct Domain final
     // The way from one cell to another for a Paramite that is played (Paramite.cpp: it walks off the ends of
     // floors, grabs a web it walks, hops or falls into, climbs it while up or down is held and steps off at its
     // ends, and hops four cells). A lift's stop is floor only while the lift is at it. cost: in cells, about.
-    static bool ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s32 to, std::vector<ParaLeg>* legs, s32* cost = nullptr);
+    // (webHops: with the hops onto a web from a floor beside it)
+    static bool ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s32 to, std::vector<ParaLeg>* legs, s32* cost = nullptr, bool webHops = true);
     // The rings a Paramite at a cell can be walked to and has not pulled, the nearest first and each next from
     // the one before
     static std::vector<u32> ParamiteTour(const NavGraph& nav, const World& world, s32 from);
+    // AE, saving them: what a Paramite played can have the other Paramites of a screen do by GameSpeak (Paramite.cpp,
+    // Brain_8_ControlledByGameSpeak): from a cell of their screen it can be walked to (mTalk), "All o' ya" and "Work"
+    // has each pull the ring over where it stands (mWork); "All o' ya", "Follow me" and "Work" again has each walk
+    // toward it to where its floor ends two cells on, or to a wall, and pull the ring over that (mFollow). mHeard: the
+    // ones that do it. The Mudomo vault's path 14, the two of camera 9 and its four rings, from the plate at 412,379.
+    struct ParamiteOrders final
+    {
+        s32 mTalk = -1;
+        std::vector<u32> mWork;
+        std::vector<u32> mFollow;
+        std::vector<u32> mHeard;
+    };
+    static bool ParamiteOrdersFrom(const NavGraph& nav, const World& world, u32 paramite, s32 from, ParamiteOrders& out);
     // The cell a Paramite can stand in at a place, or -1: floor there, no shut gate in it, and if it is a lift's
     // stop the lift at it
     // A wall between two places that stops a Paramite: one that spans 20 over its feet, 10 at half size

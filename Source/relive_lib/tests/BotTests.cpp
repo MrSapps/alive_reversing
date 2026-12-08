@@ -5859,6 +5859,102 @@ TEST(BotParamite, ADoorWhereALoneParamiteCornersHimIsGoneThroughUnseen)
     EXPECT_FALSE(CorneredExitWantsUnseen(175, true, true));
 }
 
+// AE save_all: down onto a short floor with a Paramite on its own on it (the Mudomo vault's path 12, the hop onto the
+// narrow ledge of 612,940): only unseen, or dearly as he is. Not in `any`, nor with room behind it, nor one he is in.
+static bool CorneredLandingWantsUnseen(s32 floorEnd, bool saves, bool possessed, bool* seenToo)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = saves;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(100, 200, floorEnd, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eParamite, 10, 175, 180, 199, 204));
+    ParamiteAt p = SeenParamite(187, 0);
+    p.mId = 10;
+    p.mY = 200;
+    p.mPossessed = possessed;
+    world.mParamites.push_back(p);
+    const Domain d = Domain::Build(g, world, g.NodeAt(62, 100, false), nullptr, false, saves);
+    bool unseen = false;
+    bool offered = false;
+    *seenToo = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        // (and no dash past a Scrab there is none of, for the power it wants: the Mudomo vault's path 7, the drop onto the
+        // Paramites' floor of 1460, 17 deaths)
+        EXPECT_EQ(a.mName.find("past the Scrab"), std::string::npos) << a.mName;
+        if (a.mName.compare(0, 11, "Cross fall ") == 0)
+        {
+            offered = true;
+            const bool u = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
+            unseen = unseen || u;
+            *seenToo = *seenToo || !u;
+        }
+    }
+    EXPECT_TRUE(offered);
+    return unseen;
+}
+
+TEST(BotParamite, ALandingWhereALoneParamiteCornersHimIsCrossedOntoUnseen)
+{
+    bool seenToo = false;
+    EXPECT_TRUE(CorneredLandingWantsUnseen(250, true, false, &seenToo));
+    // (and as he is, dearly, where there is no power to be had)
+    EXPECT_TRUE(seenToo);
+    // (room behind it to back off into)
+    EXPECT_FALSE(CorneredLandingWantsUnseen(600, true, false, &seenToo));
+    // (not saving them all: as before)
+    EXPECT_FALSE(CorneredLandingWantsUnseen(250, false, false, &seenToo));
+    // (one he is in is no threat)
+    EXPECT_FALSE(CorneredLandingWantsUnseen(250, true, true, &seenToo));
+}
+
+// AE save_all: down onto a floor of Fleeches a Paramite walks to: with them eaten first, or (dearly) unseen. The Mudomo
+// vault's path 12 back from path 15: from 487,1380 onto the Fleeches of 1500, no Paramite to be taken over from there.
+static void FleechFloorWays(bool saves, bool* eaten, bool* unseen)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = saves;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(100, 200, 800, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eParamite, 10, 575, 180, 599, 204));
+    world.mEntities.push_back(MakeEntity(EntityKind::eFleech, 11, 300, 180, 324, 204));
+    ParamiteAt p = SeenParamite(587, 0);
+    p.mId = 10;
+    p.mY = 200;
+    world.mParamites.push_back(p);
+    const Domain d = Domain::Build(g, world, g.NodeAt(62, 100, false), nullptr, false, saves);
+    *eaten = false;
+    *unseen = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.compare(0, 11, "Cross fall ") == 0)
+        {
+            *eaten = *eaten || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(11), 2}) != a.mPre.end();
+            *unseen = *unseen || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
+        }
+    }
+}
+
+TEST(BotParamite, AWayOntoFleechesAParamiteEatsIsAlsoTakenUnseen)
+{
+    bool eaten = false;
+    bool unseen = false;
+    FleechFloorWays(true, &eaten, &unseen);
+    EXPECT_TRUE(eaten);
+    EXPECT_TRUE(unseen);
+    // (not saving them all: as before)
+    FleechFloorWays(false, &eaten, &unseen);
+    EXPECT_FALSE(unseen);
+}
+
 TEST(BotParamite, ParamitesOnAnotherFloorOfTheScreenAreNotOnTheWaysLevel)
 {
     NavInput in = PackCorridor();
@@ -6227,6 +6323,99 @@ TEST(BotParamite, AWebIsClimbedDownFromTheLedgeAndUpFromTheFloor)
     EXPECT_FALSE(Domain::ParamiteRoute(none, world, none.NodeAt(212, 460, false), none.NodeAt(212, 250, false), nullptr));
 }
 
+TEST(BotParamite, AWebAFewCellsOffTheEndOfAFloorIsHoppedInto)
+{
+    // AE, saving them: a web hanging past the end of a floor, 88 off it, its top by a ledge 80 up (the Mudomo vault's
+    // path 14: from 662,700 into the web at 625 and up it to 612,640)
+    NavInput in;
+    in.mLines.push_back(Line(0, 460, 200, 460, 0));
+    in.mLines.push_back(Line(275, 380, 450, 380, 0));
+    in.mLines.push_back(Line(275, 380, 275, 520, 8));
+    in.mSaves = true;
+    NavGraph g;
+    g.Build(in);
+    const World world;
+    const s32 floor = g.NodeAt(187, 460, false);
+    const s32 ledge = g.NodeAt(312, 380, false);
+    ASSERT_GE(floor, 0);
+    ASSERT_GE(ledge, 0);
+    std::vector<Domain::ParaLeg> legs;
+    ASSERT_TRUE(Domain::ParamiteRoute(g, world, floor, ledge, &legs));
+    EXPECT_TRUE(HasLeg(legs, Domain::ParaLeg::eHop));
+    // Not when he is not saving them, nor in AO
+    in.mSaves = false;
+    NavGraph plain;
+    plain.Build(in);
+    EXPECT_FALSE(Domain::ParamiteRoute(plain, world, plain.NodeAt(187, 460, false), plain.NodeAt(312, 380, false), nullptr));
+    in.mSaves = true;
+    in.mIsAe = false;
+    NavGraph ao;
+    ao.Build(in);
+    EXPECT_FALSE(Domain::ParamiteRoute(ao, world, ao.NodeAt(187, 460, false), ao.NodeAt(312, 380, false), nullptr));
+    // Nor when asked for the ways along its floors only (ParamiteFleeches: the Mudomo vault's path 12)
+    EXPECT_FALSE(Domain::ParamiteRoute(g, world, floor, ledge, nullptr, nullptr, false));
+}
+
+static World OrdersWorld()
+{
+    // Two Paramites on a floor of one screen, a ring over each and one over where each stops when followed: the Mudomo
+    // vault's path 14, camera 9
+    World world;
+    const auto add = [&](EntityKind kind, u32 id, s32 x, s32 y, s32 sw)
+    {
+        Entity e;
+        e.mKind = kind;
+        e.mId = id;
+        e.mX1 = x - 12;
+        e.mX2 = x + 12;
+        e.mY1 = y - 24;
+        e.mY2 = y;
+        e.mSwitch = sw;
+        if (kind == EntityKind::ePullRing)
+        {
+            e.mInputs[0] = 44;
+        }
+        world.mEntities.push_back(e);
+    };
+    add(EntityKind::eParamite, 1, 3337, 360, 0);
+    add(EntityKind::eParamite, 2, 3137, 360, 0);
+    add(EntityKind::ePullRing, 3, 3337, 294, 171);
+    add(EntityKind::ePullRing, 4, 3137, 294, 172);
+    add(EntityKind::ePullRing, 5, 3287, 294, 173);
+    add(EntityKind::ePullRing, 6, 3187, 294, 174);
+    // the one played, on another screen below
+    add(EntityKind::eParamite, 7, 3062, 700, 0);
+    return world;
+}
+
+TEST(BotParamite, TheOtherParamitesOfAScreenAreHadToPullTheirRingsByGameSpeak)
+{
+    NavInput in;
+    in.mLines.push_back(Line(3100, 360, 3375, 360, 0));
+    in.mLines.push_back(Line(3000, 460, 3375, 460, 0));
+    in.mLines.push_back(Line(3000, 700, 3375, 700, 0));
+    in.mLines.push_back(Line(3025, 460, 3025, 700, 8));
+    in.mSaves = true;
+    NavGraph g;
+    g.Build(in);
+    const World world = OrdersWorld();
+    const s32 from = g.NodeAt(3062, 700, false);
+    ASSERT_GE(from, 0);
+    Domain::ParamiteOrders orders;
+    ASSERT_TRUE(Domain::ParamiteOrdersFrom(g, world, 7, from, orders));
+    EXPECT_EQ(orders.mHeard.size(), 2u);
+    EXPECT_EQ(orders.mWork.size(), 2u);
+    EXPECT_NE(std::find(orders.mWork.begin(), orders.mWork.end(), 3u), orders.mWork.end());
+    EXPECT_NE(std::find(orders.mWork.begin(), orders.mWork.end(), 4u), orders.mWork.end());
+    // (it speaks off their floor)
+    EXPECT_NE(g.Nodes()[orders.mTalk].mY, 360);
+    // Their rings pulled already: nothing to have them do
+    World pulled = world;
+    pulled.mSwitches[171] = 1;
+    pulled.mSwitches[172] = 1;
+    EXPECT_FALSE(Domain::ParamiteOrdersFrom(g, pulled, 7, from, orders));
+}
+
 TEST(BotParamite, AGapOfThreeCellsIsHoppedToTheFourthAndOneOfFourIsNot)
 {
     NavInput in;
@@ -6481,6 +6670,51 @@ TEST(BotNav, ThrownToAPointWellOverAFloorHeComesDownACellAndAHalfOn)
     near.Build(low);
     EXPECT_NE(FindWellEdge(near, near.NodeAt(112, 300, false), near.NodeAt(337, 500, false)), nullptr);
     EXPECT_EQ(FindWellEdge(near, near.NodeAt(112, 300, false), near.NodeAt(362, 500, false)), nullptr);
+}
+
+TEST(BotNav, AWellThrowsHimThroughAWallOnTheWayUpButNotOneHeComesToOnTheWayDown)
+{
+    // As Necrum's path 1: well #3000 at 650..675, 1140 throws him at 550,400, up past the wall at 600 that reaches from
+    // 220 to 520 and over the top of his flight (some 576): he lands by the slap lock at 512, not past the wall at 612
+    NavInput up;
+    up.mIsAe = true;
+    up.mSaves = true;
+    up.mLines.push_back(Line(600, 1140, 725, 1140, 0));
+    up.mLines.push_back(Line(450, 460, 625, 460, 0));
+    up.mLines.push_back(Line(600, 220, 600, 520, 2));
+    NavFeature well = Feature(FeatureKind::eWellLocal, 650, 1120, 675, 1140);
+    well.mC = 550;
+    well.mD = 400;
+    up.mFeatures.push_back(well);
+    NavGraph g;
+    g.Build(up);
+    const s32 in = g.NodeAt(662, 1140, false);
+    ASSERT_GE(in, 0);
+    EXPECT_EQ(FindWellEdge(g, in, g.NodeAt(612, 460, false)), nullptr);
+    bool left = false;
+    for (const NavEdge& e : g.Edges())
+    {
+        left = left || (e.mFrom == in && e.mWell >= 0 && e.mTo >= 0 && g.Nodes()[e.mTo].mY == 460 && g.Nodes()[e.mTo].mX < 600);
+    }
+    EXPECT_TRUE(left);
+    // As Necrum's path 2, Secret 11: well #8000 at 1199..1223, 1782 throws him at 1161,1580, the top of his flight at
+    // some 1178, and he comes down onto the wall at 1150 that reaches from 1540: on this side of it, at 1162,1660
+    NavInput down;
+    down.mIsAe = true;
+    down.mSaves = true;
+    down.mLines.push_back(Line(1175, 1782, 1300, 1782, 0));
+    down.mLines.push_back(Line(1050, 1660, 1175, 1660, 0));
+    down.mLines.push_back(Line(1150, 1540, 1150, 1820, 1));
+    NavFeature express = Feature(FeatureKind::eWellLocal, 1199, 1758, 1223, 1782);
+    express.mC = 1161;
+    express.mD = 1580;
+    down.mFeatures.push_back(express);
+    NavGraph h;
+    h.Build(down);
+    const s32 from = h.NodeAt(1212, 1782, false);
+    ASSERT_GE(from, 0);
+    EXPECT_NE(FindWellEdge(h, from, h.NodeAt(1162, 1660, false)), nullptr);
+    EXPECT_EQ(FindWellEdge(h, from, h.NodeAt(1112, 1660, false)), nullptr);
 }
 
 TEST(BotNav, ThrownToAPointWithNoFloorUnderItHeDriftsOnlyAsFarAsTheFallLetsHim)
@@ -13755,6 +13989,63 @@ TEST(BotNecrum, ARunningJumpPastAWellOntoALowerFloor)
     in.mSaves = false;
     g.Build(in);
     EXPECT_EQ(FindEdge(g, g.NodeAt(2012, 1640, false), g.NodeAt(2187, 1700, false), EdgeKind::eRunJump), nullptr);
+
+    // Nor for a well that is not on the way down: the Mudomo vault's path 11, the running jumps off 1762 and 1787,420 for a
+    // well a screen away
+    in.mSaves = true;
+    in.mFeatures.back() = Feature(FeatureKind::eWellLocal, 2400, 1690, 2424, 1700);
+    g.Build(in);
+    EXPECT_EQ(FindEdge(g, g.NodeAt(2012, 1640, false), g.NodeAt(2187, 1700, false), EdgeKind::eRunJump), nullptr);
+}
+
+TEST(BotNecrum, ThrownIntoATallWallHeComesDownThisSideOfItButNotForTheSideOfHisOwnLedge)
+{
+    // Necrum's path 2, Secret 11: well #8000 at 1211,1780 aimed at 1161,1580, past the wall at 1150 that reaches up to
+    // 1540: measured, he lands at 1162,1660 on this side of it
+    NavInput in;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1100, 1660, 1175, 1660, 0));
+    in.mLines.push_back(Line(1150, 1540, 1150, 1820, 1));
+    in.mLines.push_back(Line(1175, 1660, 1175, 1820, 1));
+    in.mLines.push_back(Line(1125, 1780, 1325, 1780, 0));
+    NavFeature well = Feature(FeatureKind::eWellLocal, 1199, 1758, 1223, 1782);
+    well.mC = 1161;
+    well.mD = 1580;
+    in.mFeatures.push_back(well);
+    NavGraph g;
+    g.Build(in);
+    const s32 at = g.NodeAt(1212, 1780, false);
+    ASSERT_GE(at, 0);
+    EXPECT_NE(FindWellEdge(g, at, g.NodeAt(1162, 1660, false)), nullptr) << g.Text();
+
+    // The Mudomo vault's path 11: well #1001 at 1812,360 on a ledge whose side at 1775 goes down to 500, aimed at 1712,390.
+    // He flies up and over that side: it is no wall he flies into, and he is not put under the ledge at 1787,480.
+    NavInput p11;
+    p11.mSaves = true;
+    p11.mLines.push_back(Line(1625, 320, 1725, 320, 0));
+    p11.mLines.push_back(Line(325, 480, 1925, 480, 0));
+    p11.mLines.push_back(Line(1725, 420, 1925, 420, 0));
+    p11.mLines.push_back(Line(1750, 420, 1750, 520, 2));
+    p11.mLines.push_back(Line(1750, 360, 1850, 360, 0));
+    p11.mLines.push_back(Line(1775, 360, 1775, 500, 2));
+    NavFeature w1001 = Feature(FeatureKind::eWellLocal, 1800, 337, 1824, 361);
+    w1001.mC = 1712;
+    w1001.mD = 390;
+    p11.mFeatures.push_back(w1001);
+    NavGraph g11;
+    g11.Build(p11);
+    const s32 from = g11.NodeAt(1812, 360, false);
+    ASSERT_GE(from, 0);
+    s32 wells = 0;
+    for (const NavEdge& e : g11.Edges())
+    {
+        if (e.mFrom == from && e.mWell >= 0)
+        {
+            wells++;
+            EXPECT_LT(g11.Nodes()[e.mTo].mX, 1750) << g11.Text();
+        }
+    }
+    EXPECT_GT(wells, 0) << g11.Text();
 }
 
 TEST(BotNecrum, ARollOutFromUnderALowCeilingIntoARunningJumpCatchesALedge)
