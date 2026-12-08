@@ -36637,6 +36637,10 @@ TaskStep ScrabPortalDashTask::Next(Bot& bot, const std::string& lastFailed)
     // The moment: the Scrab of that floor walks off the other way and is a little past the cell he lands in (it walks
     // some 2 pixels a frame: by the time he is down it is two cells on, and at the end of its beat and turned as he
     // jumps)
+    // (AE, saving them: only just past it. Further on it is at the end of its beat sooner, turns and has him before the
+    // jump: the Mudanchee hub's Secret 13, down at once behind the Scrab at 553 got in each time (x24), at 530 or 562
+    // never (x38), and the full run's tries after a death came ready with it at 530 and spent all three there.)
+    const s32 mostBehind = bot.IsAe() && bot.SavesMudokons() ? 20 : 50;
     for (const ScrabAt& s : world.mScrabs)
     {
         if (s.mPossessed || s.mHalf != land.mHalf || std::abs(s.mY - land.mY) * scale > 30)
@@ -36646,7 +36650,7 @@ TaskStep ScrabPortalDashTask::Next(Bot& bot, const std::string& lastFailed)
         const s32 behind = (land.mX - s.mX) * dir * scale;
         // (walking: one stood at the end of its beat under where he lands is still there as he comes down. Gone at
         // 562 just as it turned there, it had him at 520.)
-        if (s.mFacesLeft == (dir > 0) && !s.mChasing && s.mMotion == 1 && behind >= 8 && behind <= 50)
+        if (s.mFacesLeft == (dir > 0) && !s.mChasing && s.mMotion == 1 && behind >= 8 && behind <= mostBehind)
         {
             bot.Log("the Scrab at " + std::to_string(s.mX) + " walks off under the ledge: down behind it");
             mPhase = 2;
