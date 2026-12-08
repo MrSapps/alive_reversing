@@ -1739,6 +1739,8 @@ private:
     bool mJumpTurned = false;
     // AO: stepped back a cell for a run up to a running jump whose takeoff is where he stood (RunJumpStep)
     bool mJumpBackedUp = false;
+    // (AE, saving Mudokons: the running jump last told of in the log, with its run in the open under Sligs)
+    s32 mJumpTold = -1;
     // AO: chants at a bird portal not open yet, before the way goes within three cells of it
     s32 mNearPortalChants = 0;
     // The frames waited at the top of a hoist for the Sligs below to walk away
@@ -1862,6 +1864,8 @@ private:
     s32 mGhostWaits = 0;
     // Steps spent under a hoist until the Slig that walks the floor over it has its back to him
     s32 mSligWaits = 0;
+    // (AE, saving Mudokons: the waits under a hoist up out of a shadow on a floor awake Sligs walk)
+    s32 mShadeHoistWaits = 0;
     // AO: frames spent under a hoist for a Scrab running at him to start its slide to a stop (ClimbStep)
     s32 mScrabHoistWaits = 0;
     // The frames until a Slig that walks the level of this cell can be on its screen with its face to it (9999:

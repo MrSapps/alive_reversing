@@ -4486,6 +4486,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             slig = slig || (!s.mAsleep && !s.mPossessed && s.mHalf == here.mHalf && std::abs(s.mY - here.mY) <= 10 && nav.CameraOf(s.mX, s.mY - 5) == cam);
         }
+        // (AE, saving Mudokons: under no orb as well, the Sligs shoot all the same. FeeCo's path 1, Secret 18: the
+        // shadows of 2587..2637 and 2737 are on the screen with no orb.)
+        orb = orb || bot.SavesMudokons();
         for (std::size_t k = 0; orb && slig && k + 1 < path.size(); k++)
         {
             const NavEdge& in = nav.Edges()[path[k]];
@@ -4505,7 +4508,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     if (nav.Input().mIsAe && !bot.GetWorld().mInvisible && (nav.Nodes()[cur].mHidden || nav.Nodes()[cur].mHiddenStill) && mShadowWaits < 2000 &&
         // (the step out to a hoist he then goes up: the walk behind a Slig from shadow to shadow, the hoist in a
         // shadow and the sortie from one have their own timing)
-        first.mKind == EdgeKind::eWalk && !nav.Nodes()[first.mTo].mHidden)
+        // (AE, saving Mudokons: a running jump out of it up to a ledge as well, timed as the way out to a hoist is.
+        // FeeCo's path 1, Secret 18's way back: "from the middle box, quickly run, jump and hoist to safety while all
+        // of the Sligs' backs are turned".)
+        ((first.mKind == EdgeKind::eWalk && !nav.Nodes()[first.mTo].mHidden) ||
+         (bot.SavesMudokons() && first.mKind == EdgeKind::eRunJump && nav.Nodes()[first.mTo].mY < nav.Nodes()[cur].mY - 20)))
     {
         const NavNode& here = nav.Nodes()[cur];
         const s32 cam = nav.CameraOf(here.mX, here.mY - 5);
@@ -4516,6 +4523,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         }
         bool wait = false;
         const bool toHoist = OutToHoist(nav, path);
+        // (AE, saving Mudokons: with no orb too, as above)
+        orb = orb || bot.SavesMudokons();
         for (const SligAt& slig : bot.GetWorld().mSligs)
         {
             if (!orb || slig.mAsleep || slig.mPossessed || slig.mHalf != here.mHalf || std::abs(slig.mY - here.mY) > 10 || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
@@ -4547,7 +4556,32 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                 }
             }
-            wait = wait || (toHoist ? !away : !back || ahead);
+            wait = wait || (toHoist || first.mKind == EdgeKind::eRunJump ? !away : !back || ahead);
+            // (AE, saving Mudokons: and one behind him that walks away, only if it is not at its beat's end and back
+            // before he is in the next shadow along the way: a walk at about 2 a frame against its 2.4 and a turn.
+            // FeeCo's path 1, Secret 18's way out: off from 2587 left behind the Slig walking right at 2592, it turned
+            // at 2612 and shot him at 2503, a cell short of the middle box's shadow.)
+            if (bot.SavesMudokons() && !wait && back && !ahead && !toHoist && first.mKind == EdgeKind::eWalk && slig.mBeatMax > slig.mBeatMin)
+            {
+                s32 shadeX = -1;
+                for (s32 idx : path)
+                {
+                    const NavNode& stop = nav.Nodes()[nav.Edges()[idx].mTo];
+                    if (stop.mLine != here.mLine)
+                    {
+                        break;
+                    }
+                    if (stop.mHidden || stop.mHiddenStill)
+                    {
+                        shadeX = stop.mX;
+                        break;
+                    }
+                }
+                const s32 end = slig.mFacingLeft ? slig.mBeatMin : slig.mBeatMax;
+                const s32 turnIn = std::abs(end - slig.mX) * 10 / 24 + 15;
+                const s32 need = shadeX >= 0 ? std::abs(shadeX - here.mX) / 2 + 10 : 0;
+                wait = turnIn < need;
+            }
         }
         if (wait)
         {
@@ -5729,6 +5763,17 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     const s32 cur = way.mCur;
     std::vector<s32>& path = way.mPath;
     const NavEdge& first = way.mFirst;
+    // (AE, saving Mudokons: a running jump up whose run-up is out in the open under Sligs, told of)
+    if (bot.IsAe() && bot.SavesMudokons() && path[0] != mJumpTold && nav.Nodes()[first.mTo].mY < nav.Nodes()[cur].mY - 20)
+    {
+        mJumpTold = path[0];
+        const s32 open = Bot::OpenRunUnderSligs(nav, bot.GetWorld(), first);
+        if (open > 0)
+        {
+            bot.Log("running jump " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " -> " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) +
+                    " takes off at " + std::to_string(first.mX) + ", " + std::to_string(open) + " open cells under Sligs, cost " + std::to_string(bot.EdgeCostFn()(first)));
+        }
+    }
 {
     // A run-up of one cell: only out of a turn does he run at once (from a stand facing the way he is not
     // at a run by the take-off, and goes off the end without the jump: the Mines' path 4, off 2537,1400
@@ -8104,6 +8149,34 @@ TaskStep GoToTask::ClimbStep(Bot& bot, const std::string& lastFailed, const Way&
             mSligWaits++;
             mSteps--;
             return TaskStep::Do(Prim::Wait(3));
+        }
+        // AE, saving Mudokons: up out of a shadow on a floor awake Sligs walk, on their screen: only while each of
+        // them has its back to him and walks away, or stands 150 or more off with its back to him. The climb is
+        // some 54 frames in their sight. (FeeCo's path 1, Secret 18's way out: up from the left box's shadow at
+        // 2362,980 with the Slig of 2487 turned his way, shot 14 times.)
+        if (bot.SavesMudokons() && (under.mHidden || under.mHiddenStill) && !bot.GetWorld().mInvisible && mShadeHoistWaits < 600)
+        {
+            const s32 cam = nav.CameraOf(under.mX, under.mY - 5);
+            bool wait = false;
+            for (const SligAt& slig : bot.GetWorld().mSligs)
+            {
+                if (slig.mAsleep || slig.mPossessed || slig.mHalf != under.mHalf || std::abs(slig.mY - under.mY) > 30 || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
+                {
+                    continue;
+                }
+                const bool back = slig.mMotion != 5 && slig.mFacingLeft == (slig.mX < under.mX);
+                const s32 off = std::abs(slig.mX - under.mX);
+                wait = wait || !back || (slig.mMotion != 2 && off < 150) || off < 40;
+            }
+            if (wait)
+            {
+                if (mShadeHoistWaits++ == 0)
+                {
+                    bot.Log("under the hoist at " + std::to_string(under.mX) + "," + std::to_string(under.mY) + " in the shadow: up when the Sligs of this floor have their backs to him");
+                }
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(2));
+            }
         }
         // Up onto a ledge a Slig stands on and turns: as it turns its back, so that all of the time it
         // stands that way is ahead (its sight is by its box and his: he is in it from the pull up, 30

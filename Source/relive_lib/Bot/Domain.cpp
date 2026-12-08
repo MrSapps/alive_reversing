@@ -17420,7 +17420,34 @@ void Domain::Builder::Scrabs()
             }
             const s32 zl = ScrabZone(nav, nl);
             const s32 zr = ScrabZone(nav, nr);
-            if (zl == zr || (scrabsIn(zl) + scrabsIn(zr) == 0 && !landings.count(zl) && !landings.count(zr)))
+            // (AE, saving them: and one on a floor walked onto from the gate's, a lift's platform or the floor past it.
+            // The Mudanchee vault's path 2, Secret 15: Scrab #6006 on the lift or left of it as he came in by the portal
+            // was in neither stretch, no plan until it walked back right, 60 to 200 frames of the 888 the drills over the
+            // Mudokons leave, and one of them cut down: nec/sa15s1, nec/pen2)
+            s32 nearGate = 0;
+            if (nav.Input().mIsAe && nav.Input().mSaves && scrabsIn(zl) + scrabsIn(zr) == 0)
+            {
+                std::set<s32> walked{nl};
+                std::vector<s32> todo{nl};
+                while (!todo.empty())
+                {
+                    const s32 n = todo.back();
+                    todo.pop_back();
+                    for (const NavEdge& e : nav.Edges())
+                    {
+                        if (e.mKind == EdgeKind::eWalk && e.mFrom == n && walked.insert(e.mTo).second)
+                        {
+                            todo.push_back(e.mTo);
+                        }
+                    }
+                }
+                for (const LooseScrab& scrab : loose)
+                {
+                    const s32 at = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+                    nearGate += at >= 0 && walked.count(at) ? 1 : 0;
+                }
+            }
+            if (zl == zr || (scrabsIn(zl) + scrabsIn(zr) + nearGate == 0 && !landings.count(zl) && !landings.count(zr)))
             {
                 continue;
             }

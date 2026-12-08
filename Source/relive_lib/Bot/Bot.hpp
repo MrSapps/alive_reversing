@@ -738,6 +738,10 @@ public:
     // (pastFacing: with the drops down in front of a Slig that faces the landing let be, to tell a way that is
     // only shut for now from none)
     NavGraph::EdgeCost EdgeCostFn(bool pastScrabs = false, bool inTheOpen = false, bool pastFacing = false) const;
+    // AE: the cells of a running jump's run-up out in the open on a screen whose floor an awake Slig walks
+    static s32 OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e);
+    static bool OntoDovesScreen(const NavGraph& nav, const World& world, s32 node);
+    static bool BeatEndsBy(const NavGraph& nav, const World& world, s32 node);
     void Log(const std::string& text);
     // See World::QuietFrames, with the beats this run has seen
     s32 QuietFrames(s32 x, s32 y, bool half) const;

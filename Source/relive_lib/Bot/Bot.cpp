@@ -3807,6 +3807,72 @@ static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavE
     return false;
 }
 
+// The cells of a running jump's run-up (from where it starts to where it takes off, NavEdge::mX) that are out in the
+// open on a screen where an awake Slig walks that floor (one that shoots at once at what it sees)
+s32 Bot::OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const s32 takeoff = e.mX != 0 ? e.mX : from.mX;
+    const s32 lo = std::min(from.mX, takeoff);
+    const s32 hi = std::max(from.mX, takeoff);
+    s32 open = 0;
+    for (const NavNode& n : nav.Nodes())
+    {
+        if (n.mLine != from.mLine || n.mX < lo || n.mX > hi || n.mHidden || n.mHiddenStill)
+        {
+            continue;
+        }
+        const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
+        for (const SligAt& slig : world.mSligs)
+        {
+            if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == n.mHalf && std::abs(slig.mY - n.mY) <= 30 && slig.mSightDelay < World::kOutrunDelay && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
+            {
+                open++;
+                break;
+            }
+        }
+    }
+    return open;
+}
+
+// AE: a node on the screen of a bird portal (one of the map's: its doves are only there while that screen is shown)
+bool Bot::OntoDovesScreen(const NavGraph& nav, const World& world, s32 node)
+{
+    const NavNode& n = nav.Nodes()[node];
+    const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
+    for (const Entity& portal : world.mEntities)
+    {
+        if (portal.mKind == EntityKind::eBirdPortal && !portal.mGone && nav.CameraOf(portal.CentreX(), portal.mY2 - 5) == cam)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// AE: a node in a shadow on a floor an awake Slig walks on its screen, whose beat as watched ends within 40 of it
+bool Bot::BeatEndsBy(const NavGraph& nav, const World& world, s32 node)
+{
+    const NavNode& n = nav.Nodes()[node];
+    if (!n.mHidden && !n.mHiddenStill)
+    {
+        return false;
+    }
+    const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
+    for (const SligAt& slig : world.mSligs)
+    {
+        if (slig.mAsleep || slig.mPossessed || slig.mHalf != n.mHalf || std::abs(slig.mY - n.mY) > 30 || nav.CameraOf(slig.mX, slig.mY - 5) != cam || slig.mBeatMax <= slig.mBeatMin)
+        {
+            continue;
+        }
+        if (std::abs(slig.mBeatMin - n.mX) <= 40 || std::abs(slig.mBeatMax - n.mX) <= 40 || (n.mX > slig.mBeatMin && n.mX < slig.mBeatMax))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFacing) const
 {
     const PathKnowledge* know = mKnow;
@@ -4038,10 +4104,31 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     // (AE, with lifts called back with their levers here, World::mCallLifts: onto a stop of a lift's mover with the lift there is
     // open whichever way the mover's switch is, as Domain has it)
     const bool callLifts = mIsAe && know && know->mCallLifts;
-    const auto firstBase = [refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, guards, callLifts](const NavEdge& e) -> s32
+    const bool savesAe = mIsAe && SavesMudokons();
+    const auto firstBase = [savesAe, refused, know, world, only, pastScrabs, charged, chanted, unseenRun, powerFirst, pastFacing, flierBoxes, timedRun, fleeEdge, dangerLet, abeX, cycling, keepLiftAt, keepShafts, stayers, mountX, sights, sligPairs, guards, callLifts](const NavEdge& e) -> s32
     {
         const s32 idx = static_cast<s32>(&e - know->mNav.Edges().data());
         if (know->mBannedEdges.count(idx))
+        {
+            *refused = __LINE__;
+            return -1;
+        }
+        // AE, saving Mudokons: a running jump up to a ledge whose run-up goes along a floor awake Sligs walk, out in
+        // the open on their screen for two cells or more (one, up onto the screen of a bird portal): not taken. The run
+        // is heard and seen; the way is from shadow to shadow behind their backs and up from the last one (GoToTask). FeeCo's path 1, Secret 18: from the shadow
+        // at 2362,980 run along under the three Sligs to the ledge at 2737,920, shot every time; "sneak to the next
+        // box when the way is clear ... sneak to the shadow under the ledge and climb up". From 2637, a cell of run-up
+        // by the Slig at 2662: up, but it had shot, and a shot scares a portal's doves off (BirdPortal::VUpdate), so
+        // the Mudokons were chanted for in vain. (The way back out is such a jump, from the middle box's shadow at
+        // 2462: "quickly run, jump and hoist to safety while all of the Sligs' backs are turned".)
+        // And up a hoist out of a shadow that a Slig's beat ends within a cell and a half of: dear. Waited for there, the
+        // Slig comes up to him (the left box's shadow at 2362,980, the beat's end at 2387: 42 deaths). Dearer than the
+        // jump from the middle box with the orb's 4000 on it.
+        if (savesAe && e.mKind == EdgeKind::eHoistUp && !world->mInvisible && BeatEndsBy(know->mNav, *world, e.mFrom))
+        {
+            return e.mCost + 6000;
+        }
+        if (savesAe && e.mKind == EdgeKind::eRunJump && know->mNav.Nodes()[e.mTo].mY < know->mNav.Nodes()[e.mFrom].mY - 20 && !world->mInvisible && OpenRunUnderSligs(know->mNav, *world, e) >= (OntoDovesScreen(know->mNav, *world, e.mTo) ? 1 : 2))
         {
             *refused = __LINE__;
             return -1;
