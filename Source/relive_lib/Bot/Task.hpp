@@ -4561,6 +4561,10 @@ private:
     s32 mParkFrom = -1;
     s32 mParkJump = -1;
     bool mParkJumped = false;
+    // (AE, saving them: mParkJump is a hop from where he stands, not a run jump)
+    bool mParkHop = false;
+    // (and the howl it is off at seen: waiting for him to stand, the chant over, to hop)
+    bool mParkHopWait = false;
     s32 mParkTakeoff = 0;
     bool mParkLeft = false;
     bool mPullAtOnce = false;

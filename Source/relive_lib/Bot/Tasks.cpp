@@ -34124,6 +34124,30 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
                     mParkJump = static_cast<s32>(e);
                 }
             }
+            // (AE, saving them: a hop down from the ledge's end onto that floor, on the lever's side of the gate, where there
+            // is one: off at once from where he chanted, down some 10 frames sooner than by the run up and run jump. Down by
+            // the run jump the Scrab's howl was over some 15 frames before his chant could hold it again, and unless it
+            // roared it walked his way, saw him and ran: stopped by the chant at 115 off, it slid into him (Scrab::
+            // Motion_4_RunToStand's KillTarget). The Mudanchee vault's path 2, Secret 15, from the hub: s15f/dd, 2 of 3 tries.)
+            mParkHop = false;
+            mParkHopWait = false;
+            if (mParkJump >= 0 && nav.Input().mIsAe && bot.SavesMudokons())
+            {
+                const NavNode& rf = nav.Nodes()[nav.Edges()[mParkJump].mFrom];
+                for (std::size_t e = 0; e < nav.Edges().size(); e++)
+                {
+                    const NavEdge& h = nav.Edges()[e];
+                    const NavNode& hf = nav.Nodes()[h.mFrom];
+                    const NavNode& ht = nav.Nodes()[h.mTo];
+                    if (h.mKind == EdgeKind::eHop && h.mLeft == nav.Edges()[mParkJump].mLeft && hf.mLine == rf.mLine && ht.mLine != hf.mLine && ht.mY > hf.mY + 30 &&
+                        Domain::ScrabReaches(nav, world, ht.mX, ht.mY, ht.mHalf) && std::abs(ht.mY - nav.Nodes()[at].mY) <= 120 && (ht.mX - gx) * side < 0 &&
+                        (!mParkHop || std::abs(ht.mX - nav.Nodes()[at].mX) < std::abs(nav.Nodes()[nav.Edges()[mParkJump].mTo].mX - nav.Nodes()[at].mX)))
+                    {
+                        mParkJump = static_cast<s32>(e);
+                        mParkHop = true;
+                    }
+                }
+            }
             if (mParkJump >= 0)
             {
                 mParkFrom = nav.Edges()[mParkJump].mFrom;
@@ -34255,7 +34279,14 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             }
             // (and a few frames more: let go, it howls at his chant for some 35 frames before it walks, x/w7/c4: then
             // off, already facing the way)
-            if (!mPullAtOnce && mParkStill < 3)
+            // (AE, saving them, by the hop: off the moment it is let go, while it shakes off his hold facing the wall and
+            // turns from it: down by the hop he stands as it is round, chanting before it sees him. Waited for its
+            // howl at the chant first, it was over as he landed, and it ran at him: s15f/dumps3.)
+            if (!mPullAtOnce && mParkHop)
+            {
+                mParkHopWait = true;
+            }
+            if (!mPullAtOnce && mParkStill < 3 && !mParkHopWait)
             {
                 mParkStill++;
                 out = TaskStep::Do(Prim::Wait(2, Btn::eChant));
@@ -34264,7 +34295,7 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             // (and on until it begins a howl, off as it does: let go and turned from the wall at once, it was on its way
             // as he landed and on him before his chant held it, x/w7b/x/b5; howling as he went, it was held at the gate's
             // side, x/w7b/x/r1)
-            if (!mPullAtOnce && !mParkJumped && mParkJump >= 0)
+            if (!mPullAtOnce && !mParkJumped && mParkJump >= 0 && !mParkHopWait)
             {
                 const ScrabAt* loose = nullptr;
                 for (const ScrabAt& scrab : world.mScrabs)
@@ -34298,9 +34329,17 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             if (mParkJump >= 0 && !mParkJumped)
             {
                 // (off by the run jump first, then on to the lever)
+                // (the hop pressed as the chant ends is lost: pressed once he stands)
+                if (mParkHop && (abe.mMotion == kAbeChant || abe.mMove != Move::eIdle) && ++mParkFrames < 400)
+                {
+                    mParkHopWait = true;
+                    mPark = 4;
+                    out = TaskStep::Do(Prim::Wait(1));
+                    return true;
+                }
                 mParkJumped = true;
                 mPark = 4;
-                out = TaskStep::Do(Prim::RunJump(mParkTakeoff, mParkLeft));
+                out = TaskStep::Do(mParkHop ? Prim::Press(Btn::eHop) : Prim::RunJump(mParkTakeoff, mParkLeft));
                 return true;
             }
             if (mParkJumped && mClimbFoot < 0 && ClimbFoot(bot, at))

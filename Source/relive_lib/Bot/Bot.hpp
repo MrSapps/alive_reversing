@@ -220,6 +220,9 @@ struct BotMemory
     u32 mForgaveFrame = 0;
     // Where Abe was when an action last failed: it is left out only while he is still about there
     std::map<std::string, std::pair<s32, s32>> mFailedWhere;
+    // (AE, saving them: when a 'no route' failure of an action last counted toward its total, mFailedTotal: the same
+    // again from about the same place soon after is the same failure, not another one)
+    std::map<std::string, std::pair<u32, std::pair<s32, s32>>> mNoRouteCounted;
     u32 mSeenByScrabAt = 0;
     // AO: Scrabs seen jumping a gap (a chase over floors): they keep after him over gaps, no beat of theirs to time
     std::set<u32> mScrabJumpers;
@@ -1197,6 +1200,22 @@ private:
     s32 mSecretDeaths = 0;
     std::set<u32> mSecretMuds;
     std::set<std::pair<s32, u32>> mSecretsGivenUp;
+    // (AE, saving them: the deaths in a secret past a Scrab whose rewind went back to a save in another path, by the
+    // secret's path: counted on when it is gone into again, IntoSecret, and the way into its path from there taken as not
+    // gone for. The Mudanchee vault's Secret 15 from the hub, sa11s1: dead in the Scrab pen once, back in the hub, and its
+    // door to path 2 now dearer than the well to path 3 (PathKnowledge::mExitUses): never gone back to, 4 Mudokons lost.)
+    std::map<s32, s32> mSecretOutDeaths;
+    // (the secret was gone into by the wells into the bird portal, ScrabPortalTask: only such a one is gone back into.
+    // Not the hub's Secret 13, ScrabPortalDashTask: its path is the hub, gone back into from path 6 anyway.)
+    bool mSecretByWells = false;
+    // (AE, saving them, by the wells: the last save in another path as it is gone into, one is made at once where he
+    // stands, the door of the secret's path, as it is gone into: Secret 15 from the hub, sa11s1, f4. Dead in it, the
+    // rewind went back to the hub, and back in path 2 the way to the portal over the Scrab's floors was not planned
+    // again: where the Scrab #5011 was then, they were cut off. MaybeCheckpoint.)
+    bool mSecretDoorSave = false;
+    s32 mSecretDoorX = 0;
+    s32 mSecretDoorY = 0;
+    u32 mSecretDoorFrame = 0;
     void SecretFailed();
     // Into the secret by the bird portal crossing through: its Mudokons (the ones on the portal's far screen's column,
     // from its screen down, not on Abe's: notHere). False if none.

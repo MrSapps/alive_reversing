@@ -835,9 +835,13 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     // (the Mudokons only had through it: the ones on its far screen's column, from its screen down, but
                     // not on his: the Mudanchee vault's path 2, cameras 6 and 7. By the nav they were got to neither
                     // way: their gates are shut.)
-                    if (mSecretPortal < 0)
+                    if (mSecretPortal < 0 && IntoSecret(step.mEdge, true))
                     {
-                        IntoSecret(step.mEdge, true);
+                        mSecretByWells = true;
+                        mSecretDoorSave = mCheckpoints.empty() || mCheckpoints.back().mPathKey != mSecretPath;
+                        mSecretDoorX = mAbe.mX;
+                        mSecretDoorY = mAbe.mY;
+                        mSecretDoorFrame = mAbe.mFrame;
                     }
                     return std::make_unique<ScrabPortalTask>(wells);
                 }
@@ -5397,8 +5401,15 @@ void Bot::MaybeCheckpoint(BaseMap& map)
             Log("into a path off the way by a well: no saves until its " + std::to_string(muds.size()) + " Mudokons are saved; given up on after 3 deaths in it (" + std::to_string(mSecretDeaths) + " so far)");
         }
     }
+    // (AE, saving them: one at the door of a secret gone into by the wells, mSecretDoorSave, while he is still there)
+    const bool doorSave = mSecretDoorSave && mSecretPortal >= 0 && mSecretByWells && mIsAe && SavesMudokons() && mAbe.mLevel * 1000 + mAbe.mPath == mSecretPath &&
+                          std::abs(mAbe.mX - mSecretDoorX) <= 30 && std::abs(mAbe.mY - mSecretDoorY) <= 30 && mAbe.mFrame - mSecretDoorFrame < 60;
+    if (!doorSave)
+    {
+        mSecretDoorSave = false;
+    }
     // (AE, saving them: none in a secret gone into by a bird portal past a Scrab, mSecretPortal)
-    if (mSecretPortal >= 0)
+    if (mSecretPortal >= 0 && !doorSave)
     {
         bool left = false;
         for (const Entity& e : mWorld.mEntities)
@@ -5502,7 +5513,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     {
         watched = watched || (look && !slig.mPossessed && !slig.mAsleep && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5));
     }
-    if (!mCheckpoints.empty() && mAbe.mFrame - mLastCheckpointFrame < (watched ? kCheckpointEveryFramesWatched : kCheckpointEveryFrames))
+    if (!mCheckpoints.empty() && mAbe.mFrame - mLastCheckpointFrame < (watched ? kCheckpointEveryFramesWatched : kCheckpointEveryFrames) && !doorSave)
     {
         return;
     }
@@ -5646,6 +5657,11 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     }
     mCheckpoints.push_back(std::move(saved));
     mLastCheckpointFrame = mAbe.mFrame;
+    if (doorSave)
+    {
+        mSecretDoorSave = false;
+        Log("a save at the door of the secret, the last one being in another path");
+    }
     mAttempt = 0;
     // (a save made on the screen swept for, later than this try's death would have come: he got there and lived, the
     // race is behind him. One made on it before then may be mid-race, with the thing after him already: the Scrabs'
@@ -6213,7 +6229,9 @@ bool Bot::IntoSecret(s32 through, bool notHere)
     mSecretMuds = muds;
     mSecretPortal = through;
     mSecretPath = path;
-    mSecretDeaths = 0;
+    mSecretByWells = false;
+    const auto outDeaths = mSecretOutDeaths.find(path);
+    mSecretDeaths = mIsAe && SavesMudokons() && outDeaths != mSecretOutDeaths.end() ? outDeaths->second : 0;
     mSecretDashPath = path;
     mSecretDashMuds = muds;
     mSecretOutX = out.mX;
@@ -6469,6 +6487,7 @@ std::unique_ptr<Task> Bot::SecretMudsStep()
 
 void Bot::OnDeath(BaseMap& map)
 {
+    const s32 secretPath = mIsAe && SavesMudokons() && mSecretPortal >= 0 && mSecretPortal != kSecretByWell && mSecretByWells ? mSecretPath : -1;
     SecretFailed();
     const bool look = mAuto && LookNow();
     if (!look)
@@ -6659,6 +6678,23 @@ void Bot::OnDeath(BaseMap& map)
     mErrandPath = -1;
     Log("died (" + std::string(mTask ? mTask->Name() : "no task") + "), back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " try " + std::to_string(mAttempt));
     RewindTo(map, saved);
+    // (AE, saving them: dead in a secret past a Scrab, not given up yet, and back to a save in another path: the way into
+    // the secret's path from there is as it was before he went in, so that it is gone into again, mSecretOutDeaths)
+    if (secretPath >= 0 && mSecretPortal >= 0 && saved.mPathKey != secretPath)
+    {
+        mSecretOutDeaths[secretPath] = mSecretDeaths;
+        const auto know = mKnowledge.find({saved.mPathKey / 1000, saved.mPathKey % 1000});
+        for (std::size_t i = 0; know != mKnowledge.end() && i < know->second.mNav.Exits().size(); i++)
+        {
+            const NavFeature& f = know->second.mNav.Input().mFeatures[know->second.mNav.Exits()[i].mFeature];
+            auto uses = know->second.mExitUses.find(static_cast<s32>(i));
+            if (f.mDestPath == secretPath % 1000 && (f.mDestLevel < 0 || f.mDestLevel == secretPath / 1000) && uses != know->second.mExitUses.end() && uses->second > 0)
+            {
+                uses->second--;
+                Log("the secret's path " + std::to_string(secretPath % 1000) + " is gone into again from the save in path " + std::to_string(saved.mPathKey % 1000) + " (" + std::to_string(mSecretDeaths) + " deaths in it)");
+            }
+        }
+    }
     // Each try from the same save begins a little later than the one before: begun on the same frame it is the
     // same try, to the frame he dies on, wherever nothing was learnt from the death. (The Scrab trial's last
     // ledge: the Scrab stood under it each of thirteen times, as it never did in a run of the trial alone.)
@@ -9962,7 +9998,29 @@ void Bot::Think(BaseMap& map)
                         mExplored.insert({mAbe.mLevel * 1000 + mAbe.mPath, mExploring});
                     }
                     mFailedActions[mTaskAction]++;
-                    mFailedTotal[mTaskAction]++;
+                    // (AE, saving them: a route refused again from where it was refused a moment ago is not counted
+                    // again toward giving it up for good. Mudanchee vault path 2, come into by the bird portal at
+                    // 262,900 over the Scrab's floor: every way down refused while the Scrab was there, the well of
+                    // 237,1140 failed twelve times in six frames, and after the Mudokons, with it given up on, there
+                    // was no way out of the path.)
+                    bool counted = true;
+                    if (mIsAe && SavesMudokons() && step.mWhy.rfind("no route from ", 0) == 0)
+                    {
+                        const auto last = mNoRouteCounted.find(mTaskAction);
+                        if (last != mNoRouteCounted.end() && mAbe.mFrame - last->second.first < 600 && std::abs(last->second.second.first - mAbe.mX) <= 100 &&
+                            std::abs(last->second.second.second - mAbe.mY) <= 60)
+                        {
+                            counted = false;
+                        }
+                        else
+                        {
+                            mNoRouteCounted[mTaskAction] = {mAbe.mFrame, {mAbe.mX, mAbe.mY}};
+                        }
+                    }
+                    if (counted)
+                    {
+                        mFailedTotal[mTaskAction]++;
+                    }
                     // (no way for a lift being somewhere else: AO's only go where they are ridden, so it holds until one has)
                     if (mKnow && !mKnow->mNav.Input().mIsAe && step.mWhy.find(kLiftAway) != std::string::npos)
                     {
