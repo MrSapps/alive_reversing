@@ -4475,6 +4475,7 @@ struct Domain::Builder final
     void TimedMines();
     void SligSmashes();
     void RingMuds();
+    void PortalScreenChants();
     void FlyingMineRocks();
     void AlarmSligs();
     void LeadBees();
@@ -4656,7 +4657,11 @@ void Domain::Builder::add(std::string name, std::vector<Goap::Fact> pre, std::ve
                 // of 151..171 it had stopped, and the plan in hand kept it, done at once six times.)
                 const bool goneGate = mSaves && mNav.Input().mIsAe && world.mGatesGone.count(f.first) != 0;
                 const s32 inNow = world.Switch(f.first, goneGate) != 0 ? 1 : 0;
-                const s32 outNow = world.Switch(f.second) != 0 ? 1 : 0;
+                // (AE, saving them: the output as the action finds it, stateOf: Bonewerkz' first annex, the rescue of #5000
+                // wants the walls of 107 on, so the levers' 105 and 106 are on then and its switch turns them off, and the
+                // walls with them. Taken as they are now (off), the rescue left the walls on for good across the floor of
+                // the lever of 128, the way out needed #5000 as it was, and the plan went for Secret 23 past the Sligs.)
+                const s32 outNow = (mSaves && mNav.Input().mIsAe ? stateOf(f.second) : world.Switch(f.second)) != 0 ? 1 : 0;
                 const s32 inAfter = effects[i].mValue != 0 ? 1 : 0;
                 const Goap::Fact with{Key::Switch(f.second), inAfter != inNow ? 1 - outNow : outNow};
                 bool have = false;
@@ -4856,6 +4861,7 @@ Domain Domain::Builder::Run()
     LiftCalls();
     ShrykullZaps();
     FartsFirstToHand();
+    PortalScreenChants();
     // Mudokons led to work wheels together past a Slog that a ring can drop: with it dead, not fed. A bone keeps it
     // a short while, which does for Abe on his own but not for leading a group by. (Zulag 5: the big Slog by the
     // bone sack, fed, was taken as out of the way of the wheels' Mudokons.) Only once no Slogs by a ring are left:
@@ -9408,6 +9414,14 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             chant.mEdge = spot.second;
             std::vector<Goap::Fact> from = pre;
             from[0] = regionFact(spot.second);
+            // (and not from a floor a Slog that is after him is loose on: it is got rid of first. Bonewerkz' first annex,
+            // Secret 23: chanted for from 2712,1240 with the Slog of 1562 after him, dead 8 times; the bone under the crates
+            // of 2525 was thrown only on the way out, and crushed it at once. The walkthrough: "throw it so that the Slog
+            // gets crushed by the falling boxes. Now go down and roll off-screen to the right ... for another secret area".)
+            if (mLooseLines.count(nav.Nodes()[spot.second].mLine) != 0)
+            {
+                from.push_back({Key::kSlogLoose, 0});
+            }
             add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId) + " by a chant from " + std::to_string(nav.Nodes()[spot.second].mX) + "," + std::to_string(nav.Nodes()[spot.second].mY), from, leaves, 500 + bestDist / 4, chant);
         }
     }
@@ -19288,6 +19302,122 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
 // a wheel of that switch that sets it off again when turned long enough, turned that long and then for a moment
 // (LiftMover: off, it goes back the other way; on, to the stop again). Zulag 14: "Blow up the Slig and bring Abe down
 // here, using the wheel to call the lift", wheel 4004 of switch 40 by the lift at 1525..1600,460.
+// AE, saving them all: a chant opens the portal for every Mudokon of its screen that can make for it, and those
+// across a trap door that is open walk into it. So a rescue at a portal whose other Mudokons are chanted for from
+// below (on floors he can't get to) wants what each of those wants first, the switches all their rescues need.
+// Bonewerkz' Secret 23: #15004 and #15003 chanted for from 2712,1240 with the trap door of 113 open, and #15005,
+// #15012, #15013 went down it ("a Mudokon died", three). The walkthrough: "Pull yourself up, pull the lever, then
+// chant to save the Mudokons above".
+void Domain::Builder::PortalScreenChants()
+{
+    if (!mSaves || !mNav.Input().mIsAe)
+    {
+        return;
+    }
+    const std::string via = " via BirdPortal#";
+    const auto parse = [&via](const std::string& name, std::string& mud, std::string& portal)
+    {
+        const std::size_t at = name.find(via);
+        if (name.rfind("Rescue Mudokon#", 0) != 0 || at == std::string::npos)
+        {
+            return false;
+        }
+        mud = name.substr(0, at);
+        portal = name.substr(at + via.size());
+        portal = portal.substr(0, portal.find(' '));
+        return true;
+    };
+    const auto isSwitch = [](const Goap::Fact& f)
+    {
+        return f.mKey >= Key::Switch(0) && f.mKey < Key::Switch(256);
+    };
+    // portal -> Mudokon -> the switches all its rescues need; and the Mudokons chanted for
+    std::map<std::string, std::map<std::string, std::vector<Goap::Fact>>> needs;
+    std::set<std::pair<std::string, std::string>> chanted;
+    for (const Goap::Action& a : mD.mActions)
+    {
+        std::string mud;
+        std::string portal;
+        if (!parse(a.mName, mud, portal))
+        {
+            continue;
+        }
+        if (a.mName.find(" by a chant from ") != std::string::npos)
+        {
+            chanted.insert({portal, mud});
+        }
+        std::vector<Goap::Fact> sw;
+        for (const Goap::Fact& f : a.mPre)
+        {
+            if (isSwitch(f))
+            {
+                sw.push_back(f);
+            }
+        }
+        auto& byMud = needs[portal];
+        const auto it = byMud.find(mud);
+        if (it == byMud.end())
+        {
+            byMud[mud] = sw;
+            continue;
+        }
+        std::vector<Goap::Fact> common;
+        for (const Goap::Fact& f : it->second)
+        {
+            if (std::find(sw.begin(), sw.end(), f) != sw.end())
+            {
+                common.push_back(f);
+            }
+        }
+        it->second = common;
+    }
+    std::set<u32> trapSwitches;
+    for (const NavFeature& f : mNav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eTrapDoor && f.mSwitch > 1 && f.mSwitch < 256)
+        {
+            trapSwitches.insert(Key::Switch(f.mSwitch));
+        }
+    }
+    for (Goap::Action& a : mD.mActions)
+    {
+        std::string mud;
+        std::string portal;
+        if (!parse(a.mName, mud, portal) || chanted.count({portal, mud}) == 0)
+        {
+            continue;
+        }
+        for (const auto& other : needs[portal])
+        {
+            if (other.first == mud || chanted.count({portal, other.first}) == 0)
+            {
+                continue;
+            }
+            for (const Goap::Fact& f : other.second)
+            {
+                bool clash = false;
+                for (const Goap::Fact& p : a.mPre)
+                {
+                    clash = clash || p.mKey == f.mKey;
+                }
+                // (only a trap door's switch that something other than a rescue sets as wanted, a lever: the chanted ones walk
+                // to the portal over it. Any switch at all made every rescue of the Mines' path 7 wait on the others' rescue
+                // switches, which open the trap doors they are dropped through, and the path was given up with its 12.)
+                bool byOther = false;
+                for (std::size_t k = 0; k < mD.mActions.size() && !byOther && trapSwitches.count(f.mKey) != 0; k++)
+                {
+                    const Goap::Action& o = mD.mActions[k];
+                    byOther = o.mName.rfind("Rescue ", 0) != 0 && std::find(o.mEffects.begin(), o.mEffects.end(), f) != o.mEffects.end();
+                }
+                if (!clash && byOther)
+                {
+                    a.mPre.push_back(f);
+                }
+            }
+        }
+    }
+}
+
 void Domain::Builder::LiftCalls()
 {
     const NavGraph& nav = mNav;

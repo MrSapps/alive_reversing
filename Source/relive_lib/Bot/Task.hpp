@@ -1346,6 +1346,7 @@ public:
 private:
     // (a step along the floor it is thrown from has failed: the way there is gone by as ever)
     bool mStepFailed = false;
+    s32 mNoThrows = 0;
     u32 mSlog;
     bool mDyn = false;
     std::array<s32, 3> mPen = {};
@@ -2231,6 +2232,8 @@ private:
     s32 mTalks = 0;
     s32 mHeld = 0;
     s32 mCloseIns = 0;
+    // (steps out from under a thing that falls, AE saving them)
+    s32 mFallerSteps = 0;
     // (moves out from under a drill at work, AE saving them)
     s32 mSweepMoves = 0;
     // (frames waited for a drill to be out of the way of the Mudokon's walk to him, AE saving them)

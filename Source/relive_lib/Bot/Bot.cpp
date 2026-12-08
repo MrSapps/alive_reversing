@@ -2251,12 +2251,34 @@ bool Bot::Replan(BaseMap& map)
         {
             continue;
         }
+        // (AE, saving them: with a Slog loose after him, a rescue that leaves him with no way out is planned again with the
+        // Slog seen to first. Bonewerkz' Secret 23: up on the ledge at 2412,1141 with the Slog of 1562 under him, the plan
+        // was the running jump in and the chant, with no coming back down onto its floor after; the bone under the crates
+        // of 2525 first, as the walkthrough does, was never looked at, and all five were left.)
+        if (mIsAe && SavesMudokons() && wayOut && plan.mFound && !plan.mSteps.empty() && domain.mStart.Has({Key::kSlogLoose, 1}) &&
+            !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
+        {
+            std::vector<Goap::Fact> withSlog = facts;
+            withSlog.push_back({Key::kSlogLoose, 0});
+            const Goap::Plan again = Goap::Planner::Find(domain.mStart, withSlog, actions);
+            if (again.mFound && Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, again, actions), {{Key::kExited, 1}}, actions).mFound)
+            {
+                Log(goal.first + ": with the Slog seen to first, so that there is a way out after");
+                plan = again;
+                facts = withSlog;
+            }
+        }
         const bool freedGoal = mFreed.count(goal.second[0].mKey) != 0;
         if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || (freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
                 misses += goal.first + ": the way out needs it as it is; ";
+                // (AE, saving them: say what the way out then lacks)
+                if (mIsAe && SavesMudokons())
+                {
+                    Log(goal.first + ": no way out after " + std::to_string(plan.mSteps.size()) + " steps: " + Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mMiss);
+                }
                 continue;
             }
             best = plan;
@@ -3135,7 +3157,12 @@ bool Bot::Replan(BaseMap& map)
                 givenUpHere = givenUpHere || g.first == here;
             }
             const s32 starts = ++mGoalStarts[{here, bestGoal}];
-            if (starts >= (givenUpHere ? kGoalStartsMax / 2 : kGoalStartsMax))
+            // (nor one whose first step has failed three times over with no Mudokon saved since: Bonewerkz' path 7, Secret 22,
+            // "Cross teleport 62,360->212,460" refused (the walk to it banned) from 862,1141 every 1,200 frames, the way out
+            // and the goal by turns for good)
+            const auto firstFails = mFailedTotal.find(first.mName);
+            const bool firstFailing = firstFails != mFailedTotal.end() && firstFails->second >= 3 && starts >= 3;
+            if (firstFailing || starts >= (givenUpHere ? kGoalStartsMax / 2 : kGoalStartsMax))
             {
                 Log("giving up on " + bestGoal + ": set out on " + std::to_string(starts) + " times with no Mudokon saved meanwhile");
                 mGoalsGivenUp.insert({here, bestGoal});
@@ -7039,7 +7066,13 @@ Goap::Plan Bot::KeptPlan(const Domain& domain, const std::vector<Goap::Action>& 
             if (kept.mCost >= 1500)
             {
                 const Goap::Plan fresh = Goap::Planner::Find(domain.mStart, mKeptGoal, actions);
-                if (fresh.mFound && !fresh.mSteps.empty() && fresh.mCost + 400 < kept.mCost)
+                // (AE, saving them: not from a path off the way worth the detour (mSideTripExits) to another way out. Bonewerkz'
+                // path 2: the plan for path 3's ten by the mine car became the door back to path 1 at 924 for 2463 once out of
+                // the car, the side trip was dropped, and the car ride back left him stuck in its shaft three times.)
+                const bool keepTrip = mIsAe && SavesMudokons() && !kept.mSteps.empty() && !fresh.mSteps.empty() &&
+                                      mSideTripExits.count(actions[static_cast<std::size_t>(kept.mSteps.back())].mName) != 0 &&
+                                      mSideTripExits.count(actions[static_cast<std::size_t>(fresh.mSteps.back())].mName) == 0;
+                if (fresh.mFound && !fresh.mSteps.empty() && fresh.mCost + 400 < kept.mCost && !keepTrip)
                 {
                     Log("the plan in hand has a cheaper way by now (" + std::to_string(fresh.mCost) + " for " + std::to_string(kept.mCost) + "): that one");
                     best = fresh;
