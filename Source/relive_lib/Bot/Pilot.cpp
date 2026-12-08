@@ -395,6 +395,12 @@ PilotStatus Pilot::StepLift(const AbeState& abe, u32& bits)
     // eMiddleFloor). So from then on the rope is let go 20 from it. (The Mudomo vault's path 4, where he went up
     // and down past the stop at 680 for 1,500 frames.)
     const s32 side = dy < 0 ? -1 : 1;
+    // (keen: let go 20 from it from the first: RescueTask::DrillRide's ride back to a stop between the ends)
+    if (mPhase == 0 && mPrim.mKeen)
+    {
+        mPhase = 1;
+        mStartX = 0;
+    }
     if (mPhase == 0 && (mLastX == 1 || mLastX == -1) && mLastX != side && std::abs(dy) < 40)
     {
         mPhase = 1;

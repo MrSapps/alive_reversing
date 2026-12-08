@@ -209,6 +209,12 @@ struct BotMemory
     s32 mFlierDir = 0;
     s32 mFlierAt = -1;
     s32 mFlierHides = 0;
+    s32 mFlierLooseNode = -1;
+    std::map<std::string, s32> mFlierStuck;
+    // (and the things left out for it, with the frame)
+    std::map<std::string, s32> mFlierHeld;
+    // The name of the plan's next thing to do (its first step not a crossing)
+    std::string mPlanThing;
     s32 mPerchKills = 0;
     std::vector<SligBeat> mBeats;
     u32 mForgaveFrame = 0;
@@ -650,6 +656,15 @@ public:
     {
         return mProfile.mEnding == Ending::eSaveAll;
     }
+    // AE, saving them: the ways down onto node's floor that a bird portal's doves keep him from (FallScaresPortal) let
+    // for the rest of the visit (PathKnowledge::mDovesLet), for a task whose lever is down there and off the portal's
+    // screen again after (WallFryTask)
+    void LetDovesDownTo(s32 node);
+    // In a secret gone into by a bird portal past a Scrab (mSecretPortal)
+    bool InScrabSecret() const
+    {
+        return mSecretPortal >= 0;
+    }
     bool MayStopSweep() const
     {
         const s32 since = static_cast<s32>(mAbe.mFrame) - mSweepStopFrame;
@@ -779,6 +794,11 @@ public:
         return mTimedRun || mFlierRun || GoToTask::HurryOn(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
     }
     // The cell he waits in for a flying Slig to have gone by (GoToTask, out of a tunnel): not hidden from there
+    // AE, saving them: the plan node whose way on after it is not waited for to be clear of the flying Slig (HideTask,
+    // after a long hide): only the thing itself is
+    // and stuck hidden from it with the way on after the plan's next thing never clear: true when that thing has been
+    // given up on from here (another order to be planned), else the thing alone is minded from now on (FlierLooseAt)
+    bool FlierStuck();
     void FlierTimedAt(s32 node)
     {
         mFlierTimedNode = node;
@@ -1181,6 +1201,22 @@ private:
     // Into the secret by the bird portal crossing through: its Mudokons (the ones on the portal's far screen's column,
     // from its screen down, not on Abe's: notHere). False if none.
     bool IntoSecret(s32 through, bool notHere);
+    // (the secret's path and Mudokons as it was gone into, kept after mSecretPortal is let go of: its way out is gone by
+    // after they are saved; what SecretMudsStep has done there; where the first of them was)
+    s32 mSecretDashPath = -1;
+    std::set<u32> mSecretDashMuds;
+    s32 mSecretMudX = 0;
+    s32 mSecretOutX = 0;
+    s32 mSecretOutY = 0;
+    s32 mSecretMudY = 0;
+    bool mSecretCalled = false;
+    bool mSecretLed = false;
+    s32 mSecretDrawn = 0;
+    // What is done with a secret's Mudokons and Fleeches that the plan has no steps for (SecretMudsTask), before the
+    // plan's first step; null if nothing
+    std::unique_ptr<Task> SecretMudsStep();
+    // The cell a secret's Mudokon is chanted for from, as it waits on its portal's floor with a clear way there (-1: none)
+    s32 SecretChantFrom(u32 mudId, u32 portalId) const;
     // (the Mudokons alive the frame before, of the path seen then: which one a death was)
     std::set<u32> mMudsAlive;
     s32 mMudsAlivePath = -1;

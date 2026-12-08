@@ -1815,6 +1815,8 @@ private:
     s32 mPortalChants = 0;
     // Times he was sent to two cells before an open portal
     s32 mPortalBacks = 0;
+    // Times he was sent off to chant at a portal not open yet
+    s32 mPortalOffs = 0;
     // Tries at a teleporter that goes off when its plate is stood on
     s32 mPlateSteps = 0;
     // Steps spent waiting for a Slurg to get out of the way
@@ -2360,6 +2362,30 @@ private:
     // (AE, saving them: a switch that shuts its way flipped with its lever between two stretches, and the times)
     std::unique_ptr<UseTask> mBlindFlip;
     s32 mFlips = 0;
+    // (AE, saving them: a drill that nothing stops about to reach a Mudokon on his screen, and a lift near him that goes
+    // off it: away by the lift and back, which puts the drills of the screen back up (Drill::VScreenChanged). 0 not
+    // riding, 1 off the screen, 2 back. See DrillRide.)
+    bool DrillRide(Bot& bot, TaskStep& out);
+    s32 mRide = 0;
+    s32 mRideFrom = -1;
+    s32 mRideTo = -1;
+    s32 mRides = 0;
+    std::unique_ptr<GoToTask> mRideGo;
+    // (and first, that Mudokon not with him: all o' ya and follow me from where he is, then down to the lift's lowest stop
+    // on the screen for them to come onto: 3 calling, 4 on the way down)
+    std::unique_ptr<RecruitTask> mRideCall;
+    s32 mCalls = 0;
+    // (and then 6, waiting at that stop for them to come onto the lift; and whether he has just come back by it, the
+    // drills put back up)
+    s32 mRideWait = 0;
+    bool mFresh = false;
+    // (the Mudokons with him on the lift left off it at its stop off the screen, once: 8 to there, 9 told to wait, 10 back
+    // onto the lift)
+    bool mParked = false;
+    // (the ride off the screen and back is the one before a call)
+    bool mCallNext = false;
+    // (where they are left; 11 telling them to follow first)
+    s32 mRidePark = -1;
 };
 
 // A Slig walks a floor under a drill that comes down once when its ring is pulled: the ring is pulled as the Slig
@@ -3041,6 +3067,10 @@ private:
     s32 mHomeX = 0;
     s32 mLeaveX = 0;
     bool mParked = false;
+    // (the ride off the screen and back is the one before a call)
+    bool mCallNext = false;
+    // (where they are left; 11 telling them to follow first)
+    s32 mRidePark = -1;
     bool mCharged = false;
     s32 mHowl = 0;
     s32 mHowlWait = 0;
@@ -3137,6 +3167,10 @@ private:
     s32 mParkX = 0;
     s32 mParkY = 0;
     bool mParked = false;
+    // (the ride off the screen and back is the one before a call)
+    bool mCallNext = false;
+    // (where they are left; 11 telling them to follow first)
+    s32 mRidePark = -1;
     // Parked between two flying Sligs' tracks, to get both
     bool mBoth = false;
     s32 mSinceBlast = 0;
@@ -3740,6 +3774,10 @@ private:
     s32 mSay = 0;
     s32 mGoal = -1;
     bool mParked = false;
+    // (the ride off the screen and back is the one before a call)
+    bool mCallNext = false;
+    // (where they are left; 11 telling them to follow first)
+    s32 mRidePark = -1;
     std::unique_ptr<GoToTask> mGo;
 };
 
@@ -4492,6 +4530,8 @@ private:
     // way to the lever goes onto its floor, 2 chant, 3 walk it, 4 let it go, 5 on to the lever at a run, 6 pull at
     // once, 7 on the way, 8 done with
     bool Park(Bot& bot, const std::string& lastFailed, const NavFeature& gate, s32 at, s32 shutValue, TaskStep& out);
+    bool ClimbFoot(Bot& bot, s32 at);
+    static const ScrabAt* FloorScrab(Bot& bot);
     s32 mPark = 0;
     s32 mParks = 0;
     s32 mParkFrames = 0;
@@ -4504,6 +4544,19 @@ private:
     bool mParkLeft = false;
     bool mPullAtOnce = false;
     std::unique_ptr<GoToTask> mParkGo;
+    // After the run jump, down on the Scrab's floor: 9 chant until it howls, 10 to the foot of the hoist up to the
+    // lever's ledge, 11 chant there until it howls afresh, 12 up (Park). The hoist's foot and the way it is faced.
+    s32 mClimbFoot = -1;
+    bool mClimbLeft = false;
+    s32 mFreezeFrames = 0;
+    s32 mFreezePrev = -1;
+    // Then, with the drills over the gate's Mudokons close to them: away from the screen by a lift and back, which puts
+    // them back up (Drill::VScreenChanged). 0 not looked at, 1 down, 2 back, 3 done with.
+    bool ResetDrills(Bot& bot, const NavFeature& gate, TaskStep& out);
+    s32 mReset = 0;
+    s32 mResetFrom = -1;
+    s32 mResetTo = -1;
+    std::unique_ptr<GoToTask> mResetGo;
 };
 
 // AE, saving them: into a bird portal of his on the floor of a loose Scrab that walks a beat, from a ledge over that
@@ -4552,6 +4605,53 @@ private:
     s32 mPhase = 0;
     s32 mChants = 0;
     s32 mWaits = 0;
+};
+
+// AE, saving them: in a secret gone into by a bird portal past a Scrab (Bot::mSecretPortal), what is done with its
+// Mudokons and its Fleeches that the plan has no steps for (Bot::SecretMudsStep). The Mudanchee hub's Secret 13: "Before
+// you pull the lever, get 'All ya' to 'Follow me' to make the Mudokons fall into the gap ... have them follow you over the
+// edge on the left. Once they're on the ground, tell them to 'Wait'".
+class SecretMudsTask final : public Task
+{
+public:
+    enum class Mode
+    {
+        // From a floor over them on their screen: all o' ya, follow me, and they walk off their floor after him
+        eCallDown,
+        // On their floor: all o' ya, follow me, to the cell mStand past where they come onto the portal's floor, and
+        // all o' ya, wait, once they are there (mWaitX, mWaitY)
+        eLeadToWait,
+        // The Fleeches about the way out: to mStand, away from it, and waited at (they crawl to under where he is)
+        eDrawOff,
+    };
+    SecretMudsTask(Mode mode, std::vector<u32> muds, s32 stand, s32 waitX, s32 waitY)
+        : mMode(mode)
+        , mMuds(std::move(muds))
+        , mStand(stand)
+        , mWaitX(waitX)
+        , mWaitY(waitY)
+    {
+    }
+    ~SecretMudsTask() override;
+    std::string Name() const override
+    {
+        return mMode == Mode::eCallDown ? "Secret: call its Mudokons down" : mMode == Mode::eLeadToWait ? "Secret: lead its Mudokons to wait" : "Secret: draw the Fleeches off the way out";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    // All o' ya then word, facing them: true once said (step is what to do until then)
+    bool Say(Bot& bot, u32 word, bool faceLeft, TaskStep& step);
+    Mode mMode;
+    std::vector<u32> mMuds;
+    s32 mStand = -1;
+    s32 mWaitX = 0;
+    s32 mWaitY = 0;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mPhase = 0;
+    s32 mSay = 0;
+    s32 mSaidAt = -1000;
+    s32 mFrames = 0;
 };
 
 // A way that leads over the floor of a Scrab that waits before it strikes (its attack delay), by a player's
