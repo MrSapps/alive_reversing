@@ -6954,6 +6954,26 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             last++;
         }
     }
+    // (AE, saving them all: unseen for a while only, and a low stretch the same way where the walk ends: run to its mouth
+    // and on down into the roll, with no stop there. FeeCo's path 3, the power of the lock of 1087,1880 (95 frames and
+    // the fade): run to 999, rolled to 937 and stopped, 11 frames coming up out of it and a crouch before the roll on
+    // under the fence at 912; the power out at 924 and he was shot at 837 by the Slig of 1037.)
+    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mInvisible && bot.UnseenMerged() && last == run && first.mKind == EdgeKind::eWalk && last + 1 < path.size() &&
+        nav.Edges()[path[last + 1]].mKind == EdgeKind::eRoll && nav.Edges()[path[last + 1]].mLeft == first.mLeft)
+    {
+        std::size_t end = last + 1;
+        while (end + 1 < path.size() && nav.Edges()[path[end + 1]].mKind == EdgeKind::eRoll && nav.Edges()[path[end + 1]].mLeft == first.mLeft)
+        {
+            end++;
+        }
+        const s32 mouth = nav.Nodes()[nav.Edges()[path[last]].mTo].mX;
+        if (std::abs(mouth - here.mX) >= 2 * NavGraph::GridStep(here.mHalf))
+        {
+            Prim roll = Prim::MoveTo(nav.Nodes()[nav.Edges()[path[end]].mTo].mX, Gait::eRoll);
+            roll.mRunUp = mouth;
+            return TaskStep::Do(roll);
+        }
+    }
     const NavNode& to = nav.Nodes()[nav.Edges()[path[last]].mTo];
     Gait gait = bot.GaitFor(static_cast<s32>(last) + 1);
     if (gait == Gait::eRun && mTopGait != Gait::eRun)

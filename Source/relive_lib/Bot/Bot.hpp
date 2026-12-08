@@ -149,6 +149,8 @@ struct BotMemory
     bool mInvisAtOnce = false;
     bool mInvisCross = false;
     bool mInvisRun = false;
+    // AE, saving them all: the task at hand is a run of crossings that want him unseen gone in one go (MakeTask's merge)
+    bool mUnseenMerged = false;
     bool mWasInvisible = false;
     SligCycle mSligCycle;
     BombCycle mBombCycle;
@@ -394,6 +396,11 @@ public:
     bool InvisForCrossing() const
     {
         return mInvisCross;
+    }
+    // AE, saving them all: the task at hand is a run of crossings that want him unseen, gone in one go
+    bool UnseenMerged() const
+    {
+        return mUnseenMerged;
     }
     // He is unseen by a chant made for a crossing: the way is run against the power's clock
     bool InvisRun() const
