@@ -39850,7 +39850,11 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
         bool onHim = false;
         for (const RockAt& f : world.mFleechesAwake)
         {
-            onHim = onHim || (f.mHalf == nav.Nodes()[cur].mHalf && std::abs(f.mY - abe.mY) <= 30 && std::abs(f.mX - abe.mX) < 70);
+            // (AE, saving them: not held until it is on him. Fleech.cpp's tongue reaches 3 cells (75), and it closes in while he
+            // turns and sets off: held until it was within 70 it had him by the tongue at the ledge's end every time, dragged
+            // back to 1487..1537,840 on the Mudanchee trial's path 9, 6 to 34 deaths a run. Down while it is 6 cells off.)
+            const bool saving = bot.IsAe() && bot.SavesMudokons();
+            onHim = onHim || (f.mHalf == nav.Nodes()[cur].mHalf && std::abs(f.mY - abe.mY) <= 30 && std::abs(f.mX - abe.mX) * (saving && f.mHalf ? 2 : 1) < (saving ? 150 : 70));
         }
         if (near && !onHim && ++mTeleHeld < 90)
         {
