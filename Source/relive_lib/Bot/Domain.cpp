@@ -4474,6 +4474,7 @@ struct Domain::Builder final
     void ZoneSlogs();
     void TimedMines();
     void SligSmashes();
+    void HangDrillSligs();
     void RingMuds();
     void PortalScreenChants();
     void FlyingMineRocks();
@@ -4841,6 +4842,8 @@ Domain Domain::Builder::Run()
     ZoneSlogs();
     TimedMines();
     SligSmashes();
+    // (HangDrillSligs, the drill dropped on a Slig from a hang: Bonewerkz' Secret 24. Not called yet: past the Slig the
+    // rescue works, but the way out after it, under the fast drills it sets going, is not solved, and the run stalled there.)
     RingMuds();
     FlyingMineRocks();
     AlarmSligs();
@@ -14036,6 +14039,150 @@ void Domain::Builder::SligSmashes()
                 step.mEdge = use;
                 add("Drop Dropper#" + std::to_string(drop.mId) + " on Slig#" + std::to_string(slig.mId) + " with Lever#" + std::to_string(lever.mId), {regionFact(use), {Key::Mud(slig.mId), 0}},
                     {{Key::Mud(slig.mId), 2}}, 400, step);
+            }
+        }
+    }
+}
+
+// AE, saving them: a Slig awake that stands under a drill a lever of its own floor drops (by way of a timer or not), that
+// lever reached by a hop onto its floor from a ledge that is climbed up to from below. Hung from the ledge until it turns
+// its back, up, and the hop over to hang from the end of its floor; up again as it next turns its back, and the lever
+// pulled: the drill comes down on it before it has turned round (HangDrillSligTask). TrapSligTask::Find wants the lever
+// off the Slig's floor. Bonewerkz' path 3, Secret 24, the Slig of 562,860 under the drill of 550..575 and the lever of
+// 587: "Jump and hang from the right ledge, hoist up, turn around and hop after the Slig turns away, to hang from the
+// middle platform. When he turns again, immediately hoist up and pull the lever to kill him." The Mudokons level with it
+// on its screen are rescued once it is dead: the plan with it alive went onto the lift of its floor and he was shot.
+void Domain::Builder::HangDrillSligs()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!nav.Input().mIsAe || !nav.Input().mSaves)
+    {
+        return;
+    }
+    for (const Entity& slig : world.mEntities)
+    {
+        const s32 at = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
+        if (at < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+        {
+            continue;
+        }
+        const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+        const s32 sy = nav.Nodes()[at].mY;
+        bool found = false;
+        for (const Entity& drill : world.mEntities)
+        {
+            // (one that comes down once when its switch goes on, onto the Slig where it stands, and a beat no wider than
+            // the drill and two cells each side: it turns on the spot under it, Slig::WaitOrWalk stopping it two cells
+            // short of an end. The bounds of Secret 24's Slig are 525..624, the drill 550..575.)
+            if (drill.mKind != EntityKind::eDrill || drill.mGone || drill.mInputs[0] != 2 || drill.mHalf != slig.mHalf || drill.mSwitch <= 1 || world.Switch(drill.mSwitch) != 0 ||
+                drill.mX2 - drill.mX1 > drill.mY2 - drill.mY1 || std::abs(drill.mY2 - sy) > 15 || sx < drill.mX1 || sx > drill.mX2 ||
+                (slig.mBeatMax > slig.mBeatMin && (slig.mBeatMin < drill.mX1 - 2 * NavGraph::GridStep(slig.mHalf) || slig.mBeatMax > drill.mX2 + 2 * NavGraph::GridStep(slig.mHalf))))
+            {
+                continue;
+            }
+            for (const Entity& lever : world.mEntities)
+            {
+                if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mHalf != slig.mHalf || world.Switch(lever.mSwitch) != 0)
+                {
+                    continue;
+                }
+                bool drops = lever.mSwitch == drill.mSwitch;
+                for (const Entity& timer : world.mEntities)
+                {
+                    drops = drops || (timer.mKind == EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == lever.mSwitch && timer.mSwitch == drill.mSwitch && timer.mInputs[5] <= 5);
+                }
+                if (!drops)
+                {
+                    continue;
+                }
+                const s32 lx = lever.CentreX();
+                for (std::size_t i = 0; i < nav.Edges().size(); i++)
+                {
+                    // (the hop lands on the Slig's floor a cell from the lever, the lever between there and the Slig, from
+                    // a ledge on the far side of it)
+                    const NavEdge& hop = nav.Edges()[i];
+                    if (hop.mKind != EdgeKind::eHop)
+                    {
+                        continue;
+                    }
+                    const NavNode& land = nav.Nodes()[hop.mTo];
+                    const NavNode& from = nav.Nodes()[hop.mFrom];
+                    if (land.mLine != nav.Nodes()[at].mLine || from.mLine == land.mLine || std::abs(lx - land.mX) > 30 || (lx - land.mX) * (sx - land.mX) <= 0 || std::abs(sx - land.mX) <= std::abs(lx - land.mX) ||
+                        (from.mX - land.mX) * (sx - land.mX) >= 0 || std::abs(from.mY - land.mY) > 45)
+                    {
+                        continue;
+                    }
+                    s32 hoist = -1;
+                    for (std::size_t k = 0; k < nav.Edges().size() && hoist < 0; k++)
+                    {
+                        const NavEdge& up = nav.Edges()[k];
+                        if (up.mKind == EdgeKind::eHoistUp && up.mTo == hop.mFrom && nav.Nodes()[up.mFrom].mY > from.mY + 40)
+                        {
+                            hoist = static_cast<s32>(k);
+                        }
+                    }
+                    if (hoist < 0)
+                    {
+                        continue;
+                    }
+                    DomainStep step;
+                    step.mKind = StepKind::eHangDrillSlig;
+                    step.mEntity = lever.mId;
+                    step.mOther = slig.mId;
+                    step.mEdge = static_cast<s32>(i);
+                    step.mTarget = static_cast<u32>(hoist);
+                    add("Drop Drill#" + std::to_string(drill.mId) + " on Slig#" + std::to_string(slig.mId) + " with Lever#" + std::to_string(lever.mId) + ", hung from its floor's end at " + std::to_string(land.mX) + "," +
+                            std::to_string(land.mY),
+                        {regionFact(nav.Edges()[static_cast<std::size_t>(hoist)].mFrom), {Key::Mud(slig.mId), 0}, {Key::Switch(lever.mSwitch), 0}},
+                        {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, regionFact(hop.mTo)}, 400, step);
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+        {
+            continue;
+        }
+        // (the rescues of the Mudokons level with it on its screen: with it dead)
+        const s32 cam = nav.CameraOf(sx, sy - 5);
+        for (Goap::Action& a : d.mActions)
+        {
+            const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
+            const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+            if (!mud || mud->mGone || mud->mHalf != slig.mHalf)
+            {
+                continue;
+            }
+            // (where it is, or where the map put it: one on a lift the zone by it has sent down is back up on it after)
+            const s32 mx = mud->mLive ? mud->mLiveX : mud->CentreX();
+            const s32 my = mud->mLive ? mud->mLiveY : mud->mY2;
+            const bool level = (std::abs(my - sy) <= 30 && nav.CameraOf(mx, my - 5) == cam) || (std::abs(mud->mY2 - sy) <= 30 && nav.CameraOf(mud->CentreX(), mud->mY2 - 5) == cam);
+            if (level && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == a.mPre.end())
+            {
+                a.mPre.push_back({Key::Mud(slig.mId), 2});
+            }
+        }
+    }
+    // A Mudokon the map puts on a lift's stop that a lift mover brings the lift to, carried off it now (a zone has sent the
+    // lift down): brought back up by that mover's switch before it is rescued. Secret 24: #20022 on lift 21, sent down
+    // into the drills of 28 by the zone of switch 20, "You should pull that Mudokon out of the fire in the nick of time"
+    // with the lever of 29. Led off the lift at the bottom instead, it was drilled.
+    for (Goap::Action& a : d.mActions)
+    {
+        const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        if (!mud || mud->mGone || !mud->mLive)
+        {
+            continue;
+        }
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            if (f.mKind == FeatureKind::eLiftStop && f.mSwitch > 1 && world.Switch(f.mSwitch) == 0 && mud->CentreX() >= f.mX1 && mud->CentreX() <= f.mX2 && std::abs(mud->mY2 - f.mY1) <= 10 &&
+                std::abs(mud->mLiveY - f.mY1) > 30 && mud->mLiveX >= f.mX1 && mud->mLiveX <= f.mX2 && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(f.mSwitch), 1}) == a.mPre.end())
+            {
+                a.mPre.push_back({Key::Switch(f.mSwitch), 1});
             }
         }
     }

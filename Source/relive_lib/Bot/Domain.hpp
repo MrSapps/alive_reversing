@@ -267,6 +267,9 @@ enum class StepKind : u8
                  // the wall and fried with it as they come (Domain::WallFleeches, WallFryTask)
     eSlogPen,    // AE, saving them: blind Mudokon mEntity walked to portal mOther past the Slog of its floor, shut away by its
                  // gates from the floor above, from the cell mEdge on (Domain::FindSlogPen, SlogPenTask)
+    eHangDrillSlig, // AE, saving them: up the hoist mTarget to hang from a ledge, the hop mEdge from there over to hang from the end
+                    // of the floor of Slig mOther as it turns its back, and up again as it next turns its back to pull lever
+                    // mEntity there: the drill it drops lands on the Slig (Domain's HangDrillSligs, HangDrillSligTask)
 };
 
 // What a planned action means to the bot

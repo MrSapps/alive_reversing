@@ -109,6 +109,8 @@ struct BotMemory
     // the ones given up on for that (Bot::Replan)
     std::map<std::pair<s32, std::string>, s32> mGoalStarts;
     std::set<std::pair<s32, std::string>> mGoalsGivenUp;
+    // (the rescued count when given-up goals were last looked at again: Bot::PlanGoals)
+    s32 mRevivedAtRescued = -1;
     s32 mGoalStartsRescued = -1;
     // The regions (level x 1000 + path, kRegion value) he has stood in, and how often each has been made for
     std::set<std::pair<s32, s32>> mRegionsBeen;

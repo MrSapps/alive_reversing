@@ -1444,6 +1444,8 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[1] = t.mStartStateOn ? 1 : 0;
                     // (250 stands for a fifth of a pixel a frame, which the game takes as stopped)
                     e.mInputs[2] = t.mOffSpeed > 0 && t.mOffSpeed != 250 ? 1 : 0;
+                    // (its speed on, in pixels a frame; 250 is a fifth of one, taken as 0)
+                    e.mInputs[3] = t.mOnSpeed == 250 ? 0 : t.mOnSpeed;
                     break;
                 }
                 case ReliveTypes::eMeatSaw:
@@ -3408,6 +3410,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 slig.mZShoot = slig.mHalf && static_cast<::Slig*>(pObj)->CanZShoot();
                 slig.mZLooks = slig.mZShoot && static_cast<::Slig*>(pObj)->LooksToZShoot();
                 slig.mPauseLeftNow = static_cast<::Slig*>(pObj)->PauseFramesLeft();
+                slig.mIdleLeftNow = static_cast<::Slig*>(pObj)->IdleFramesLeft();
                 static_cast<::Slig*>(pObj)->ZShootTiming(slig.mZShootDelay, slig.mZShots);
             }
             else

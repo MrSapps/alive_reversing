@@ -473,6 +473,12 @@ public:
     {
         return BrainIs(&Slig::Brain_32_Inactive) && field_120_timer > static_cast<s32>(sGnFrame) ? field_120_timer - static_cast<s32>(sGnFrame) : 0;
     }
+    // For the bot: the frames left of its stand where it is before it turns round (Brain_15_Idle, PauseALittle: a Slig
+    // whose beat has no room to walk turns on the spot), 0 when it is not in that
+    s32 IdleFramesLeft()
+    {
+        return BrainIs(&Slig::Brain_15_Idle) && mCurrentMotion == eSligMotions::Motion_0_StandIdle && field_120_timer > static_cast<s32>(sGnFrame) ? field_120_timer - static_cast<s32>(sGnFrame) : 0;
+    }
     // For the bot: the frames it waits before it shoots from the background at what it has seen, and how many times
     void ZShootTiming(s32& delay, s32& times) const
     {

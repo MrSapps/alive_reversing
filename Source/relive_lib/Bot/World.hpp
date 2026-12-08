@@ -244,6 +244,8 @@ struct SligAt final
     bool mZLooks = false;
     // AE: the frames left of its pause at the end of its beat, 0 when it is not in it
     s32 mPauseLeftNow = 0;
+    // AE: the frames left of its stand on the spot before it turns round (Slig::IdleFramesLeft), 0 when it is not in that
+    s32 mIdleLeftNow = 0;
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;

@@ -1552,6 +1552,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<PantsSligTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eDrillSlogs:
             return std::make_unique<DrillSlogsTask>(step.mEntity);
+        case StepKind::eHangDrillSlig:
+            return std::make_unique<HangDrillSligTask>(step.mEntity, step.mOther, step.mEdge, static_cast<s32>(step.mTarget));
         case StepKind::eTimedDoor:
             return std::make_unique<TimedDoorTask>(step.mEntity, static_cast<s32>(step.mOther), step.mEdge);
         case StepKind::eFeedSlogs:
@@ -1950,6 +1952,24 @@ bool Bot::Replan(BaseMap& map)
         mPilotActive = true;
         mPilotForTask = false;
         return true;
+    }
+    // (AE, saving them: one given up on for setting out on it over and over with nothing saved, on his screen as Mudokons
+    // are rescued there: tried again. Bonewerkz' path 4, Secret 25: #20003 and #20004 given up among the mines of the second
+    // boiler on the way to it; #20001 and #20002 beside them rescued there, and those two left behind.)
+    if (mIsAe && SavesMudokons() && mWorld.mRescued != mRevivedAtRescued)
+    {
+        const bool more = mRevivedAtRescued >= 0 && mWorld.mRescued > mRevivedAtRescued;
+        mRevivedAtRescued = mWorld.mRescued;
+        const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
+        const s32 cam = mKnow ? mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5) : -1;
+        for (const Entity& e : more && cam >= 0 ? mWorld.mEntities : NoneOf<Entity>())
+        {
+            if (e.mKind == EntityKind::eMudokon && !e.mGone && mKnow->mNav.CameraOf(e.mLive ? e.mLiveX : e.CentreX(), (e.mLive ? e.mLiveY : e.mY2) - 5) == cam &&
+                mGoalsGivenUp.erase({here, "Save Mudokon#" + std::to_string(e.mId)}) != 0)
+            {
+                Log("Mudokon#" + std::to_string(e.mId) + " tried again: Mudokons were rescued on its screen");
+            }
+        }
     }
     // The goals in the order they matter: the Mudokons this ending rescues (the cheapest first), then the way out
     std::vector<std::pair<std::string, std::vector<Goap::Fact>>> goals;
@@ -9177,7 +9197,9 @@ std::unique_ptr<Task> Bot::MakeFlee()
         !dynamic_cast<const SligCallTask*>(mTask.get()) && !(dynamic_cast<const SligLockTask*>(mTask.get()) && static_cast<const SligLockTask*>(mTask.get())->Luring()) &&
         // (arming a bomb for the Slig: up on its floor behind its back, timed to it, DisarmTask)
         !(dynamic_cast<const DisarmTask*>(mTask.get()) && static_cast<const DisarmTask*>(mTask.get())->Arming()) &&
-        !(dynamic_cast<const RideCarTask*>(mTask.get()) && static_cast<const RideCarTask*>(mTask.get())->Luring()))
+        !(dynamic_cast<const RideCarTask*>(mTask.get()) && static_cast<const RideCarTask*>(mTask.get())->Luring()) &&
+        // (AE, saving them: up behind a Slig on its own floor to pull the lever that drops its drill on it, timed to its back)
+        !(dynamic_cast<const HangDrillSligTask*>(mTask.get()) && static_cast<const HangDrillSligTask*>(mTask.get())->Exposed()))
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 cam = nav.CameraOf(mAbe.mX, mAbe.mY - 5);
@@ -9547,7 +9569,9 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // (not while a Scrab is penned, ScrabPenTask, nor in a secret gone into past a Scrab, mSecretPortal: the pen sees to
     // the drills itself, by a lift ride off the screen and back (ResetDrills), and the rescue there by its own calls and
     // rides (RescueTask::DrillRide). Called out under them, at the Mudanchee vault's path 2, Secret 15, one died.)
-    if (mIsAe && SavesMudokons() && mAbe.Settled() && AbeNode() >= 0 && !dynamic_cast<const ScrabPenTask*>(mTask.get()) &&
+    // (nor while he drops a drill on a Slig from its own floor, HangDrillSligTask: hung there, he is timed to its back.
+    // Secret 24: called away to the Mudokon on the lift the zone had sent down, he fell back down and began again.)
+    if (mIsAe && SavesMudokons() && mAbe.Settled() && AbeNode() >= 0 && !dynamic_cast<const ScrabPenTask*>(mTask.get()) && !dynamic_cast<const HangDrillSligTask*>(mTask.get()) &&
         (mSecretPortal < 0 || mSecretPortal == kSecretByWell))
     {
         const u32 drill = DrillOffTask::Wanted(*this, 300);
