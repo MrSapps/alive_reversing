@@ -22484,6 +22484,29 @@ static bool DovesSpot(const NavGraph& g, const World& w, s32 n, s32 cam, s32 lef
     return true;
 }
 
+// (AE, saving them, the Barracks) As DovesSpot, on any floor of the portal's screen: the chant opens the portal from
+// wherever he is on its screen (BirdPortal, IdlePortal_1: kEventAbeOhm), and only coming within 75 of it on its level
+// scares the doves (IsScaredAway). Block 3, Suite D, path 15: the only way back down to the portal's floor of 720 is the
+// drop at 637,620, within reach of the doves of 675; "Bring everyone down, walk off-screen on the top left and come back
+// in, then chant to save them".
+static bool DovesSpotAny(const NavGraph& g, const World& w, s32 n, s32 cam, s32 left, s32 py, s32 scale, s32 minOff)
+{
+    const NavNode& at = g.Nodes()[n];
+    const s32 off = std::abs(at.mX - left) * scale;
+    if (g.CameraOf(at.mX, at.mY - 5) != cam || at.mHazard || at.mLow || at.mTrapDoor >= 0 || (std::abs(at.mY - py) * scale < 30 && off < minOff))
+    {
+        return false;
+    }
+    for (const LiftAt& lift : w.mLifts)
+    {
+        if (at.mX >= lift.mX1 - 4 && at.mX <= lift.mX2 + 4 && std::abs(lift.mY - at.mY) <= 10)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -23247,6 +23270,34 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                     cleanCount++;
                 }
             }
+            // (AE, saving them, the Barracks: none level with it: back to another floor of its screen, DovesSpotAny)
+            if (cleanCount == 0 && savesAe && w->mBarracks)
+            {
+                for (s32 n = 0; n < static_cast<s32>(off.size()); n++)
+                {
+                    std::vector<s32> back;
+                    if (!off[n] || !g->FindPath(n, [g, w, cam, left, py, scale](s32 m)
+                                                 { return DovesSpotAny(*g, *w, m, cam, left, py, scale, 75 + 4); }, cost, back))
+                    {
+                        continue;
+                    }
+                    bool through = false;
+                    for (const s32 e : back)
+                    {
+                        through = through || inReach(g->Nodes()[g->Edges()[e].mTo]);
+                    }
+                    if (!through)
+                    {
+                        (*clean)[n] = 1;
+                        cleanCount++;
+                    }
+                }
+                mDovesAnyFloor = cleanCount > 0;
+                if (mDovesAnyFloor)
+                {
+                    bot.Log("no cell level with the portal to come back to out of reach of its doves: one on another floor of its screen");
+                }
+            }
             bot.Log("off the portal's screen alone: " + std::to_string(cleanCount) + " cells off it to come back from out of reach of its doves");
             if (cleanCount > 0)
             {
@@ -23269,8 +23320,9 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 scale = portal->mHalf ? 2 : 1;
             mPhase = 9;
             bot.Log("off the portal's screen: back to chant from out of reach of its doves");
-            mGo = std::make_unique<GoToTask>("back out of reach of the doves", [g, w, cam, left, py, scale](s32 n)
-                                             { return DovesSpot(*g, *w, n, cam, left, py, scale, 75 + 4); });
+            const bool anyFloor = mDovesAnyFloor;
+            mGo = std::make_unique<GoToTask>("back out of reach of the doves", [g, w, cam, left, py, scale, anyFloor](s32 n)
+                                             { return anyFloor ? DovesSpotAny(*g, *w, n, cam, left, py, scale, 75 + 4) : DovesSpot(*g, *w, n, cam, left, py, scale, 75 + 4); });
             return Next(bot, "");
         }
 

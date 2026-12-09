@@ -2403,6 +2403,9 @@ private:
     s32 mPortalLogs = 0;
     bool mDovesWait = false;
     bool mDovesWaitSaid = false;
+    // AE, saving them, the Barracks: no cell level with the portal to come back to out of the doves' reach: one on another
+    // floor of its screen will do (DovesSpotAny)
+    bool mDovesAnyFloor = false;
     s32 mDovesRetries = 0;
     s32 mDovesSettle = 0;
     std::unique_ptr<Task> mShut;
