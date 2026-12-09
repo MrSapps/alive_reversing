@@ -565,6 +565,7 @@ public:
     // AO: a way the flying mines leave no time for: kept for the planner as one that wants them gone (World::mMineBlocked)
     // where there are moving bombs on its screen to throw rocks at, else banned. True when it was kept.
     bool MineBlockEdge(s32 edge);
+    void KeepDeadly();
     // The first time only for that edge: banned as one that goes into cells of a drill not about yet
     bool BanBlindDrill(s32 edge)
     {
@@ -1068,6 +1069,8 @@ private:
     // (the rescued count as he came into each side trip's path: given up for nothing to be had, only if none were saved there)
     std::map<s32, s32> mTripRescued;
     std::map<std::pair<s32, s32>, std::set<s32>> mDeadlyEdges;
+    // AE, saving them: where he was stuck (path key, cell): a second time there keeps its bans (Bot::Stuck)
+    std::map<std::tuple<s32, s32, s32>, s32> mStuckSpots;
     // AO: deaths while stocking up before leaving, by path (level x 1000 + path), past the rewinds: a stock that keeps
     // killing him is done without (PlanAndAct). And whether the goal in hand is such a stock.
     std::map<s32, s32> mStockDeaths;
@@ -1141,7 +1144,6 @@ private:
     };
     std::map<s32, PathLeft> mPathLeft;
     std::map<s32, std::vector<s32>> mPathDoorSwitches;
-    std::set<std::pair<s32, u64>> mReturnsDone;
     std::set<std::pair<s32, u64>> mReturnSaid;
     u64 DoorsHash(const std::vector<s32>& switches) const;
     mutable std::string mFlierWhy;

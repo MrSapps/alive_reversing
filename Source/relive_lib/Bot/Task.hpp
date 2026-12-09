@@ -2063,6 +2063,7 @@ private:
     // A roll timed through drills that goes on past a drop: the cell it goes on to, and how many steps it has
     s32 mRollTo = -1;
     s32 mRollOn = 0;
+    bool mHoistRun = false;
     // Frames waited, leading, for a way the ones following can come by
     s32 mLeadNoWay = 0;
     // Lift stops seen without their lift while he was at this, when each lift last came to its stop, and the frames
@@ -2102,6 +2103,7 @@ private:
     // Where the lift was a step ago, and the steps it has stood there between two stops
     s32 mLiftGlideY = -100000;
     s32 mLiftStood = 0;
+    s32 mLiftHold = 0;
     s32 mLeadWaits = 0;
     std::unique_ptr<DisarmTask> mDisarm;
     s32 mDisarms = 0;
@@ -2275,6 +2277,7 @@ private:
     bool mSaidHello = false;
     // "Sorry"s said to an upset one
     s32 mSorries = 0;
+    s32 mSorryWalks = 0;
     bool mSaidFollow = false;
     s32 mSinceLine = 0;
     s32 mSlaps = 0;
@@ -3538,8 +3541,6 @@ private:
     // back, 3 thrown), and the grenades thrown at such
     s32 mFoeSaid = 0;
     // (AE, saving them: the chant protector orb it is flown to before it is burst, and the frames of that)
-    u32 mOrbRun = 0;
-    s32 mOrbFrames = 0;
     // Another flying Slig on the next screen on the way, waited for from this one with a grenade: 0 none / 1 at the
     // place or on the way to it / 2 thrown at least once; the place; the frames of it; which track (the first
     // corner of its box) and the tracks done with
