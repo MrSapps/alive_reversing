@@ -1311,7 +1311,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         case StepKind::eSend:
             return std::make_unique<SendToWheelTask>(step.mEntity, step.mOther);
         case StepKind::eMudLever:
-            return std::make_unique<MudLeverTask>(step.mEntity, step.mOther);
+            return std::make_unique<MudLeverTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eBells:
         {
             // (to where they are rung from over a Scrab's floor timed against the Scrab, as a crossing is: the
@@ -1604,6 +1604,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<ZapWaitTask>(step.mEntity);
         case StepKind::eWallFry:
             return std::make_unique<WallFryTask>(step.mEntity);
+        case StepKind::eFleechDrop:
+            return std::make_unique<FleechDropTask>(step.mEntity);
         case StepKind::eBaitSlog:
         {
             // (the Slogs' floor: the one under the falling thing)
@@ -1649,7 +1651,15 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         case StepKind::eFlierBomb:
             return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge);
         case StepKind::eFlierPull:
+        {
+            // (or a security orb, to be burst by: Domain::Builder::Fliers)
+            const Entity* other = mWorld.Find(step.mOther);
+            if (other && other->mKind == EntityKind::eSecurityOrb)
+            {
+                return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge, 0, 0, step.mOther);
+            }
             return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge, step.mOther);
+        }
         case StepKind::eFlierLock:
             return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge, 0, step.mOther);
         case StepKind::eSligLock:
@@ -3294,9 +3304,37 @@ bool Bot::Replan(BaseMap& map)
         {
             const DomainStep& a = domain.mSteps[actions[best.mSteps[i]].mTag];
             const DomainStep& b = domain.mSteps[actions[best.mSteps[i + 1]].mTag];
-            if (a.mKind == StepKind::eFlierPull && b.mKind == StepKind::eFlierPull && a.mEntity == b.mEntity && lets(best.mSteps[i]) && !lets(best.mSteps[i + 1]))
+            // (but never past the burst by an orb, which is the end of it: Domain::Builder::Fliers)
+            const Entity* bOther = b.mKind == StepKind::eFlierPull ? mWorld.Find(b.mOther) : nullptr;
+            const bool bBurst = bOther && bOther->mKind == EntityKind::eSecurityOrb;
+            if (a.mKind == StepKind::eFlierPull && b.mKind == StepKind::eFlierPull && a.mEntity == b.mEntity && lets(best.mSteps[i]) && !lets(best.mSteps[i + 1]) && !bBurst)
             {
                 std::swap(best.mSteps[i], best.mSteps[i + 1]);
+            }
+        }
+        // (AE, saving them, the Barracks: a lever of his own that lets a flying Slig out, pulled after the other levers of
+        // his own that come straight after it, so that it is out only once he is on the way to take it over. The
+        // Barracks' path 14: with the lever of 210 before the one of 208 at 1537, the flying Slig it let out was after
+        // him there, and he hid from it in the invisible zone at 1662 for good.)
+        if (IsAe() && SavesMudokons() && mWorld.mBarracks)
+        {
+            for (std::size_t i = 0; i + 1 < best.mSteps.size(); i++)
+            {
+                if (domain.mSteps[actions[best.mSteps[i]].mTag].mKind != StepKind::eUse || !lets(best.mSteps[i]))
+                {
+                    continue;
+                }
+                std::size_t j = i;
+                while (j + 1 < best.mSteps.size() && domain.mSteps[actions[best.mSteps[j + 1]].mTag].mKind == StepKind::eUse && !lets(best.mSteps[j + 1]))
+                {
+                    j++;
+                }
+                if (j > i)
+                {
+                    Log("the lever that lets the flying Slig out, " + actions[best.mSteps[i]].mName + ", after the " + std::to_string(j - i) + " of his own that come after it");
+                    std::rotate(best.mSteps.begin() + static_cast<std::ptrdiff_t>(i), best.mSteps.begin() + static_cast<std::ptrdiff_t>(i) + 1, best.mSteps.begin() + static_cast<std::ptrdiff_t>(j) + 1);
+                    i = j;
+                }
             }
         }
     }
@@ -3337,6 +3375,194 @@ bool Bot::Replan(BaseMap& map)
         if (to != i)
         {
             std::rotate(best.mSteps.begin() + static_cast<std::ptrdiff_t>(i), best.mSteps.begin() + static_cast<std::ptrdiff_t>(i) + 1, best.mSteps.begin() + static_cast<std::ptrdiff_t>(to) + 1);
+        }
+    }
+    // (AE, saving them, in the brewery: a lever that has a Slig made pulled after the farts the plan flies, where the
+    // plan is still done that way: the Slig walks the floor he goes back along from the machine. Zulag 9's third
+    // executive office: Lever#9015 pulled, then the orb's fart from Brew#13005, and back up to the Glukkon by the
+    // floor of 980 into the beat the made Slig walks, 1612..1762: shot at 1587, s22/brew/z9o65. The guide: "Fart and
+    // possess it, then fly right and blow up the Chant Protector. Run and climb to the right upper ledge, jump the gap
+    // on the right and pull the upper lever.")
+    if (mIsAe && SavesMudokons() && mWorld.mBrewery && best.mFound && best.mSteps.size() > 1)
+    {
+        const auto valid = [&](const std::vector<s32>& steps)
+        {
+            Goap::State state = domain.mStart;
+            for (s32 step : steps)
+            {
+                if (!Goap::Planner::Can(state, actions[step]))
+                {
+                    return false;
+                }
+                Goap::Planner::Do(state, actions[step]);
+            }
+            return state.HasAll(bestFacts);
+        };
+        for (std::size_t i = 0; i + 1 < best.mSteps.size(); i++)
+        {
+            const DomainStep& use = domain.mSteps[actions[best.mSteps[i]].mTag];
+            const Entity* lever = use.mKind == StepKind::eUse ? mWorld.Find(use.mEntity) : nullptr;
+            bool spawns = false;
+            for (const Entity& e : lever && lever->mKind == EntityKind::eLever && lever->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
+            {
+                spawns = spawns || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch == lever->mSwitch);
+            }
+            for (std::size_t j = best.mSteps.size(); spawns && j-- > i + 1;)
+            {
+                if (domain.mSteps[actions[best.mSteps[j]].mTag].mKind != StepKind::eFartBomb)
+                {
+                    continue;
+                }
+                std::vector<s32> moved = best.mSteps;
+                std::rotate(moved.begin() + static_cast<std::ptrdiff_t>(i), moved.begin() + static_cast<std::ptrdiff_t>(i) + 1, moved.begin() + static_cast<std::ptrdiff_t>(j) + 1);
+                if (valid(moved))
+                {
+                    if (actions[best.mSteps[0]].mName != mTaskAction)
+                    {
+                        Log(actions[best.mSteps[i]].mName + " after " + actions[best.mSteps[j]].mName + ": it has a Slig made");
+                    }
+                    best.mSteps = moved;
+                    spawns = false;
+                }
+            }
+        }
+    }
+    // (AE, saving them, in the brewery: at a Brew machine the plan farts from, a Brew left over goes on a Slig awake
+    // that stands by where a drop lands, as the guide does: "fly your farts up the shaft on the left
+    // to destroy all of the Sligs EXCEPT THE ONE ON LEVEL 3". Such a drop is one GoToTask won't take (the Slig turns to
+    // the landing and shoots), and the drop may be inside a region, so no plan asks for that Slig dead. Zulag 9: the one
+    // of level 5 at 537,980 under the ledge of 462..512,880, the way down the left tunnel after the executive offices,
+    // when the machine is out of reach. Not one on the floor of a lever: the guide keeps level 3's for lever 5003.)
+    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mKnow && best.mFound && !best.mSteps.empty())
+    {
+        const NavGraph& nav = mKnow->mNav;
+        std::string guardWhy;
+        const auto guards = [&](const Entity& slig)
+        {
+            guardWhy.clear();
+            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+            const s32 cam = nav.CameraOf(sx, sy - 5);
+            // (a lever that sets a switch: TLVs the world keeps no Entity kind for, as an enemy stopper, are left with
+            // the default, eLever, and no switch. Zulag 9: "lever#3018", the stopper at 500..525,980, kept #3005.)
+            for (const Entity& lever : mWorld.mEntities)
+            {
+                if (lever.mKind == EntityKind::eLever && lever.mSwitch > 1 && !lever.mGone && lever.mHalf == slig.mHalf && std::abs(lever.mY2 - sy) <= 30 && nav.CameraOf(lever.CentreX(), lever.mY2 - 5) == cam)
+                {
+                    guardWhy = " lever#" + std::to_string(lever.mId);
+                    return false;
+                }
+            }
+            for (const NavEdge& e : nav.Edges())
+            {
+                const NavNode& from = nav.Nodes()[e.mFrom];
+                const NavNode& to = nav.Nodes()[e.mTo];
+                if (std::abs(to.mY - sy) <= 60 && std::abs(to.mX - sx) <= 150 && guardWhy.size() < 300)
+                {
+                    guardWhy += std::string(" ") + EdgeKindName(e.mKind) + " " + std::to_string(from.mX) + "," + std::to_string(from.mY) + "->" + std::to_string(to.mX) + "," + std::to_string(to.mY) +
+                                (to.mHidden ? " hidden" : "") + (to.mHiddenStill ? " still" : "") + (to.mHalf ? " half" : "");
+                }
+                if ((e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHoistDown) || to.mY <= from.mY + 30 || to.mHidden || to.mHiddenStill || to.mHalf != slig.mHalf ||
+                    std::abs(to.mY - sy) > 30 || std::abs(to.mX - sx) > 75)
+                {
+                    continue;
+                }
+                // (beside a shadow or not: one that stands there turns to the landing and shoots before he is in
+                // it, and GoToTask keeps off it (LandsBySlig, and the Brewery's stand-turner rule). Zulag 9's level 5,
+                // the shadow of the left tunnel by 512,980: "guards no drop" here, s22/brew/z9h66.)
+                return true;
+            }
+            guardWhy = " at " + std::to_string(sx) + "," + std::to_string(sy) + (slig.mLive ? " live" : "") + (slig.mHalf ? " half" : "") + ":" + guardWhy;
+            return false;
+        };
+        const Goap::Action& first = actions[best.mSteps[0]];
+        std::string whyNot;
+        bool added = true;
+        for (s32 round = 0; added && round < 4; round++)
+        {
+            added = false;
+            // (after the plan's last fart from a machine, or first where he can fart from one now)
+            for (s32 at = static_cast<s32>(best.mSteps.size()); at >= 0 && !added; at--)
+            {
+                const std::string prev = at > 0 ? actions[best.mSteps[at - 1]].mName : std::string();
+                const std::size_t brewAt = prev.find(" to ");
+                if (at > 0 && (prev.rfind("Fly a fart from Brew#", 0) != 0 || brewAt == std::string::npos))
+                {
+                    continue;
+                }
+                const std::string prefix = at > 0 ? prev.substr(0, brewAt) + " to Slig#" : std::string("Fly a fart from Brew#");
+                Goap::State state = domain.mStart;
+                for (s32 j = 0; j < at; j++)
+                {
+                    Goap::Planner::Do(state, actions[best.mSteps[j]]);
+                }
+                for (std::size_t c = 0; c < actions.size() && !added; c++)
+                {
+                    const Goap::Action& cand = actions[c];
+                    const DomainStep& step = domain.mSteps[cand.mTag];
+                    const Entity* slig = mWorld.Find(step.mEntity);
+                    if (step.mKind != StepKind::eFartBomb || cand.mName.rfind(prefix, 0) != 0 || cand.mName.find(" to Slig#") == std::string::npos || !slig ||
+                        slig->mKind != EntityKind::eSlig || slig->mGone || slig->mSwitch > 1 || slig->mState == 1 || state.Has({Key::Mud(slig->mId), 2}))
+                    {
+                        continue;
+                    }
+                    const bool failedBefore = mFailedActions.count(cand.mName) != 0 && mFailedActions.at(cand.mName) >= 2;
+                    const bool can = Goap::Planner::Can(state, cand);
+                    const bool guarding = guards(*slig);
+                    if (failedBefore || !can || !guarding)
+                    {
+                        if (first.mName != mTaskAction && whyNot.find(cand.mName) == std::string::npos)
+                        {
+                            whyNot += " " + cand.mName + (failedBefore ? " (failed)" : "") + (can ? "" : " (not then)") + (guarding ? "" : " (guards no drop" + guardWhy + ")");
+                        }
+                        continue;
+                    }
+                    // (and the rest of the plan still done, with the machine's next Brew for each of its own)
+                    Goap::State then = state;
+                    Goap::Planner::Do(then, cand);
+                    std::vector<s32> rest(best.mSteps.begin() + at, best.mSteps.end());
+                    bool ok = true;
+                    for (std::size_t j = 0; j < rest.size() && ok; j++)
+                    {
+                        if (!Goap::Planner::Can(then, actions[rest[j]]))
+                        {
+                            ok = false;
+                            for (std::size_t k = 0; k < actions.size() && !ok; k++)
+                            {
+                                if (actions[k].mName == actions[rest[j]].mName && Goap::Planner::Can(then, actions[k]))
+                                {
+                                    rest[j] = static_cast<s32>(k);
+                                    ok = true;
+                                }
+                            }
+                        }
+                        if (ok)
+                        {
+                            Goap::Planner::Do(then, actions[rest[j]]);
+                        }
+                    }
+                    if (!ok || !then.HasAll(bestFacts))
+                    {
+                        if (first.mName != mTaskAction)
+                        {
+                            whyNot += " " + cand.mName + (ok ? " (goal not kept)" : " (rest of the plan not done)");
+                        }
+                        continue;
+                    }
+                    best.mSteps.resize(static_cast<std::size_t>(at));
+                    best.mSteps.push_back(static_cast<s32>(c));
+                    best.mSteps.insert(best.mSteps.end(), rest.begin(), rest.end());
+                    added = true;
+                    if (first.mName != mTaskAction)
+                    {
+                        Log("a Brew left at the machine for " + cand.mName + ": it stands by a drop GoToTask won't take");
+                    }
+                }
+            }
+        }
+        if (!whyNot.empty())
+        {
+            Log("no Brew left over for:" + whyNot);
         }
     }
     mKeptPlan.clear();
@@ -5171,7 +5397,15 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
             for (const SligAt& s : world->mSligs)
             {
-                if (hoist && !s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && std::abs(s.mX - to.mX) <= 700)
+                // (AE, saving them, in the Brewery: not one off that screen walking away, which does not hear it, nor one
+                // off it standing: a Slig hears a noise on its own screen only. Zulag 9's third executive office, off the
+                // ledge of 1187,880 to the Brew machine at 1212,980 as the Slig of 1412..1562 walked off the screen: by the
+                // hop to 1287 instead and the walk back, too late back up, s22/brew/z9o59; and still +300 for the Slig of
+                // level 5 standing at 537,980 in the shaft, 675 off on another screen, nec/smg24 f=785590.)
+                const bool offScreen = know->mNav.CameraOf(s.mX, s.mY - 5) != know->mNav.CameraOf(to.mX, to.mY - 5);
+                const bool offAway = savesAe && world->mBrewery && offScreen &&
+                                     ((s.mMotion == 2 && s.mFacingLeft == (s.mX < to.mX)) || s.mMotion == 0 || s.mMotion == 5);
+                if (hoist && !offAway && !s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && std::abs(s.mX - to.mX) <= 700)
                 {
                     return e.mCost + 300;
                 }
@@ -5483,16 +5717,35 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     // AE, saving them, in the Brewery: down onto a floor an awake Slig walks on that screen by the hoist off that edge where
     // there is one, not by the fall (the crossing of such a fall is gone by the hoist, Bot's eCross step). Dearer, not
     // refused, and only where it is not refused already.
-    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00 : NavGraph::EdgeCost([know, world, base00](const NavEdge& e) -> s32
+    // (and not down at all beside an awake Slig that stands and turns where it stands, there, on that floor and screen, into
+    // the open: the landing is heard, it turns to it and shoots before he is a cell away. Zulag 9, the Slig of level 3 at
+    // 537,980 under the ledge of 462..512,880: the way down the left tunnel by the fall off 512 to 537 or the hoist to 512,
+    // shot there again and again, s22/brew/z9_57. The guide comes there by the door of 487,980 and the roll.)
+    const Bot* self = this;
+    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00 : NavGraph::EdgeCost([know, world, base00, self](const NavEdge& e) -> s32
                                                                                                          {
                                                                                                              const s32 cost = base00(e);
-                                                                                                             if (cost < 0 || e.mKind != EdgeKind::eFall)
+                                                                                                             if (cost < 0 || (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHoistDown))
                                                                                                              {
                                                                                                                  return cost;
                                                                                                              }
                                                                                                              const NavGraph& nav = know->mNav;
                                                                                                              const NavNode& from = nav.Nodes()[e.mFrom];
                                                                                                              const NavNode& to = nav.Nodes()[e.mTo];
+                                                                                                             for (const SligAt& s : (!to.mHidden && !to.mHiddenStill && to.mY > from.mY + 30) ? world->mSligs : std::vector<SligAt>{})
+                                                                                                             {
+                                                                                                                 s32 lo = 0;
+                                                                                                                 s32 hi = 0;
+                                                                                                                 if (!s.mAsleep && !s.mPossessed && s.mSeen && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && std::abs(s.mX - to.mX) <= 50 &&
+                                                                                                                     (s.mMotion == 0 || s.mMotion == 5) && !self->BeatOf(s, lo, hi) && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
+                                                                                                                 {
+                                                                                                                     return -1;
+                                                                                                                 }
+                                                                                                             }
+                                                                                                             if (e.mKind != EdgeKind::eFall)
+                                                                                                             {
+                                                                                                                 return cost;
+                                                                                                             }
                                                                                                              bool hoist = false;
                                                                                                              for (s32 k = 0; k < from.mEdgeCount; k++)
                                                                                                              {
@@ -5501,7 +5754,11 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                                                                                                              }
                                                                                                              for (const SligAt& s : hoist ? world->mSligs : std::vector<SligAt>{})
                                                                                                              {
-                                                                                                                 if (!s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
+                                                                                                                 // (not one walking away from it off that screen: the fall is the quick way down behind its back.
+                                                                                                                 // Zulag 9's third executive office, off the ledge of 1187,880 to the Brew machine as the Slig of
+                                                                                                                 // 1412..1562 walked off the screen: by the hop to 1287 instead, and the walk back, s22/brew/z9o58.)
+                                                                                                                 const bool leaving = s.mMotion == 2 && s.mFacingLeft == (s.mX < to.mX) && std::abs(s.mX - to.mX) >= 250;
+                                                                                                                 if (!s.mAsleep && !s.mPossessed && !leaving && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
                                                                                                                  {
                                                                                                                      return cost + 1000;
                                                                                                                  }
@@ -7320,6 +7577,22 @@ void Bot::OnDeath(BaseMap& map)
     }
     const bool sweeping = !mIsAe && mResort > 0;
     const s32 deathsHere = ++mDeathCells[{mAbe.mX / 25, mAbe.mY / 20}];
+    // (AE, saving them, in the Brewery: and the same thing again and again wherever it kills him: given up as for six at one
+    // place. Zulag 9's third executive office, the fart from Brew#13005 for Slig#9010: shot at 1187, 1212, 1262 and 1312
+    // in turn, never six at one, for 40,000 frames and on, s22/brew/z9_57L. Kept past the rewinds that forget what was
+    // given up: after that each death at it gives it up again.)
+    // (not a crossing: a way given up for good there may be the only one, and the deaths at one place see to those.
+    // Candidate 25's full run, nec/smg25: "giving up on Cross walk 912,460->937,460: Abe has died 12 times at it".)
+    const s32 actionDeaths = mIsAe && SavesMudokons() && mWorld.mBrewery && mTask && !mTaskAction.empty() && mTaskAction.rfind("Cross ", 0) != 0 ? ++mBreweryActionDeaths[mTaskAction] : 0;
+    if (!sweeping && deathsHere < 6 && actionDeaths >= 8 && mFailedActions[mTaskAction] < 2)
+    {
+        mFailedActions[mTaskAction] = 2;
+        Log("giving up on " + mTaskAction + ": Abe has died " + std::to_string(actionDeaths) + " times at it");
+        if (mKnow)
+        {
+            mKnow->mDeathGiveUp = true;
+        }
+    }
     if (!sweeping && (deathsHere == 6 || deathsHere == 12))
     {
         // The same place again and again: what he was doing there doesn't work
@@ -7996,6 +8269,35 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
         {
             continue;
         }
+        // (AE, saving them, in the brewery: one given up for the deaths at it stays given up, past the rewinds that
+        // forget what failed. Zulag 9's third executive office: "Have the Slig under it pull Lever#9006" given up at
+        // eight deaths, taken up again after each rewind, eleven deaths and on.)
+        // (where another action gives what it gives: given up for good, the only way to a switch leaves no plan. Brewery
+        // path 1, nec/smg26: "Answer VoiceLock#1006" and "Use Lever#6010 sw153 on", each the one way to its switch, out
+        // for good at eight deaths each, and STUCK at 2012,460. Zulag 9's has "Use Lever#9006" for the same switch.)
+        const auto died = mIsAe && SavesMudokons() && mWorld.mBrewery ? mBreweryActionDeaths.find(a.mName) : mBreweryActionDeaths.end();
+        if (died != mBreweryActionDeaths.end() && died->second >= 8)
+        {
+            bool other = false;
+            for (const Goap::Action& b : domain.mActions)
+            {
+                const auto bDied = mBreweryActionDeaths.find(b.mName);
+                if (b.mName == a.mName || (bDied != mBreweryActionDeaths.end() && bDied->second >= 8))
+                {
+                    continue;
+                }
+                bool all = true;
+                for (const Goap::Fact& f : a.mEffects)
+                {
+                    all = all && (f.mKey == Key::kRegion || std::find(b.mEffects.begin(), b.mEffects.end(), f) != b.mEffects.end());
+                }
+                other = other || all;
+            }
+            if (other)
+            {
+                continue;
+            }
+        }
         const auto failed = mFailedActions.find(a.mName);
         if (failed != mFailedActions.end() && failed->second >= 2)
         {
@@ -8323,6 +8625,22 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     // is about. Zulag 9: "fly your farts up the shaft to destroy all of the Sligs".)
     std::vector<Goap::Fact> deaths;
     std::set<s32> wayDeaths;
+    // (AE, saving them, in the brewery: a switch that has a Slig made, tried after the rest: the Slig walks the floor
+    // he may have to cross again for what is still to be done. Zulag 9's third executive office: Lever#9015 pulled
+    // first, the orb's fart from Brew#13005 after, and the way back up to the Glukkon past the Slig it made went
+    // into that Slig's beat at 1612..1762,980, eleven deaths and on. The guide: "When the Slig leaves, go down and
+    // drink a Brew ... blow up the Chant Protector. Run and climb to the right upper ledge, jump the gap on the right
+    // and pull the upper lever.")
+    constexpr s32 kSpawnLast = 3000;
+    const auto BrewerySpawnFact = [&](const Goap::Fact& f)
+    {
+        bool spawns = false;
+        for (const Entity& e : mIsAe && SavesMudokons() && mWorld.mBrewery && f.mValue == 1 ? mWorld.mEntities : NoneOf<Entity>())
+        {
+            spawns = spawns || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && Key::Switch(e.mSwitch) == f.mKey);
+        }
+        return spawns;
+    };
     // (where there are Brews to spend on them: elsewhere a Slig is got by on the way, and the level's other paths are
     // looked to first. FeeCo's lobby, its way out shut: it went for a Slig of its own instead, and stayed.)
     bool brews = false;
@@ -8473,7 +8791,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         }
         if (est >= 0)
         {
-            tries.push_back({est + (orbFact ? 1000 : 0), fact});
+            tries.push_back({est + (orbFact ? 1000 : 0) + (BrewerySpawnFact(fact) ? kSpawnLast : 0), fact});
         }
     }
     std::stable_sort(tries.begin(), tries.end(), [](const std::pair<s32, Goap::Fact>& a, const std::pair<s32, Goap::Fact>& b)
@@ -8537,7 +8855,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         {
             orbFact = orbFact || (e.mKind == EntityKind::eSecurityOrb && Key::Switch(World::HazardSwitch(e.mId)) == fact.mKey);
         }
-        s32 weighed = deathFact ? sub.mCost / (wayDeaths.count(fact.mKey) ? 4 : 2) : sub.mCost + (orbFact ? 1000 : 0);
+        s32 weighed = deathFact ? sub.mCost / (wayDeaths.count(fact.mKey) ? 4 : 2) : sub.mCost + (orbFact ? 1000 : 0) + (BrewerySpawnFact(fact) ? kSpawnLast : 0);
         // (one that leaves him where nothing known takes him back to where he is now comes after all that do: what
         // is still to be done here may be behind him. Zulag 9: the invisible switch at 1512,880 walked into through
         // the door of the third office, whose way back wants its voice lock, and that the lever of the second.)
@@ -10343,6 +10661,26 @@ public:
         }
         return false;
     }
+    // Mudokons angry at each other on his screen, at his scale, between slaps: two or more listening to him (brain 4) and
+    // upset, not following. Zulag 6's shower: as he came out of the well at 437,880 all four were angry in
+    // ListeningToAbe 12 and 7 (brs6/r D1..D5), slapping only now and then; looked for in the slap states alone, the one
+    // check as he came out found them between slaps (smg25), he walked on to the lift and #1002 died off his screen.
+    static const Entity* Angry(const Bot& bot)
+    {
+        const AbeState& abe = bot.Abe();
+        const Entity* first = nullptr;
+        s32 count = 0;
+        for (const Entity& e : bot.GetWorld().mEntities)
+        {
+            if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mLive && !e.mFollowing && e.mMood == MudMood::eUpset && e.mState / 100 == 4 && e.mHalf == abe.mHalfScale &&
+                e.mLiveX / 375 == abe.mX / 375 && (e.mLiveY - 5) / 260 == (abe.mY - 5) / 260)
+            {
+                first = first ? first : &e;
+                count++;
+            }
+        }
+        return count >= 2 ? first : nullptr;
+    }
     TaskStep Next(Bot& bot, const std::string&) override
     {
         switch (mPhase)
@@ -10478,6 +10816,13 @@ std::unique_ptr<Task> Bot::MakeReflex()
     {
         return nullptr;
     }
+    // (AE, saving them: nor while he drops Fleeches through a trap door, FleechDropTask: the wired Mudokons tag along to the
+    // gate unslapped ("Don't slap them yet"), and at the lever he chants and pulls it with the Fleeches coming, which is the
+    // way: Zulag 9's second part)
+    if (mIsAe && SavesMudokons() && dynamic_cast<const FleechDropTask*>(mTask.get()))
+    {
+        return nullptr;
+    }
     // (AE, saving Mudokons: nor while he draws Sligs to a door to take them over, Domain's DoorDraws: he goes onto their floor
     // to be seen, and back through the door, and that is the way)
     if (mIsAe && SavesMudokons() && mTaskAction.rfind("Draw Slig#", 0) == 0)
@@ -10536,7 +10881,8 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // screen (Mudokon::LastGameSpeak). Zulag 6: lever #1008 of switch 30 works the well and showers #1001 (its angry
     // switch), and the five there fight: "Say "Stop it!" once you're up top so that they'll stop slapping each other".
     // Gone on to the lift for #9000, one of them died at f=766702, every try from the oldest checkpoint: STUCK.)
-    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.Settled() && mAbe.mMove == Move::eIdle && mAbe.mFrame >= mStopItAt + 40)
+    // (and after a death's rewind to before the last one: mAbe.mFrame < mStopItAt)
+    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.Settled() && mAbe.mMove == Move::eIdle && (mAbe.mFrame >= mStopItAt + 40 || mAbe.mFrame < mStopItAt))
     {
         // (they hear him only at their own scale (Mudokon::LastGameSpeak: Abe's words need the same sprite scale): Zulag 6's
         // floor of 960 under them, where he pulls lever #1008 and walks to the well, is half scale. Said from there, every
@@ -10551,6 +10897,19 @@ std::unique_ptr<Task> Bot::MakeReflex()
             {
                 mStopItAt = mAbe.mFrame;
                 Log("Mudokons slapping each other on his screen (" + std::to_string(e.mId) + " at " + std::to_string(e.mLiveX) + "," + std::to_string(e.mLiveY) + "): stop it");
+                return std::make_unique<StopItTask>();
+            }
+        }
+        // (or angry at each other between slaps, StopItTask::Angry: the slap states are only part of the time, and he may
+        // be on their screen for one check only, as he comes out of Zulag 6's well. Again at most every 1,500 frames, so
+        // that ones a sorry did not calm don't hold him there.)
+        if (mAbe.mFrame >= mStopItAngryAt + 1500 || mAbe.mFrame < mStopItAngryAt)
+        {
+            if (const Entity* e = StopItTask::Angry(*this))
+            {
+                mStopItAt = mAbe.mFrame;
+                mStopItAngryAt = mAbe.mFrame;
+                Log("Mudokons angry at each other on his screen (" + std::to_string(e->mId) + " at " + std::to_string(e->mLiveX) + "," + std::to_string(e->mLiveY) + " state " + std::to_string(e->mState) + "): stop it");
                 return std::make_unique<StopItTask>();
             }
         }

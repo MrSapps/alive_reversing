@@ -184,7 +184,7 @@ enum class StepKind : u8
                 // and say the lock's code with it
     eFlierBomb, // from the cell mEdge take over the flying Slig that spawner mEntity makes and throw its grenades
                 // at the Sligs it can get at (Domain::FlierTargets)
-    eFlierPull, // from the cell mEdge take over the flying Slig that spawner mEntity makes and pull lever mOther
+    eFlierPull, // from the cell mEdge take over the flying Slig that spawner mEntity makes and pull lever mOther (or, a security orb, burst it by that)
     eFlierLock, // the same, and fly it to Slig lock mOther and say the lock's code back to it
                 // with it
     eGrenade,   // throw a grenade at Slig mEntity from the stretch of floor of the cell mEdge
@@ -273,6 +273,8 @@ enum class StepKind : u8
                     // of the floor of Slig mOther as it turns its back, and up again as it next turns its back to pull lever
                     // mEntity there: the drill it drops lands on the Slig (Domain's HangDrillSligs, HangDrillSligTask)
     eHealRing,      // AE, the Brewery: from the cell mEdge on its screen, hello to the ring giver Mudokon mEntity: the healing ring
+    eFleechDrop,    // AE, saving them, the Brewery: lever mEntity's Mudokons gathered by its gate, the lever pulled, chanted for at
+                    // once, and its Fleeches dropped through its trap door and shut in (Domain::FleechDrops, FleechDropTask)
 };
 
 // What a planned action means to the bot
@@ -874,6 +876,41 @@ struct Domain final
         std::vector<u32> mMuds;
     };
     static bool WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry);
+    // AE, saving them, the Brewery: a toggle lever on a ledge, by the trap door one Mudokon sits on, that a clock (TimerTrigger)
+    // opens each time the lever's switch changes; over a bird portal on the floor below, behind a gate of that switch. The same
+    // switch opens a gate that pens Fleeches in. The Mudokons of the portal's floor are brought to the far side of the portal's
+    // gate first; the lever is pulled, the Mudokon on the trap door drops by the portal, the gate opens, and the chant sends them
+    // all in before the Fleeches get to them; then the Fleeches come round and up after him, over the trap door, and the lever
+    // is pulled as each comes onto it: they drop by the portal, and the gate shuts on them. The walkthrough's Zulag 9, part 2
+    // (the Brewery's path 21): "lead them back left. Climb up and roll to the far left. Stand and pull the lever. Immediately
+    // start chanting. Once the 4 Mudokons are free, pull the lever again once any Fleeches climb up to your level, and they'll
+    // fall through the gap as they race towards you. Keep pulling until all Fleeches have fallen through and are trapped
+    // behind the slamdoor".
+    struct FleechDrop final
+    {
+        // The cell the lever is pulled from (off the trap door), and the way he faces to pull it (UseNode's side: -1 left)
+        s32 mStand = -1;
+        s32 mSide = -1;
+        // The cell on the portal's floor the Mudokons are brought to: beside the portal's gate, on its far side
+        s32 mGather = -1;
+        // The trap door: its floor's ends and height
+        s32 mGapX1 = 0;
+        s32 mGapX2 = 0;
+        s32 mGapY = 0;
+        // The portal's floor, its gate's x (the Fleeches below on the portal's side of it are shut in once the switch is
+        // off), and which side of it the portal is
+        s32 mFloorY = 0;
+        s32 mGateX = 0;
+        bool mPortalLeft = true;
+        // How far the Mudokons may stand from the gate (the gate the switch shuts on the far side of the floor)
+        s32 mRoomX = 0;
+        u32 mPortal = 0;
+        // The one on the trap door, and the ones of the portal's floor
+        u32 mDropped = 0;
+        std::vector<u32> mMuds;
+        std::vector<u32> mFleeches;
+    };
+    static bool FleechDrops(const NavGraph& nav, const World& world, const Entity& lever, FleechDrop* drop);
     // Whether a loose Scrab or a pack of Paramites gets at him at x, y if he is seen
     static bool HuntedAt(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
     {

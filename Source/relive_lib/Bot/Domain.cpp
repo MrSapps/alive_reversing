@@ -3385,6 +3385,159 @@ bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity&
     return true;
 }
 
+bool Domain::FleechDrops(const NavGraph& nav, const World& world, const Entity& lever, FleechDrop* drop)
+{
+    if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mOp != 2 || lever.mSwitch <= 1)
+    {
+        return false;
+    }
+    const s32 sw = lever.mSwitch;
+    FleechDrop out;
+    // Its trap door: on the lever's ledge, by it, opened by a clock each time the switch changes
+    const NavFeature* trap = nullptr;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind != FeatureKind::eTrapDoor || f.mHalf != lever.mHalf || f.mSwitch <= 1 || std::abs(f.mY1 - lever.mY2) > 30 || std::abs((f.mX1 + f.mX2) / 2 - lever.CentreX()) > 100)
+        {
+            continue;
+        }
+        bool clocked = false;
+        for (const Entity& c : world.mEntities)
+        {
+            clocked = clocked || (c.mKind == EntityKind::eSwitchLogic && c.mHoldOnly && c.mInputs[0] == sw && c.mSwitch == f.mSwitch);
+        }
+        if (clocked)
+        {
+            trap = &f;
+            break;
+        }
+    }
+    if (!trap)
+    {
+        return false;
+    }
+    out.mGapX1 = trap->mX1;
+    out.mGapX2 = trap->mX2;
+    out.mGapY = trap->mY1;
+    const s32 gapMid = (trap->mX1 + trap->mX2) / 2;
+    // The Mudokon that sits on it
+    for (const Entity& m : world.mEntities)
+    {
+        const s32 mx = m.mLive ? m.mLiveX : m.CentreX();
+        const s32 my = m.mLive ? m.mLiveY : m.mY2;
+        if (m.mKind == EntityKind::eMudokon && !m.mGone && !m.mRingGiver && m.mHalf == lever.mHalf && mx >= trap->mX1 && mx <= trap->mX2 && std::abs(my - trap->mY1) <= 12)
+        {
+            out.mDropped = m.mId;
+        }
+    }
+    if (out.mDropped == 0)
+    {
+        return false;
+    }
+    // Where the lever is pulled from: off the trap door, on its ledge
+    for (s32 side = -1; side <= 1 && out.mStand < 0; side += 2)
+    {
+        const s32 n = UseNode(nav, lever, nullptr, side);
+        if (n >= 0 && nav.Nodes()[n].mTrapDoor < 0 && std::abs(nav.Nodes()[n].mY - trap->mY1) <= 10 && (nav.Nodes()[n].mX < trap->mX1 || nav.Nodes()[n].mX > trap->mX2))
+        {
+            out.mStand = n;
+            out.mSide = nav.Nodes()[n].mX < lever.CentreX() ? -1 : 1;
+        }
+    }
+    if (out.mStand < 0)
+    {
+        return false;
+    }
+    // The bird portal on the floor under the trap door
+    for (const Entity& p : world.mEntities)
+    {
+        const s32 pn = p.mKind == EntityKind::eBirdPortal && p.mRescuePortal && !p.mGone && p.mHalf == lever.mHalf ? nav.NodeAt(p.CentreX(), p.mY2, p.mHalf, 30) : -1;
+        if (pn >= 0 && nav.Nodes()[pn].mY - trap->mY1 >= 40 && nav.Nodes()[pn].mY - trap->mY1 <= 200 && std::abs(p.CentreX() - gapMid) <= 150)
+        {
+            out.mPortal = p.mId;
+            out.mFloorY = nav.Nodes()[pn].mY;
+        }
+    }
+    const Entity* portal = world.Find(out.mPortal);
+    if (!portal)
+    {
+        return false;
+    }
+    // Its gate, which the switch opens, and the one along that floor that the switch shuts
+    s32 gate = -1;
+    for (std::size_t fi = 0; fi < nav.Input().mFeatures.size(); fi++)
+    {
+        const NavFeature& g = nav.Input().mFeatures[fi];
+        const s32 gx = (g.mX1 + g.mX2) / 2;
+        if (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == sw && g.mStartClosed && g.mHalf == lever.mHalf && std::abs(g.mY2 - out.mFloorY) <= 30 && std::abs(gx - portal->CentreX()) <= 250 &&
+            (gate < 0 || std::abs(gx - portal->CentreX()) < std::abs(out.mGateX - portal->CentreX())))
+        {
+            gate = static_cast<s32>(fi);
+            out.mGateX = gx;
+        }
+    }
+    if (gate < 0)
+    {
+        return false;
+    }
+    out.mPortalLeft = portal->CentreX() < out.mGateX;
+    const s32 dir = out.mPortalLeft ? 1 : -1;
+    out.mRoomX = out.mGateX + dir * 300;
+    for (const NavFeature& g : nav.Input().mFeatures)
+    {
+        const s32 gx = (g.mX1 + g.mX2) / 2;
+        if (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == sw && !g.mStartClosed && g.mHalf == lever.mHalf && std::abs(g.mY2 - out.mFloorY) <= 30 && (gx - out.mGateX) * dir > 0 &&
+            (gx - out.mGateX) * dir < (out.mRoomX - out.mGateX) * dir)
+        {
+            out.mRoomX = gx;
+        }
+    }
+    const s32 cell = NavGraph::GridStep(lever.mHalf);
+    out.mGather = nav.NodeAt(out.mGateX + dir * cell, out.mFloorY, lever.mHalf, 10);
+    if (out.mGather < 0 || nav.Nodes()[out.mGather].mY != out.mFloorY)
+    {
+        return false;
+    }
+    // The Fleeches the switch lets out: penned by a gate of it on another floor
+    for (const NavFeature& g : nav.Input().mFeatures)
+    {
+        const s32 gx = (g.mX1 + g.mX2) / 2;
+        if (g.mKind != FeatureKind::eBarrier || !g.mSolid || g.mSwitch != sw || !g.mStartClosed || g.mHalf != lever.mHalf || std::abs(g.mY2 - out.mFloorY) <= 30)
+        {
+            continue;
+        }
+        for (const Entity& f : world.mEntities)
+        {
+            if (f.mKind == EntityKind::eFleech && !f.mGone && world.mFleechKilled.count(f.mId) == 0 && f.mHalf == g.mHalf && std::abs(f.mY2 - g.mY2) <= 30 && std::abs(f.CentreX() - gx) <= 300 &&
+                std::find(out.mFleeches.begin(), out.mFleeches.end(), f.mId) == out.mFleeches.end())
+            {
+                out.mFleeches.push_back(f.mId);
+            }
+        }
+    }
+    if (out.mFleeches.empty())
+    {
+        return false;
+    }
+    // The Mudokons of the portal's floor (none blind or sick: those want their own ways)
+    for (const Entity& m : world.mEntities)
+    {
+        const s32 mx = m.mLive ? m.mLiveX : m.CentreX();
+        const s32 my = m.mLive ? m.mLiveY : m.mY2;
+        if (m.mKind != EntityKind::eMudokon || m.mGone || m.mRingGiver || m.mId == out.mDropped || m.mHalf != lever.mHalf || std::abs(my - out.mFloorY) > 12 || std::abs(mx - out.mGateX) > 800)
+        {
+            continue;
+        }
+        if (m.mBlind || m.mSick)
+        {
+            return false;
+        }
+        out.mMuds.push_back(m.mId);
+    }
+    *drop = out;
+    return true;
+}
+
 bool Domain::WebUp(const NavGraph& nav, s32 from, s32 to, s32* webX)
 {
     // Paramite.cpp: one that is played grabs a web (a track line, type 8) within a cell ahead of it as it comes
@@ -4520,6 +4673,7 @@ struct Domain::Builder final
     void FootSwitchGates();
     void ParamiteFleeches();
     void WallFries();
+    void FleechDropRescues();
     void Scrabs();
     void DrillsOverMudokons();
     void BlindWheelCrews();
@@ -4852,6 +5006,7 @@ Domain Domain::Builder::Run()
     FootSwitchGates();
     ParamiteFleeches();
     WallFries();
+    FleechDropRescues();
     Scrabs();
     DrillsOverMudokons();
     BlindWheelCrews();
@@ -9461,8 +9616,11 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     // (AE, saving them, the Barracks: on a ledge he has no way up onto, told from under it, where a fall off it lands on its
     // screen, and it comes down to him as it follows (RescueTask, RecruitTask::SetRemote). Block 1's lone #4018 on the
     // ledge of 1237..1262,340: "go back one screen to the right, and from safety tell the lone Mudokon there to Follow me".)
+    // (and the Brewery: Zulag 9's second executive office, #10008 and #10014 on the ledge of 1549..1699,1400 over the floor
+    // of 1500, its way down the trap door of 191 that one of them opens with Lever#10012: "Have Abe go right, get the
+    // Mudokons down to the floor, then lead them left and chant them free")
     s32 askFrom = node;
-    if (mSaves && nav.Input().mIsAe && world.mBarracks && !entity.mBlind)
+    if (mSaves && nav.Input().mIsAe && (world.mBarracks || world.mBrewery) && !entity.mBlind)
     {
         const s32 region = d.mRegions[node];
         bool wayIn = false;
@@ -9846,6 +10004,26 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             if (worker != mCycledBy.end() && worker->second != entity.mId && std::find(pre.begin(), pre.end(), saved) == pre.end())
             {
                 pre.push_back(saved);
+            }
+        }
+    }
+    // (AE, saving them, the Brewery: a trap door its way lands on shut and then drops through open wants it open only:
+    // open, the drop onto it goes on through, where the way goes next anyway. Zulag 9's shaft: #1005 and #2011 led down
+    // "through the series of gaps in the floors", off the ledge of 612,880 onto trap door 194 and down through it to
+    // 1140, planned as 194=0 and 194=1 at once, "can't be had from here" for good, s22/brew/z9h70.)
+    if (mSaves && nav.Input().mIsAe && world.mBrewery)
+    {
+        for (const NavFeature& trap : nav.Input().mFeatures)
+        {
+            if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1)
+            {
+                continue;
+            }
+            const Goap::Fact open{Key::Switch(trap.mSwitch), trap.mStartClosed ? 1 : 0};
+            const Goap::Fact shut{Key::Switch(trap.mSwitch), trap.mStartClosed ? 0 : 1};
+            if (std::find(pre.begin(), pre.end(), open) != pre.end())
+            {
+                pre.erase(std::remove(pre.begin(), pre.end(), shut), pre.end());
             }
         }
     }
@@ -11956,24 +12134,62 @@ void Domain::Builder::MudLevers()
             {
                 orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nav.CameraOf(lever.CentreX(), lever.mY2 - 5));
             }
-            if (!orb)
+            // (AE, saving them, the Brewery: or one in a cage with its lever, where no way in from outside gets him to within
+            // two cells of it: told to follow him it comes up to the bars, and then works the lever. Zulag 9's second level:
+            // "have the Mudokon in the cage "Follow me" one step and "Work" the lever to free himself", #6005 at 687,1660,
+            // Abe kept to 587 by the bars.)
+            // (and with an orb there too: Zulag 9's second executive office, #10008 by Lever#10012 on the ledge of
+            // 1549..1699,1400 that nothing gets him up onto, under the half-scale orb of 1735,1468, below)
+            std::set<s32> cage;
+            bool caged = false;
+            if (mSaves && nav.Input().mIsAe && world.mBrewery)
+            {
+                for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+                {
+                    const NavNode& node = nav.Nodes()[n];
+                    if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && std::abs(node.mX - mx) <= 2 * cell && std::abs(node.mY - mud.mY2) <= 70)
+                    {
+                        cage.insert(d.mRegions[n]);
+                    }
+                }
+                caged = !cage.empty();
+                for (const NavEdge& e : caged ? nav.Edges() : NoneOf<NavEdge>())
+                {
+                    caged = caged && !(cage.count(d.mRegions[e.mTo]) != 0 && cage.count(d.mRegions[e.mFrom]) == 0);
+                }
+            }
+            if (!orb && !caged)
             {
                 continue;
             }
             std::set<s32> regions;
-            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            // (AE, saving them, the Brewery: caged with no floor of his by it, from the floor under its ledge, within two
+            // cells: it hears him from there, and works the lever beside it (Brain_4_ListeningToAbe's Idle_7 hears him
+            // anywhere on its screen; VIsObjNearby is across only). Zulag 9's second executive office: #10008 at 1637,1400
+            // by Lever#10012 of 191, the floor of 1500 under it: "get the Mudokons down to the floor" through the trap
+            // door 191 opens.)
+            for (s32 pass = 0; pass < (caged ? 2 : 1) && regions.empty(); pass++)
             {
-                const NavNode& node = nav.Nodes()[n];
-                // (within two cells of it: a Mudokon that listens does as it is told only with him that near, else it
-                // comes over to him. Mudokon.cpp, Brain_4_ListeningToAbe: VIsObjNearby(two grid sizes))
-                if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && !node.mHazard && std::abs(node.mX - mx) <= 2 * cell && std::abs(node.mY - mud.mY2) <= 70 && regions.insert(d.mRegions[n]).second)
+                const bool under = pass == 1;
+                for (std::size_t n = 0; n < nav.Nodes().size(); n++)
                 {
-                    DomainStep step;
-                    step.mKind = StepKind::eMudLever;
-                    step.mEntity = mud.mId;
-                    step.mOther = lever.mId;
-                    add("Have Mudokon#" + std::to_string(mud.mId) + " work Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY),
-                        {regionFact(static_cast<s32>(n)), {Key::Mud(mud.mId), 0}, {Key::Switch(lever.mSwitch), 0}}, {{Key::Switch(lever.mSwitch), 1}}, 100, step);
+                    const NavNode& node = nav.Nodes()[n];
+                    // (within two cells of it: a Mudokon that listens does as it is told only with him that near, else it
+                    // comes over to him. Mudokon.cpp, Brain_4_ListeningToAbe: VIsObjNearby(two grid sizes))
+                    // (caged: from outside the cage, within four)
+                    const s32 reach = caged && !under ? 4 * cell : 2 * cell;
+                    const s32 dy = node.mY - mud.mY2;
+                    if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && !node.mHazard && std::abs(node.mX - mx) <= reach && (under ? dy > 70 && dy <= 110 : std::abs(dy) <= 70) &&
+                        (!caged || cage.count(d.mRegions[n]) == 0) && regions.insert(d.mRegions[n]).second)
+                    {
+                        DomainStep step;
+                        step.mKind = StepKind::eMudLever;
+                        step.mEntity = mud.mId;
+                        step.mOther = lever.mId;
+                        step.mEdge = under ? 2 : caged ? 1 : 0;
+                        add("Have Mudokon#" + std::to_string(mud.mId) + " work Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY),
+                            {regionFact(static_cast<s32>(n)), {Key::Mud(mud.mId), 0}, {Key::Switch(lever.mSwitch), 0}}, {{Key::Switch(lever.mSwitch), 1}}, 100, step);
+                    }
                 }
             }
         }
@@ -16636,6 +16852,11 @@ void Domain::Builder::GlukkonCalls()
         {
             continue;
         }
+        // (AE, saving them, in the Brewery: and one out on that floor now, as seen, whatever let it out: Zulag 9's third
+        // executive office, the Slig lever 9015's spawner drops under lever 9006 once the walker of 1412..1562 is farted.
+        // By the map's Sligs alone the order was gone, and "a Slig that can't be taken over watches Use #9006" left no
+        // plan, s22/brew/z9g.)
+        std::vector<s32> sligXs;
         for (const Entity& slig : world.mEntities)
         {
             // (one of the floor, or one a call for help brings down onto it: "yell "Help" at the Slig Machine")
@@ -16645,7 +16866,19 @@ void Domain::Builder::GlukkonCalls()
             {
                 continue;
             }
-            const s32 side = slig.CentreX() < leverX ? 1 : -1;
+            sligXs.push_back(slig.CentreX());
+        }
+        for (const SligAt& slig : sligXs.empty() && nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery ? world.mSligs : std::vector<SligAt>{})
+        {
+            if (!slig.mAsleep && !slig.mPossessed && slig.mSeen && slig.mHalf == lever.mHalf && std::abs(slig.mY - lever.mY2) <= 30 && nav.CameraOf(slig.mX, lever.mY2 - 5) == cam)
+            {
+                // (by the lever itself: the far end of its beat from where it faces is where it is called from)
+                sligXs.push_back(std::abs(slig.mX - leverX) < cell ? leverX + (slig.mFacingLeft ? -cell : cell) : slig.mX);
+            }
+        }
+        for (const s32 sligX : sligXs)
+        {
+            const s32 side = sligX < leverX ? 1 : -1;
             for (const GlukkonSource& glukkon : sources)
             {
                 if (glukkon.mSpawn <= 1 || glukkon.mHalf != lever.mHalf)
@@ -17137,6 +17370,46 @@ void Domain::Builder::Fliers()
                 }
                 add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull " + name.substr(4), pre, effects, 700, pull);
             }
+        }
+        // (AE, saving them, the Barracks: a security orb on the screen of a bird portal, flown under and burst by. The
+        // blast takes the orb with it (SecurityOrb::VTakeDamage dies of any), and the chant at that portal is not
+        // zapped then. The Bombing Range, path 14: #4005/#4009/#6002/#6003 at portal #5002 of 1212,1500 under orb
+        // #5001 of 1275,1360, "can't be had from here" for want of it. "Pull the lever to drop the Mudokons and
+        // release another flying Slig. Blow him and yourself up.")
+        for (const Entity& orb : world.mEntities)
+        {
+            if (!nav.Input().mSaves || !nav.Input().mIsAe || !world.mBarracks || orb.mKind != EntityKind::eSecurityOrb || orb.mGone || orb.mHalf != spawner.mHalf ||
+                std::abs(orb.mX1 - fromX) + std::abs(orb.mY1 - fromY) > 2 * kFlierReach || static_cast<s32>(World::HazardSwitch(orb.mId)) == orbGone)
+            {
+                continue;
+            }
+            bool portal = false;
+            for (const Entity& p : world.mEntities)
+            {
+                portal = portal || (p.mKind == EntityKind::eBirdPortal && !p.mGone && p.mRescuePortal && p.mHalf == orb.mHalf && nav.CameraOf(p.CentreX(), p.mY2 - 5) == nav.CameraOf(orb.mX1, orb.mY1));
+            }
+            std::vector<std::pair<s32, s32>> corners;
+            if (!portal || !FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, orb.mX1, orb.mY1 + 30, &shut, corners, &world))
+            {
+                continue;
+            }
+            std::vector<Goap::Fact> pre{regionFact(wayIn)};
+            if (wantsOn)
+            {
+                pre.push_back({Key::Switch(spawner.mSwitch), 1});
+            }
+            if (orbGone != 0)
+            {
+                pre.push_back({Key::Switch(orbGone), 1});
+            }
+            DomainStep burst;
+            burst.mKind = StepKind::eFlierPull;
+            burst.mEntity = spawner.mId;
+            burst.mOther = orb.mId;
+            burst.mEdge = spot;
+            std::vector<Goap::Fact> effects{{Key::Switch(World::HazardSwitch(orb.mId)), 1}};
+            effects.insert(effects.end(), flierGone.begin(), flierGone.end());
+            add("Burst the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " by SecurityOrb#" + std::to_string(orb.mId), pre, effects, 700, burst);
         }
         // A Slig lock it can fly into the box of: it says the code back as one that walks does. (The Barracks'
         // Slig bunks: "possess the flying Slig... Talk to the Slig Lock".)
@@ -18223,6 +18496,45 @@ void Domain::Builder::WallFries()
                 }
             }
         }
+    }
+}
+
+// AE, saving them, the Brewery: a lever whose trap door drops a Mudokon by a bird portal and whose gates let Fleeches out
+// (Domain::FleechDrops): one action that gathers the Mudokons of the portal's floor by its gate, pulls the lever, chants
+// them all in at once, and then drops the Fleeches through the trap door as they come up after him and shuts them in by
+// the portal. Zulag 9's second part (path 21): the lever's Mudokon was "can't be had from here" (the lever waited on the
+// Fleeches dead), the path was given up as a side trip, and on the way out through it the Fleeches let out by the gate
+// on the door's floor had him 20 times, and the wired Mudokons with him died in the electric walls.
+void Domain::Builder::FleechDropRescues()
+{
+    if (!mNav.Input().mIsAe || !mSaves || !mWorld.mBrewery)
+    {
+        return;
+    }
+    for (const Entity& lever : mWorld.mEntities)
+    {
+        FleechDrop drop;
+        if (lever.mKind != EntityKind::eLever || !FleechDrops(mNav, mWorld, lever, &drop))
+        {
+            continue;
+        }
+        const Goap::Fact off{Key::Switch(lever.mSwitch), 0};
+        std::vector<Goap::Fact> pre{regionFact(drop.mGather), off, {Key::Mud(drop.mDropped), 0}};
+        std::vector<Goap::Fact> gives{regionFact(drop.mStand), off, {Key::Mud(drop.mDropped), 1}};
+        for (u32 id : drop.mMuds)
+        {
+            pre.push_back({Key::Mud(id), 0});
+            gives.push_back({Key::Mud(id), 1});
+        }
+        for (u32 id : drop.mFleeches)
+        {
+            pre.push_back({Key::Mud(id), 0});
+            gives.push_back({Key::Mud(id), 2});
+        }
+        DomainStep step;
+        step.mKind = StepKind::eFleechDrop;
+        step.mEntity = lever.mId;
+        add("Rescue the Mudokons of Lever#" + std::to_string(lever.mId) + " via BirdPortal#" + std::to_string(drop.mPortal) + " and drop its Fleeches", pre, gives, 1500, step);
     }
 }
 

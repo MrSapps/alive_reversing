@@ -1122,6 +1122,8 @@ private:
     s32 mSweepStopFrame = -100000;
     // Deaths per cell (x, y): the same place over and over is not a matter of luck
     std::map<std::pair<s32, s32>, s32> mDeathCells;
+    // AE, saving them, in the Brewery: deaths per task action, wherever they were, optional or not
+    std::map<std::string, s32> mBreweryActionDeaths;
     u32 mThrowMine = 0;
     ThrowSpot mThrowSpot;
     // Where the rock thrown last was on each frame
@@ -1209,6 +1211,8 @@ private:
     s32 mDrillShelters = 0;
     // AE save_all, the Brewery: the last frame he said "Stop it!" to Mudokons slapping each other on his screen
     u32 mStopItAt = 0;
+    // and the last frame he began it for Mudokons angry on his screen between slaps (StopItTask::Angry)
+    u32 mStopItAngryAt = 0;
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;

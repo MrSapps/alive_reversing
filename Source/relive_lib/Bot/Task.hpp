@@ -1995,6 +1995,11 @@ private:
     s32 mWalkInWaits = 0;
     static bool FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge);
 public:
+    // No flying mine got rid of by a Slig on the way (the way to where that is done from, ClearSligTask::IntoMine)
+    void NoBombSlig()
+    {
+        mBombSligTried = true;
+    }
     // AE: what a thing that falls over and over (FallingItem) says of the way ahead from the cell cur: go, wait
     // where he is, or walk to the cell beside where it comes down and wait there. His box's sides, whether he
     // stands settled, the frames it had left when last asked (-1: not asked) and how long he has waited.
@@ -2149,6 +2154,10 @@ private:
     // Flying mines: frames spent watching them and waiting for them, and crouched where one goes over his head
     s32 mBombWatch = 0;
     s32 mBombWait = 0;
+    // (AE, saving them: a roll and the floor after it only leave the time rolled through (BombStep)
+    bool mRollAlong = false;
+    // (and that roll on under way: he stays down for it, see GoToTask::Next)
+    bool mRollAlongOn = false;
     // (AO: and waiting for their laps to be known before a way they leave no time for is given up)
     s32 mBombUnknownWaits = 0;
     bool mBombDuck = false;
@@ -2747,9 +2756,13 @@ private:
 class MudLeverTask final : public Task
 {
 public:
-    MudLeverTask(u32 mudId, u32 leverId)
+    // (caged, mode 1: one in a cage with its lever, told to follow him up to the bars first; mode 2: told from the
+    // floor under its ledge, Domain::MudLevers)
+    MudLeverTask(u32 mudId, u32 leverId, s32 mode = 0)
         : mMud(mudId)
         , mLever(leverId)
+        , mCaged(mode == 1)
+        , mUnder(mode == 2)
     {
     }
     std::string Name() const override
@@ -2761,11 +2774,14 @@ public:
 private:
     u32 mMud;
     u32 mLever;
+    bool mCaged = false;
+    bool mUnder = false;
     std::unique_ptr<GoToTask> mGo;
     s32 mStart = -1;
     s32 mFrames = 0;
     s32 mWorkSaid = 0;
     s32 mHelloAt = -1000;
+    s32 mFollowAt = -1000;
 };
 
 class SendToWheelTask final : public Task
@@ -2928,10 +2944,12 @@ public:
     // A Slig on the floor a flying mine comes down to: chant where he stands (out of reach of the blast), and
     // walk it into the mine. Both are gone. (The walkthrough's way with the Barracks' workers' campus: "possess
     // the sleeping Slig. Use him to blow up the Flying Mine.")
-    static std::unique_ptr<ClearSligTask> IntoMine(u32 mine)
+    // (AE, saving them: backNode >= 0, there first, out of the blast's reach and off the Slig's floor, and still there)
+    static std::unique_ptr<ClearSligTask> IntoMine(u32 mine, s32 backNode = -1)
     {
         std::unique_ptr<ClearSligTask> task = Ambush();
         task->mMine = mine;
+        task->mBackNode = backNode;
         return task;
     }
     ~ClearSligTask() override;
@@ -2970,6 +2988,9 @@ private:
     // The Slig that woke, his: first to a shut Slig lock near, for its code (Zulag 12: "possess the lower Slig and
     // talk to the Slig Voice Lock"), then burst
     std::unique_ptr<Task> mLockTask;
+    // (IntoMine: the cell he goes to before he chants, -1 none, and the frames spent at it)
+    s32 mBackNode = -1;
+    s32 mBackFrames = 0;
     bool mLockTried = false;
     u32 mLockId = 0;
     // (AO: the frames waited, the lock open, for the Slig a spawner the lock sets going lets out, to shoot it)
@@ -3576,17 +3597,19 @@ class FlierBombTask final : public Task
 public:
     // lever: not for the Sligs, but to pull that lever with it
     // lock: nor for a lever, but to say that Slig lock's code back to it
-    FlierBombTask(u32 spawner, s32 spot, u32 lever = 0, u32 lock = 0)
+    // orb: none of those, but to be burst by that security orb, which goes with it
+    FlierBombTask(u32 spawner, s32 spot, u32 lever = 0, u32 lock = 0, u32 orb = 0)
         : mSpawner(spawner)
         , mSpot(spot)
         , mLever(lever)
         , mLock(lock)
+        , mOrb(orb)
     {
     }
     ~FlierBombTask() override;
     std::string Name() const override
     {
-        return mLock ? "Open SligLock#" + std::to_string(mLock) + " with the flying Slig of #" + std::to_string(mSpawner) : mLever ? "Pull #" + std::to_string(mLever) + " with the flying Slig of #" + std::to_string(mSpawner) : "Bomb the Sligs with the flying Slig of #" + std::to_string(mSpawner);
+        return mOrb ? "Burst the flying Slig of #" + std::to_string(mSpawner) + " by SecurityOrb#" + std::to_string(mOrb) : mLock ? "Open SligLock#" + std::to_string(mLock) + " with the flying Slig of #" + std::to_string(mSpawner) : mLever ? "Pull #" + std::to_string(mLever) + " with the flying Slig of #" + std::to_string(mSpawner) : "Bomb the Sligs with the flying Slig of #" + std::to_string(mSpawner);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
@@ -3640,6 +3663,9 @@ private:
     s32 mSpot;
     u32 mLever;
     u32 mLock;
+    u32 mOrb;
+    // (the orb taken on once the lever, lock or Sligs were done, not planned as a step of its own)
+    bool mOrbAfter = false;
     // For a lock: what was last said of another flying Slig on its screen (0 nothing, 1 behind it, 2 keeping
     // back, 3 thrown), and the grenades thrown at such
     s32 mFoeSaid = 0;
@@ -4521,6 +4547,43 @@ private:
     std::vector<RockAt> mLast;
     std::unique_ptr<GoToTask> mGo;
     std::unique_ptr<UseTask> mUse;
+};
+
+// AE, saving them, the Brewery: Domain::FleechDrops (eFleechDrop): the Mudokons of the portal's floor brought by its gate,
+// the lever pulled from off the trap door and chanted for at once, until they are all in; then the lever pulled as each
+// Fleech comes onto the trap door after him, and once more with them all down by the portal, until the gate is shut on them
+class FleechDropTask final : public Task
+{
+public:
+    explicit FleechDropTask(u32 lever)
+        : mLever(lever)
+    {
+    }
+    ~FleechDropTask() override;
+    std::string Name() const override
+    {
+        return "Drop the Fleeches of Lever#" + std::to_string(mLever);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mLever;
+    // 0 the Mudokons fetched, 1 led to the gate, 2 the lever, 3 the chant, 4 the Fleeches dropped
+    s32 mPhase = 0;
+    s32 mFrames = 0;
+    s32 mWaits = 0;
+    s32 mLeads = 0;
+    s32 mFetches = 0;
+    s32 mChants = 0;
+    s32 mPulls = 0;
+    s32 mLastPull = -1000;
+    s32 mShut = 0;
+    bool mAtMud = false;
+    bool mFound = false;
+    Domain::FleechDrop mDrop;
+    std::unique_ptr<GoToTask> mGo;
+    std::unique_ptr<UseTask> mUse;
+    std::unique_ptr<RecruitTask> mRecruit;
 };
 
 class FleechLeadTask final : public Task
