@@ -105,7 +105,10 @@ public:
     static const s32 kTrackAside = 8;
     // ok: only waits it says yes to are looked at (something else that has to let him go then too: flying mines
     // over the same stretch). With none of them, mSpotters is 99.
-    Move Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok = nullptr) const;
+    // landing: mSpotters is the bullets that can hit him in the open instead, two a burst at most (in a cover, the
+    // bullet that would kill him is stopped: one that comes then only hurts him; a hit takes 0.34 of his health, so
+    // three in the open kill him)
+    Move Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok = nullptr, bool landing = false) const;
     // Which of them (a bit each) see him at x that many frames from now
     u32 SeenBy(s32 x, s32 frames) const;
 

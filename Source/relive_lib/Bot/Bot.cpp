@@ -2047,6 +2047,25 @@ bool Bot::Replan(BaseMap& map)
         }
         mudIndex++;
     }
+    // (AE, saving them, the Barracks: on a screen where a task ran out of steps under Sligs in the background, those Sligs
+    // first, while that can be done: Bot::mZStalled)
+    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow)
+    {
+        std::vector<std::pair<std::string, std::vector<Goap::Fact>>> bursts;
+        for (const SligAt& slig : mWorld.mSligs)
+        {
+            const s32 cam = mKnow->mNav.CameraOf(slig.mX, slig.mY - 5);
+            if (slig.mZShoot && !slig.mPossessed && slig.mId != 0 && mZStalled.count({mAbe.mLevel * 1000 + mAbe.mPath, cam}) != 0 &&
+                Goap::Planner::Short(domain.mStart, {{Key::Mud(slig.mId), 2}}, actions) >= 0)
+            {
+                bursts.push_back({"Burst Slig#" + std::to_string(slig.mId), {{Key::Mud(slig.mId), 2}}});
+            }
+        }
+        if (!bursts.empty())
+        {
+            goals = bursts;
+        }
+    }
 
     // The ones that look nearest first: after a few that can be done the rest aren't worth the thinking
     std::vector<std::pair<s32, std::size_t>> order;
@@ -10589,6 +10608,23 @@ void Bot::Think(BaseMap& map)
                 {
                     // Another way, or the same again if it was a fluke: twice and the action is given up
                     Log("action_failed: " + mTask->Name() + ": " + step.mWhy);
+                    // (AE, saving them, the Barracks: out of steps waiting under Sligs in the background, which are never all looking
+                    // away for long enough: those of the screen are burst first from here on. Block 1, path 10, past the orb #5006:
+                    // "Payback time. Possess the Sligs and kill them"; the rescues of 937,340 and 712,340 waited 9,000 frames each.)
+                    // (or the way out of a cover there given up for them: the same screen, #5017 led from 937,340 by the drop to 887)
+                    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow && (step.mWhy == "too many steps" || step.mWhy.find("shoot him on the way out of the cover") != std::string::npos))
+                    {
+                        const s32 cam = mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
+                        bool zHere = false;
+                        for (const SligAt& slig : mWorld.mSligs)
+                        {
+                            zHere = zHere || (slig.mZShoot && !slig.mPossessed && !slig.mAsleep && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == cam);
+                        }
+                        if (zHere && mZStalled.insert({mAbe.mLevel * 1000 + mAbe.mPath, cam}).second)
+                        {
+                            Log("  the Sligs in the background of this screen are to be burst first");
+                        }
+                    }
                     // (a switch tried for the sake of it under the eye of a Slig that never goes: tried, no more)
                     if (mExploring >= 1000 && (step.mWhy.find("never leaves its screen") != std::string::npos || step.mWhy.find("ran out of time short of it") != std::string::npos))
                     {

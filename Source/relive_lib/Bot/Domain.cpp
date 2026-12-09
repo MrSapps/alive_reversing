@@ -12470,7 +12470,37 @@ void Domain::Builder::SligBursts()
             }
             pair = others == 1 && slig.mId < pair ? pair : 0;
         }
-        if (!alone && pair == 0)
+        // (AE, saving them, the Barracks: Sligs in the background, two or more on a screen: taken over one at a time from
+        // a cover he stands in, where they can't shoot him as he chants, the nearest first (Abe::FindObjectToPossess takes
+        // the nearest), each burst before the next. Block 1, path 10's first screen: the two of 1933..1959,339 and
+        // 2102..2154,399 over the boom machine, never both looking away for the 80 frames out from under it and up.)
+        const auto liveOf = [&world](const Entity& e) -> const SligAt*
+        {
+            const SligAt* live = nullptr;
+            for (const SligAt& at : world.mSligs)
+            {
+                live = std::abs(at.mX - (e.mLive ? e.mLiveX : e.CentreX())) <= 40 && std::abs(at.mY - (e.mLive ? e.mLiveY : e.mY2)) <= 40 ? &at : live;
+            }
+            return live;
+        };
+        std::vector<const Entity*> zOthers;
+        bool zChain = false;
+        if (!alone && pair == 0 && nav.Input().mIsAe && mSaves && world.mBarracks && slig.mHalf)
+        {
+            const SligAt* self = liveOf(slig);
+            zChain = self && self->mZShoot && !self->mPossessed && !self->mAsleep;
+            for (const Entity& other : world.mEntities)
+            {
+                if (zChain && other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
+                    nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam && !d.mStart.Has({Key::Mud(other.mId), 2}))
+                {
+                    const SligAt* live = liveOf(other);
+                    zChain = live && live->mZShoot && !live->mPossessed && !live->mAsleep;
+                    zOthers.push_back(&other);
+                }
+            }
+        }
+        if (!alone && pair == 0 && !zChain)
         {
             continue;
         }
@@ -12617,7 +12647,7 @@ void Domain::Builder::SligBursts()
         // Slig of the other scale there for the chant to go to first: the chant takes one of either
         // (Abe::FindObjectToPossess; AE's would sooner have one of his scale). Scrabania's path 1: "You are now in the
         // background and can possess the Slig in the foreground".)
-        bool otherScale = world.mTakeOverAcross;
+        bool otherScale = world.mTakeOverAcross || zChain;
         for (const Entity& other : world.mEntities)
         {
             otherScale = otherScale && !(other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf != slig.mHalf &&
@@ -12661,9 +12691,28 @@ void Domain::Builder::SligBursts()
                 {
                     continue;
                 }
+                // (the chain: from a cover he stands in, with each of the others nearer to it than this one burst first)
+                if (zChain && (!node.mZCover || node.mHalf))
+                {
+                    regions.erase(d.mRegions[n]);
+                    continue;
+                }
                 any = true;
                 std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}};
                 pre.insert(pre.end(), orbs.begin(), orbs.end());
+                const auto far = [&node](const Entity& e)
+                {
+                    const s32 dx = (e.mLive ? e.mLiveX : e.CentreX()) - node.mX;
+                    const s32 dy = (e.mLive ? e.mLiveY : e.mY2) - node.mY;
+                    return dx * dx + dy * dy;
+                };
+                for (const Entity* other : zOthers)
+                {
+                    if (far(*other) <= far(slig))
+                    {
+                        pre.push_back({Key::Mud(other->mId), 2});
+                    }
+                }
                 // (AO: and the Slogs the map has asleep on the screen chanted on dead first: the chant wakes them, and they
                 // come for him. The Rupture Farms return's path 8, the Slog of 3449 under the Slig of 3512: chanted at from
                 // 3337, it woke and had him. "When you reach the next sleeping Slog do the same thing you did before".)

@@ -109,7 +109,7 @@ u32 SligCycle::SeenBy(s32 x, s32 frames) const
     return mask;
 }
 
-SligCycle::Move SligCycle::Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok) const
+SligCycle::Move SligCycle::Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok, bool landing) const
 {
     Move out;
     out.mSpotters = 99;
@@ -145,7 +145,22 @@ SligCycle::Move SligCycle::Through(const std::vector<Cell>& track, const std::ve
             const s32 burst = shooter.mAfter + kShotFrame + kShotGap * std::max(shooter.mTimes, 1);
             for (s32 t = first[i]; t >= 0 && t < n;)
             {
-                bursts++;
+                if (!landing)
+                {
+                    bursts++;
+                }
+                else
+                {
+                    // (landing: the bullets of it that come while he is in the open, two at most a burst, as measured: one in
+                    // a cover only hurts him; past the end of the way, where that ends)
+                    s32 open = 0;
+                    for (s32 k = 0; k < std::max(shooter.mTimes, 1); k++)
+                    {
+                        const s32 lands = t + shooter.mAfter + kShotFrame + kShotGap * k;
+                        open += track[static_cast<std::size_t>(std::min(lands, n - 1))].mCover ? 0 : 1;
+                    }
+                    bursts += std::min(open, 2);
+                }
                 // (and again, the next time it sees him after that)
                 s32 next = -1;
                 for (s32 u = t + burst; u < n && next < 0; u++)

@@ -1609,6 +1609,13 @@ public:
     {
         return mSweepDuck;
     }
+    // (AE, saving them: crouched in a cover on purpose, timing the Sligs of the background, ZStance: whoever runs this
+    // walk leaves Abe down. Bonewerkz' Secret 22: crouched at 637,360 for the walk to the Mudokon of 562, stood up by the
+    // rescue and down again for 9,000 frames.)
+    bool ZDown() const
+    {
+        return mZStanceEdge >= 0 && !mZStanceUp;
+    }
     // Crouched by a UXB on the way: whoever runs this walk leaves Abe down
     bool Disarming() const
     {
@@ -1802,6 +1809,8 @@ private:
     // (mZAvoid), and the crouched one kept
     void ZStance(Bot& bot, const NavGraph& nav, s32 cur, bool up, s32 edge, const char* why);
     s32 mZStanceAt = -1;
+    // AE, saving them, the Barracks: steps back into a cover for a leap that would start in the open
+    s32 mZStepBacks = 0;
     bool mZStanceUp = false;
     s32 mZStanceEdge = -1;
     s32 mZStanceUpEdge = -1;
@@ -2253,7 +2262,7 @@ public:
     // Its way to the Mudokon has him crouched (under a drill, in a tunnel): he stays down
     bool Ducked() const
     {
-        return mGo && (mGo->Ducked() || mGo->Disarming());
+        return mGo && (mGo->Ducked() || mGo->Disarming() || mGo->ZDown());
     }
     // Turning off a UXB right by the Mudokon: crouched for it, he stays down
     bool Disarming() const
@@ -3749,6 +3758,17 @@ private:
     s32 mRideFrames = 0;
     bool mTapped = false;
     s32 mPullTries = 0;
+    // AE, saving them, the Barracks: the lever that calls the Slig worked by the Mudokon beside it, told from the floor
+    // below, out of the Slig's reach, where he chants (MudCall). 0 not looked at yet, -1 not done so, 1 the Mudokon made
+    // to wait at the lever, 2 down to the floor below, 3 told to work it
+    s32 mWork = 0;
+    u32 mWorker = 0;
+    s32 mWorkBelow = -1;
+    s32 mWorkFrames = 0;
+    s32 mWorkSaid = 0;
+    std::unique_ptr<GoToTask> mWorkGo;
+    std::unique_ptr<RecruitTask> mWorkSorry;
+    bool MudCall(Bot& bot, const Entity& lever, const Entity& slig, const std::string& lastFailed, TaskStep& step);
     s32 mPullWait = 0;
     s32 mDropWaits = 0;
     // The frames at most it stands on a floor waiting for that floor's Sligs
