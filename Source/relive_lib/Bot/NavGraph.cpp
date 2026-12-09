@@ -3393,8 +3393,11 @@ void NavGraph::Build(const NavInput& input)
         // one he is in, Abe's Motion_14_HoistIdle, 8 a frame up from his feet. The Mines' path 5, the way back up out of Secret 10:
         // the hoist of 2700..2724,100..182 over the ledge at 2712,200, "Go back through the door, climb up and roll back
         // to the right".)
+        // (at full scale only: at half he rises half as far. FeeCo's executive offices, path 11: the hoist of 879..892,328..374
+        // over the floor at 886,389 was jumped at in place under a flying Slig, never caught, until the hoist was banned
+        // and the jump the guide has, "jump up to the top level across the middle", was taken)
         if (FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 10, n.mHalf, &featureIdx) ||
-            (mInput.mIsAe && mInput.mSaves && FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 20, n.mHalf, &featureIdx)))
+            (mInput.mIsAe && mInput.mSaves && !n.mHalf && FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 20, n.mHalf, &featureIdx)))
         {
             s32 fy = 0;
             const s32 above = FloorAbove(n.mX, n.mY, n.mHalf, 20, &fy);
