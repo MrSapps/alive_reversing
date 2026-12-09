@@ -114,8 +114,8 @@ public:
     // What the nav graph is built from: a path's floors and walls and the TLVs that change where Abe can go.
     // level and pathId are the path's own, to tell a door within it from one that leaves it.
     static NavInput BuildNavInput(BinaryPath& path, s32 level, s32 pathId);
-    // The same for the path the game is in
-    static NavInput BuildNavInput(BaseMap& map);
+    // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
+    static NavInput BuildNavInput(BaseMap& map, bool saves = false);
     // Every path of the level the game is in
     static std::vector<PathSummary> ReadLevel(BaseMap& map);
     // Another path of the level, as its data has it (nothing of it is about until Abe is there): for weighing

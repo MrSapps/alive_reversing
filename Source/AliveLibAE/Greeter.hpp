@@ -81,6 +81,17 @@ public:
 
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 
+    // The TLV it was made from (it keeps its own, not mBaseGameObjectTlvInfo): the bot's view matches it to the map by this
+    const Guid& TlvId() const
+    {
+        return mTlvId;
+    }
+    // When it next speaks on its patrol, stopping for it (sGnFrame past this): the bot plays its beat out by it
+    s32 SpeakTimer() const
+    {
+        return field_128_timer;
+    }
+
 private:
     void BlowUp();
     void ChangeDirection();

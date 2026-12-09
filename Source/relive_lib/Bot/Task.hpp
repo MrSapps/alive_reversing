@@ -467,6 +467,31 @@ private:
 
 // AO's ring Mudokon (EntityKind::eRingMud): from the cell at beside it, hello, and its code said back as it sings it (or
 // as it wants it): it gives him the ring, or pulls its lever (Domain: eRingMud)
+// AE, the Brewery: to the cell mAt on the screen of ring giver Mudokon mMud, hello, and wait for the healing ring
+// (Mudokon.cpp's Brain_0_GiveRings: on its screen, Abe with no ring, a hello: "Say "Hi" to get a chant ring")
+class HealRingTask final : public Task
+{
+public:
+    HealRingTask(u32 mud, s32 at)
+        : mMud(mud)
+        , mAt(at)
+    {
+    }
+    ~HealRingTask() override;
+    std::string Name() const override
+    {
+        return "Get the healing ring from Mudokon#" + std::to_string(mMud);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mMud;
+    s32 mAt;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mHellos = 0;
+    s32 mWaits = 0;
+};
+
 class RingMudTask final : public Task
 {
 public:
@@ -991,6 +1016,8 @@ private:
     std::unique_ptr<RunOffTask> mRun;
     s32 mHide = -1;
     s32 mWaited = 0;
+    // (AE: where the run off ends, at the foot of the hoist up to the cell to wait in; -1 not worked out, 0 none)
+    s32 mRunTo = -1;
     std::unique_ptr<Task> mGo;
     TaskStep Seen(Bot& bot, const std::string& lastFailed);
 };
@@ -1648,6 +1675,12 @@ public:
     {
         return mFallerLead != 0;
     }
+    // Leading: the ones following split up at a fast drill, to be led under it one at a time (AE saving them, FeeCo):
+    // whoever of them follows from there is led on
+    bool DrillSplitting() const
+    {
+        return mDrillSplit != 0;
+    }
     // The frames he stays at the goal once there, kept clear of drills with the way (DisarmTask: crouched by a UXB
     // and up again)
     void SetDwell(s32 frames)
@@ -1870,6 +1903,8 @@ private:
     s32 mWallWaits = 0;
     // Frames waited in a shadow for the Sligs of its floor to walk away
     s32 mShadowWaits = 0;
+    // (AE save_all, the Brewery: frames stood below a hoist for Sligs that turn where they stand, TimedSligsClear)
+    s32 mTimedWaits = 0;
     // Over what a switch that keeps turning over shuts (see Next): waits for it, and whether he is on it now
     s32 mHangSeenWaits = 0;
     s32 mCycleWaits = 0;
@@ -1914,6 +1949,24 @@ private:
     // none does), from where it is, the way it goes and the ends of its beat
     // (withStand: a Slig that walks away is taken to stand at the end it walks to as long as its beat says at least)
     static s32 SligComes(const Bot& bot, const NavGraph& nav, const NavNode& at, bool withStand = false);
+    // AE, saving them: a teleporter onto a floor a Slig walks, where it is never long enough off his screen (SligComes):
+    // 1 when each Slig of that floor will have its back to the stretch he lands on and walks along to his way off it
+    // (the plan's next edges, else the nearest teleporter with a lever on that floor) and can't turn round before he is
+    // off it; 0 to wait; -1 when that can't be told (then SligComes decides). why: what it went by.
+    // (or 1 at once when a Slig of the floor he waits on has its face to him: there is no waiting there)
+    s32 TeleBehind(const Bot& bot, const NavGraph& nav, s32 cur, const std::vector<s32>& path, std::string& why);
+    std::string mTeleWhy;
+    // (where each Slig was seen to turn round: [0] its left end, [1] its right end, 0 while not seen; and the way it last faced)
+    // (the frame a Slig of his own floor was first seen to face him as he waited, -1: none does)
+    s32 mUrgentSince = -1;
+    // (the way on from where the teleporter lets him out leaves its screen along that floor: run, not sneaked)
+    bool mTeleOff = false;
+    s32 mTeleOffDir = 0;
+    // (the run off was begun at the goal of this GoTo: done when it is over, not back to the goal)
+    bool mTeleRunOffAtGoal = false;
+    TaskStep TeleRunOffStep(Bot& bot, const std::string& lastFailed);
+    // (that run, held off the end of the floor: Next)
+    std::unique_ptr<RunOffTask> mTeleRunOff;
     // Under a ledge a Slig stands on: whether it has been seen with its face to him, has its back to him now and
     // since which frame, the waits for it to turn, and the times he went back to a shadow from there
     bool mLedgeToward = false;
@@ -2057,6 +2110,13 @@ private:
     bool mTrapTried = false;
     s32 mRetreats = 0;
     bool mLeading = false;
+    // (AE, saving them: frames waited up there for a Greeter by where a leap lands)
+    s32 mGreeterLandWaits = 0;
+    // (and for a Greeter by a roll along its floor, ZWatched)
+    s32 mGreeterRollSince = -1;
+    // (AE, saving them, the Barracks: the frame he began waiting in a cover for the Sligs to let the Mudokons he leads
+    // through the open, -1 when not)
+    s32 mLeadZSince = -1;
     // Leading: the ones seen following him, and how often one was told to again
     std::vector<u32> mFollowers;
     // Leading past a thing that falls over and over (AE saving them): 1 the ones following told to wait, he on his way past
@@ -2095,6 +2155,13 @@ private:
     // Hung from a far edge for the flying mines to go over (HangGap): up when they leave the time
     bool mMineHang = false;
     s32 mMineHangWaits = 0;
+    // (hung from a ledge, the frames waited to let go onto a floor a Slig is on)
+    s32 mHungDropWaits = 0;
+    // (AE, saving them, FeeCo: the ones following split up at a fast drill: 1 told to wait, 2 one of them told to follow again)
+    s32 mDrillSplit = 0;
+    s32 mDrillSplitWaits = 0;
+    s32 mDrillSplitTries = 0;
+    bool DrillSplitStep(Bot& bot, const char* where, TaskStep& step);
     // A Slig taken over and walked into a flying mine that is in the way (once a walk)
     std::unique_ptr<Task> mBombSlig;
     bool mBombSligTried = false;
@@ -2292,6 +2359,13 @@ private:
     s32 mSlaps = 0;
     s32 mTalks = 0;
     s32 mHeld = 0;
+    // (AE, saving them: talked to out in the open under Sligs in the background that shoot into the foreground, ZHoldForTalk:
+    // the frames from and to which he is out with their backs turned, and how long he has waited in cover for that)
+    u32 mZTalkFrom = 0;
+    u32 mZTalkUntil = 0;
+    s32 mZTalkHeld = 0;
+    // (the frame of the last line said, with the Sligs of the background timed: the answer is waited for in the cover)
+    u32 mZLineAt = 0;
     s32 mCloseIns = 0;
     // (the follow me timed for a thing that falls between it and him, AE saving them)
     s32 mFallerTop = -1;
@@ -2378,6 +2452,8 @@ private:
     s32 mChantFrom = -1;
     s32 mChants = 0;
     s32 mChantGoes = 0;
+    // (AE, saving them: frames Abe has stood in a trance at the spot it is chanted for from, a Slig of his still taken over)
+    s32 mTranceWaits = 0;
     u32 mOffDrill = 0;
     bool mDownOnly = false;
     s32 mGroup = 0;
@@ -2397,6 +2473,9 @@ private:
     s32 mPushLastY = -1;
     s32 mPushSince = 0;
     s32 mPushLine = -1;
+    // (AE, saving them, the Barracks: onto the screen of one on a ledge he has no way onto, to tell it from there)
+    std::unique_ptr<GoToTask> mUnderGo;
+    s32 mUnderGoes = 0;
     s32 mRecruits = 0;
     s32 mPhase = 0;
     s32 mWaits = 0;
@@ -2883,6 +2962,9 @@ public:
     // one awake on that Mudokon's floor, its beat all on one screen with a security orb there (never quiet to talk in,
     // and not to be chanted at from there)
     static bool RaidFromHere(const NavGraph& nav, const World& world, const SligAt& me);
+    // AE, saving them: a fall off the end of the floor `line` onto one not in seen with a teleporter on it (NextTeleporter),
+    // the way on for a raid (an edge, -1: none)
+    static s32 RaidDrop(const NavGraph& nav, const World& world, s32 line, const std::vector<s32>& seen);
 
 private:
     // The Slig that woke, his: first to a shut Slig lock near, for its code (Zulag 12: "possess the lower Slig and
@@ -2996,6 +3078,15 @@ private:
     s32 mBeatSeenMax = 0;
     std::vector<s32> mRaidLines;
     s32 mRaidLine = -1;
+    std::string mRaidWhy;
+    std::set<s32> mRaidCams;
+    s32 mRaidHome = -1;
+    s32 mTargetSeen = 0;
+    s32 mTargetLo = 0;
+    s32 mTargetHi = 0;
+    s32 mAmbushX = -1;
+    // (AE, saving them: the raid's Slig has shot: no looking onto further screens after that)
+    bool mRaidShot = false;
     // (frames waited on that floor for a Slig hit to go down)
     s32 mHitWait = 0;
     s32 mFloorFrames = 0;
@@ -3675,12 +3766,14 @@ public:
     static u32 Say(s32 lockState, const std::vector<s32>& code, bool standing, bool& hi, s32& said);
     // Whether a Slig may walk off a floor's end down to (x, y), going left or right: every other Slig on that
     // floor and on the screen it lands on is ahead of it there and walks away
-    static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left);
+    // (next: AE, saving them: and no flying Slig over the landing)
+    static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false);
     // On his way along the Slig's floor to where it is taken over from: it is meant to see him and come after
     // (and down on its floor already on his way to where it sees him)
     bool Luring() const
     {
-        return mLure != nullptr || mAtShow || mShowDown;
+        // (and on his way back onto its screen to be seen again, the Brewery: mShowAgains)
+        return mLure != nullptr || mAtShow || mShowDown || (mShowAgains > 0 && mShow >= 0);
     }
     // The Sligs it kills once the lock is open, before it is burst
     void Kill(const std::vector<u32>& sligs)
@@ -3717,6 +3810,9 @@ private:
     s32 mNoWayFrames = 0;
     s32 mPerch = -1;
     s32 mShow = -1;
+    // (AE, saving them, the Brewery: the cell it was first shown from, and how often shown again from there after it never came)
+    s32 mShowFirst = -1;
+    s32 mShowAgains = 0;
     std::unique_ptr<GoToTask> mToShow;
     bool mAtShow = false;
     s32 mShowWaits = 0;
@@ -3792,10 +3888,15 @@ private:
 class SligCallTask final : public Task
 {
 public:
-    SligCallTask(u32 lever, u32 slig, u32 pull)
+    // kill: the Greeters and Slogs it is to shoot (the Brewery, saving them: Domain's BreweryGasHazards). The Greeters
+    // before the lever, the Slogs after it (they are behind the gate it opens), "Look out!" said before it.
+    // pullFirst: the Greeters are behind the gate the lever opens: pulled first, then shot.
+    SligCallTask(u32 lever, u32 slig, u32 pull, std::vector<u32> kill = {}, bool pullFirst = false)
         : mLever(lever)
         , mSlig(slig)
         , mPullLever(pull)
+        , mKill(std::move(kill))
+        , mPullFirst(pullFirst)
     {
     }
     ~SligCallTask() override;
@@ -3821,6 +3922,14 @@ private:
     s32 mShootFrames = 0;
     bool mTapped = false;
     std::unique_ptr<GoToTask> mGo;
+    std::vector<u32> mKill;
+    bool mPullFirst = false;
+    bool mSlogsLeft = false;
+    // (phase 9: the Slogs shot after the lever; the "Look out!"s said, and the frames to wait after one)
+    s32 mSlogFrames = 0;
+    s32 mLookOuts = 0;
+    s32 mLookOutWait = 0;
+    bool mWarned = false;
 };
 
 // Onto a foot switch's cell so that its switch turns over: off it first if he stands on it.

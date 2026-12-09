@@ -1214,7 +1214,7 @@ bool BombCycle::Hits(bool half, s32 frames, const Box& box) const
     return HitsAnyWait(half, frames, box);
 }
 
-bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
+bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box, u32* who, Box* where) const
 {
     for (const Bomb& b : mBombs)
     {
@@ -1239,6 +1239,11 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
                      *std::max_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mRight, *std::max_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mBottom};
             if (area.Meets(box))
             {
+                if (who)
+                {
+                    *who = b.mNow.mId;
+                    *where = area;
+                }
                 return true;
             }
             continue;
@@ -1247,8 +1252,14 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box) const
         const s32 early = stops && b.mFutureStops[static_cast<std::size_t>(k)] > 0 ? 10 : 0;
         for (s32 d = -early; d <= std::max(0, spread) && frames - d >= 0; d++)
         {
-            if (BoxAt(b, Place(b, frames - d), frames - d).Meets(box))
+            const Box at = BoxAt(b, Place(b, frames - d), frames - d);
+            if (at.Meets(box))
             {
+                if (who)
+                {
+                    *who = b.mNow.mId;
+                    *where = at;
+                }
                 return true;
             }
         }

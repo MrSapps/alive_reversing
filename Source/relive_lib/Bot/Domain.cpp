@@ -11,6 +11,9 @@
 
 namespace Bot {
 
+static const Entity* SadKeeper(const NavGraph& nav, const World& world, const Entity& mud);
+static s32 RaidCell(const NavGraph& nav, const World& world, const std::vector<s32>& regions, const Entity& keeper);
+
 // How far from its spawner, along and up or down together, a Slig or a lever is one for the flying Slig
 static const s32 kFlierReach = 1200;
 // How far to the side of a mine a flying Slig is safe from it going off (56 was not, 108 was)
@@ -4418,6 +4421,22 @@ static const s32 kFartSligZone = 300;
 static const s32 kMineCarFloor = 11;
 
 // Domain::Build's working: what it has worked out so far, shared between the parts of the path it goes through
+// AE, saving them: the Mudokons not yet saved on the floor a hop over a scrap of floor lands on (NavEdge::mOverScrap), whose
+// floor is then left to be chanted for from above (Bot's costs refuse the hop the same way)
+static std::vector<u32> OverScrapMudokons(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    std::vector<u32> out;
+    const NavNode& to = nav.Nodes()[e.mTo];
+    for (const Entity& m : e.mOverScrap ? world.mEntities : NoneOf<Entity>())
+    {
+        if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == to.mHalf && std::abs((m.mLive ? m.mLiveY : m.mY2) - to.mY) <= 12 && std::abs((m.mLive ? m.mLiveX : m.CentreX()) - to.mX) < 300)
+        {
+            out.push_back(m.mId);
+        }
+    }
+    return out;
+}
+
 struct Domain::Builder final
 {
     Builder(const NavGraph& navIn, const World& worldIn, s32 abeNodeIn, const std::function<bool(s32 edge)>& edgeUsableIn, bool killsIn, bool savesIn)
@@ -4509,6 +4528,8 @@ struct Domain::Builder final
     void LiftCalls();
     void ShrykullZaps();
     void FartsFirstToHand();
+    void BreweryGasHazards();
+    void BreweryHealRings();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
@@ -4548,8 +4569,10 @@ struct Domain::Builder final
     {
         if (mAbeReach.empty() && mAbeNode >= 0)
         {
-            mAbeReach = mNav.CostsFrom(mAbeNode, [](const NavEdge& e)
-                                       { return e.mCost; });
+            // (AE, saving them: not by a hop over a scrap of floor onto Mudokons not saved, which are chanted for from above)
+            const bool scraps = mNav.Input().mIsAe && mSaves;
+            mAbeReach = mNav.CostsFrom(mAbeNode, [this, scraps](const NavEdge& e)
+                                       { return scraps && e.mOverScrap && !OverScrapMudokons(mNav, mWorld, e).empty() ? -1 : e.mCost; });
         }
         return node >= 0 && mAbeNode >= 0 && mAbeReach[node] >= 0;
     }
@@ -5002,7 +5025,320 @@ Domain Domain::Builder::Run()
             }
         }
     }
+    BreweryHealRings();
+    BreweryGasHazards();
     return mD;
+}
+
+// AE, saving them, the Brewery only (World::mBrewery): sick Mudokons and the ring givers of their path. A hello to a giver
+// on its screen gives the healing ring (Key::kHealing); what is done with a sick one (led, saved) needs it and uses it
+// up: the chant that cures takes it (Abe.cpp). Cured ones are seen well after. A giver is no Mudokon to save. (Zulag 4's
+// path 19: "Say "Hi" to get a chant ring, and go back up to your sick buddies. Chant"; Zulag 11 needs three rings.)
+void Domain::Builder::BreweryHealRings()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery)
+    {
+        return;
+    }
+    d.mStart.Set(Key::kHealing, world.mHealing ? 1 : 0);
+    // (no rescue of a giver)
+    for (std::size_t ai = 0; ai < d.mActions.size(); ai++)
+    {
+        Goap::Action& a = d.mActions[ai];
+        const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
+        const Entity* mud = st ? world.Find(st->mEntity) : nullptr;
+        if (!mud || mud->mKind != EntityKind::eMudokon)
+        {
+            continue;
+        }
+        if (mud->mRingGiver)
+        {
+            a.mPre.push_back({Key::kRegion, -1});
+            continue;
+        }
+        const bool sick = mud->mSick && !(mud->mLive && mud->mMood != MudMood::eSick) && !d.mStart.Has({Key::Mud(mud->mId), 1});
+        if (!sick)
+        {
+            continue;
+        }
+        a.mPre.push_back({Key::kHealing, 1});
+        a.mEffects.push_back({Key::kHealing, 0});
+    }
+    // (one sat on a trap door a lever opens, over a floor he can get to: dropped onto it first, and saved from there.
+    // Path 19's three sick ones on the trap doors of 211, Lever#3011 under them: "can't be had from here", the plan
+    // went for the exit wheel instead)
+    for (std::size_t ai = 0; ai < d.mActions.size(); ai++)
+    {
+        Goap::Action& a = d.mActions[ai];
+        const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
+        const Entity* mud = st && st->mKind == StepKind::eRescue ? world.Find(st->mEntity) : nullptr;
+        if (!mud || mud->mKind != EntityKind::eMudokon || mud->mBlind)
+        {
+            continue;
+        }
+        const s32 home = UseNode(nav, *mud, nullptr);
+        const s32 led = mud->mLive && (std::abs(mud->mLiveX - mud->CentreX()) > 40 || std::abs(mud->mLiveY - mud->mY2) > 20) ? nav.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf, 20) : -1;
+        const s32 node = led >= 0 ? led : home;
+        if (node < 0 || nav.Nodes()[node].mTrapDoor < 0)
+        {
+            continue;
+        }
+        for (const NavEdge& e : nav.Edges())
+        {
+            s32 sw = 0;
+            s32 value = 0;
+            if (e.mFrom != node || e.mKind != EdgeKind::eFall || e.mFeature != nav.Nodes()[node].mTrapDoor || !nav.Condition(e, &sw, &value) || sw <= 1 || d.mRegions[e.mTo] == d.mRegions[node])
+            {
+                continue;
+            }
+            for (Goap::Fact& p : a.mPre)
+            {
+                if (p == regionFact(node))
+                {
+                    p = regionFact(e.mTo);
+                }
+            }
+            if (std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(sw), value}) == a.mPre.end())
+            {
+                a.mPre.push_back({Key::Switch(sw), value});
+            }
+            a.mName += ", dropped through its trap door first";
+            break;
+        }
+    }
+    for (const Entity& giver : world.mEntities)
+    {
+        if (giver.mKind != EntityKind::eMudokon || !giver.mRingGiver || giver.mGone)
+        {
+            continue;
+        }
+        // (from anywhere on its screen: the nearest cell of each region, of either scale)
+        std::map<s32, s32> nearest;
+        const s32 cam = nav.CameraOf(giver.CentreX(), giver.mY2 - 5);
+        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mRide || c.mHazard || nav.CameraOf(c.mX, c.mY - 5) != cam || nav.AtScreenEdge(n))
+            {
+                continue;
+            }
+            const auto found = nearest.find(d.mRegions[n]);
+            if (found == nearest.end() || std::abs(c.mX - giver.CentreX()) + std::abs(c.mY - giver.mY2) < std::abs(nav.Nodes()[found->second].mX - giver.CentreX()) + std::abs(nav.Nodes()[found->second].mY - giver.mY2))
+            {
+                nearest[d.mRegions[n]] = n;
+            }
+        }
+        for (const auto& near : nearest)
+        {
+            DomainStep step;
+            step.mKind = StepKind::eHealRing;
+            step.mEntity = giver.mId;
+            step.mEdge = near.second;
+            const NavNode& at = nav.Nodes()[near.second];
+            add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), {regionFact(near.second), {Key::kHealing, 0}}, {{Key::kHealing, 1}}, 200, step);
+        }
+    }
+}
+
+// AE, saving them, the Brewery only (World::mBrewery): laughing gas whose switch a lever turns on sends the Mudokons in it
+// running about, and a Greeter or Slog on their floor kills them. The levers (and the rescues) wait for those to be
+// dead, where something in the plan kills them. A Slig a lever calls (StepKind::eSligCall) shoots the Greeters and
+// Slogs it can walk to: its action gives them dead, and its step lists them (DomainStep::mKill). The brewery's fourth
+// Zulag (path 18): "As the Slig, shoot the Greeters ... have Abe bring the 3 Mudokons to the middle screen", and below,
+// "shout 'Look out!', pull the lever and shoot. Kill all the Slogs and Sloggies before the laughing gas takes effect
+// and the Mudokon runs into them". (sbk61: lever 5002 pulled first, Mudokon#5001 ran onto the Slogs, 481 deaths.)
+void Domain::Builder::BreweryGasHazards()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery)
+    {
+        return;
+    }
+    const auto isHazard = [](const Entity& h)
+    {
+        return (h.mKind == EntityKind::eGreeter || h.mKind == EntityKind::eSlog) && !h.mGone;
+    };
+    struct GatedKill
+    {
+        std::size_t mAction = 0;
+        std::vector<Goap::Fact> mNeeds;
+        std::vector<u32> mKill;
+    };
+    std::vector<GatedKill> gated;
+    for (const Entity& h : world.mEntities)
+    {
+        if ((h.mKind == EntityKind::eGreeter || h.mKind == EntityKind::eSlog) && h.mGone)
+        {
+            d.mStart.Set(Key::Mud(h.mId), 2);
+        }
+    }
+    // The Slig a lever calls: what it can walk to and shoot
+    for (std::size_t ai = 0; ai < d.mActions.size(); ai++)
+    {
+        Goap::Action& a = d.mActions[ai];
+        if (a.mTag < 0 || a.mTag >= static_cast<s32>(d.mSteps.size()) || d.mSteps[a.mTag].mKind != StepKind::eSligCall)
+        {
+            continue;
+        }
+        DomainStep& step = d.mSteps[a.mTag];
+        const Entity* made = world.Find(step.mOther);
+        const s32 lands = made ? SligNode(nav, *made) : -1;
+        if (lands < 0)
+        {
+            continue;
+        }
+        for (const Entity& h : world.mEntities)
+        {
+            if (!isHazard(h) || h.mHalf != made->mHalf || d.mStart.Has({Key::Mud(h.mId), 2}))
+            {
+                continue;
+            }
+            const auto near = [&](s32 n)
+            {
+                const NavNode& at = nav.Nodes()[n];
+                return at.mHalf == h.mHalf && std::abs(at.mY - h.mY2) <= 30 && std::abs(at.mX - h.CentreX()) <= 200;
+            };
+            std::vector<Goap::Fact> gates;
+            const bool there = near(lands) || !SligWay(nav, lands, near, &gates, nullptr).empty();
+            if (!there)
+            {
+                continue;
+            }
+            bool ownGate = false;
+            std::vector<Goap::Fact> needs;
+            for (const Goap::Fact& g : gates)
+            {
+                // (a gate open now, or a Slog floor's or hazard's own switch: the Slig shoots its way there. One the
+                // action's own lever opens: fine for Slogs, shot after the lever; not for Greeters, shot before it.
+                // Any other: a second action that needs it open first.)
+                const bool pseudo = g.mKey >= Key::Switch(256) && g.mKey < Key::Mud(0);
+                if (pseudo || d.mStart.Has(g))
+                {
+                    continue;
+                }
+                if (std::find(a.mEffects.begin(), a.mEffects.end(), g) != a.mEffects.end())
+                {
+                    ownGate = true;
+                }
+                else if (std::find(needs.begin(), needs.end(), g) == needs.end())
+                {
+                    needs.push_back(g);
+                }
+            }
+            if (ownGate && h.mKind == EntityKind::eGreeter)
+            {
+                continue;
+            }
+            if (!needs.empty())
+            {
+                // (Zulag 4's Slig lands behind slam door #4001: "At the gate, pull the lever" first, Abe does)
+                bool merged = false;
+                for (GatedKill& gk : gated)
+                {
+                    if (gk.mAction == ai && gk.mNeeds == needs)
+                    {
+                        gk.mKill.push_back(h.mId);
+                        merged = true;
+                    }
+                }
+                if (!merged)
+                {
+                    gated.push_back({ai, needs, {h.mId}});
+                }
+                continue;
+            }
+            const Goap::Fact dead{Key::Mud(h.mId), 2};
+            if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end())
+            {
+                a.mEffects.push_back(dead);
+                step.mKill.push_back(h.mId);
+                a.mName += std::string(step.mKill.size() == 1 ? ", shooting " : " ") + EntityKindName(h.mKind) + "#" + std::to_string(h.mId);
+            }
+        }
+    }
+    // (the second actions, with the gates open first)
+    for (const GatedKill& gk : gated)
+    {
+        const Goap::Action base = d.mActions[gk.mAction];
+        DomainStep step = d.mSteps[base.mTag];
+        std::vector<Goap::Fact> pre = base.mPre;
+        pre.insert(pre.end(), gk.mNeeds.begin(), gk.mNeeds.end());
+        std::vector<Goap::Fact> effects = base.mEffects;
+        std::string name = base.mName + (step.mKill.empty() ? ", with the gate open, shooting" : ", with the gate open, also");
+        for (u32 id : gk.mKill)
+        {
+            const Entity* h = world.Find(id);
+            effects.push_back({Key::Mud(id), 2});
+            step.mKill.push_back(id);
+            name += std::string(" ") + EntityKindName(h ? h->mKind : EntityKind::eGreeter) + "#" + std::to_string(id);
+        }
+        add(name, pre, effects, base.mCost + 100, step);
+    }
+    // The gassed Mudokons and what on their floor kills them
+    for (const Entity& gas : world.mEntities)
+    {
+        if (gas.mKind != EntityKind::eLaughingGas || gas.mSwitch <= 1 || world.Switch(gas.mSwitch) != 0)
+        {
+            continue;
+        }
+        const Goap::Fact on{Key::Switch(gas.mSwitch), 1};
+        for (const Entity& mud : world.mEntities)
+        {
+            if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.CentreX() < gas.mX1 || mud.CentreX() > gas.mX2 || mud.mY2 < gas.mY1 || mud.mY2 > gas.mY2 + 10 ||
+                d.mStart.Get(Key::Mud(mud.mId)) != 0)
+            {
+                continue;
+            }
+            std::vector<Goap::Fact> deadFirst;
+            for (const Entity& h : world.mEntities)
+            {
+                // (Slogs: they run to the wired ones. Not Greeters: the rescue wants them dead anyway, and the lever of
+                // the gate the Slig that shoots them is behind comes first, "At the gate, pull the lever".)
+                if (!isHazard(h) || h.mKind != EntityKind::eSlog || h.mHalf != mud.mHalf || std::abs(h.mY2 - mud.mY2) > 30 || std::abs(h.CentreX() - mud.CentreX()) > 900)
+                {
+                    continue;
+                }
+                const Goap::Fact dead{Key::Mud(h.mId), 2};
+                // (only where something kills it: else as before, the lever may be the way on)
+                bool killed = d.mStart.Has(dead);
+                for (const Goap::Action& a : d.mActions)
+                {
+                    killed = killed || std::find(a.mEffects.begin(), a.mEffects.end(), dead) != a.mEffects.end();
+                }
+                if (killed && !d.mStart.Has(dead))
+                {
+                    deadFirst.push_back(dead);
+                }
+            }
+            if (deadFirst.empty())
+            {
+                continue;
+            }
+            for (Goap::Action& a : d.mActions)
+            {
+                const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
+                const bool gasses = std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end();
+                const bool rescue = st && st->mKind == StepKind::eRescue && st->mEntity == mud.mId;
+                if (!gasses && !rescue)
+                {
+                    continue;
+                }
+                for (const Goap::Fact& dead : deadFirst)
+                {
+                    // (the Slig that pulls it and shoots them after: its own doing)
+                    if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end() && std::find(a.mPre.begin(), a.mPre.end(), dead) == a.mPre.end())
+                    {
+                        a.mPre.push_back(dead);
+                    }
+                }
+            }
+        }
+    }
 }
 
 // NavInput::mLiftsStay: onto the stop of a lift that isn't there now, and that no mover brings there: not until the lift has
@@ -5331,6 +5667,8 @@ void Domain::Builder::Start()
                                       OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts) ||
                                       Domain::ParamiteWebHoist(nav, world, nav.Edges()[edge]) || OntoCorneredParamite(nav, world, nav.Edges()[edge]) ||
                                       world.mMineBlocked.count(edge) != 0 ||
+                                      // (AE, saving them: a hop over a scrap of floor, a way only once its landing's Mudokons are saved)
+                                      (nav.Input().mIsAe && mSaves && nav.Edges()[edge].mOverScrap) ||
                                       // (AO: and a hoist up where bats fly, dear, so that the plan weighs it against another way
                                       // (NavGraph::BatHung): taken as part of a walk about a region, it was never weighed. The
                                       // Stock Yards' way back, path 3: up past the bats to 3687,216 before the portal past the mines.)
@@ -5741,6 +6079,13 @@ void Domain::Builder::Crossings()
             }
         }
         std::vector<Goap::Fact> pre{regionFact(e.mFrom)};
+        // (AE, saving them: a hop over a scrap of floor, NavEdge::mOverScrap, once the Mudokons of the floor it lands on are
+        // saved, as Bot's costs have it: till then they are chanted for from above. The Barracks' path 5, Secret 19's pair
+        // at 3237,2300 under 3137,2180: planned as a way to them, the rescue found it refused and was given up, bk_v118.)
+        for (const u32 id : nav.Input().mIsAe && mSaves ? OverScrapMudokons(nav, world, e) : std::vector<u32>{})
+        {
+            pre.push_back({Key::Mud(id), 1});
+        }
         // (AO: on from the floor of a Slig that a timed mine by it can get, off the far side of it from that mine: with it
         // dead first. Walked by under its nose it wakes and shoots: the Rupture Farms return's path 4, the Slig of 3612 by
         // the mine of 3587, on the way to path 8 at 3687.)
@@ -6856,6 +7201,8 @@ void Domain::Builder::Entities()
     }
 }
 
+static const Entity* FeecoScreenMate(const NavGraph& nav, const World& world, bool saves, const Entity& slig);
+
 void Domain::Builder::UseThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
@@ -7214,6 +7561,23 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
         for (const Entity& slig : !nav.Input().mIsAe && entity.mSwitch == 120 ? world.mEntities : NoneOf<Entity>())
         {
             if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                if (std::find(sligGuards.begin(), sligGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == sligGuards.end())
+                {
+                    sligGuards.push_back({Key::Mud(slig.mId), 2});
+                }
+                wakes = true;
+            }
+        }
+        // (AE, saving them, in FeeCo: an awake Slig whose beat is on its floor and screen, with another Slig on that screen:
+        // gone first, and no plain use. The lobby's Secret 26, Lever#22014 at 1637,460 under the Slig of 1562..1712,460 and
+        // the one of 1587..1712,360: pulled first from the shadows, shot at 1653..1800,460 eighteen times. "With both Sligs
+        // on the ground, you can safely possess them each in turn and kill them. Go down to the ground and pull the lever.")
+        for (const Entity& slig : mSaves && nav.Input().mIsAe && world.mFeeco ? world.mEntities : NoneOf<Entity>())
+        {
+            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+            if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && slig.mBeatMax > slig.mBeatMin &&
+                nav.CameraOf(slig.mBeatMin, sy - 5) == cam && nav.CameraOf(slig.mBeatMax, sy - 5) == cam && !d.mStart.Has({Key::Mud(slig.mId), 2}) && FeecoScreenMate(nav, world, mSaves, slig))
             {
                 if (std::find(sligGuards.begin(), sligGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == sligGuards.end())
                 {
@@ -9094,7 +9458,40 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     {
         effects.push_back({Key::Switch(entity.mSwitch), 1});
     }
-    std::vector<Goap::Fact> pre{regionFact(node), {Key::Mud(entity.mId), 0}};
+    // (AE, saving them, the Barracks: on a ledge he has no way up onto, told from under it, where a fall off it lands on its
+    // screen, and it comes down to him as it follows (RescueTask, RecruitTask::SetRemote). Block 1's lone #4018 on the
+    // ledge of 1237..1262,340: "go back one screen to the right, and from safety tell the lone Mudokon there to Follow me".)
+    s32 askFrom = node;
+    if (mSaves && nav.Input().mIsAe && world.mBarracks && !entity.mBlind)
+    {
+        const s32 region = d.mRegions[node];
+        bool wayIn = false;
+        for (const NavEdge& e : nav.Edges())
+        {
+            wayIn = wayIn || (d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region);
+        }
+        if (!wayIn)
+        {
+            const s32 cam = nav.CameraOf(nav.Nodes()[node].mX, nav.Nodes()[node].mY - 5);
+            const s32 scale = nav.Nodes()[node].mHalf ? 2 : 1;
+            s32 bestFall = -1;
+            for (const NavEdge& e : nav.Edges())
+            {
+                const NavNode& to = nav.Nodes()[e.mTo];
+                const s32 drop = (to.mY - nav.Nodes()[e.mFrom].mY) * scale;
+                if (e.mKind == EdgeKind::eFall && d.mRegions[e.mFrom] == region && d.mRegions[e.mTo] != region && drop > 0 && drop <= 200 && !to.mHazard &&
+                    nav.CameraOf(to.mX, to.mY - 5) == cam && (bestFall < 0 || std::abs(to.mX - best->CentreX()) < std::abs(nav.Nodes()[bestFall].mX - best->CentreX())))
+                {
+                    bestFall = e.mTo;
+                }
+            }
+            if (bestFall >= 0)
+            {
+                askFrom = bestFall;
+            }
+        }
+    }
+    std::vector<Goap::Fact> pre{regionFact(askFrom), {Key::Mud(entity.mId), 0}};
     if (entity.mBlind && !blindWay.empty())
     {
         // From where it ends up, with its way open and the drills on it stopped
@@ -9296,6 +9693,26 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                         continue;
                     }
                     const Goap::Fact stopped{Key::Switch(drill->mSwitch), drill->mInputs[1] ? 1 : 0};
+                    // (unless nothing sets its switch back: a lever that only sets it on started it for good, and
+                    // the lead is under it as it runs (GoToTask's drills). FeeCo's lobby, Secret 26: Lever#22014 of
+                    // 81 opens the slam doors to the three and starts the drill of 1762; "carefully roll past the new
+                    // fast-moving drill ... lead them RUNNING past the drill". The rescue needed 81 off: none planned.)
+                    bool setBack = false;
+                    bool setOn = false;
+                    for (const Entity& by : world.mEntities)
+                    {
+                        if (by.mSwitch != drill->mSwitch || by.mGone || by.mKind == EntityKind::eDrill || by.mKind == EntityKind::eMudokon || by.mKind == EntityKind::eSlig)
+                        {
+                            continue;
+                        }
+                        const bool plain = by.mKind == EntityKind::eLever || by.mKind == EntityKind::ePullRing || by.mKind == EntityKind::eFootSwitch;
+                        setOn = setOn || (plain && by.mOp == 0);
+                        setBack = setBack || !plain || by.mOp != 0;
+                    }
+                    if (world.mFeeco && stopped.mValue == 0 && setOn && !setBack && world.Switch(drill->mSwitch) != 0)
+                    {
+                        continue;
+                    }
                     if (std::find(pre.begin(), pre.end(), stopped) == pre.end())
                     {
                         pre.push_back(stopped);
@@ -9377,10 +9794,36 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         // The portal isn't there until its switch is on
         pre.push_back({Key::Switch(best->mInputs[0]), 1});
     }
-    for (const s32 idx : bestAcross)
+    for (std::size_t at = 0; at < bestAcross.size(); at++)
     {
+        const s32 idx = bestAcross[at];
         s32 condSwitch = 0;
         s32 condValue = 0;
+        // (AE, saving them, the Brewery: a switch its way wants one way and then the other, two slam doors of one lever
+        // that open by turns, with that lever on its way between them: the first is what the plan wants, and it is flipped
+        // on the way, RescueTask. Zulag 5: the Slog pen's gates of switch 140, at 1062 and 762, lever #4002 at 912 between;
+        // led from the wheels to the portal at 412, "the goal can't be reached from here with the actions known".)
+        if (mSaves && nav.Input().mIsAe && world.mBrewery && entity.mLive && nav.Condition(nav.Edges()[idx], &condSwitch, &condValue) && condSwitch > 1 &&
+            std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(condSwitch), condValue ? 0 : 1}) != pre.end())
+        {
+            s32 leverSwitch = 0;
+            const Entity* lever = SwitchLever(world, condSwitch, entity.mHalf, &leverSwitch);
+            const s32 leverNode = lever && leverSwitch == condSwitch ? UseNode(nav, *lever, nullptr) : -1;
+            bool past = false;
+            bool between = false;
+            for (std::size_t k = 0; leverNode >= 0 && k < at; k++)
+            {
+                s32 sw = 0;
+                s32 value = 0;
+                const NavEdge& e = nav.Edges()[bestAcross[k]];
+                past = past || (nav.Condition(e, &sw, &value) && sw == condSwitch);
+                between = between || (past && (e.mTo == leverNode || e.mFrom == leverNode));
+            }
+            if (between)
+            {
+                continue;
+            }
+        }
         // (AE, saving them: not trap doors a zone over the screen opens by turns while he is on it: they drop it when they
         // open. Necrum's path 5, secret 12: "get them to Follow me onto the trapdoor".)
         const NavEdge& acrossEdge = nav.Edges()[idx];
@@ -9391,6 +9834,19 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         if (nav.Condition(nav.Edges()[idx], &condSwitch, &condValue) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(condSwitch), condValue}) == pre.end())
         {
             pre.push_back({Key::Switch(condSwitch), condValue});
+        }
+        // (AE, saving them, the Brewery: an electric wall on the way that another angry Mudokon's lever turns on and off:
+        // that one saved first, so that the wall stays as it is left. Zulag 6: #3014 and #3013 led left through the wall
+        // of switch 33 at 1300,980 while #3003 still worked lever #3002: Abe went through as it went off, and it came on
+        // again on the one behind him, "a Mudokon given up on died (killed 1)".)
+        if (mSaves && nav.Input().mIsAe && world.mBrewery && condSwitch > 1 && nav.BeamOf(acrossEdge) >= 0)
+        {
+            const auto worker = mCycledBy.find(condSwitch);
+            const Goap::Fact saved{Key::Mud(worker != mCycledBy.end() ? worker->second : 0), 1};
+            if (worker != mCycledBy.end() && worker->second != entity.mId && std::find(pre.begin(), pre.end(), saved) == pre.end())
+            {
+                pre.push_back(saved);
+            }
         }
     }
     // (AE, saving them: one penned in with a Slog by gates its own steps flip, FeeCo's Secret 21: worked from the floor
@@ -9411,6 +9867,40 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         add("Lead " + name + " past the Slog of its pen to BirdPortal#" + std::to_string(best->mId), penPre, effects, 600, penStep);
         d.mRescuable.push_back(entity.mId);
         return;
+    }
+    // (AE, saving them: a sad one kept for good by a Slig under an orb: that Slig shot by a raid first, SligBursts)
+    if (const Entity* keeper = SadKeeper(nav, world, entity))
+    {
+        if (!d.mStart.Has({Key::Mud(keeper->mId), 2}) && RaidCell(nav, world, d.mRegions, *keeper) >= 0)
+        {
+            pre.push_back({Key::Mud(keeper->mId), 2});
+        }
+    }
+    // (AE, saving them, in FeeCo: a Slig on its floor and screen, with an orb there so that it can't be taken over, and its
+    // beat all on that screen, is rid of first (lured off it, SligBursts): RescueTask's ClearSlig gives up on it. The lobby's
+    // Secret 26, Slig#23005 of 1962..2162,460 under the orb of 2166,300: planned without the lure, every rescue failed with
+    // "a Slig that can't be taken over watches ... and never leaves its screen".)
+    if (mSaves && nav.Input().mIsAe && world.mFeeco)
+    {
+        const s32 mudCam = nav.CameraOf(entity.mLive ? entity.mLiveX : entity.CentreX(), (entity.mLive ? entity.mLiveY : entity.mY2) - 5);
+        for (const Entity& slig : world.mEntities)
+        {
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != entity.mHalf || slig.mBeatMax <= slig.mBeatMin ||
+                std::abs(slig.mY2 - (entity.mLive ? entity.mLiveY : entity.mY2)) > 30 || nav.CameraOf(slig.mBeatMin, slig.mY2 - 5) != mudCam || nav.CameraOf(slig.mBeatMax, slig.mY2 - 5) != mudCam ||
+                d.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                continue;
+            }
+            bool orb = false;
+            for (const Entity& e : world.mEntities)
+            {
+                orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == mudCam);
+            }
+            if (orb)
+            {
+                pre.push_back({Key::Mud(slig.mId), 2});
+            }
+        }
     }
     add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4, step);
     d.mRescuable.push_back(entity.mId);
@@ -9871,6 +10361,49 @@ void Domain::Builder::Exits()
     }
 }
 
+// AE, saving them, in FeeCo's lobby (World::mFeecoLobby): another Slig awake on the screen of this one, of its scale (where
+// each is now), or null. Only there: anywhere in FeeCo it took the farts at path 1's exit Sligs (Brew#3000) out of the plan,
+// and the run walked into them, stuck at 1962,1480 (full run smg17). The lobby's Secret 26, the Sligs of 1587..1712,360
+// and 1562..1712,460: a fart at one turns them both (measured, none lived),
+// one taken over is shot by the other, and the top one let down its trap door lives on the floor of the other.
+static const Entity* FeecoScreenMate(const NavGraph& nav, const World& world, bool saves, const Entity& slig)
+{
+    if (!nav.Input().mIsAe || !saves || !world.mFeecoLobby || slig.mKind != EntityKind::eSlig || slig.mGone)
+    {
+        return nullptr;
+    }
+    const s32 cam = nav.CameraOf(slig.mLive ? slig.mLiveX : slig.CentreX(), (slig.mLive ? slig.mLiveY : slig.mY2) - 5);
+    for (const Entity& other : world.mEntities)
+    {
+        if (other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mState != 1 && other.mHalf == slig.mHalf &&
+            nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam)
+        {
+            return &other;
+        }
+    }
+    return nullptr;
+}
+
+// AE, saving them, in FeeCo: a Mudokon not yet saved on the floor of this Slig, near enough for a fart's blast at it. The
+// lobby's Secret 26: the fart from 1687,360 at Slig#23005 went off at 2145,433 and killed a Mudokon of 2062..2112,460.
+static bool FeecoMudokonsBy(const NavGraph& nav, const World& world, bool saves, const Entity& slig)
+{
+    if (!nav.Input().mIsAe || !saves || !world.mFeecoLobby || slig.mKind != EntityKind::eSlig)
+    {
+        return false;
+    }
+    for (const Entity& m : world.mEntities)
+    {
+        const s32 mx = m.mLive ? m.mLiveX : m.CentreX();
+        const s32 my = m.mLive ? m.mLiveY : m.mY2;
+        if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == slig.mHalf && std::abs(my - slig.mY2) <= 40 && mx >= slig.mBeatMin - 150 && mx <= slig.mBeatMax + 150)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // A Slig that walks over a trap door a lever opens
 void Domain::Builder::TrapDoorSligs()
 {
@@ -10062,7 +10595,12 @@ void Domain::Builder::TrapDoorSligs()
                 drop.mEntity = lever.mId;
                 drop.mOther = slig.mId;
                 drop.mEdge = static_cast<s32>(fi);
-                const Goap::Fact down{Key::Mud(slig.mId), 2};
+                // (AE, saving them, in FeeCo: down onto the floor of another Slig of its screen it lives on, off its own
+                // floor (its hazard), to be taken over there with the other: the lobby's Secret 26, "pull the ring when the
+                // Slig is over the trapdoor ... possess both Sligs from up here")
+                const Entity* mate = FeecoScreenMate(nav, world, mSaves, slig);
+                const bool toMate = mate && mate->mY2 - door.mY1 > 40 && mate->mY2 - door.mY1 < 160;
+                const Goap::Fact down = toMate ? Goap::Fact{Key::Switch(World::HazardSwitch(slig.mId)), 1} : Goap::Fact{Key::Mud(slig.mId), 2};
                 // (through a door a timer opens it is not let down at all: see below)
                 if (door.mSwitch == lever.mSwitch)
                 add(std::string(door.mKind == FeatureKind::eSaw ? "Saw Slig#" : "Drop Slig#") + std::to_string(slig.mId) + (door.mKind == FeatureKind::eSaw ? " with the meat saw at " : " through the trap door at ") + std::to_string(dx) + "," + std::to_string(door.mY1) + " with Lever#" + std::to_string(lever.mId), {regionFact(at)}, {down}, 400, drop);
@@ -10108,6 +10646,18 @@ void Domain::Builder::TrapDoorSligs()
                     }
                     const NavNode& from = nav.Nodes()[nav.Edges()[s.mEdge].mFrom];
                     const NavNode& to = nav.Nodes()[nav.Edges()[s.mEdge].mTo];
+                    // (FeeCo's, down onto the other's floor: its beat on its own floor is kept off till then, from any floor,
+                    // but for the ring's cell and the shadows, the way to the ring: the lobby's Secret 26, along the floor
+                    // of 1587..1712,360 from 1737 he was shot, "drop down ... into the shadows ... hoist up ... pull the ring")
+                    if (toMate)
+                    {
+                        if (to.mHalf == door.mHalf && std::abs(to.mY - door.mY1) <= 30 && to.mX >= slig.mBeatMin - 12 && to.mX <= slig.mBeatMax + 12 && !to.mHidden &&
+                            nav.Edges()[s.mEdge].mTo != at)
+                        {
+                            a.mPre.push_back(down);
+                        }
+                        continue;
+                    }
                     if (to.mHalf == door.mHalf && std::abs(to.mY - door.mY1) <= 30 && std::abs(to.mX - dx) <= 450 && std::abs(from.mY - door.mY1) > 30)
                     {
                         a.mPre.push_back(down);
@@ -11299,6 +11849,35 @@ void Domain::Builder::PenGates()
                     }
                 }
             }
+            // (Brewery, save_all: and on from there by any way that does not go back up over the stretch's floor. Zulag
+            // 7's third Slog screen: the door's crossing lands on the floor by it, the ring is pulled from the lift
+            // beyond, and the lift goes on down to the next Slogs; the Slog comes after him down the shaft.)
+            if (mWorld.mOpenGatesPen && !out.empty())
+            {
+                std::map<s32, s32> top;
+                for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+                {
+                    const auto was = top.find(d.mRegions[n]);
+                    if (was == top.end() || nav.Nodes()[n].mY < was->second)
+                    {
+                        top[d.mRegions[n]] = nav.Nodes()[n].mY;
+                    }
+                }
+                grew = true;
+                while (grew)
+                {
+                    grew = false;
+                    for (const NavEdge& e : mEdges)
+                    {
+                        const s32 from = d.mRegions[e.mFrom];
+                        const s32 to = d.mRegions[e.mTo];
+                        if (out.count(from) != 0 && inside.count(to) == 0 && top[to] >= floorY - 10 && out.insert(to).second)
+                        {
+                            grew = true;
+                        }
+                    }
+                }
+            }
             // (shut from out there)
             bool lever = false;
             for (const Goap::Action& a : d.mActions)
@@ -11327,6 +11906,12 @@ void Domain::Builder::PenGates()
                     s32 open = 0;
                     const NavEdge& e = mEdges[step.mEdge];
                     if (inside.count(d.mRegions[e.mTo]) != 0 || (gateOf(e, esw, open) && esw == sw))
+                    {
+                        continue;
+                    }
+                    // (Brewery, save_all: along the stretch's own floor is his way from the gate to its ring. Zulag 7's
+                    // third screen: the ring is pulled from the lift a few steps past the door.)
+                    if (mWorld.mOpenGatesPen && nav.Nodes()[e.mTo].mHalf == slog.mHalf && std::abs(nav.Nodes()[e.mTo].mY - floorY) <= 10)
                     {
                         continue;
                     }
@@ -12426,11 +13011,209 @@ void Domain::Builder::KennelLure(const Entity& slig)
         {{Key::Mud(slig.mId), 2}, {Key::Switch(slig.mSwitch), 1}, {Key::Switch(World::KennelSwitch(static_cast<std::size_t>(kennel))), 1}}, 1200, step);
 }
 
+// AE, saving them: Bonewerkz' Secret 22. A sad Mudokon kept for good by an awake Slig on its floor, its beat all on one
+// screen under a security orb (no chanting there): that Slig is shot out of the screen from behind by another taken over
+// somewhere else and sent round by teleporters (ClearSligTask's raid). The keeper, or null.
+static const Entity* SadKeeper(const NavGraph& nav, const World& world, const Entity& mud)
+{
+    if (!nav.Input().mIsAe || !nav.Input().mSaves || !mud.mSad || mud.mGone)
+    {
+        return nullptr;
+    }
+    const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
+    const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
+    const s32 cam = nav.CameraOf(mx, my - 5);
+    bool orb = false;
+    for (const Entity& o : world.mEntities)
+    {
+        orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
+    }
+    if (!orb)
+    {
+        return nullptr;
+    }
+    for (const Entity& k : world.mEntities)
+    {
+        if (k.mKind != EntityKind::eSlig || k.mGone || k.mState == 1 || k.mSwitch > 1 || k.mHalf != mud.mHalf || k.mBeatMax <= k.mBeatMin)
+        {
+            continue;
+        }
+        const s32 kx = k.mLive ? k.mLiveX : k.CentreX();
+        const s32 ky = k.mLive ? k.mLiveY : k.mY2;
+        if (std::abs(ky - my) <= 45 && std::abs(kx - mx) < 450 && nav.CameraOf(kx, ky - 5) == cam && nav.CameraOf(k.mBeatMin, ky - 5) == cam && nav.CameraOf(k.mBeatMax, ky - 5) == cam)
+        {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+// ... whether a Slig taken over on the floor `line` gets to a background floor the keeper can be shot from (in front of it,
+// within a shot's reach of its beat), by teleporters with levers and drops off its floors' ends
+static bool RaidReaches(const NavGraph& nav, const World& world, s32 line, const Entity& keeper)
+{
+    std::vector<s32> seen{line};
+    const s32 ky = keeper.mLive ? keeper.mLiveY : keeper.mY2;
+    for (std::size_t q = 0; q < seen.size() && q < 12; q++)
+    {
+        const s32 at = seen[q];
+        s32 x1 = 1 << 30;
+        s32 x2 = -(1 << 30);
+        s32 y = 0;
+        bool half = false;
+        for (const NavNode& n : nav.Nodes())
+        {
+            if (n.mLine == at)
+            {
+                x1 = std::min(x1, n.mX);
+                x2 = std::max(x2, n.mX);
+                y = n.mY;
+                half = n.mHalf;
+            }
+        }
+        if (x1 > x2)
+        {
+            continue;
+        }
+        if (half && !keeper.mHalf && std::abs(ky - y) < 120 && keeper.mBeatMax >= x1 - 25 && keeper.mBeatMin <= x2 + 25)
+        {
+            return true;
+        }
+        const auto push = [&seen](s32 l)
+        {
+            if (l >= 0 && std::find(seen.begin(), seen.end(), l) == seen.end())
+            {
+                seen.push_back(l);
+            }
+        };
+        for (const Entity& t : world.mEntities)
+        {
+            if (t.mKind != EntityKind::eTeleporter || t.mHalf != half || std::abs(t.mY2 - y) > 30 || t.CentreX() < x1 - 15 || t.CentreX() > x2 + 15 || t.mSwitch <= 1)
+            {
+                continue;
+            }
+            bool lever = false;
+            for (const Entity& l : world.mEntities)
+            {
+                lever = lever || (l.mKind == EntityKind::eLever && l.mSwitch == t.mSwitch && l.mHalf == t.mHalf && std::abs(l.mY2 - t.mY2) <= 30);
+            }
+            for (const Entity& d : lever ? world.mEntities : NoneOf<Entity>())
+            {
+                if (d.mKind == EntityKind::eTeleporter && &d != &t && d.mCamera == t.mInputs[0] && d.mInputs[1] == t.mInputs[2])
+                {
+                    const s32 node = nav.NodeAt(d.CentreX(), d.mY2, d.mHalf, 30);
+                    push(node < 0 ? -1 : nav.Nodes()[node].mLine);
+                }
+            }
+        }
+        for (const NavEdge& e : nav.Edges())
+        {
+            const NavNode& from = nav.Nodes()[e.mFrom];
+            const NavNode& to = nav.Nodes()[e.mTo];
+            if (e.mKind == EdgeKind::eFall && !e.mHung && e.mWell < 0 && from.mLine == at && to.mHalf == from.mHalf && to.mY > from.mY + 30)
+            {
+                push(to.mLine);
+            }
+        }
+    }
+    return false;
+}
+
+// ... and the cell to chant from for it: on a screen with no orb, where every awake Slig there gets round to it, off their
+// floors (at the other scale, the chant takes one of them all the same: Abe::FindObjectToPossess). -1: none.
+static s32 RaidCell(const NavGraph& nav, const World& world, const std::vector<s32>& regions, const Entity& keeper)
+{
+    const s32 kcam = nav.CameraOf(keeper.mLive ? keeper.mLiveX : keeper.CentreX(), (keeper.mLive ? keeper.mLiveY : keeper.mY2) - 5);
+    std::map<s32, std::vector<const Entity*>> byCam;
+    for (const Entity& s : world.mEntities)
+    {
+        if (s.mKind != EntityKind::eSlig || s.mGone || s.mState == 1 || s.mSwitch > 1 || s.mId == keeper.mId)
+        {
+            continue;
+        }
+        const s32 sx = s.mLive ? s.mLiveX : s.CentreX();
+        const s32 sy = s.mLive ? s.mLiveY : s.mY2;
+        byCam[nav.CameraOf(sx, sy - 5)].push_back(&s);
+    }
+    for (const auto& cam : byCam)
+    {
+        if (cam.first == kcam)
+        {
+            continue;
+        }
+        bool orb = false;
+        for (const Entity& o : world.mEntities)
+        {
+            orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam.first);
+        }
+        bool all = !orb && world.mGlukkons.empty();
+        bool scaleOf[2] = {false, false};
+        for (const Entity* s : all ? cam.second : std::vector<const Entity*>())
+        {
+            const s32 sx = s->mLive ? s->mLiveX : s->CentreX();
+            const s32 sy = s->mLive ? s->mLiveY : s->mY2;
+            const s32 node = nav.NodeAt(sx, sy, s->mHalf, 30);
+            all = all && node >= 0 && RaidReaches(nav, world, nav.Nodes()[node].mLine, keeper);
+            scaleOf[s->mHalf ? 1 : 0] = true;
+        }
+        if (!all)
+        {
+            continue;
+        }
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (nav.CameraOf(c.mX, c.mY - 5) != cam.first || c.mRide || c.mHazard || c.mLow || nav.AtScreenEdge(static_cast<s32>(n)) || regions[n] < 0)
+            {
+                continue;
+            }
+            // (none of his scale there, so that it is one of them the chant takes; or off their floors)
+            bool clear = !scaleOf[c.mHalf ? 1 : 0];
+            if (!clear)
+            {
+                clear = true;
+                for (const Entity* s : cam.second)
+                {
+                    clear = clear && !(s->mHalf == c.mHalf && std::abs((s->mLive ? s->mLiveY : s->mY2) - c.mY) <= 45);
+                }
+            }
+            if (clear)
+            {
+                return static_cast<s32>(n);
+            }
+        }
+    }
+    return -1;
+}
+
 void Domain::Builder::SligBursts()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
+    // (AE, saving them: the raid on a sad Mudokon's keeper, SadKeeper. Bonewerkz' Secret 22: "possess a Slig from the
+    // background. Kill the other Slig and pull the lever at the bottom from the right side to teleport to the background and
+    // join Abe. Go left and shoot the Sligs in the foreground".)
+    std::set<u32> raided;
+    for (const Entity& mud : world.mEntities)
+    {
+        const Entity* keeper = mud.mKind == EntityKind::eMudokon ? SadKeeper(nav, world, mud) : nullptr;
+        if (!keeper || !raided.insert(keeper->mId).second || d.mStart.Has({Key::Mud(keeper->mId), 2}))
+        {
+            continue;
+        }
+        const s32 cell = RaidCell(nav, world, d.mRegions, *keeper);
+        if (cell < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eBurstSlig;
+        step.mEntity = 0;
+        step.mEdge = cell;
+        add("Raid on Slig#" + std::to_string(keeper->mId) + " by a Slig taken over from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY), {regionFact(cell), {Key::Mud(keeper->mId), 0}},
+            {{Key::Mud(keeper->mId), 2}}, 1500, step);
+    }
     for (const Entity& slig : world.mEntities)
     {
         // (AO: one a spawner has made, there now: as any other. Zulag 3's path 7, the Slig the lever of 74 sends down on the
@@ -12455,8 +13238,11 @@ void Domain::Builder::SligBursts()
         }
         // (AO: two on a screen, the other shoots the one taken over, and is taken over next: "possess a Slig. When he gets
         // shot, possess the other and kill him", Zulag 3's Door #3, path 9's Sligs of 355 and 403 by the lever of 305)
+        // (AE, saving them, in FeeCo as well: the lobby's Secret 26, "possess both Sligs from up here", the one taken over
+        // first shot by the other. Measured from 1562,360 with both on 460.)
+        const Entity* feecoMate = FeecoScreenMate(nav, world, mSaves, slig);
         u32 pair = 0;
-        if (!alone && !nav.Input().mIsAe)
+        if (!alone && (!nav.Input().mIsAe || feecoMate))
         {
             s32 others = 0;
             for (const Entity& other : world.mEntities)
@@ -12562,7 +13348,11 @@ void Domain::Builder::SligBursts()
         // over from. The Paramonian Temple's path 1, the Slig of 2588 by the lift, with the orb of 2634: "head right and get
         // the Slig to follow you. Run back and jump in the well to reappear in the background where you can safely chant to
         // possess your host".)
-        if (!nav.Input().mIsAe && !orbs.empty() && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0)
+        // (AE, saving them, the same: FeeCo's lobby, Secret 26, the Slig of 1962..2162,460 under the orb of 2166,300, "Wait at
+        // the edge for the Slig there to notice you, then step back into the previous screen and climb up to the first
+        // ledge. When the Slig who is chasing you runs onto the screen, he'll get chopped up by the drill." Measured: gone
+        // off its screen in its wait after "Freeze" it comes, later it is gone with the screen.)
+        if ((!nav.Input().mIsAe || (nav.Input().mSaves && world.mFeeco)) && !orbs.empty() && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0)
         {
             const s32 from = SligNode(nav, slig);
             for (std::size_t n = 0; n < nav.Nodes().size() && from >= 0 && !lured; n++)
@@ -12636,9 +13426,32 @@ void Domain::Builder::SligBursts()
                     lure.mEdge = at;
                     lure.mOther = over.mX < node.mX ? 1 : 0;
                     lure.mTarget = static_cast<u32>(hide) + 1;
+                    // (AE, saving them, in FeeCo: its way after him goes under a drill at work, which it runs into: dead then.
+                    // The lobby's Secret 26, the Slig of 1962 into the drill of 1762.)
+                    std::vector<Goap::Fact> lureGives = orbs;
+                    // (its way along its floor on the next screen, past where the path to that screen ends: v103 looked at
+                    // that path only, which stops at the screen's edge, short of the drill)
+                    bool drilled = false;
+                    for (std::size_t m = 0; nav.Input().mIsAe && world.mFeeco && m < nav.Nodes().size() && !drilled; m++)
+                    {
+                        const NavNode& c = nav.Nodes()[m];
+                        if (c.mHalf != slig.mHalf || std::abs(c.mY - sy) > 10 || nav.CameraOf(c.mX, c.mY - 5) != nextCam || (c.mX - over.mX) * (over.mX - node.mX) < 0)
+                        {
+                            continue;
+                        }
+                        for (s32 high = 0; high < 2 && !drilled; high++)
+                        {
+                            const Entity* drill = Domain::DrillAt(nav, world, static_cast<s32>(m), high != 0);
+                            drilled = drill && drill->mHalf == slig.mHalf && world.SweepRuns(*drill);
+                        }
+                    }
+                    if (drilled)
+                    {
+                        lureGives.push_back({Key::Mud(slig.mId), 2});
+                    }
                     add("Lure Slig#" + std::to_string(slig.mId) + " off its screen, seen from " + std::to_string(nav.Nodes()[at].mX) + "," + std::to_string(nav.Nodes()[at].mY) + ", to " +
-                            std::to_string(nav.Nodes()[hide].mX) + "," + std::to_string(nav.Nodes()[hide].mY),
-                        {regionFact(at), {Key::Mud(slig.mId), 0}}, orbs, 1500, lure);
+                            std::to_string(nav.Nodes()[hide].mX) + "," + std::to_string(nav.Nodes()[hide].mY) + (drilled ? " into the drill" : ""),
+                        {regionFact(at), {Key::Mud(slig.mId), 0}}, lureGives, 1500, lure);
                     lured = true;
                 }
             }
@@ -12687,7 +13500,22 @@ void Domain::Builder::SligBursts()
                 {
                     byWall = byWall || (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == node.mHalf && node.mX >= f.mX1 - 40 && node.mX <= f.mX2 + 40 && node.mY >= f.mY1 && node.mY - 40 <= f.mY2);
                 }
-                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || nodeOrb || byWall || std::abs(node.mY - sy) <= 40 || !regions.insert(d.mRegions[n]).second)
+                // (FeeCo's pair: off the floor of each. The two on two floors: from the top one's, once it is let down its
+                // trap door onto the other's (TrapDoorSligs), over the other by more than its floor.)
+                bool offPair = true;
+                s32 pairTop = 0;
+                if (feecoMate && pair != 0)
+                {
+                    const s32 py = feecoMate->mLive ? feecoMate->mLiveY : feecoMate->mY2;
+                    offPair = std::abs(node.mY - py) > 40;
+                    if (std::abs(py - sy) > 40)
+                    {
+                        pairTop = static_cast<s32>(py < sy ? pair : slig.mId);
+                        offPair = node.mY < std::max(py, sy) - 40;
+                    }
+                }
+                if ((node.mHalf != slig.mHalf) != (pass == 1) || node.mRide || node.mHazard || node.mLow || atEdge || (nodeCam != cam && !beatCam) || nodeOrb || byWall ||
+                    (std::abs(node.mY - sy) <= 40 && pairTop == 0) || !offPair || !regions.insert(d.mRegions[n]).second)
                 {
                     continue;
                 }
@@ -12736,6 +13564,10 @@ void Domain::Builder::SligBursts()
                 {
                     step.mPair = pair + 1;
                     pre.push_back({Key::Mud(pair), 0});
+                    if (pairTop != 0)
+                    {
+                        pre.push_back({Key::Switch(World::HazardSwitch(static_cast<u32>(pairTop))), 1});
+                    }
                     add("Take over Slig#" + std::to_string(slig.mId) + " for Slig#" + std::to_string(pair) + " to shoot, then that one, from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre,
                         {{Key::Mud(slig.mId), 2}, {Key::Mud(pair), 2}}, 900, step);
                     continue;
@@ -16062,6 +16894,13 @@ void Domain::Builder::Fliers()
                                     std::abs(flier.CentreX() - spawner.CentreX()) + std::abs((flier.mY1 + flier.mY2) / 2 - (spawner.mY1 + spawner.mY2) / 2) <= 1000);
         }
         const bool wantsOn = !turnedOn && canTurnOn && !onItsWay && !mapFlier;
+        // (AE, saving them, the Brewery: one off with nothing in the plan to turn it on, and no flying Slig of the map's by it:
+        // nothing to be had of it. Zulag 2's spawner #2005, of switch 4 that a lever only a flying Slig gets to turns on: had
+        // pull the lever by the Mudokons' cage, he waited 3,300 frames for it, and the path was given up.)
+        if (mSaves && nav.Input().mIsAe && world.mBrewery && !turnedOn && !canTurnOn && !onItsWay && !mapFlier)
+        {
+            continue;
+        }
         // The cells he can get to without going onto the floor of any of those Sligs
         const std::vector<FlierTarget> targets = FlierTargets(nav.Input(), world, spawner);
         // (where he stands on the floor of one of them there is no bombing it from, but a lever or a lock the
@@ -16687,6 +17526,11 @@ void Domain::Builder::BrewMachines()
             }
             const bool mine = target.mKind == EntityKind::eMine;
             const bool slig = target.mKind == EntityKind::eSlig && world.mFleechKilled.count(target.mId) == 0;
+            // (AE, saving them, in FeeCo: not at one with another Slig on its screen, as below)
+            if (slig && (FeecoScreenMate(nav, world, mSaves, target) || FeecoMudokonsBy(nav, world, mSaves, target)))
+            {
+                continue;
+            }
             // (or a security orb: gone, he can chant on its screen. Terminal 5: "Fart and possess it, and fly it up
             // top to blow up the Chant Protector on the screen above".)
             const bool orbTarget = target.mKind == EntityKind::eSecurityOrb;
@@ -16809,6 +17653,13 @@ void Domain::Builder::BrewMachines()
             {
                 continue;
             }
+            // (AE, saving them, in FeeCo: not at one with another Slig on its screen. The lobby's Secret 26: from 1812,460 at
+            // the Slig of 1562..1712,460, 31 starts measured, none lived: the fart's noise turns one that faces away, and
+            // the other shoots)
+            if (isSlig && (FeecoScreenMate(nav, world, mSaves, orb) || FeecoMudokonsBy(nav, world, mSaves, orb)))
+            {
+                continue;
+            }
             const FartFlight::Point to{orb.CentreX(), isSlig ? orb.mY2 - 25 : orb.mY2 + 14};
             std::set<s32> regions;
             for (std::size_t ai = 0; ai < before; ai++)
@@ -16884,6 +17735,13 @@ void Domain::Builder::BrewMachines()
                 {
                     const s32 margin = b.mDrift256 != 0 ? 100 : 60;
                     watched = watched || (b.mHalf == n.mHalf && n.mY >= b.mY1 - 10 && n.mY <= b.mY2 + 60 && n.mX >= b.mMinX - margin && n.mX <= b.mMaxX + margin);
+                }
+                // (AE, saving them, in FeeCo: nor on the floor of an awake Slig with another on its screen, as Secret 26's
+                // lobby: from 1862,360 at the orb of 2166, the Slig of 1587..1712,360 turned to him in the fart's 30 frames
+                // and shot, four times in four)
+                for (const Entity& e : world.mEntities)
+                {
+                    watched = watched || (e.mKind == EntityKind::eSlig && e.mHalf == n.mHalf && std::abs(e.mY2 - n.mY) <= 10 && nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(n.mX, n.mY - 5) && FeecoScreenMate(nav, world, mSaves, e));
                 }
                 if (watched)
                 {
@@ -17080,7 +17938,10 @@ void Domain::Builder::PantsSligs()
     {
         // (gone, or dropped through a trap door: World::mFleechKilled holds whatever was got rid of that way)
         // (or seen on a floor under the one it was put on: down a trap door whoever opened it)
-        if (slig.mKind == EntityKind::eSlig && (slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mLive && (slig.mLiveY - slig.mY2) * (slig.mHalf ? 2 : 1) > 60)))
+        // (AE, saving them, in FeeCo: not one down there with another Slig of its screen, which is taken over with it: the
+        // lobby's Secret 26, the top Slig let down its trap door onto the floor of the other)
+        const bool withMate = slig.mLive && FeecoScreenMate(mNav, world, mSaves, slig) != nullptr;
+        if (slig.mKind == EntityKind::eSlig && (slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mLive && !withMate && (slig.mLiveY - slig.mY2) * (slig.mHalf ? 2 : 1) > 60)))
         {
             d.mStart.Set(Key::Mud(slig.mId), 2);
         }
@@ -18284,6 +19145,20 @@ bool Domain::SightBlocked(const NavInput& in, bool half, s32 x1, s32 y1, s32 x2,
         const s32 c = side(line.mX1, line.mY1, line.mX2, line.mY2, x1, y1);
         const s32 e = side(line.mX1, line.mY1, line.mX2, line.mY2, x2, y2);
         if (a * b < 0 && c * e < 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half)
+{
+    for (const NavFeature& door : nav.Input().mFeatures)
+    {
+        const s32 dx = (door.mX1 + door.mX2) / 2;
+        if (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - floorY) <= 30 &&
+            (world.Switch(door.mSwitch) != 0) != door.mStartClosed && dx > std::min(x1, x2) && dx < std::max(x1, x2))
         {
             return true;
         }

@@ -3033,10 +3033,19 @@ void NavGraph::Build(const NavInput& input)
                 const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
                 const s32 scale = n.mHalf ? 2 : 1;
                 bool clear = !WallBetween(n.mX, n.mX + dir * step * 4, n.mY, n.mHalf, mInput.mHopHighWallRay ? 50 / scale : 0);
+                // (AE, saving them: over a scrap of floor at his own height across the gap, that ends before he starts to drop:
+                // he goes over it level and on down. Measured in the Barracks' path 5, the guide's Secret 19 ("jump into the
+                // well"): off 3137,2180 over the floor of 3175..3200 down at 3237,2300, by the well at 3312. Without it the
+                // Mudokons' floor was "a floor he can't get to", and the way back was the hops by the flying mines, 15 deaths.)
+                const bool overScrap = mInput.mIsAe && mInput.mSaves && FloorNear(n.mX + dir * step, n.mY, n.mHalf, 12, nullptr) < 0;
+                bool flewOver = false;
                 for (s32 k = 1; k <= 3 && clear; k++)
                 {
                     s32 gy = 0;
-                    clear = FloorNear(n.mX + dir * k * step, n.mY, n.mHalf, 12, &gy) < 0;
+                    const s32 line = FloorNear(n.mX + dir * k * step, n.mY, n.mHalf, 12, &gy);
+                    const NavLine* scrap = line >= 0 ? &mInput.mLines[line] : nullptr;
+                    clear = line < 0 || (overScrap && k >= 2 && (dir > 0 ? std::max(scrap->mX1, scrap->mX2) < n.mX + kDrop[0][0] / scale : std::min(scrap->mX1, scrap->mX2) > n.mX - kDrop[0][0] / scale));
+                    flewOver = flewOver || line >= 0;
                 }
                 // A ledge at his own height four cells off is what he comes down on instead (Necrum's path 6, from
                 // ledge to ledge at 1187 and 1287: there is a hoist at its end, no edge marker)
@@ -3134,6 +3143,7 @@ void NavGraph::Build(const NavInput& input)
                             AddEdge(edges, from, to, EdgeKind::eHop, kHopCost + 10 + (k >= kDropFloor && well < 0 ? kFarHop : 0), -1, left);
                             // (the well he falls into, if it is one)
                             edges.back().mWell = well;
+                            edges.back().mOverScrap = flewOver;
                             // (and a running jump off the same end, where the floor behind is a run-up: further
                             // out, and down at a run's pace with no crouch first. Measured in Bonewerkz' Executive
                             // Office, `rd.txt`, off 1762,100 to the floor at 200: level for 102, down at 1887, 125
@@ -3303,7 +3313,11 @@ void NavGraph::Build(const NavInput& input)
             for (std::size_t fi = 0; (!mInput.mIsAe || mInput.mSaves) && fi < mInput.mFeatures.size(); fi++)
             {
                 const NavFeature& f = mInput.mFeatures[fi];
-                if (f.mKind != FeatureKind::eEdge || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
+                // (AE, saving them: the top of a hoist too, from a shadow. FeeCo's lobby, Secret 26: "from the edge of the
+                // shadows ... hop to hang from the far ledge. Drop down when he isn't looking": off 1837,360 he hangs at
+                // 1737,359 from the hoist of 1725..1749 every time, measured, and the Slig of the floor at 360 doesn't see him there)
+                const bool hoistTop = mInput.mIsAe && mInput.mFeeco && n.mHidden && f.mKind == FeatureKind::eHoist;
+                if ((f.mKind != FeatureKind::eEdge && !hoistTop) || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
                 {
                     continue;
                 }
@@ -3323,7 +3337,9 @@ void NavGraph::Build(const NavInput& input)
                 const s32 drop = (by - f.mY1) * (mInput.mIsAe && n.mHalf ? 2 : 1);
                 if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && drop <= (mInput.mIsAe ? 180 : 130))
                 {
-                    AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
+                    // (from the shadow, before the way that is seen: off the end of the floor out of it, onto the ledge and
+                    // down its hoist. Costed as that one, he took it and was shot on the ledge, 11 times.)
+                    AddEdge(edges, from, below, EdgeKind::eHop, hoistTop ? kHopCost / 2 : kHopCost + 80, -1, left);
                     edges.back().mHung = true;
                 }
             }

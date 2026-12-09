@@ -69,6 +69,8 @@ static const u32 kRing = 12;
 static const u32 kRodeOut = 13;
 // The game's end has been set going (AO: the switch GameEnderController waits for, Domain's GameEnd)
 static const u32 kGameEnded = 14;
+// AE (the Brewery): he has a healing ring from a ring giver (World::mHealing): a chant cures the sick Mudokons in reach and uses it up
+static const u32 kHealing = 15;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
@@ -270,6 +272,7 @@ enum class StepKind : u8
     eHangDrillSlig, // AE, saving them: up the hoist mTarget to hang from a ledge, the hop mEdge from there over to hang from the end
                     // of the floor of Slig mOther as it turns its back, and up again as it next turns its back to pull lever
                     // mEntity there: the drill it drops lands on the Slig (Domain's HangDrillSligs, HangDrillSligTask)
+    eHealRing,      // AE, the Brewery: from the cell mEdge on its screen, hello to the ring giver Mudokon mEntity: the healing ring
 };
 
 // What a planned action means to the bot
@@ -1009,6 +1012,9 @@ struct Domain final
     // otherScreen: down on a screen that is not the one he throws from is as good (for Slogs that wait behind
     // something and find the bone when he comes onto their screen)
     static bool BoneThrow(const NavGraph& nav, s32 node, s32 x1, s32 x2, s32 floorY, u32& aim, s32& frames, s32* downX = nullptr, const std::function<bool(s32 downX)>& wanted = nullptr, bool otherScreen = false, const World* world = nullptr);
+    // A slam door (a solid barrier of a switch) shut across the floor at floorY between x1 and x2: what is on one side
+    // can't get to the other
+    static bool ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half);
     static std::vector<ThrowSpot> ThrowSpots(const NavGraph& nav, s32 x, s32 y, bool half, const World* world = nullptr);
     // A Mudokon that pulls the lever by it in anger, and has not been told sorry
     static bool AngryWorker(const Entity& mud);

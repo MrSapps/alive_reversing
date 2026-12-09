@@ -16,6 +16,7 @@
 #include "SligCycle.hpp"
 #include "BombCycle.hpp"
 #include "Task.hpp"
+#include <array>
 #include <map>
 #include <memory>
 #include <set>
@@ -117,6 +118,8 @@ struct BotMemory
     // AE, saving them, the Barracks: the screens (the path, the camera) where a task ran out of steps under Sligs in the
     // background: those Sligs are taken over and burst first there (Bot::PlanGoals)
     std::set<std::pair<s32, s32>> mZStalled;
+    // (the edges BanZEdge banned, by level*1000+path and camera)
+    std::map<std::pair<s32, s32>, std::set<s32>> mZBans;
     // (the rescued count when given-up goals were last looked at again: Bot::PlanGoals)
     s32 mRevivedAtRescued = -1;
     s32 mGoalStartsRescued = -1;
@@ -189,6 +192,17 @@ struct BotMemory
     // The frame Hurry's naked Slig was last seen on its way
     u32 mHurryFrame = 0;
     bool mHurrySeen = false;
+    // AE, saving them: run until this frame, after a teleporter onto a floor a Slig walks (TeleRun)
+    u32 mTeleRunUntil = 0;
+    s32 mTeleOffDir = 0;
+    u32 mTeleRunFrom = 0;
+    u32 mTeleOffDoneAt = 0;
+    s32 mTeleLandX = 0;
+    s32 mTeleLandY = 0;
+    // AE, saving them: where each Slig was seen to turn round (left end, right end) and which way it last faced, kept over
+    // rewinds (its beat is the same each time): GoToTask::TeleBehind
+    mutable std::map<u32, std::array<s32, 2>> mSligTurnsSeen;
+    mutable std::map<u32, bool> mSligFacesSeen;
     s32 mLastMines = 0;
     std::map<s32, s32> mBlockedWalks;
     s32 mLastKilled = 0;
@@ -565,6 +579,9 @@ public:
     // The cell Abe stands in, or -1
     s32 AbeNode() const;
     void BanEdge(s32 edge);
+    // AE, saving them: banned for the Sligs in the background of the screen of cell `at` (ZWatched), and open again once those
+    // are gone (Replan)
+    void BanZEdge(s32 edge, s32 at);
     // AO: a way the flying mines leave no time for: kept for the planner as one that wants them gone (World::mMineBlocked)
     // where there are moving bombs on its screen to throw rocks at, else banned. True when it was kept.
     bool MineBlockEdge(s32 edge);
@@ -686,6 +703,7 @@ public:
     // for the rest of the visit (PathKnowledge::mDovesLet), for a task whose lever is down there and off the portal's
     // screen again after (WallFryTask)
     void LetDovesDownTo(s32 node);
+    bool LetDovesFromHere();
     void SayStandUp(const Prim& prim, const std::string& who);
     std::string mStandUpSaid;
     // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
@@ -786,6 +804,56 @@ public:
     // come by it (armed, it stands 15 frames and shoots only at what is a cell in front of it: Slig's
     // Brain_32_Inactive)
     bool Hurry() const;
+    // AE, saving them: what is walked is run until that frame (a teleporter onto a floor a Slig walks: off it at a run,
+    // Bonewerkz' Secret 22)
+    // (dir: -1 or 1, the way on from where it lets him out is off its screen that way along that floor: off the end of it at
+    // a run as he lands, whatever the step after; 0 none)
+    void TeleRun(u32 until, s32 dir = 0, s32 landX = 0, s32 landY = 0)
+    {
+        mTeleRunFrom = mAbe.mFrame;
+        mTeleRunUntil = until;
+        mTeleOffDir = dir;
+        mTeleLandX = landX;
+        mTeleLandY = landY;
+    }
+    s32 TeleOffDir() const
+    {
+        return TeleRunning() ? mTeleOffDir : 0;
+    }
+    s32 TeleLandX() const
+    {
+        return mTeleLandX;
+    }
+    s32 TeleLandY() const
+    {
+        return mTeleLandY;
+    }
+    void TeleOffTaken()
+    {
+        mTeleOffDir = 0;
+    }
+    // (that run off is over, at this frame: the step of the teleporter itself, whichever task ran it, is done)
+    void TeleOffDone(u32 frame)
+    {
+        mTeleOffDoneAt = frame;
+    }
+    u32 TeleOffDoneAt() const
+    {
+        return mTeleOffDoneAt;
+    }
+    std::map<u32, std::array<s32, 2>>& SligTurnsSeen() const
+    {
+        return mSligTurnsSeen;
+    }
+    std::map<u32, bool>& SligFacesSeen() const
+    {
+        return mSligFacesSeen;
+    }
+    bool TeleRunning() const
+    {
+        // (not after a rewind to before it was set)
+        return mTeleRunUntil != 0 && mAbe.mFrame >= mTeleRunFrom && mAbe.mFrame < mTeleRunUntil;
+    }
     // He was knocked off his feet within this many frames (an orb's bolt at a chant does that): a move that came
     // to nothing then says nothing about the way
     bool KnockedLately(u32 frames) const
@@ -809,6 +877,7 @@ public:
     void RunFor(s32 frames, bool slogs = false)
     {
         mRunUntil = GoToTask::HurryUntil(static_cast<s32>(mAbe.mFrame), frames);
+        mRunSetAt = static_cast<s32>(mAbe.mFrame);
         mRunPath = mAbe.mLevel * 1000 + mAbe.mPath;
         mRunSlogs = slogs;
     }
@@ -1014,6 +1083,9 @@ private:
     // AO: the frame of the last thing said other than "quiet for a while", and whether that is being said: a task that has
     // gone 2,000 frames with nothing else said fails (Think)
     u32 mLastRealLog = 0;
+    // AE, saving them, the Barracks: the cell Abe has stood on since that frame, while a switch is tried for what it may do
+    s32 mTryStillNode = -1;
+    u32 mTryStillSince = 0;
     // AO: the task last done, where and when, and how many times in a row at once (a done that goes nowhere)
     std::string mDoneAgainName;
     u32 mDoneAgainFrame = 0;
@@ -1069,6 +1141,8 @@ private:
     std::set<s32> mTripsGivenUp;
     // (deaths in each side trip's path, by level * 1000 + path: not put back by a rewind)
     std::map<s32, s32> mTripDeaths;
+    // (the most rescued yet in each side trip's path: a new best there starts its deaths over, Bot's rescued count)
+    std::map<s32, s32> mTripBestRescued;
     // (the rescued count as he came into each side trip's path: given up for nothing to be had, only if none were saved there)
     std::map<s32, s32> mTripRescued;
     std::map<std::pair<s32, s32>, std::set<s32>> mDeadlyEdges;
@@ -1125,12 +1199,16 @@ private:
     s32 mDangerLet = 0;
     u32 mDangerLetUntil = 0;
     s32 mRunUntil = 0;
+    // (the frame RunFor was last asked at: a rewind to before it lets that hurry go, ForgetTimedRun)
+    s32 mRunSetAt = 0;
     s32 mRunPath = -1;
     bool mRunSlogs = false;
     // Bones thrown to Slogs on their own floor, beyond the plan's
     s32 mRefeeds = 0;
     // AE save_all: times he has gone to crouch under a drill for Fleeches after him (DrillShelterTask)
     s32 mDrillShelters = 0;
+    // AE save_all, the Brewery: the last frame he said "Stop it!" to Mudokons slapping each other on his screen
+    u32 mStopItAt = 0;
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;
@@ -1178,6 +1256,11 @@ private:
     // Per level and path
     std::map<std::pair<s32, s32>, PathKnowledge> mKnowledge;
     PathKnowledge* mKnow = nullptr;
+    // (AE, saving them, the Brewery: how often the Mudokons given up on in a path were tried again before leaving it, over
+    // the whole run: not BotMemory, which a lookahead's rewind puts back)
+    std::map<s32, s32> mGiveUpRetries;
+    std::map<s32, u32> mGiveUpRetryFrame;
+    bool mZulagOneSaid = false;
 
     struct Saved final
     {
@@ -1205,6 +1288,8 @@ private:
         bool mHasPressed = false;
         // What the bot remembered then (see BotMemory), and the edges it had ruled out, by path
         BotMemory mMemory;
+        // (made looking ahead: only then is mMemory what he remembered, else it is a blank one)
+        bool mHasMemory = false;
         std::map<std::pair<s32, s32>, std::set<s32>> mBanned;
         // And the edges it had learnt, by path (NavGraph::Learnt)
         std::map<std::pair<s32, s32>, std::map<s32, s32>> mLearnt;
@@ -1213,7 +1298,7 @@ private:
     // The game put back to a save, and the inputs since it let go
     void RewindTo(BaseMap& map, Saved& saved);
     // AE, save_all: TimedRun off, for a rewind (which drops the TimedDoorTask that would have turned it off)
-    void ForgetTimedRun();
+    void ForgetTimedRun(u32 toFrame);
     // What the bot knew as a save was made put back: its memory, and the edges ruled out and learnt by path
     void PutMemoryBack(const Saved& saved);
     bool mRestoring = false;
@@ -1302,6 +1387,22 @@ private:
     // (the Mudokons alive the frame before, of the path seen then: which one a death was)
     std::set<u32> mMudsAlive;
     s32 mMudsAlivePath = -1;
+    // (AE, saving them, the Brewery: the Mudokons that had an object last frame, as they were then: its brain state
+    // before any death brain (5), whether it followed him, where it was. One gone from it as the killed count goes up
+    // is the one killed: the count is kept when its object is destroyed, its body gone.)
+    struct MudSeen final
+    {
+        s32 mState = 0;
+        bool mFollowing = false;
+        s32 mX = 0;
+        s32 mY = 0;
+        // (the frame its object was last there, while it is kept on after: a dead one's object is marked dead, and
+        // it is counted killed only some frames on, as the object is destroyed)
+        u32 mLastSeen = 0;
+        // (sad or angry: the slapping leaves both it and the one slapping it so)
+        bool mUpset = false;
+    };
+    std::map<u32, MudSeen> mMudsSeen;
     // How many saves there have to be left when it goes back one: two fewer than at the first failure since it
     // last got somewhere new (0: none has failed since)
     std::size_t mPopFloor = 0;

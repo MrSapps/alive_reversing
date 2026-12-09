@@ -129,6 +129,8 @@ struct NavInput final
     // The run saves Mudokons (Bot::SavesMudokons): AE ways only such a run takes are in its graph, and in no other
     // run's (the hop that hangs from a ledge and lets go, into the Mines' Secret 6)
     bool mSaves = false;
+    // FeeCo Depot (or its ender): the AE save_all rules made for it only hold there (set by the Bot)
+    bool mFeeco = false;
     // (AE: a lift mover's stop as LiftMover.cpp has it, a middle one short of the end: the end's feature, that stop's.
     // Taken for the runs that save Mudokons only.)
     std::vector<std::array<s32, 2>> mMoverStops;
@@ -225,6 +227,9 @@ struct NavEdge final
     s32 mFence = -1;
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
+    // AE, saving them: a hop off the end of a floor that goes over a scrap of floor at his own height on its way down
+    // (NavGraph's hop off the end; Bot's costs refuse it while a Mudokon not saved is on the floor it lands on)
+    bool mOverScrap = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;

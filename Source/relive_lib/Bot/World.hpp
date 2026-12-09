@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 
 #include "../Types.hpp"
 #include "BombCycle.hpp"
@@ -188,10 +189,16 @@ struct Entity final
     s32 mState = 0;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
+    // A live Greeter: frames until it stops to speak on its patrol (Greeter::SpeakTimer)
+    s32 mSpeakIn = -1;
     // A live Mudokon's mood
     MudMood mMood = MudMood::eNormal;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)
     bool mSick = false;
+    // A Mudokon that gives a healing ring for a hello and stays (its TLV job: AE's Brewery only). Not one to save.
+    bool mRingGiver = false;
+    // A Mudokon the map makes sad (its TLV): it wants a sorry before it listens
+    bool mSad = false;
 
     s32 CentreX() const
     {
@@ -327,6 +334,8 @@ struct SlogAt final
     bool mFacesLeft = false;
     // The game's motion number
     s32 mMotion = 0;
+    // Half scale (a Sloggie)
+    bool mHalf = false;
 };
 
 // How far a Slig has been seen to walk on its floor
@@ -995,7 +1004,19 @@ struct World final
     // one chant cures all five and takes the power: from then on they are seen well.)
     bool CantCure(const Entity& e) const
     {
-        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick);
+        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick) && !(mBrewery && RingGiverHere());
+    }
+    // The Brewery: a ring giver in the path, for the healing ring (Domain's BreweryHealRings)
+    bool RingGiverHere() const
+    {
+        for (const Entity& e : mEntities)
+        {
+            if (e.mKind == EntityKind::eMudokon && e.mRingGiver && !e.mGone)
+            {
+                return true;
+            }
+        }
+        return false;
     }
     // The frames of it that are left (0 when he is not): what is left on its timer and the 140 he takes to come
     // back into sight after (measured: the timer out at f=1727, seen again at 1869)
@@ -1155,6 +1176,15 @@ struct World final
     std::set<u32> mNoBomb;
     // In the Slig Barracks (barracks or barracks_ender): the rules made for its save_all only hold there (set by the Bot)
     bool mBarracks = false;
+    // In SoulStorm Brewery (brewery or brewery_ender): the rules made for its save_all only hold there (set by the Bot)
+    bool mBrewery = false;
+    // AE save_all in SoulStorm Brewery (set by the Bot before the path is read): a slam door that is open still ends
+    // a Slog's stretch, the side it starts on being its own (MarkSlogPens; Zulag 7's third Slog screen)
+    bool mOpenGatesPen = false;
+    // In FeeCo Depot (feeco_depot or feeco_depot_ender): the same (set by the Bot)
+    bool mFeeco = false;
+    // In FeeCo Depot's lobby, path 2 (not the ender's), where Secret 26 is: the Sligs in pairs, a screen each (set by the Bot)
+    bool mFeecoLobby = false;
     // Spawners of flying Sligs (their entities) that gave none when he waited for one: nothing is planned with
     // a flying Slig of theirs after
     std::set<u32> mNoFlier;
@@ -1313,6 +1343,9 @@ struct World final
         s32 mX2 = 0;
         s32 mFloorY = 0;
         bool mHalf = false;
+        // (Brewery, save_all, mOpenGatesPen: the slam doors across that floor, {x, switch, starts shut}: a Slog after
+        // him behind one that is shut is no Slog of this stretch's)
+        std::vector<std::array<s32, 3>> mGates;
     };
     std::vector<SlogFloor> mSlogFloors;
     // Where Abe is, as last read (AO's Paramite corners, Switch())
@@ -1514,7 +1547,13 @@ struct World final
                     bool after = false;
                     for (const SlogAt& slog : mSlogs)
                     {
-                        after = after || (slog.mChasing && std::abs(slog.mY - floor.mFloorY) <= 30);
+                        bool shutOff = false;
+                        for (const std::array<s32, 3>& gate : floor.mGates)
+                        {
+                            const s32 mid = (floor.mX1 + floor.mX2) / 2;
+                            shutOff = shutOff || ((Switch(gate[1]) != 0) != (gate[2] != 0) && gate[0] > std::min(slog.mX, mid) && gate[0] < std::max(slog.mX, mid));
+                        }
+                        after = after || (slog.mChasing && std::abs(slog.mY - floor.mFloorY) <= 30 && !shutOff);
                     }
                     // (or he is at a run from them: the floor they are after him on is where he runs)
                     return !after || mFleeing || BoneShownOn(floor.mFloorY, floor.mHalf) ? 1 : 0;
@@ -1547,9 +1586,10 @@ struct World final
                     return e.mGone ? 1 : 0;
                 }
                 // (AO: a Slig that marks the way out of a tunnel into its beat, GameView's MarkAoTunnelSligs: on once it is dead)
+                // (AE, FeeCo: or seen below its floor, let down its trap door: GameView's MarkFeecoDropSligs)
                 if (e.mKind == EntityKind::eSlig && HazardSwitch(e.mId) == id)
                 {
-                    return e.mGone ? 1 : 0;
+                    return e.mGone || (mFeeco && e.mLive && e.mLiveY - e.mY2 > 40) ? 1 : 0;
                 }
                 if (e.mKind == EntityKind::eSlog && HazardSwitch(e.mId) == id)
                 {

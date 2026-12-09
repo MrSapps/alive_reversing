@@ -24,6 +24,7 @@
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAO/Slog.hpp"
 #include "../../AliveLibAE/Mudokon.hpp"
+#include "../../AliveLibAE/Greeter.hpp"
 #include "../../AliveLibAE/UXB.hpp"
 #include "../../AliveLibAO/UXB.hpp"
 #include "../../AliveLibAE/Drill.hpp"
@@ -1628,6 +1629,8 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mState = static_cast<s32>(t.mEmotion);
                     e.mBlind = t.mBlind;
                     e.mSick = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick;
+                    e.mRingGiver = t.mJob == relive::Path_Mudokon::MudJobs::eHealthRingGiver;
+                    e.mSad = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSad;
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
                     break;
@@ -1858,7 +1861,8 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[3] = t.mShootOnSightDelay;
                     // (mInputs[1]: AO, 1 for one that comes after him onto the next screen when he goes off its own once seen,
                     // Slig::Brain_SpottedEnemy's ToChase: Domain's lure from its own floor)
-                    e.mInputs[1] = GetGameType() != GameType::eAe && t.mChaseAbeWhenSpotted ? 1 : 0;
+                    // (AE too, for a run that saves them: Domain's lure gates that on NavInput::mSaves)
+                    e.mInputs[1] = t.mChaseAbeWhenSpotted ? 1 : 0;
                     // (mInputs[5]: one that shoots from the background and stands listening where it is, its wait to
                     // shoot, + 1: Domain::ZSights)
                     e.mInputs[5] = e.mHalf && t.mCanZShoot && t.mStartState == relive::Path_Slig::StartState::Listening ? t.mZShootDelay + 1 : 0;
@@ -2328,13 +2332,18 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
                 x2 = std::min(x2, wx - 1);
             }
         }
+        // (Brewery, save_all: by one that is open too, the Slog's side of it being its stretch. Zulag 7's third
+        // screen: the door at 1288 splits the floor, the Slog starts right of it and the lift down is left of it; with
+        // the floor taken as one stretch the bone was thrown left of the door, the ring that shuts it was never
+        // pulled, and the Slog came after him at the lift. As two, Domain's PenGates has the door shut before he
+        // goes on from the far side.)
         // (and by a slam door that is shut: what is behind one is shut in until it opens. Bonewerkz' Executive Office:
         // three Slogs behind the slam door at 451,200, let out by the sensor a screen on; the floor past the door
         // was taken for theirs, and there was no way down onto it.)
         for (const NavFeature& door : lines.mFeatures)
         {
             if (door.mKind != FeatureKind::eBarrier || !door.mSolid || door.mHalf != half || door.mSwitch <= 1 || std::abs(door.mY2 - y) > 30 ||
-                (world.Switch(door.mSwitch) != 0) == door.mStartClosed)
+                ((world.Switch(door.mSwitch) != 0) == door.mStartClosed && !world.mOpenGatesPen))
             {
                 continue;
             }
@@ -2413,6 +2422,13 @@ static void MarkSlogPens(NavInput* in, World& world, bool bones)
             stretch.mX2 = std::min(fx2, left + lines.mCamW - 1);
             stretch.mFloorY = y;
             stretch.mHalf = half;
+            for (const NavFeature& door : lines.mFeatures)
+            {
+                if (world.mOpenGatesPen && door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - y) <= 30)
+                {
+                    stretch.mGates.push_back({(door.mX1 + door.mX2) / 2, door.mSwitch, door.mStartClosed ? 1 : 0});
+                }
+            }
             world.mSlogFloors.push_back(stretch);
             if (in)
             {
@@ -2897,6 +2913,60 @@ static void MarkAoSligPairs(NavInput& in, const World& world)
         f.mX2 = std::max(slig.mBeatMax, pair->mBeatMax) + 40 / scale;
         f.mY1 = slig.mY2 - 60 / scale;
         f.mY2 = slig.mY2 + 6;
+        f.mHalf = slig.mHalf;
+        f.mA = 1;
+        f.mId = slig.mId;
+        f.mSwitch = World::HazardSwitch(slig.mId);
+        in.mFeatures.push_back(f);
+    }
+}
+
+// AE, saving them, in FeeCo: a Slig with another of its screen on a floor under its own, over a trap door a pull ring opens:
+// its beat is not gone onto until it is down (its World::HazardSwitch, on once it is seen below its floor or dead; Domain's
+// TrapDoorSligs gives that for the drop), but for the ring's cell. The lobby's Secret 26, the Slig of 1587..1712,360 over
+// the doors of PullRing#22021 and the Slig of 1562..1712,460: reached along that floor from the hop to 1737, he was shot
+// there over and over; the guide drops down, goes by the shadows under it and hoists up to the ring.
+static void MarkFeecoDropSligs(NavInput& in, const World& world)
+{
+    const s32 camW = std::max(1, in.mCamW);
+    const s32 camH = std::max(1, in.mCamH);
+    for (const Entity& slig : world.mEntities)
+    {
+        if (!in.mIsAe || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
+        {
+            continue;
+        }
+        bool mate = false;
+        for (const Entity& other : world.mEntities)
+        {
+            mate = mate || (&other != &slig && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf && other.mY2 - slig.mY2 > 40 &&
+                            other.mY2 - slig.mY2 < 160 && other.CentreX() / camW == slig.CentreX() / camW && (other.mY2 - 5) / camH == (slig.mY2 - 5) / camH);
+        }
+        bool ringDoor = false;
+        for (const NavFeature& door : in.mFeatures)
+        {
+            for (const Entity& ring : world.mEntities)
+            {
+                ringDoor = ringDoor || (ring.mKind == EntityKind::ePullRing && !ring.mGone && door.mKind == FeatureKind::eTrapDoor && door.mSwitch == ring.mSwitch && door.mHalf == slig.mHalf &&
+                                        std::abs(door.mY1 - slig.mY2) <= 10 && door.mX2 >= slig.mBeatMin && door.mX1 <= slig.mBeatMax);
+            }
+        }
+        if (!mate || !ringDoor)
+        {
+            continue;
+        }
+        const s32 cell = slig.mHalf ? 12 : 25;
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = slig.mBeatMin + cell / 2 + 1;
+        // (to the last cell it walks to only: the beat's bounds are the right edge of its bound TLV, 1749 in the lobby, and
+        // it turns at 1712. The next cell on, 1737,360, is the top of the hoist from the shadow of 1737,460 and has the fast
+        // drill of 1762 by it, whose zone the way in there is gated by (NavGraph: of several, the one whose middle is
+        // nearest), so the climb at 1737 was open and the walk on along this floor to 1562 inside it: shot each time, v111
+        // to v113 from sa_f2sh, twelve deaths; logged "1737,360c64 1712,360c-1 ...")
+        f.mX2 = slig.mBeatMax - cell;
+        f.mY1 = slig.mY2 - 60;
+        f.mY2 = slig.mY2 + 10;
         f.mHalf = slig.mHalf;
         f.mA = 1;
         f.mId = slig.mId;
@@ -3991,6 +4061,31 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
 
+    // (AE: where each Greeter is, which way it goes and whether it is after him: GoToTask::GreeterLanding)
+    for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eGreeter)
+        {
+            continue;
+        }
+        for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+        {
+            Entity& e = world.mEntities[k];
+            const Greeter* greeter = static_cast<const Greeter*>(pObj);
+            if (e.mKind == EntityKind::eGreeter && world.mTlvs[k] && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == greeter->TlvId())
+            {
+                e.mLive = true;
+                e.mLiveX = FP_GetExponent(pObj->mXPos);
+                e.mLiveY = FP_GetExponent(pObj->mYPos);
+                // (it goes right with its picture flipped: Greeter::VUpdate's mVelX)
+                e.mLiveFacingLeft = !pObj->GetAnimation().GetFlipX();
+                e.mState = static_cast<s32>(greeter->mBrainState);
+                e.mSpeakIn = std::max(0, greeter->SpeakTimer() - static_cast<s32>(sGnFrame));
+            }
+        }
+    }
+
     world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
     world.mAbeX = isAe ? (gAbe ? FP_GetExponent(gAbe->mXPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mXPos) : 0);
     world.mAbeY = isAe ? (gAbe ? FP_GetExponent(gAbe->mYPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
@@ -4344,6 +4439,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             slog.mAsleep = pObj->VGetMotion(eMotionType::eCurrentMotion) == (isAe ? 15 : 16);
             slog.mFacesLeft = pObj->GetAnimation().GetFlipX();
             slog.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
+            slog.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
             const s32 anger = isAe ? static_cast<::Slog*>(pObj)->AngerSwitchId() : 0;
             slog.mWaking = slog.mAsleep && anger > 1 && (SwitchStates_Get(anger) != 0 || anger == soonOn);
             slog.mChasing = isAe ? static_cast<::Slog*>(pObj)->ChasingAbe() : static_cast<AO::Slog*>(pObj)->ChasingAbe();
@@ -4728,7 +4824,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
     return out;
 }
 
-NavInput GameView::BuildNavInput(BaseMap& map)
+NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
 {
     BinaryPath* pPath = map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath));
     if (!pPath)
@@ -4763,6 +4859,10 @@ NavInput GameView::BuildNavInput(BaseMap& map)
     MarkParamiteCorners(&in, things);
     MarkBeeHoles(in, things, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
     MarkBallTriggers(in, things);
+    if (saves && (map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot || map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot_Ender))
+    {
+        MarkFeecoDropSligs(in, things);
+    }
     return in;
 }
 

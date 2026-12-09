@@ -155,7 +155,7 @@ public:
     // One of them at that scale meets the box that many frames from now
     bool Hits(bool half, s32 frames, const Box& box) const;
     // The same with each stop of a mine with stoppers ahead of it waited any time it can be, not the least
-    bool HitsAnyWait(bool half, s32 frames, const Box& box) const;
+    bool HitsAnyWait(bool half, s32 frames, const Box& box, u32* who = nullptr, Box* where = nullptr) const;
     // A mine at that scale can meet the box at some time: its track goes there (one that is on no track of the
     // map: its lap does, or while that isn't known it is within 150 pixels now)
     bool Ever(bool half, const Box& box) const;
