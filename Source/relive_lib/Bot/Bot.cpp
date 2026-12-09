@@ -818,6 +818,47 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             // (or the cell past the Scrab's reach that a crossing onto its floor makes for)
             s32 to = step.mOther != 0 ? static_cast<s32>(step.mOther) - 1 : mKnow->mNav.Edges()[step.mEdge].mTo;
+            // AE, saving them, in the Brewery: a fall down onto a floor an awake Slig walks on that screen, from where there is
+            // a hoist down onto that floor too, is gone by the hoist: hung, the drop is timed to its back and he steps into the
+            // shadow beside (GoToTask::HoistDownStep). Zulag 9's sixth level, "lower yourself over the edge when the Slig is
+            // facing right, drop and immediately sneak one step forward to the shadow": walked off at 512,1660 to 487 by the
+            // fall, the walk's first step was heard (Abe's Motion_6_WalkBegin) and it turned and shot him as he landed,
+            // s22/brew/z9u.
+            if (step.mOther == 0 && mIsAe && SavesMudokons() && mWorld.mBrewery && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::eFall)
+            {
+                const NavGraph& nav = mKnow->mNav;
+                const NavNode& from = nav.Nodes()[nav.Edges()[step.mEdge].mFrom];
+                const NavNode& onto = nav.Nodes()[to];
+                bool walked = false;
+                for (const SligAt& s : mWorld.mSligs)
+                {
+                    walked = walked || (!s.mAsleep && !s.mPossessed && s.mHalf == onto.mHalf && std::abs(s.mY - onto.mY) <= 30 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(onto.mX, onto.mY - 5));
+                }
+                for (s32 k = 0; walked && k < from.mEdgeCount; k++)
+                {
+                    const NavEdge& h = nav.Edges()[from.mFirstEdge + k];
+                    if (h.mKind == EdgeKind::eHoistDown && nav.Nodes()[h.mTo].mLine == onto.mLine && std::abs(nav.Nodes()[h.mTo].mX - onto.mX) <= 2 * NavGraph::GridStep(onto.mHalf))
+                    {
+                        Log("a Slig walks the floor under " + std::to_string(from.mX) + "," + std::to_string(from.mY) + ": down by the hoist to " + std::to_string(nav.Nodes()[h.mTo].mX) + ", not the fall");
+                        // (and done there, or in the shadow beside it that he steps into: not back out of it to where the fall
+                        // lands)
+                        std::vector<bool> goal(nav.Nodes().size(), false);
+                        const NavNode& land = nav.Nodes()[h.mTo];
+                        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+                        {
+                            const NavNode& c = nav.Nodes()[n];
+                            goal[n] = static_cast<s32>(n) == h.mTo || ((c.mHidden || c.mHiddenStill) && c.mLine == land.mLine && std::abs(c.mX - land.mX) <= 2 * NavGraph::GridStep(land.mHalf));
+                        }
+                        // (timed by HoistDownStep, to its back at the near end of its beat: not also held up until it no longer
+                        // faces the landing, which is that same moment gone by. Waited for so, he went down 4,000 frames on at
+                        // whatever moment the waits ran out, z9_54.)
+                        auto go = std::make_unique<GoToTask>(action.mName, [goal](s32 n)
+                                                             { return n >= 0 && n < static_cast<s32>(goal.size()) && goal[n]; });
+                        go->SetDropTimed();
+                        return go;
+                    }
+                }
+            }
             // AE, a run that saves Mudokons: into a bird portal on the floors of a Scrab that strikes at once, by the wells
             // that loop there (ScrabPortalTask, the Mudanchee vault's path 2, Secret 15), or on a loose Scrab's floor, from a
             // ledge over it: down behind the Scrab as it walks off and a running jump in (ScrabPortalDashTask, the Mudanchee
@@ -5433,12 +5474,40 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             }
         }
     }
-    const NavGraph::EdgeCost base0 = deathCells.empty() ? NavGraph::EdgeCost(firstBase) : NavGraph::EdgeCost([know, firstBase, deathCells](const NavEdge& e) -> s32
+    const NavGraph::EdgeCost base00 = deathCells.empty() ? NavGraph::EdgeCost(firstBase) : NavGraph::EdgeCost([know, firstBase, deathCells](const NavEdge& e) -> s32
                                                                                                              {
                                                                                                                  const s32 cost = firstBase(e);
                                                                                                                  const NavNode& to = know->mNav.Nodes()[e.mTo];
                                                                                                                  return cost >= 0 && deathCells.count({to.mX / 25, to.mY / 20}) != 0 ? cost + 5000 : cost;
                                                                                                              });
+    // AE, saving them, in the Brewery: down onto a floor an awake Slig walks on that screen by the hoist off that edge where
+    // there is one, not by the fall (the crossing of such a fall is gone by the hoist, Bot's eCross step). Dearer, not
+    // refused, and only where it is not refused already.
+    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00 : NavGraph::EdgeCost([know, world, base00](const NavEdge& e) -> s32
+                                                                                                         {
+                                                                                                             const s32 cost = base00(e);
+                                                                                                             if (cost < 0 || e.mKind != EdgeKind::eFall)
+                                                                                                             {
+                                                                                                                 return cost;
+                                                                                                             }
+                                                                                                             const NavGraph& nav = know->mNav;
+                                                                                                             const NavNode& from = nav.Nodes()[e.mFrom];
+                                                                                                             const NavNode& to = nav.Nodes()[e.mTo];
+                                                                                                             bool hoist = false;
+                                                                                                             for (s32 k = 0; k < from.mEdgeCount; k++)
+                                                                                                             {
+                                                                                                                 const NavEdge& h = nav.Edges()[from.mFirstEdge + k];
+                                                                                                                 hoist = hoist || (h.mKind == EdgeKind::eHoistDown && nav.Nodes()[h.mTo].mLine == to.mLine);
+                                                                                                             }
+                                                                                                             for (const SligAt& s : hoist ? world->mSligs : std::vector<SligAt>{})
+                                                                                                             {
+                                                                                                                 if (!s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
+                                                                                                                 {
+                                                                                                                     return cost + 1000;
+                                                                                                                 }
+                                                                                                             }
+                                                                                                             return cost;
+                                                                                                         });
     // (AE, saving them: the plate of a teleporter is not walked on from, nor run over to a running jump, on the way to anywhere
     // else: it sends him off. Walked onto, it is the way to its teleporter: a cost there and the raid's way by the plate of
     // 962,359 was given up. Bonewerkz' Secret 22: from 1062,460 to the hoist of 787 by the walk and the running jump over

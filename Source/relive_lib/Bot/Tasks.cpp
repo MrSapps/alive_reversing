@@ -3355,7 +3355,18 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 return TaskStep::Do(Prim::Wait(1));
             }
         }
-        return TaskStep::Do(Prim::Press(down ? Btn::eDown : Btn::eUp));
+        // (AE, saving them, in the Brewery: let go over the cell beside a shadow (HoistDownStep's mShadeAfterDrop) with the
+        // sneak into it held, so he is off into it as his feet touch: the landing is heard, the Slig of that floor turns to
+        // it and shoots in some 15 frames, and stood up first he was still at the cell he landed in. Zulag 9's sixth level,
+        // the hoist at 512 by the shadow of 513..565: shot there, and with the sneak a frame after standing he took a shot
+        // on the way in, s22/brew/z9w. "Drop and immediately sneak one step forward to the shadow.")
+        Prim press = Prim::Press(down ? Btn::eDown : Btn::eUp);
+        if (down && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && mShadeAfterDrop >= 0 && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown &&
+            nav.Edges()[mLastEdge].mTo == mShadeFrom)
+        {
+            press.mAfter = (nav.Nodes()[mShadeAfterDrop].mX < nav.Nodes()[mShadeFrom].mX ? Btn::eLeft : Btn::eRight) | Btn::eSneak;
+        }
+        return TaskStep::Do(press);
     }
 
     // On a lift that is between two of its stops (a ride that was cut short): it glides on to the next one
@@ -5762,6 +5773,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             bool ahead = (slig.mX - here.mX) * (nav.Nodes()[first.mTo].mX - here.mX) > 0;
             if (ahead && slig.mMotion == 2 && back)
             {
+                bool shadeOnWay = false;
                 for (s32 idx : path)
                 {
                     const NavNode& stop = nav.Nodes()[nav.Edges()[idx].mTo];
@@ -5772,7 +5784,36 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     if (stop.mHidden || stop.mHiddenStill)
                     {
                         ahead = std::abs(stop.mX - here.mX) + 25 >= std::abs(slig.mX - here.mX);
+                        shadeOnWay = true;
                         break;
+                    }
+                }
+                // (AE, saving them, in the Brewery: where this walk ends short of the next shadow along the floor (the plan's
+                // crossings cut the way up), that shadow all the same; and one whose beat ends by that shadow or past it is
+                // walking away for long enough: it stands a while at its end, facing on, and he is still in the shadow by the
+                // time it turns. Zulag 9's sixth level, in the shadow by the Brew machine at 662: out behind the Slig walking
+                // left to its end at 512, the shadow of 513..565 by it; with the walk 662->637 alone it was never "beyond the
+                // next shadow", and he waited 6,000 frames and went out as it came back, s22/brew/z9_54.)
+                s32 beatLo = 0;
+                s32 beatHi = 0;
+                if (!shadeOnWay && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.BeatOf(slig, beatLo, beatHi) && beatHi > beatLo)
+                {
+                    const s32 dir = nav.Nodes()[first.mTo].mX > here.mX ? 1 : -1;
+                    s32 shadeX = -1;
+                    for (const NavNode& n : nav.Nodes())
+                    {
+                        // (by the floor's height, not its line: the trap doors of 612..637 are a line of their own between
+                        // the shadow by the Brew machine and that of 513..565, s22/brew/z9_56)
+                        if (std::abs(n.mY - here.mY) <= 10 && n.mHalf == here.mHalf && (n.mHidden || n.mHiddenStill) && (n.mX - here.mX) * dir > 0 && std::abs(n.mX - here.mX) <= 6 * NavGraph::GridStep(here.mHalf) &&
+                            (shadeX < 0 || std::abs(n.mX - here.mX) < std::abs(shadeX - here.mX)))
+                        {
+                            shadeX = n.mX;
+                        }
+                    }
+                    const s32 end = slig.mFacingLeft ? beatLo : beatHi;
+                    if (shadeX >= 0 && std::abs(end - here.mX) + NavGraph::GridStep(here.mHalf) >= std::abs(shadeX - here.mX))
+                    {
+                        ahead = false;
                     }
                 }
             }
@@ -5833,6 +5874,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 if (s.mAsleep || s.mPossessed || !s.mSeen || s.mHalf != here.mHalf || s.mBeatMax > s.mBeatMin || nav.CameraOf(s.mX, s.mY - 5) != cam || (s.mY - here.mY) * scale < -20 ||
                     (s.mY - here.mY) * scale > 90 || std::abs(s.mX - here.mX) > 400)
+                {
+                    continue;
+                }
+                // (nor one seen to walk a beat, walking now: it is not one that turns where it stands, and the rules above
+                // have it. A SligAt's own mBeatMin/mBeatMax are never set in AE, so this was every Slig of the screen: Zulag
+                // 9's sixth level, the Slig of 512..612 kept him in the shadow at 662 for 6,000 frames, s22/brew/z9_55.)
+                s32 lo = 0;
+                s32 hi = 0;
+                if (s.mMotion == 2 && bot.BeatOf(s, lo, hi) && hi > lo)
                 {
                     continue;
                 }
@@ -8948,6 +8998,10 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     // (stood at the edge, with a shadow to step into by where he lands: Bonewerkz' path 1 is not this, where a
     // fall gone wrong left him at 1173,920 by the Slig, and held there he was shot)
     bool shadeBy = false;
+    // (AE, saving them, in the Brewery: its back turned at the near end of its beat is the time, and the wait below
+    // for it to leave is not for this one. It never leaves: Zulag 9's sixth level, the go-ahead as it turned at 512
+    // was waited out 3 frames at a time, and after 3000 frames he went down as it came back, s22/brew/z9t.)
+    bool turnedAway = false;
     {
         const NavNode& to = nav.Nodes()[first.mTo];
         for (const NavNode& h : nav.Nodes())
@@ -8988,9 +9042,10 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
                 mSteps--;
                 return TaskStep::Do(Prim::Wait(1));
             }
+            turnedAway = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery;
         }
     }
-    if (!behindGate && !mDropTimed && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 700 && (hears || SligComes(bot, nav, nav.Nodes()[first.mTo], true) < 135))
+    if (!behindGate && !mDropTimed && !turnedAway && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 700 && (hears || SligComes(bot, nav, nav.Nodes()[first.mTo], true) < 135))
     {
         if (mFallWaits++ == 0)
         {
@@ -9710,6 +9765,11 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
             }
         }
     }
+    // (AE, saving them, in the Brewery: down as it turns its back at the near end of its beat with a shadow beside, below:
+    // that is the time, and the wait for quiet that follows is not for it. It would see him in under 120 frames by its
+    // walk alone, but it stands at the far end a while and he is in the shadow by then. Zulag 9's sixth level: the moment
+    // waited out, he went down 3,000 frames on as it came back, s22/brew/z9v.)
+    bool beatTimed = false;
     if (nav.Input().mIsAe && (land.mHidden || beside) && mDropWait < 1500)
     {
         for (const SligAt& s : bot.GetWorld().mSligs)
@@ -9739,6 +9799,7 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
             if (stays && beside && !land.mHidden)
             {
                 room = std::abs(s.mX - land.mX) <= 25 && s.mMotion != 0;
+                beatTimed = room && away && bot.SavesMudokons() && bot.GetWorld().mBrewery;
             }
             if (!away || !room)
             {
@@ -9751,7 +9812,7 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
     // (with Mudokons to save, down onto a Slig's floor anywhere only with quiet for what comes after: seen there it
     // shoots, at a Mudokon in the way too. The Mines' path 5, down off the ledge at 2312,620 with the Slig at
     // 2587.)
-    if (nav.Input().mIsAe && bot.SavesMudokons() && SligSeesIn(bot, land.mX, land.mY, land.mHalf) < 120 && mDropWait < 3000)
+    if (nav.Input().mIsAe && bot.SavesMudokons() && !beatTimed && SligSeesIn(bot, land.mX, land.mY, land.mHalf) < 120 && mDropWait < 3000)
     {
         mDropWait += 2;
         mSteps--;

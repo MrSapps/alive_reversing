@@ -901,7 +901,8 @@ bool Pilot::LandsInto(const AbeState& abe, u32& bits)
         return false;
     }
     bits = mPrim.mAfter;
-    return abe.mMove == Move::eRun || abe.mMove == Move::eWalk;
+    // (or a sneak, held from a ledge let go of beside a shadow: GoToTask's hang)
+    return abe.mMove == Move::eRun || abe.mMove == Move::eWalk || ((mPrim.mAfter & Btn::eSneak) != 0 && abe.mMove == Move::eSneak);
 }
 
 PilotStatus Pilot::StepPress(const AbeState& abe, u32& bits)
