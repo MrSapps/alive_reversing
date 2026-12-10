@@ -631,6 +631,12 @@ struct World final
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount
     s32 mThrowablesOut = 0;
+    // AE: the same count (set for AE only; mThrowablesOut stays AO's), and for how many frames some have been out. One can
+    // stay out for good: a bone lying where no Slog eats it, a rock never picked up (Bone.cpp's eEdible_4, Rock.cpp's
+    // eOnGround_3 end only off the path).
+    s32 mAeThrowablesOut = 0;
+    s32 mAeOutSince = -1;
+    s32 mAeOutFor = 0;
     std::vector<RockAt> mRocksDown;
     // The ones in the air
     std::vector<RockAt> mRocksFlying;

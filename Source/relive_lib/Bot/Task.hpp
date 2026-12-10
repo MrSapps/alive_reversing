@@ -1202,6 +1202,8 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    bool SligIntoHole(Bot& bot, const Entity& lever, const GlukkonAt& me, TaskStep& step);
+
     u32 mLever;
     s32 mStand;
     // The cell he takes the Glukkon over from (-1: where he is)
@@ -1228,6 +1230,17 @@ private:
     s32 mShutSaid = -1;
     s32 mSaid = 0;
     s32 mOrders = 0;
+    // (AE, saving them, the Brewery: the Slig a trap door of the lever drops onto the Glukkon's floor, called after it
+    // over an open trap door with a death drop under it, SligLeverTask: where it stands for that (0: none), and how far)
+    bool mHoleSet = false;
+    s32 mHoleX = 0;
+    s32 mHoleY = 0;
+    s32 mHolePhase = 0;
+    s32 mHoleFrames = 0;
+    s32 mHoleSaidAt = -1000;
+    // (and where it stands to call it down through the lever's trap door first, past it on its floor, and that door's y)
+    s32 mDropX = 0;
+    s32 mDropY = 0;
 };
 
 // A lever, and at once through what the trap door it opens lets through before that shuts by itself
@@ -1675,6 +1688,11 @@ public:
     {
         return mFallerLead != 0;
     }
+    // (AE, saving them, the Barracks: 2 while he is off bringing a lift for the ones he leads, see mLiftStage)
+    s32 LiftStage() const
+    {
+        return mLiftStage;
+    }
     // Leading: the ones following split up at a fast drill, to be led under it one at a time (AE saving them, FeeCo):
     // whoever of them follows from there is led on
     bool DrillSplitting() const
@@ -1853,6 +1871,11 @@ private:
     bool mZLeapt = false;
     // Frames such a way has been held back for flying mines over it
     s32 mZBombWait = 0;
+    // (AE, saving them, the Barracks: how often a leap out of a cover was decided at once from the same cell for the same
+    // edge, with him still there: ZLeap)
+    s32 mZGoCell = -1;
+    s32 mZGoEdge = -1;
+    s32 mZGoCount = 0;
     // Where such a way lands with another to make from there, and the cover a step or two aside of it to go to
     // first (0: none)
     s32 mZSideAt = -1;
@@ -1983,6 +2006,11 @@ private:
     s32 mTeleWaits = 0;
     // Waits for a Slig that faces where a drop on his way lands to turn or go
     s32 mFacingWaits = 0;
+    // AE, saving them, the Barracks: the way's first walk, its way (-1 left, 1 right) and the cell it set out from, and
+    // how often it has turned back from another cell (a way that changes as he walks it, back and forth)
+    s32 mFlipDir = 0;
+    s32 mFlipCur = -1;
+    s32 mFlips = 0;
     // Waits for a Scrab loose under a ledge he is about to hang from to be gone from under it
     s32 mScrabUnderWaits = 0;
     // Waits over a floor a Slig walks for it to leave before he drops onto it
@@ -2140,6 +2168,18 @@ private:
     bool mHoistRun = false;
     // Frames waited, leading, for a way the ones following can come by
     s32 mLeadNoWay = 0;
+    // (AE, saving them, the Barracks: a lift on the way of the ones he leads, away from the stop they walk onto. 1 leading
+    // them to the cell before it (mLiftBoard, the goal for now), 2 bringing the lift to its stop (mLiftStopAt), 3 done)
+    // (AE, saving them, the Barracks: all o' ya said to the ones he leads, follow me next, and when; see the ones that stop)
+    s32 mAllYaAt = -1;
+    s32 mLiftStage = 0;
+    s32 mLiftBoard = -1;
+    s32 mLiftStopAt = -1;
+    s32 mLiftBoardWaits = 0;
+    // (and the words to them about it: 1 all o' ya said, at mLiftTalkAt)
+    s32 mLiftTalk = 0;
+    s32 mLiftTalkAt = 0;
+    std::function<bool(s32)> mGoalAfterLift;
     // Lift stops seen without their lift while he was at this, when each lift last came to its stop, and the frames
     // waited for them all to have just come (WalkStep)
     std::set<s32> mLiftAway;
@@ -2287,6 +2327,8 @@ private:
     s32 mWhenWaits = 0;
     // (frames waited for the Sligs in the background to look away for the pull, and times back into cover from it)
     s32 mZPullWaits = 0;
+    // (frames crouched for a flying mine to go by before the pull, the Barracks)
+    s32 mMineWaits = 0;
     s32 mZHides = 0;
 };
 
@@ -2425,6 +2467,18 @@ public:
     {
         mDownOnly = true;
     }
+    // (AE save_all, the Brewery) Only as far as the cell node on its way, and left there: gathered there with others to be
+    // led on together (Domain's BlindSlogEscorts)
+    void LeadTo(s32 node)
+    {
+        mLeadTo = node;
+        mDownOnly = true;
+    }
+    // (AE save_all, the Brewery) Every blind one of its screen hears him: hello is "all o' ya" (BlindEscortTask)
+    void LeadAll()
+    {
+        mAllHear = true;
+    }
     // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
     void LeadGroup(s32 others)
     {
@@ -2465,6 +2519,8 @@ private:
     s32 mTranceWaits = 0;
     u32 mOffDrill = 0;
     bool mDownOnly = false;
+    s32 mLeadTo = -1;
+    bool mAllHear = false;
     s32 mGroup = 0;
     s32 mBehindDir = 0;
     s32 mCarHeld = 0;
@@ -2486,6 +2542,9 @@ private:
     std::unique_ptr<GoToTask> mUnderGo;
     s32 mUnderGoes = 0;
     s32 mRecruits = 0;
+    // (AE, saving them, the Barracks: its GoTo was off bringing a lift for them (GoToTask::LiftStage): the talks so far not
+    // counted once that is over)
+    bool mLiftBringing = false;
     s32 mPhase = 0;
     s32 mWaits = 0;
     s32 mPortalLogs = 0;
@@ -2519,6 +2578,14 @@ private:
     bool mBlindAhead = false;
     // (AE, saving them: a lift on its way brought to its stop first, and the times that was done)
     s32 mLiftFetches = 0;
+    // (AE save_all, the Brewery) waits for the other blind ones of the group to come onto the lift it is to ride
+    s32 mBlindLiftWaits = 0;
+    // (AE, saving them, the Brewery: the drill its stretch goes under, the follow me timed for it as it rises, and the
+    // frames waited for that, see LeadBlind)
+    u32 mBlindDrill = 0;
+    s32 mBlindDrillWaits = 0;
+    // (hellos said to it from the talk cell before a timed follow me, as it stopped listening)
+    s32 mBlindDrillHellos = 0;
     // (AE, saving them: where it is talked to from when its floor has no cell for it ahead of it, see LeadBlind)
     s32 mBlindTalk = -1;
     // (AE, saving them: and told with "all o' ya" from there, the others behind the car with it, see LeadBlind)
@@ -3501,6 +3568,80 @@ private:
 //     the second door; the last door shut on it
 //  4. called again, the Mudokon walks on past the second door to under him, near enough to the portal
 //  5. from the far cell, the last door open, the chant: the Mudokon, no longer listening, goes through by itself.
+// AE, saving them, the Brewery: the blind Mudokons gathered at a cell, led together down over the floors of Slogs under it
+// to their portal (Domain's BlindSlogEscorts). A floor at a time: on the ledge (or lift) over it with them, a bone thrown to
+// the far end of the Slogs' pen, "all o' ya" and "follow me", more bones while they walk, "wait" on the lift out, down to
+// the ring and its slam door shut on the Slogs, and down the lift with them. Between the floors and after the last, led
+// as one is (RescueTask, all of them hearing). Zulag 7: "Slog floors: blind ones to the right edge of the lift, Abe on the
+// left edge, All o' ya + Follow me, throw a bone down, drop, swivel, throw another bone right, they walk to the left lift,
+// pull the ring as the Slog goes for the 2nd bone (slam door traps it)".
+class BlindEscortTask final : public Task
+{
+public:
+    BlindEscortTask(u32 portal, s32 stage, std::vector<u32> muds)
+        : mPortal(portal)
+        , mStage(stage)
+        , mMuds(std::move(muds))
+    {
+    }
+    ~BlindEscortTask() override;
+    std::string Name() const override
+    {
+        return "Lead " + std::to_string(mMuds.size()) + " blind Mudokons over the Slogs' floors to BirdPortal#" + std::to_string(mPortal);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    // The next floor of Slogs on their way: the fall onto it, where the first of them is to stop on it (the far cell of the
+    // lift out, else where they leave it), the edge they leave it by, its slam door, the ring that shuts it, its Slog's pen
+    struct Crossing final
+    {
+        s32 mFall = -1;
+        s32 mFloorY = 0;
+        s32 mDir = 0;
+        s32 mStop = -1;
+        s32 mExit = -1;
+        s32 mDoorX = 0;
+        s32 mDoorSwitch = 0;
+        bool mDoorStartClosed = false;
+        u32 mRing = 0;
+        u32 mSlog = 0;
+        s32 mPenX1 = 0;
+        s32 mPenX2 = 0;
+        // The lift out is not at the floor: they stop short of its shaft, and are led onto it after (RescueTask)
+        bool mLeadOff = false;
+        // The floors of Slogs from this one on
+        s32 mFloors = 0;
+    };
+    // False with why empty: no floor of Slogs left on the way
+    bool FindCrossing(Bot& bot, const Entity& lead, Crossing& c, std::string& why) const;
+    // A bone onto the far end of the pen from where he stands (false: none to be thrown, step set)
+    bool Feed(Bot& bot, TaskStep& step);
+    u32 mPortal;
+    s32 mStage;
+    std::vector<u32> mMuds;
+    s32 mPhase = 0;
+    Crossing mCross;
+    std::unique_ptr<RescueTask> mLead;
+    std::unique_ptr<GoToTask> mGo;
+    std::unique_ptr<FeedSlogsTask> mFeed;
+    std::unique_ptr<RecruitTask> mRecruit;
+    std::unique_ptr<UseTask> mUse;
+    std::unique_ptr<GetRocksTask> mRocks;
+    s32 mKilledAtStart = -1;
+    s32 mWaits = 0;
+    s32 mBones = 0;
+    s32 mStill = 0;
+    s32 mLastX = 0;
+    bool mWaitSaid = false;
+    s32 mCrossings = 0;
+    s32 mLegs = 0;
+    s32 mLiftUps = 0;
+    s32 mFloorsLeft = 0;
+    s32 mTopUps = 0;
+    u32 mSack = 0;
+};
+
 class SlogPenTask final : public Task
 {
 public:
@@ -3696,6 +3837,15 @@ private:
     // the same track where their boxes meet)
     std::array<s32, 4> mAmbushKey{};
     std::vector<std::array<s32, 4>> mAmbushed;
+    // (AE, saving them, the Barracks: held off the screen of the orb it is to burst by while another flying Slig is about there,
+    // and the dash to it once that one is past it going away)
+    bool mOrbDash = false;
+    s32 mOrbDashFrames = 0;
+    s32 mOrbHold = 0;
+    s32 mOrbHoldX = 0;
+    s32 mOrbHoldY = 0;
+    // (and at the orb, the chant held until the other flying Slig will be in the blast: AE, the Barracks)
+    s32 mBurstWait = 0;
     s32 mFoeThrown = 0;
     // The frame it last threw at another flying Slig, and where it was: held there while the grenade comes down
     s32 mFoeThrowAt = -1000;

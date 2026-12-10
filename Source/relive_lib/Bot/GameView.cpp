@@ -1633,6 +1633,9 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mSad = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSad;
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
+                    // (the switch that makes it angry once it is on, 20 frames on, once only: Mudokon.cpp's angry timer. The
+                    // Brewery's path 5: #1001 of switch 30, the well's lever #1008 that showers the five)
+                    e.mInputs[5] = t.mAngrySwitchId;
                     break;
                 }
                 case ReliveTypes::eBirdPortal:
@@ -4091,6 +4094,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     world.mAbeY = isAe ? (gAbe ? FP_GetExponent(gAbe->mYPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
     world.mRealRocks = map.mThrowable == PathThrowable::eRock;
     world.mThrowablesOut = !isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
+    world.mAeThrowablesOut = isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
+    // (from a frame none was out; a rewind back past it starts it again)
+    if (world.mAeThrowablesOut == 0 || world.mAeOutSince < 0 || world.mAeOutSince > static_cast<s32>(sGnFrame))
+    {
+        world.mAeOutSince = static_cast<s32>(sGnFrame);
+    }
+    world.mAeOutFor = static_cast<s32>(sGnFrame) - world.mAeOutSince;
     world.mLooseRocks.clear();
     for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
     {

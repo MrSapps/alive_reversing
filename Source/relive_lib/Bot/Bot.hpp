@@ -235,6 +235,9 @@ struct BotMemory
     s32 mFlierDir = 0;
     s32 mFlierAt = -1;
     s32 mFlierHides = 0;
+    // (AE, saving them: how often a hide in the invisible zone he stood in, at each cell of each path, ended with the flying
+    // Slig never gone by: after three it is not begun there again, and the plan is gone on with)
+    std::map<std::pair<s32, s32>, s32> mHideFails;
     s32 mFlierLooseNode = -1;
     std::map<std::string, s32> mFlierStuck;
     // (and the things left out for it, with the frame)
@@ -242,6 +245,9 @@ struct BotMemory
     // The name of the plan's next thing to do (its first step not a crossing)
     std::string mPlanThing;
     s32 mPerchKills = 0;
+    // (AE, saving them: so many in each path (level*1000+path), not in the whole run: the Barracks used the six by Block 3's
+    // path 7, and Suite C's Slig was waited out under its floor until the Mudokons wandered off)
+    std::map<s32, s32> mPerchKillsIn;
     std::vector<SligBeat> mBeats;
     u32 mForgaveFrame = 0;
     // Where Abe was when an action last failed: it is left out only while he is still about there
@@ -1213,6 +1219,8 @@ private:
     u32 mStopItAt = 0;
     // and the last frame he began it for Mudokons angry on his screen between slaps (StopItTask::Angry)
     u32 mStopItAngryAt = 0;
+    // and the Mudokons (path, id) made angry by a switch (its shower) that he has begun it for since, with the frame
+    std::map<std::pair<s32, u32>, u32> mShowerCalmed;
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;
@@ -1226,7 +1234,16 @@ private:
     {
         s32 mMudokons = 0;
         std::array<u8, 256> mSwitches{};
+        // (the cameras he has come into it in: a way in to another is a way to a part of it not seen. Come in by, not been
+        // in: Suite B's door of the Barracks' path 15 took him along its top floor into Suite A's camera, where nothing of
+        // Suite A can be done, and Suite A's own door was then one into a camera been in.)
+        std::set<s32> mCams;
+        // (and how often he has come into it: no more such returns after six)
+        s32 mArrivals = 0;
     };
+    s32 mPathLeftLast = -1;
+    // (diag: the rescue actions of a Mudokon that can't be had, said once a path)
+    std::set<std::pair<s32, std::string>> mCantBeHadSaid;
     std::map<s32, PathLeft> mPathLeft;
     std::map<s32, std::vector<s32>> mPathDoorSwitches;
     std::set<std::pair<s32, u64>> mReturnSaid;

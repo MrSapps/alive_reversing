@@ -275,6 +275,8 @@ enum class StepKind : u8
     eHealRing,      // AE, the Brewery: from the cell mEdge on its screen, hello to the ring giver Mudokon mEntity: the healing ring
     eFleechDrop,    // AE, saving them, the Brewery: lever mEntity's Mudokons gathered by its gate, the lever pulled, chanted for at
                     // once, and its Fleeches dropped through its trap door and shut in (Domain::FleechDrops, FleechDropTask)
+    eBlindEscort,   // AE, saving them, the Brewery: the blind Mudokons mGroup, gathered at the cell mEdge, led together down over the
+                    // Slogs' floors under it to portal mEntity (Domain's BlindSlogEscorts, BlindEscortTask)
 };
 
 // What a planned action means to the bot
@@ -304,6 +306,8 @@ struct DomainStep final
     std::vector<u32> mKill;
     // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
     std::vector<s32> mAlso;
+    // (eBlindEscort: the blind Mudokons led together)
+    std::vector<u32> mGroup;
 };
 
 // A place to throw a rock at something from, and how
@@ -773,7 +777,8 @@ struct Domain final
     // Something else has a use for a Mudokon as it is (goal: the fact of its rescue or death): an action needs it so and
     // gets something besides. With 'spare' set, only what can't be had any more once that goal is got (the plan for it
     // found from start): what another way gets as well is no use of it.
-    static bool WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare);
+    // (others: the actions what it is wanted for may be had by once it is saved, when not all of them, see Bot::Think)
+    static bool WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare, const std::vector<Goap::Action>* others = nullptr);
     // Whether a loose Scrab (AO) stands on a lift that a lever of the path can send away with it (AoScrabLifts)
     static bool AoScrabOnLift(const NavGraph& nav, const World& world);
     // Whether two or more Paramites are on the floor at x, y with no wall between them and there: together they
