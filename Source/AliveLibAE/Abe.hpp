@@ -476,7 +476,14 @@ public:
         AnimId::Mudokon_TurnWheelEnd,
         AnimId::Mudokon_PoisonGasDeath};
 
-    Abe(ResourceManager& resMan, BaseMap& map);
+    // eFromSave: made by a restore that has no Abe to put back. The restore has already set the game state
+    // (Mudokon tally, switches), so this Abe doesn't reset it as a new game's Abe does.
+    enum class Start
+    {
+        eNewGame,
+        eFromSave
+    };
+    Abe(ResourceManager& resMan, BaseMap& map, Start start = Start::eNewGame);
     ~Abe();
 
     virtual void VUpdate() override;

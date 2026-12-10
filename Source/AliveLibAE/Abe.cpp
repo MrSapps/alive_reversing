@@ -421,12 +421,15 @@ void Abe::PendResources(ResourceManager& resMan)
     resMan.PendAnimation(AnimId::SpotLight);
 }
 
-Abe::Abe(ResourceManager& resMan, BaseMap& map) :
+Abe::Abe(ResourceManager& resMan, BaseMap& map, Start start) :
     BaseAbe(kResourceArraySize, resMan, map)
 {
-    // A new Abe has not done the trials (the switches outlive him)
-    SwitchStates_Set(StorySwitch::Mudanchee(), 0);
-    SwitchStates_Set(StorySwitch::Mudomo(), 0);
+    if (start == Start::eNewGame)
+    {
+        // A new Abe has not done the trials (the switches outlive him)
+        SwitchStates_Set(StorySwitch::Mudanchee(), 0);
+        SwitchStates_Set(StorySwitch::Mudomo(), 0);
+    }
     SetType(ReliveTypes::eAbe);
 
     SetSurviveDeathReset(true);
@@ -434,7 +437,10 @@ Abe::Abe(ResourceManager& resMan, BaseMap& map) :
     // Set the well level to the current level for the path start quick save
     mDstWellLevel = mMap.mCurrentLevel;
 
-    Engine::Init_GameStates();
+    if (start == Start::eNewGame)
+    {
+        Engine::Init_GameStates();
+    }
 
     LoadAnimations();
     Animation_Init(GetAnimRes(AnimId::Mudokon_Idle));
@@ -553,7 +559,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     Abe* pAbe = gAbe;
     if (!gAbe)
     {
-        pAbe = relive_new Abe(resMan, map);
+        pAbe = relive_new Abe(resMan, map, Start::eFromSave);
         gAbe = pAbe;
     }
 

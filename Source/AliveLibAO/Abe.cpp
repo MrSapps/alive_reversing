@@ -540,18 +540,24 @@ void Abe::PendResources(ResourceManager& resMan)
     resMan.PendAnimation(AnimId::ShrykullDetransform);
 }
 
-Abe::Abe(ResourceManager& resMan, BaseMap& map)
+Abe::Abe(ResourceManager& resMan, BaseMap& map, Start start)
  : BaseAbe(0, resMan, map)
 {
-    // A new Abe has none of these (the switches outlive him)
-    for (u16 id : {StorySwitch::Paramonia(), StorySwitch::Scrabania(), StorySwitch::GotShrykull(), StorySwitch::ShrykullToGive()})
+    if (start == Start::eNewGame)
     {
-        SwitchStates_Set(id, 0);
+        // A new Abe has none of these (the switches outlive him)
+        for (u16 id : {StorySwitch::Paramonia(), StorySwitch::Scrabania(), StorySwitch::GotShrykull(), StorySwitch::ShrykullToGive()})
+        {
+            SwitchStates_Set(id, 0);
+        }
     }
     SetType(ReliveTypes::eAbe);
     SetSurviveDeathReset(true);
-    
-    Engine::Init_GameStates();
+
+    if (start == Start::eNewGame)
+    {
+        Engine::Init_GameStates();
+    }
 
     LoadAnimations();
     Animation_Init(GetAnimRes(AnimId::Mudokon_Walk));
@@ -2813,7 +2819,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     Abe* pAbe = gAbe;
     if (!gAbe)
     {
-        pAbe = relive_new Abe(resMan, map);
+        pAbe = relive_new Abe(resMan, map, Start::eFromSave);
         gAbe = pAbe;
     }
 
