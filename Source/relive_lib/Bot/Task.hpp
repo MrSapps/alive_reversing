@@ -3943,7 +3943,7 @@ public:
     // Whether a Slig may walk off a floor's end down to (x, y), going left or right: every other Slig on that
     // floor and on the screen it lands on is ahead of it there and walks away
     // (next: AE, saving them: and no flying Slig over the landing)
-    static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false);
+    static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false, bool shortBeat = false);
     // On his way along the Slig's floor to where it is taken over from: it is meant to see him and come after
     // (and down on its floor already on his way to where it sees him)
     bool Luring() const

@@ -11588,6 +11588,21 @@ void Bot::Think(BaseMap& map)
         mBits = 0;
         return;
     }
+    // AE, saving them: Abe gone in the final Zulag is the end of the game, done. GameEnderController takes him away
+    // as he goes through the ending's bird portal (Exit to path -1) and shows the ending's first screen, all of whose
+    // are in brewery_ender. Left running, the Exit "ran 20000 frames without an end", he was "off the nav graph at 0,0",
+    // and the rewinds that followed put a save back with no Abe: the new one Abe::CreateFromSaveState makes zeroes the
+    // tally (Engine::Init_GameStates). nec/p4full: GDENDING with 253 rescued, then "rescued 1" and STUCK, rescued=0.
+    if (mIsAe && SavesMudokons() && mAuto && mState == BotState::eRunning && !mRestoring && !mAbe.mValid && mWorld.mGameEnds)
+    {
+        Log("Abe is gone in the final Zulag: the game is ending, rescued " + std::to_string(mWorld.mRescued) + " killed " + std::to_string(mWorld.mKilled));
+        mState = BotState::eDone;
+        mReflex.reset();
+        mTask.reset();
+        mPilotActive = false;
+        mBits = 0;
+        return;
+    }
     if (mTryFailed)
     {
         const std::string what = mTryWhy.empty() ? "hurt" : mTryWhy;
