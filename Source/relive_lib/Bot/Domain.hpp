@@ -277,6 +277,11 @@ enum class StepKind : u8
                     // once, and its Fleeches dropped through its trap door and shut in (Domain::FleechDrops, FleechDropTask)
     eBlindEscort,   // AE, saving them, the Brewery: the blind Mudokons mGroup, gathered at the cell mEdge, led together down over the
                     // Slogs' floors under it to portal mEntity (Domain's BlindSlogEscorts, BlindEscortTask)
+    eSickGather,    // AE, saving them, the Brewery's path 9: the sick Mudokons mGroup on a floor beside a lift, cured, ridden down
+                    // it with him to the cell mEdge and left there, and he back up to the lift's top cell mOther (Domain's
+                    // SickGathers, SickGatherTask)
+    eSickGroup,     // AE, saving them, the Brewery's path 9: the Mudokons mGroup gathered at the cell mEdge, all told to follow,
+                    // then Mudokon mEntity rescued via portal mOther with them (Domain's SickGathers, SickGroupTask)
 };
 
 // What a planned action means to the bot
@@ -306,7 +311,7 @@ struct DomainStep final
     std::vector<u32> mKill;
     // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
     std::vector<s32> mAlso;
-    // (eBlindEscort: the blind Mudokons led together)
+    // (eBlindEscort: the blind Mudokons led together; eSickGather, eSickGroup: the sick ones gathered)
     std::vector<u32> mGroup;
 };
 

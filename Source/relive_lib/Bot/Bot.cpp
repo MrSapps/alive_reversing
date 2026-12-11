@@ -1591,6 +1591,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         }
         case StepKind::eBlindEscort:
             return std::make_unique<BlindEscortTask>(step.mEntity, step.mEdge, step.mGroup);
+        case StepKind::eSickGather:
+            return std::make_unique<SickGatherTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
+        case StepKind::eSickGroup:
+            return std::make_unique<SickGroupTask>(step.mGroup, step.mEntity, step.mOther);
         case StepKind::eSorry:
         {
             auto sorry = std::make_unique<RecruitTask>(step.mEntity);
@@ -4113,7 +4117,8 @@ bool Bot::Replan(BaseMap& map)
         }
     }
     mTaskAction = doing->mName;
-    mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill;
+    mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill || domain.mSteps[doing->mTag].mKind == StepKind::eSickGather ||
+                    domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup;
     if (!mTask)
     {
         // A switch that follows from others: it takes the game a moment
@@ -11897,13 +11902,27 @@ void Bot::Think(BaseMap& map)
                 // (AE, a run that saves Mudokons: a use done over and over, whose switch is back as it was each time it is planned
                 // again, is given up for good. The Mines' path 4, Secret 7: the four wheels by the lift of 179, turned one by one,
                 // each off again once the next was turned; 21001 and 21002 by turns for 30,000 frames.)
-                if (mIsAe && SavesMudokons() && mAuto && mTask->Name().rfind("Use #", 0) == 0 && mTaskAction.rfind("Use ", 0) == 0 && mTaskAction.find(" and at once ") == std::string::npos &&
-                    ++mUsesDone[std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " " + mTaskAction] >= 6)
+                // (not the lever of a flying Slig spawner in the Brewery, up to 20 times: the spawner turns its switch off again each
+                // time its flying Slig is lost, and the lever is pulled anew for the next. Zulag 11 (path 9) in the full run c41: Lever#1004
+                // given up after 6, "no flying Slig came to be taken over", and all 6 Mudokons of the path "can't be had".)
                 {
-                    Log("action_failed: " + mTask->Name() + ": done 6 times, and wanted again each time");
-                    mFailedActions[mTaskAction] = 2;
-                    mFailedTotal[mTaskAction] = 6;
-                    mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
+                    bool spawnerLever = false;
+                    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mTask->Name().rfind("Use #", 0) == 0)
+                    {
+                        const Entity* lever = mWorld.Find(static_cast<u32>(std::atoi(mTask->Name().c_str() + 5)));
+                        for (const Entity& e : lever && lever->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
+                        {
+                            spawnerLever = spawnerLever || (e.mKind == EntityKind::eFlierSpawner && e.mSwitch == lever->mSwitch);
+                        }
+                    }
+                    if (mIsAe && SavesMudokons() && mAuto && mTask->Name().rfind("Use #", 0) == 0 && mTaskAction.rfind("Use ", 0) == 0 && mTaskAction.find(" and at once ") == std::string::npos &&
+                        ++mUsesDone[std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " " + mTaskAction] >= (spawnerLever ? 20 : 6))
+                    {
+                        Log("action_failed: " + mTask->Name() + ": done 6 times, and wanted again each time");
+                        mFailedActions[mTaskAction] = 2;
+                        mFailedTotal[mTaskAction] = 6;
+                        mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
+                    }
                 }
                 mDoneAgainName = mTask->Name();
                 mDoneAgainFrame = mAbe.mFrame;
@@ -11946,7 +11965,15 @@ void Bot::Think(BaseMap& map)
                     {
                         mExplored.insert({mAbe.mLevel * 1000 + mAbe.mPath, mExploring});
                     }
-                    mFailedActions[mTaskAction]++;
+                    // (AE, saving them, the Brewery: a flying Slig lost on its way, its spawner off again, is no failure of what it was
+                    // sent for: the spawner's lever is pulled anew for the next, up to 8 times. Zulag 11 in the full run c41: the pull of
+                    // Lever#9005 given up after its second flying Slig was got by the other one on its round by the lever, and the
+                    // path's 6 Mudokons with it.)
+                    const bool flierLost = mIsAe && SavesMudokons() && mWorld.mBrewery && step.mWhy.find("its spawner is off again") != std::string::npos && mFailedTotal[mTaskAction] < 8;
+                    if (!flierLost)
+                    {
+                        mFailedActions[mTaskAction]++;
+                    }
                     // (AE, saving them: a route refused again from where it was refused a moment ago is not counted
                     // again toward giving it up for good. Mudanchee vault path 2, come into by the bird portal at
                     // 262,900 over the Scrab's floor: every way down refused while the Scrab was there, the well of

@@ -4701,6 +4701,7 @@ struct Domain::Builder final
     void BreweryGasHazards();
     void BreweryHealRings();
     void BlindSlogEscorts();
+    void SickGathers();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
@@ -5199,6 +5200,7 @@ Domain Domain::Builder::Run()
     }
     BlindSlogEscorts();
     BreweryHealRings();
+    SickGathers();
     BreweryGasHazards();
     return mD;
 }
@@ -5389,6 +5391,200 @@ void Domain::Builder::BlindSlogEscorts()
     }
 }
 
+// AE, saving them, the Brewery's path 9 (Zulag 11): sick Mudokons in pairs on the floors beside a lift that no one calls,
+// the lift their only way down to the floor the way on to their portal leaves from (off its edge, no way back up). A
+// rescue of one pair takes the lift down there with him for good: "can't be had" for the rest, 2 of 6 saved every run.
+// The guide's way: each pair above, cured with a ring, is ridden down the lift with him and left by the edge with a
+// wait, and he rides back up for the next ring (Key::LedDown, SickGatherTask); then all of them, the bottom pair cured,
+// are led on together (eSickGroup, SickGroupTask). Their rescues one at a time are left as the dearest way.
+void Domain::Builder::SickGathers()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 9)
+    {
+        return;
+    }
+    struct Sick final
+    {
+        std::size_t mAction = 0;
+        u32 mMud = 0;
+        u32 mPortal = 0;
+        s32 mNode = -1;
+    };
+    std::vector<Sick> sick;
+    for (std::size_t i = 0; i < d.mActions.size(); i++)
+    {
+        const DomainStep& st = d.mSteps[d.mActions[i].mTag];
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        if (!mud || !mud->mSick || mud->mBlind || mud->mGone || mud->mRingGiver || d.mStart.Has({Key::Mud(mud->mId), 1}))
+        {
+            continue;
+        }
+        const s32 x = mud->mLive ? mud->mLiveX : mud->CentreX();
+        const s32 y = mud->mLive ? mud->mLiveY : mud->mY2;
+        const s32 node = nav.NodeAt(x, y, mud->mHalf, 30);
+        if (node < 0 || d.mRegions[node] < 0)
+        {
+            continue;
+        }
+        sick.push_back({i, mud->mId, st.mOther, node});
+    }
+    if (sick.size() < 3)
+    {
+        return;
+    }
+    // The lift by them: its bottom stop is the floor the way on leaves from, its top the one he comes back up to (not the floor
+    // of the lowest of them: on the way on from there, after a death, the ones led off its edge are lower, and the group was
+    // planned no more: seed 1, the plain rescue of #5000 from 1262,1440 left two behind)
+    s32 liftLow = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        bool by = false;
+        for (const Sick& s : sick)
+        {
+            by = by || (c.mHalf == nav.Nodes()[s.mNode].mHalf && std::abs(c.mX - nav.Nodes()[s.mNode].mX) <= 200 && std::abs(c.mY - nav.Nodes()[s.mNode].mY) <= 10);
+        }
+        if (c.mLiftStop >= 0 && by && (liftLow < 0 || c.mY > nav.Nodes()[liftLow].mY))
+        {
+            liftLow = static_cast<s32>(n);
+        }
+    }
+    if (liftLow < 0)
+    {
+        return;
+    }
+    const NavNode& lowLift = nav.Nodes()[liftLow];
+    const NavFeature& lowStop = nav.Input().mFeatures[lowLift.mLiftStop];
+    s32 top = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[c.mLiftStop], lowStop) && std::abs(c.mX - lowLift.mX) <= 10 && (top < 0 || c.mY < nav.Nodes()[top].mY))
+        {
+            top = static_cast<s32>(n);
+        }
+    }
+    // Where the ones brought down are left: the cell of the bottom stop's floor furthest from the lift, on the line beside it
+    s32 beside = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mLiftStop < 0 && c.mHalf == lowLift.mHalf && std::abs(c.mY - lowLift.mY) <= 10 && std::abs(c.mX - lowLift.mX) <= 150 &&
+            (beside < 0 || std::abs(c.mX - lowLift.mX) < std::abs(nav.Nodes()[beside].mX - lowLift.mX)))
+        {
+            beside = static_cast<s32>(n);
+        }
+    }
+    if (beside < 0)
+    {
+        return;
+    }
+    const NavNode& lowAt = nav.Nodes()[beside];
+    s32 stage = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mLine == lowAt.mLine && c.mLiftStop < 0 && !c.mHazard && (stage < 0 || std::abs(c.mX - lowLift.mX) > std::abs(nav.Nodes()[stage].mX - lowLift.mX)))
+        {
+            stage = static_cast<s32>(n);
+        }
+    }
+    if (top < 0 || stage < 0 || top == liftLow || d.mRegions[top] < 0)
+    {
+        return;
+    }
+    const NavFeature& topStop = nav.Input().mFeatures[nav.Nodes()[top].mLiftStop];
+    const bool liftUp = world.LiftAtStop(topStop.mX1, topStop.mX2, nav.Nodes()[top].mY, topStop.mA != 0);
+    // The pairs above, by floor
+    std::map<s32, std::vector<u32>> above;
+    std::vector<u32> all;
+    for (const Sick& s : sick)
+    {
+        all.push_back(s.mMud);
+        const NavNode& at = nav.Nodes()[s.mNode];
+        if (at.mHalf == lowAt.mHalf && at.mY < lowAt.mY - 10)
+        {
+            above[at.mY].push_back(s.mMud);
+        }
+    }
+    // (none above any more: the group alone, all of them gathered down there)
+    const NavNode& stageAt = nav.Nodes()[stage];
+    for (const auto& [y, muds] : above)
+    {
+        std::vector<Goap::Fact> pre{regionFact(top), {Key::kHealing, 1}};
+        std::vector<Goap::Fact> gives{{Key::kHealing, 0}};
+        if (!liftUp)
+        {
+            pre.push_back({Key::LiftAt(nav.Nodes()[top].mLiftStop), 1});
+        }
+        std::string names;
+        for (const u32 id : muds)
+        {
+            pre.push_back({Key::LedDown(id), 0});
+            gives.push_back({Key::LedDown(id), 1});
+            names += " #" + std::to_string(id);
+        }
+        DomainStep gather;
+        gather.mKind = StepKind::eSickGather;
+        gather.mEdge = stage;
+        gather.mOther = static_cast<u32>(top);
+        gather.mEntity = muds[0];
+        gather.mGroup = muds;
+        add("Bring the sick Mudokons" + names + " down the lift to " + std::to_string(stageAt.mX) + "," + std::to_string(stageAt.mY) + " and leave them there", pre, gives, 600, gather);
+    }
+    // All together from there: the rescue of one down there (a sick one, if any is left, so that it is cured with them)
+    const Sick* lead = nullptr;
+    for (const Sick& s : sick)
+    {
+        const std::vector<Goap::Fact>& wants = d.mActions[s.mAction].mPre;
+        const NavNode& at = nav.Nodes()[s.mNode];
+        if (at.mHalf == lowAt.mHalf && at.mY >= lowAt.mY - 10 && (!lead || std::find(wants.begin(), wants.end(), Goap::Fact{Key::kHealing, 1}) != wants.end()))
+        {
+            lead = &s;
+        }
+    }
+    if (!lead)
+    {
+        return;
+    }
+    const Goap::Action rescue = d.mActions[lead->mAction];
+    std::vector<Goap::Fact> pre = rescue.mPre;
+    std::vector<Goap::Fact> gives = rescue.mEffects;
+    std::string names;
+    for (const u32 id : all)
+    {
+        names += " #" + std::to_string(id);
+        if (id == lead->mMud)
+        {
+            continue;
+        }
+        pre.push_back({Key::Mud(id), 0});
+        gives.push_back({Key::Mud(id), 1});
+    }
+    for (const auto& [y, muds] : above)
+    {
+        for (const u32 id : muds)
+        {
+            pre.push_back({Key::LedDown(id), 1});
+        }
+    }
+    s32 cost = rescue.mCost;
+    for (const Sick& s : sick)
+    {
+        d.mActions[s.mAction].mCost += 20000;
+    }
+    DomainStep group;
+    group.mKind = StepKind::eSickGroup;
+    group.mEntity = lead->mMud;
+    group.mOther = lead->mPortal;
+    group.mEdge = stage;
+    group.mGroup = all;
+    add("Lead the Mudokons" + names + " from " + std::to_string(stageAt.mX) + "," + std::to_string(stageAt.mY) + " to BirdPortal#" + std::to_string(lead->mPortal) + " together", pre, gives, cost, group);
+}
+
 // AE, saving them, the Brewery only (World::mBrewery): sick Mudokons and the ring givers of their path. A hello to a giver
 // on its screen gives the healing ring (Key::kHealing); what is done with a sick one (led, saved) needs it and uses it
 // up: the chant that cures takes it (Abe.cpp). Cured ones are seen well after. A giver is no Mudokon to save. (Zulag 4's
@@ -5534,6 +5730,46 @@ void Domain::Builder::BreweryHealRings()
             a.mName += ", the UXBs of its Mudokons' floor off first";
         }
     }
+    // (and on a path where a flying Slig is had to pull a lever: the ring once that is done. Its spawner's lever lets it
+    // out, and it shoots him on his way to the giver: Zulag 11's Lever#1004 pulled, then "Get the healing ring from
+    // Mudokon#2001" died 8 times at 1112..1237,460 and was given up, nec/sv_full. "Possess the flying Slig ... pull the
+    // lever ... When done with your flying Slig, roll Abe through the tunnel to the right. Say "Hi" to the free Mudokon".)
+    std::vector<Goap::Fact> flierPulls;
+    for (std::size_t ai = 0; ai < d.mActions.size() && world.mBrewery; ai++)
+    {
+        const Goap::Action& a = d.mActions[ai];
+        const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
+        // (and the Sligs it bombs: the walk down with the cured ones goes by their floor, and a sick one's rescue waits
+        // for them too. Zulag 11: the bombing lost its flying Slig with #7000/#7001 alive, the plan went on without
+        // them, and Slig#7000 at 1762,1500 shot him at 1562 on every lead. "Use grenades to dispatch the patrolling
+        // Sligs below you".)
+        if (st && st->mKind == StepKind::eFlierBomb && a.mName.rfind("Bomb Sligs", 0) == 0)
+        {
+            // (the Sligs named, not the flying Slig's own facts)
+            const std::string named = a.mName.substr(0, a.mName.find(" with the flying Slig")) + " ";
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (f.mKey != Key::kRegion && f.mValue == 1 && f.mKey > Key::Switch(World::HazardSwitch(0)) &&
+                    named.find(" #" + std::to_string(f.mKey - Key::Switch(World::HazardSwitch(0))) + " ") != std::string::npos &&
+                    !d.mStart.Has(f) && std::find(flierPulls.begin(), flierPulls.end(), f) == flierPulls.end())
+                {
+                    flierPulls.push_back(f);
+                }
+            }
+            continue;
+        }
+        if (!st || st->mKind != StepKind::eFlierPull || a.mName.rfind("Have the flying Slig", 0) != 0)
+        {
+            continue;
+        }
+        const Entity* lever = world.Find(st->mOther);
+        const Goap::Fact on{Key::Switch(lever ? lever->mSwitch : 0), 1};
+        if (lever && lever->mSwitch > 1 && !d.mStart.Has(on) && std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end() &&
+            std::find(flierPulls.begin(), flierPulls.end(), on) == flierPulls.end())
+        {
+            flierPulls.push_back(on);
+        }
+    }
     for (const Entity& giver : world.mEntities)
     {
         if (!world.mBrewery || giver.mKind != EntityKind::eMudokon || !giver.mRingGiver || giver.mGone)
@@ -5563,7 +5799,9 @@ void Domain::Builder::BreweryHealRings()
             step.mEntity = giver.mId;
             step.mEdge = near.second;
             const NavNode& at = nav.Nodes()[near.second];
-            add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), {regionFact(near.second), {Key::kHealing, 0}}, {{Key::kHealing, 1}}, 200, step);
+            std::vector<Goap::Fact> pre{regionFact(near.second), {Key::kHealing, 0}};
+            pre.insert(pre.end(), flierPulls.begin(), flierPulls.end());
+            add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), pre, {{Key::kHealing, 1}}, 200, step);
         }
     }
 }
@@ -5786,11 +6024,16 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
     {
         aeMover = aeMover || nav.Input().mFeatures[static_cast<std::size_t>(m[1])].mB == stop.mB;
     }
-    if (!nav.Input().mLiftsStay && !aeMover)
+    // (AE, saving them, the Brewery's path 9 (Zulag 11): the lift of 1175..1251 stays where it was ridden to, and the way back
+    // up by the door of 1962,1500 comes out at 662,460 above it. Taken with the lift down at 1140, he was shut in up there
+    // for good: "the lift is on its way to 1187,460", "the exit didn't lead out of the path", every run from brewery_9.)
+    const bool zulag11 = nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mPath == 9;
+    if (!nav.Input().mLiftsStay && !aeMover && !zulag11)
     {
         return false;
     }
-    return stop.mSwitch <= 1 && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
+    // (its stops have the switch of a mover that never sends it: up there it is only where it was ridden to)
+    return (stop.mSwitch <= 1 || zulag11) && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
 }
 
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);

@@ -1269,6 +1269,120 @@ TEST(BotDomain, ALiftAwayIsCalledBackWithItsMoversLeverOnlyAsALastResortInAe)
     EXPECT_EQ(calls(world), 0u);
 }
 
+// AE, saving them, the Brewery's path 9 (Zulag 11): sick pairs on the floors beside a lift no one calls, the way on from the
+// lowest. A rescue of one pair takes the lift down for good: 2 of 6 saved every run. The pairs above are each cured with a
+// ring, ridden down and left there (eSickGather), and he rides back up for the next ring; then all are led on together
+// (eSickGroup). Elsewhere: as before.
+TEST(BotDomain, ZulagElevensSickPairsAreGatheredDownTheLiftFirst)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(176, 300, 300, 300, 0));
+    in.mLines.push_back(Line(176, 500, 400, 500, 0));
+    in.mLines.push_back(Line(400, 600, 600, 600, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 100, 176, 124));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 300, 176, 324));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 500, 176, 524));
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mPath = 9;
+    World world;
+    world.mBrewery = true;
+    world.mLifts.push_back({104, 172, 100});
+    Entity giver = MakeEntity(EntityKind::eMudokon, 2, 50, 80, 74, 100);
+    giver.mRingGiver = true;
+    world.mEntities.push_back(giver);
+    for (const std::array<s32, 3>& m : {std::array<s32, 3>{3, 200, 300}, {4, 225, 300}, {5, 200, 500}, {6, 225, 500}})
+    {
+        Entity mud = MakeEntity(EntityKind::eMudokon, static_cast<u32>(m[0]), m[1], m[2] - 20, m[1] + 24, m[2]);
+        mud.mSick = true;
+        world.mEntities.push_back(mud);
+    }
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 9, 560, 580, 584, 600);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    const auto kinds = [&world](const NavInput& input, std::vector<StepKind>& plan)
+    {
+        NavGraph g;
+        g.Build(input);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        plan.clear();
+        const Goap::Plan p = Goap::Planner::Find(d.mStart, {{Key::Mud(3), 1}}, d.mActions);
+        for (const s32 k : p.mSteps)
+        {
+            plan.push_back(d.mSteps[d.mActions[static_cast<std::size_t>(k)].mTag].mKind);
+        }
+        s32 gathers = 0;
+        for (const DomainStep& st : d.mSteps)
+        {
+            gathers += st.mKind == StepKind::eSickGather || st.mKind == StepKind::eSickGroup ? 1 : 0;
+        }
+        return std::make_pair(gathers, d.Text());
+    };
+    std::vector<StepKind> plan;
+    const auto [gathers, text] = kinds(in, plan);
+    EXPECT_EQ(gathers, 2) << text;
+    EXPECT_NE(std::find(plan.begin(), plan.end(), StepKind::eSickGather), plan.end()) << text;
+    ASSERT_FALSE(plan.empty()) << text;
+    EXPECT_EQ(plan.back(), StepKind::eSickGroup) << text;
+    // (and with one already led off the edge of the lift's bottom floor, as on the way on after a death: still together)
+    world.mEntities[3].mX1 = 450;
+    world.mEntities[3].mX2 = 474;
+    world.mEntities[3].mY1 = 580;
+    world.mEntities[3].mY2 = 600;
+    std::vector<StepKind> partWay;
+    const auto [gathersPartWay, textPartWay] = kinds(in, partWay);
+    EXPECT_EQ(gathersPartWay, 2) << textPartWay;
+    ASSERT_FALSE(partWay.empty()) << textPartWay;
+    EXPECT_EQ(partWay.back(), StepKind::eSickGroup) << textPartWay;
+    // (elsewhere, none)
+    in.mPath = 10;
+    EXPECT_EQ(kinds(in, plan).first, 0);
+}
+
+TEST(BotDomain, ZulagElevensLiftStaysWhereItWasRiddenTo)
+{
+    // AE, saving them, the Brewery's path 9 (Zulag 11): the walk onto the stop of a lift that is away wants the lift brought
+    // there first (Key::LiftAt). Up by the door of 1962,1500 to 662,460 with the lift down at 1140, he was shut in up there
+    // for good. Elsewhere in AE, as before: no such wait.
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 300, 100, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 300, 100, 375, 124));
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mPath = 9;
+    World world;
+    world.mBrewery = true;
+    world.mLifts.push_back({304, 371, 400});
+    ASSERT_FALSE(world.LiftAtStop(300, 375, 100, false));
+    const auto wants = [&world](const NavInput& input)
+    {
+        NavGraph g;
+        g.Build(input);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            n += std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::LiftAt(0), 1}) != a.mPre.end() ? 1 : 0;
+        }
+        return n;
+    };
+    EXPECT_GT(wants(in), 0);
+    // (its stops have a mover's switch, a mover that never sends it)
+    in.mFeatures[0].mSwitch = 74;
+    EXPECT_GT(wants(in), 0);
+    in.mFeatures[0].mSwitch = 0;
+    in.mPath = 10;
+    EXPECT_EQ(wants(in), 0);
+    in.mPath = 9;
+    world.mBrewery = false;
+    EXPECT_EQ(wants(in), 0);
+    // (with the lift there: nothing to wait for)
+    world.mBrewery = true;
+    world.mLifts[0].mY = 100;
+    EXPECT_EQ(wants(in), 0);
+}
+
 TEST(BotDomain, NoLeverNoPlanAndItSaysWhy)
 {
     NavGraph g;
@@ -9911,6 +10025,45 @@ TEST(BotFlierTargets, NothingIsPlannedWithAFlyingSligOfASpawnerThatGaveNoneWhenW
     world.mNoFlier.clear();
     world.mNoFlier.insert(2002);
     EXPECT_GT(fliers(world), 0);
+}
+
+// AE, saving them, the Brewery: on a path where a flying Slig is had (to bomb Sligs, to pull a lever), the healing ring
+// is got only once all of that is done: its spawner's lever lets it out, and it shoots him on his way to the giver.
+// Zulag 11: Lever#1004 pulled, then "Get the healing ring from Mudokon#2001" died 8 times and was given up.
+TEST(BotFlierTargets, TheBreweryHealingRingWaitsForWhatTheFlyingSligIsHadFor)
+{
+    NavInput in = FlierColumn();
+    in.mIsAe = true;
+    in.mSaves = true;
+    NavGraph g;
+    g.Build(in);
+    World world = FlierColumnWorld();
+    world.mBrewery = true;
+    Entity giver = MakeEntity(EntityKind::eMudokon, 3001, 300, 680, 324, 700);
+    giver.mRingGiver = true;
+    world.mEntities.push_back(giver);
+    const auto check = [&g](const World& w)
+    {
+        const Domain domain = Domain::Build(g, w, g.NodeAt(12, 700, false), nullptr, false, true);
+        std::vector<Goap::Fact> flier;
+        const Goap::Action* ring = nullptr;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(domain.mSteps.size()) ? &domain.mSteps[a.mTag] : nullptr;
+            if (st && st->mKind == StepKind::eFlierBomb && a.mName.rfind("Bomb Sligs", 0) == 0)
+            {
+                flier.push_back({Key::Switch(World::HazardSwitch(1001)), 1});
+            }
+            ring = a.mName.rfind("Get the healing ring", 0) == 0 ? &a : ring;
+        }
+        ASSERT_NE(ring, nullptr) << domain.Text();
+        ASSERT_FALSE(flier.empty()) << domain.Text();
+        for (const Goap::Fact& f : flier)
+        {
+            EXPECT_NE(std::find(ring->mPre.begin(), ring->mPre.end(), f), ring->mPre.end()) << domain.Text();
+        }
+    };
+    check(world);
 }
 
 TEST(BotFlierTargets, ASligUnderASecurityOrbIsOneForTheFlyingSligWithThePlacesToThrowFrom)

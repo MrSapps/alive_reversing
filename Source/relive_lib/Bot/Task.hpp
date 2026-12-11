@@ -1694,7 +1694,12 @@ public:
     // to follow again from there (AE saving them)
     bool FallerLeading() const
     {
-        return mFallerLead != 0;
+        return mFallerLead != 0 || mBgSplit != 0;
+    }
+    // Leading: the ones following told to wait under Sligs in the background while he crosses alone (the Brewery)
+    bool BgSplitting() const
+    {
+        return mBgSplit != 0;
     }
     // (AE, saving them, the Barracks: 2 while he is off bringing a lift for the ones he leads, see mLiftStage)
     s32 LiftStage() const
@@ -1796,6 +1801,8 @@ private:
     TaskStep TeleportStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep MountStep(Bot& bot, const Way& way);
     TaskStep RideLiftStep(Bot& bot, const Way& way);
+    // Whether to wait before a lift ride from fromY on to toY for a Slig of a floor in between to turn its back to the shaft
+    bool ShaftSligHold(Bot& bot, s32 fromY, s32 toY);
     TaskStep DismountStep(Bot& bot, const Way& way);
     std::string mName;
     std::function<bool(s32)> mIsGoal;
@@ -1902,6 +1909,8 @@ private:
     // The frames waited in cover for them with no period known, and what was last said of it
     s32 mZWaits = 0;
     s32 mZSaid = -1;
+    // (AE, saving them, the Brewery: the frame the ones he leads were last told to follow while he waits in a cover, ZLeap)
+    s32 mZLeadTalk = -1;
     // (AO: the cell where the ride past a flying mine before a screen of Sligs in the background was last said to be timed)
     s32 mMinesFirstSaid = -1;
     // (AO: where to run on to from the landing of a ridden jump over a screen of Sligs in the background, 0: none)
@@ -2172,6 +2181,16 @@ private:
     s32 mFallerLeadX1 = 0;
     s32 mFallerLeadX2 = 0;
     s32 mFallerLeadFrames = 0;
+    // (AE, saving them, the Brewery: out of a cover under Sligs in the background, the ones following told to wait, he
+    // over alone, then they are called: 1 told to wait, 2 called. Where from, when, and who.)
+    s32 mBgSplit = 0;
+    s32 mBgSplitFrom = -1;
+    s32 mBgSplitX = 0;
+    s32 mBgSplitSince = 0;
+    std::vector<u32> mBgWaiters;
+    // (the cover past the open he goes to alone and calls them from, and whether he was sent there)
+    s32 mBgSplitCover = -1;
+    s32 mBgSplitGos = 0;
     std::vector<s32> mFallersPast;
     s32 mRegains = 0;
     // Crouched before a drill, to roll through under it
@@ -2243,6 +2262,11 @@ private:
     s32 mLiftGlideY = -100000;
     s32 mLiftStood = 0;
     s32 mLiftHold = 0;
+    // AE, saving them, the Brewery's path 9: the caged Slig whose floor a lift ride passes, timed (ShaftSligHold): seen facing
+    // the shaft, the frame it was first seen with its back to it after that, frames waited
+    bool mShaftSawFace = false;
+    s32 mShaftBackSince = -1;
+    s32 mShaftWaits = 0;
     s32 mLeadWaits = 0;
     std::unique_ptr<DisarmTask> mDisarm;
     s32 mDisarms = 0;
@@ -3656,6 +3680,72 @@ private:
     u32 mSack = 0;
 };
 
+// AE, saving them, the Brewery's path 9 (Zulag 11): a sick pair on a floor beside the lift, cured and told to follow, ridden
+// down the lift with him to the cell mStage, told to wait there, and he rides back up to the lift's top cell mTop for the
+// next ring (Domain's SickGathers)
+class SickGatherTask final : public Task
+{
+public:
+    SickGatherTask(std::vector<u32> muds, s32 stage, s32 top)
+        : mMuds(std::move(muds))
+        , mStage(stage)
+        , mTop(top)
+    {
+    }
+    ~SickGatherTask() override;
+    std::string Name() const override
+    {
+        std::string names;
+        for (const u32 id : mMuds)
+        {
+            names += " #" + std::to_string(id);
+        }
+        return "Bring the sick Mudokons" + names + " down the lift";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::vector<u32> mMuds;
+    s32 mStage;
+    s32 mTop;
+    // 0 cure them and tell them to follow, 1 lead them down, 2 wait said, 3 back up alone
+    s32 mPhase = 0;
+    std::unique_ptr<RecruitTask> mRecruit;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mTries = 0;
+    s32 mTalk = 0;
+    s32 mTalkAt = 0;
+};
+
+// AE, saving them, the Brewery's path 9 (Zulag 11): the Mudokons gathered at the bottom of the lift each told to follow (the
+// sick ones cured first), then Mudokon mLead rescued with them all following (Domain's SickGathers)
+class SickGroupTask final : public Task
+{
+public:
+    SickGroupTask(std::vector<u32> muds, u32 lead, u32 portal)
+        : mMuds(std::move(muds))
+        , mLead(lead)
+        , mPortal(portal)
+    {
+    }
+    ~SickGroupTask() override;
+    std::string Name() const override
+    {
+        return "Lead " + std::to_string(mMuds.size()) + " Mudokons with Mudokon#" + std::to_string(mLead) + " to BirdPortal#" + std::to_string(mPortal);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::vector<u32> mMuds;
+    u32 mLead;
+    u32 mPortal;
+    std::unique_ptr<RecruitTask> mRecruit;
+    std::unique_ptr<RescueTask> mRescue;
+    std::map<u32, s32> mAsked;
+    // (on the way, before the floor of the Sligs in the background: the ones that stopped following told again, so many times)
+    s32 mRetold = 0;
+};
+
 class SlogPenTask final : public Task
 {
 public:
@@ -3858,6 +3948,13 @@ private:
     s32 mOrbHold = 0;
     s32 mOrbHoldX = 0;
     s32 mOrbHoldY = 0;
+    // (AE, saving them, the Brewery's path 9: the same for the lever it is to pull, with the other flying Slig on its round
+    // there)
+    bool mLeverDash = false;
+    s32 mLeverDashFrames = 0;
+    s32 mLeverHold = 0;
+    s32 mLeverHoldX = 0;
+    s32 mLeverHoldY = 0;
     // (and at the orb, the chant held until the other flying Slig will be in the blast: AE, the Barracks)
     s32 mBurstWait = 0;
     s32 mFoeThrown = 0;
