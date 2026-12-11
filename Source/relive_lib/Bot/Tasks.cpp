@@ -3093,6 +3093,118 @@ bool GoToTask::DrillSplitStep(Bot& bot, const char* where, TaskStep& step)
     return false;
 }
 
+// (AE, saving them, the Brewery: a Mudokon that follows him, but that a shut door keeps from him: no walk, drop or lift
+// from it to him with the switches as they are now. Not waited for while he leads: a follower stood still gives up
+// following after 540 frames (Mudokon's stand idle timer), so the ones that could come were lost while he waited 600
+// for it. Zulag 13 (path 20): wired #1012/#1013 shut in at 2437,1260 by the slam door of 2462 (switch 150), he waited
+// for them at the lift of 2912 for good; "free them with the bottom right pressure plate" later.)
+// (over: switches as they would be after a trip of his to a foot switch, PlateTrip)
+static bool ShutAwayFromHim(Bot& bot, const NavGraph& nav, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over = nullptr)
+{
+    return bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && GoToTask::ShutAway(nav, bot.GetWorld(), mud, abeNode, over);
+}
+
+bool GoToTask::ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over)
+{
+    if (abeNode < 0 || !mud.mLive)
+    {
+        return false;
+    }
+    const s32 from = nav.NodeAt(mud.mLiveX, mud.mLiveY, mud.mHalf, 20);
+    if (from < 0 || from == abeNode)
+    {
+        return false;
+    }
+    std::vector<s32> way;
+    return !nav.FindPath(from, abeNode, [&nav, &world, over](const NavEdge& e) -> s32
+                         {
+                             if (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eLift)
+                             {
+                                 return -1;
+                             }
+                             s32 sw = 0;
+                             s32 value = 0;
+                             if (!nav.Condition(e, &sw, &value) || sw <= 1)
+                             {
+                                 return e.mCost;
+                             }
+                             const auto it = over ? over->find(sw) : std::map<s32, s32>::const_iterator();
+                             const s32 now = over && it != over->end() ? it->second : world.Switch(sw);
+                             return now != value ? -1 : e.mCost;
+                         },
+                         way);
+}
+
+// (AE, saving them, the Brewery: his way from node from to the foot switch at node plate and back, by walks and hops,
+// onto no other foot switch: every door on the way open when he gets to it. steps: {x, 0 walk to x / 1 hop from x,
+// left}. state: the switches as they are when he is back. Zulag 13 (path 20): from 2612 to the plate of 2412, walked
+// over the plate of 2512, which shut the door of 2462 in front of him; hopped over, it is left as it is.)
+bool GoToTask::PlateTrip(const NavGraph& nav, const World& world, s32 from, s32 plate, const Entity& target, std::map<s32, s32>& state, std::vector<std::array<s32, 3>>& steps)
+{
+    const auto onPlate = [&nav, &world](s32 node) -> bool
+    {
+        const NavNode& n = nav.Nodes()[node];
+        const s32 cell = NavGraph::GridStep(n.mHalf);
+        for (const Entity& p : world.mEntities)
+        {
+            if (p.mKind == EntityKind::eFootSwitch && !p.mGone && p.mHalf == n.mHalf && p.mSwitch > 1 && std::abs(p.mY2 - n.mY) <= 10 && std::abs(p.CentreX() - n.mX) < cell / 2)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (s32 leg = 0; leg < 2; leg++)
+    {
+        const s32 a = leg == 0 ? from : plate;
+        const s32 b = leg == 0 ? plate : from;
+        std::vector<s32> way;
+        if (!nav.FindPath(a, b, [&nav, &world, &state, &onPlate, leg, plate](const NavEdge& e) -> s32
+                          {
+                              if ((e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eHop) || (onPlate(e.mTo) && !(leg == 0 && e.mTo == plate)))
+                              {
+                                  return -1;
+                              }
+                              s32 sw = 0;
+                              s32 open = 0;
+                              if (!nav.Condition(e, &sw, &open) || sw <= 1)
+                              {
+                                  return e.mCost;
+                              }
+                              const auto it = state.find(sw);
+                              return (it != state.end() ? it->second : world.Switch(sw)) != open ? -1 : e.mCost;
+                          },
+                          way) || way.empty())
+        {
+            return false;
+        }
+        for (const s32 i : way)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            if (e.mKind == EdgeKind::eHop)
+            {
+                steps.push_back({nav.Nodes()[e.mFrom].mX, 1, e.mLeft ? 1 : 0});
+            }
+            else if (!steps.empty() && steps.back()[1] == 0)
+            {
+                steps.back()[0] = nav.Nodes()[e.mTo].mX;
+            }
+            else
+            {
+                steps.push_back({nav.Nodes()[e.mTo].mX, 0, 0});
+            }
+        }
+        if (leg == 0)
+        {
+            const auto it = state.find(target.mSwitch);
+            const s32 now = it != state.end() ? it->second : world.Switch(target.mSwitch);
+            state[target.mSwitch] = target.mOp == 0 ? 1 : target.mOp == 1 ? 0 : (now != 0 ? 0 : 1);
+            steps.push_back({-1, 2, 0});
+        }
+    }
+    return true;
+}
+
 // (the cost of a drop through a trap door that is open now, to the ones he leads: GoToTask::Next)
 static constexpr s32 kLeadThroughOpenCost = 60;
 
@@ -3781,7 +3893,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         bool behind = false;
         for (const Entity& e : bot.GetWorld().mEntities)
         {
-            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (std::abs(e.mLiveY - abe.mY) > 10 || std::abs(e.mLiveX - abe.mX) > 3 * step))
+            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (std::abs(e.mLiveY - abe.mY) > 10 || std::abs(e.mLiveX - abe.mX) > 3 * step) && !ShutAwayFromHim(bot, nav, e, cur))
             {
                 behind = true;
             }
@@ -4216,6 +4328,103 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             return split;
         }
     }
+    // (AE, saving them, the Brewery: one of them a slam door keeps from him, the foot switch that works that door on his
+    // side of it, on his floor: he steps on it, back to where he was, and follow me. Zulag 13 (path 20): the doors of 2362
+    // and 2462 on the floor of 1260, each with a plate a cell or two on past it that anyone stepping on works, so that the
+    // first of them over it shuts the door on the ones behind. "Be patient, moving ahead one section at a time".)
+    if (mPlateStage > 0 && abe.Settled() && abe.mMove == Move::eIdle)
+    {
+        // (steps: walk to x; hop from x; -1: on the plate, the trip there done)
+        if (mPlateStep >= static_cast<s32>(mPlateTrip.size()) || ++mPlateStage > 40)
+        {
+            if (mPlateStage > 40)
+            {
+                bot.Log("the trip to the foot switch went wrong: follow me from here");
+            }
+            mPlateStage = 0;
+            mPlateTrip.clear();
+            return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
+        }
+        const std::array<s32, 3> step = mPlateTrip[mPlateStep];
+        if (step[1] == 2)
+        {
+            mPlateStep++;
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        if (step[1] == 0)
+        {
+            mPlateStep++;
+            return TaskStep::Do(Prim::MoveTo(step[0], Gait::eWalk));
+        }
+        if (abe.mX != step[0])
+        {
+            return TaskStep::Do(Prim::MoveTo(step[0], Gait::eWalk));
+        }
+        if (abe.mFacingLeft != (step[2] != 0))
+        {
+            return TaskStep::Do(Prim::Face(step[2] != 0));
+        }
+        mPlateStep++;
+        return TaskStep::Do(Prim::Press(Btn::eHop));
+    }
+    if (mLeading && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && mPlateOpens < 8 && abe.Settled() && abe.mMove == Move::eIdle)
+    {
+        const World& world = bot.GetWorld();
+        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
+        for (const Entity& m : world.mEntities)
+        {
+            if (m.mKind != EntityKind::eMudokon || !m.mLive || m.mGone || m.mHalf != abe.mHalfScale || std::abs(m.mLiveY - abe.mY) > 10 || std::abs(m.mLiveX - abe.mX) > 12 * cell ||
+                !ShutAwayFromHim(bot, nav, m, cur))
+            {
+                continue;
+            }
+            const Entity* best = nullptr;
+            for (const Entity& plate : world.mEntities)
+            {
+                const s32 px = plate.CentreX();
+                if (plate.mKind != EntityKind::eFootSwitch || plate.mHalf != abe.mHalfScale || plate.mSwitch <= 1 || std::abs(plate.mY2 - abe.mY) > 10 ||
+                    (px - m.mLiveX) * (px - abe.mX) > 0 || std::abs(px - abe.mX) < cell / 2 || (best && std::abs(px - abe.mX) >= std::abs(best->CentreX() - abe.mX)))
+                {
+                    continue;
+                }
+                const s32 plateNode = nav.NodeAt(px, abe.mY, abe.mHalfScale, 10);
+                bool stoodOn = false;
+                for (const Entity& o : world.mEntities)
+                {
+                    stoodOn = stoodOn || (o.mKind == EntityKind::eMudokon && o.mLive && std::abs(o.mLiveY - abe.mY) <= 10 && std::abs(o.mLiveX - px) < cell / 2);
+                }
+                // (the others following on his side kept by "wait" from walking over the plates with him, and still
+                // with a way to him after)
+                std::map<s32, s32> state;
+                std::vector<std::array<s32, 3>> steps;
+                if (plateNode < 0 || stoodOn || !PlateTrip(nav, world, cur, plateNode, plate, state, steps) || ShutAwayFromHim(bot, nav, m, cur, &state))
+                {
+                    continue;
+                }
+                bool cut = false;
+                for (const Entity& o : world.mEntities)
+                {
+                    cut = cut || (o.mKind == EntityKind::eMudokon && o.mLive && o.mFollowing && !ShutAwayFromHim(bot, nav, o, cur) && ShutAwayFromHim(bot, nav, o, cur, &state));
+                }
+                if (cut)
+                {
+                    continue;
+                }
+                best = &plate;
+                mPlateTrip = steps;
+            }
+            if (best)
+            {
+                mPlateOpens++;
+                mPlateStage = 1;
+                mPlateStep = 0;
+                bot.Log("Mudokon#" + std::to_string(m.mId) + " at " + std::to_string(m.mLiveX) + " is shut away from him: onto FootSwitch#" + std::to_string(best->mId) + " (switch " +
+                        std::to_string(best->mSwitch) + ") at " + std::to_string(best->CentreX()) + ", back to " + std::to_string(abe.mX) + " and follow me (wait first; " + std::to_string(mPlateTrip.size()) + " steps)");
+                mSteps--;
+                return TaskStep::Do(Prim::Press(bot.SpeakWait(), 6));
+            }
+        }
+    }
     if (led)
     {
         mLeadNoWay = 0;
@@ -4228,6 +4437,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // far end, so that it comes on after him, and tells it again. Block 2's #5017, led to lift 122 at 4037,980, stood at
         // 4087 for 600 frames. "Make them all "Follow me" to the very middle of the lift (say it repeatedly once they're beside
         // you)".)
+        // (and the Brewery: Zulag 10's #16005, led from 1587,1180 to lift 1925..2001 at 1962, stood at 1912 for 600 frames
+        // and was left behind when the path was left.)
         s32 farX = 0;
         for (const LiftAt& lift : bot.GetWorld().mLifts)
         {
@@ -4237,7 +4448,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             for (const Entity& e : bot.GetWorld().mEntities)
             {
-                const bool out = e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (e.mLiveX < lift.mX1 || e.mLiveX > lift.mX2 || std::abs(e.mLiveY - lift.mY) > 10);
+                const bool out = e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (e.mLiveX < lift.mX1 || e.mLiveX > lift.mX2 || std::abs(e.mLiveY - lift.mY) > 10) &&
+                                 !ShutAwayFromHim(bot, nav, e, cur);
                 off = off || out;
                 if (out && std::abs(e.mLiveY - lift.mY) <= 10 && std::abs(e.mLiveX - (lift.mX1 + lift.mX2) / 2) <= 100)
                 {
@@ -4245,7 +4457,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 }
             }
         }
-        if (off && farX != 0 && nav.Input().mIsAe && bot.SavesMudokons() && bot.GetWorld().mBarracks && mLeadWaits < 60 && mLeadWaits % 12 == 2)
+        if (off && farX != 0 && nav.Input().mIsAe && bot.SavesMudokons() && (bot.GetWorld().mBarracks || bot.GetWorld().mBrewery) && mLeadWaits < 60 && mLeadWaits % 12 == 2)
         {
             mLeadWaits++;
             mSteps--;
@@ -4571,7 +4783,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         bool behind = false;
         for (const Entity& e : bot.GetWorld().mEntities)
         {
-            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveY - abe.mY) <= 10 && std::abs(e.mLiveX - abe.mX) > 3 * step)
+            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveY - abe.mY) <= 10 && std::abs(e.mLiveX - abe.mX) > 3 * step && !ShutAwayFromHim(bot, nav, e, cur))
             {
                 behind = true;
             }

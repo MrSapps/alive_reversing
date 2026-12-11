@@ -10216,6 +10216,30 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                     {
                         continue;
                     }
+                    // (AE, saving them, the Brewery: nor one whose every lever stands under a drill of that same switch at
+                    // work: there is no getting to it, and the lead is under the drills as they run (GoToTask's drills).
+                    // Zulag 10, #11000: Lever#4000 of 62 under its own drill ("the drill leaves no time to get through");
+                    // "you have to run with him under the drill to the right". The rescue needed 62 off: given up.)
+                    if (world.mBrewery && stopped.mValue == 0 && world.Switch(drill->mSwitch) != 0)
+                    {
+                        bool any = false;
+                        bool open = false;
+                        for (const Entity& by : world.mEntities)
+                        {
+                            if (by.mSwitch != drill->mSwitch || by.mGone || by.mKind == EntityKind::eDrill || by.mKind == EntityKind::eMudokon || by.mKind == EntityKind::eSlig)
+                            {
+                                continue;
+                            }
+                            any = true;
+                            const s32 at = by.mKind == EntityKind::eLever ? UseNode(nav, by, nullptr) : -1;
+                            const Entity* over = at >= 0 ? world.SweepOver(nav.Nodes()[at].mX, nav.Nodes()[at].mY, nav.Nodes()[at].mHalf) : nullptr;
+                            open = open || !over || over->mSwitch != drill->mSwitch;
+                        }
+                        if (any && !open)
+                        {
+                            continue;
+                        }
+                    }
                     // (AE, saving them, the Brewery: nor one that a timer of a wheel logic has set going, on now with the timer's
                     // input: nothing sets that back, and the lead is ahead of the drill. The final Zulag's drill of 91 over
                     // 1125..1493,1240, started 50 frames after the three wheels of 21..23 set 24 (MultiSwitchController

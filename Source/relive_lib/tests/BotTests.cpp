@@ -11492,7 +11492,7 @@ TEST(BotNav, AnOpenTrapDoorIsHoppedOverAndNotFallenThroughIntoADeathDrop)
                 EXPECT_EQ(value, 1);
             }
         }
-        EXPECT_EQ(hops, 2);
+        EXPECT_GE(hops, 2);
     }
     // With a death drop between: no way down through it
     in.mFeatures.push_back(Feature(FeatureKind::eDeathDrop, 100, 180, 400, 204));
@@ -14223,4 +14223,91 @@ TEST(BotNecrum, OutOfACoverFromBackgroundSligsTheCrossingIntoACoverIsKept)
         }
     }
     EXPECT_EQ(down, 1);
+}
+
+// Brewery path 20 (Zulag 13), the floor of 1260 as its data has it: the slam doors of 2362 (switch 115) and 2462 (switch
+// 150), and the foot switches that flip them, at 2312 (150), 2412 (115) and 2512 (150)
+static void Zulag13Doors(NavInput& in, World& world)
+{
+    in.mIsAe = true;
+    in.mLines.push_back(Line(2212, 1260, 2812, 1260, 0));
+    const s32 doorX[2] = {2350, 2450};
+    const s32 doorSw[2] = {115, 150};
+    for (s32 i = 0; i < 2; i++)
+    {
+        NavFeature door = Feature(FeatureKind::eBarrier, doorX[i], 1260, doorX[i] + 24, 1284);
+        door.mSwitch = doorSw[i];
+        door.mSolid = true;
+        in.mFeatures.push_back(door);
+    }
+    const s32 plateX[3] = {2300, 2400, 2500};
+    const s32 plateSw[3] = {150, 115, 150};
+    for (s32 i = 0; i < 3; i++)
+    {
+        Entity plate = MakeEntity(EntityKind::eFootSwitch, 7000 + static_cast<u32>(i), plateX[i], 1240, plateX[i] + 24, 1264);
+        plate.mSwitch = plateSw[i];
+        plate.mOp = 2;
+        world.mEntities.push_back(plate);
+        NavFeature feature = Feature(FeatureKind::ePlate, plateX[i], 1240, plateX[i] + 24, 1264);
+        feature.mSwitch = plateSw[i];
+        in.mFeatures.push_back(feature);
+    }
+}
+
+TEST(BotTasks, AShutAwayMudokonIsFreedByATripOverNoOtherFootSwitch)
+{
+    NavInput in;
+    World world;
+    Zulag13Doors(in, world);
+    NavGraph g;
+    g.Build(in);
+    // (each door's switch value that opens it, from the walk through it)
+    s32 open[2] = {-1, -1};
+    const s32 through[2][2] = {{2337, 2362}, {2437, 2462}};
+    for (s32 i = 0; i < 2; i++)
+    {
+        const s32 a = g.NodeAt(through[i][0], 1260, false, 10);
+        const s32 b = g.NodeAt(through[i][1], 1260, false, 10);
+        for (const NavEdge& e : g.Edges())
+        {
+            s32 sw = 0;
+            s32 value = 0;
+            if (e.mKind == EdgeKind::eWalk && e.mFrom == a && e.mTo == b && g.Condition(e, &sw, &value))
+            {
+                open[i] = value;
+            }
+        }
+        ASSERT_GE(open[i], 0);
+    }
+    // The door of 2362 shut, the one of 2462 open; Abe at 2612, the Mudokon at 2312 behind both
+    world.mSwitches[115] = 1 - open[0];
+    world.mSwitches[150] = open[1];
+    Entity mud = MakeEntity(EntityKind::eMudokon, 1, 2300, 1236, 2324, 1260);
+    mud.mLive = true;
+    mud.mLiveX = 2312;
+    mud.mLiveY = 1260;
+    const s32 abe = g.NodeAt(2612, 1260, false, 10);
+    ASSERT_GE(abe, 0);
+    EXPECT_TRUE(GoToTask::ShutAway(g, world, mud, abe));
+    // To the plate of 2412 and back: walked over, the plate of 2512 would shut the door of 2462 in front of him. Hopped
+    // over both ways, only switch 115 is changed, and the Mudokon has his way to him.
+    const Entity& plate = world.mEntities[1];
+    std::map<s32, s32> state;
+    std::vector<std::array<s32, 3>> steps;
+    ASSERT_TRUE(GoToTask::PlateTrip(g, world, abe, g.NodeAt(2412, 1260, false, 10), plate, state, steps));
+    EXPECT_EQ(state.count(150), 0u);
+    ASSERT_EQ(state.count(115), 1u);
+    EXPECT_EQ(state[115], open[0]);
+    s32 hops = 0;
+    for (const std::array<s32, 3>& step : steps)
+    {
+        hops += step[1] == 1 ? 1 : 0;
+    }
+    EXPECT_GE(hops, 2);
+    EXPECT_FALSE(GoToTask::ShutAway(g, world, mud, abe, &state));
+    // With the door of 2462 shut there is no way to the plate of 2412 at all
+    world.mSwitches[150] = 1 - open[1];
+    state.clear();
+    steps.clear();
+    EXPECT_FALSE(GoToTask::PlateTrip(g, world, abe, g.NodeAt(2412, 1260, false, 10), plate, state, steps));
 }

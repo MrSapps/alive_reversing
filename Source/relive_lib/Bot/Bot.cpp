@@ -6906,6 +6906,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     saved.mLocksSlapped = mWorld.mLocksSlapped;
     saved.mPathKey = mAbe.mLevel * 1000 + mAbe.mPath;
     saved.mScreenKey = ScreenKey();
+    saved.mRescued = mWorld.mRescued;
     saved.mX = mAbe.mX;
     saved.mY = mAbe.mY;
     if (look)
@@ -9643,9 +9644,27 @@ void Bot::RewindStuck(BaseMap& map)
     // (from the third time, back to the first save of the path: the saves just before may all be after what can't
     // be done again. The brewery's Zulag 4: every lever that calls a Slig pulled, and each way back only to after
     // the last of them.)
+    // (AE, saving them, Brewery path 20, Zulag 13: not back past a save made after a rescue there, and the rest of its
+    // Mudokons given up: from the path's start the ones saved were lost to the slam doors' foot switches over again, 3
+    // saved, then stuck at 837,1260 three times and 0 saved after, sy/runs/a_sw)
+    const bool keepRescue = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
+    bool keptRescue = false;
     while (mStuckRewinds[key] >= 3 && mCheckpoints.size() >= 2 && mCheckpoints[mCheckpoints.size() - 2].mPathKey == key)
     {
+        if (keepRescue && mCheckpoints.back().mRescued > mCheckpoints[mCheckpoints.size() - 2].mRescued)
+        {
+            keptRescue = true;
+            break;
+        }
         mCheckpoints.pop_back();
+    }
+    std::vector<u32> leftHere;
+    for (const Entity& e : keptRescue ? mWorld.mEntities : NoneOf<Entity>())
+    {
+        if (e.mKind == EntityKind::eMudokon && !e.mGone)
+        {
+            leftHere.push_back(e.mId);
+        }
     }
     Saved& saved = mCheckpoints.back();
     Log("stuck (" + why.substr(0, 60) + "): back past the newest save, to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", " + std::to_string(mStuckRewinds[key]) + " of 12");
@@ -9685,6 +9704,14 @@ void Bot::RewindStuck(BaseMap& map)
                 it = it->first.rfind(prefix, 0) == 0 ? mUsesDone.erase(it) : std::next(it);
             }
         }
+    }
+    for (const u32 id : leftHere)
+    {
+        mGoalsGivenUp.insert({key, "Save Mudokon#" + std::to_string(id)});
+    }
+    if (keptRescue)
+    {
+        Log("back to the save after the last rescue here: the " + std::to_string(leftHere.size()) + " Mudokons left on this path given up");
     }
     RewindTo(map, saved);
     // (a little later than the time before)
@@ -12534,6 +12561,13 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
     if (mWorld.mKilled != mLastKilled || mWorld.mRescued != mLastRescued)
     {
         Log("Mudokons: rescued " + std::to_string(mWorld.mRescued) + " killed " + std::to_string(mWorld.mKilled));
+        // (AE, saving them, Brewery path 20, Zulag 13: a save soon after a rescue. The ones shut away by its slam doors
+        // gone for after it, he was shut in by the foot switches the ones following stepped on, stuck, and back to the
+        // newest save before the rescue: the start of the path, the 3 saved lost, sy/runs/a_sw.)
+        if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20 && mWorld.mRescued > mLastRescued && mWorld.mKilled == mLastKilled)
+        {
+            SaveSoon(150);
+        }
         // (AE, saving them, the Brewery: a Mudokon saved is something new, so the uses done over and over in this path count
         // from nought again, and one given up for that is let in again. Zulag 9's path 17: Lever#6002 sw175 for the well up,
         // pulled once a trip, given up on the 6th, and after #2011 #1005 was "can't be had", stuck at 462,2020, s22/brew/z9h84)

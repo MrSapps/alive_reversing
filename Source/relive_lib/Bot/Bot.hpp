@@ -1292,6 +1292,8 @@ private:
         Checkpoint mCheckpoint;
         // The path it was made in (level x 1000 + path)
         s32 mPathKey = 0;
+        // Mudokons rescued when it was made (RewindStuck)
+        s32 mRescued = 0;
         // And the screen (Bot::ScreenKey) and where he was
         s32 mScreenKey = -1;
         s32 mX = 0;

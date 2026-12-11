@@ -6,6 +6,7 @@
 #include "World.hpp"
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -1518,6 +1519,13 @@ private:
 class GoToTask final : public Task
 {
 public:
+    // (AE, saving them, the Brewery) Whether a Mudokon has no walk, drop or lift to Abe's node with the switches as they
+    // are (over: as some are to be)
+    static bool ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over = nullptr);
+    // His way from node from onto the foot switch target at node plate and back, by walks and hops, onto no other foot
+    // switch, every door open as he comes to it. steps: {x, 0 walk to x / 1 hop from x / 2 on the plate, left}.
+    // state: the switches he changes, as they are when he is back.
+    static bool PlateTrip(const NavGraph& nav, const World& world, s32 from, s32 plate, const Entity& target, std::map<s32, s32>& state, std::vector<std::array<s32, 3>>& steps);
     // Whether the first `count` edges of a way can be gone now without a drill reaching Abe on any of them: each
     // edge has him in the cell it leaves and the one it leads to for as long as it may take
     // late: frames he is later (or, negative, sooner) than worked out
@@ -2155,6 +2163,12 @@ private:
     // Leading past a thing that falls over and over (AE saving them): 1 the ones following told to wait, he on his way past
     // it; 2 told to follow again, timed for it (RecruitTask). Its box, and the ones got past already.
     s32 mFallerLead = 0;
+    // Leading (AE saving them, the Brewery): one of them shut away by a slam door, the foot switch on his side stepped on:
+    // >0 the ones following told to wait, then the steps of his trip there and back (PlateTrip; counts them); how many times
+    s32 mPlateStage = 0;
+    s32 mPlateStep = 0;
+    std::vector<std::array<s32, 3>> mPlateTrip;
+    s32 mPlateOpens = 0;
     s32 mFallerLeadX1 = 0;
     s32 mFallerLeadX2 = 0;
     s32 mFallerLeadFrames = 0;
