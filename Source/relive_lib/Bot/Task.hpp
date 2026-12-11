@@ -3717,6 +3717,87 @@ private:
     s32 mTalkAt = 0;
 };
 
+// AE, saving them, the Brewery's path 5 (Zulag 6): the Mudokons told to follow ("all o' ya"), led up the lift to the cell mStage
+// on the trap doors of switch mSwitch, and told to wait there for the lever under them (Domain's TrapGathers)
+class TrapGatherTask final : public Task
+{
+public:
+    TrapGatherTask(std::vector<u32> muds, s32 stage, s32 sw)
+        : mMuds(std::move(muds))
+        , mStage(stage)
+        , mSwitch(sw)
+    {
+    }
+    ~TrapGatherTask() override;
+    std::string Name() const override
+    {
+        return "Lead " + std::to_string(mMuds.size()) + " Mudokons onto the trap doors of switch " + std::to_string(mSwitch);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::vector<u32> mMuds;
+    s32 mStage;
+    s32 mSwitch;
+    // 0 tell them to follow, 1 lead them there, 2 wait said
+    s32 mPhase = 0;
+    std::unique_ptr<RecruitTask> mRecruit;
+    std::unique_ptr<GoToTask> mGo;
+    std::map<u32, s32> mAsked;
+    s32 mTries = 0;
+    s32 mTalk = 0;
+    s32 mTalkAt = 0;
+    s32 mSettle = 0;
+};
+
+// AE, saving them, the Brewery's path 5 (Zulag 6): lever mLever, whose electric wall at x mWallX only flashes on, pulled over and
+// over, each pull timed to Slig mSlig's walk through the wall, until the Slig is dead: "Pull the lever repeatedly until you hear
+// the Slig above get zapped" (Domain's zap waits)
+class ZapPulseTask final : public Task
+{
+public:
+    ZapPulseTask(u32 lever, u32 slig, s32 wallX)
+        : mLever(lever)
+        , mSlig(slig)
+        , mWallX(wallX)
+    {
+    }
+    ~ZapPulseTask() override;
+    std::string Name() const override
+    {
+        return "Pulse Lever#" + std::to_string(mLever) + " to zap Slig#" + std::to_string(mSlig);
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // Whether a pull started now has the wall on while the Slig at x, facing left or not and walking or not, is in it
+    // (the frames from the press to the wall on: lead)
+    static bool PullNow(s32 sligX, bool facingLeft, bool walking, s32 wallX, s32 lead);
+
+private:
+    u32 mLever;
+    u32 mSlig;
+    s32 mWallX;
+    std::unique_ptr<GoToTask> mGo;
+    // (the hand stone by the lever looked into first: its pictures put the wall's screen up, which makes the wall, and it
+    // stays once he is back. Off its screen since he came, there is none: Path::Loader makes what is on the screen shown)
+    bool mLooked = false;
+    // (0 to it, 1 up pressed, then taps through its pictures, one every 40 frames or so, until he is back)
+    s32 mLookStep = 0;
+    s32 mLookTaps = 0;
+    bool mLookTapNext = false;
+    // 0 to the lever, 1 at it for the moment, 2 watching what a pull did
+    s32 mPhase = 0;
+    s32 mPulls = 0;
+    s32 mFrames = 0;
+    s32 mWatch = 0;
+    s32 mTries = 0;
+    // (the frames from the press to the wall on that the pulls are timed with, as measured once one is seen; the frame and
+    // the Slig's x of the last press; the frame the wall was seen on after it)
+    s32 mLead = 3;
+    s32 mPressAt = -1;
+    s32 mPressX = 0;
+    s32 mOnAt = -1;
+};
+
 // AE, saving them, the Brewery's path 9 (Zulag 11): the Mudokons gathered at the bottom of the lift each told to follow (the
 // sick ones cured first), then Mudokon mLead rescued with them all following (Domain's SickGathers)
 class SickGroupTask final : public Task

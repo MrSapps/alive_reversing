@@ -14523,3 +14523,108 @@ TEST(BotDomain, Zulag1sLiftIsBroughtBeforeAGlukkonIsCalledInInAeSaveAll)
     EXPECT_EQ(needsOff(true, 1), 1);
     EXPECT_EQ(needsOff(true, 2), 0);
 }
+
+// AE, saving them, the Brewery's path 5 (Zulag 6): the five whose way wants switch 36 off to walk past its wall and on to drop
+// through its trap doors. Led as far as the doors (the opening value left out), then dropped by the lever (TrapGathers).
+TEST(BotDomain, ZulagSixsTrapDropIsSplitAtTheDoors)
+{
+    const std::vector<Goap::Fact> both{{Key::kRegion, 2}, {Key::Mud(1001), 0}, {Key::Switch(31), 1}, {Key::Switch(36), 0}, {Key::Switch(36), 1}};
+    std::vector<Goap::Fact> lead;
+    ASSERT_TRUE(Domain::TrapDropSplit(both, 36, 1, 0, lead));
+    EXPECT_EQ(lead.size(), 4u);
+    EXPECT_EQ(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(36), 1}), lead.end());
+    EXPECT_NE(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(36), 0}), lead.end());
+    EXPECT_NE(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(31), 1}), lead.end());
+    // (the wall's value taken out of the rescue's wants by the open door's, as once #9000 is saved: put back for the lead)
+    const std::vector<Goap::Fact> openOnly{{Key::kRegion, 2}, {Key::Switch(31), 1}, {Key::Switch(36), 1}};
+    ASSERT_TRUE(Domain::TrapDropSplit(openOnly, 36, 1, 0, lead));
+    EXPECT_EQ(lead.size(), 3u);
+    EXPECT_EQ(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(36), 1}), lead.end());
+    EXPECT_NE(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(36), 0}), lead.end());
+    // (a door that opens on 0 the other way round)
+    ASSERT_TRUE(Domain::TrapDropSplit(both, 36, 0, 1, lead));
+    EXPECT_EQ(std::find(lead.begin(), lead.end(), Goap::Fact{Key::Switch(36), 0}), lead.end());
+    // Not a way with no wall that wants the other value, nor a rescue that doesn't want the door open
+    EXPECT_FALSE(Domain::TrapDropSplit(both, 36, 1, 1, lead));
+    const std::vector<Goap::Fact> shutOnly{{Key::kRegion, 2}, {Key::Switch(36), 0}, {Key::Switch(31), 1}};
+    EXPECT_FALSE(Domain::TrapDropSplit(shutOnly, 36, 1, 0, lead));
+}
+
+// The Brewery's path 5: Slig#5003's floor over the floor of Lever sw37, whose wall only flashes on (a zone over the lever's
+// floor puts 37 off again), and a wall of 36 the Slig's beat never reaches. Saving them there, the Slig is zapped by pulls of
+// that lever timed to it (eZapPulse), and no wait for a wall is planned; elsewhere as before.
+TEST(BotDomain, ZulagSixsSligIsZappedByPullsOfTheFlashingLeverOnly)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(0, 200, 400, 200, 0));
+    NavFeature wall = Feature(FeatureKind::eBarrier, 300, 80, 324, 104);
+    wall.mSwitch = 37;
+    wall.mBeam = true;
+    in.mFeatures.push_back(wall);
+    NavFeature far = Feature(FeatureKind::eBarrier, 50, 80, 74, 104);
+    far.mSwitch = 36;
+    far.mBeam = true;
+    in.mFeatures.push_back(far);
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 0, 180, 400, 210);
+    zone.mSwitch = 37;
+    zone.mA = 1;
+    in.mFeatures.push_back(zone);
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mPath = 5;
+    World world;
+    world.mBrewery = true;
+    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 1, 100, 180, 174, 204));
+    world.mEntities.back().mSwitch = 37;
+    world.mEntities.back().mOp = 1;
+    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 3, 250, 180, 324, 204));
+    world.mEntities.back().mSwitch = 36;
+    world.mEntities.back().mOp = 2;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 2, 200, 76, 224, 100));
+    const auto found = [&world](const NavInput& input, const std::string& prefix, const Goap::Action** out)
+    {
+        NavGraph g;
+        g.Build(input);
+        static Domain d;
+        d = Domain::Build(g, world, g.NodeAt(12, 200, false), nullptr, false, true);
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind(prefix, 0) == 0)
+            {
+                n++;
+                if (out)
+                {
+                    *out = &a;
+                }
+            }
+        }
+        return n;
+    };
+    {
+        NavGraph g;
+        g.Build(in);
+        EXPECT_EQ(Domain::FlashLever(g, world, 37), 1u);
+        EXPECT_EQ(Domain::FlashLever(g, world, 36), 0u);
+    }
+    const Goap::Action* pulse = nullptr;
+    EXPECT_EQ(found(in, "Pulse Lever#1 sw37 to zap Slig#2", &pulse), 1);
+    ASSERT_NE(pulse, nullptr);
+    EXPECT_NE(std::find(pulse->mPre.begin(), pulse->mPre.end(), Goap::Fact{Key::Mud(2), 0}), pulse->mPre.end());
+    EXPECT_EQ(pulse->mPre.size(), 2u);
+    EXPECT_EQ(pulse->mPre[0].mKey, Key::kRegion);
+    EXPECT_NE(std::find(pulse->mEffects.begin(), pulse->mEffects.end(), Goap::Fact{Key::Mud(2), 2}), pulse->mEffects.end());
+    EXPECT_EQ(found(in, "ElectricWall sw", nullptr), 0);
+    // (elsewhere: the waits as before, no pulses)
+    NavInput other = in;
+    other.mPath = 4;
+    EXPECT_EQ(found(other, "Pulse Lever#", nullptr), 0);
+    EXPECT_EQ(found(other, "ElectricWall sw37 gets Slig#2", nullptr), 1);
+    // The pull is timed so that the wall is on as the Slig walks through it
+    EXPECT_TRUE(ZapPulseTask::PullNow(1300, false, true, 1350, 14));
+    EXPECT_FALSE(ZapPulseTask::PullNow(1200, false, true, 1350, 14));
+    EXPECT_FALSE(ZapPulseTask::PullNow(1300, true, true, 1350, 14));
+    EXPECT_TRUE(ZapPulseTask::PullNow(1395, true, true, 1350, 14));
+    EXPECT_TRUE(ZapPulseTask::PullNow(1355, true, false, 1350, 14));
+}

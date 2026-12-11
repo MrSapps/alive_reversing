@@ -3262,6 +3262,54 @@ bool Domain::FleechPen(const NavGraph& nav, const World& world, const Entity& le
     return false;
 }
 
+u32 Domain::FlashLever(const NavGraph& nav, const World& world, s32 sw)
+{
+    if (!nav.Input().mIsAe || sw <= 1)
+    {
+        return 0;
+    }
+    for (const Entity& lever : world.mEntities)
+    {
+        const s32 at = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == sw ? UseNode(nav, lever, nullptr) : -1;
+        if (at < 0)
+        {
+            continue;
+        }
+        const NavNode& n = nav.Nodes()[at];
+        for (const NavFeature& z : nav.Input().mFeatures)
+        {
+            if (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == sw && z.mA == 1 && z.mB <= 15 && z.Contains(n.mX, n.mY - 10))
+            {
+                return lever.mId;
+            }
+        }
+    }
+    return 0;
+}
+
+bool Domain::TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open, s32 wall, std::vector<Goap::Fact>& lead)
+{
+    const Goap::Fact opened{Key::Switch(sw), open};
+    const Goap::Fact past{Key::Switch(sw), wall};
+    if (wall == open || std::find(pre.begin(), pre.end(), opened) == pre.end())
+    {
+        return false;
+    }
+    lead.clear();
+    for (const Goap::Fact& f : pre)
+    {
+        if (!(f == opened))
+        {
+            lead.push_back(f);
+        }
+    }
+    if (std::find(lead.begin(), lead.end(), past) == lead.end())
+    {
+        lead.push_back(past);
+    }
+    return true;
+}
+
 bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry)
 {
     if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mOp != 2 || lever.mSwitch <= 1)
@@ -4702,6 +4750,7 @@ struct Domain::Builder final
     void BreweryHealRings();
     void BlindSlogEscorts();
     void SickGathers();
+    void TrapGathers();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
@@ -5201,6 +5250,7 @@ Domain Domain::Builder::Run()
     BlindSlogEscorts();
     BreweryHealRings();
     SickGathers();
+    TrapGathers();
     BreweryGasHazards();
     return mD;
 }
@@ -5583,6 +5633,153 @@ void Domain::Builder::SickGathers()
     group.mEdge = stage;
     group.mGroup = all;
     add("Lead the Mudokons" + names + " from " + std::to_string(stageAt.mX) + "," + std::to_string(stageAt.mY) + " to BirdPortal#" + std::to_string(lead->mPortal) + " together", pre, gives, cost, group);
+}
+
+// AE, saving them, the Brewery's path 5 (Zulag 6): the five of 525..699,880, whose only way to their portal (#8002, 1375,620)
+// is up the lift, past the electric wall of switch 36 at 900,460 (off) and down through its trap doors at 925..1026 (open):
+// switch 36 both ways at once, "can't be had from here" for good. The guide's way: "bring the Mudokons to the right edge of
+// the trapdoors ... Go back through the well and pull the lever under them to drop them down. Take them right and free
+// them." Led there and left with a wait (TrapGatherTask, Key::LedDown); then the lever (a plain use), and once they stand
+// on the doors their rescues are the ones dropped through them first (MudokonThing).
+void Domain::Builder::TrapGathers()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    // (nor once the Slig of the floor on the way back from them was pulsed at in vain: with it about, every way there was given up
+    // as Abe died on it, and the plan went on to fall onto its floor over and over)
+    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 5 || !world.mZapFailed.empty())
+    {
+        return;
+    }
+    struct Group final
+    {
+        std::vector<u32> mMuds;
+        std::vector<Goap::Fact> mPre;
+        bool mHalf = false;
+        s32 mFromX = 0;
+    };
+    // (by switch and by the region they are in)
+    std::map<std::pair<s32, s32>, Group> groups;
+    for (const Goap::Action& a : d.mActions)
+    {
+        const DomainStep& st = d.mSteps[a.mTag];
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        const Entity* portal = mud ? world.Find(st.mOther) : nullptr;
+        if (!mud || !portal || mud->mKind != EntityKind::eMudokon || mud->mBlind || mud->mGone || a.mPre.empty() || a.mPre[0].mKey != Key::kRegion)
+        {
+            continue;
+        }
+        // (its way to its portal as MudokonThing has it: by walks, falls and lifts. Not one on the doors already: dropped
+        // through them first, MudokonThing)
+        const s32 home = UseNode(nav, *mud, nullptr);
+        const s32 led = mud->mLive && (std::abs(mud->mLiveX - mud->CentreX()) > 40 || std::abs(mud->mLiveY - mud->mY2) > 20) ? nav.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf, 20) : -1;
+        const s32 node = led >= 0 ? led : home;
+        const s32 pnode = UseNode(nav, *portal, nullptr);
+        std::vector<s32> way;
+        const NavGraph::EdgeCost mudCost = [](const NavEdge& e)
+        {
+            return e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift ? e.mCost : -1;
+        };
+        if (node < 0 || pnode < 0 || nav.Nodes()[node].mTrapDoor >= 0 || !nav.FindPath(node, pnode, mudCost, way))
+        {
+            continue;
+        }
+        for (const NavFeature& trap : nav.Input().mFeatures)
+        {
+            if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1 || trap.mHalf != mud->mHalf)
+            {
+                continue;
+            }
+            // (a wall of the door's switch on the way, off the other way round from the door open)
+            const s32 open = trap.mStartClosed ? 1 : 0;
+            s32 wall = open;
+            for (const s32 ei : way)
+            {
+                s32 esw = 0;
+                s32 value = 0;
+                if (nav.BeamOf(nav.Edges()[ei]) >= 0 && nav.Condition(nav.Edges()[ei], &esw, &value) && esw == trap.mSwitch && value != open)
+                {
+                    wall = value;
+                }
+            }
+            std::vector<Goap::Fact> lead;
+            if (!Domain::TrapDropSplit(a.mPre, trap.mSwitch, open, wall, lead))
+            {
+                continue;
+            }
+            Group& g = groups[{trap.mSwitch, a.mPre[0].mValue}];
+            g.mMuds.push_back(mud->mId);
+            g.mHalf = mud->mHalf;
+            g.mFromX = mud->mLive ? mud->mLiveX : mud->CentreX();
+            for (const Goap::Fact& f : lead)
+            {
+                if (f.mKey != Key::Mud(mud->mId) && std::find(g.mPre.begin(), g.mPre.end(), f) == g.mPre.end())
+                {
+                    g.mPre.push_back(f);
+                }
+            }
+            break;
+        }
+    }
+    for (const auto& [key, g] : groups)
+    {
+        const s32 sw = key.first;
+        // Where they are left: a cell on a door of that switch with the drop through it, the furthest from where they come
+        // from ("the right edge of the trapdoors": the ones following stop behind him, on the doors too)
+        s32 stage = -1;
+        s32 open = 1;
+        for (const NavEdge& e : nav.Edges())
+        {
+            const NavNode& n = nav.Nodes()[e.mFrom];
+            s32 esw = 0;
+            s32 value = 0;
+            if (e.mKind != EdgeKind::eFall || n.mTrapDoor < 0 || e.mFeature != n.mTrapDoor || n.mHalf != g.mHalf || !nav.Condition(e, &esw, &value) || esw != sw || d.mRegions[e.mTo] < 0 ||
+                d.mRegions[e.mFrom] < 0)
+            {
+                continue;
+            }
+            if (stage < 0 || std::abs(n.mX - g.mFromX) > std::abs(nav.Nodes()[stage].mX - g.mFromX))
+            {
+                stage = e.mFrom;
+                open = value;
+            }
+        }
+        s32 leverSwitch = 0;
+        const Entity* lever = SwitchLever(world, sw, g.mHalf, &leverSwitch);
+        const s32 leverNode = lever && leverSwitch == sw ? UseNode(nav, *lever, nullptr) : -1;
+        if (stage < 0 || leverNode < 0 || d.mRegions[leverNode] < 0)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> pre = g.mPre;
+        std::vector<Goap::Fact> gives{regionFact(stage)};
+        std::vector<Goap::Fact> dropPre{regionFact(leverNode), {Key::Switch(sw), open ? 0 : 1}};
+        std::vector<Goap::Fact> dropGives{{Key::Switch(sw), open}};
+        std::string names;
+        for (const u32 id : g.mMuds)
+        {
+            names += " #" + std::to_string(id);
+            pre.push_back({Key::Mud(id), 0});
+            pre.push_back({Key::LedDown(id), 0});
+            gives.push_back({Key::LedDown(id), 1});
+            dropPre.push_back({Key::LedDown(id), 1});
+            dropPre.push_back({Key::Mud(id), 0});
+            dropGives.push_back({Key::Mud(id), 1});
+        }
+        const NavNode& at = nav.Nodes()[stage];
+        DomainStep gather;
+        gather.mKind = StepKind::eTrapGather;
+        gather.mEntity = g.mMuds[0];
+        gather.mEdge = stage;
+        gather.mOther = static_cast<u32>(sw);
+        gather.mGroup = g.mMuds;
+        add("Lead the Mudokons" + names + " onto the trap doors of switch " + std::to_string(sw) + " at " + std::to_string(at.mX) + "," + std::to_string(at.mY) + " and leave them there", pre, gives, 600, gather);
+        DomainStep drop;
+        drop.mKind = StepKind::eUse;
+        drop.mEntity = lever->mId;
+        add("Drop the Mudokons" + names + " through the trap doors of switch " + std::to_string(sw) + " with Lever#" + std::to_string(lever->mId), dropPre, dropGives, 300, drop);
+    }
 }
 
 // AE, saving them, the Brewery only (World::mBrewery): sick Mudokons and the ring givers of their path. A hello to a giver
@@ -6621,6 +6818,32 @@ void Domain::Builder::Crossings()
                 }
                 if (!done.insert({slig.mId, wall.mSwitch}).second)
                 {
+                    continue;
+                }
+                // (AE, saving them, the Brewery's path 5 (Zulag 6): only a wall that flashes on by a lever pulled from a zone that
+                // puts it off again, and that pulled over and over, timed to the Slig (ZapPulseTask): "Pull the lever repeatedly
+                // until you hear the Slig above get zapped". Lever sw37 at 1225,600 and its wall at 1350,460, under the zone of
+                // 1125..1503,600: planned as on for good, the wait never ended. And not the wall of 1050 (switch 36): the Slig
+                // of 1100..1375 never walks into it.)
+                if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 5)
+                {
+                    const Entity* lever = world.mZapFailed.count(slig.mId) != 0 ? nullptr : world.Find(Domain::FlashLever(nav, world, wall.mSwitch));
+                    const s32 use = lever ? UseNode(nav, *lever, nullptr) : -1;
+                    if (use < 0 || d.mRegions[use] < 0)
+                    {
+                        continue;
+                    }
+                    std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];
+                    if (std::find(line.begin(), line.end(), slig.mId) == line.end())
+                    {
+                        line.push_back(slig.mId);
+                    }
+                    DomainStep pulse;
+                    pulse.mKind = StepKind::eZapPulse;
+                    pulse.mEntity = lever->mId;
+                    pulse.mOther = slig.mId;
+                    pulse.mEdge = wall.mX1;
+                    add("Pulse Lever#" + std::to_string(lever->mId) + " sw" + std::to_string(wall.mSwitch) + " to zap Slig#" + std::to_string(slig.mId), {regionFact(use), {Key::Mud(slig.mId), 0}}, {{Key::Mud(slig.mId), 2}}, 400, pulse);
                     continue;
                 }
                 std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];

@@ -260,6 +260,14 @@ bool Bot::FollowingEndangers() const
     return false;
 }
 
+void Bot::ZapFailed(u32 sligId)
+{
+    if (mKnow)
+    {
+        mKnow->mZapFailed.insert(sligId);
+    }
+}
+
 u32 Bot::SpeakWait() const
 {
     // (the third word in both: measured in AO, the third button is Abe's wait (Motion_13_Speak) and the fourth his
@@ -1669,6 +1677,10 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<SickGatherTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
         case StepKind::eSickGroup:
             return std::make_unique<SickGroupTask>(step.mGroup, step.mEntity, step.mOther);
+        case StepKind::eTrapGather:
+            return std::make_unique<TrapGatherTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
+        case StepKind::eZapPulse:
+            return std::make_unique<ZapPulseTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eSorry:
         {
             auto sorry = std::make_unique<RecruitTask>(step.mEntity);
@@ -4193,7 +4205,8 @@ bool Bot::Replan(BaseMap& map)
     }
     mTaskAction = doing->mName;
     mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill || domain.mSteps[doing->mTag].mKind == StepKind::eSickGather ||
-                    domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup;
+                    domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup || domain.mSteps[doing->mTag].mKind == StepKind::eTrapGather ||
+                    domain.mSteps[doing->mTag].mKind == StepKind::eZapPulse;
     if (!mTask)
     {
         // A switch that follows from others: it takes the game a moment
@@ -8501,6 +8514,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     mWorld.mGroupThrowsSeen = mKnow->mGroupThrowsSeen;
     mWorld.mTakeOverAcross = mKnow->mAcrossScales;
     mWorld.mCallLifts = mKnow->mCallLifts;
+    mWorld.mZapFailed = mKnow->mZapFailed;
     mWorld.mBarracks = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
     mWorld.mBrewery = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
     mWorld.mFeeco = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);

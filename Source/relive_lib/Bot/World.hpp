@@ -1171,6 +1171,9 @@ struct World final
     // that lever (switch off and on again, Domain's LiftCalls): the bot's, for the planner, a last resort once Abe has been killed
     // into giving something up in the path and there is no way out without it (Bot::Replan)
     bool mCallLifts = false;
+    // AE, saving them, the Brewery's path 5: Sligs the pulses of a wall that flashes did not get (the bot's, Bot::ZapFailed): no more
+    // pulses planned at them
+    std::set<u32> mZapFailed;
     // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
     std::set<u32> mScrabsKilled;
     std::map<u32, s32> mScrabParked;

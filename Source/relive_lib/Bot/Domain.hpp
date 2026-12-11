@@ -282,6 +282,11 @@ enum class StepKind : u8
                     // SickGathers, SickGatherTask)
     eSickGroup,     // AE, saving them, the Brewery's path 9: the Mudokons mGroup gathered at the cell mEdge, all told to follow,
                     // then Mudokon mEntity rescued via portal mOther with them (Domain's SickGathers, SickGroupTask)
+    eTrapGather,    // AE, saving them, the Brewery's path 5 (Zulag 6): the Mudokons mGroup told to follow, led to the cell mEdge on
+                    // the trap doors of switch mOther and told to wait there, for the lever under them (Domain's TrapGathers,
+                    // TrapGatherTask)
+    eZapPulse,      // AE, saving them, the Brewery's path 5: lever mEntity, whose electric wall only flashes on, pulled over and
+                    // over, each time timed to the walk of Slig mOther through the wall at x mEdge (Domain's zap waits, ZapPulseTask)
 };
 
 // What a planned action means to the bot
@@ -886,6 +891,14 @@ struct Domain final
         std::vector<u32> mMuds;
     };
     static bool WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry);
+    // AE: a lever of switch sw whose electric wall only flashes on: the cell it is pulled from is in a zone that puts the
+    // switch off again a few frames after it comes on (InvisibleSwitch, set_false). 0 when there is none.
+    static u32 FlashLever(const NavGraph& nav, const World& world, s32 sw);
+    // AE, saving them, the Brewery: a rescue whose way wants switch sw both ways (a wall of it off, wall, to walk past, and
+    // then its trap door open, open, to drop through: Zulag 6's five on path 5), where its wants have the one or the other
+    // or both. Its wants as far as the trap door: the door's value left out, the wall's in. False if the way doesn't want
+    // both (wall == open) or the rescue doesn't want the door open.
+    static bool TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open, s32 wall, std::vector<Goap::Fact>& lead);
     // AE, saving them, the Brewery: a toggle lever on a ledge, by the trap door one Mudokon sits on, that a clock (TimerTrigger)
     // opens each time the lever's switch changes; over a bird portal on the floor below, behind a gate of that switch. The same
     // switch opens a gate that pens Fleeches in. The Mudokons of the portal's floor are brought to the far side of the portal's

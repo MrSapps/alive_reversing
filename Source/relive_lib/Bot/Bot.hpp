@@ -43,6 +43,8 @@ struct PathKnowledge final
     // levers here (World::mCallLifts)
     bool mDeathGiveUp = false;
     bool mCallLifts = false;
+    // AE, saving them, the Brewery's path 5: Sligs a flashing wall was pulsed at in vain (ZapPulseTask): not again (World::mZapFailed)
+    std::set<u32> mZapFailed;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
     // AO: throws at a group of mines (the cell thrown from, how) and the mines (their switches) each set off when last
@@ -589,6 +591,8 @@ public:
     u32 SpeakWork() const;
     u32 SpeakAll() const;
     u32 SpeakWait() const;
+    // (AE, saving them, the Brewery's path 5: Slig sligId was not got by the flashes of its wall: not tried again here, World::mZapFailed)
+    void ZapFailed(u32 sligId);
     // The cell Abe stands in, or -1
     s32 AbeNode() const;
     void BanEdge(s32 edge);

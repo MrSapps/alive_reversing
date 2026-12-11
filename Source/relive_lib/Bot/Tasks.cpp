@@ -32236,6 +32236,314 @@ TaskStep SickGatherTask::Next(Bot& bot, const std::string& lastFailed)
     return bot.AbeNode() == mTop ? TaskStep::Done() : TaskStep::Failed("not back up the lift");
 }
 
+TrapGatherTask::~TrapGatherTask() = default;
+
+TaskStep TrapGatherTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    if (mStage < 0 || mStage >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return TaskStep::Failed("no such cell");
+    }
+    const NavNode& stage = nav.Nodes()[mStage];
+    const s32 sw = mSwitch;
+    // (on a door of the switch)
+    const auto onDoor = [&nav, sw](const Entity& m)
+    {
+        const s32 n = m.mLive && !m.mGone ? nav.NodeAt(m.mLiveX, m.mLiveY, m.mHalf, 20) : -1;
+        return n >= 0 && nav.Nodes()[n].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[n].mTrapDoor].mSwitch == sw;
+    };
+    const s32 frame = static_cast<s32>(abe.mFrame);
+    if (mPhase == 0)
+    {
+        if (mRecruit)
+        {
+            const TaskStep step = mRecruit->Next(bot, lastFailed);
+            if (step.mKind == TaskStep::Kind::ePrim)
+            {
+                return step;
+            }
+            mRecruit.reset();
+            if (step.mKind == TaskStep::Kind::eFailed)
+            {
+                bot.Log("(the group for the trap doors: " + step.mWhy + ")");
+            }
+        }
+        for (const u32 id : mMuds)
+        {
+            const Entity* m = world.Find(id);
+            if (!m || m->mGone)
+            {
+                return TaskStep::Failed("Mudokon#" + std::to_string(id) + " is gone");
+            }
+            if (m->mFollowing || onDoor(*m))
+            {
+                continue;
+            }
+            if (mAsked[id]++ >= 3)
+            {
+                return TaskStep::Failed("Mudokon#" + std::to_string(id) + " won't follow");
+            }
+            bot.Log("the group for the trap doors of switch " + std::to_string(mSwitch) + ": Mudokon#" + std::to_string(id) + " told to follow");
+            mRecruit = std::make_unique<RecruitTask>(id);
+            mRecruit->SetAll(true);
+            return Next(bot, lastFailed);
+        }
+        bot.Log("the group follows him: to the trap doors at " + std::to_string(stage.mX) + "," + std::to_string(stage.mY));
+        mPhase = 1;
+        mGo = GoToNode(mStage);
+        mGo->SetLeading(true);
+    }
+    if (mPhase == 1)
+    {
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        mPhase = 2;
+        mTalk = 0;
+        mSettle = 0;
+    }
+    if (abe.mMove == Move::eCrouch)
+    {
+        return TaskStep::Do(Prim::Press(Btn::eUp));
+    }
+    if (!abe.Settled() || abe.mMove != Move::eIdle || (mTalk > 0 && frame - mTalkAt < 30))
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    // (the ones behind him come up to him first)
+    if (mTalk == 0 && mSettle < 60)
+    {
+        mSettle += 10;
+        return TaskStep::Do(Prim::Wait(10));
+    }
+    // All o' ya, wait
+    if (mTalk < 2)
+    {
+        mTalkAt = frame;
+        return TaskStep::Do(Prim::Press(mTalk++ == 0 ? bot.SpeakAll() : bot.SpeakWait(), 6));
+    }
+    s32 on = 0;
+    std::string where;
+    for (const u32 id : mMuds)
+    {
+        const Entity* m = world.Find(id);
+        on += m && onDoor(*m) ? 1 : 0;
+        where += " #" + std::to_string(id) + "@" + (m && m->mLive ? std::to_string(m->mLiveX) + "," + std::to_string(m->mLiveY) : std::string("?"));
+    }
+    bot.Log("the group left waiting by " + std::to_string(stage.mX) + "," + std::to_string(stage.mY) + ": " + std::to_string(on) + " of " + std::to_string(mMuds.size()) + " on the trap doors of switch " +
+            std::to_string(mSwitch) + " (" + where + " )");
+    if (on == 0)
+    {
+        if (++mTries > 2)
+        {
+            return TaskStep::Failed("none of the group is on the trap doors");
+        }
+        mPhase = 0;
+        return Next(bot, lastFailed);
+    }
+    return TaskStep::Done();
+}
+
+ZapPulseTask::~ZapPulseTask() = default;
+
+bool ZapPulseTask::PullNow(s32 sligX, bool facingLeft, bool walking, s32 wallX, s32 lead)
+{
+    // (walking, a Slig goes 25/9 a frame (Slig.cpp, ScaleToGridSize / 9). The wall has what overlaps 4 either side of it
+    // (ElectricWall.cpp), and a Slig's box is some 22 to 26 either side of its middle (measured: 1187..1235 at 1209): it has
+    // the Slig if its middle is within 24 of it as the wall comes on, or in the few frames after (measured: on 2 frames after
+    // the press, for some 25). Timed to come on with it well inside that.)
+    const s32 dir = walking ? (facingLeft ? -1 : 1) : 0;
+    const s32 from = sligX + dir * lead * 25 / 9;
+    const s32 to = from + dir * 6 * 25 / 9;
+    return std::max(from, to) >= wallX - 24 && std::min(from, to) <= wallX + 24;
+}
+
+TaskStep ZapPulseTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const AbeState& abe = bot.Abe();
+    const Entity* slig = world.Find(mSlig);
+    const Entity* lever = world.Find(mLever);
+    if (!slig || slig->mGone)
+    {
+        bot.Log("Slig#" + std::to_string(mSlig) + " is dead: the wall had it");
+        return TaskStep::Done();
+    }
+    if (!lever || ++mFrames > 6000)
+    {
+        bot.ZapFailed(mSlig);
+        return TaskStep::Failed("the Slig never walked into the wall");
+    }
+    const SligAt* live = nullptr;
+    for (const SligAt& s : world.mSligs)
+    {
+        live = s.mId == mSlig ? &s : live;
+    }
+    const s32 frame = static_cast<s32>(abe.mFrame);
+    // The hand stone by the lever first ("You can use the TV monitor here to see the current situation above"): the wall is
+    // made only as its screen is shown, and it was not there to be pulsed when he came by way of the screens beside it
+    if (!mLooked)
+    {
+        const Entity* stone = nullptr;
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eHandStone && !e.mGone && std::abs(e.CentreX() - lever->CentreX()) <= 150 && std::abs(e.mY2 - lever->mY2) <= 30)
+            {
+                stone = &e;
+            }
+        }
+        const s32 at = stone ? Domain::UseNode(nav, *stone, nullptr) : -1;
+        if (at < 0)
+        {
+            mLooked = true;
+            return Next(bot, lastFailed);
+        }
+        if (mLookStep == 0)
+        {
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (bot.AbeNode() != at)
+            {
+                if (++mTries > 4)
+                {
+                    mLooked = true;
+                    return Next(bot, lastFailed);
+                }
+                mGo = GoToNode(at);
+                return Next(bot, lastFailed);
+            }
+            if (abe.mMove == Move::eCrouch)
+            {
+                return TaskStep::Do(Prim::Press(Btn::eUp));
+            }
+            if (!abe.Settled() || abe.mMove != Move::eIdle)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log("HandStone#" + std::to_string(stone->mId) + " looked into first: the wall of Lever#" + std::to_string(mLever) + " is made as its screen is shown");
+            mLookStep = 1;
+            mTries = 0;
+            return TaskStep::Do(Prim::Wait(3, Btn::eUp));
+        }
+        // (its pictures: a tap on, every 40 frames, till he is back, at most 10)
+        if (mLookTaps > 0 && mLookTapNext && abe.Settled() && !abe.mTransition)
+        {
+            mLooked = true;
+        }
+        else if (mLookTaps < 10)
+        {
+            mLookTapNext = !mLookTapNext;
+            if (mLookTapNext)
+            {
+                return TaskStep::Do(Prim::Wait(mLookTaps == 0 ? 60 : 40));
+            }
+            mLookTaps++;
+            return TaskStep::Do(Prim::Wait(2, Btn::eConfirm));
+        }
+        else
+        {
+            mLooked = true;
+        }
+    }
+    bool faceLeft = false;
+    const s32 stand = Domain::UseNode(nav, *lever, &faceLeft);
+    if (stand < 0)
+    {
+        return TaskStep::Failed("nowhere to pull the lever from");
+    }
+    if (mPhase == 0)
+    {
+        TaskStep step;
+        if (!RunGo(mGo, bot, lastFailed, step))
+        {
+            return step;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            return step;
+        }
+        if (bot.AbeNode() != stand)
+        {
+            if (++mTries > 4)
+            {
+                return TaskStep::Failed("can't get to the lever");
+            }
+            mGo = GoToNode(stand);
+            return Next(bot, lastFailed);
+        }
+        bot.Log("at Lever#" + std::to_string(mLever) + ", whose wall at " + std::to_string(mWallX) + " only flashes on: pulled as Slig#" + std::to_string(mSlig) + " walks into it");
+        mPhase = 1;
+    }
+    // (what a pull does: the wall seen on, how long after the press and where the Slig is then; the timing from then on)
+    if (mPhase == 2)
+    {
+        // (as it really is: World::Switch has walls that come and go as gates it takes as gone)
+        if (world.Switch(lever->mSwitch, true) != 0 && mOnAt < mPressAt)
+        {
+            mOnAt = frame;
+            bot.Log("the wall is on " + std::to_string(frame - mPressAt) + " frames after the press with Slig#" + std::to_string(mSlig) + " at " + std::to_string(mPressX) + ": it is at " +
+                    (live ? std::to_string(live->mX) + (live->mFacingLeft ? " L" : " R") + " motion " + std::to_string(live->mMotion) : std::string("?")));
+            mLead = std::max(2, std::min(40, frame - mPressAt));
+        }
+        if (++mWatch < 50)
+        {
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (mOnAt < mPressAt)
+        {
+            bot.Log("the pull of Lever#" + std::to_string(mLever) + " put no wall on (" + std::to_string(mPulls) + ")");
+        }
+        mPhase = 1;
+    }
+    if (mPulls >= 12)
+    {
+        bot.ZapFailed(mSlig);
+        return TaskStep::Failed("the Slig was not zapped");
+    }
+    if (abe.mMove == Move::eCrouch)
+    {
+        return TaskStep::Do(Prim::Press(Btn::eUp));
+    }
+    if (!abe.Settled() || abe.mMove != Move::eIdle)
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    if (bot.AbeNode() != stand)
+    {
+        mPhase = 0;
+        mGo = GoToNode(stand);
+        return Next(bot, lastFailed);
+    }
+    if (abe.mFacingLeft != faceLeft)
+    {
+        return TaskStep::Do(Prim::Face(faceLeft));
+    }
+    if (!live || !live->mSeen || !PullNow(live->mX, live->mFacingLeft, live->mMotion == 2, mWallX, mLead))
+    {
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    mPulls++;
+    mPressAt = frame;
+    mPressX = live->mX;
+    mWatch = 0;
+    mPhase = 2;
+    bot.Log("Lever#" + std::to_string(mLever) + " pulled with Slig#" + std::to_string(mSlig) + " at " + std::to_string(live->mX) + (live->mFacingLeft ? " L" : " R") + ", " + std::to_string(mLead) + " frames ahead");
+    return TaskStep::Do(Prim::Press(Btn::eAction));
+}
+
 SickGroupTask::~SickGroupTask() = default;
 
 TaskStep SickGroupTask::Next(Bot& bot, const std::string& lastFailed)

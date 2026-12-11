@@ -1925,6 +1925,10 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         Bot::World world;
         Bot::GameView::ReadWorld(map, world);
         const Bot::AbeState abe = Bot::GameView::ReadAbe(map);
+        // (the level's flags, as the bot has them: Bot's planning)
+        world.mBarracks = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
+        world.mBrewery = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
+        world.mFeeco = abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
         const Bot::Domain domain = Bot::Domain::Build(graph, world, graph.NodeAt(abe.mX, abe.mY, abe.mHalfScale, 8), nullptr, false, saves);
         std::string regions;
         for (std::size_t i = 0; i < graph.Nodes().size(); i++)
