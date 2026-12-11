@@ -3886,6 +3886,13 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     const s32 builtTo = e.mTo;
                     const EdgeKind kind = e.mKind;
                     const s32 feature = e.mFeature;
+                    // (AE, saving them, the Brewery's Zulag 9 shaft: a drop onto a trap door gone on down through it, open,
+                    // is learnt as a drop through it, NavGraph::LearnThroughTraps. "Bringing the two Mudokons down through the
+                    // series of gaps in the floors": #1005's way off 612,880 after #2011 was led down it, z9/runs/r1s1)
+                    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 17)
+                    {
+                        nav.LearnThroughTraps();
+                    }
                     nav.LearnEdge(mLastEdge, cur);
                     if (kind == EdgeKind::ePortal && feature >= 0 && bot.IsAe() && bot.SavesMudokons())
                     {

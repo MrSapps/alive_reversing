@@ -4166,6 +4166,18 @@ void NavGraph::LearnEdge(s32 edgeIdx, s32 actualTo)
         mBuiltTo.insert({edgeIdx, mEdges[edgeIdx].mTo});
         mEdges[edgeIdx].mTo = actualTo;
         mLearnt[edgeIdx] = actualTo;
+        // (a drop onto a trap door that went on down through it, open: it is a drop through it from now on, wanted open.
+        // Zulag 9's shaft: off 612,880 onto the Glukkon's door 194 at 980, open, down to 1140; learnt with the "194 shut"
+        // it was built with, #1005's only way down after #2011 was led through it wanted it shut again, and nothing at
+        // hand shuts it: "can't be had from here", z9/)
+        NavEdge& e = mEdges[edgeIdx];
+        const s32 builtTo = mBuiltTo[edgeIdx];
+        if (mThroughTraps && e.mKind == EdgeKind::eFall && e.mOnTrap >= 0 && e.mFeature < 0 && mNodes[actualTo].mHalf == mNodes[builtTo].mHalf && mNodes[actualTo].mY > mNodes[builtTo].mY)
+        {
+            mBuiltOnTrap[edgeIdx] = e.mOnTrap;
+            e.mFeature = e.mOnTrap;
+            e.mOnTrap = -1;
+        }
     }
 }
 
@@ -4175,6 +4187,12 @@ void NavGraph::PutLearnt(const std::map<s32, s32>& learnt)
     {
         mEdges[built.first].mTo = built.second;
     }
+    for (const auto& built : mBuiltOnTrap)
+    {
+        mEdges[built.first].mOnTrap = built.second;
+        mEdges[built.first].mFeature = -1;
+    }
+    mBuiltOnTrap.clear();
     mLearnt.clear();
     for (const auto& e : learnt)
     {

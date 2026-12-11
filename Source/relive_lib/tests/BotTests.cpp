@@ -685,6 +685,71 @@ TEST(BotNav, LearnsWhereAnEdgeReallyLeads)
     }
 }
 
+// AE, saving them, the Brewery's Zulag 9 shaft: a drop onto a trap door (wanted shut) that went on down through it, open,
+// is learnt as a drop through it (wanted open), once LearnThroughTraps is on; taken back with the rest of what was learnt
+TEST(BotNav, ADropOntoATrapDoorLearntToGoOnDownThroughItWantsItOpen)
+{
+    NavInput in;
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    in.mLines.push_back(Line(0, 200, 200, 200, 0));
+    in.mLines.push_back(Line(250, 200, 400, 200, 0));
+    in.mLines.push_back(Line(500, 600, 600, 600, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 200, 200, 250, 220);
+    trap.mSwitch = 7;
+    trap.mStartClosed = true;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(187, 100, false);
+    const s32 on = g.NodeAt(212, 200, false);
+    const s32 below = g.NodeAt(512, 600, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(on, 0);
+    ASSERT_GE(below, 0);
+    s32 drop = -1;
+    for (std::size_t i = 0; i < g.Edges().size(); i++)
+    {
+        if (g.Edges()[i].mFrom == from && g.Edges()[i].mTo == on && g.Edges()[i].mKind == EdgeKind::eFall)
+        {
+            drop = static_cast<s32>(i);
+        }
+    }
+    ASSERT_GE(drop, 0);
+    s32 sw = 0;
+    s32 value = -1;
+    ASSERT_TRUE(g.Condition(g.Edges()[drop], &sw, &value));
+    EXPECT_EQ(sw, 7);
+    EXPECT_EQ(value, 0);
+    // Learnt as before: where it leads, with what it wanted
+    NavGraph plain = g;
+    plain.LearnEdge(drop, below);
+    EXPECT_EQ(plain.Edges()[drop].mTo, below);
+    ASSERT_TRUE(plain.Condition(plain.Edges()[drop], &sw, &value));
+    EXPECT_EQ(value, 0);
+    // Through it: wanted open
+    g.LearnThroughTraps();
+    g.LearnEdge(drop, below);
+    EXPECT_EQ(g.Edges()[drop].mTo, below);
+    ASSERT_TRUE(g.Condition(g.Edges()[drop], &sw, &value));
+    EXPECT_EQ(sw, 7);
+    EXPECT_EQ(value, 1);
+    // Taken back: as built; and learnt again
+    g.PutLearnt({});
+    EXPECT_EQ(g.Edges()[drop].mTo, on);
+    ASSERT_TRUE(g.Condition(g.Edges()[drop], &sw, &value));
+    EXPECT_EQ(value, 0);
+    g.PutLearnt({{drop, below}});
+    ASSERT_TRUE(g.Condition(g.Edges()[drop], &sw, &value));
+    EXPECT_EQ(value, 1);
+    // Not one learnt to land higher than built (a hoist up instead)
+    NavGraph up = plain;
+    up.PutLearnt({});
+    up.LearnThroughTraps();
+    up.LearnEdge(drop, from);
+    ASSERT_TRUE(up.Condition(up.Edges()[drop], &sw, &value));
+    EXPECT_EQ(value, 0);
+}
+
 static const NavEdge* FindEdge(const NavGraph& g, s32 from, s32 to, EdgeKind kind)
 {
     for (const NavEdge& e : g.Edges())

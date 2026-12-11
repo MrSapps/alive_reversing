@@ -357,6 +357,12 @@ public:
 
     // What doing an edge really led to: it goes there from now on
     void LearnEdge(s32 edgeIdx, s32 actualTo);
+    // From now on a drop onto a trap door that is learnt to have gone on down through it is a drop through it: one that
+    // needs it open, not shut (AE, saving them, the Brewery's Zulag 9 shaft, see Tasks.cpp's GoToTask)
+    void LearnThroughTraps()
+    {
+        mThroughTraps = true;
+    }
     // What has been learnt (edge, where it leads), and putting it back to that: a try taken back did not happen,
     // and what it learnt is not to stay (Necrum's path 1, looking ahead: a Slurg in the way of a hoist in a try
     // that failed made it a way to nowhere, and the well beyond it was out of reach for good)
@@ -409,6 +415,9 @@ private:
     // Edges learnt (edge, where it leads), and where each led as built
     std::map<s32, s32> mLearnt;
     std::map<s32, s32> mBuiltTo;
+    // (LearnThroughTraps: on, and the edges so learnt with the trap door each was built to land on)
+    bool mThroughTraps = false;
+    std::map<s32, s32> mBuiltOnTrap;
     bool IsFloor(const NavLine& line, bool half) const;
     // height: how far above the floor to look (0: at standing and at crouching height)
     bool WallBetween(s32 xa, s32 xb, s32 y, bool half, s32 height = 0) const;
