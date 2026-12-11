@@ -1681,6 +1681,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<TrapGatherTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
         case StepKind::eZapPulse:
             return std::make_unique<ZapPulseTask>(step.mEntity, step.mOther, step.mEdge);
+        case StepKind::eBlindLedge:
+            return std::make_unique<BlindLedgeTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
         case StepKind::eSorry:
         {
             auto sorry = std::make_unique<RecruitTask>(step.mEntity);
@@ -2712,6 +2714,8 @@ bool Bot::Replan(BaseMap& map)
     // with sw62 off, and Lever#4000 of 62 is under its own drill ("the drill leaves no time to get through"): #16003 and
     // #16004 were saved first, the wheels could no longer be worked, STUCK at 512,880, nec/smg33. The walkthrough: "take
     // them right to the wheels first and Work them all at once".)
+    // (AE, saving them, FeeCo's path 5: a Mudokon is left as it is only for what the way out needs, Domain::WantedAsItIs)
+    const bool feecoUsedOnly = mIsAe && SavesMudokons() && mWorld.mFeeco && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && mAbe.mPath == 5;
     std::vector<Goap::Action> unfailed;
     const bool brewSpare = mIsAe && SavesMudokons() && mWorld.mBrewery;
     for (const Goap::Action& a : brewSpare ? actions : std::vector<Goap::Action>{})
@@ -2732,7 +2736,7 @@ bool Bot::Replan(BaseMap& map)
         // Something else has a use for this Mudokon as it is (its rescue sets a switch, or it is one of the hands
         // for a set of wheels): it is left for that, whether or not the whole way out is known yet
         // (AE, with every Mudokon to save: only for what can't be had another way once it is saved, Domain::WantedAsItIs)
-        const bool wanted = Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, mIsAe && SavesMudokons(), brewSpare ? &unfailed : nullptr) || handForExit(goal.second[0]);
+        const bool wanted = Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, mIsAe && SavesMudokons(), brewSpare ? &unfailed : nullptr, feecoUsedOnly) || handForExit(goal.second[0]);
         if (wanted)
         {
             misses += goal.first + ": something else needs it as it is; ";
@@ -2881,7 +2885,7 @@ bool Bot::Replan(BaseMap& map)
         for (const auto& entry : order)
         {
             const auto& goal = goals[entry.second];
-            if (goal.first == bestGoal || Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, true) || Goap::Planner::Find(after, goal.second, actions).mFound)
+            if (goal.first == bestGoal || Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, true, nullptr, feecoUsedOnly) || Goap::Planner::Find(after, goal.second, actions).mFound)
             {
                 continue;
             }
@@ -4206,7 +4210,7 @@ bool Bot::Replan(BaseMap& map)
     mTaskAction = doing->mName;
     mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill || domain.mSteps[doing->mTag].mKind == StepKind::eSickGather ||
                     domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup || domain.mSteps[doing->mTag].mKind == StepKind::eTrapGather ||
-                    domain.mSteps[doing->mTag].mKind == StepKind::eZapPulse;
+                    domain.mSteps[doing->mTag].mKind == StepKind::eZapPulse || domain.mSteps[doing->mTag].mKind == StepKind::eBlindLedge;
     if (!mTask)
     {
         // A switch that follows from others: it takes the game a moment
@@ -6969,10 +6973,17 @@ void Bot::MaybeCheckpoint(BaseMap& map)
         {
             return mCheckpoints[i].mPathKey != mCheckpoints[i - 1].mPathKey;
         };
+        // (nor, AE, saving them, Brewery path 20, Zulag 13: the first after a rescue there, which a stuck one goes back to,
+        // RewindStuck. Thinned out, 3 saved were lost, p20/runs/base_sw.)
+        const bool z13 = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
+        const auto rescueSave = [&](std::size_t i)
+        {
+            return z13 && mCheckpoints[i].mPathKey == mAbe.mLevel * 1000 + mAbe.mPath && mCheckpoints[i].mRescued > mCheckpoints[i - 1].mRescued;
+        };
         std::size_t drop = 0;
         for (std::size_t i = 1; i + 1 < mCheckpoints.size(); i++)
         {
-            if (!firstOfPath(i) && (drop == 0 || mCheckpoints[i + 1].mCheckpoint.mFrame - mCheckpoints[i - 1].mCheckpoint.mFrame < mCheckpoints[drop + 1].mCheckpoint.mFrame - mCheckpoints[drop - 1].mCheckpoint.mFrame))
+            if (!firstOfPath(i) && !rescueSave(i) && (drop == 0 || mCheckpoints[i + 1].mCheckpoint.mFrame - mCheckpoints[i - 1].mCheckpoint.mFrame < mCheckpoints[drop + 1].mCheckpoint.mFrame - mCheckpoints[drop - 1].mCheckpoint.mFrame))
             {
                 drop = i;
             }
@@ -9726,6 +9737,22 @@ bool Bot::GiveUpTrip(BaseMap& map, const std::string& why)
     return true;
 }
 
+s32 Bot::FirstSaveAfterRescue(const std::vector<std::pair<s32, s32>>& saves, s32 key)
+{
+    // (the saves of this path at the end of the list: the last one of them with more saved than the one before it, and
+    // the first after that with as many)
+    s32 after = -1;
+    for (std::size_t i = saves.size(); i-- > 1 && saves[i].first == key;)
+    {
+        if (saves[i - 1].first == key && saves[i].second > saves[i - 1].second)
+        {
+            after = static_cast<s32>(i);
+            break;
+        }
+    }
+    return after;
+}
+
 void Bot::RewindStuck(BaseMap& map)
 {
     const std::string why = mStuckRewind;
@@ -9746,16 +9773,37 @@ void Bot::RewindStuck(BaseMap& map)
         StuckNow(why);
         return;
     }
-    mCheckpoints.pop_back();
+    // (AE, saving them, Brewery path 20, Zulag 13: from the third time, back to the first save made after the last rescue
+    // there, as below, but found before the newest save is put aside, which may be it, and not past it from the fourth time
+    // on either. Back to 1187,1260 (a save made stuck, the newest with more saved than the one before it, the one of
+    // 2912,880 made just after the rescue thinned out), and from there to the path's start: 3 saved lost, p20/runs/base_sw.)
+    const bool keepRescue = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
+    bool keptRescue = false;
+    if (keepRescue && mStuckRewinds[key] >= 3)
+    {
+        std::vector<std::pair<s32, s32>> saves;
+        for (const Saved& s : mCheckpoints)
+        {
+            saves.push_back({s.mPathKey, s.mRescued});
+        }
+        const s32 after = FirstSaveAfterRescue(saves, key);
+        if (after >= 0)
+        {
+            mCheckpoints.resize(static_cast<std::size_t>(after) + 1);
+            keptRescue = true;
+        }
+    }
+    if (!keptRescue)
+    {
+        mCheckpoints.pop_back();
+    }
     // (from the third time, back to the first save of the path: the saves just before may all be after what can't
     // be done again. The brewery's Zulag 4: every lever that calls a Slig pulled, and each way back only to after
     // the last of them.)
     // (AE, saving them, Brewery path 20, Zulag 13: not back past a save made after a rescue there, and the rest of its
     // Mudokons given up: from the path's start the ones saved were lost to the slam doors' foot switches over again, 3
     // saved, then stuck at 837,1260 three times and 0 saved after, sy/runs/a_sw)
-    const bool keepRescue = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
-    bool keptRescue = false;
-    while (mStuckRewinds[key] >= 3 && mCheckpoints.size() >= 2 && mCheckpoints[mCheckpoints.size() - 2].mPathKey == key)
+    while (!keptRescue && mStuckRewinds[key] >= 3 && mCheckpoints.size() >= 2 && mCheckpoints[mCheckpoints.size() - 2].mPathKey == key)
     {
         if (keepRescue && mCheckpoints.back().mRescued > mCheckpoints[mCheckpoints.size() - 2].mRescued)
         {
@@ -11379,6 +11427,33 @@ std::unique_ptr<Task> Bot::MakeReflex()
             mStopItAt = mAbe.mFrame;
             mStopItAngryAt = mAbe.mFrame;
             return std::make_unique<StopItTask>(id);
+        }
+    }
+    // (AE, saving them, the Brewery's Zulag 13: Mudokons under him left behind a pair of slam doors of their floor, he up top
+    // on its far side: he waits there and lets them through, GateShepherdTask. Not again and again for a pair that won't
+    // come: three goes each, until a Mudokon is saved.)
+    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20 && mAbe.Settled() && mAbe.mMove == Move::eIdle && !dynamic_cast<const GateShepherdTask*>(mTask.get()))
+    {
+        if (mShepherdRescued != mWorld.mRescued)
+        {
+            mShepherdRescued = mWorld.mRescued;
+            mShepherdRuns.clear();
+        }
+        const std::vector<GateShepherdTask::Gate>& gates = GateShepherdTask::Zulag13();
+        for (std::size_t i = 0; i < gates.size(); i++)
+        {
+            const GateShepherdTask::Gate& g = gates[i];
+            const bool top = std::abs(mAbe.mY - g.mTopY) <= 10 && mAbe.mX >= g.mZoneX1 && mAbe.mX <= g.mZoneX2;
+            const bool low = g.mHold2X != 0 && std::abs(mAbe.mY - g.mLowY) <= 10 && mAbe.mX >= g.mHold2X - 25 && mAbe.mX <= g.mZoneX2;
+            const std::vector<s32> muds = GateShepherdTask::MudsOf(g, mWorld);
+            if ((top || low) && !muds.empty() && mShepherdRuns[static_cast<s32>(i)] < 3 &&
+                GateShepherdTask::Decide(g, muds, mWorld.Switch(g.mSw1), mWorld.Switch(g.mSw2)) != GateShepherdTask::Act::eDone)
+            {
+                mShepherdRuns[static_cast<s32>(i)]++;
+                Log(std::to_string(muds.size()) + " Mudokons under him left behind the slam doors of " + std::to_string(g.mDoor1X) + "/" + std::to_string(g.mDoor2X) + ": he lets them through (" +
+                    std::to_string(mShepherdRuns[static_cast<s32>(i)]) + " of 3)");
+                return std::make_unique<GateShepherdTask>(static_cast<s32>(i));
+            }
         }
     }
     // On the Slogs' own floor, with one bone or none lying there: another, so that they go from one to the next

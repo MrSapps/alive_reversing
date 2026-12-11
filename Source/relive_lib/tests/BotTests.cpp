@@ -2377,6 +2377,45 @@ TEST(BotDomain, AMudokonIsWantedAsItIsOnlyForWhatCantBeHadWithoutIt)
     EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, false));
 }
 
+// FeeCo's path 5, the last time: the blind #2006 at the wheels of sw159, which the way out doesn't need
+TEST(BotDomain, FeecoBlindMudokonIsNotLeftForASwitchTheWayOutDoesntNeed)
+{
+    const u32 here = Key::kRegion;
+    const Goap::Fact saved{Key::Mud(2006), 1};
+    std::vector<Goap::Action> actions;
+    actions.push_back({"Rescue Mudokon#2006", {{here, 6}, {Key::Mud(2006), 0}}, {saved, {Key::Switch(154), 1}}, 400});
+    actions.push_back({"Work together SwitchLogic#7006 sw159", {{here, 6}, {Key::Mud(2006), 0}, {Key::Mud(2007), 0}}, {{Key::Switch(159), 1}}, 600});
+    actions.push_back({"Exit to path 10", {{here, 6}, {Key::Switch(151), 1}}, {{Key::kExited, 1}}, 200});
+    actions.push_back({"Use WorkWheel#3000 sw151 on", {{here, 6}, {Key::Switch(151), 0}}, {{Key::Switch(151), 1}}, 150});
+    Goap::State start;
+    start.Set(here, 6);
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true));
+    EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, true, nullptr, true));
+    // The only way out through what the wheels open: it is left for that still
+    actions.erase(actions.begin() + 2);
+    actions.push_back({"Exit to path 16", {{here, 6}, {Key::Switch(159), 1}}, {{Key::kExited, 1}}, 200});
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true, nullptr, true));
+}
+
+// FeeCo's path 5, the last time: where the blind ones are, for calling the upper pair down off the ledge (lo/ex3, ex6 dumps)
+TEST(BotTasks, FeecoBlindLedgePlaces)
+{
+    // On the ledge of 2062..2112,620, on lift 158 beside it, or on the lift of 1975..2051 up at 619
+    EXPECT_TRUE(Domain::FeecoOnLedge(2087, 620));
+    EXPECT_TRUE(Domain::FeecoOnLedge(2112, 619));
+    EXPECT_TRUE(Domain::FeecoOnLedge(2187, 620));
+    EXPECT_TRUE(Domain::FeecoOnLedge(2012, 619));
+    EXPECT_FALSE(Domain::FeecoOnLedge(2187, 720));
+    EXPECT_FALSE(Domain::FeecoOnLedge(1962, 719));
+    EXPECT_EQ(BlindLedgeTask::Where(2087, 620), 0);
+    EXPECT_EQ(BlindLedgeTask::Where(2037, 720), 1);
+    EXPECT_EQ(BlindLedgeTask::Where(1912, 720), 2);
+    EXPECT_EQ(BlindLedgeTask::Where(1962, 719), 2);
+    // Fallen past the lift to 980, or on the floor right of the wall at 2075
+    EXPECT_EQ(BlindLedgeTask::Where(2042, 979), -1);
+    EXPECT_EQ(BlindLedgeTask::Where(2187, 720), -1);
+}
+
 TEST(BotDomain, AMudokonIsSentThroughAPortalItCanWalkTo)
 {
     // Two floors and a hoist between them: Abe gets to both portals, the Mudokon only to the one on its floor,
@@ -14627,4 +14666,227 @@ TEST(BotDomain, ZulagSixsSligIsZappedByPullsOfTheFlashingLeverOnly)
     EXPECT_FALSE(ZapPulseTask::PullNow(1300, true, true, 1350, 14));
     EXPECT_TRUE(ZapPulseTask::PullNow(1395, true, true, 1350, 14));
     EXPECT_TRUE(ZapPulseTask::PullNow(1355, true, false, 1350, 14));
+}
+
+// The Barracks' Block 1 (path 10): #6008 led to lift 116 (575..652 at 480) walks on to it from 567 and stops at 587, on it. He
+// stepped out of the pipe's cover to the far end for it, and the Sligs in the background shot it
+TEST(BotTasks, BarracksMudokonWalkingOnToTheLiftHasNotStoppedOffIt)
+{
+    LiftAt lift;
+    lift.mX1 = 575;
+    lift.mX2 = 652;
+    lift.mY = 480;
+    Entity mud;
+    mud.mKind = EntityKind::eMudokon;
+    mud.mLive = true;
+    mud.mFollowing = true;
+    mud.mLiveX = 567;
+    mud.mLiveY = 479;
+    mud.mLiveMoving = true;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, false), 638);
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, true), 0);
+    // Stopped there: to the far end, as before
+    mud.mLiveMoving = false;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, true), 638);
+    mud.mLiveX = 670;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, true), 589);
+    // On it, or too far off
+    mud.mLiveX = 587;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, true), 0);
+    mud.mLiveX = 450;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, true), 0);
+}
+
+TEST(BotDomain, BreweryZulagFoursGreeterOffThePortalsScreenIsNotWaitedFor)
+{
+    // Greeter#1008 at 662 on its own screen, portal #3004 at 962: #4005 at 1262 isn't waited on it, #1005 at 437 is
+    EXPECT_TRUE(Domain::GreeterOffTheWay(662, 1262, 962, false));
+    EXPECT_FALSE(Domain::GreeterOffTheWay(662, 437, 962, false));
+    // On the portal's screen: always
+    EXPECT_FALSE(Domain::GreeterOffTheWay(837, 1262, 962, true));
+    EXPECT_FALSE(Domain::GreeterOffTheWay(1100, 1262, 962, false));
+}
+
+TEST(BotTasks, BreweryZulagFoursSligThatStaysOnItsFloorIsHungUnderAgain)
+{
+    // Still on the floor at 340 after 300 frames: again, three times at most
+    EXPECT_TRUE(SligCallTask::SligStaysOver(339, 340, false, 300, 0));
+    EXPECT_FALSE(SligCallTask::SligStaysOver(339, 340, false, 299, 0));
+    EXPECT_FALSE(SligCallTask::SligStaysOver(339, 340, false, 300, 3));
+    // Coming down off it
+    EXPECT_FALSE(SligCallTask::SligStaysOver(404, 340, false, 300, 0));
+    EXPECT_FALSE(SligCallTask::SligStaysOver(347, 340, true, 300, 0));
+}
+
+TEST(BotDomain, BreweryZulagFoursGreeterInTheGasIsShotBeforeItsLever)
+{
+    // Greeter#1008 (650..674,444) in the gas of sw202 (425..753, 340..442); #3005 at 837 not in the gas of sw203 (1124..1452)
+    EXPECT_TRUE(Domain::GreeterInGas(662, 444, 425, 753, 340, 442));
+    EXPECT_FALSE(Domain::GreeterInGas(837, 444, 1124, 1452, 341, 443));
+    EXPECT_FALSE(Domain::GreeterInGas(662, 720, 425, 753, 340, 442));
+}
+
+TEST(BotTasks, BreweryZulagTensTopSligIsWaitedForOffTheScreenAsItIs)
+{
+    EXPECT_EQ(ClearSligTask::ChantWaitUnits(true, true), 20);
+    EXPECT_EQ(ClearSligTask::ChantWaitUnits(false, true), 6);
+    EXPECT_EQ(ClearSligTask::ChantWaitUnits(false, false), 20);
+}
+
+// Zulag 13's plate of 1937 under him for the switch (119) of his electric wall at 2012 further on: not done leading the
+// Mudokons over it with him short of it, or they go over it again after him as he goes through the wall
+TEST(BotTasks, LeadingThemOverAWallsPlateEndsPastIt)
+{
+    NavInput in;
+    NavFeature wall = Feature(FeatureKind::eBarrier, 2000, 1100, 2025, 1140);
+    wall.mSwitch = 119;
+    wall.mBeam = true;
+    in.mFeatures.push_back(wall);
+    EXPECT_FALSE(LeadBelowTask::SideDone(in, 119, 1937, 1887));
+    EXPECT_FALSE(LeadBelowTask::SideDone(in, 119, 1937, 1937));
+    EXPECT_TRUE(LeadBelowTask::SideDone(in, 119, 1937, 1962));
+    // (another switch's plate, or one past the wall: as before)
+    EXPECT_TRUE(LeadBelowTask::SideDone(in, 120, 1937, 1887));
+    EXPECT_TRUE(LeadBelowTask::SideDone(in, 119, 2061, 2037));
+    // (a wall that isn't electric: as before)
+    in.mFeatures[0].mBeam = false;
+    EXPECT_TRUE(LeadBelowTask::SideDone(in, 119, 1937, 1887));
+}
+
+// Brewery path 20 (Zulag 13): the Mudokons a floor under him, at 1260, through the pair of slam doors of 1612/1712 and the
+// one of 2362/2462, he up at 1140 on their far side. Each pair's first door shut on some: his plate for it; all through
+// it and the second shut: his plate between his doors (1612/1712), or theirs on his side (2362/2462, where his own would
+// shut him in). Left at 1687 and at 2343, p20/runs/base_*.
+
+TEST(BotTasks, TheMudokonsUnderHimAreLetThroughEachPairOfZulag13sDoors)
+{
+    using Act = GateShepherdTask::Act;
+    const std::vector<GateShepherdTask::Gate>& gates = GateShepherdTask::Zulag13();
+    ASSERT_EQ(gates.size(), 3u);
+    const GateShepherdTask::Gate& first = gates[0];
+    const GateShepherdTask::Gate& last = gates[1];
+    const GateShepherdTask::Gate& start = gates[2];
+    // (862 open at 146 = 1, his plate for it between his doors: only that door is his here. Shut on one at 837 by those
+    // before it over their plate of 812: opened again; open, those still coming are waited for; all past it: done, with
+    // 962 shut on them or not)
+    EXPECT_EQ(GateShepherdTask::Decide(start, {837, 937, 937}, 0, 1), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(start, {462, 912}, 1, 0), Act::eWait);
+    EXPECT_EQ(GateShepherdTask::Decide(start, {862, 937}, 0, 1), Act::eWait);
+    EXPECT_EQ(GateShepherdTask::Decide(start, {912, 937, 937}, 0, 1), Act::eDone);
+    EXPECT_EQ(GateShepherdTask::Decide(start, {937}, 1, 1), Act::eDone);
+    EXPECT_EQ(GateShepherdTask::Decide(start, {300, 1037}, 0, 1), Act::eDone);
+    // (one past 1712 on the far side of their plate of 1762 there, the others between the doors: he goes over to 1712 for it
+    // to stop on the plate. Not with one on it or short of it, nor with one still before 1612)
+    EXPECT_TRUE(GateShepherdTask::Lures(first, {1687, 1687, 1787}));
+    EXPECT_FALSE(GateShepherdTask::Lures(first, {1687, 1687, 1762}));
+    EXPECT_FALSE(GateShepherdTask::Lures(first, {1687, 1737}));
+    EXPECT_FALSE(GateShepherdTask::Lures(first, {1587, 1687, 1837}));
+    EXPECT_FALSE(GateShepherdTask::Lures(first, {1687, 1962}));
+    EXPECT_FALSE(GateShepherdTask::Lures(last, {2412, 2600}));
+    // (1612 open at 149 = 0, 1712 at 148 = 1)
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1587, 1587, 1562}, 1, 0), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1587, 1662}, 1, 1), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1662, 1687}, 0, 0), Act::eTrip2);
+    // (his way to his plate of 1662 is through his door of 1712, open at 149 = 0 as theirs of 1612 is: that first)
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1662, 1687}, 1, 0), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1662, 1687}, 0, 1), Act::eWait);
+    // (those before the first door with it open stand there, the second shut on those between: the second)
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1587, 1662}, 0, 0), Act::eTrip2);
+    // (one in a door: on its way)
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1612, 1662}, 1, 0), Act::eWait);
+    // (none behind either door: the ones past the second, or before the gate's first x, are not its)
+    EXPECT_EQ(GateShepherdTask::Decide(first, {}, 1, 0), Act::eDone);
+    EXPECT_EQ(GateShepherdTask::Decide(first, {1762, 987}, 1, 0), Act::eDone);
+    // (2362 open at 115 = 0, 2462 at 150 = 1)
+    EXPECT_EQ(GateShepherdTask::Decide(last, {2337, 2312}, 1, 0), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(last, {2412, 2437}, 1, 0), Act::eHold2);
+    EXPECT_EQ(GateShepherdTask::Decide(last, {2412}, 1, 1), Act::eWait);
+    EXPECT_EQ(GateShepherdTask::Decide(last, {2343, 2412}, 0, 0), Act::eHold2);
+    EXPECT_EQ(GateShepherdTask::Decide(last, {2537}, 1, 0), Act::eDone);
+
+    World world;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 1, 1675, 1236, 1699, 1260);
+    mud.mLive = true;
+    mud.mLiveX = 1687;
+    mud.mLiveY = 1260;
+    world.mEntities.push_back(mud);
+    mud.mId = 2;
+    mud.mLiveX = 2343;
+    world.mEntities.push_back(mud);
+    mud.mId = 3;
+    mud.mLiveX = 2537;
+    world.mEntities.push_back(mud);
+    mud.mId = 4;
+    mud.mLiveX = 2412;
+    mud.mGone = true;
+    world.mEntities.push_back(mud);
+    EXPECT_EQ(GateShepherdTask::MudsOf(first, world), std::vector<s32>({1687}));
+    EXPECT_EQ(GateShepherdTask::MudsOf(last, world), std::vector<s32>({2343}));
+
+    // His trip from 1787 to his plate of 1662 (148) between his doors of 1612 (open at 148 = 1) and 1712 (open at 149 =
+    // 0), and back: over no other plate (his 1762 is 149, which would shut the door of 1712 behind him)
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(1450, 1140, 1950, 1140, 0));
+    const s32 doorX[2] = {1600, 1700};
+    const s32 doorSw[2] = {148, 149};
+    const bool closed[2] = {true, false};
+    for (s32 i = 0; i < 2; i++)
+    {
+        NavFeature door = Feature(FeatureKind::eBarrier, doorX[i], 1120, doorX[i] + 24, 1144);
+        door.mSwitch = doorSw[i];
+        door.mSolid = true;
+        door.mStartClosed = closed[i];
+        in.mFeatures.push_back(door);
+    }
+    const s32 plateX[3] = {1550, 1650, 1750};
+    const s32 plateSw[3] = {149, 148, 149};
+    World top;
+    for (s32 i = 0; i < 3; i++)
+    {
+        Entity plate = MakeEntity(EntityKind::eFootSwitch, 5000 + static_cast<u32>(i), plateX[i], 1120, plateX[i] + 24, 1144);
+        plate.mSwitch = plateSw[i];
+        plate.mOp = 2;
+        top.mEntities.push_back(plate);
+        NavFeature feature = Feature(FeatureKind::ePlate, plateX[i], 1120, plateX[i] + 24, 1144);
+        feature.mSwitch = plateSw[i];
+        in.mFeatures.push_back(feature);
+    }
+    NavGraph g;
+    g.Build(in);
+    top.mSwitches[148] = 0;
+    top.mSwitches[149] = 0;
+    const s32 from = g.NodeAt(first.mStand1X, 1140, false, 10);
+    const s32 plate = g.NodeAt(first.mPlate2X, 1140, false, 10);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(plate, 0);
+    std::map<s32, s32> state;
+    std::vector<std::array<s32, 3>> steps;
+    ASSERT_TRUE(GoToTask::PlateTrip(g, top, from, plate, top.mEntities[1], state, steps)) << g.Text();
+    EXPECT_EQ(state.count(149), 0u);
+    ASSERT_EQ(state.count(148), 1u);
+    EXPECT_EQ(state[148], first.mOpen2);
+    // (not from on his plate of 1762: the way back would end on it. GateShepherdTask steps off it first.)
+    state.clear();
+    steps.clear();
+    EXPECT_FALSE(GoToTask::PlateTrip(g, top, g.NodeAt(first.mPlate1X, 1140, false, 10), plate, top.mEntities[1], state, steps));
+}
+
+// Brewery path 20 (Zulag 13), stuck after a rescue there: back to the first save made after it (2912,880, just after the
+// rescue), not to a newer one made where he was stuck, nor, from the fourth time, to the path's start: 3 saved were lost,
+// p20/runs/base_sw
+TEST(BotTasks, AStuckZulag13GoesBackToTheFirstSaveAfterItsLastRescue)
+{
+    const s32 key = 6020;
+    // (the path before, then this path: its start 240, two more, the rescue to 243, saves after it)
+    const std::vector<std::pair<s32, s32>> saves{{6025, 240}, {key, 240}, {key, 240}, {key, 240}, {key, 243}, {key, 243}, {key, 243}};
+    EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue(saves, key), 4);
+    // (a second rescue: after that one)
+    std::vector<std::pair<s32, s32>> more = saves;
+    more.push_back({key, 244});
+    more.push_back({key, 244});
+    EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue(more, key), 7);
+    // (none saved on this path: none; the rescue before the path came in is not this path's)
+    EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue({{6025, 240}, {6025, 241}, {key, 241}, {key, 241}}, key), -1);
+    EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue({}, key), -1);
 }

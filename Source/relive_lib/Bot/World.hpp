@@ -189,6 +189,8 @@ struct Entity final
     s32 mState = 0;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
+    // (a Mudokon, AE: on the move, as it walks or runs after him)
+    bool mLiveMoving = false;
     // A live Greeter: frames until it stops to speak on its patrol (Greeter::SpeakTimer)
     s32 mSpeakIn = -1;
     // A live Mudokon's mood

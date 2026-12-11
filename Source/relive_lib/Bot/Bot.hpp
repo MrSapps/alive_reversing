@@ -240,6 +240,9 @@ struct BotMemory
     // (AE, saving them: how often a hide in the invisible zone he stood in, at each cell of each path, ended with the flying
     // Slig never gone by: after three it is not begun there again, and the plan is gone on with)
     std::map<std::pair<s32, s32>, s32> mHideFails;
+    // (AE, the Brewery's Zulag 13: GateShepherdTask's goes at each pair of doors, since the rescue count was mShepherdRescued)
+    std::map<s32, s32> mShepherdRuns;
+    s32 mShepherdRescued = -1;
     s32 mFlierLooseNode = -1;
     std::map<std::string, s32> mFlierStuck;
     // (and the things left out for it, with the frame)
@@ -576,6 +579,9 @@ public:
     {
         mWorld.mFleechKilled.insert(id);
     }
+    // Of saves (path key, rescued so far), the newest of those at the end of them in path key: the first after the last
+    // rescue there (one with more saved than the one before it), or -1. Where a stuck Zulag 13 goes back to, RewindStuck.
+    static s32 FirstSaveAfterRescue(const std::vector<std::pair<s32, s32>>& saves, s32 key);
     // Of saves' path keys, the first of those at the end of them in path key (where he came into it), or -1
     static s32 FirstSaveOfPath(const std::vector<s32>& keys, s32 key);
     // AE, saving them, Zulag 1 (the Brewery's path 1): its rescue tried for this many failed tries or frames (rewound ones

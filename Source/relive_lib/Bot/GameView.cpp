@@ -4670,6 +4670,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         match->mLiveFacingLeft = pObj->GetAnimation().GetFlipX();
         if (isAe)
         {
+            match->mLiveMoving = pObj->mVelX != FP_FromInteger(0);
             match->mFollowing = static_cast<::Mudokon*>(pObj)->IsFollowingAbe();
             match->mState = static_cast<::Mudokon*>(pObj)->BrainState() * 100 + static_cast<::Mudokon*>(pObj)->BrainSubState();
             switch (static_cast<::Mudokon*>(pObj)->Emotion())

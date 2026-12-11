@@ -1813,6 +1813,16 @@ std::vector<s32> Domain::SligWay(const NavGraph& nav, s32 from, const std::funct
     return way;
 }
 
+bool Domain::GreeterInGas(s32 x, s32 y, s32 gasX1, s32 gasX2, s32 gasY1, s32 gasY2)
+{
+    return x >= gasX1 && x <= gasX2 && y >= gasY1 && y <= gasY2 + 10;
+}
+
+bool Domain::GreeterOffTheWay(s32 greeterX, s32 mudX, s32 portalX, bool portalScreen)
+{
+    return !portalScreen && (greeterX < std::min(mudX, portalX) || greeterX > std::max(mudX, portalX));
+}
+
 s32 Domain::SligCallLedge(const NavGraph& nav, const World& world, const Entity& lever, u32* slig)
 {
     if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mSwitch <= 1)
@@ -3784,7 +3794,7 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
     return -1;
 }
 
-bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare, const std::vector<Goap::Action>* others)
+bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare, const std::vector<Goap::Action>* others, bool usedOnly)
 {
     const Goap::Fact asItIs{goal.mKey, 0};
     std::vector<Goap::Fact> uses;
@@ -3831,6 +3841,15 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
         return true;
     }
     const Goap::State after = Goap::Planner::Apply(start, plan, actions);
+    // (usedOnly: what it is wanted for matters only as far as the way out does. FeeCo's path 5, the last time: "Work together
+    // SwitchLogic#7006 sw159" takes the blind #2006 and #2007, and 159 only opens the floor at 1012..1062,1240, not on the way
+    // out (the door of 151's wheel, and the train's beyond the gate their rescues open). They were left there for it. The
+    // walkthrough: "Have them "Follow me" to the right and fall to the bottom level, then chant to save all four".)
+    const Goap::Fact leave{Key::kExited, 1};
+    if (usedOnly && Goap::Planner::Find(start, {leave}, actions).mFound)
+    {
+        return !Goap::Planner::Find(after, {leave}, others ? *others : actions).mFound;
+    }
     for (const Goap::Fact& use : uses)
     {
         if (!after.Has(use) && !Goap::Planner::Find(after, {use}, others ? *others : actions).mFound)
@@ -4751,6 +4770,7 @@ struct Domain::Builder final
     void BlindSlogEscorts();
     void SickGathers();
     void TrapGathers();
+    void FeecoBlindLedge();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
@@ -5251,6 +5271,7 @@ Domain Domain::Builder::Run()
     BreweryHealRings();
     SickGathers();
     TrapGathers();
+    FeecoBlindLedge();
     BreweryGasHazards();
     return mD;
 }
@@ -5641,6 +5662,91 @@ void Domain::Builder::SickGathers()
 // the trapdoors ... Go back through the well and pull the lever under them to drop them down. Take them right and free
 // them." Led there and left with a wait (TrapGatherTask, Key::LedDown); then the lever (a plain use), and once they stand
 // on the doors their rescues are the ones dropped through them first (MudokonThing).
+bool Domain::FeecoOnLedge(s32 x, s32 y)
+{
+    return x >= 1975 && x <= 2250 && y >= 600 && y <= 640;
+}
+
+// AE, saving them, FeeCo's path 5 (the Main Lobby, last time): the upper pair of the four blind Mudokons, #2006 and #2007 on
+// the ledge of 2062..2112,620 (or the lift of 2125..2200 beside it). Their way to the portal at 880 is the lower pair's: off
+// the right end of the floor of 1912..1962,720 into the shaft of the lift of 1975..2051 once it is up at 619. Off the ledge
+// they walk onto that lift where it is down at 720 and on to that floor. Told to follow with the lift up, they fell past it
+// to 980 and were lost; led as from where they stood ("from 2187 left to 1962,720"), they stopped on the lift. Measured
+// (lo/ex3, ex6): Abe at 2037,720 on the lift, facing right, hello and follow me reach the ledge one nearest, which follows
+// him down to 1912,720. The walkthrough: "Go to the lower pair of blind Mudokons ... then move all 4 onto the right lift".
+// Each led down (Key::LedDown, BlindLedgeTask) and then saved as the lower pair are.
+void Domain::Builder::FeecoBlindLedge()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe || !world.mFeeco || !nav.Input().mFeeco || nav.Input().mPath != 5)
+    {
+        return;
+    }
+    const s32 stage = nav.NodeAt(1912, 720, false, 10);
+    const s32 call = nav.NodeAt(2037, 720, false, 10);
+    if (stage < 0 || call < 0 || nav.Nodes()[call].mLiftStop < 0)
+    {
+        return;
+    }
+    std::vector<u32> muds;
+    std::vector<u32> lower;
+    std::string names;
+    for (Goap::Action& a : d.mActions)
+    {
+        const DomainStep& st = d.mSteps[a.mTag];
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        if (!mud || mud->mKind != EntityKind::eMudokon || !mud->mBlind || mud->mGone)
+        {
+            continue;
+        }
+        const s32 x = mud->mLive ? mud->mLiveX : mud->CentreX();
+        const s32 y = mud->mLive ? mud->mLiveY : mud->mY2;
+        if (!FeecoOnLedge(x, y))
+        {
+            // (the lower pair, on the floor they are called down to, or on the lift by it, saved first: with them there the
+            // ones called down stopped on the lift at 2037,720 and would not come on, called again and again, lo/g2s1)
+            if (std::abs(y - 720) <= 15 && x >= 1880 && x <= 2051 && std::find(lower.begin(), lower.end(), mud->mId) == lower.end())
+            {
+                lower.push_back(mud->mId);
+            }
+            continue;
+        }
+        a.mPre.push_back({Key::LedDown(mud->mId), 1});
+        if (std::find(muds.begin(), muds.end(), mud->mId) == muds.end())
+        {
+            muds.push_back(mud->mId);
+            names += " #" + std::to_string(mud->mId);
+        }
+    }
+    if (muds.empty())
+    {
+        return;
+    }
+    // (all of them on one trip: one at a time, each was another trip round by the far way back up to the ledge, some 6000
+    // frames, lo/g1s1)
+    std::vector<Goap::Fact> pre{regionFact(stage)};
+    std::vector<Goap::Fact> gives;
+    for (const u32 id : lower)
+    {
+        pre.push_back({Key::Mud(id), 1});
+    }
+    for (const u32 id : muds)
+    {
+        pre.push_back({Key::Mud(id), 0});
+        pre.push_back({Key::LedDown(id), 0});
+        gives.push_back({Key::LedDown(id), 1});
+    }
+    DomainStep step;
+    step.mKind = StepKind::eBlindLedge;
+    step.mEntity = muds[0];
+    step.mEdge = stage;
+    step.mOther = static_cast<u32>(call);
+    step.mGroup = muds;
+    add("Call the blind Mudokons" + names + " down off the ledge at 620 to " + std::to_string(nav.Nodes()[stage].mX) + "," + std::to_string(nav.Nodes()[stage].mY), pre, gives, 300 + 100 * static_cast<s32>(muds.size()), step);
+}
+
 void Domain::Builder::TrapGathers()
 {
     const NavGraph& nav = mNav;
@@ -6159,7 +6265,11 @@ void Domain::Builder::BreweryGasHazards()
             {
                 // (Slogs: they run to the wired ones. Not Greeters: the rescue wants them dead anyway, and the lever of
                 // the gate the Slig that shoots them is behind comes first, "At the gate, pull the lever".)
-                if (!isHazard(h) || h.mKind != EntityKind::eSlog || h.mHalf != mud.mHalf || std::abs(h.mY2 - mud.mY2) > 30 || std::abs(h.CentreX() - mud.CentreX()) > 900)
+                // (the Brewery's Zulag 4 (path 18): a Greeter in the gas itself, though. Lever#1001 of sw202 pulled before
+                // Greeter#1008 at 662 was shot, #1005 ran wired into its beam, and Abe died at the hoist by it till given up.
+                // "As the Slig, shoot the Greeters ... (pull the lever by the left Mudokon to drop the gate there)".)
+                const bool inGas = nav.Input().mPath == 18 && h.mKind == EntityKind::eGreeter && GreeterInGas(h.CentreX(), h.mY2, gas.mX1, gas.mX2, gas.mY1, gas.mY2);
+                if (!isHazard(h) || (h.mKind != EntityKind::eSlog && !inGas) || h.mHalf != mud.mHalf || std::abs(h.mY2 - mud.mY2) > 30 || std::abs(h.CentreX() - mud.CentreX()) > 900)
                 {
                     continue;
                 }
@@ -10607,6 +10717,14 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     {
         if (greeter.mKind == EntityKind::eGreeter && !greeter.mGone && greeter.mHalf == best->mHalf && std::abs(greeter.mY2 - best->mY2) <= 30 && std::abs(greeter.CentreX() - best->CentreX()) <= 300)
         {
+            // (the Brewery's Zulag 4 (path 18): not one on another screen that isn't between him and the portal. Greeter#1008
+            // at 662, kept on its screen by its bounds, is 300 from portal #3004 at 962, and with it the rescues of #4005 and
+            // #4010 waited for a second Slig to be called, which shot one of them, wired, as it came down: lost every run.)
+            if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 18 &&
+                GreeterOffTheWay(greeter.CentreX(), nav.Nodes()[node].mX, best->CentreX(), nav.CameraOf(greeter.CentreX(), greeter.mY2 - 5) == nav.CameraOf(best->CentreX(), best->mY2 - 5)))
+            {
+                continue;
+            }
             pre.push_back({Key::Mud(greeter.mId), 2});
         }
     }

@@ -1594,6 +1594,9 @@ public:
     // A follow me now gets the Mudokon at mudX past the things that fall between it and toX unhurt, if it sets off that many
     // frames after
     static bool FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax);
+    // A Mudokon that follows him and has stopped off the lift he waits on, near enough to come on to it: the end of the lift to
+    // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
+    static s32 OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCounts);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
     // The frames he can stand at the cell from `from` on before a mine meets him, up to `within` (within + 1: none does;
     // 0: one whose way isn't known yet can)
@@ -3027,6 +3030,9 @@ private:
 class ClearSligTask final : public Task
 {
 public:
+    // What a call while waiting to take a Slig over counts against the 2400 of the chant: 20, or the 6 frames waited
+    // while it is off his screen where that is counted as it is (the Brewery's path 10)
+    static s32 ChantWaitUnits(bool here, bool offScreenAsItIs);
     // shootIt: the entity is a Mudokon to be killed, which the Slig can do as well
     ClearSligTask(u32 entity, std::function<std::unique_ptr<Task>()> make, bool shootIt = false)
         : mEntity(entity)
@@ -3750,6 +3756,51 @@ private:
     s32 mSettle = 0;
 };
 
+// AE, saving them, FeeCo's path 5 (the Main Lobby, last time): the blind Mudokons mMuds on the ledge at 620 called down off it,
+// one at a time,
+// over the lift of 1975..2051 (brought down to 720 first) to the floor of 1912..1962,720: hello and follow me from the cell
+// mCall on that lift, facing it, then to the cell mStage, and wait (Domain's FeecoBlindLedge). One left standing on the lift
+// is called on to the floor the same way from the cell left of it.
+class BlindLedgeTask final : public Task
+{
+public:
+    BlindLedgeTask(std::vector<u32> muds, s32 stage, s32 call)
+        : mMuds(std::move(muds))
+        , mStage(stage)
+        , mCall(call)
+    {
+    }
+    ~BlindLedgeTask() override;
+    std::string Name() const override
+    {
+        return "Call " + std::to_string(mMuds.size()) + " blind Mudokons down off the ledge";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // Where a blind one at x,y is: 0 on the ledge at 620, 1 on the lift of 1975..2051 down at 720, 2 on the floor of
+    // 1887..1962,720 (where it is wanted), -1 elsewhere
+    static s32 Where(s32 x, s32 y);
+
+private:
+    std::vector<u32> mMuds;
+    // The one being called now (0: none yet)
+    u32 mMud = 0;
+    s32 mStage;
+    s32 mCall;
+    // 0 to the cell to call from, 1 calling (hello, follow me), 2 to mStage, 3 waiting for it to come, 4 wait said
+    s32 mPhase = 0;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mTalk = 0;
+    s32 mTalkAt = 0;
+    s32 mWaited = 0;
+    s32 mStill = 0;
+    s32 mLastX = 0;
+    s32 mTries = 0;
+    s32 mFrames = 0;
+    // (all of them on the ledge at once, with All o' ya: one called down after another stopped on the lift at 2037,720 and
+    // would not come on, lo/g3s1. All of them came, lo/ex5)
+    bool mAll = false;
+};
+
 // AE, saving them, the Brewery's path 5 (Zulag 6): lever mLever, whose electric wall at x mWallX only flashes on, pulled over and
 // over, each pull timed to Slig mSlig's walk through the wall, until the Slig is dead: "Pull the lever repeatedly until you hear
 // the Slig above get zapped" (Domain's zap waits)
@@ -4272,6 +4323,9 @@ public:
     {
         return "Call Slig#" + std::to_string(mSlig) + " with Lever#" + std::to_string(mLever);
     }
+    // Hanging under the floor it came down on, it is still on that floor after a while (the Brewery's path 18): let go
+    // and hang again, at most three times
+    static bool SligStaysOver(s32 sligY, s32 floorY, bool half, s32 waited, s32 rehangs);
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
@@ -4288,6 +4342,8 @@ private:
     s32 mPulls = 0;
     s32 mPullWait = 0;
     s32 mShootFrames = 0;
+    s32 mRehangs = 0;
+    bool mDropping = false;
     bool mTapped = false;
     std::unique_ptr<GoToTask> mGo;
     std::vector<u32> mKill;
@@ -4326,6 +4382,119 @@ private:
     s32 mPhase = 0;
     s32 mWas = -1;
     s32 mWaits = 0;
+    std::unique_ptr<GoToTask> mGo;
+};
+
+// AE, saving them, the Brewery's Zulag 13 (path 20): the wired Mudokons that follow him a floor down, on the floor of 1260,
+// through a pair of slam doors there, he up on the floor of 1140 past the doors of his own, on their far side. Each one
+// that goes through flips the doors with the foot switches of their floor (anyone's), so the first through shuts them on
+// the rest, whatever their timing ("make sure you get all 5 Mudokons through. Be patient, moving ahead one section at a
+// time, using the buttons up top to let the Mudokons through on the bottom when they get stuck"). He waits on his side
+// until none is left behind either door: the first door is opened with his own plate on his side of it, up top; the
+// second with his plate between the doors up top (a trip there and back over no other plate), or, where that would
+// shut him in, from their floor on his side, stood on its plate there until they are out (the last pair: "go ahead to
+// the next screen, down to ground level and back left to free them with the bottom right pressure plate"). Mudokons
+// left at 1687 behind the door of 1712 and at 2343 behind the one of 2362 were lost (p20/runs/base_*).
+class GateShepherdTask final : public Task
+{
+public:
+    // A pair of slam doors on their floor and his ways to work them
+    struct Gate final
+    {
+        // Their floor's y and his; how far back the Mudokons it waits for may be (the doors before it: they are kept there)
+        s32 mLowY = 0;
+        s32 mTopY = 0;
+        s32 mFromX = 0;
+        // The doors of their floor, and the switch value that opens each
+        s32 mDoor1X = 0;
+        s32 mSw1 = 0;
+        s32 mOpen1 = 0;
+        s32 mDoor2X = 0;
+        s32 mSw2 = 0;
+        s32 mOpen2 = 0;
+        // His plate up top for the first door's switch, on his side, and where he stands by it
+        s32 mPlate1X = 0;
+        s32 mStand1X = 0;
+        // His plate up top between his doors for the second door's switch, his way to it through the door of his that is open
+        // as their first is (0: none to go to), else the plate of their
+        // floor on his side for it and where he stands by that
+        s32 mPlate2X = 0;
+        s32 mHold2X = 0;
+        s32 mHoldStandX = 0;
+        // Where up top he is on their far side, so that it is for him to wait there (x from, to)
+        s32 mZoneX1 = 0;
+        s32 mZoneX2 = 0;
+        // Only the first door is his to see them through here (his plate for it is between his doors, the second door is
+        // left to the plan): done when none is left before the first
+        bool mFirstOnly = false;
+        // The plate of their floor past the second door for its switch, and his cell up top (the second door's) from which
+        // a Mudokon past the doors on its far side, going after him, stops on that plate: stood on it, it holds the
+        // second door open for the others (0: none)
+        s32 mLurePlateX = 0;
+        s32 mLureX = 0;
+    };
+    enum class Act : u8
+    {
+        // they are on their way (or nothing he can do helps): wait
+        eWait,
+        // flip the first door's switch with his plate up top
+        eFlip1,
+        // to his plate between his doors and back, for the second door's switch
+        eTrip2,
+        // onto the plate of their floor on his side, and stay on it until they are out
+        eHold2,
+        eDone,
+    };
+    // What there is to do, with the Mudokons' x on their floor between the gate's first x and its second door, and
+    // the switches as they are
+    static Act Decide(const Gate& gate, const std::vector<s32>& mudXs, s32 sw1, s32 sw2);
+    // Zulag 13's two pairs of doors on the floor of 1260 (the doors of 1612/1712, then 2362/2462)
+    static const std::vector<Gate>& Zulag13();
+    // The Mudokons of their floor the gate is for: live, not saved, between its first x and its second door
+    static std::vector<s32> MudsOf(const Gate& gate, const World& world);
+    // Whether one of the Mudokons of their floor (x) is past the second door on the far side of its plate there, to stop on
+    // it from his lure cell, with none left before the first door
+    static bool Lures(const Gate& gate, const std::vector<s32>& mudXs);
+
+    explicit GateShepherdTask(s32 gate)
+        : mGate(gate)
+    {
+    }
+    ~GateShepherdTask() override;
+    std::string Name() const override
+    {
+        return "Through Zulag 13's doors " + std::to_string(Zulag13()[static_cast<std::size_t>(mGate)].mDoor1X) + "/" +
+               std::to_string(Zulag13()[static_cast<std::size_t>(mGate)].mDoor2X) + " with the Mudokons under him";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mGate = 0;
+    // (waiting until the Mudokons have stood still a while: their xs then, frames the same, frames waited)
+    std::vector<s32> mLastX;
+    s32 mStill = 0;
+    s32 mWaited = 0;
+    // things done; Mudokons left at the last of them, and things done since with no fewer left
+    s32 mActs = 0;
+    s32 mLeft = -1;
+    s32 mNoGain = 0;
+    // a flip: 1 off the plate, 2 onto it
+    s32 mFlip = 0;
+    // a trip: its steps (GoToTask::PlateTrip) and the next one
+    std::vector<std::array<s32, 3>> mTrip;
+    s32 mTripStep = 0;
+    // on the plate of their floor: frames there; times stepped on
+    s32 mHeld = -1;
+    s32 mHolds = 0;
+    s32 mCalls = 0;
+    // shut in up top between his doors on a trip (the way out shut by them): goes to and fro there
+    s32 mPace = 0;
+    // words to say, in turn, before anything else (all o' ya and wait or follow me)
+    std::vector<u32> mSay;
+    // the frame the last of them was said: 25 frames between, as GoToTask's all o' ya (said straight after it, the word
+    // was lost, and those told all o' ya stood waiting for good: none saved, p20/runs/r5_*)
+    s32 mSaidAt = -1000;
+    bool mLured = false;
     std::unique_ptr<GoToTask> mGo;
 };
 
@@ -4837,6 +5006,9 @@ public:
         return "The Mudokons under him over FootSwitch#" + std::to_string(mPlate) + " until its switch is " + std::to_string(mValue);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // Whether he may stop leading them at abeX: not short of a plate whose switch works an electric wall of his further
+    // on (x up), as they would go over it again after him, on his way through that wall
+    static bool SideDone(const NavInput& in, s32 sw, s32 plateX, s32 abeX);
 
 private:
     u32 mPlate;

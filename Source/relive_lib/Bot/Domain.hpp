@@ -287,6 +287,9 @@ enum class StepKind : u8
                     // TrapGatherTask)
     eZapPulse,      // AE, saving them, the Brewery's path 5: lever mEntity, whose electric wall only flashes on, pulled over and
                     // over, each time timed to the walk of Slig mOther through the wall at x mEdge (Domain's zap waits, ZapPulseTask)
+    eBlindLedge,    // AE, saving them, FeeCo's path 5 (the Main Lobby, last time): the blind Mudokons mGroup on the ledge at 620 called
+                    // down off it, one at a time, over the lift below to the floor at the cell mEdge, for the shaft their way to
+                    // the portal falls through (Domain's FeecoBlindLedge, BlindLedgeTask)
 };
 
 // What a planned action means to the bot
@@ -788,7 +791,9 @@ struct Domain final
     // gets something besides. With 'spare' set, only what can't be had any more once that goal is got (the plan for it
     // found from start): what another way gets as well is no use of it.
     // (others: the actions what it is wanted for may be had by once it is saved, when not all of them, see Bot::Think)
-    static bool WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare, const std::vector<Goap::Action>* others = nullptr);
+    // usedOnly: (with spare) only if the way out can't be had once it is saved: a switch the way out doesn't need is no reason
+    // to leave a Mudokon
+    static bool WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, const std::vector<Goap::Action>& actions, bool spare, const std::vector<Goap::Action>* others = nullptr, bool usedOnly = false);
     // Whether a loose Scrab (AO) stands on a lift that a lever of the path can send away with it (AoScrabLifts)
     static bool AoScrabOnLift(const NavGraph& nav, const World& world);
     // Whether two or more Paramites are on the floor at x, y with no wall between them and there: together they
@@ -898,6 +903,9 @@ struct Domain final
     // then its trap door open, open, to drop through: Zulag 6's five on path 5), where its wants have the one or the other
     // or both. Its wants as far as the trap door: the door's value left out, the wall's in. False if the way doesn't want
     // both (wall == open) or the rescue doesn't want the door open.
+    // FeeCo's path 5: a blind Mudokon at x,y stands on the ledge at 620 right of the lift of 1975..2051 (or that lift's
+    // top stop), and not on the floor below it that its way to its portal starts from
+    static bool FeecoOnLedge(s32 x, s32 y);
     static bool TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open, s32 wall, std::vector<Goap::Fact>& lead);
     // AE, saving them, the Brewery: a toggle lever on a ledge, by the trap door one Mudokon sits on, that a clock (TimerTrigger)
     // opens each time the lever's switch changes; over a bird portal on the floor below, behind a gate of that switch. The same
@@ -1038,6 +1046,11 @@ struct Domain final
     // A lever that makes a Slig level with him on its screen, on a floor of its own that a hoist goes up to: the
     // foot of that hoist and the Slig, or -1 (StepKind::eSligCall)
     static s32 SligCallLedge(const NavGraph& nav, const World& world, const Entity& lever, u32* slig);
+    // A Greeter by a portal that a Mudokon's rescue doesn't wait for: on another screen than the portal's and not
+    // between the Mudokon and the portal (the Brewery's path 18)
+    static bool GreeterOffTheWay(s32 greeterX, s32 mudX, s32 portalX, bool portalScreen);
+    // A Greeter inside a laughing gas's box (the Brewery's path 18: the lever that gasses waits for it to be dead)
+    static bool GreeterInGas(s32 x, s32 y, s32 gasX1, s32 gasX2, s32 gasY1, s32 gasY2);
     // The cells a Slig can say a Slig lock's code from
     static bool AtSligLock(const NavGraph& nav, const Entity& lock, s32 node);
     // With an orb on the screen of the lever that calls the Slig for a lock: where to take it over from instead.
