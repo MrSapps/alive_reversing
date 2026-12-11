@@ -2481,6 +2481,8 @@ private:
     s32 mZTalkHeld = 0;
     // (the frame of the last line said, with the Sligs of the background timed: the answer is waited for in the cover)
     u32 mZLineAt = 0;
+    // (AE, saving them, Zulag 1: frames waited to talk to an angry worker until the trap doors its lever works are shut)
+    s32 mDoorsShutWaits = 0;
     s32 mCloseIns = 0;
     // (the follow me timed for a thing that falls between it and him, AE saving them)
     s32 mFallerTop = -1;

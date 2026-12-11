@@ -22576,6 +22576,43 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return TaskStep::Do(Prim::Wait(40));
     }
+    // (AE, saving them, Zulag 1: an angry worker at its lever stops pulling it once talked to, and whatever trap doors
+    // the lever works, through a timer, stay as they are then: talked to just after they have shut. #4005 at 1762,360,
+    // whose lever (switch 166) turns the doors of switch 167 at 1625..1825 over: told as they had opened, they were open
+    // for good, and the way back over them was hopped into the hole 300 times.)
+    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mPath == 1 && mud->mState / 100 == 8 && mDoorsShutWaits < 600)
+    {
+        const s32 mudX = mud->mLive ? mud->mLiveX : mud->CentreX();
+        const s32 mudY = mud->mLive ? mud->mLiveY : mud->mY2;
+        for (const Entity& lever : bot.GetWorld().mEntities)
+        {
+            if (lever.mKind != EntityKind::eLever || lever.mSwitch <= 1 || std::abs(lever.CentreX() - mudX) >= 60 || std::abs(lever.mY2 - mudY) >= 40)
+            {
+                continue;
+            }
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                if (f.mKind != FeatureKind::eTrapDoor || f.mSwitch <= 1 || f.mSwitch == lever.mSwitch || std::abs((f.mX1 + f.mX2) / 2 - lever.CentreX()) > 300)
+                {
+                    continue;
+                }
+                s32 since = 100000;
+                bot.SwitchCycles(f.mSwitch, &since);
+                const bool shut = bot.GetWorld().Switch(f.mSwitch) == (f.mStartClosed ? 0 : 1);
+                // (still turning over, and not just shut: the worker pulls some 60 frames apart)
+                if (since < 200 && !(shut && since < 25))
+                {
+                    if (mDoorsShutWaits == 0)
+                    {
+                        bot.Log("the trap doors of switch " + std::to_string(f.mSwitch) + " go with Mudokon#" + std::to_string(mMud) + "'s lever: talked to just after they shut");
+                    }
+                    mDoorsShutWaits++;
+                    mTalks--;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+            }
+        }
+    }
     bot.Log("talk to Mudokon#" + std::to_string(mMud) + " at " + std::to_string(mud->mLiveX) + " mood " + std::to_string(static_cast<s32>(mud->mMood)) + (mud->mFollowing ? " following" : "") + " state " + std::to_string(mud->mState));
     mZLineAt = abe.mFrame;
     // (hello until it listens: a sorry is heard only then. The final Zulag's at 1562,980, "Say 'Hi' and 'Sorry' to
