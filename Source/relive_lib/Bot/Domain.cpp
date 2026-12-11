@@ -1881,6 +1881,30 @@ s32 Domain::SligCallLedge(const NavGraph& nav, const World& world, const Entity&
     return -1;
 }
 
+std::vector<u32> Domain::SligsByMudokons(const NavGraph& nav, const World& world, bool half, s32 onLine)
+{
+    std::set<s32> lines;
+    for (const Entity& m : world.mEntities)
+    {
+        const s32 n = m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == half ? nav.NodeAt(m.CentreX(), m.mY2, m.mHalf, 30) : -1;
+        if (n >= 0)
+        {
+            lines.insert(nav.Nodes()[n].mLine);
+        }
+    }
+    std::vector<u32> sligs;
+    for (const Entity& slig : world.mEntities)
+    {
+        const bool roams = slig.mBeatMax > slig.mBeatMin && nav.CameraOf(slig.mBeatMin, slig.mY2 - 5) != nav.CameraOf(slig.mBeatMax, slig.mY2 - 5);
+        const s32 n = slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == half && roams ? SligNode(nav, slig) : -1;
+        if (n >= 0 && lines.count(nav.Nodes()[n].mLine) != 0 && (onLine < 0 || nav.Nodes()[n].mLine == onLine))
+        {
+            sligs.push_back(slig.mId);
+        }
+    }
+    return sligs;
+}
+
 s32 Domain::SligNode(const NavGraph& nav, const Entity& slig)
 {
     s32 best = -1;
@@ -11194,7 +11218,30 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             }
         }
     }
-    add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4, step);
+    // (AE, saving them, the Brewery's Zulag 10: with a Slig on its floor whose beat goes over more than one screen, the
+    // rescue with that Slig dead first, by the Slig taken over that goes after it (the lever pulled with Slig#4003, then
+    // kill ...): "use the teleporter to reach the top level, kill the Slig up there". Without, RescueTask's chant from the
+    // floor under it gets it on some of its passes only, and #7001 and #8001 of the top floor were saved in some full runs
+    // and not in others (c48, c51). That way stays, dearer, for when the other can't be had.)
+    s32 dearer = 0;
+    if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 10 && !entity.mBlind)
+    {
+        const s32 mudNode = nav.NodeAt(entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, 30);
+        std::vector<Goap::Fact> deadFirst = pre;
+        for (u32 id : mudNode >= 0 ? SligsByMudokons(nav, world, entity.mHalf, nav.Nodes()[mudNode].mLine) : std::vector<u32>{})
+        {
+            if (!d.mStart.Has({Key::Mud(id), 2}))
+            {
+                deadFirst.push_back({Key::Mud(id), 2});
+            }
+        }
+        if (deadFirst.size() > pre.size())
+        {
+            add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId) + ", the Slig of its floor dead first", deadFirst, effects, 400 + bestDist / 4, step);
+            dearer = 5000;
+        }
+    }
+    add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4 + dearer, step);
     d.mRescuable.push_back(entity.mId);
     // AE, with Mudokons to save: one on a floor he can never get to, on its portal's screen: chanted for from a cell of
     // that screen he can get to, and it goes by its own way (the chant opens the portal, and those on its screen that
@@ -19046,6 +19093,19 @@ void Domain::Builder::SligLocks()
         }
     }
 
+    // (AE, saving them, the Brewery's Zulag 10: the lever pulls that then go on to kill, added after the others, below)
+    struct PendingKill
+    {
+        std::string mName;
+        std::vector<Goap::Fact> mPre;
+        std::vector<Goap::Fact> mGives;
+        DomainStep mStep;
+        u32 mSlig = 0;
+        u32 mLever = 0;
+        s32 mSwitch = 0;
+    };
+    std::vector<PendingKill> pendingKills;
+    std::map<std::pair<u32, u32>, std::set<s32>> sentTo;
     // A lever only a Slig gets to: the Slig of a spawner, called and taken over as for a lock, walked there and has
     // it pull it. (Zulag 10: "pull the lever, then possess the Slig that appears. Go right and kill the other Sligs
     // as you go ... Go left and teleport to the background near Abe, and pull the right lever to turn off the last
@@ -19117,9 +19177,108 @@ void Domain::Builder::SligLocks()
                 step.mEntity = target.mId;
                 step.mOther = slig.mId;
                 step.mEdge = static_cast<s32>(lever.mId);
-                add("Pull Lever#" + std::to_string(target.mId) + " sw" + std::to_string(target.mSwitch) + " with Slig#" + std::to_string(slig.mId) + " called by Lever#" + std::to_string(lever.mId), pre, gives, 900 + 20 * static_cast<s32>(way.size()), step);
+                const std::string name = "Pull Lever#" + std::to_string(target.mId) + " sw" + std::to_string(target.mSwitch) + " with Slig#" + std::to_string(slig.mId) + " called by Lever#" + std::to_string(lever.mId);
+                const s32 cost = 900 + 20 * static_cast<s32>(way.size());
+                add(name, pre, gives, cost, step);
+                // (AE, saving them, the Brewery's Zulag 10: and then on to the Sligs of the floors of the Mudokons still to be
+                // saved, that it can get to with what is open then, and shot with it before it is burst or kept, SligLockTask's
+                // mKill: the one way that is sure. "At the end, use the teleporter to reach the top level, kill the Slig up there
+                // (be sure to yell 'Look out!' if he's around Mudokons when you shoot him) and teleport back down." Left to
+                // Abe's chant from the floor under it (ClearSligTask), the top floor's Slig of 2187..2850 ran from it and back,
+                // and #7001 and #8001 were saved in some full runs and not in others. Wanted by their rescues, below.)
+                if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 10)
+                {
+                    sentTo[{slig.mId, lever.mId}].insert(target.mSwitch);
+                    std::vector<u32> kill;
+                    std::vector<Goap::Fact> killGives = gives;
+                    std::vector<Goap::Fact> killPre = pre;
+                    // (with the drills on its ways still: under them it walks, SligWay, and they are all of lever 62's. Planned
+                    // after that lever, the Slig walked into the drill of 2001 on its way to the teleporter of 2762,460 and was
+                    // lost, z10/runs/n3s1. "At the end, use the teleporter ... teleport back down. ... pull the right lever".)
+                    const auto stillOn = [&](const std::vector<s32>& route)
+                    {
+                        for (s32 idx : route)
+                        {
+                            for (s32 n : {nav.Edges()[idx].mFrom, nav.Edges()[idx].mTo})
+                            {
+                                for (s32 high = 0; high < 2; high++)
+                                {
+                                    const Entity* drill = DrillAt(nav, world, n, high != 0);
+                                    const Goap::Fact still{Key::Switch(drill ? drill->mSwitch : 0), drill && drill->mInputs[1] ? 1 : 0};
+                                    if (drill && drill->mSwitch > 1 && std::find(killPre.begin(), killPre.end(), still) == killPre.end())
+                                    {
+                                        killPre.push_back(still);
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    stillOn(way);
+                    for (u32 id : SligsByMudokons(nav, world, slig.mHalf))
+                    {
+                        const Entity* other = world.Find(id);
+                        const s32 otherAt = other ? SligNode(nav, *other) : -1;
+                        if (otherAt < 0 || id == slig.mId || mD.mStart.Has({Key::Mud(id), 2}) || std::find(gives.begin(), gives.end(), Goap::Fact{Key::Mud(id), 2}) != gives.end())
+                        {
+                            continue;
+                        }
+                        const s32 line = nav.Nodes()[otherAt].mLine;
+                        std::vector<Goap::Fact> gates;
+                        const std::vector<s32> on = SligWay(nav, at, [&](s32 n)
+                                                            { return nav.Nodes()[n].mLine == line; }, &gates, nullptr);
+                        if (on.empty() && nav.Nodes()[at].mLine != line)
+                        {
+                            continue;
+                        }
+                        bool shut = false;
+                        for (const Goap::Fact& g : gates)
+                        {
+                            shut = shut || (!(g == Goap::Fact{Key::Switch(target.mSwitch), 1}) && !(g == Goap::Fact{Key::Switch(lever.mSwitch), 1}) && !mD.mStart.Has(g));
+                        }
+                        if (!shut)
+                        {
+                            kill.push_back(id);
+                            killGives.push_back({Key::Mud(id), 2});
+                            stillOn(on);
+                        }
+                    }
+                    if (!kill.empty())
+                    {
+                        std::string names;
+                        for (u32 id : kill)
+                        {
+                            names += " #" + std::to_string(id);
+                        }
+                        DomainStep killStep = step;
+                        killStep.mKill = kill;
+                        // (cheap: the rescue that wants it is not to be put off for it. Dear, #7001's came after #11000's, and
+                        // the way back up to the lever that calls the Slig was gone by then, "can't be had from here", z10/runs/n2s1)
+                        pendingKills.push_back({name + ", then kill Sligs" + names + " with it", killPre, killGives, killStep, slig.mId, lever.mId, target.mSwitch});
+                    }
+                }
             }
         }
+    }
+    // (first, with a Slig fresh from its spawner: the levers it is sent to as they are now. Planned after Lever#14008's,
+    // the Slig kept from that one was down at 2037,1499 with no way up to the teleporter lever of 2737,460, z10/runs/n4s1.
+    // "Go right and kill the other Sligs as you go. At the end, use the teleporter to reach the top level, kill the Slig
+    // up there".)
+    for (PendingKill& k : pendingKills)
+    {
+        for (s32 sw : sentTo[{k.mSlig, k.mLever}])
+        {
+            const Goap::Fact asNow{Key::Switch(sw), world.Switch(sw) != 0 ? 1 : 0};
+            bool has = sw == k.mSwitch;
+            for (const Goap::Fact& f : k.mPre)
+            {
+                has = has || f.mKey == asNow.mKey;
+            }
+            if (!has)
+            {
+                k.mPre.push_back(asNow);
+            }
+        }
+        add(k.mName, k.mPre, k.mGives, 300, k.mStep);
     }
 }
 

@@ -1096,6 +1096,11 @@ struct Domain final
     static std::vector<s32> SligWay(const NavGraph& nav, s32 from, const std::function<bool(s32)>& goal, std::vector<Goap::Fact>* gates, const World* world);
     // The cell a Slig (or one a spawner makes) is on where the map puts it: the floor under it. -1 if none.
     static s32 SligNode(const NavGraph& nav, const Entity& slig);
+    // (AE, saving them, the Brewery's Zulag 10) The Sligs of the map, of that scale, on a floor that a Mudokon still to be
+    // saved is on (onLine >= 0: that floor only), whose beat goes over more than one screen: "kill the Slig up there (be
+    // sure to yell 'Look out!' if he's around Mudokons when you shoot him)". It walks off the screen he would chant at it
+    // from, and runs from the chant: taken over on some of its passes only.
+    static std::vector<u32> SligsByMudokons(const NavGraph& nav, const World& world, bool half, s32 onLine = -1);
     // A lever that makes a Slig level with him on its screen, on a floor of its own that a hoist goes up to: the
     // foot of that hoist and the Slig, or -1 (StepKind::eSligCall)
     static s32 SligCallLedge(const NavGraph& nav, const World& world, const Entity& lever, u32* slig);

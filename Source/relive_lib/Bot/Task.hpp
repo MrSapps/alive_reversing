@@ -1095,6 +1095,23 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
+    // The Slig of the Glukkon's floor and screen its Slig (with) is to shoot, nothing shut between: the last such one,
+    // or with only, that one alone (null: none). (Zulag 14 (the Brewery's path 4): one chosen with no Mudokon ahead
+    // of it, and another of the floor shot in its place, with Mudokon#15003 behind that, nec/c56_full f=898,487)
+    static const SligAt* SligToShoot(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt* with, const SligAt* only);
+    // Zulag 14's floor 1400: the Glukkon, its Slig at hand (with), on its way (way) to the lock, stands for the floor's Sligs
+    // to walk in behind its Slig: a Mudokon ahead of it on its screen, none behind its Slig there, and room there
+    static bool Zulag14Stands(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt& with, s32 way);
+    // ... and short of that, on its way there, no Slig is shot: from there its Slig would be left behind
+    static bool Zulag14HoldsFire(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt& with, s32 way);
+    // ... nor while one of the floor's Sligs on its screen is within kZulag14SligByMud of a Mudokon
+    static bool Zulag14SligByMudokon(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt& with);
+    static constexpr s32 kZulag14SligByMud = 40;
+    static constexpr s32 kZulag14Room = 90;
+    // (its floor: the scrubbing Mudokons' and the two Sligs', down the lift from the Glukkon's floor 980)
+    static constexpr s32 kZulag14FloorY = 1400;
+    static constexpr s32 kZulag14SligWait = 4000;
+
 private:
     u32 mLock;
     s32 mFrom;
@@ -1107,6 +1124,10 @@ private:
     bool mToHelp = false;
     // Frames waited for a Mudokon to be out of the line of its Slig's shots
     s32 mClearWaits = 0;
+    // (Zulag 14: frames stood for the Sligs of floor 1400, Zulag14Stands)
+    s32 mSligWaits = 0;
+    // Frames stood past the Mudokons of its screen for Sligs to walk in front of its Slig (AE, saving them, the Brewery)
+    s32 mStood = 0;
     s32 mWalked = 0;
     // The fewest cells it has had left to the lock
     s32 mNearest = -1;
@@ -1951,6 +1972,8 @@ private:
     // Over what a switch that keeps turning over shuts (see Next): waits for it, and whether he is on it now
     s32 mHangSeenWaits = 0;
     s32 mCycleWaits = 0;
+    // (AE, saving them, Zulag 1: frames waited on a switch only seen turning over before, for it to turn over now)
+    s32 mCycledBeforeWaits = 0;
     s32 mCycleSwitch = -1;
     bool mCycleOn = false;
     // The dash over it: where to, which way, and where the step in hand was to end
@@ -2525,6 +2548,9 @@ public:
     // (AE save_all, FeeCo) Another blind Mudokon following him, on the floor of y and further on the way dir than mud (the
     // furthest on), or null
     static const Entity* BlindAheadOf(const World& world, const Entity& mud, s32 y, s32 dir);
+    // (AE save_all, the Brewery) Another Mudokon on the floor of y within reach of x, not following him (nor a ring giver,
+    // nor gone), the nearest: one of a group that is to go into the portal with the others, or null
+    static const Entity* StragglerBy(const World& world, const Entity& mud, s32 x, s32 y, s32 reach);
     // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
     void LeadGroup(s32 others)
     {
@@ -2596,6 +2622,8 @@ private:
     s32 mPhase = 0;
     s32 mWaits = 0;
     s32 mPortalLogs = 0;
+    // (AE save_all, the Brewery's path 20: times the Mudokon led has been changed for one of the group not following)
+    s32 mGroupSwaps = 0;
     bool mDovesWait = false;
     bool mDovesWaitSaid = false;
     // AE, saving them, the Barracks: no cell level with the portal to come back to out of the doves' reach: one on another
@@ -3808,6 +3836,8 @@ private:
     s32 mLastX = 0;
     s32 mTries = 0;
     s32 mFrames = 0;
+    // (frames the Mudokon led has been seen in the air off the ledge)
+    s32 mInAir = 0;
     // (all of them on the ledge at once, with All o' ya: one called down after another stopped on the lift at 2037,720 and
     // would not come on, lo/g3s1. All of them came, lo/ex5)
     bool mAll = false;
@@ -4239,6 +4269,9 @@ public:
 private:
     // Frames it has spent on other Sligs of its floor
     s32 mShot = 0;
+    // (AE, saving them, the Brewery's Zulag 10: "look out" said to the Mudokons in the way of a shot, and the wait after)
+    s32 mLookOuts = 0;
+    s32 mLookOutWait = 0;
     u32 mLock;
     u32 mSlig;
     u32 mLever;
@@ -4382,6 +4415,12 @@ private:
     s32 mLookOuts = 0;
     s32 mLookOutWait = 0;
     bool mWarned = false;
+
+public:
+    // (how far up a Slig's gun is, Slig_Shoot: its bullet shells start 24 up, z18/runs/pd2)
+    static constexpr s32 kSligGunUp = 24;
+    // No Mudokon standing in the way of a shot along the floor at targetX: Zulag 4's Slogs
+    static bool SligShotClearOfMudokons(const World& world, const SligAt& me, s32 targetX, s32 toEdge);
 };
 
 // Onto a foot switch's cell so that its switch turns over: off it first if he stands on it.

@@ -1009,6 +1009,46 @@ static Entity MakeEntity(EntityKind kind, u32 id, s32 x1, s32 y1, s32 x2, s32 y2
     return e;
 }
 
+// AE, saving them, the Brewery's Zulag 10: the Sligs to go after with the Slig taken over are those of the floors that
+// Mudokons still to be saved are on, whose beats go over more than one screen (not one a spawner makes, nor one that
+// stays on its screen, nor one of a floor with none or with a saved one only)
+TEST(BotDomain, TheSligsByMudokonsAreTheOnesThatWalkOffTheirScreens)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 1000, 100, 0));
+    in.mLines.push_back(Line(0, 300, 1000, 300, 0));
+    in.mLines.push_back(Line(0, 500, 1000, 500, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    const auto slig = [](u32 id, s32 x, s32 y, s32 beatMin, s32 beatMax)
+    {
+        Entity e = MakeEntity(EntityKind::eSlig, id, x, y - 40, x + 25, y);
+        e.mBeatMin = beatMin;
+        e.mBeatMax = beatMax;
+        return e;
+    };
+    world.mEntities.push_back(slig(1, 50, 100, 50, 800));
+    world.mEntities.push_back(slig(2, 50, 300, 50, 800));
+    Entity spawner = slig(3, 300, 100, 50, 800);
+    spawner.mSwitch = 9;
+    world.mEntities.push_back(spawner);
+    world.mEntities.push_back(slig(4, 50, 500, 50, 800));
+    world.mEntities.push_back(slig(5, 300, 100, 290, 340));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10, 200, 60, 225, 100));
+    Entity saved = MakeEntity(EntityKind::eMudokon, 11, 200, 460, 225, 500);
+    saved.mGone = true;
+    world.mEntities.push_back(saved);
+    const std::vector<u32> sligs = Domain::SligsByMudokons(g, world, false);
+    ASSERT_EQ(sligs.size(), 1u);
+    EXPECT_EQ(sligs[0], 1u);
+    EXPECT_TRUE(Domain::SligsByMudokons(g, world, true).empty());
+    const s32 top = g.Nodes()[g.NodeAt(212, 100, false)].mLine;
+    const s32 middle = g.Nodes()[g.NodeAt(212, 300, false)].mLine;
+    EXPECT_EQ(Domain::SligsByMudokons(g, world, false, top).size(), 1u);
+    EXPECT_TRUE(Domain::SligsByMudokons(g, world, false, middle).empty());
+}
+
 TEST(BotDomain, ABlindMudokonIsCalledOnlyToAWheelOnItsScreenInAeSaveAll)
 {
     // (it stops where it walks off the screen he is on with him behind it: the Mines' path 4, Secret 7, the wheel at 3137
@@ -2279,6 +2319,161 @@ TEST(BotTasks, AsASligWalksUpTurnsAndShoots)
     mud.mLiveY = 500;
     EXPECT_FALSE(ClearSligTask::Target(world, me, &mud, x));
     EXPECT_EQ(ClearSligTask::AsSlig(me, nullptr), 0u);
+}
+
+TEST(BotTasks, ZulagFoursSligNeverShootsAlongTheFloorThroughAStandingMudokon)
+{
+    // Zulag 4's Slogs (z18/runs/pd2): Slig at 2112,719, the Mudokon at 2087, standing (top 665) or ducked (top 706)
+    World world;
+    SligAt me;
+    me.mX = 2112;
+    me.mY = 719;
+    me.mPossessed = true;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 8008, 2075, 670, 2099, 719);
+    mud.mLive = true;
+    mud.mLiveX = 2087;
+    mud.mLiveY = 719;
+    mud.mLiveTop = 665;
+    world.mEntities.push_back(mud);
+
+    // Standing, on the side shot at: in the way, even with the Slog nearer than it
+    EXPECT_FALSE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
+    EXPECT_FALSE(SligCallTask::SligShotClearOfMudokons(world, me, 2100, 237));
+    // The other way is clear
+    EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2160, 138));
+    // Ducked, under the bullet; crouching up again, still under it
+    world.mEntities[0].mLiveTop = 706;
+    EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
+    world.mEntities[0].mLiveTop = 701;
+    EXPECT_FALSE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
+    // Off the screen, a bullet doesn't get to it
+    world.mEntities[0].mLiveTop = 665;
+    EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 20));
+    // One on another floor, or gone, is not in the way
+    world.mEntities[0].mLiveTop = 665;
+    world.mEntities[0].mLiveY = 620;
+    EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
+    world.mEntities[0].mLiveY = 719;
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
+}
+
+TEST(BotTasks, ZulagFourteensGlukkonHasItsSligShootTheOneChosen)
+{
+    // Zulag 14's floor 1400 (camera 1125..1500): the Glukkon and its Slig at 1212, the floor's Sligs at 1150 and 1290,
+    // a Mudokon scrubbing at 1312 behind the one on the right. The one on the left chosen (no Mudokon ahead of it),
+    // the last of the floor's would be shot in its place, and the shots go on to the Mudokon.
+    NavInput in;
+    in.mLines.push_back(Line(750, 1400, 1500, 1400, 0));
+    NavGraph nav;
+    nav.Build(in);
+    World world;
+    GlukkonAt me;
+    me.mX = 1212;
+    me.mY = 1400;
+    me.mPossessed = true;
+    SligAt with;
+    with.mX = 1212;
+    with.mY = 1400;
+    SligAt left;
+    left.mX = 1150;
+    left.mY = 1399;
+    SligAt right;
+    right.mX = 1290;
+    right.mY = 1399;
+    world.mSligs = {with, left, right};
+    const SligAt* w = &world.mSligs[0];
+
+    // Any: the last of them, the one with the Mudokon behind it
+    ASSERT_NE(VoiceLockTask::SligToShoot(nav, world, me, w, nullptr), nullptr);
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, nullptr)->mX, 1290);
+    // Told which: that one
+    ASSERT_NE(VoiceLockTask::SligToShoot(nav, world, me, w, &world.mSligs[1]), nullptr);
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, &world.mSligs[1])->mX, 1150);
+    // Never its own Slig, nor one taken over, asleep, off its screen or by it
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, w), nullptr);
+    world.mSligs[1].mAsleep = true;
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, &world.mSligs[1]), nullptr);
+    world.mSligs[1].mAsleep = false;
+    world.mSligs[1].mX = 1100;
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, &world.mSligs[1]), nullptr);
+    world.mSligs[1].mX = 1225;
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, w, &world.mSligs[1]), nullptr);
+    // No Slig with it: none
+    EXPECT_EQ(VoiceLockTask::SligToShoot(nav, world, me, nullptr, nullptr), nullptr);
+}
+
+TEST(BotTasks, ZulagFourteensGlukkonStandsShortOfTheMudokonForTheSligs)
+{
+    // Floor 1400, its lock to the right: Mudokon#15003 scrubbing at 1312 on the screen of 1125..1500, the floor's Slig at 1362
+    NavInput in;
+    in.mLines.push_back(Line(750, 1400, 1500, 1400, 0));
+    NavGraph nav;
+    nav.Build(in);
+    World world;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 15003, 1300, 1380, 1324, 1404);
+    mud.mLive = true;
+    mud.mLiveX = 1312;
+    mud.mLiveY = 1399;
+    world.mEntities.push_back(mud);
+    SligAt enemy;
+    enemy.mX = 1362;
+    enemy.mY = 1399;
+    world.mSligs = {enemy};
+    GlukkonAt me;
+    me.mY = 1400;
+    me.mPossessed = true;
+    SligAt with;
+    with.mY = 1400;
+
+    // Just onto the screen: no room behind its Slig yet, and none shot from there
+    me.mX = 1162;
+    with.mX = 1140;
+    EXPECT_FALSE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    EXPECT_TRUE(VoiceLockTask::Zulag14HoldsFire(nav, world, me, with, 1));
+    // The screen before, its Mudokons behind it: shoots as before
+    me.mX = 1043;
+    with.mX = 1020;
+    EXPECT_FALSE(VoiceLockTask::Zulag14HoldsFire(nav, world, me, with, 1));
+    // Room behind it, the Mudokon ahead: stands
+    me.mX = 1237;
+    with.mX = 1215;
+    EXPECT_TRUE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    EXPECT_FALSE(VoiceLockTask::Zulag14HoldsFire(nav, world, me, with, 1));
+    // Its Slig still coming up behind it: it stands, and holds its fire until the Slig has the room
+    me.mX = 1262;
+    with.mX = 1205;
+    EXPECT_TRUE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    EXPECT_TRUE(VoiceLockTask::Zulag14HoldsFire(nav, world, me, with, 1));
+    // Too near the Mudokon
+    me.mX = 1287;
+    with.mX = 1262;
+    EXPECT_FALSE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    // A Mudokon behind its Slig on the screen
+    me.mX = 1237;
+    with.mX = 1215;
+    Entity other = MakeEntity(EntityKind::eMudokon, 15004, 1138, 1380, 1162, 1404);
+    world.mEntities.push_back(other);
+    EXPECT_FALSE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    // ... but one on the screen before it is no matter (the shots stop at the edge)
+    world.mEntities[1] = MakeEntity(EntityKind::eMudokon, 15004, 900, 1380, 924, 1404);
+    EXPECT_TRUE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    // The floor's Slig by the Mudokon at 1312: no shots while it is (p4/runs/r6_s4); at 1362, clear of it
+    world.mSligs[0].mX = 1312;
+    EXPECT_TRUE(VoiceLockTask::Zulag14SligByMudokon(nav, world, me, with));
+    world.mSligs[0].mX = 1362;
+    EXPECT_FALSE(VoiceLockTask::Zulag14SligByMudokon(nav, world, me, with));
+    // ... and its own Slig by one is no matter
+    world.mSligs.push_back(with);
+    world.mSligs[1].mX = 1300;
+    EXPECT_FALSE(VoiceLockTask::Zulag14SligByMudokon(nav, world, me, world.mSligs[1]));
+    world.mSligs.pop_back();
+    // No Sligs of its floor left: walks on
+    world.mSligs.clear();
+    EXPECT_FALSE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
+    world.mSligs = {enemy};
+    world.mSligs[0].mY = 1499;
+    EXPECT_FALSE(VoiceLockTask::Zulag14Stands(nav, world, me, with, 1));
 }
 
 TEST(BotTasks, ASligShootsOverAMudokonThatHasDucked)
@@ -15327,4 +15522,34 @@ TEST(BotFlierTargets, AFlyingSligsWayGoesFurtherOnTheBrewerysPath3)
         EXPECT_TRUE(Domain::FlierWay(in, false, 4800, 600, 1000, 600, nullptr, corners, &world));
         EXPECT_EQ(Domain::FlierWay(in, false, 4800, 600, 100, 600, nullptr, corners, &world), path == 3);
     }
+}
+
+// The Brewery's path 20: the nearest Mudokon of his floor not following him is found; not one following, gone, a ring giver,
+// on another floor or out of reach
+TEST(BotTasks, TheStragglerOfAGroupIsTheNearestNotFollowing)
+{
+    World world;
+    const auto mud = [&world](u32 id, s32 x, s32 y, bool following)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mFollowing = following;
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        world.mEntities.push_back(e);
+    };
+    mud(1015, 2537, 1260, true);
+    mud(1012, 2512, 1260, true);
+    mud(1017, 2562, 1260, false);
+    mud(1013, 2537, 1260, false);
+    world.mEntities.back().mGone = true;
+    mud(1014, 2537, 880, false);
+    mud(3006, 2520, 1260, false);
+    world.mEntities.back().mRingGiver = true;
+    mud(1018, 2900, 1260, false);
+    const Entity* s = RescueTask::StragglerBy(world, world.mEntities[0], 2512, 1260, 250);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->mId, 1017u);
+    world.mEntities[2].mFollowing = true;
+    EXPECT_EQ(RescueTask::StragglerBy(world, world.mEntities[0], 2512, 1260, 250), nullptr);
 }

@@ -560,6 +560,25 @@ public:
         }
         return recent >= 3 || ZoneCyclesHere(sw);
     }
+    // AE, saving them, Zulag 1: a switch seen to turn over three times within 600 frames, however long ago. What turns
+    // it over is only there while its camera is: back from the far side of the level, it had not turned over lately
+    // and he was hopped onto the doors of switch 167 (1625..1775) as they opened, 300 times over.
+    bool SwitchCycledBefore(s32 sw) const
+    {
+        if (sw <= 1 || sw >= 256 || !SavesMudokons() || !IsAe() || !mWorld.mBrewery || mAbe.mPath != 1)
+        {
+            return false;
+        }
+        const std::vector<u32>& f = mSwitchFlips[sw];
+        for (std::size_t i = 0; i + 2 < f.size(); i++)
+        {
+            if (f[i + 2] <= mAbe.mFrame && f[i + 2] - f[i] < 600)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // AE, saving them: a switch that the zone he is in toggles over and over (Domain::ZoneCycled), from the moment he is
     // in it, before it has been seen to turn over
     bool ZoneCyclesHere(s32 sw) const;
