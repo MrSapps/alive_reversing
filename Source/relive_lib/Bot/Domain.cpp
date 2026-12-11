@@ -12121,6 +12121,14 @@ void Domain::Builder::VoiceLocks()
             {
                 bring.push_back({Key::Mud(slig), 2});
             }
+            // (AE, saving them, Zulag 1 (the Brewery's path 1): brought before a Glukkon is called in, none called in yet. "With Abe,
+            // bring the lift back down, climb back up via the yellow ledges to the left, and summon another Glukkon." Called in
+            // first, with the lift brought down after it, he waited for the Glukkon on the lift's floor, where the Slig that comes
+            // with it drops, and was shot there 400 times, b23/runs/b1p1.)
+            for (const GlukkonSpawn& spawn : mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 1 ? world.mGlukkonSpawn : NoneOf<GlukkonSpawn>())
+            {
+                bring.push_back({Key::Switch(spawn.mSwitch), 0});
+            }
             // (AO only: in AE, giving the stop it left 0 changed the planning in the Brewery's path 10 and the full run got stuck there)
             std::vector<Goap::Fact> gives{regionFact(e.mTo), {Key::LiftAt(to.mLiftStop), 1}};
             if (GetGameType() == GameType::eAo)

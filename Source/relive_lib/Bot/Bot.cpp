@@ -135,6 +135,80 @@ void Bot::Stop()
     mState = BotState::eIdle;
 }
 
+s32 Bot::FirstSaveOfPath(const std::vector<s32>& keys, s32 key)
+{
+    s32 first = -1;
+    for (std::size_t i = keys.size(); i-- > 0 && keys[i] == key;)
+    {
+        first = static_cast<s32>(i);
+    }
+    return first;
+}
+
+bool Bot::ZulagOneSpent(s32 tries, u32 frames)
+{
+    return tries >= kZulagOneTries || frames >= kZulagOneFrames;
+}
+
+bool Bot::ZulagOneTrying() const
+{
+    if (mZulagOneGivenUp || !mIsAe || !SavesMudokons() || !mWorld.mBrewery || mAbe.mLevel != static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mPath != 1)
+    {
+        return false;
+    }
+    for (const Entity& e : mWorld.mEntities)
+    {
+        if (e.mKind == EntityKind::eMudokon && !e.mGone)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Bot::GiveUpZulagOne(BaseMap& map, const std::string& why)
+{
+    const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
+    std::vector<s32> keys;
+    for (const Saved& saved : mCheckpoints)
+    {
+        keys.push_back(saved.mPathKey);
+    }
+    const s32 first = FirstSaveOfPath(keys, key);
+    if (first < 0)
+    {
+        return false;
+    }
+    mZulagOneGivenUp = true;
+    mCheckpoints.resize(static_cast<std::size_t>(first) + 1);
+    Saved& out = mCheckpoints.back();
+    out.mStretch = Lookahead::Stretch();
+    out.mHasPressed = false;
+    Log("Zulag 1: its rescue is given up (" + why + "): back to f=" + std::to_string(out.mCheckpoint.mFrame) + " where he came in, its Mudokons left");
+    PutMemoryBack(out);
+    mLookGivenUp.erase(key);
+    mFailedActions.clear();
+    mDeathCells.clear();
+    if (mKnow)
+    {
+        mKnow->mBannedEdges.clear();
+    }
+    mKeptPlan.clear();
+    mTolerant = false;
+    mPopFloor = 0;
+    mTriesSince = 0;
+    mTryFrames = 0;
+    mHold = 0;
+    mRepeat.clear();
+    mRepeatAt = 0;
+    mVary = Lookahead::Way::eSame;
+    mTryingAgain = false;
+    mErrandPath = -1;
+    mRng.SetState(out.mRng);
+    RewindTo(map, out);
+    return true;
+}
+
 u32 Bot::SpeakHello() const
 {
     return Btn::eSpeak1;
@@ -2037,10 +2111,11 @@ bool Bot::Replan(BaseMap& map)
             }
         }
     }
-    // (AE, saving them, the Brewery, for now: Zulag 1's two angry workers are left, and the path is got out of as a run to the
-    // ending does it, by the Glukkon to the exit. Their rescue needs the guide's three Glukkons, the lift and a Slig at the
-    // lever of 157; until the bot has that, planned for they had him die hundreds of times and end STUCK in the path.)
-    const bool zulagOneForNow = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 1;
+    // (AE, saving them, the Brewery: Zulag 1's two angry workers, once their rescue is spent (GiveUpZulagOne), are left, and
+    // the path is got out of as a run to the ending does it, by the Glukkon to the exit. Their rescue needs the guide's three
+    // Glukkons, the lift and a Slig at the lever of 157; planned for with no bound, they had him die hundreds of times and end
+    // STUCK in the path.)
+    const bool zulagOneForNow = mZulagOneGivenUp && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 1;
     if (zulagOneForNow)
     {
         bool first = false;
@@ -7273,6 +7348,14 @@ bool Bot::ThrowIsBad(u32 mine, const ThrowSpot& spot) const
 
 void Bot::TryFailed(BaseMap& map, const std::string& what)
 {
+    // (AE, saving them: Zulag 1's rescue, spent, is given up, GiveUpZulagOne)
+    if (ZulagOneTrying() && ZulagOneSpent(++mZulagOneTries, mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneTries) + " tries failed, " + what))
+    {
+        SecretFailed();
+        mTryFailed = false;
+        mTries++;
+        return;
+    }
     SecretFailed();
     mTryFailed = false;
     mTries++;
@@ -7952,6 +8035,10 @@ void Bot::OnDeath(BaseMap& map)
     mMissRewind = false;
     // AE, saving them all: a side trip that has killed him 15 times is given up (the Mudomo vault's secret, path 15: its
     // Fleeches and drills had him 92 times in 20,000 frames, each rewind a new try from a save in it)
+    if (ZulagOneTrying() && ZulagOneSpent(++mZulagOneTries, mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneTries) + " deaths"))
+    {
+        return;
+    }
     if (!sweeping && mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0 &&
         ++mTripDeaths[mAbe.mLevel * 1000 + mAbe.mPath] >= kTripDeaths && GiveUpTrip(map, "died " + std::to_string(kTripDeaths) + " times in it"))
     {
@@ -12098,6 +12185,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         EnsureKnowledge(map);
         mWorld.mOpenGatesPen = mIsAe && SavesMudokons() && (mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender));
         GameView::ReadWorld(map, mWorld);
+        if (ZulagOneTrying() && ZulagOneSpent(mZulagOneTries, ++mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneFrames) + " frames"))
+        {
+            return;
+        }
         if (mIsAe && SavesMudokons())
         {
             const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;

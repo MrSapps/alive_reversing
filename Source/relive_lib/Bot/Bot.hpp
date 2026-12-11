@@ -574,6 +574,13 @@ public:
     {
         mWorld.mFleechKilled.insert(id);
     }
+    // Of saves' path keys, the first of those at the end of them in path key (where he came into it), or -1
+    static s32 FirstSaveOfPath(const std::vector<s32>& keys, s32 key);
+    // AE, saving them, Zulag 1 (the Brewery's path 1): its rescue tried for this many failed tries or frames (rewound ones
+    // too) is spent: given up, back to where he came in, and the path is left as a run to the ending leaves it
+    static constexpr s32 kZulagOneTries = 300;
+    static constexpr u32 kZulagOneFrames = 100000;
+    static bool ZulagOneSpent(s32 tries, u32 frames);
     // The buttons that say hello and follow me in this game
     u32 SpeakHello() const;
     u32 SpeakFollow() const;
@@ -1001,6 +1008,10 @@ private:
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
     bool GiveUpTrip(BaseMap& map, const std::string& why);
+    // AE, saving them: Zulag 1's rescue under way (its Mudokons not all out, not given up on yet)
+    bool ZulagOneTrying() const;
+    // and given up: back to the first save in the path, its Mudokons left as before (ZulagOneSpent). False with no such save.
+    bool GiveUpZulagOne(BaseMap& map, const std::string& why);
     // AO, the last resort of a death that would leave the bot stuck: the newest save again, each try held back two
     // frames more (mResort tries so far, 0 while none). False when that is spent too.
     bool SweepInstead(BaseMap& map, const std::string& why);
@@ -1282,6 +1293,10 @@ private:
     std::map<s32, s32> mGiveUpRetries;
     std::map<s32, u32> mGiveUpRetryFrame;
     bool mZulagOneSaid = false;
+    // (Zulag 1's rescue: the failed tries and frames spent on it, rewinds and all, and whether it was given up)
+    s32 mZulagOneTries = 0;
+    u32 mZulagOneFrames = 0;
+    bool mZulagOneGivenUp = false;
 
     struct Saved final
     {

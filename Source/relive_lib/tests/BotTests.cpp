@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <cmath>
+#include "Bot/Bot.hpp"
 #include "Bot/BotRng.hpp"
 #include "Bot/Domain.hpp"
 #include "Bot/FartFlight.hpp"
@@ -14463,4 +14464,62 @@ TEST(BotTasks, AShutAwayMudokonIsFreedByATripOverNoOtherFootSwitch)
     state.clear();
     steps.clear();
     EXPECT_FALSE(GoToTask::PlateTrip(g, world, abe, g.NodeAt(2412, 1260, false, 10), plate, state, steps));
+}
+
+// Brewery path 1 (Zulag 1), its rescue spent: given up, back to the first save of the path's last stretch (where he came in);
+// the probe died 430 times at the lift and ended STUCK, b23/runs/b1p1
+TEST(BotTasks, ASpentZulag1GoesBackToWhereHeCameIn)
+{
+    const s32 key = 6001;
+    EXPECT_EQ(::Bot::Bot::FirstSaveOfPath({6023, key, key, key}, key), 1);
+    // (been in it before, out and back: the newest coming in)
+    EXPECT_EQ(::Bot::Bot::FirstSaveOfPath({key, key, 6023, key, key}, key), 3);
+    EXPECT_EQ(::Bot::Bot::FirstSaveOfPath({key, key, 6023}, key), -1);
+    EXPECT_EQ(::Bot::Bot::FirstSaveOfPath({}, key), -1);
+    EXPECT_EQ(::Bot::Bot::FirstSaveOfPath({key}, key), 0);
+    EXPECT_FALSE(::Bot::Bot::ZulagOneSpent(0, 0));
+    EXPECT_FALSE(::Bot::Bot::ZulagOneSpent(::Bot::Bot::kZulagOneTries - 1, ::Bot::Bot::kZulagOneFrames - 1));
+    EXPECT_TRUE(::Bot::Bot::ZulagOneSpent(::Bot::Bot::kZulagOneTries, 0));
+    EXPECT_TRUE(::Bot::Bot::ZulagOneSpent(0, ::Bot::Bot::kZulagOneFrames));
+}
+
+TEST(BotDomain, Zulag1sLiftIsBroughtBeforeAGlukkonIsCalledInInAeSaveAll)
+{
+    // Zulag 1 (the Brewery's path 1): "With Abe, bring the lift back down, climb back up via the yellow ledges to the left, and
+    // summon another Glukkon." Its bringing needs the summoning switch (153) off; elsewhere, and in the other runs, as before.
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(0, 300, 100, 300, 0));
+    NavFeature top = Feature(FeatureKind::eLiftStop, 100, 100, 176, 124);
+    top.mSwitch = 160;
+    in.mFeatures.push_back(top);
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 300, 176, 324));
+    World world;
+    world.mBrewery = true;
+    world.mSwitches[160] = 1;
+    world.mLifts.push_back({104, 172, 300});
+    world.mGlukkonSpawn.push_back({153, 50, 300, false});
+    const auto needsOff = [&](bool saves, s32 path)
+    {
+        in.mSaves = saves;
+        in.mPath = path;
+        NavGraph g;
+        g.Build(in);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 300, false), nullptr, false, saves);
+        s32 brings = 0;
+        s32 off = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Bring the lift", 0) == 0)
+            {
+                brings++;
+                off += std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(153), 0}) != a.mPre.end() ? 1 : 0;
+            }
+        }
+        EXPECT_GE(brings, 1);
+        return brings == off ? 1 : off == 0 ? 0 : -1;
+    };
+    EXPECT_EQ(needsOff(true, 1), 1);
+    EXPECT_EQ(needsOff(true, 2), 0);
 }
