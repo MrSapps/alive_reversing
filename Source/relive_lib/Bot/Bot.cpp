@@ -1757,6 +1757,13 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge, 0, 0, step.mOther);
             }
+            // (or the Slogs of a stretch of floor to burst it over: Domain::Builder::Fliers, the Brewery's path 3)
+            if (step.mOther == 0 && step.mGroup.size() == 2)
+            {
+                auto burst = std::make_unique<FlierBombTask>(step.mEntity, step.mEdge);
+                burst->SetSlogBurst(static_cast<s32>(step.mGroup[0]), static_cast<s32>(step.mGroup[1]));
+                return burst;
+            }
             return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge, step.mOther);
         }
         case StepKind::eFlierLock:
@@ -6093,6 +6100,33 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                                                                                                              }
                                                                                                              return cost;
                                                                                                          });
+    // AE, saving them, FeeCo Depot's path 10 (the 3rd time): down onto a floor Greeters patrol by the hoist off that edge where
+    // there is one, not by the fall. The walk off the edge and the fall are seen by a beam that sweeps under the ledge, and the
+    // Greeter comes and zaps him as he lands; hung and dropped, he lands still, and is kept still for the beams (GoToTask's
+    // motion detector rule). The drop 1337,340 -> 1362,460 onto the beat of Greeters #4000 and #4001 (both 1209..1413, out of
+    // step): no time when both are off the landing, so the wait for them ran out and he fell, 4 deaths a visit; at the 6th
+    // the way out (Exit 437,380 to path 5) was given up and the way back round to the blind pair of the ledge of path 5 with
+    // it (c48). The hoist was taken after 3 deaths in c45 and lo2, and lived.
+    const NavGraph::EdgeCost baseF = !(savesAe && mWorld.mFeeco && know && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && know->mNav.Input().mPath == 10)
+                                         ? base0
+                                         : NavGraph::EdgeCost([know, world, base0](const NavEdge& e) -> s32
+                                                              {
+                                                                  const s32 cost = base0(e);
+                                                                  return cost >= 0 && e.mKind == EdgeKind::eFall && Domain::FallOntoGreeters(know->mNav, *world, e) ? cost + 1000 : cost;
+                                                              });
+    // AE, saving them, FeeCo's lobby (path 2, Secret 26's way to Lever#22021): over the gap off the shadow of 1837,360 by the hop
+    // to hang from the far ledge and the drop to the floor under it, not by the hop that lands stood on that ledge. Stood there at
+    // 1737,360, waiting for the Slig of 1562..1712,460 under it to turn its back before the hoist down, he was in the open as the
+    // Slig of 1587..1712,360 turned at its end, and shot, or ran off the edge in front of the one under it: 6 deaths a visit and
+    // Mudokons #23007 #23008 #23018 given up (c48, fe/d3). ("When the bottom Slig is facing left, hop to hang from the far ledge.
+    // Drop down when he isn't looking again.")
+    const NavGraph::EdgeCost baseL = !(savesAe && mWorld.mFeecoLobby && know)
+                                         ? baseF
+                                         : NavGraph::EdgeCost([know, world, baseF](const NavEdge& e) -> s32
+                                                              {
+                                                                  const s32 cost = baseF(e);
+                                                                  return cost >= 0 && Domain::HopOntoSligsLedge(know->mNav, *world, e) ? cost + 1000 : cost;
+                                                              });
     // (AE, saving them: the plate of a teleporter is not walked on from, nor run over to a running jump, on the way to anywhere
     // else: it sends him off. Walked onto, it is the way to its teleporter: a cost there and the raid's way by the plate of
     // 962,359 was given up. Bonewerkz' Secret 22: from 1062,460 to the hoist of 787 by the walk and the running jump over
@@ -6119,9 +6153,9 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         }
     }
     const World* teleWorld = &mWorld;
-    const NavGraph::EdgeCost base = telePlates.empty() ? base0 : NavGraph::EdgeCost([know, base0, telePlates, teleWorld](const NavEdge& e) -> s32
+    const NavGraph::EdgeCost base = telePlates.empty() ? baseL : NavGraph::EdgeCost([know, baseL, telePlates, teleWorld](const NavEdge& e) -> s32
                                                                                     {
-                                                                                        const s32 cost = base0(e);
+                                                                                        const s32 cost = baseL(e);
                                                                                         // (a teleporter's down by a portal's doves, with one back off that floor:
                                                                                         // dear, FallScaresPortal)
                                                                                         bool scares = false;

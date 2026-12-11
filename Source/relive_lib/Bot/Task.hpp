@@ -2520,6 +2520,11 @@ public:
     {
         mAllHear = true;
     }
+    // (AE save_all, the Brewery) The blind Mudokons stood or walking on its floor within reach of it, it too
+    static std::vector<const Entity*> BlindGroupBy(const World& world, const Entity& mud, s32 reach);
+    // (AE save_all, FeeCo) Another blind Mudokon following him, on the floor of y and further on the way dir than mud (the
+    // furthest on), or null
+    static const Entity* BlindAheadOf(const World& world, const Entity& mud, s32 y, s32 dir);
     // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
     void LeadGroup(s32 others)
     {
@@ -2537,6 +2542,8 @@ private:
     // is to walk to, told to wait where the stretch ends, and dropped through the trap door it stops on.
     // True once it is there, else step is what to do.
     bool LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, const std::string& lastFailed, TaskStep& step);
+    // (AE save_all, the Brewery's Zulag 7: the blind ones led all together onto a lift to be ridden, see LeadBlind)
+    bool ZulagSevenGroupRide(const Bot& bot) const;
 
     // Led off far enough: out from under the drill, or behind the mine car (a cell past it, away from where it was; AE,
     // saving them: two, the car set off kills one a cell from it. The Mines' path 5: #9000 stood at 2212 behind the car of
@@ -2621,6 +2628,11 @@ private:
     s32 mLiftFetches = 0;
     // (AE save_all, the Brewery) waits for the other blind ones of the group to come onto the lift it is to ride
     s32 mBlindLiftWaits = 0;
+    // (AE save_all, the Brewery's Zulag 7) a group led onto a lift together: hellos said and frames waited for all of
+    // them to listen and face the way they go before the follow me, see LeadBlind
+    s32 mBlindFaceHellos = 0;
+    s32 mBlindFaceWaits = 0;
+    bool mBlindFaceHelloing = false;
     // (AE, saving them, the Brewery: the drill its stretch goes under, the follow me timed for it as it rises, and the
     // frames waited for that, see LeadBlind)
     u32 mBlindDrill = 0;
@@ -3984,13 +3996,29 @@ public:
     {
     }
     ~FlierBombTask() override;
+    // AE save_all, the Brewery's path 3: not for any of those, but for the Slogs of floor y within 200 of x, thrown at as
+    // mines are (Domain::SlogTargets; Domain::Builder::Fliers' Slog throws)
+    void SetSlogBurst(s32 x, s32 y)
+    {
+        mBurstX = x;
+        mBurstY = y;
+    }
     std::string Name() const override
     {
+        if (mBurstX != 0)
+        {
+            return "Throw at the Slogs at " + std::to_string(mBurstX) + "," + std::to_string(mBurstY) + " with the flying Slig of #" + std::to_string(mSpawner);
+        }
         return mOrb ? "Burst the flying Slig of #" + std::to_string(mSpawner) + " by SecurityOrb#" + std::to_string(mOrb) : mLock ? "Open SligLock#" + std::to_string(mLock) + " with the flying Slig of #" + std::to_string(mSpawner) : mLever ? "Pull #" + std::to_string(mLever) + " with the flying Slig of #" + std::to_string(mSpawner) : "Bomb the Sligs with the flying Slig of #" + std::to_string(mSpawner);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    // (SetSlogBurst: where)
+    s32 mBurstX = 0;
+    s32 mBurstY = 0;
+    // (frames waited for a pen's Mudokon to drop once its lever is pulled)
+    s32 mPenWait = 0;
     // (the shot the flier last got no nearer to, and how many times running: see FlierBombTask::Next)
     s32 mStallShot = -1;
     s32 mStallsAt = 0;

@@ -44,6 +44,12 @@ inline u32 RockTaken(std::size_t index)
 {
     return 9000000 + static_cast<u32>(index);
 }
+// AE save_all, the Brewery's path 3: the stretch of Slogs of the bottom floor (Domain::PenSlogs, by its place in that list)
+// has had a flying Slig burst over it
+inline u32 PenSlogs(s32 stretch)
+{
+    return 9500000 + static_cast<u32>(stretch);
+}
 // A Mudokon is saved (1) or dead (2)
 inline u32 Mud(u32 entityId)
 {
@@ -420,6 +426,47 @@ struct Domain final
         std::vector<std::pair<s32, s32>> mNeeds;
     };
     static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner);
+    // AE save_all, the Brewery's path 3: the gates and trap doors of half that are shut now and that an action opens, as the
+    // switch and the value that opens them (Builder::Fliers)
+    static std::map<s32, s32> FlierOpens(const NavInput& in, const World& world, bool half, const std::vector<Goap::Action>& actions);
+    // Whether a flying Slig from (fromX, fromY) flies to the lever with the switches of set as they are there: then set is
+    // cut down to those it can't do without (and cleared if it does not)
+    // Where a flying Slig pulls the lever from (FlierFlight::LeverPull), nearer in from a side with a wall closer than that
+    // leaves it room for, with its run in (AE save_all, the Brewery's path 3: Zulag 8's pens): kNearPullLeft from its left
+    // (facing right), kNearPullRight from its right. FlyingSlig::TryPullLever looks 25..50 ahead for the lever's box, which is
+    // 15 to its left and 13 to its right (Lever_Idle), so from 12..65 to its left or 10..63 to its right, and the flying Slig
+    // stops within 6 of where it is steered to. Its run in to there is kNearRunIn.
+    // AE save_all, the Brewery's path 3: one of Zulag 8's pen levers (on the floor of 620 between kPensLeft and kPensRight)
+    static bool IsPenLever(const NavInput& in, const World& world, const Entity& lever);
+    static constexpr s32 kPensLeft = 850;
+    static constexpr s32 kPensRight = 2150;
+    // The Slogs on floor y within 200 of x as a flying Slig's grenade targets, as mines are (FlierBombTask::SetSlogBurst):
+    // each with its places to throw from over the floor it is on. Their ids are kSlogTarget on.
+    static std::vector<FlierTarget> SlogTargets(const NavInput& in, const World& world, s32 x, s32 y);
+    static constexpr u32 kSlogTarget = 0xFFFF0000u;
+    static FlierFlight::Shot FlierLeverPull(const NavInput& in, const World& world, const Entity& lever, bool fromRight);
+    static constexpr s32 kNearPullLeft = 22;
+    static constexpr s32 kNearPullRight = 20;
+    static constexpr s32 kNearRunIn = 15;
+    static bool FlierOpensWay(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const Entity& lever, std::map<s32, s32>& set);
+    // The same to any of the places to (FlierOpensWay's are the lever's two pulls)
+    static bool FlierOpensWayTo(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const std::vector<std::pair<s32, s32>>& to, std::map<s32, s32>& set);
+    // AE save_all, the Brewery's path 3: the Slogs about on the bottom floor (World::mSlogs), as stretches (their middle and
+    // floor); a flying Slig is burst over each (Builder::Fliers), Key::PenSlogs by its place in this list
+    static std::vector<std::pair<s32, s32>> PenSlogs(const World& world);
+    // AE save_all, the Brewery's path 3: the Mudokons dropped from the pens (their rescues "dropped through its trap door
+    // first" whose switches a flying Slig sets), led to the portal together, the one furthest right first: what that wants
+    // (their rescues' and Key::PenSlogs) and gives. Every rescue of a pen's Mudokon, and a Mudokon's pull of a lever, is left
+    // out of d. False with fewer than two.
+    struct PenGroup final
+    {
+        std::vector<u32> mMuds;
+        u32 mLead = 0;
+        u32 mPortal = 0;
+        std::vector<Goap::Fact> mPre;
+        std::vector<Goap::Fact> mGives;
+    };
+    static bool PenDrops(Domain& d, const World& world, PenGroup& group);
     // A Slig that a grenade from a boom machine is thrown at: one he can't take over (a security orb on its
     // screen) on a floor with no shadow to go by it in, in a path with such a machine. The stretch of its floor
     // that is on its screen, and where a grenade thrown comes to lie on that stretch (ThrowArc::Grenade): from
@@ -545,6 +592,12 @@ struct Domain final
     // gap of 3576..3626, 200 to the end of its screen, which the beast's running jumps at 15 a frame cross in time:
     // "Start running and jump the gap ... and jump again over the second gap")
     static bool IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e);
+    // AE: a fall down onto a floor a live Greeter patrols near where it lands (on its screen, within 200), off an edge
+    // with a hoist down to that floor as well (Bot's edge costs, FeeCo's path 10)
+    static bool FallOntoGreeters(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AE: a hop across a gap that lands stood on a ledge in the open by an awake Slig of that floor's height on that screen
+    // (within 250), from a node with a hop to hang from that ledge as well (Bot's edge costs, FeeCo's lobby)
+    static bool HopOntoSligsLedge(const NavGraph& nav, const World& world, const NavEdge& e);
     // The Slig (its entity) asleep at his level whose waking reach a riding cell is in (0: none)
     static s32 SleeperWoken(const NavGraph& nav, const World& world, s32 node);
     // What getting off the beast by edge e costs over its own, by a Slig asleep there (0: nothing)

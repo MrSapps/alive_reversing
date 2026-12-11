@@ -14890,3 +14890,376 @@ TEST(BotTasks, AStuckZulag13GoesBackToTheFirstSaveAfterItsLastRescue)
     EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue({{6025, 240}, {6025, 241}, {key, 241}, {key, 241}}, key), -1);
     EXPECT_EQ(::Bot::Bot::FirstSaveAfterRescue({}, key), -1);
 }
+
+// Zulag 7's last lift (1625..1701,1500): the group led onto it together is the blind ones live on the floor by the one led,
+// not one on another floor, too far off, sighted or gone
+TEST(BotTasks, TheBlindGroupByALiftIsTheBlindOnesOfItsFloorNearIt)
+{
+    World world;
+    const auto mud = [&world](u32 id, s32 x, s32 y, bool blind)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mBlind = blind;
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        world.mEntities.push_back(e);
+    };
+    mud(1000, 1537, 1500, true);
+    mud(3003, 1562, 1500, true);
+    mud(3004, 1537, 1420, true);
+    mud(3005, 1800, 1500, true);
+    mud(3006, 1512, 1500, false);
+    mud(3007, 1587, 1500, true);
+    world.mEntities.back().mGone = true;
+    const std::vector<const Entity*> group = RescueTask::BlindGroupBy(world, world.mEntities[0], 100);
+    std::vector<u32> ids;
+    for (const Entity* e : group)
+    {
+        ids.push_back(e->mId);
+    }
+    EXPECT_EQ(ids, (std::vector<u32>{1000, 3003}));
+}
+
+// FeeCo's path 10: the drop off the ledge onto the Greeters' floor is dear by the fall where the hoist down goes there too
+TEST(BotDomain, AFallOntoAGreetersFloorBesideAHoistIsKnown)
+{
+    const auto build = [](bool hoist, NavGraph& g)
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mLines.push_back(Line(0, 100, 124, 100, 0));
+        in.mLines.push_back(Line(0, 220, 360, 220, 0));
+        if (hoist)
+        {
+            in.mFeatures.push_back(Feature(FeatureKind::eHoist, 100, 100, 124, 215));
+        }
+        g.Build(in);
+    };
+    const auto fall = [](const NavGraph& g) -> const NavEdge*
+    {
+        for (const NavEdge& e : g.Edges())
+        {
+            if (e.mKind == EdgeKind::eFall && g.Nodes()[e.mFrom].mY == 100 && g.Nodes()[e.mTo].mY == 220)
+            {
+                return &e;
+            }
+        }
+        return nullptr;
+    };
+    const auto world = [](s32 x)
+    {
+        World w;
+        Entity g = MakeEntity(EntityKind::eGreeter, 4000, x - 10, 190, x + 10, 220);
+        g.mLive = true;
+        g.mLiveX = x;
+        g.mLiveY = 219;
+        w.mEntities.push_back(g);
+        return w;
+    };
+    NavGraph withHoist;
+    build(true, withHoist);
+    const NavEdge* e = fall(withHoist);
+    ASSERT_NE(e, nullptr);
+    const s32 landX = withHoist.Nodes()[e->mTo].mX;
+    EXPECT_TRUE(Domain::FallOntoGreeters(withHoist, world(landX + 40), *e));
+    EXPECT_FALSE(Domain::FallOntoGreeters(withHoist, World(), *e));
+    NavGraph noHoist;
+    build(false, noHoist);
+    const NavEdge* e2 = fall(noHoist);
+    ASSERT_NE(e2, nullptr);
+    EXPECT_FALSE(Domain::FallOntoGreeters(noHoist, world(landX + 40), *e2));
+}
+
+// FeeCo's path 5: of two blind Mudokons following him, the one ahead on the floor where they are to stop is found; not one
+// behind, on another floor, not following, sighted or gone
+TEST(BotTasks, TheBlindOneAheadOnTheStopsFloorIsFound)
+{
+    World world;
+    const auto mud = [&world](u32 id, s32 x, s32 y, bool blind, bool following)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mBlind = blind;
+        e.mFollowing = following;
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        world.mEntities.push_back(e);
+    };
+    mud(2006, 1950, 720, true, true);
+    mud(2007, 1987, 879, true, true);
+    mud(2008, 1990, 720, true, true);
+    mud(2009, 1995, 880, true, false);
+    mud(2010, 2000, 880, false, true);
+    mud(2011, 1960, 880, true, true);
+    mud(2012, 2002, 880, true, true);
+    world.mEntities.back().mGone = true;
+    const Entity* front = RescueTask::BlindAheadOf(world, world.mEntities[0], 880, 1);
+    ASSERT_NE(front, nullptr);
+    EXPECT_EQ(front->mId, 2007u);
+    EXPECT_EQ(RescueTask::BlindAheadOf(world, world.mEntities[0], 880, -1), nullptr);
+    EXPECT_EQ(RescueTask::BlindAheadOf(world, world.mEntities[1], 880, 1), nullptr);
+}
+
+// Zulag 8's pen of switch 22, cut down: its lever (875..952) between the pen's walls at 850 and 975. Saving them in the
+// Brewery's path 3, a flying Slig pulls it from 22 to its left or 20 to its right (it finds the lever 25..50 ahead and goes to
+// it by itself), which leaves room for its side and its run in; anywhere else from the usual 46.
+TEST(BotFlierTargets, ALeverInAPenIsPulledFromNearerInOnTheBrewerysPath3)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(825, 620, 976, 620, 0));
+    in.mLines.push_back(Line(850, 460, 850, 620, 1));
+    in.mLines.push_back(Line(975, 360, 975, 640, 2));
+    const Entity lever = MakeEntity(EntityKind::eLever, 2006, 875, 600, 952, 624);
+    for (const s32 path : {2, 3})
+    {
+        for (const bool brewery : {false, true})
+        {
+            in.mPath = path;
+            World world;
+            world.mBrewery = brewery;
+            const bool pen = path == 3 && brewery;
+            const FlierFlight::Shot left = Domain::FlierLeverPull(in, world, lever, false);
+            const FlierFlight::Shot right = Domain::FlierLeverPull(in, world, lever, true);
+            EXPECT_EQ(left.mX, pen ? 891 : 867);
+            EXPECT_EQ(right.mX, pen ? 933 : 959);
+            EXPECT_EQ(left.mWaitX, left.mX);
+            EXPECT_EQ(left.mY, 597);
+            EXPECT_FALSE(left.mFaceLeft);
+            EXPECT_TRUE(right.mFaceLeft);
+        }
+    }
+    // (a lever with a wall on one side only: from that side nearer in, from the other as ever)
+    in.mPath = 3;
+    in.mLines.pop_back();
+    World world;
+    world.mBrewery = true;
+    EXPECT_EQ(Domain::FlierLeverPull(in, world, lever, true).mX, 959);
+    EXPECT_EQ(Domain::FlierLeverPull(in, world, lever, false).mX, 891);
+    // (Zulag 8's lever of 27 at 2963, 88 from the wall at 2875: the run in from 46 would be 3 into the flying Slig's side of it)
+    NavInput box;
+    box.mIsAe = true;
+    box.mSaves = true;
+    box.mPath = 3;
+    box.mLines.push_back(Line(2875, 620, 2875, 760, 1));
+    const Entity lever27 = MakeEntity(EntityKind::eLever, 11003, 2925, 700, 3002, 724);
+    EXPECT_EQ(Domain::FlierLeverPull(box, world, lever27, false).mX, 2941);
+    box.mLines[0] = Line(2865, 620, 2865, 760, 1);
+    EXPECT_EQ(Domain::FlierLeverPull(box, world, lever27, false).mX, 2917);
+}
+
+// Zulag 8's gate of switch 27, cut down: a slam door across the bottom screen of FlierColumn between the spawner and a place
+// to the right of it. The switch that opens it is one an action sets: that is a gate something here opens, and the way to
+// the place is had with it open, wanting that switch and no other.
+TEST(BotFlierTargets, AFlyingSligsWayPastAGateSomethingOpensWantsThatGatesSwitch)
+{
+    NavInput in = FlierColumn();
+    NavFeature door = Feature(FeatureKind::eBarrier, 280, 0, 304, 700);
+    door.mSwitch = 27;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    World world;
+    Goap::Action pull;
+    pull.mEffects.push_back({Key::Switch(27), 1});
+    Goap::Action other;
+    other.mEffects.push_back({Key::Switch(28), 1});
+    EXPECT_TRUE(Domain::FlierOpens(in, world, false, {other}).empty());
+    const std::map<s32, s32> opens = Domain::FlierOpens(in, world, false, {pull, other});
+    ASSERT_EQ(opens.size(), 1u);
+    EXPECT_EQ(opens.at(27), 1);
+    // (open already: nothing)
+    world.mSwitches[27] = 1;
+    EXPECT_TRUE(Domain::FlierOpens(in, world, false, {pull}).empty());
+    world.mSwitches[27] = 0;
+    std::vector<std::pair<s32, s32>> corners;
+    const std::vector<NavLine> shut = FartFlight::Gates(in, false, &world);
+    EXPECT_FALSE(Domain::FlierWay(in, false, 200, 612, 340, 650, &shut, corners, &world));
+    std::map<s32, s32> set{{27, 1}, {28, 1}};
+    EXPECT_TRUE(Domain::FlierOpensWayTo(in, world, false, 200, 612, {{340, 650}}, set));
+    ASSERT_EQ(set.size(), 1u);
+    EXPECT_EQ(set.at(27), 1);
+    std::map<s32, s32> none{{28, 1}};
+    EXPECT_FALSE(Domain::FlierOpensWayTo(in, world, false, 200, 612, {{340, 650}}, none));
+    EXPECT_TRUE(none.empty());
+}
+
+// Zulag 8's Slogs, let out on the bottom floor (720) as he goes: those within 80 of each other are one stretch, at their
+// middle; one upstairs is none of them.
+TEST(BotFlierTargets, TheSlogsOfTheBottomFloorAreStretchesForAFlyingSligToThrowAt)
+{
+    World world;
+    for (const s32 x : {2525, 1816, 1059, 1800})
+    {
+        SlogAt slog;
+        slog.mX = x;
+        slog.mY = 719;
+        world.mSlogs.push_back(slog);
+    }
+    SlogAt up;
+    up.mX = 1450;
+    up.mY = 460;
+    world.mSlogs.push_back(up);
+    const std::vector<std::pair<s32, s32>> stretches = Domain::PenSlogs(world);
+    ASSERT_EQ(stretches.size(), 3u);
+    EXPECT_EQ(stretches[0], std::make_pair(1059, 719));
+    EXPECT_EQ(stretches[1], std::make_pair(1808, 719));
+    EXPECT_EQ(stretches[2], std::make_pair(2525, 719));
+    EXPECT_TRUE(Domain::PenSlogs(World{}).empty());
+}
+
+// Zulag 8's pens, cut down: three Mudokons on the trap doors of switches 42, 40 and 28, each rescued from the floor once its
+// trap door is open ("dropped through its trap door first"), and a flying Slig's pulls that open 42 and 40 but not 28. The two
+// are led to the portal together, the one furthest right first and the one nearest the portal leading, after the Slogs of
+// the floor are got; every rescue of the three one at a time is left out, and so is a Mudokon's pull of a lever.
+TEST(BotDomain, TheMudokonsDroppedFromThePensAreLedToThePortalTogether)
+{
+    Domain d;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 2007, 950, 600, 974, 624));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 3003, 1375, 600, 1399, 624));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 5002, 2125, 600, 2149, 624));
+    SlogAt slog;
+    slog.mX = 1059;
+    slog.mY = 719;
+    world.mSlogs.push_back(slog);
+    // (and a Sloggie past them all, by the ledge he comes down from: got first as well)
+    slog.mX = 2525;
+    world.mSlogs.push_back(slog);
+    const auto action = [&d](const std::string& name, StepKind kind, u32 entity, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects)
+    {
+        DomainStep step;
+        step.mKind = kind;
+        step.mEntity = entity;
+        step.mOther = 1003;
+        Goap::Action a;
+        a.mName = name;
+        a.mPre = std::move(pre);
+        a.mEffects = std::move(effects);
+        a.mTag = static_cast<s32>(d.mSteps.size());
+        d.mSteps.push_back(step);
+        d.mActions.push_back(a);
+    };
+    action("Rescue Mudokon#2007 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 2007, {{Key::kRegion, 2}, {Key::Switch(42), 1}}, {{Key::Mud(2007), 1}, {Key::Switch(5), 1}});
+    action("Rescue Mudokon#3003 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 3003, {{Key::kRegion, 6}, {Key::Switch(40), 1}, {Key::Switch(42), 1}}, {{Key::Mud(3003), 1}, {Key::Switch(5), 1}});
+    action("Rescue Mudokon#5002 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 5002, {{Key::kRegion, 10}, {Key::Switch(28), 1}}, {{Key::Mud(5002), 1}});
+    action("Rescue Mudokon#2007 via BirdPortal#1003", StepKind::eRescue, 2007, {{Key::kRegion, 47}}, {{Key::Mud(2007), 1}});
+    action("Have the flying Slig of FlierSpawner#11006 pull Lever#2006 sw22 on", StepKind::eFlierPull, 11006, {{Key::kRegion, 13}}, {{Key::Switch(22), 1}, {Key::Switch(42), 1}});
+    action("Have the flying Slig of FlierSpawner#11006 pull Lever#3002 sw21 on", StepKind::eFlierPull, 11006, {{Key::kRegion, 13}}, {{Key::Switch(21), 1}, {Key::Switch(40), 1}});
+    action("Use Lever#5001 sw19 on", StepKind::eUse, 5001, {{Key::kRegion, 22}}, {{Key::Switch(28), 1}});
+    action("Have Mudokon#3003 work Lever#3002 sw21 from 1337,720", StepKind::eUse, 3003, {{Key::kRegion, 6}}, {{Key::Switch(21), 1}});
+    // (and one dropped already, on the floor under its pen: led with them)
+    Entity dropped = MakeEntity(EntityKind::eMudokon, 4007, 1700, 600, 1724, 624);
+    dropped.mLive = true;
+    dropped.mLiveX = 1712;
+    dropped.mLiveY = 720;
+    world.mEntities.push_back(dropped);
+    action("Rescue Mudokon#4007 via BirdPortal#1003", StepKind::eRescue, 4007, {{Key::kRegion, 6}}, {{Key::Mud(4007), 1}});
+    Domain::PenGroup group;
+    ASSERT_TRUE(Domain::PenDrops(d, world, group));
+    ASSERT_EQ(group.mMuds, (std::vector<u32>{4007, 3003, 2007}));
+    EXPECT_EQ(group.mLead, 2007u);
+    EXPECT_EQ(group.mPortal, 1003u);
+    const auto has = [](const std::vector<Goap::Fact>& facts, const Goap::Fact& f) { return std::find(facts.begin(), facts.end(), f) != facts.end(); };
+    // (from where the one furthest right is had, with its trap door and the other's open, and the Slogs burst over)
+    EXPECT_TRUE(has(group.mPre, {Key::kRegion, 6}));
+    EXPECT_FALSE(has(group.mPre, {Key::kRegion, 2}));
+    EXPECT_TRUE(has(group.mPre, {Key::Switch(40), 1}));
+    EXPECT_TRUE(has(group.mPre, {Key::Switch(42), 1}));
+    EXPECT_TRUE(has(group.mPre, {Key::PenSlogs(0), 1}));
+    EXPECT_TRUE(has(group.mPre, {Key::PenSlogs(1), 1}));
+    EXPECT_TRUE(has(group.mGives, {Key::Mud(2007), 1}));
+    EXPECT_TRUE(has(group.mGives, {Key::Mud(3003), 1}));
+    EXPECT_TRUE(has(group.mGives, {Key::Mud(4007), 1}));
+    EXPECT_FALSE(has(group.mGives, {Key::Mud(5002), 1}));
+    for (const Goap::Action& a : d.mActions)
+    {
+        const bool out = d.mSteps[a.mTag].mKind == StepKind::eRescue || a.mName.rfind("Have Mudokon#", 0) == 0;
+        EXPECT_EQ(has(a.mPre, {Key::Switch(255), 7}), out) << a.mName;
+    }
+    // (with only one to be had: no group, and its own rescue once the Slogs are burst)
+    Domain one;
+    one.mSteps = d.mSteps;
+    one.mActions = {d.mActions[0], d.mActions[4]};
+    one.mActions[0].mPre.pop_back();
+    EXPECT_FALSE(Domain::PenDrops(one, world, group));
+    EXPECT_FALSE(has(one.mActions[0].mPre, {Key::Switch(255), 7}));
+    EXPECT_TRUE(has(one.mActions[0].mPre, {Key::PenSlogs(0), 1}));
+}
+
+// Zulag 8's floor under the pens, cut down: the Slogs of 1059 (two) on the floor of 720 are a flying Slig's grenade targets as
+// mines are, thrown at from over that floor; the Slogs of 1808 and one on the upper floor are not. Saving them in the
+// Brewery's path 3, the levers on the floor of 620 between 850 and 2150 are the pens' (pulled once those Slogs are got).
+TEST(BotFlierTargets, TheSlogsUnderThePensAreThrownAtAsMinesAre)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mPath = 3;
+    in.mLines.push_back(Line(975, 720, 1300, 720, 0));
+    in.mLines.push_back(Line(1500, 720, 2000, 720, 0));
+    World world;
+    world.mBrewery = true;
+    for (const auto& [x, y] : std::vector<std::pair<s32, s32>>{{1059, 719}, {1090, 719}, {1808, 719}, {1050, 460}})
+    {
+        SlogAt slog;
+        slog.mX = x;
+        slog.mY = y;
+        world.mSlogs.push_back(slog);
+    }
+    const std::vector<Domain::FlierTarget> targets = Domain::SlogTargets(in, world, 1059, 719);
+    ASSERT_EQ(targets.size(), 2u);
+    for (const Domain::FlierTarget& t : targets)
+    {
+        EXPECT_GE(t.mSlig, Domain::kSlogTarget);
+        EXPECT_TRUE(t.mMine);
+        EXPECT_EQ(t.mFloorY, 720);
+        EXPECT_FALSE(t.mShots.empty());
+    }
+    EXPECT_NE(targets[0].mSlig, targets[1].mSlig);
+    EXPECT_EQ(targets[0].mX, 1059);
+    EXPECT_EQ(Domain::SlogTargets(in, world, 1808, 719).size(), 1u);
+    EXPECT_TRUE(Domain::SlogTargets(in, world, 1400, 719).empty());
+    // (none with a Mudokon in the blast: one dropped from the pen of 20 at 1712)
+    Entity mud = MakeEntity(EntityKind::eMudokon, 4007, 1700, 600, 1724, 624);
+    mud.mLive = true;
+    mud.mLiveX = 1712;
+    mud.mLiveY = 720;
+    world.mEntities.push_back(mud);
+    EXPECT_TRUE(Domain::SlogTargets(in, world, 1808, 719).empty());
+    EXPECT_EQ(Domain::SlogTargets(in, world, 1059, 719).size(), 2u);
+    // (the pens' levers)
+    const Entity pen = MakeEntity(EntityKind::eLever, 2006, 875, 580, 952, 620);
+    const Entity corridor = MakeEntity(EntityKind::eLever, 8001, 1150, 420, 1226, 460);
+    EXPECT_TRUE(Domain::IsPenLever(in, world, pen));
+    EXPECT_FALSE(Domain::IsPenLever(in, world, corridor));
+    in.mPath = 2;
+    EXPECT_FALSE(Domain::IsPenLever(in, world, pen));
+    in.mPath = 3;
+    in.mSaves = false;
+    EXPECT_FALSE(Domain::IsPenLever(in, world, pen));
+}
+
+// Zulag 8's way to the last pen, some 4,300 from the spawner: saving them in the Brewery's path 3 a flying Slig's way is looked
+// for as far as 5,500; elsewhere as far as 4,000.
+TEST(BotFlierTargets, AFlyingSligsWayGoesFurtherOnTheBrewerysPath3)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    // (in pieces, so that every screen along it is one of the path's)
+    for (s32 x = 0; x < 5000; x += 250)
+    {
+        in.mLines.push_back(Line(x, 700, x + 250, 700, 0));
+    }
+    for (const s32 path : {2, 3})
+    {
+        in.mPath = path;
+        World world;
+        world.mBrewery = true;
+        std::vector<std::pair<s32, s32>> corners;
+        EXPECT_TRUE(Domain::FlierWay(in, false, 4800, 600, 1000, 600, nullptr, corners, &world));
+        EXPECT_EQ(Domain::FlierWay(in, false, 4800, 600, 100, 600, nullptr, corners, &world), path == 3);
+    }
+}

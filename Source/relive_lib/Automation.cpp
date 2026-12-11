@@ -1749,6 +1749,12 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             // AO's save is the game's own save file format (AO::SaveData), written as its json
             return SaveText(args[0], AO::SaveGame::SaveToJson(map));
         }
+        // (with no Abe there is nothing to save: the game is ending, GameEnderController has deleted him)
+        if (!gAbe)
+        {
+            LOG_WARNING("[automation] save_game %s: no Abe (the game is ending), nothing saved", args[0].c_str());
+            return true;
+        }
         QuikSave::DoQuicksave(map);
         nlohmann::json j;
         to_json(j, QuikSave::gActiveQuicksaveData);

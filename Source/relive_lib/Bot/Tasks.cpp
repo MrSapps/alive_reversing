@@ -6656,7 +6656,12 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             // hit with the Slig of 1587..1712 at its left end facing left, shot on the hop when it faced him)
             if (hungHop)
             {
-                wait = wait || SligBackFor(slig, here.mX) < 40;
+                // (the Slig of the floor under it: walking away, for the hop, the hang and the let go, some 60 frames: hung at
+                // 1737,359 he is in its sight when it faces him. Stood in its pause at 1562,460 with its back to him (the pause
+                // left counted as 30 frames and more), it turned 6 frames into the hop and shot him off the ledge, and the hop
+                // was banned for the visit: 6 deaths in the lobby and Mudokons #23007 #23008 #23018 given up (c48 seed 2, fe/d4))
+                const bool under = std::abs(slig.mY - here.mY) > 10;
+                wait = wait || SligBackFor(slig, here.mX) < (under ? 60 : 40) || (under && slig.mMotion != 2);
                 continue;
             }
             if (bot.IsAe() && bot.SavesMudokons() && first.mKind == EdgeKind::eRunJump && !toHoist)
@@ -27607,6 +27612,43 @@ TaskStep MudLeverTask::Next(Bot& bot, const std::string& lastFailed)
     return TaskStep::Do(Prim::Wait(1));
 }
 
+bool RescueTask::ZulagSevenGroupRide(const Bot& bot) const
+{
+    return bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Nav().Input().mPath == 6 && mAllHear && mLeadTo < 0 && mBlindRide >= 0 && mBlindStop >= 0 &&
+           bot.Nav().Nodes()[mBlindStop].mLiftStop >= 0;
+}
+
+std::vector<const Entity*> RescueTask::BlindGroupBy(const World& world, const Entity& mud, s32 reach)
+{
+    std::vector<const Entity*> group;
+    const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
+    const s32 y = mud.mLive ? mud.mLiveY : mud.mY2;
+    for (const Entity& e : world.mEntities)
+    {
+        if (e.mKind == EntityKind::eMudokon && e.mBlind && e.mLive && !e.mGone && e.mHalf == mud.mHalf && std::abs(e.mLiveY - y) <= 10 && std::abs(e.mLiveX - x) <= reach)
+        {
+            group.push_back(&e);
+        }
+    }
+    return group;
+}
+
+const Entity* RescueTask::BlindAheadOf(const World& world, const Entity& mud, s32 y, s32 dir)
+{
+    const Entity* front = nullptr;
+    s32 frontX = mud.mLive ? mud.mLiveX : mud.CentreX();
+    for (const Entity& e : world.mEntities)
+    {
+        if (&e != &mud && e.mKind == EntityKind::eMudokon && e.mBlind && e.mLive && !e.mGone && e.mFollowing && e.mHalf == mud.mHalf && std::abs(e.mLiveY - y) <= 10 &&
+            (e.mLiveX - frontX) * dir > 0)
+        {
+            front = &e;
+            frontX = e.mLiveX;
+        }
+    }
+    return front;
+}
+
 bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, const std::string& lastFailed, TaskStep& step)
 {
     const NavGraph& nav = bot.Nav();
@@ -27643,6 +27685,12 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
         mRecruit.reset();
         mBlindPhase = 2;
         mBlindWaits = 0;
+        // (the all o' ya said to a group before its follow me: on to wait for them all to face their way, ZulagSevenGroupRide)
+        if (mBlindFaceHelloing)
+        {
+            mBlindFaceHelloing = false;
+            mBlindPhase = 10;
+        }
         // (it listens to the hello said from elsewhere: the follow me from where it was to be told from)
         if (mBlindHelloing)
         {
@@ -28060,6 +28108,11 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
                     if (behind && mBlindLiftWaits < 12)
                     {
                         mBlindLiftWaits++;
+                        // (Zulag 7: these waits aren't tries, the 8 of them were used up by the 12 waits)
+                        if (ZulagSevenGroupRide(bot))
+                        {
+                            mBlindTries--;
+                        }
                         step = TaskStep::Do(Prim::Wait(10));
                         return false;
                     }
@@ -28158,6 +28211,8 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
             mBlindHello = -1;
             mBlindHelloing = false;
             mBlindHelloChecked = false;
+            mBlindFaceHellos = 0;
+            mBlindFaceWaits = 0;
             bot.Log("leading the blind Mudokon from " + std::to_string(mudX) + (mBlindDir < 0 ? " left" : " right") + " to " + std::to_string(nav.Nodes()[mBlindStop].mX) + "," + std::to_string(nav.Nodes()[mBlindStop].mY) + (mBlindTrap >= 0 ? ", a trap door" : "") +
                     (mBlindTalk >= 0 ? ", told from " + std::to_string(nav.Nodes()[mBlindTalk].mX) + "," + std::to_string(nav.Nodes()[mBlindTalk].mY) : ""));
             if (mBlindTalk >= 0)
@@ -28166,6 +28221,50 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
                 mBlindPhase = 8;
                 return LeadBlind(bot, mud, portal, lastFailed, step);
             }
+            if (ZulagSevenGroupRide(bot) && BlindGroupBy(world, mud, 4 * cell).size() >= 2)
+            {
+                mBlindPhase = 10;
+                return LeadBlind(bot, mud, portal, lastFailed, step);
+            }
+            mRecruit = std::make_unique<RecruitTask>(mMud);
+            mRecruit->SetSide(mBlindDir);
+            mBlindPhase = 1;
+            mBlindAhead = false;
+            return LeadBlind(bot, mud, portal, lastFailed, step);
+        }
+
+        case 10: // (AE, saving them, the Brewery's Zulag 7) a group to ride a lift together: all listening and facing their way first
+        {
+            // (c46: #1000 and #3003 both at 1537,1500, #3003 facing away; it turned at the follow me and set off 60 frames
+            // after #1000, the wait said as #1000 came onto the lift of 1625..1701 left it at 1562, and each follow me after
+            // that walked the one on the lift back off it towards him: the two swapped places until they were given up)
+            const std::vector<const Entity*> group = BlindGroupBy(world, mud, 4 * cell);
+            bool deaf = false;
+            bool ready = true;
+            for (const Entity* e : group)
+            {
+                deaf = deaf || e->mState / 100 != 4;
+                ready = ready && e->mState / 100 == 4 && !e->mLiveMoving && e->mLiveFacingLeft == (mBlindDir < 0);
+            }
+            if (deaf && mBlindFaceHellos < 3)
+            {
+                mBlindFaceHellos++;
+                bot.Log("all o' ya, said to the " + std::to_string(group.size()) + " blind Mudokons by the lift before the follow me");
+                mRecruit = std::make_unique<RecruitTask>(mMud);
+                mRecruit->SetSide(mBlindDir);
+                mRecruit->SetAll(true);
+                mRecruit->SetHelloOnly(true);
+                mBlindFaceHelloing = true;
+                mBlindPhase = 1;
+                mBlindAhead = false;
+                return LeadBlind(bot, mud, portal, lastFailed, step);
+            }
+            if (!ready && ++mBlindFaceWaits < 150)
+            {
+                step = TaskStep::Do(Prim::Wait(1));
+                return false;
+            }
+            bot.Log("the " + std::to_string(group.size()) + " blind Mudokons by the lift " + (ready ? "listen, facing their way" : "not all facing their way") + ": follow me (" + std::to_string(mBlindFaceWaits) + " frames waited)");
             mRecruit = std::make_unique<RecruitTask>(mMud);
             mRecruit->SetSide(mBlindDir);
             mBlindPhase = 1;
@@ -28344,6 +28443,42 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
                 }
                 mBlindDrill = 0;
             }
+            // (AE, saving them, the Brewery's Zulag 7: all o' ya led onto a lift to be ridden together, the follow me only once
+            // every blind one by it listens and faces the way they go, so that they set off together. c46: #1000 and #3003
+            // both at 1537,1500, #3003 facing away; it turned at the follow me and set off 60 frames behind, the wait said as
+            // #1000 came onto the lift of 1625..1701 left it at 1562, and each follow me after that walked the one on the
+            // lift back off it towards him, the two swapping places until they were given up)
+            if (ZulagSevenGroupRide(bot) && BlindGroupBy(world, mud, 4 * cell).size() >= 2)
+            {
+                std::vector<const Entity*> group = BlindGroupBy(world, mud, 4 * cell);
+                bool deaf = false;
+                bool ready = true;
+                for (const Entity* e : group)
+                {
+                    deaf = deaf || e->mState / 100 != 4;
+                    ready = ready && e->mState / 100 == 4 && !e->mLiveMoving && e->mLiveFacingLeft == (mBlindDir < 0);
+                }
+                if (deaf && mBlindFaceHellos < 3)
+                {
+                    mBlindFaceHellos++;
+                    bot.Log("all o' ya, said to the " + std::to_string(group.size()) + " blind Mudokons by the lift before the follow me");
+                    mRecruit = std::make_unique<RecruitTask>(mMud);
+                    mRecruit->SetSide(mBlindDir);
+                    mRecruit->SetRemote(true);
+                    mRecruit->SetAll(true);
+                    mRecruit->SetHelloOnly(true);
+                    mBlindHelloing = true;
+                    mBlindPhase = 1;
+                    mBlindAhead = false;
+                    return LeadBlind(bot, mud, portal, lastFailed, step);
+                }
+                if (!ready && ++mBlindFaceWaits < 150)
+                {
+                    step = TaskStep::Do(Prim::Wait(1));
+                    return false;
+                }
+                bot.Log("the " + std::to_string(group.size()) + " blind Mudokons by the lift " + (ready ? "listen, facing their way" : "not all facing their way") + ": follow me (" + std::to_string(mBlindFaceWaits) + " frames waited)");
+            }
             mRecruit = std::make_unique<RecruitTask>(mMud);
             mRecruit->SetSide(mBlindDir);
             mRecruit->SetRemote(true);
@@ -28393,6 +28528,23 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
                     return false;
                 }
                 mGo.reset();
+            }
+            // (AE, saving them, FeeCo's path 5: one in front of it on the floor where it is to stop, the other of two that follow,
+            // is the one led from here on. The ledge pair #2006 #2007, called down to 1912,720 and led on to the portal's floor
+            // at 1987,880: the one not talked to set off first, fell onto that floor and walked on off its end at 2005 into the
+            // pit to 980, the wait said by the other at 1950, too late; a Mudokon died and #2007 was given up (c48 from ender
+            // 14, seed 2, fe/d5))
+            if (bot.IsAe() && bot.SavesMudokons() && world.mFeeco && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && bot.Abe().mPath == 5)
+            {
+                const Entity* front = BlindAheadOf(world, mud, stop.mY, mBlindDir);
+                if (front)
+                {
+                    bot.Log("the blind Mudokon#" + std::to_string(front->mId) + " at " + std::to_string(front->mLiveX) + "," + std::to_string(front->mLiveY) + " is ahead of #" + std::to_string(mud.mId) +
+                            " on the floor it stops on: leading that one");
+                    mMud = front->mId;
+                    step = TaskStep::Do(Prim::Wait(1));
+                    return false;
+                }
             }
             const s32 ahead = (stop.mX - mudX) * mBlindDir;
             // (AE, saving them: to stop on a trap door, wait is said half a cell short of its cell, not a cell and a half: it
@@ -34232,6 +34384,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
         }
         mTargets = Domain::FlierTargets(nav.Input(), here, *spawner);
+        // (AE, saving them, the Brewery's path 3: for the Slogs of a stretch of the floor under Zulag 8's pens, and only
+        // them, thrown at as mines are. "Take him back along your path, killing the Sloggie and Slogs".)
+        if (mBurstX != 0)
+        {
+            mTargets = Domain::SlogTargets(nav.Input(), world, mBurstX, mBurstY);
+        }
         mTargetsIn = 30;
         mKilled = world.mFleechKilled.size();
     }
@@ -34304,6 +34462,11 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     }
     const Entity* lock = lockEntity && world.Switch(lockEntity->mSwitch) == 0 ? lockEntity : nullptr;
     const bool nothingLeft = mOrb ? !orb : mLock ? !lock && targets.empty() : lever ? world.Switch(lever->mSwitch) != mLeverWas : targets.empty();
+    // (burst for a lever it did not get pulled, below: that is the end of it)
+    if (!flown.mLive && lever && !nothingLeft && mShot >= 8 && mGiveUpChants > 0)
+    {
+        return TaskStep::Failed("the flying Slig does not get the lever pulled");
+    }
     if (!flown.mLive)
     {
         // Abe: before it is his, or after it is gone
@@ -34463,6 +34626,24 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         // (nor once its Sligs are got: Zulag 11, the lever at 2008,1173 after the three Sligs of floor 1400, by the
         // flying Slig at 1931,1400 by it. Burst there, the next one came from 1056,425 past the Sligs of the
         // background and was shot each time.)
+        // (AE, saving them, the Brewery's path 3: a pen's lever pulled, its Mudokon waited for to drop, which its timer does a
+        // little after. Planned again at once, the trap door still shut, the lever was pulled back each time.)
+        if (lever && mPhase != 3 && mPenWait < 240 && Domain::IsPenLever(nav.Input(), world, *lever))
+        {
+            bool up = false;
+            for (const Entity& e : world.mEntities)
+            {
+                up = up || (e.mKind == EntityKind::eMudokon && !e.mGone && e.mLive && std::abs(e.mLiveX - (lever->CentreX() + 49)) <= 30 && e.mLiveY <= 650);
+            }
+            if (up)
+            {
+                if (mPenWait++ == 0)
+                {
+                    bot.Log("the lever is pulled: its Mudokon waited for to drop");
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+        }
         if (mPhase != 3 && bot.PlanLater("FlierSpawner#" + std::to_string(mSpawner) + " "))
         {
             bot.Log(std::string(mOrb ? "the orb is gone" : lock ? "the lock is open" : lever ? "the lever is pulled" : "no Slig left for it") + ": the flying Slig is kept for what the plan has for it next");
@@ -34556,9 +34737,19 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     }
     else if (lever && !orb)
     {
-        pull = FlierFlight::LeverPull(lever->CentreX(), lever->mY2 - 4, mShot % 2 == 1);
+        pull = Domain::FlierLeverPull(nav.Input(), world, *lever, mShot % 2 == 1);
         if (mShot >= 8)
         {
+            // (AE, saving them, the Brewery's path 3: burst first, not left in it: he stood in his trance at the spawner and
+            // every walk after was stuck. Zulag 8, the lever of 27 at 2963.)
+            if (flown.mLive && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 3 && mGiveUpChants < 600)
+            {
+                if (mGiveUpChants++ == 0)
+                {
+                    bot.Log("the flying Slig does not get the lever pulled: bursting it");
+                }
+                return TaskStep::Do(Prim::Wait(1, Btn::eChant));
+            }
             return TaskStep::Failed("the flying Slig does not get the lever pulled");
         }
     }
@@ -35533,7 +35724,9 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         const std::vector<NavLine> gates = FartFlight::Gates(nav.Input(), flown.mHalf, &world);
         // (to a little way out from where it waits: it faces the way it flies, so it is to come to that place
         // flying at the Slig)
-        bool way = Domain::FlierWay(nav.Input(), flown.mHalf, bx, by, shot.mWaitX + (shot.mFaceLeft ? kFlierRunIn : -kFlierRunIn), shot.mWaitY, &gates, mWay, &bot.GetWorld());
+        // (a lever pulled from nearer in, Domain::FlierLeverPull: a shorter run in)
+        const s32 runIn = lever && !orb && std::abs(shot.mX - lever->CentreX()) < FlierFlight::kLeverAlong ? Domain::kNearRunIn : kFlierRunIn;
+        bool way = Domain::FlierWay(nav.Input(), flown.mHalf, bx, by, shot.mWaitX + (shot.mFaceLeft ? runIn : -runIn), shot.mWaitY, &gates, mWay, &bot.GetWorld());
         // (AE, saving them: none from where it hangs, tucked in under the end of a ledge, but one from a little way out:
         // out there first. The Barracks' path 7: waiting at 867,642 under the ledge of 620 for Slig#5005, there was no way
         // from there to anywhere, every throw of all three rounds was given up in six frames, and Slig#5005 was left.)
@@ -35542,7 +35735,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         {
             const s32 nx = bx + kNudges[i][0];
             const s32 ny = by + kNudges[i][1];
-            if (Domain::FlierWay(nav.Input(), flown.mHalf, nx, ny, shot.mWaitX + (shot.mFaceLeft ? kFlierRunIn : -kFlierRunIn), shot.mWaitY, &gates, mWay, &bot.GetWorld()))
+            if (Domain::FlierWay(nav.Input(), flown.mHalf, nx, ny, shot.mWaitX + (shot.mFaceLeft ? runIn : -runIn), shot.mWaitY, &gates, mWay, &bot.GetWorld()))
             {
                 way = true;
                 mWay.insert(mWay.begin(), {nx, ny});

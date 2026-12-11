@@ -1422,7 +1422,9 @@ void QuikSave::LoadActive(BaseMap& map)
 
 void QuikSave::SaveToMemory_4C91A0(Quicksave& pSave, BaseMap& map)
 {
-    if (gAbe->mHealth > FP_FromInteger(0))
+    // (no Abe, nothing saved, as AO's DoQuicksave: GameEnderController deletes him at the ending, and a save there read
+    // through a null gAbe)
+    if (gAbe && gAbe->mHealth > FP_FromInteger(0))
     {
         QuikSave::SaveWorldInfo(&pSave.mWorldInfo, map);
         pSave.mSwitchStates = gSwitchStates;

@@ -20,6 +20,8 @@ static const s32 kFlierReach = 1200;
 static const s32 kMineBlast = 95;
 // How far to each side of its point a flying Slig is, for what it flies past (17, and a little)
 static const s32 kFlierSide = 20;
+// (FlierBombTask's run in to where it waits, kFlierRunIn there)
+static const s32 kFlierRunIn = 25;
 // How far over and under its point it is, for the floors it flies in beside
 static const s32 kFlierOver = 24;
 static const s32 kFlierUnder = 8;
@@ -4749,6 +4751,7 @@ struct Domain::Builder final
     void DrillSlogs();
     void Orbs();
     void Fliers();
+    void PenDrops();
     void SligLocks();
     void BrewMachines();
     void PantsSligs();
@@ -5271,6 +5274,7 @@ Domain Domain::Builder::Run()
     BreweryHealRings();
     SickGathers();
     TrapGathers();
+    PenDrops();
     FeecoBlindLedge();
     BreweryGasHazards();
     return mD;
@@ -5654,6 +5658,139 @@ void Domain::Builder::SickGathers()
     group.mEdge = stage;
     group.mGroup = all;
     add("Lead the Mudokons" + names + " from " + std::to_string(stageAt.mX) + "," + std::to_string(stageAt.mY) + " to BirdPortal#" + std::to_string(lead->mPortal) + " together", pre, gives, cost, group);
+}
+
+// AE, saving them, the Brewery's path 3 (Zulag 8): the Mudokons on the trap doors of the pens, which the flying Slig's pulls of
+// the pen levers drop to the floor (Fliers), are gathered from the right and led to the portal together (eSickGroup,
+// SickGroupTask), once each stretch of Slogs on that floor has had a flying Slig burst over it (Fliers, Key::PenSlogs): a
+// chant at the portal lets out the Sloggies by it (switch 6). "As Abe, go back left, picking up Mudokons as you go, then chant
+// all 4 free at the end." Their rescues one at a time, and their own pulls of the levers (they are scrubbing and don't), are
+// left out.
+void Domain::Builder::PenDrops()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 3)
+    {
+        return;
+    }
+    PenGroup group;
+    if (!Domain::PenDrops(d, world, group))
+    {
+        return;
+    }
+    DomainStep step;
+    step.mKind = StepKind::eSickGroup;
+    step.mEntity = group.mLead;
+    step.mOther = group.mPortal;
+    step.mGroup = group.mMuds;
+    std::string names;
+    for (const u32 id : group.mMuds)
+    {
+        names += " #" + std::to_string(id);
+    }
+    add("Lead the Mudokons" + names + " dropped from the pens to BirdPortal#" + std::to_string(group.mPortal) + " together", group.mPre, group.mGives, 1500, step);
+}
+
+bool Domain::PenDrops(Domain& d, const World& world, PenGroup& group)
+{
+    group = PenGroup{};
+    std::vector<std::size_t> drops;
+    std::set<u32> muds;
+    for (std::size_t i = 0; i < d.mActions.size(); i++)
+    {
+        const DomainStep& st = d.mSteps[d.mActions[i].mTag];
+        // (or one dropped already, on the floor under the pens: led with the rest, past the Slogs once they are burst. Left
+        // to their own rescues, Abe waited on the ledge of 1062 for the Slogs below to leap, for good.)
+        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
+        const s32 mudX = mud && mud->mLive ? mud->mLiveX : mud ? mud->CentreX() : 0;
+        const s32 mudY = mud && mud->mLive ? mud->mLiveY : mud ? mud->mY2 : 0;
+        const bool dropped = mud && mudY >= 700 && mudY <= 745 && mudX >= 850 && mudX <= 2150;
+        if (!mud || (d.mActions[i].mName.find(", dropped through its trap door first") == std::string::npos && !dropped) || d.mStart.Has({Key::Mud(st.mEntity), 1}))
+        {
+            continue;
+        }
+        muds.insert(st.mEntity);
+        // (in the group only where each switch it wants that is not so yet is one a flying Slig sets: Zulag 8's pen of
+        // switch 19, whose lever is past the motion detector's tunnel, is left)
+        bool pulled = true;
+        for (const Goap::Fact& f : d.mActions[i].mPre)
+        {
+            if (f.mKey < Key::Switch(0) || f.mKey >= Key::Switch(256) || d.mStart.Has(f))
+            {
+                continue;
+            }
+            bool given = false;
+            for (const Goap::Action& a : d.mActions)
+            {
+                given = given || (d.mSteps[a.mTag].mKind == StepKind::eFlierPull && std::find(a.mEffects.begin(), a.mEffects.end(), f) != a.mEffects.end());
+            }
+            pulled = pulled && given;
+        }
+        if (pulled)
+        {
+            drops.push_back(i);
+        }
+    }
+    const Goap::Fact never{Key::Switch(255), 7};
+    for (Goap::Action& a : d.mActions)
+    {
+        const DomainStep& st = d.mSteps[a.mTag];
+        if ((st.mKind == StepKind::eRescue && muds.count(st.mEntity) != 0) || a.mName.rfind("Have Mudokon#", 0) == 0)
+        {
+            a.mPre.push_back(never);
+        }
+    }
+    // (the Slogs of the floor they are led over, and the Sloggie of 2534 by the ledge he comes down from: woken as he went by
+    // it, it ran along the floor after him and he died six times there, the group given up on)
+    const std::vector<std::pair<s32, s32>> slogs = PenSlogs(world);
+    const auto slogsFor = [&](s32, std::vector<Goap::Fact>& pre)
+    {
+        for (std::size_t i = 0; i < slogs.size(); i++)
+        {
+            pre.push_back({Key::PenSlogs(static_cast<s32>(i)), 1});
+        }
+    };
+    if (drops.size() < 2)
+    {
+        // (one left: its own rescue, once the Slogs are burst)
+        if (drops.size() == 1)
+        {
+            Goap::Action& a = d.mActions[drops.front()];
+            a.mPre.erase(std::remove(a.mPre.begin(), a.mPre.end(), never), a.mPre.end());
+            slogsFor(world.Find(d.mSteps[a.mTag].mEntity)->CentreX(), a.mPre);
+        }
+        return false;
+    }
+    // (the one furthest right first, and the one nearest the portal leads)
+    std::sort(drops.begin(), drops.end(), [&](std::size_t a, std::size_t b)
+              { return world.Find(d.mSteps[d.mActions[a].mTag].mEntity)->CentreX() > world.Find(d.mSteps[d.mActions[b].mTag].mEntity)->CentreX(); });
+    for (const std::size_t i : drops)
+    {
+        const Goap::Action& a = d.mActions[i];
+        for (const Goap::Fact& f : a.mPre)
+        {
+            if (f == never || (f.mKey == Key::kRegion && i != drops.front()) || std::find(group.mPre.begin(), group.mPre.end(), f) != group.mPre.end())
+            {
+                continue;
+            }
+            group.mPre.push_back(f);
+        }
+        for (const Goap::Fact& f : a.mEffects)
+        {
+            if (std::find(group.mGives.begin(), group.mGives.end(), f) == group.mGives.end())
+            {
+                group.mGives.push_back(f);
+            }
+        }
+        group.mMuds.push_back(d.mSteps[a.mTag].mEntity);
+    }
+    slogsFor(world.Find(group.mMuds.front())->CentreX(), group.mPre);
+    const DomainStep& lead = d.mSteps[d.mActions[drops.back()].mTag];
+    group.mLead = lead.mEntity;
+    group.mPortal = lead.mOther;
+    return true;
 }
 
 // AE, saving them, the Brewery's path 5 (Zulag 6): the five of 525..699,880, whose only way to their portal (#8002, 1375,620)
@@ -13640,6 +13777,82 @@ bool Domain::BackgroundShooters(const NavGraph& nav, const World& world, s32 nod
     return false;
 }
 
+bool Domain::FallOntoGreeters(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    if (e.mKind != EdgeKind::eFall)
+    {
+        return false;
+    }
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (to.mY <= from.mY + 30)
+    {
+        return false;
+    }
+    bool hoist = false;
+    for (s32 k = 0; k < from.mEdgeCount; k++)
+    {
+        const NavEdge& h = nav.Edges()[from.mFirstEdge + k];
+        hoist = hoist || (h.mKind == EdgeKind::eHoistDown && nav.Nodes()[h.mTo].mLine == to.mLine);
+    }
+    if (!hoist)
+    {
+        return false;
+    }
+    for (const Entity& g : world.mEntities)
+    {
+        if (g.mKind == EntityKind::eGreeter && !g.mGone && g.mLive && g.mHalf == to.mHalf && std::abs(g.mLiveY - to.mY) <= 30 && std::abs(g.mLiveX - to.mX) <= 200 &&
+            nav.CameraOf(g.mLiveX, g.mLiveY - 5) == nav.CameraOf(to.mX, to.mY - 5))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::HopOntoSligsLedge(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    if (e.mKind != EdgeKind::eHop || e.mHung)
+    {
+        return false;
+    }
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (std::abs(to.mY - from.mY) > 10 || to.mHidden || to.mHiddenStill)
+    {
+        return false;
+    }
+    // (the hop to hang may be off the next cell along: off the end of the shadow)
+    bool hang = false;
+    const s32 cell = NavGraph::GridStep(from.mHalf);
+    for (s32 step = -2; step <= 2 && !hang; step++)
+    {
+        const s32 n = nav.NodeAt(from.mX + step * cell, from.mY, from.mHalf, 8);
+        if (n < 0 || nav.Nodes()[n].mLine != from.mLine)
+        {
+            continue;
+        }
+        const NavNode& at = nav.Nodes()[n];
+        for (s32 k = 0; k < at.mEdgeCount; k++)
+        {
+            const NavEdge& h = nav.Edges()[at.mFirstEdge + k];
+            hang = hang || (h.mKind == EdgeKind::eHop && h.mHung && std::abs(nav.Nodes()[h.mTo].mX - to.mX) <= 50 && nav.Nodes()[h.mTo].mY > to.mY + 30);
+        }
+    }
+    if (!hang)
+    {
+        return false;
+    }
+    for (const SligAt& s : world.mSligs)
+    {
+        if (!s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 10 && std::abs(s.mX - to.mX) <= 250 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Domain::IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, const NavEdge& e)
 {
     return InZSight(nav, sights, e.mTo) && !InZSight(nav, sights, e.mFrom) && !nav.Nodes()[e.mFrom].mRide;
@@ -18328,6 +18541,65 @@ void Domain::Builder::Fliers()
         const std::vector<NavLine> shut = FartFlight::Gates(nav.Input(), spawner.mHalf, &world, &which);
         const s32 fromX = spawner.CentreX();
         const s32 fromY = (spawner.mY1 + spawner.mY2) / 2;
+        // (AE, saving them, the Brewery's path 3 (Zulag 8): a lever it gets to once gates something here opens are open, as
+        // well as one it gets to as things are: FlierOpens)
+        const bool pens = mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 3;
+        const std::vector<std::pair<s32, s32>> penSlogs = pens ? PenSlogs(world) : std::vector<std::pair<s32, s32>>{};
+        // (and first a lever he has no use of himself, on no floor of his, pulled by the flying Slig all the same: the gate it
+        // opens is then one something here opens for the others. Zulag 8's Lever#7001 of switch 23 on the top of the wall at
+        // 825..850,460, for the slam door at 975,340 between the pens of 22 and 21, "pulling levers to open gates".)
+        for (const Entity& lever : pens ? world.mEntities : NoneOf<Entity>())
+        {
+            if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mSwitch >= 256 || lever.mHalf != spawner.mHalf || world.Switch(lever.mSwitch) != 0 ||
+                std::abs(lever.CentreX() - fromX) + std::abs(lever.mY2 - fromY) > 2 * kFlierReach)
+            {
+                continue;
+            }
+            bool own = false;
+            for (const Goap::Action& a : d.mActions)
+            {
+                own = own || (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == lever.mId);
+            }
+            if (own || (wantsOn && lever.mSwitch == spawner.mSwitch))
+            {
+                continue;
+            }
+            bool way = false;
+            for (s32 side = 0; side < 2 && !way; side++)
+            {
+                const FlierFlight::Shot pull = FlierLeverPull(nav.Input(), world, lever, side == 1);
+                std::vector<std::pair<s32, s32>> corners;
+                way = FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, pull.mX, pull.mY, &shut, corners, &world);
+            }
+            std::map<s32, s32> set = FlierOpens(nav.Input(), world, spawner.mHalf, d.mActions);
+            set.erase(lever.mSwitch);
+            if (way)
+            {
+                set.clear();
+            }
+            else if (!FlierOpensWay(nav.Input(), world, spawner.mHalf, fromX, fromY, lever, set))
+            {
+                continue;
+            }
+            std::vector<Goap::Fact> pre{regionFact(wayIn), {Key::Switch(lever.mSwitch), 0}};
+            for (const auto& [sw, value] : set)
+            {
+                pre.push_back({Key::Switch(sw), value});
+            }
+            if (wantsOn)
+            {
+                pre.push_back({Key::Switch(spawner.mSwitch), 1});
+            }
+            std::vector<Goap::Fact> effects{{Key::Switch(lever.mSwitch), 1}};
+            effects.insert(effects.end(), flierGone.begin(), flierGone.end());
+            DomainStep pull;
+            pull.mKind = StepKind::eFlierPull;
+            pull.mEntity = spawner.mId;
+            pull.mOther = lever.mId;
+            pull.mEdge = spot;
+            add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, a lever of no floor of his", pre, effects, 700, pull);
+        }
+        const std::map<s32, s32> opens = pens ? FlierOpens(nav.Input(), world, spawner.mHalf, d.mActions) : std::map<s32, s32>{};
         for (const Entity& lever : world.mEntities)
         {
             // (as far as a Slig it bombs: Zulag 11's at 1962,1200, the way on, "go up after the door marked 'A', kill
@@ -18339,9 +18611,32 @@ void Domain::Builder::Fliers()
             bool way = false;
             for (s32 side = 0; side < 2 && !way; side++)
             {
-                const FlierFlight::Shot pull = FlierFlight::LeverPull(lever.CentreX(), lever.mY2 - 4, side == 1);
+                const FlierFlight::Shot pull = FlierLeverPull(nav.Input(), world, lever, side == 1);
                 std::vector<std::pair<s32, s32>> corners;
                 way = FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, pull.mX, pull.mY, &shut, corners, &world);
+            }
+            // (the switches those gates want, but none the lever's own pull sets: Zulag 8's pen levers, past the gate of
+            // switch 27 that the lever by the spawner opens, "have him pull the right lever to drop the gate")
+            std::vector<Goap::Fact> opened;
+            if (!way && !opens.empty())
+            {
+                std::map<s32, s32> set = opens;
+                set.erase(lever.mSwitch);
+                for (const Goap::Action& a : d.mActions)
+                {
+                    for (const Goap::Fact& e : d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == lever.mId ? a.mEffects : std::vector<Goap::Fact>{})
+                    {
+                        if (e.mKey >= Key::Switch(0) && e.mKey < Key::Switch(256))
+                        {
+                            set.erase(static_cast<s32>(e.mKey - Key::Switch(0)));
+                        }
+                    }
+                }
+                way = FlierOpensWay(nav.Input(), world, spawner.mHalf, fromX, fromY, lever, set);
+                for (const auto& [sw, value] : way ? set : std::map<s32, s32>{})
+                {
+                    opened.push_back({Key::Switch(sw), value});
+                }
             }
             const std::string own = "Use " + std::string(EntityKindName(lever.mKind)) + "#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " o";
             const std::size_t count = d.mActions.size();
@@ -18357,6 +18652,13 @@ void Domain::Builder::Fliers()
                 for (const Goap::Fact& fact : d.mActions[ai].mPre)
                 {
                     if (fact.mKey != Key::kRegion)
+                    {
+                        pre.push_back(fact);
+                    }
+                }
+                for (const Goap::Fact& fact : opened)
+                {
+                    if (std::find_if(pre.begin(), pre.end(), [&fact](const Goap::Fact& p) { return p.mKey == fact.mKey; }) == pre.end())
                     {
                         pre.push_back(fact);
                     }
@@ -18381,8 +18683,72 @@ void Domain::Builder::Fliers()
                 {
                     pre.push_back({Key::Switch(orbGone), 1});
                 }
+                // (AE, saving them, the Brewery's path 3: a pen's lever once the Slogs of the floor under the pens are got.
+                // The grenades for them go off as far as 113 either side, and a Mudokon dropped from the pen of 22 stands at
+                // 962, 97 from the Slogs of 1059.)
+                for (std::size_t i = 0; IsPenLever(nav.Input(), world, lever) && i < penSlogs.size(); i++)
+                {
+                    if (penSlogs[i].first <= kPensRight + 150)
+                    {
+                        pre.push_back({Key::PenSlogs(static_cast<s32>(i)), 1});
+                    }
+                }
                 add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull " + name.substr(4), pre, effects, 700, pull);
             }
+        }
+        // (AE, saving them, the Brewery's path 3: the Slogs of the floor, each stretch of them got with the flying Slig's
+        // grenades (FlierBombTask::SetSlogBurst, Domain::SlogTargets): the Mudokons dropped from the pens are led over that
+        // floor (PenDrops). Zulag 8: "take him back along your path, killing the Sloggie and Slogs". Burst over them it was no
+        // use: a flying Slig burst by the chant (FlyingSlig::BlowUp) makes no blast.)
+        for (std::size_t i = 0; i < penSlogs.size(); i++)
+        {
+            // (over it, or a little to a side where a wall is too near for the flying Slig's side)
+            const s32 by = penSlogs[i].second - 25;
+            s32 bx = penSlogs[i].first;
+            std::map<s32, s32> set = opens;
+            bool near = false;
+            for (const s32 off : {0, -20, 20, -40, 40})
+            {
+                std::vector<std::pair<s32, s32>> corners;
+                if (!near && FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, penSlogs[i].first + off, by, &shut, corners, &world))
+                {
+                    near = true;
+                    bx = penSlogs[i].first + off;
+                    set.clear();
+                }
+            }
+            for (const s32 off : {0, -20, 20, -40, 40})
+            {
+                std::map<s32, s32> tried = opens;
+                if (!near && FlierOpensWayTo(nav.Input(), world, spawner.mHalf, fromX, fromY, {{penSlogs[i].first + off, by}}, tried))
+                {
+                    near = true;
+                    bx = penSlogs[i].first + off;
+                    set = tried;
+                }
+            }
+            if (!near)
+            {
+                continue;
+            }
+            std::vector<Goap::Fact> pre{regionFact(wayIn)};
+            for (const auto& [sw, value] : set)
+            {
+                pre.push_back({Key::Switch(sw), value});
+            }
+            if (wantsOn)
+            {
+                pre.push_back({Key::Switch(spawner.mSwitch), 1});
+            }
+            std::vector<Goap::Fact> effects{{Key::PenSlogs(static_cast<s32>(i)), 1}};
+            effects.insert(effects.end(), flierGone.begin(), flierGone.end());
+            DomainStep slogBurst;
+            slogBurst.mKind = StepKind::eFlierPull;
+            slogBurst.mEntity = spawner.mId;
+            slogBurst.mOther = 0;
+            slogBurst.mEdge = spot;
+            slogBurst.mGroup = {static_cast<u32>(bx), static_cast<u32>(penSlogs[i].second)};
+            add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " throw at the Slogs at " + std::to_string(bx) + "," + std::to_string(penSlogs[i].second), pre, effects, 700, slogBurst);
         }
         // (AE, saving them, the Barracks: a security orb on the screen of a bird portal, flown under and burst by. The
         // blast takes the orb with it (SecurityOrb::VTakeDamage dies of any), and the chant at that portal is not
@@ -20772,6 +21138,213 @@ bool Domain::OnFlierTargetsFloor(const NavGraph& nav, const FlierTarget& target,
     return !target.mMine && std::abs(n.mY - target.mFloorY) <= kFlierTargetY && std::abs(n.mX - target.mX) <= kFlierTargetX;
 }
 
+std::map<s32, s32> Domain::FlierOpens(const NavInput& in, const World& world, bool half, const std::vector<Goap::Action>& actions)
+{
+    // (each switch to the one value that opens all of its shut ones; one that some of them want one way and others the other
+    // way is left out, and so is one no action sets that way)
+    std::map<s32, s32> opens;
+    std::set<s32> torn;
+    for (const NavFeature& f : in.mFeatures)
+    {
+        if (f.mHalf != half || (f.mKind != FeatureKind::eBarrier && f.mKind != FeatureKind::eTrapDoor) || f.mSwitch <= 1 || f.mSwitch >= 256 || (world.Switch(f.mSwitch) != 0) == f.mStartClosed)
+        {
+            continue;
+        }
+        const s32 value = f.mStartClosed ? 1 : 0;
+        const auto it = opens.find(f.mSwitch);
+        if (it != opens.end() && it->second != value)
+        {
+            torn.insert(f.mSwitch);
+        }
+        opens[f.mSwitch] = value;
+    }
+    for (auto it = opens.begin(); it != opens.end();)
+    {
+        bool given = false;
+        for (const Goap::Action& a : actions)
+        {
+            given = given || std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(it->first), it->second}) != a.mEffects.end();
+        }
+        it = torn.count(it->first) != 0 || !given ? opens.erase(it) : std::next(it);
+    }
+    return opens;
+}
+
+FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world, const Entity& lever, bool fromRight)
+{
+    FlierFlight::Shot pull = FlierFlight::LeverPull(lever.CentreX(), lever.mY2 - 4, fromRight);
+    if (!in.mIsAe || !in.mSaves || !world.mBrewery || in.mPath != 3)
+    {
+        return pull;
+    }
+    // (AE, saving them, the Brewery's path 3: a lever with a wall on the side it is pulled from nearer than the pull, the
+    // flying Slig's run in to it (FlierBombTask's 25) and its side leave room for: from nearer in, with a shorter run in, and
+    // the game takes it to the pull by itself. Zulag 8's pen levers, 62 and 63 from the walls of their pens, and the lever of
+    // 27 at 2963, 88 from the wall at 2875: from 46 its run in was into the wall, and from 15 off it did not find the lever
+    // at 11 off where it stopped.)
+    const s32 room = FlierFlight::kLeverAlong + kFlierRunIn + kFlierSide;
+    bool walled = false;
+    for (const NavLine& line : in.mLines)
+    {
+        if (line.mX1 != line.mX2 || (line.mType != 1 && line.mType != 2) || pull.mY < std::min(line.mY1, line.mY2) || pull.mY > std::max(line.mY1, line.mY2))
+        {
+            continue;
+        }
+        const s32 off = fromRight ? line.mX1 - lever.CentreX() : lever.CentreX() - line.mX1;
+        walled = walled || (off > 0 && off < room);
+    }
+    if (walled)
+    {
+        pull.mX = lever.CentreX() + (fromRight ? kNearPullRight : -kNearPullLeft);
+        pull.mWaitX = pull.mX;
+    }
+    return pull;
+}
+
+bool Domain::FlierOpensWay(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const Entity& lever, std::map<s32, s32>& set)
+{
+    // (from either side)
+    std::vector<std::pair<s32, s32>> to;
+    for (s32 side = 0; side < 2; side++)
+    {
+        const FlierFlight::Shot pull = FlierLeverPull(in, world, lever, side == 1);
+        to.push_back({pull.mX, pull.mY});
+    }
+    return FlierOpensWayTo(in, world, half, fromX, fromY, to, set);
+}
+
+bool Domain::FlierOpensWayTo(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const std::vector<std::pair<s32, s32>>& to, std::map<s32, s32>& set)
+{
+    // Whether it flies to one of the places with the switches of set as they are there
+    const auto flies = [&](const std::map<s32, s32>& with)
+    {
+        World w = world;
+        for (const auto& [sw, value] : with)
+        {
+            w.mSwitches[sw] = static_cast<s8>(value);
+        }
+        const std::vector<NavLine> shut = FartFlight::Gates(in, half, &w);
+        for (const std::pair<s32, s32>& at : to)
+        {
+            std::vector<std::pair<s32, s32>> corners;
+            if (FlierWay(in, half, fromX, fromY, at.first, at.second, &shut, corners, &w))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (set.empty() || !flies(set))
+    {
+        set.clear();
+        return false;
+    }
+    // (then only those of them it can't do without, each left out in turn)
+    for (auto it = set.begin(); it != set.end();)
+    {
+        std::map<s32, s32> fewer = set;
+        fewer.erase(it->first);
+        if (flies(fewer))
+        {
+            it = set.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    return true;
+}
+
+bool Domain::IsPenLever(const NavInput& in, const World& world, const Entity& lever)
+{
+    return in.mIsAe && in.mSaves && world.mBrewery && in.mPath == 3 && lever.mKind == EntityKind::eLever && lever.mY2 >= 600 && lever.mY2 <= 640 && lever.CentreX() >= kPensLeft &&
+           lever.CentreX() <= kPensRight;
+}
+
+std::vector<Domain::FlierTarget> Domain::SlogTargets(const NavInput& in, const World& world, s32 x, s32 y)
+{
+    std::vector<FlierTarget> targets;
+    u32 id = 0;
+    for (const SlogAt& slog : world.mSlogs)
+    {
+        id++;
+        if (std::abs(slog.mY - y) > 25 || std::abs(slog.mX - x) > 200)
+        {
+            continue;
+        }
+        // (never with a Mudokon in the blast: a grenade's goes 113 either side)
+        bool mudNear = false;
+        for (const Entity& e : world.mEntities)
+        {
+            const s32 ex = e.mLive ? e.mLiveX : e.CentreX();
+            const s32 ey = e.mLive ? e.mLiveY : e.mY2;
+            mudNear = mudNear || (e.mKind == EntityKind::eMudokon && !e.mGone && std::abs(ex - slog.mX) <= 140 && std::abs(ey - slog.mY) <= 60);
+        }
+        if (mudNear)
+        {
+            continue;
+        }
+        // (the floor under it)
+        s32 floorY = -1;
+        s32 floorX1 = 0;
+        s32 floorX2 = 0;
+        for (const NavLine& line : in.mLines)
+        {
+            if (line.mType == 0 && line.mX1 != line.mX2 && std::min(line.mX1, line.mX2) <= slog.mX && std::max(line.mX1, line.mX2) >= slog.mX)
+            {
+                const s32 fy = line.mY1 + (line.mY2 - line.mY1) * (slog.mX - line.mX1) / (line.mX2 - line.mX1);
+                if (fy >= slog.mY - 10 && (floorY < 0 || fy < floorY))
+                {
+                    floorY = fy;
+                    floorX1 = std::min(line.mX1, line.mX2);
+                    floorX2 = std::max(line.mX1, line.mX2);
+                }
+            }
+        }
+        if (floorY < 0)
+        {
+            continue;
+        }
+        FlierTarget target;
+        target.mSlig = kSlogTarget + id;
+        target.mX = slog.mX;
+        target.mFloorY = floorY;
+        target.mMine = true;
+        target.mShots = FlierFlight::Shots(slog.mX, floorY, floorX1, floorX2);
+        targets.push_back(target);
+    }
+    return targets;
+}
+
+std::vector<std::pair<s32, s32>> Domain::PenSlogs(const World& world)
+{
+    // (the Slogs about on the bottom floor, 720, by where they are: those within 80 of the one before are one stretch, at
+    // their middle)
+    std::vector<s32> xs;
+    s32 y = 0;
+    for (const SlogAt& slog : world.mSlogs)
+    {
+        if (slog.mY >= 700 && slog.mY <= 740)
+        {
+            xs.push_back(slog.mX);
+            y = slog.mY;
+        }
+    }
+    std::sort(xs.begin(), xs.end());
+    std::vector<std::pair<s32, s32>> out;
+    std::size_t first = 0;
+    for (std::size_t i = 0; i < xs.size(); i++)
+    {
+        if (i + 1 == xs.size() || xs[i + 1] - xs[i] > 80)
+        {
+            out.push_back({(xs[first] + xs[i]) / 2, y});
+            first = i + 1;
+        }
+    }
+    return out;
+}
+
 bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s32 toX, s32 toY, const std::vector<NavLine>* shut, std::vector<std::pair<s32, s32>>& corners, const World* world)
 {
     corners.clear();
@@ -20845,7 +21418,11 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
         }
     }
     std::vector<FartFlight::Point> way;
-    if (!FartFlight::Route(in, half, FartFlight::Point{fromX, fromY}, FartFlight::Point{toX, toY}, 4000, way, nullptr, &more))
+    // (AE, saving them, the Brewery's path 3: as far again, past the pens and back along the top to the motion detector's
+    // tunnel and down to the last pen, some 4,300 from the spawner. Zulag 8: "Go through the tunnel at the end ... descend to
+    // drop the last Mudokon down".)
+    const s32 reach = in.mIsAe && in.mSaves && world && world->mBrewery && in.mPath == 3 ? 5500 : 4000;
+    if (!FartFlight::Route(in, half, FartFlight::Point{fromX, fromY}, FartFlight::Point{toX, toY}, reach, way, nullptr, &more))
     {
         // The way is looked for on a grid 25 wide, and a gap it fits through with little to spare may lie
         // between two of the grid's columns: looked for again with everything a little to one side. (The
@@ -20866,7 +21443,7 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
                 line.mX1 += shift;
                 line.mX2 += shift;
             }
-            if (FartFlight::Route(moved, half, FartFlight::Point{fromX + shift, fromY}, FartFlight::Point{toX + shift, toY}, 4000, way, nullptr, &movedMore))
+            if (FartFlight::Route(moved, half, FartFlight::Point{fromX + shift, fromY}, FartFlight::Point{toX + shift, toY}, reach, way, nullptr, &movedMore))
             {
                 for (FartFlight::Point& p : way)
                 {
