@@ -5540,7 +5540,12 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         if (e.mShaft >= 0)
         {
             const NavFeature& shaft = know->mNav.Input().mFeatures[e.mShaft];
-            if (world->LiftAtStop(shaft.mX1, shaft.mX2, shaft.mY1, shaft.mA != 0))
+            // (AE, saving them, the Barracks: not one off the platform of that same lift where it stands at that stop: he is on
+            // it, it is not a shaft under him. Block 2 (path 5): from 3887,1240 on the lift of 121 up to the ledge at 3937,1160,
+            // the only way back up to #5017 once lift 122 was left at 1158 by the rescue of #8000.)
+            const bool onIt = know->mNav.Input().mIsAe && know->mNav.Input().mSaves && world->mBarracks && from.mLiftStop >= 0 &&
+                              NavGraph::SameShaft(know->mNav.Input().mFeatures[from.mLiftStop], shaft) && from.mY == shaft.mY1;
+            if (!onIt && world->LiftAtStop(shaft.mX1, shaft.mX2, shaft.mY1, shaft.mA != 0))
             {
                 *refused = __LINE__;
                 return -1;

@@ -4224,6 +4224,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     {
         // A lift takes whoever stands on it: the ones that follow are waited for until they do
         bool off = false;
+        // (AE, saving them, the Barracks: one that stops a cell off the end of the lift he waits in the middle of: he steps to the
+        // far end, so that it comes on after him, and tells it again. Block 2's #5017, led to lift 122 at 4037,980, stood at
+        // 4087 for 600 frames. "Make them all "Follow me" to the very middle of the lift (say it repeatedly once they're beside
+        // you)".)
+        s32 farX = 0;
         for (const LiftAt& lift : bot.GetWorld().mLifts)
         {
             if (abe.mX < lift.mX1 || abe.mX > lift.mX2 || std::abs(lift.mY - abe.mY) > 10)
@@ -4232,8 +4237,24 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             for (const Entity& e : bot.GetWorld().mEntities)
             {
-                off = off || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (e.mLiveX < lift.mX1 || e.mLiveX > lift.mX2 || std::abs(e.mLiveY - lift.mY) > 10));
+                const bool out = e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (e.mLiveX < lift.mX1 || e.mLiveX > lift.mX2 || std::abs(e.mLiveY - lift.mY) > 10);
+                off = off || out;
+                if (out && std::abs(e.mLiveY - lift.mY) <= 10 && std::abs(e.mLiveX - (lift.mX1 + lift.mX2) / 2) <= 100)
+                {
+                    farX = e.mLiveX > lift.mX2 ? lift.mX1 + 14 : lift.mX2 - 14;
+                }
             }
+        }
+        if (off && farX != 0 && nav.Input().mIsAe && bot.SavesMudokons() && bot.GetWorld().mBarracks && mLeadWaits < 60 && mLeadWaits % 12 == 2)
+        {
+            mLeadWaits++;
+            mSteps--;
+            if (std::abs(abe.mX - farX) > 8)
+            {
+                bot.Log("the one he leads stops off the end of the lift: to its far end at " + std::to_string(farX) + ", and follow me again");
+                return TaskStep::Do(Prim::MoveTo(farX, Gait::eWalk));
+            }
+            return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
         }
         if (off && mLeadWaits < 60)
         {
@@ -12182,10 +12203,20 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // From here to the next such place
     std::size_t count = 1;
     bool endDuck = false;
+    // (AE, saving them, the Barracks: leading one, it comes over the same cells a little after him, and waits a cell behind
+    // him: both clear of the mines too. Block 2's #5017 led left along 980 over the shut trap doors of 120, killed under
+    // the mine of 4321..4341 a cell behind Abe as he waited at 4287: "Make sure you stop on the left edge of each platform
+    // (the sections between the closed trapdoors) so that he'll be clear of the Flying Mines too.")
+    const bool trailed = mLeading && nav.Input().mIsAe && bot.SavesMudokons() && bot.GetWorld().mBarracks;
+    const auto trailStop = [&](std::size_t k)
+    {
+        bool d = false;
+        return !trailed || BombStop(nav, bombs, nav.Edges()[path[k - 1]].mFrom, d);
+    };
     // (no further than his screen: the mines of the next are not about until it is, and what there is to do there is
     // made out there. Scrabania's path 3: across the first screen at a run, onto the second, and on)
     const s32 screen = nav.CameraOf(here.mX, here.mY - 5);
-    while (count < path.size() && count < 40 && !BombStop(nav, bombs, nav.Edges()[path[count - 1]].mTo, endDuck) &&
+    while (count < path.size() && count < 40 && !(BombStop(nav, bombs, nav.Edges()[path[count - 1]].mTo, endDuck) && trailStop(count)) &&
            nav.CameraOf(nav.Nodes()[nav.Edges()[path[count - 1]].mTo].mX, nav.Nodes()[nav.Edges()[path[count - 1]].mTo].mY - 5) == screen)
     {
         count++;
@@ -12216,6 +12247,11 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             before += 12;
         }
     }
+    // (and the one he leads, over the same cells some 10 frames after him: see trailed above)
+    const auto trail = [&](s32 later)
+    {
+        return !trailed || BombsClear(nav, bombs, path, count, false, before, later + 10, false, -1, count == path.size() ? dwell : 0);
+    };
     // A mine of that stretch not seen for a lap yet, or not there yet: watched from here
     bodies.clear();
     Bodies(nav, path, 0, count, false, true, bodies);
@@ -12384,7 +12420,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
             roll = count;
             go = true;
         }
-        else if ((mBombUp == cur && abe.mFrame < mBombUpAt) || BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0))
+        else if ((mBombUp == cur && abe.mFrame < mBombUpAt) || (BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0) && trail(0)))
         {
             // Up first: what comes next is done standing
             if (mBombUp != cur || abe.mFrame >= mBombUpAt)
@@ -12413,7 +12449,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     }
     else
     {
-        go = BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0);
+        go = BombsClear(nav, bombs, path, count, false, before, 0, false, -1, count == path.size() ? dwell : 0) && trail(0);
         if (go && before > 0)
         {
             mBombUp = cur;
@@ -12515,7 +12551,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         bot.Log("the flying mines leave the time to roll on to " + std::to_string(nav.Nodes()[mRollTo].mX) + " after the roll: on");
         go = true;
     }
-    if (!go && mRunOnly && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
+    if (!go && mRunOnly && !trailed && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
     {
         if (RunOn(bot, path, count, screen, roll, step))
         {
@@ -12566,11 +12602,11 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         bool ever = false;
         for (s32 later = 1; later <= 600 && !ever; later++)
         {
-            ever = BombsClear(nav, bombs, path, count, false, before, later) || (duck && BombsClear(nav, bombs, path, count, true, 0, later));
+            ever = (BombsClear(nav, bombs, path, count, false, before, later) || (duck && BombsClear(nav, bombs, path, count, true, 0, later)));
         }
         for (s32 later = 1; later <= 600 && !ever && walks && !crouched; later++)
         {
-            mRunOnly = BombsClear(nav, bombs, path, count, false, before, later, true);
+            mRunOnly = !trailed && BombsClear(nav, bombs, path, count, false, before, later, true);
             ever = mRunOnly;
         }
         if (mRunOnly)
@@ -20888,7 +20924,7 @@ static s32 SweepFreeReach(const NavGraph& nav, const World& world, s32 mudNode, 
     return best < 0 ? maxHalfCells : best;
 }
 
-static std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side = 0, bool sameScreen = false, const std::vector<char>* clearOfSweeps = nullptr, bool clearOfFallers = false)
+static std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side = 0, bool sameScreen = false, const std::vector<char>* clearOfSweeps = nullptr, bool clearOfFallers = false, s32 altLine = -1)
 {
     const s32 mudCam = sameScreen ? nav.CameraOf(nav.Nodes()[mudNode].mX, nav.Nodes()[mudNode].mY - 5) : -1;
     const s32 line = nav.Nodes()[mudNode].mLine;
@@ -20956,11 +20992,11 @@ static std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& wor
         coverFree = coverFree || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && node.mZCover &&
                                   (mudCam < 0 || nav.CameraOf(node.mX, node.mY - 5) == mudCam));
     }
-    return std::make_unique<GoToTask>("to the Mudokon", [&nav, &world, line, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, dovesFree, standFree, scares, coverFree](s32 n)
+    return std::make_unique<GoToTask>("to the Mudokon", [&nav, &world, line, altLine, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, dovesFree, standFree, scares, coverFree](s32 n)
                                       {
                                           const NavNode& node = nav.Nodes()[n];
                                           const s32 dx = std::abs(node.mX - mudX);
-                                          if (node.mLine != line || dx < minHalfCells * half || dx > maxHalfCells * half || (node.mX - mudX) * side < 0 || (mudCam >= 0 && nav.CameraOf(node.mX, node.mY - 5) != mudCam))
+                                          if ((node.mLine != line && (altLine < 0 || node.mLine != altLine)) || dx < minHalfCells * half || dx > maxHalfCells * half || (node.mX - mudX) * side < 0 || (mudCam >= 0 && nav.CameraOf(node.mX, node.mY - 5) != mudCam))
                                           {
                                               return false;
                                           }
@@ -21407,7 +21443,44 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
     }
     const s32 dx = std::abs((mud->mLive ? mud->mLiveX : mud->CentreX()) - abe.mX);
     const s32 abeNode = bot.AbeNode();
-    const bool sameFloor = abeNode >= 0 && nav.Nodes()[abeNode].mLine == nav.Nodes()[mudNode].mLine;
+    // (AE, saving them, the Barracks: where no cell of its own floor in reach of it can be got to, the next floor level
+    // with it across a shut trap door's edge as well. Block 2's #5017 at 4437,980, whose floor's only other cell 4462
+    // is past the ledge's end; the trap doors of 120 by it shut by Lever#5016, Abe came back to 4412 and was not let
+    // talk from there: "can't be had" for good.)
+    s32 altLine = -1;
+    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks && abeNode >= 0)
+    {
+        const NavNode& mn = nav.Nodes()[mudNode];
+        std::vector<char> reach(nav.Nodes().size(), 0);
+        std::vector<s32> none;
+        nav.FindPath(abeNode, [&reach](s32 n)
+                     {
+                         reach[n] = 1;
+                         return false;
+                     }, bot.EdgeCostFn(), none);
+        bool own = false;
+        s32 other = -1;
+        s32 otherDx = 0;
+        for (const NavNode& node : nav.Nodes())
+        {
+            const s32 ndx = std::abs(node.mX - mn.mX);
+            const bool in = ndx * 2 >= cell && ndx * 2 <= 5 * cell && (node.mX - mn.mX) * mSide >= 0 && !node.mHazard && node.mHalf == mn.mHalf &&
+                            reach[&node - nav.Nodes().data()] && nav.CameraOf(node.mX, node.mY - 5) == nav.CameraOf(mn.mX, mn.mY - 5);
+            own = own || (in && node.mLine == mn.mLine);
+            // (the nearest: a sad one is told sorry from the next cell)
+            if (in && node.mLine != mn.mLine && std::abs(node.mY - mn.mY) <= 3 && (other < 0 || ndx < otherDx))
+            {
+                other = node.mLine;
+                otherDx = ndx;
+            }
+        }
+        if (!own && other >= 0)
+        {
+            altLine = other;
+            if (mCloseIns == 0) bot.Log("no cell of Mudokon#" + std::to_string(mMud) + "'s floor by it can be got to: told from the floor level with it across the trap doors");
+        }
+    }
+    const bool sameFloor = abeNode >= 0 && (nav.Nodes()[abeNode].mLine == nav.Nodes()[mudNode].mLine || (altLine >= 0 && nav.Nodes()[abeNode].mLine == altLine));
 
     // Sorry is said with a pat on the back, from the cell next to it. Anything else from a cell or two away.
     // (and so is a slap)
@@ -21415,6 +21488,12 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
     const bool close = mud->mLive && ((mud->mMood == MudMood::eUpset && (mSaidHello || mud->mState / 100 == 8) && mSorries < 3) || (mud->mMood == MudMood::eWired && mCalm));
     s32 minHalf = close ? 1 : 3;
     s32 maxHalf = close ? 3 : 5;
+    // (told from across the trap doors, above: a sad one from the next cell, where the sorry, a touch, is heard)
+    if (altLine >= 0 && mud->mLive && mud->mMood == MudMood::eUpset && mSorries < 3)
+    {
+        minHalf = 1;
+        maxHalf = 3;
+    }
     // (from the next cell where no cell a cell or two away on its floor can be got to: Zulag 5's Mudokon at
     // 812,360, whose floor's other cells are past the gate at 762 that the way in shuts)
     if (!close && abeNode >= 0)
@@ -21541,7 +21620,7 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("to Mudokon#" + std::to_string(mMud) + " by a thing that falls: same floor " + std::to_string(sameFloor) + ", past it " + std::to_string(pastFaller) + ", dx " + std::to_string(dx) + " of " +
                     std::to_string(minHalf * cell / 2) + ".." + std::to_string(maxHalf * cell / 2) + (wrongSide ? ", wrong side" : "") + (otherScreen ? ", other screen" : "") + (underFaller ? ", under it" : ""));
         }
-        mGo = GoNearMud(nav, bot.GetWorld(), mudNode, minHalf, maxHalf, mSide, bot.SavesMudokons(), got.empty() ? nullptr : &got, fallerBy);
+        mGo = GoNearMud(nav, bot.GetWorld(), mudNode, minHalf, maxHalf, mSide, bot.SavesMudokons(), got.empty() ? nullptr : &got, fallerBy, altLine);
         mGo->SetPullGates(mPullGates);
 
         return Next(bot, "");
