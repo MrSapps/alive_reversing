@@ -1049,6 +1049,36 @@ TEST(BotDomain, TheSligsByMudokonsAreTheOnesThatWalkOffTheirScreens)
     EXPECT_TRUE(Domain::SligsByMudokons(g, world, false, middle).empty());
 }
 
+TEST(BotDomain, ASlapLandsOnAnotherMudokonStoodInTheSameCell)
+{
+    // (the Brewery's path 20, Zulag 13: the five wired ones following him stand at 2537,1260 together, and every slap meant
+    // for one of them landed on the same one, z13/d1)
+    World world;
+    auto mud = [](u32 id, s32 x, s32 y)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        return e;
+    };
+    world.mEntities.push_back(mud(1012, 2537, 1260));
+    world.mEntities.push_back(mud(1017, 2537, 1260));
+    world.mEntities.push_back(mud(1013, 2612, 1260));
+    world.mEntities.push_back(mud(1014, 2537, 1140));
+    EXPECT_TRUE(Domain::SlapLandsOnAnother(world, world.mEntities[0]));
+    EXPECT_TRUE(Domain::SlapLandsOnAnother(world, world.mEntities[1]));
+    // alone in its cell, and one on another floor over it
+    EXPECT_FALSE(Domain::SlapLandsOnAnother(world, world.mEntities[2]));
+    EXPECT_FALSE(Domain::SlapLandsOnAnother(world, world.mEntities[3]));
+    // one gone, or at the other scale, is not there to be hit
+    world.mEntities[1].mGone = true;
+    EXPECT_FALSE(Domain::SlapLandsOnAnother(world, world.mEntities[0]));
+    world.mEntities[1].mGone = false;
+    world.mEntities[1].mHalf = true;
+    EXPECT_FALSE(Domain::SlapLandsOnAnother(world, world.mEntities[0]));
+}
+
 TEST(BotDomain, ABlindMudokonIsCalledOnlyToAWheelOnItsScreenInAeSaveAll)
 {
     // (it stops where it walks off the screen he is on with him behind it: the Mines' path 4, Secret 7, the wheel at 3137
@@ -2690,6 +2720,10 @@ TEST(BotDomain, FeecoBlindMudokonIsNotLeftForASwitchTheWayOutDoesntNeed)
     actions.erase(actions.begin() + 2);
     actions.push_back({"Exit to path 16", {{here, 6}, {Key::Switch(159), 1}}, {{Key::kExited, 1}}, 200});
     EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true, nullptr, true));
+    // No way out of this path at all (the level is left through its other paths): not left for the wheels
+    actions.pop_back();
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true));
+    EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, true, nullptr, true));
 }
 
 // FeeCo's path 5, the last time: where the blind ones are, for calling the upper pair down off the ledge (lo/ex3, ex6 dumps)
@@ -3329,6 +3363,38 @@ TEST(BotSweep, APortalUnderADrillIsChantedForFromThreeCellsOffInAeSaveAll)
     }
 }
 
+TEST(BotSweep, AHopToHangAcrossAGapLooksAtTheDrillsInTheGap)
+{
+    // (FeeCo's lobby, Secret 26: off 1837,360 to hang from the ledge at 1737, its edge ending on the floor under it at 460, over
+    // the drills of 1750..1800 that come down from 280 to that floor)
+    NavInput in;
+    in.mLines.push_back(Line(1812, 360, 1900, 360, 0));
+    in.mLines.push_back(Line(1600, 460, 1740, 460, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 1750, 280, 1775, 459));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 1775, 280, 1800, 459));
+    NavGraph g;
+    g.Build(in);
+    NavEdge hop;
+    hop.mKind = EdgeKind::eHop;
+    hop.mFrom = g.NodeAt(1837, 360, false);
+    hop.mTo = g.NodeAt(1737, 460, false);
+    ASSERT_GE(hop.mFrom, 0);
+    ASSERT_GE(hop.mTo, 0);
+    hop.mHung = true;
+    // By the floor it ends on, a hop down: not looked at
+    EXPECT_FALSE(GoToTask::DrillInHopGap(g, hop, false));
+    // By the ledge he hangs from, at his own height: the drills are in its gap
+    EXPECT_TRUE(GoToTask::DrillInHopGap(g, hop, true));
+    // Nor where there is none in the gap
+    NavInput clear = in;
+    clear.mFeatures.clear();
+    NavGraph c;
+    c.Build(clear);
+    hop.mFrom = c.NodeAt(1837, 360, false);
+    hop.mTo = c.NodeAt(1737, 460, false);
+    EXPECT_FALSE(GoToTask::DrillInHopGap(c, hop, true));
+}
+
 TEST(BotSweep, TheWayPastADrillIsTakenBehindIt)
 {
     NavInput in;
@@ -3749,6 +3815,203 @@ TEST(BotDomain, APortalIsStoodByOnItsOwnSideOfAWall)
     const s32 node = Domain::UseNode(g, portal, nullptr);
     ASSERT_GE(node, 0);
     EXPECT_GT(g.Nodes()[node].mX, 137);
+}
+
+// AE, Zulag 7: the bones a sack gave lie by it on its floor; that is the sack's to give still, picked up (p6/r1)
+TEST(BotSlogs, WhatASackGaveLyingByItIsStillHadFromIt)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavGraph g;
+    g.Build(in);
+    const Entity sack = MakeEntity(EntityKind::eRockSack, 9002, 390, 40, 414, 76);
+    const s32 node = Domain::UseNode(g, sack, nullptr);
+    ASSERT_GE(node, 0);
+    World world;
+    EXPECT_FALSE(Domain::SackGaveLying(g, world, sack, node));
+    RockAt bone;
+    bone.mX = 470;
+    bone.mY = 100;
+    world.mRocksDown.push_back(bone);
+    EXPECT_TRUE(Domain::SackGaveLying(g, world, sack, node));
+    EXPECT_FALSE(Domain::SackGaveLying(g, world, sack, -1));
+    // Not one far along the floor (thrown), nor one on the floor below
+    world.mRocksDown[0].mX = 750;
+    EXPECT_FALSE(Domain::SackGaveLying(g, world, sack, node));
+    world.mRocksDown[0].mX = 420;
+    world.mRocksDown[0].mY = 300;
+    EXPECT_FALSE(Domain::SackGaveLying(g, world, sack, node));
+}
+
+// AE, saving them, the Brewery: a drill that goes along over his head stood (its bottom over his box's top, 53 up) is no
+// part of the cells under it, and the lift's stop there is ridden up from; the ride goes through the drill's way (p6/m/stand2)
+static NavInput Zulag7Shaft(bool brewery)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mZulag7 = brewery;
+    in.mLines.push_back(Line(775, 720, 950, 720, 0));
+    in.mLines.push_back(Line(1025, 720, 1075, 720, 0));
+    in.mLines.push_back(Line(787, 460, 950, 460, 0));
+    NavFeature top = Feature(FeatureKind::eLiftStop, 950, 460, 1025, 484);
+    top.mC = 1;
+    NavFeature bottom = Feature(FeatureKind::eLiftStop, 950, 720, 1025, 744);
+    bottom.mC = 2;
+    in.mFeatures.push_back(top);
+    in.mFeatures.push_back(bottom);
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 938, 639, 1050, 663));
+    return in;
+}
+
+TEST(BotSweep, ADrillOverHisHeadStoodIsNoPartOfTheBrewerysCellsAndTheLiftUnderItIsRiddenThroughIt)
+{
+    NavGraph g;
+    g.Build(Zulag7Shaft(true));
+    const s32 low = g.NodeAt(987, 720, false);
+    const s32 high = g.NodeAt(987, 460, false);
+    ASSERT_GE(low, 0);
+    ASSERT_GE(high, 0);
+    EXPECT_FALSE(g.Nodes()[low].mLow);
+    EXPECT_LT(g.Nodes()[low].mSweep, 0);
+    EXPECT_FALSE(g.Nodes()[g.NodeAt(1037, 720, false)].mLow);
+    ASSERT_TRUE(HasEdge(g, low, high, EdgeKind::eLift));
+    for (const NavEdge& e : g.Edges())
+    {
+        if (e.mFrom == low && e.mTo == high && e.mKind == EdgeKind::eLift)
+        {
+            EXPECT_TRUE(GoToTask::LiftThroughSweep(g, e));
+        }
+    }
+    // Elsewhere, as it was: low, rolled under, and no ride up from there
+    NavGraph old;
+    old.Build(Zulag7Shaft(false));
+    EXPECT_TRUE(old.Nodes()[old.NodeAt(987, 720, false)].mLow);
+    EXPECT_FALSE(HasEdge(old, old.NodeAt(987, 720, false), old.NodeAt(987, 460, false), EdgeKind::eLift));
+    // A lift with no drill across its shaft
+    NavInput plain = Zulag7Shaft(true);
+    plain.mFeatures.pop_back();
+    NavGraph p;
+    p.Build(plain);
+    for (const NavEdge& e : p.Edges())
+    {
+        if (e.mKind == EdgeKind::eLift)
+        {
+            EXPECT_FALSE(GoToTask::LiftThroughSweep(p, e));
+        }
+    }
+}
+
+// A lift ride through where a drill goes across the shaft: clear only with the drill off the shaft for as long as he and one
+// beside him are at its height (p6/m/death)
+TEST(BotSweep, ALiftRideThroughADrillsWayIsClearOnlyWithTheDrillAwayFromTheShaft)
+{
+    World world;
+    SweepAt sweep;
+    sweep.mX1 = 975;
+    sweep.mX2 = 1000;
+    sweep.mY1 = 637;
+    sweep.mY2 = 657;
+    sweep.mVertical = false;
+    sweep.mSign = 1;
+    sweep.mOffset = 0;
+    sweep.mTravel = 100 * 256;
+    sweep.mSpeed = 2 * 256;
+    sweep.mPhase = 2;
+    world.mSweeps.push_back(sweep);
+    // Over the shaft as he goes up past it
+    EXPECT_FALSE(GoToTask::RideClear(world, 987, 720, 460, false, 0));
+    // Gone on past it, along the far side
+    world.mSweeps[0].mX1 = 1100;
+    world.mSweeps[0].mX2 = 1125;
+    EXPECT_TRUE(GoToTask::RideClear(world, 987, 720, 460, false, 0));
+    // Down from over it: clear until he is down at its height
+    world.mSweeps[0].mX1 = 975;
+    world.mSweeps[0].mX2 = 1000;
+    EXPECT_FALSE(GoToTask::RideClear(world, 987, 600, 720, false, 0));
+    // A ride that never comes to its height
+    EXPECT_TRUE(GoToTask::RideClear(world, 987, 380, 460, false, 0));
+}
+
+// AE, saving them, the Brewery: the Slogs of a screen come along their floor onto the next after him, where no bone of
+// theirs holds them: that stretch is shut until they are gone, and the Shrykull's zap of their screen opens it (p6/r2)
+static World Zulag7Slogs()
+{
+    World world;
+    world.mBrewery = true;
+    Entity slog = MakeEntity(EntityKind::eSlog, 7, 290, 76, 314, 100);
+    slog.mSwitch = World::HazardSwitch(7);
+    slog.mInputs[2] = 100;
+    slog.mInputs[3] = 374;
+    slog.mInputs[4] = 100;
+    world.mEntities.push_back(slog);
+    World::SlogFloor floor;
+    floor.mSwitch = World::SlogFloorSwitch(100, 1);
+    floor.mX1 = 375;
+    floor.mX2 = 749;
+    floor.mFloorY = 100;
+    world.mSlogFloors.push_back(floor);
+    return world;
+}
+
+TEST(BotSlogs, TheSlogsOfTheNextScreenShutTheBrewerysStretchTheyFollowOntoUntilTheShrykullZapsThem)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mZulag7 = true;
+    in.mLines.push_back(Line(0, 100, 749, 100, 0));
+    NavGraph g;
+    g.Build(in);
+    World world = Zulag7Slogs();
+    const s32 sw = World::SlogFloorSwitch(100, 1);
+    const auto onto = Domain::SlogsFollowOnto(g, world);
+    ASSERT_EQ(onto.size(), 1u);
+    EXPECT_EQ(onto[0].first, sw);
+    ASSERT_EQ(onto[0].second.size(), 1u);
+    EXPECT_EQ(onto[0].second[0], 7u);
+    const auto zaps = [](const Domain& d, s32 stretch)
+    {
+        bool found = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            found = found || (a.mName.rfind("Zap the screen", 0) == 0 && std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(stretch), 1}) != a.mEffects.end());
+        }
+        return found;
+    };
+    // Without the power: shut, and nothing opens it
+    {
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        EXPECT_EQ(d.mStart.Get(Key::Switch(sw)), 0);
+        EXPECT_FALSE(zaps(d, sw));
+    }
+    // With it: the zap of their screen
+    world.mShrykull = true;
+    {
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        EXPECT_EQ(d.mStart.Get(Key::Switch(sw)), 0);
+        EXPECT_TRUE(zaps(d, sw));
+    }
+    // Not outside the Brewery
+    world.mBrewery = false;
+    {
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        EXPECT_FALSE(zaps(d, sw));
+    }
+    world.mBrewery = true;
+    // Gone, nothing holds the stretch
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(Domain::SlogsFollowOnto(g, world).empty());
+    world.mEntities[0].mGone = false;
+    // A floor with a slam door across it is the gates' (PenGates)
+    NavFeature door = Feature(FeatureKind::eBarrier, 360, 40, 370, 100);
+    door.mSolid = true;
+    door.mSwitch = 50;
+    in.mFeatures.push_back(door);
+    NavGraph gated;
+    gated.Build(in);
+    EXPECT_TRUE(Domain::SlogsFollowOnto(gated, world).empty());
 }
 
 TEST(BotNav, ALiftsShaftIsHoppedWhileTheLiftIsAway)
@@ -15375,6 +15638,10 @@ TEST(BotTasks, TheBlindOneAheadOnTheStopsFloorIsFound)
     EXPECT_EQ(front->mId, 2007u);
     EXPECT_EQ(RescueTask::BlindAheadOf(world, world.mEntities[0], 880, -1), nullptr);
     EXPECT_EQ(RescueTask::BlindAheadOf(world, world.mEntities[1], 880, 1), nullptr);
+    // And on its own floor, the one that set off first and is ahead of it there (seed 5, fe3/d5)
+    const Entity* own = RescueTask::BlindAheadOf(world, world.mEntities[0], 720, 1);
+    ASSERT_NE(own, nullptr);
+    EXPECT_EQ(own->mId, 2008u);
 }
 
 // Zulag 8's pen of switch 22, cut down: its lever (875..952) between the pen's walls at 850 and 975. Saving them in the
@@ -15791,4 +16058,92 @@ TEST(BotTasks, AFloorLegIsSeenOnlyWhenASligCanFaceHimOnHisScreen)
     EXPECT_EQ(GoToTask::FloorLegSeen({early}, in, camOf), -1);
     early.mRightSoon = 780;
     EXPECT_GE(GoToTask::FloorLegSeen({early}, in, camOf), 0);
+}
+
+// AE, saving them, the Brewery's Zulag 7: #11000 from 887,720 under Drill#11003 (899..921, its bottom 641 up to 722 down,
+// a frame a pixel) to the lift's stop of 962, told now: off some 54 frames on, clear only with the drill up over its head
+// the while its middle is within 3 of the drill
+static SweepAt Zulag7Drill(s32 bottom, s32 phase)
+{
+    SweepAt s;
+    s.mId = 11003;
+    s.mVertical = true;
+    s.mSign = 1;
+    s.mX1 = 899;
+    s.mX2 = 921;
+    s.mY1 = bottom - 4;
+    s.mY2 = bottom;
+    s.mOffset = (bottom - 641) * 256;
+    s.mTravel = 81 * 256;
+    s.mSpeed = 256;
+    s.mPhase = phase;
+    return s;
+}
+
+TEST(BotBlind, AWalkUnderZulag7sDrillIsTimedForWhenTheMudokonGetsThere)
+{
+    // Going up from 710: clear of its head from 51 frames on until 88, the walk through by then
+    EXPECT_TRUE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(710, 1), 887, 720, 962));
+    // From 700: back down to its head as it may still be under it
+    EXPECT_FALSE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(700, 1), 887, 720, 962));
+    // At the top, on its way down; and at the bottom
+    EXPECT_FALSE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(641, 2), 887, 720, 962));
+    EXPECT_FALSE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(722, 1), 887, 720, 962));
+    // Far from it: no matter
+    SweepAt away = Zulag7Drill(641, 2);
+    away.mX1 += 400;
+    away.mX2 += 400;
+    EXPECT_TRUE(RescueTask::BlindWalkClearOfSweep(away, 887, 720, 962));
+    // The other way, from 962 back to 887: under it later (36 to go, not 7), so told with it lower
+    EXPECT_FALSE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(710, 1), 962, 720, 887));
+    EXPECT_TRUE(RescueTask::BlindWalkClearOfSweep(Zulag7Drill(716, 1), 962, 720, 887));
+}
+
+// AE, saving them, the Brewery's Zulag 7: a blind Mudokon whose lead down to the Slogs' floors failed twice is taken out of
+// the escort of the others, which is had without it (p6/r10: all three given up)
+TEST(BotBlind, ABlindMudokonsLeadFailedTwiceIsNoPartOfTheEscort)
+{
+    Domain d;
+    const auto step = [&d](StepKind kind, u32 entity, std::vector<u32> group)
+    {
+        DomainStep s;
+        s.mKind = kind;
+        s.mEntity = entity;
+        s.mGroup = std::move(group);
+        d.mSteps.push_back(s);
+        return static_cast<s32>(d.mSteps.size()) - 1;
+    };
+    Goap::Action lead11000;
+    lead11000.mName = "Lead Mudokon#11000 to the lift at 1337,460 down to the Slogs' floors";
+    lead11000.mTag = step(StepKind::eLeadOff, 11000, {});
+    lead11000.mEffects = {{Key::LedDown(11000), 1}};
+    Goap::Action lead1000;
+    lead1000.mName = "Lead Mudokon#1000 to the lift at 1337,460 down to the Slogs' floors";
+    lead1000.mTag = step(StepKind::eLeadOff, 1000, {});
+    Goap::Action escort;
+    escort.mName = "Lead the blind Mudokons #1000 #11000 from the lift at 1337,460 down over the Slogs' floors to BirdPortal#10001";
+    escort.mTag = step(StepKind::eBlindEscort, 10001, {1000, 11000});
+    escort.mPre = {{Key::LedDown(1000), 1}, {Key::Mud(1000), 0}, {Key::LedDown(11000), 1}, {Key::Mud(11000), 0}};
+    escort.mEffects = {{Key::Mud(1000), 1}, {Key::Mud(11000), 1}};
+    d.mActions = {lead11000, lead1000, escort};
+
+    // Once: as it was
+    std::map<std::string, s32> failed{{lead11000.mName, 1}};
+    Domain::DropFailedFromEscorts(d, failed);
+    EXPECT_EQ(d.mSteps[escort.mTag].mGroup.size(), 2u);
+    EXPECT_EQ(d.mActions[2].mPre.size(), 4u);
+
+    failed[lead11000.mName] = 2;
+    Domain::DropFailedFromEscorts(d, failed);
+    ASSERT_EQ(d.mActions.size(), 3u);
+    EXPECT_EQ(d.mSteps[escort.mTag].mGroup, std::vector<u32>{1000});
+    const std::vector<Goap::Fact> pre{{Key::LedDown(1000), 1}, {Key::Mud(1000), 0}};
+    const std::vector<Goap::Fact> gives{{Key::Mud(1000), 1}};
+    EXPECT_EQ(d.mActions[2].mPre, pre);
+    EXPECT_EQ(d.mActions[2].mEffects, gives);
+
+    // All of its group gone: no escort
+    failed[lead1000.mName] = 2;
+    Domain::DropFailedFromEscorts(d, failed);
+    EXPECT_EQ(d.mActions.size(), 2u);
 }

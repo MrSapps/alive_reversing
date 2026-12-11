@@ -748,6 +748,8 @@ public:
     bool LetDovesFromHere();
     void SayStandUp(const Prim& prim, const std::string& who);
     std::string mStandUpSaid;
+    // AE, saving them all: he is in the Brewery's path 20, Zulag 13 (the five wired Mudokons for the Shrykull's portal)
+    bool ZulagThirteen() const;
     // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
     bool InScrabSecret() const
     {

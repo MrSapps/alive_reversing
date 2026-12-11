@@ -742,6 +742,10 @@ struct Domain final
     static bool OnFlierTargetsFloor(const NavGraph& nav, const FlierTarget& target, s32 node);
 
     static Domain Build(const NavGraph& nav, const World& world, s32 abeNode, const std::function<bool(s32 edge)>& edgeUsable, bool kills = false, bool saves = false);
+    // (AE save_all, the Brewery's Zulag 7) The blind Mudokons whose "Lead Mudokon#N to the lift at ..." has failed twice
+    // (failedTotal: by action name) taken out of the escorts (eBlindEscort) of the others: their facts and their place in
+    // the group
+    static void DropFailedFromEscorts(Domain& d, const std::map<std::string, s32>& failedTotal);
     // Build's working (Domain.cpp)
     struct Builder;
     // The cell Abe uses a lever, ring or wheel from, or stands at for a portal: -1 if there's none. faceLeft is the way to face.
@@ -1146,9 +1150,18 @@ struct Domain final
     // A slam door (a solid barrier of a switch) shut across the floor at floorY between x1 and x2: what is on one side
     // can't get to the other
     static bool ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half);
+    // AE: a throwable lying still on the floor of the sack's use cell (node), within 250 of it: what the sack gave, to pick up
+    static bool SackGaveLying(const NavGraph& nav, const World& world, const Entity& sack, s32 node);
+    // AE, saving them, the Brewery: the stretches no Slog starts on (World::mSlogFloors) of a floor with no slam door, with
+    // the awake Slogs of the screen next to them on that floor, that come along onto them after him: {stretch's switch,
+    // those Slogs}
+    static std::vector<std::pair<s32, std::vector<u32>>> SlogsFollowOnto(const NavGraph& nav, const World& world);
     static std::vector<ThrowSpot> ThrowSpots(const NavGraph& nav, s32 x, s32 y, bool half, const World* world = nullptr);
     // A Mudokon that pulls the lever by it in anger, and has not been told sorry
     static bool AngryWorker(const Entity& mud);
+    // AE: another Mudokon stood where this one is (its floor, its scale, under half a cell off): Abe's slap lands on the
+    // first Mudokon in the cell ahead of him (Abe::Motion_62_Punch, FindObjectOfType), which need not be this one
+    static bool SlapLandsOnAnother(const World& world, const Entity& mud);
     // AE: a switch that an invisible switch toggles over and over while he is in its zone (the zone sets it going again
     // as soon as it has fired: InvisibleSwitch::VUpdate), with trap doors of that switch in it: they open and shut by turns
     // as long as he is on that screen. (x, y): where he is, or the cell in question. Necrum's path 5, secret 12: the zone

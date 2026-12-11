@@ -1656,6 +1656,8 @@ public:
     static std::size_t ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump, bool hurry = false);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
+    // Whether a drill comes up and down in the gap the hop crosses (hungAcross: the hop ends hung from the far ledge)
+    static bool DrillInHopGap(const NavGraph& nav, const NavEdge& hop, bool hungAcross);
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
     // (AE, saving them: where the way on out of a cover to `far` goes into a roll, the cell it is to begin by; 0: none)
     static s32 ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far);
@@ -1693,6 +1695,13 @@ public:
     static bool RollClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count);
     // The drill that reaches a cell and runs as things are, or null
     static const Entity* SweepOver(const NavGraph& nav, const World& world, s32 node);
+    // A lift ride (a lift edge) whose way goes through where a drill goes along across the shaft between its stops
+    static bool LiftThroughSweep(const NavGraph& nav, const NavEdge& ride);
+    // The drill that goes across a lift ride's shaft (LiftThroughSweep), or null
+    static const NavFeature* LiftSweep(const NavGraph& nav, const NavEdge& ride);
+    // Whether a ride from y0 to y1 on the lift at x, begun `late` frames from now (the platform moving 4 a frame two frames
+    // after the pull), keeps him and one beside him (within 30) clear of every drill as the world has them
+    static bool RideClear(const World& world, s32 x, s32 y0, s32 y1, bool half, s32 late);
     // The lever or ring that stops a drill for good and can be got to from a cell without passing any drill
     static const Entity* StopFor(Bot& bot, const Entity& drill, s32 from);
     GoToTask(std::string name, std::function<bool(s32 node)> isGoal);
@@ -2233,6 +2242,17 @@ private:
     bool mStayDown = false;
     // Frames waited for a drill in a gap to be clear of a running jump over it
     s32 mJumpDrillWaits = 0;
+    // (AE, saving them, the Brewery: frames waited to ride a lift through where a drill goes across its shaft)
+    s32 mLiftDrillWaits = 0;
+    // (and a ride down held short of it while its screen isn't on yet: 1 riding to mShaftHoldY, 2 held there, 0 none; the
+    // ride's edge)
+    s32 mShaftHold = 0;
+    s32 mShaftHoldY = 0;
+    s32 mShaftHoldEdge = -1;
+    s32 mShaftHoldStill = 0;
+    s32 mShaftHoldLastY = 0;
+    // The step of a held ride, if one is on (true with it in out)
+    bool ShaftHoldStep(Bot& bot, TaskStep& out);
     // Frames waited for a door he is on his way through before it is judged
     s32 mDoorWaits = 0;
     // Frames a hop or a drop that comes down under a thing that falls was put off for it
@@ -2607,6 +2627,11 @@ public:
     // (AE save_all, FeeCo) Another blind Mudokon following him, on the floor of y and further on the way dir than mud (the
     // furthest on), or null
     static const Entity* BlindAheadOf(const World& world, const Entity& mud, s32 y, s32 dir);
+    // (AE save_all, the Brewery's Zulag 7) Whether a blind Mudokon listening at mudX on the floor of mudY, told follow me
+    // now and told wait so that it stops at stopX on that floor, walks under the drill (as it will be, sweep) without being
+    // touched: off some 54 frames from now (48..62), at 2.4 to 3 a frame, hit only with its middle within 3 of the drill's
+    // rectangle and the drill's bottom down to its head (Drill::DamageTouchingObjects)
+    static bool BlindWalkClearOfSweep(const SweepAt& sweep, s32 mudX, s32 mudY, s32 stopX);
     // (AE save_all, the Brewery) Another Mudokon on the floor of y within reach of x, not following him (nor a ring giver,
     // nor gone), the nearest: one of a group that is to go into the portal with the others, or null
     static const Entity* StragglerBy(const World& world, const Entity& mud, s32 x, s32 y, s32 reach);
@@ -2711,6 +2736,10 @@ private:
     s32 mOffWaits = 0;
     s32 mBlindStill = 0;
     bool mBlindAhead = false;
+    // (AE, saving them, FeeCo's path 5: the one led before the one ahead of it was taken on, while it may still follow, else 0)
+    u32 mBlindBehind = 0;
+    // (and whether that one has been gone back to: once, not back and forth between the two)
+    bool mBlindBackTo = false;
     // (AE, saving them: a lift on its way brought to its stop first, and the times that was done)
     s32 mLiftFetches = 0;
     // (AE save_all, the Brewery) waits for the other blind ones of the group to come onto the lift it is to ride
@@ -3783,6 +3812,9 @@ private:
     s32 mFloorsLeft = 0;
     s32 mTopUps = 0;
     u32 mSack = 0;
+    // (Zulag 7, three or more: all o' yas said and frames waited for all of them to listen, facing their way, case 6)
+    s32 mFaceHellos = 0;
+    s32 mFaceWaits = 0;
 };
 
 // AE, saving them, the Brewery's path 9 (Zulag 11): a sick pair on a floor beside the lift, cured and told to follow, ridden

@@ -3876,6 +3876,13 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
     {
         return !Goap::Planner::Find(after, {leave}, others ? *others : actions).mFound;
     }
+    // (and with no way out of this path known at all, the level left through its other paths: nothing here is kept for it.
+    // c58's full run, the lobby (path 2) given up: from path 5 "the way out of the level from this path is shut", and the
+    // blind #2006 #2007 were left for sw159 for good ("something else needs it as it is"), the way out by path 10 all the same.)
+    if (usedOnly)
+    {
+        return false;
+    }
     for (const Goap::Fact& use : uses)
     {
         if (!after.Has(use) && !Goap::Planner::Find(after, {use}, others ? *others : actions).mFound)
@@ -4147,6 +4154,23 @@ bool Domain::AngryWorker(const Entity& mud)
 {
     // (its brain as last seen, once it has been: 8 is the one at the lever. Before that the map's word for it.)
     return mud.mKind == EntityKind::eMudokon && !mud.mGone && mud.mInputs[3] == 1 && (mud.mState < 100 || mud.mState / 100 == 8);
+}
+
+bool Domain::SlapLandsOnAnother(const World& world, const Entity& mud)
+{
+    if (mud.mKind != EntityKind::eMudokon || mud.mGone || !mud.mLive)
+    {
+        return false;
+    }
+    for (const Entity& e : world.mEntities)
+    {
+        if (e.mKind == EntityKind::eMudokon && e.mId != mud.mId && !e.mGone && e.mLive && e.mHalf == mud.mHalf && std::abs(e.mLiveX - mud.mLiveX) < 13 &&
+            std::abs(e.mLiveY - mud.mLiveY) <= 10)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown)
@@ -5062,6 +5086,52 @@ bool Domain::Builder::packBars(s32 target) const
         return entries && !open;
 }
 
+void Domain::DropFailedFromEscorts(Domain& d, const std::map<std::string, s32>& failedTotal)
+{
+    std::set<u32> dropped;
+    for (const Goap::Action& a : d.mActions)
+    {
+        const auto total = failedTotal.find(a.mName);
+        if (a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) && d.mSteps[a.mTag].mKind == StepKind::eLeadOff && a.mName.rfind("Lead Mudokon#", 0) == 0 &&
+            a.mName.find(" down to the Slogs' floors") != std::string::npos && total != failedTotal.end() && total->second >= 2)
+        {
+            dropped.insert(d.mSteps[a.mTag].mEntity);
+        }
+    }
+    if (dropped.empty())
+    {
+        return;
+    }
+    const auto gone = [&dropped](const Goap::Fact& f)
+    {
+        for (const u32 id : dropped)
+        {
+            if (f.mKey == Key::LedDown(id) || f.mKey == Key::Mud(id))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (Goap::Action& a : d.mActions)
+    {
+        if (a.mTag < 0 || a.mTag >= static_cast<s32>(d.mSteps.size()) || d.mSteps[a.mTag].mKind != StepKind::eBlindEscort)
+        {
+            continue;
+        }
+        std::vector<u32>& group = d.mSteps[a.mTag].mGroup;
+        group.erase(std::remove_if(group.begin(), group.end(), [&dropped](u32 id)
+                                   { return dropped.count(id) != 0; }),
+                    group.end());
+        a.mPre.erase(std::remove_if(a.mPre.begin(), a.mPre.end(), gone), a.mPre.end());
+        a.mEffects.erase(std::remove_if(a.mEffects.begin(), a.mEffects.end(), gone), a.mEffects.end());
+    }
+    // (an escort left with no one is no step)
+    d.mActions.erase(std::remove_if(d.mActions.begin(), d.mActions.end(), [&d](const Goap::Action& a)
+                                    { return a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) && d.mSteps[a.mTag].mKind == StepKind::eBlindEscort && d.mSteps[a.mTag].mGroup.empty(); }),
+                     d.mActions.end());
+}
+
 Domain Domain::Build(const NavGraph& nav, const World& world, s32 abeNode, const std::function<bool(s32 edge)>& edgeUsable, bool kills, bool saves)
 {
     Builder b(nav, world, abeNode, edgeUsable, kills, saves);
@@ -5154,6 +5224,29 @@ Domain Domain::Builder::Run()
     FollowersBelow();
     LiftCalls();
     ShrykullZaps();
+    // (AE, saving them, the Brewery: with the Shrykull's power and a zap planned, no chant for a rescue first: a chant turns
+    // him into it (Abe::Motion_0_Idle_44EEB0), and the zap is gone. Zulag 7: the power from the three blind ones is for
+    // the Slogs of 1760, then the five past them are chanted for.)
+    if (mNav.Input().mIsAe && mNav.Input().mSaves && mWorld.mBrewery && mNav.Input().mZulag7 && mWorld.mShrykull)
+    {
+        bool zap = false;
+        for (const Goap::Action& a : mD.mActions)
+        {
+            zap = zap || (a.mTag >= 0 && a.mTag < static_cast<s32>(mD.mSteps.size()) && mD.mSteps[a.mTag].mKind == StepKind::eShrykull);
+        }
+        for (Goap::Action& a : mD.mActions)
+        {
+            if (!zap)
+            {
+                break;
+            }
+            const StepKind kind = a.mTag >= 0 && a.mTag < static_cast<s32>(mD.mSteps.size()) ? mD.mSteps[a.mTag].mKind : StepKind::eCross;
+            if (kind == StepKind::eRescue || kind == StepKind::eBlindEscort || a.mName.rfind("Rescue ", 0) == 0)
+            {
+                a.mPre.push_back({Key::kShrykull, 0});
+            }
+        }
+    }
     FartsFirstToHand();
     PortalScreenChants();
     // Mudokons led to work wheels together past a Slog that a ring can drop: with it dead, not fed. A bone keeps it
@@ -10056,6 +10149,60 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     }
 }
 
+std::vector<std::pair<s32, std::vector<u32>>> Domain::SlogsFollowOnto(const NavGraph& nav, const World& world)
+{
+    std::vector<std::pair<s32, std::vector<u32>>> out;
+    const s32 camW = nav.Input().mCamW;
+    if (camW <= 0)
+    {
+        return out;
+    }
+    for (const World::SlogFloor& floor : world.mSlogFloors)
+    {
+        // (a floor with a slam door across it is PenGates' and the gates': not this)
+        bool gate = false;
+        for (const NavFeature& door : nav.Input().mFeatures)
+        {
+            gate = gate || (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == floor.mHalf && door.mSwitch > 1 && std::abs(door.mY2 - floor.mFloorY) <= 30);
+        }
+        if (gate)
+        {
+            continue;
+        }
+        std::vector<u32> slogs;
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eSlog && !e.mGone && e.mHalf == floor.mHalf && e.mInputs[4] == floor.mFloorY && e.mInputs[3] > e.mInputs[2] &&
+                std::abs(e.mInputs[2] / camW - floor.mX1 / camW) == 1)
+            {
+                slogs.push_back(e.mId);
+            }
+        }
+        if (!slogs.empty())
+        {
+            out.push_back({floor.mSwitch, slogs});
+        }
+    }
+    return out;
+}
+
+bool Domain::SackGaveLying(const NavGraph& nav, const World& world, const Entity& sack, s32 node)
+{
+    if (node < 0 || node >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return false;
+    }
+    const NavNode& at = nav.Nodes()[node];
+    for (const RockAt& r : world.mRocksDown)
+    {
+        if (r.mHalf == sack.mHalf && std::abs(r.mY - at.mY) <= 30 && std::abs(r.mX - sack.CentreX()) <= 250)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Domain::Builder::RockSackThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
@@ -10127,7 +10274,11 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     // gThrowableArray's count is nought too (RockSack::VUpdate). Zulag 7: the last bone thrown onto the floor of 1500, and
     // RockSack#9002 jumped into for 14,000 frames with nothing out of it, s22/brew/z7b11. For 600 frames at most: one out
     // can stay out for good, World::mAeOutFor, and every sack of the path would be no use.)
-    const bool aeOut = nav.Input().mIsAe && nav.Input().mSaves && mWorld.mAeThrowablesOut > 0 && mWorld.mAeOutFor < 600 && entity.mInputs[1] != 2;
+    // (AE, saving them, the Brewery: but what is out lying still by the sack is what it gave, and is had by picking it up
+    // (GetRocksTask). Zulag 7's RockSack#9002 at 1562: walked under on the way to it, the bones fell out onto the floor of
+    // 1500 and no "Get bones" was left; the five below the Slogs were "can't be had from here", p6/r1.)
+    const bool aeOut = nav.Input().mIsAe && nav.Input().mSaves && mWorld.mAeThrowablesOut > 0 && mWorld.mAeOutFor < 600 && entity.mInputs[1] != 2 &&
+                       !(mWorld.mBrewery && nav.Input().mZulag7 && SackGaveLying(nav, mWorld, entity, node));
     if (node >= 0 && !aeOut && (nav.Input().mIsAe || entity.mInputs[1] == 1 || entity.mInputs[1] == 2 || entity.mInputs[1] == 3 || mWorld.mThrowablesOut == 0))
     {
         step.mKind = StepKind::eRocks;
@@ -12853,6 +13004,17 @@ void Domain::Builder::SlogPens()
         {
             d.mStart.Set(Key::Switch(floor.mSwitch), world.Switch(floor.mSwitch));
         }
+        // (AE, saving them, the Brewery: a stretch the Slogs of the screen next to it come along onto after him, on a floor
+        // with no slam door, is shut until they are gone: a bone holds them only while he is on its screen (Slog::FindBone
+        // looks on the screen shown), and no bone thrown there keeps them. Zulag 7's floor of 1760: fed from 1787,1660 and
+        // rolled through to 1887, the three came after him onto the next screen and had him at 2003, 19 deaths a seed, p6/r2.
+        // "Go back to the last lift and go all the way down, then chant to kill the Slogs. Roll through the tunnel".)
+        std::set<s32> followed;
+        for (const auto& onto : nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mZulag7 ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{})
+        {
+            d.mStart.Set(Key::Switch(onto.first), 0);
+            followed.insert(onto.first);
+        }
         // A stretch (x1..x2 of the floor at floorY) that is come onto along the floor only from some region: through
         // a tunnel, say. A bone thrown onto it from over it is no use from there: he would have to get down and
         // round to it, and the Slogs come out to where he is as well as he gets in. The bones are thrown away from
@@ -13167,6 +13329,10 @@ void Domain::Builder::SlogPens()
         // The stretches no Slog starts on: with Slogs after him, come onto along the floor from their own stretch
         for (const World::SlogFloor& floor : world.mSlogFloors)
         {
+            if (followed.count(floor.mSwitch) != 0)
+            {
+                continue;
+            }
             // (its own only: he waits by the way onto it, which is no use for what he has to do elsewhere)
             const std::vector<Goap::Fact> gives{{Key::Switch(floor.mSwitch), 1}};
             away(floor.mX1, floor.mX2, floor.mFloorY, floor.mHalf, 55, gives, nullptr);
@@ -19859,10 +20025,14 @@ void Domain::Builder::ShrykullZaps()
         return;
     }
     std::map<s32, std::vector<const Entity*>> byCamera;
+    // (AE, saving them, the Brewery: Slogs too, Shrykull::CanKill. Zulag 7: "go all the way down, then chant to kill the
+    // Slogs. Roll through the tunnel on the bottom right and chant to save the other 5 Mudokons".)
+    const bool slogs = nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mZulag7;
+    const std::vector<std::pair<s32, std::vector<u32>>> onto = slogs ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{};
     for (const Entity& e : world.mEntities)
     {
         const bool bomb = (e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine) && !e.mGone;
-        const bool foe = (e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eFlier || e.mKind == EntityKind::eSecurityOrb) && !e.mGone;
+        const bool foe = ((e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eFlier || e.mKind == EntityKind::eSecurityOrb) || (slogs && e.mKind == EntityKind::eSlog)) && !e.mGone;
         if (bomb || foe)
         {
             const s32 x = e.mLive ? e.mLiveX : e.CentreX();
@@ -19876,6 +20046,7 @@ void Domain::Builder::ShrykullZaps()
         s32 sumX = 0;
         s32 sumY = 0;
         std::vector<Goap::Fact> gives{{Key::kShrykull, 0}};
+        std::set<u32> zapped;
         for (const Entity* e : screen.second)
         {
             const bool bomb = e->mKind == EntityKind::eUxb || e->mKind == EntityKind::eMine;
@@ -19883,9 +20054,26 @@ void Domain::Builder::ShrykullZaps()
             sumX += e->mLive ? e->mLiveX : e->CentreX();
             sumY += e->mLive ? e->mLiveY : e->mY2;
             gives.push_back({Key::Switch(bomb ? e->mSwitch : World::HazardSwitch(e->mId)), 1});
+            zapped.insert(e->mKind == EntityKind::eSlog ? e->mId : 0);
+        }
+        // (and the stretches those Slogs would come onto after him, SlogsFollowOnto: all of theirs zapped)
+        bool slogStretch = false;
+        for (const auto& stretch : onto)
+        {
+            bool all = true;
+            for (const u32 id : stretch.second)
+            {
+                all = all && zapped.count(id) != 0;
+            }
+            if (all)
+            {
+                gives.push_back({Key::Switch(stretch.first), 1});
+                slogStretch = true;
+            }
         }
         // (only where there is a bomb to be rid of: a Slig or a flier alone has its own ways, and the power is had once)
-        if (screen.first < 0 || !bombs)
+        // (or, the Brewery, Slogs that follow him onto the next screen, which no bone holds)
+        if (screen.first < 0 || !(bombs || slogStretch))
         {
             continue;
         }

@@ -4494,6 +4494,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 input.mSaves = SavesMudokons();
                 input.mFeeco = destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
                 input.mBarracks = destLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || destLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
+                input.mZulag7 = destLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destPath == 6;
                 nav.Build(input);
                 // Where Abe comes in: the door or well this one is paired with, else anywhere on its camera
                 s32 entry = -1;
@@ -6519,6 +6520,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
         input.mSaves = SavesMudokons();
         input.mFeeco = key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
         input.mBarracks = key.first == static_cast<s32>(EReliveLevelIds::eBarracks) || key.first == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
+        input.mZulag7 = key.first == static_cast<s32>(EReliveLevelIds::eBrewery) && key.second == 6;
         know.mNav.Build(input);
         it = mKnowledge.emplace(key, std::move(know)).first;
         mVisitedPaths.insert(key);
@@ -8664,6 +8666,13 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     {
         domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     }
+    // (AE, saving them, the Brewery's Zulag 7: a blind Mudokon whose lead to the lift down to the Slogs' floors has failed
+    // twice (not gone back to, ActionsToPlan) is no part of the escort of the others: wanted led down still, the escort of
+    // #1000 and #3003 was had by no plan, and all three were given up, p6/r10.)
+    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 6)
+    {
+        Domain::DropFailedFromEscorts(domain, mFailedTotal);
+    }
     return domain;
 }
 
@@ -8733,6 +8742,18 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
                 other = other || all;
             }
             if (other)
+            {
+                continue;
+            }
+        }
+        // (AE, saving them, the Brewery's Zulag 7: a blind Mudokon's lead failed twice is not gone back to in the path, nor
+        // allowed again with the rounds before leaving. #11000, left at 887,720 past Drill#11002, was "no way" from 1337,460 as
+        // well, and its third failure gave up the goal it led, Save Mudokon#1000, which then went to the escort of #1000 and
+        // #3003 short of their rescue: 222 for the 224 without it, p6/r8; under Drill#11003 "no time found" for good, p6/r9.)
+        if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 6 && a.mName.rfind("Lead Mudokon#", 0) == 0)
+        {
+            const auto total = mFailedTotal.find(a.mName);
+            if (total != mFailedTotal.end() && total->second >= 2)
             {
                 continue;
             }
@@ -11829,12 +11850,25 @@ std::unique_ptr<Task> Bot::MakeReflex()
     {
         if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && e.mMood == MudMood::eWired && e.mHalf == mAbe.mHalfScale && std::abs(e.mLiveY - mAbe.mY) < 20 && mReflexTries[e.mId] < 3)
         {
+            // (AE, saving them, the Brewery's path 20, Zulag 13: not one of the five stood together. The slap lands on the first
+            // of them in the cell ahead (Abe::Motion_62_Punch), the same one every time: cured by the first, angered by the next,
+            // it hit him back and died of his slaps at 2537,1260 (z13/d1), and the five never went into the Shrykull's portal
+            // at one chant. Left wired they follow and go in all the same.)
+            if (ZulagThirteen() && Domain::SlapLandsOnAnother(mWorld, e))
+            {
+                continue;
+            }
             mReflexTries[e.mId]++;
             Log("a wired Mudokon is tagging along: Mudokon#" + std::to_string(e.mId));
             return std::make_unique<RecruitTask>(e.mId, true);
         }
     }
     return nullptr;
+}
+
+bool Bot::ZulagThirteen() const
+{
+    return mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20;
 }
 
 // (AE, saving Mudokons: who stands him up from a crouch, said once for each place and asker. The Barracks' Block 1, path 10:

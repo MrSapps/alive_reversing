@@ -133,6 +133,8 @@ struct NavInput final
     bool mFeeco = false;
     // The Barracks (or its ender): the AE save_all rules made for it only hold there (set by the Bot)
     bool mBarracks = false;
+    // SoulStorm Brewery's path 6, Zulag 7: the rules made for its save_all only hold there (set by the Bot)
+    bool mZulag7 = false;
     // (AE: a lift mover's stop as LiftMover.cpp has it, a middle one short of the end: the end's feature, that stop's.
     // Taken for the runs that save Mudokons only.)
     std::vector<std::array<s32, 2>> mMoverStops;
