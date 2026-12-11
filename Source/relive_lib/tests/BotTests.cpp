@@ -2358,6 +2358,41 @@ TEST(BotTasks, ZulagFoursSligNeverShootsAlongTheFloorThroughAStandingMudokon)
     EXPECT_TRUE(SligCallTask::SligShotClearOfMudokons(world, me, 2000, 237));
 }
 
+// The Brewery's path 15, Secret 27: where the Slig the Glukkon has along is known, only that one is its Slig, and only while it is
+// the nearest of its screen ("Hey" is heard by the nearest alone); unknown, the nearest
+TEST(BotTasks, AGlukkonsOwnSligIsTheOneItHasAlongWhileNearest)
+{
+    NavInput in;
+    in.mLines.push_back(Line(1125, 460, 1875, 460, 0));
+    NavGraph nav;
+    nav.Build(in);
+    World world;
+    GlukkonAt me;
+    me.mX = 1437;
+    me.mY = 460;
+    me.mPossessed = true;
+    SligAt own;
+    own.mX = 1400;
+    own.mY = 459;
+    SligAt beat;
+    beat.mX = 1262;
+    beat.mY = 459;
+    world.mSligs = {own, beat};
+    GlukkonOrders orders;
+    ASSERT_NE(VoiceLockTask::OrderedSlig(nav, world, me, orders), nullptr);
+    EXPECT_EQ(VoiceLockTask::OrderedSlig(nav, world, me, orders)->mX, 1400);
+    orders.mFollowX = 1410;
+    ASSERT_NE(VoiceLockTask::OrderedSlig(nav, world, me, orders), nullptr);
+    EXPECT_EQ(VoiceLockTask::OrderedSlig(nav, world, me, orders)->mX, 1400);
+    // (its own gone off behind, the one of the beat nearer: none, not the stranger)
+    world.mSligs[0].mX = 1700;
+    orders.mFollowX = 1700;
+    EXPECT_EQ(VoiceLockTask::OrderedSlig(nav, world, me, orders), nullptr);
+    orders.mFollowX = -1;
+    ASSERT_NE(VoiceLockTask::OrderedSlig(nav, world, me, orders), nullptr);
+    EXPECT_EQ(VoiceLockTask::OrderedSlig(nav, world, me, orders)->mX, 1262);
+}
+
 TEST(BotTasks, ZulagFourteensGlukkonHasItsSligShootTheOneChosen)
 {
     // Zulag 14's floor 1400 (camera 1125..1500): the Glukkon and its Slig at 1212, the floor's Sligs at 1150 and 1290,
@@ -10366,6 +10401,87 @@ TEST(BotFlierTargets, TheBreweryHealingRingWaitsForWhatTheFlyingSligIsHadFor)
     check(world);
 }
 
+// AE, saving them, the Brewery's path 15, Secret 27: the healing ring of Mudokon#3006 only once the Glukkon has said "Do it"
+// to the voice lock of switch 113 that drops the sick ones ("Return to the tear extractor machine and talk to the Glukkon
+// Voice Lock ... Get Abe to run back to the Mudokons, picking up the yellow chant ring"); not on another path
+TEST(BotFlierTargets, SecretTwentySevensRingWaitsForTheVoiceLock)
+{
+    const auto ringNeeds113 = [](s32 path, u32 giverId)
+    {
+        NavInput in = FlierColumn();
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mPath = path;
+        NavGraph g;
+        g.Build(in);
+        World world = FlierColumnWorld();
+        world.mBrewery = true;
+        Entity giver = MakeEntity(EntityKind::eMudokon, giverId, 300, 680, 324, 700);
+        giver.mRingGiver = true;
+        world.mEntities.push_back(giver);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(12, 700, false), nullptr, false, true);
+        for (const Goap::Action& a : domain.mActions)
+        {
+            if (a.mName.rfind("Get the healing ring", 0) == 0)
+            {
+                return std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(113), 1}) != a.mPre.end() ? 1 : 0;
+            }
+        }
+        return -1;
+    };
+    EXPECT_EQ(ringNeeds113(15, 3006), 1);
+    EXPECT_EQ(ringNeeds113(14, 3006), 0);
+    EXPECT_EQ(ringNeeds113(15, 3001), 0);
+}
+
+// AE, saving them, the Brewery's path 15, Secret 27: the floor of 460's Slig furthest right is taken over from the lock's
+// floor of 340 once the lock is answered, to shoot the others, and the ring is got only once it is gone ("Get a Slig and
+// have him shoot all the others"). Not in another path, nor once it is gone.
+TEST(BotFlierTargets, SecretTwentySevensSligIsTakenOverFromTheLocksFloorBeforeTheRing)
+{
+    const auto build = [](s32 path, bool gone, bool& takeOver, s32& ringNeedsIt)
+    {
+        NavInput in;
+        in.mLines.push_back(Line(475, 460, 2275, 460, 0));
+        in.mLines.push_back(Line(1500, 340, 2025, 340, 0));
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mPath = path;
+        NavGraph g;
+        g.Build(in);
+        World world;
+        world.mBrewery = true;
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1003, 525, 440, 549, 460));
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 3008, 1450, 440, 1474, 460));
+        world.mEntities.back().mGone = gone;
+        Entity giver = MakeEntity(EntityKind::eMudokon, 3006, 1325, 440, 1349, 460);
+        giver.mRingGiver = true;
+        world.mEntities.push_back(giver);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(2037, 460, false), nullptr, false, true);
+        takeOver = false;
+        ringNeedsIt = -1;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            takeOver = takeOver || a.mName.rfind("Take over Slig#3008 and burst it from 1", 0) == 0;
+            if (a.mName.rfind("Get the healing ring", 0) == 0)
+            {
+                ringNeedsIt = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(3008), 2}) != a.mPre.end() ? 1 : 0;
+            }
+        }
+    };
+    bool takeOver = false;
+    s32 ringNeedsIt = -1;
+    build(15, false, takeOver, ringNeedsIt);
+    EXPECT_TRUE(takeOver);
+    EXPECT_EQ(ringNeedsIt, 1);
+    build(14, false, takeOver, ringNeedsIt);
+    EXPECT_FALSE(takeOver);
+    EXPECT_EQ(ringNeedsIt, 0);
+    build(15, true, takeOver, ringNeedsIt);
+    EXPECT_FALSE(takeOver);
+    EXPECT_EQ(ringNeedsIt, 0);
+}
+
 TEST(BotFlierTargets, ASligUnderASecurityOrbIsOneForTheFlyingSligWithThePlacesToThrowFrom)
 {
     const NavInput in = FlierColumn();
@@ -15552,4 +15668,127 @@ TEST(BotTasks, TheStragglerOfAGroupIsTheNearestNotFollowing)
     EXPECT_EQ(s->mId, 1017u);
     world.mEntities[2].mFollowing = true;
     EXPECT_EQ(RescueTask::StragglerBy(world, world.mEntities[0], 2512, 1260, 250), nullptr);
+}
+
+// The Brewery's path 15, Secret 27: a way along a floor of walking Sligs is seen only when one of them can be on his
+// screen facing him while he is out of the shadows, whatever the lengths of its pauses from their least up
+// A Slig's pause at the end of its beat is no longer than the longest the map gives it (Slig::PauseALittle): stood at its
+// right end facing him as he comes onto its screen later, it has turned and walked off by then; with no longest known it
+// may still be standing there.
+TEST(BotTasks, AFloorLegKnowsTheLongestPauseOfASlig)
+{
+    const auto camOf = [](s32 x) { return x / 375; };
+    GoToTask::FloorSlig f;
+    f.mSlig.mX = 1250;
+    f.mSlig.mY = 460;
+    f.mSlig.mFacingLeft = false;
+    f.mSlig.mMotion = 0;
+    f.mSlig.mPauseLeftNow = 5;
+    f.mSlig.mPauseLeft = 10;
+    f.mSlig.mPauseRight = 10;
+    f.mLeftEnd = f.mLeftSoon = 300;
+    f.mRightEnd = f.mRightSoon = 1250;
+    GoToTask::FloorLeg leg;
+    leg.mFromX = 1700;
+    leg.mToX = 1400;
+    EXPECT_GE(GoToTask::FloorLegSeen({f}, leg, camOf), 0);
+    f.mSlig.mPauseLeftMax = 20;
+    f.mSlig.mPauseRightMax = 20;
+    EXPECT_EQ(GoToTask::FloorLegSeen({f}, leg, camOf), -1);
+}
+
+// The Brewery's path 15, Secret 27: a run is heard by a Slig of his screen with its back to him, a sneak is not
+TEST(BotTasks, AFloorLegAtARunIsHeardOnTheSligsScreen)
+{
+    const auto camOf = [](s32 x) { return x / 375; };
+    GoToTask::FloorSlig f;
+    f.mSlig.mX = 1300;
+    f.mSlig.mY = 460;
+    f.mSlig.mFacingLeft = true;
+    f.mSlig.mMotion = 2;
+    f.mSlig.mPauseLeft = 30;
+    f.mSlig.mPauseRight = 30;
+    f.mSlig.mPauseLeftMax = 30;
+    f.mSlig.mPauseRightMax = 30;
+    f.mLeftEnd = f.mLeftSoon = 300;
+    f.mRightEnd = f.mRightSoon = 1420;
+    GoToTask::FloorLeg leg;
+    leg.mFromX = 1480;
+    leg.mToX = 1400;
+    EXPECT_EQ(GoToTask::FloorLegSeen({f}, leg, camOf), -1);
+    leg.mNoisy = true;
+    leg.mSpeed100 = 625;
+    EXPECT_GE(GoToTask::FloorLegSeen({f}, leg, camOf), 0);
+    // (off its screen, unheard)
+    GoToTask::FloorLeg far;
+    far.mFromX = 2000;
+    far.mToX = 1550;
+    far.mNoisy = true;
+    far.mSpeed100 = 625;
+    EXPECT_EQ(GoToTask::FloorLegSeen({f}, far, camOf), -1);
+}
+
+TEST(BotTasks, AFloorLegIsSeenOnlyWhenASligCanFaceHimOnHisScreen)
+{
+    const auto camOf = [](s32 x) { return x / 375; };
+    const auto slig = [](s32 x, bool left, s32 motion, s32 pauseNow)
+    {
+        GoToTask::FloorSlig f;
+        f.mSlig.mX = x;
+        f.mSlig.mY = 460;
+        f.mSlig.mFacingLeft = left;
+        f.mSlig.mMotion = motion;
+        f.mSlig.mPauseLeftNow = pauseNow;
+        f.mSlig.mPauseLeft = 30;
+        f.mSlig.mPauseRight = 30;
+        f.mLeftEnd = f.mLeftSoon = 537;
+        f.mRightEnd = f.mRightSoon = 887;
+        return f;
+    };
+    GoToTask::FloorLeg on;
+    on.mFromX = 862;
+    on.mToX = 1237;
+    // (walking away from him to its left end: it turns and is back on his screen after he is off it)
+    EXPECT_EQ(GoToTask::FloorLegSeen({slig(600, true, 2, 0)}, on, camOf), -1);
+    // (walking his way: on his screen, facing him, before he is off it)
+    EXPECT_GE(GoToTask::FloorLegSeen({slig(600, false, 2, 0)}, on, camOf), 0);
+    GoToTask::FloorLeg in;
+    in.mFromX = 537;
+    in.mToX = 862;
+    // (stood at its right end facing on, its pause long enough: his back to him all the way; ready to turn: seen)
+    EXPECT_EQ(GoToTask::FloorLegSeen({slig(887, false, 0, 200)}, in, camOf), -1);
+    EXPECT_GE(GoToTask::FloorLegSeen({slig(887, false, 0, 0)}, in, camOf), 0);
+    // (in the shadow he gets to he is not seen; at the end of the floor in the open he is)
+    GoToTask::FloorLeg stay = in;
+    EXPECT_EQ(GoToTask::FloorLegSeen({slig(887, false, 0, 150)}, stay, camOf), -1);
+    stay.mAfter = 400;
+    EXPECT_GE(GoToTask::FloorLegSeen({slig(887, false, 0, 150)}, stay, camOf), 0);
+    // (one not seen yet, where the map starts it: there once he is on its screen, walking off the way it faces: not
+    // there at all while he stays off it; back from the end of its beat after he is in the shadow, or on him if he stays
+    // out)
+    GoToTask::FloorSlig unseen = slig(1040, false, 0, 0);
+    unseen.mUnseen = true;
+    unseen.mLeftEnd = 537;
+    unseen.mLeftSoon = 890;
+    unseen.mRightSoon = 1190;
+    unseen.mRightEnd = 1640;
+    GoToTask::FloorLeg near;
+    near.mFromX = 400;
+    near.mToX = 537;
+    near.mAfter = 400;
+    EXPECT_EQ(GoToTask::FloorLegSeen({unseen}, near, camOf), -1);
+    near.mFromX = 700;
+    near.mToX = 862;
+    near.mAfter = 0;
+    EXPECT_EQ(GoToTask::FloorLegSeen({unseen}, near, camOf), -1);
+    near.mAfter = 200;
+    EXPECT_GE(GoToTask::FloorLegSeen({unseen}, near, camOf), 0);
+    // (where it stops at the end of its beat is anywhere from mRightSoon to mRightEnd: stood at 862 as he leaves 537 for
+    // the shadow there, one that walks on to 887 still has its back to him when he gets there; one that may stop at 840
+    // can turn before)
+    GoToTask::FloorSlig early = slig(560, false, 2, 0);
+    early.mSlig.mPauseRight = 25;
+    EXPECT_EQ(GoToTask::FloorLegSeen({early}, in, camOf), -1);
+    early.mRightSoon = 780;
+    EXPECT_GE(GoToTask::FloorLegSeen({early}, in, camOf), 0);
 }

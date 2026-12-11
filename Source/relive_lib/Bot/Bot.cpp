@@ -2554,6 +2554,15 @@ bool Bot::Replan(BaseMap& map)
         std::stable_partition(order.begin(), order.end(), [&](const std::pair<s32, std::size_t>& entry)
                               { return mFreed.count(goals[entry.second].second[0].mKey) != 0; });
     }
+    // (AE, saving them, the Brewery's path 20: not a way out kept from before a path off the way worth the detour was open. The
+    // plan [Use WorkWheel#9004 sw116 on, Exit 2737,980 to path 25] was made while the wheel's switch was an errand that let no
+    // other way out be had; kept on once it was turned, the way to Secret 27's door (path 15) was never planned, c48 seed 1)
+    if (best.mFound && !best.mSteps.empty() && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 &&
+        mKeptGoalName == "Leave the path" && !mSideTripExits.empty() && mSideTripExits.count(actions[static_cast<std::size_t>(best.mSteps.back())].mName) == 0)
+    {
+        Log("the way out kept is not the path off the way: thought out again");
+        best = Goap::Plan{};
+    }
     bool tookFreed = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     const bool keptOn = best.mFound;
@@ -2640,7 +2649,16 @@ bool Bot::Replan(BaseMap& map)
                 a.mPre.push_back({Key::kExited, 1});
             }
         }
-        sideTrip = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, sideOnly);
+        // (AE, saving them, the Brewery's path 20: a longer search for it. Secret 27's door (path 15) is 20 steps off from the
+        // wheel at 2837,880: the bottom floor's slam doors by their foot switches, the well up and the mines)
+        const bool longTrip = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20;
+        // (200,000: at 40,000 it was not found from the same cell, 2762,880, once Zulag 13's rescues had gone otherwise, and
+        // the run left for path 25 without the secret, s27 build 14)
+        sideTrip = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, sideOnly, longTrip ? 200000 : 5000);
+        if (longTrip && !sideTrip.mFound)
+        {
+            Log("no plan for a path off the way from here (" + std::to_string(mSideTripExits.size()) + " ways into one)");
+        }
         // (and before this path's own Mudokons, while it can be got to: what is done here first can shut the way back
         // to it. The Mines' path 1: up by the lift and door 5037 (sw66) for #6001, and the Slig spawner on the 1400 floor
         // put sw66 back; the only way down left was the run-jump at 3637,1400, which lands short. The guide does "Secret
@@ -4386,7 +4404,16 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     }
     const s32 here = mLevel.Distance(mAbe.mPath);
     const s32 there = mLevel.Distance(destPath);
-    if (there >= 0 && (here < 0 || there < here))
+    // (AE save_all, the Brewery's path 20: Secret 27's path 15 is weighed as a path off the way below, though its door out
+    // to path 25 makes it one nearer the way on. Taken for the way on, it was not one of the paths off the way worth the
+    // detour, and the run left by the wheel's door to path 25 without its three, s27 seed 1.)
+    const bool ringThere = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 && destLevel == mAbe.mLevel && destPath == 15;
+    // (and not again once given up: put back to the save at its door, he went in again at once, s27 build 16)
+    if (ringThere && mTripsGivenUp.count(destLevel * 1000 + destPath) != 0)
+    {
+        return false;
+    }
+    if (there >= 0 && (here < 0 || there < here) && !ringThere)
     {
         return true;
     }
@@ -4445,7 +4472,9 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // Off the way (a secret area, a dead end): only for an ending that wants Mudokons, only once, and only if
     // looking at that path says there's something there to be had and a way back from it
     // (AE save_all: sick ones count only once he can cure them)
-    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0 &&
+    // (AE save_all, the Brewery's path 20: or Secret 27's three sick ones in path 15, whose ring giver #3006 is there with them.
+    // With the ring used up on Zulag 13's, path 15 was no way off at all, and the run went on to path 25 without them, s27 seed 1.)
+    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing || ringThere) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0 &&
         mTripsGivenUp.count(destLevel * 1000 + destPath) == 0)
     {
         auto known = mSideTrips.find(destPath);
@@ -4457,6 +4486,10 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
             if (GameView::ReadPath(map, destPath, input, world))
             {
                 world.mHealing = mWorld.mHealing;
+                // (AE, saving them, the Brewery: the Brewery's own, for World::CantCure's ring giver in the path. Path 20's way
+                // to Secret 27, path 15: its three sick Mudokons #2003 #2010 #2011 and the ring giver #3006 with them were
+                // weighed as one Mudokon there and none in reach, "not worth going", and the run never went, c48.)
+                world.mBrewery = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destLevel == mAbe.mLevel && mAbe.mPath == 20 && destPath == 15;
                 NavGraph nav;
                 input.mSaves = SavesMudokons();
                 input.mFeeco = destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
@@ -6826,6 +6859,22 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     {
         in = g.mPossessed ? &g : in;
     }
+    // (AE, saving them, the Brewery's path 15, Secret 27: not in the open with an awake Slig of his floor within 450, on his screen
+    // or not: gone back to from a death, the tries from 862 and 812 out of the shadows were shot again and again, 47 deaths in
+    // 25,000 frames, b20 p15d)
+    if (!in && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 15 && mKnow)
+    {
+        const s32 node = AbeNode();
+        bool near = false;
+        for (const SligAt& slig : mWorld.mSligs)
+        {
+            near = near || (!slig.mAsleep && !slig.mPossessed && slig.mHalf == mAbe.mHalfScale && std::abs(slig.mY - mAbe.mY) <= 10 && std::abs(slig.mX - mAbe.mX) <= 450);
+        }
+        if (near && (node < 0 || !mKnow->mNav.Nodes()[node].mHidden || mAbe.mMove != Move::eIdle))
+        {
+            return;
+        }
+    }
     if (in)
     {
         if (in->mMotion != 0)
@@ -7009,10 +7058,16 @@ void Bot::MaybeCheckpoint(BaseMap& map)
         };
         // (nor, AE, saving them, Brewery path 20, Zulag 13: the first after a rescue there, which a stuck one goes back to,
         // RewindStuck. Thinned out, 3 saved were lost, p20/runs/base_sw.)
-        const bool z13 = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
+        // (and so on in path 15, Secret 27, gone into from there: with the last save of path 20 before it, which giving the
+        // secret up goes back to. Thinned out while he waited in its shadows, the secret given up went back to the middle of
+        // Zulag 13's portal rescues, and Mudokons died at the portal and the run was stuck in path 20, s27 builds 5 to 12.)
+        const bool secret27 = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 15;
+        const bool z13 = mIsAe && SavesMudokons() && mWorld.mBrewery && (mAbe.mPath == 20 || secret27);
+        const s32 z13Key = mAbe.mLevel * 1000 + 20;
         const auto rescueSave = [&](std::size_t i)
         {
-            return z13 && mCheckpoints[i].mPathKey == mAbe.mLevel * 1000 + mAbe.mPath && mCheckpoints[i].mRescued > mCheckpoints[i - 1].mRescued;
+            return z13 && mCheckpoints[i].mPathKey == z13Key &&
+                   (mCheckpoints[i].mRescued > mCheckpoints[i - 1].mRescued || (secret27 && mCheckpoints[i + 1].mPathKey != z13Key));
         };
         std::size_t drop = 0;
         for (std::size_t i = 1; i + 1 < mCheckpoints.size(); i++)

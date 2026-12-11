@@ -6234,6 +6234,47 @@ void Domain::Builder::BreweryHealRings()
             flierPulls.push_back(on);
         }
     }
+    // (AE, saving them, the Brewery's path 15, Secret 27: the Slig of the floor of 460 that walks onto the screen of the
+    // lock's floor of 340 (1462..1770), taken over from that floor once the lock has been answered (the Glukkon gone, the
+    // chant takes the Slig), shoots the others of 460 and bursts: "Get a Slig and have him shoot all the others". Left alive,
+    // they shot him on his way back from 2037 to the ring giver of 1337, or never let him go, s27 builds 7 and 8.)
+    u32 secret27Slig = 0;
+    if (world.mBrewery && nav.Input().mPath == 15)
+    {
+        // (the one the map starts furthest right, gone or not: once it is gone none is wanted, the others either shot or
+        // waited out by the way along the floor)
+        s32 bestX = 0;
+        bool bestGone = false;
+        for (const Entity& e : world.mEntities)
+        {
+            if (e.mKind == EntityKind::eSlig && e.mSwitch <= 1 && !e.mHalf && std::abs(e.mY2 - 460) <= 20 && e.CentreX() > bestX)
+            {
+                bestX = e.CentreX();
+                bestGone = e.mGone;
+                secret27Slig = e.mId;
+            }
+        }
+        if (secret27Slig != 0 && (bestGone || d.mStart.Has({Key::Mud(secret27Slig), 2})))
+        {
+            secret27Slig = 0;
+        }
+        std::set<s32> from;
+        for (s32 n = 0; secret27Slig != 0 && n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mHalf || c.mRide || c.mHazard || c.mLow || std::abs(c.mY - 340) > 5 || c.mX < 1587 || c.mX > 1837 || nav.AtScreenEdge(n) || d.mRegions[n] < 0 ||
+                !from.insert(d.mRegions[n]).second)
+            {
+                continue;
+            }
+            DomainStep step;
+            step.mKind = StepKind::eBurstSlig;
+            step.mEntity = secret27Slig;
+            step.mEdge = n;
+            add("Take over Slig#" + std::to_string(secret27Slig) + " and burst it from " + std::to_string(c.mX) + "," + std::to_string(c.mY) + ", the others of its floor shot first",
+                {regionFact(n), {Key::Mud(secret27Slig), 0}, {Key::Switch(113), 1}}, {{Key::Mud(secret27Slig), 2}}, 600, step);
+        }
+    }
     for (const Entity& giver : world.mEntities)
     {
         if (!world.mBrewery || giver.mKind != EntityKind::eMudokon || !giver.mRingGiver || giver.mGone)
@@ -6265,6 +6306,19 @@ void Domain::Builder::BreweryHealRings()
             const NavNode& at = nav.Nodes()[near.second];
             std::vector<Goap::Fact> pre{regionFact(near.second), {Key::kHealing, 0}};
             pre.insert(pre.end(), flierPulls.begin(), flierPulls.end());
+            // (AE, saving them, the Brewery's path 15, Secret 27: once the Glukkon has said "Do it" to the lock of switch 113 that drops
+            // the sick ones. Gone for first, its cell at 1337,460 is in the open between the shadows, in the sight of the Sligs of
+            // 1312..1412 and 1462..1770, and he was shot there; "Return to the tear extractor machine and talk to the Glukkon Voice
+            // Lock ... Get Abe to run back to the Mudokons, picking up the yellow chant ring from the Mudokon in the background")
+            if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mPath == 15 && giver.mId == 3006)
+            {
+                pre.push_back({Key::Switch(113), 1});
+                // (and the Sligs of 460 shot, above)
+                if (secret27Slig != 0)
+                {
+                    pre.push_back({Key::Mud(secret27Slig), 2});
+                }
+            }
             add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), pre, {{Key::kHealing, 1}}, 200, step);
         }
     }

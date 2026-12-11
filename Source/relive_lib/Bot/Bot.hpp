@@ -989,6 +989,13 @@ public:
     bool BeatStaysOnScreen(const SligAt& slig) const;
     // The ends of a Slig's beat, by the map or as watched (false: not known)
     bool BeatOf(const SligAt& slig, s32& lo, s32& hi) const;
+    // The frames waited in a path for a way along a floor out of the sight of its Sligs (GoToTask), over every task and
+    // plan there and kept over a rewind: once there are too many, that way is given up for good. (The Brewery's path 15,
+    // Secret 27: kept by the task, it started over at each plan, and he waited at 2037,460 for 60,000 frames, s27 build 8.)
+    s32& FloorWaits(s32 level, s32 path)
+    {
+        return mFloorWaitsIn[level * 1000 + path];
+    }
     bool KnowsBeat(const SligAt& slig) const
     {
         for (const SligBeat& beat : mBeats)
@@ -1496,6 +1503,8 @@ private:
     std::set<s32> mOnlyEdges;
     bool mLetGoOnScreenChange = false;
     mutable s32 mRefusedAt = 0;
+
+    std::map<s32, s32> mFloorWaitsIn;
 };
 
 } // namespace Bot

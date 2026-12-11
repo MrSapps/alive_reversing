@@ -1078,6 +1078,11 @@ struct GlukkonOrders final
     s32 mFireFrame = -1000;
     bool mFireOrdered = false;
     s32 mOrderFrame = -1000;
+    // (AE, saving them, the Brewery's path 15, Secret 27: where the Slig it has along is, -1 for none known. Only that one is
+    // called again and told to shoot: "Hey" is heard by the Slig nearest it alone (Slig::HeardGlukkonToListenTo), and
+    // called again when the nearest was another, the Slig of 1205..1420 came along instead of Slig#3008, which it then
+    // shot, and was left walking its beat in his way back for the ring, s27 builds 20 to 22)
+    s32 mFollowX = -1;
 };
 
 class VoiceLockTask final : public Task
@@ -1099,6 +1104,9 @@ public:
     // or with only, that one alone (null: none). (Zulag 14 (the Brewery's path 4): one chosen with no Mudokon ahead
     // of it, and another of the floor shot in its place, with Mudokon#15003 behind that, nec/c56_full f=898,487)
     static const SligAt* SligToShoot(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt* with, const SligAt* only);
+    // The Slig the Glukkon has along, by orders.mFollowX where that is known: the Slig within 60 of it if it is also the
+    // nearest of the Glukkon's floor and screen ("Hey" is heard by that one alone), else null; the nearest otherwise
+    static const SligAt* OrderedSlig(const NavGraph& nav, const World& world, const GlukkonAt& me, const GlukkonOrders& orders);
     // Zulag 14's floor 1400: the Glukkon, its Slig at hand (with), on its way (way) to the lock, stands for the floor's Sligs
     // to walk in behind its Slig: a Mudokon ahead of it on its screen, none behind its Slig there, and room there
     static bool Zulag14Stands(const NavGraph& nav, const World& world, const GlukkonAt& me, const SligAt& with, s32 way);
@@ -1145,6 +1153,14 @@ private:
     s32 mKills = 0;
     s32 mLure = 0;
     GlukkonOrders mOrdersGiven;
+    // (AE, saving them, the Brewery's path 15, Secret 27: the floor of 460 cleared before the lock: 0 a Slig to have along
+    // called, 1 the others shot with it, 2 it run into the gap at the floor's left end, 3 done; the Slig, the frames, the calls)
+    s32 mFloorPhase = 0;
+    u32 mFloorSlig = 0;
+    s32 mFloorSligX = 0;
+    s32 mFloorFrames = 0;
+    s32 mFloorCalls = 0;
+    bool mFloorHey = false;
 };
 
 class UseTask;
@@ -1543,6 +1559,46 @@ public:
     // (AE, saving them, the Brewery) Whether a Mudokon has no walk, drop or lift to Abe's node with the switches as they
     // are (over: as some are to be)
     static bool ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over = nullptr);
+    // (AE save_all, the Brewery's path 15, Secret 27) A Slig of the floor he goes along, with where it may stop at each end
+    // of its beat to pause and turn: from mLeftSoon/mRightSoon on, and mLeftEnd/mRightEnd at the furthest (its bounds 50
+    // in, Slig::Brain_21_Walking, and on to where its walk can stop); its pauses there at least. One not yet seen (its
+    // screen not loaded) is where the map starts it, and may stand there for a time before it walks on the way it faces.
+    struct FloorSlig final
+    {
+        SligAt mSlig;
+        s32 mLeftEnd = 0;
+        s32 mLeftSoon = 0;
+        s32 mRightSoon = 0;
+        s32 mRightEnd = 0;
+        bool mUnseen = false;
+    };
+    // (how far past its bounds less 50 its walk goes on before it stands: measured on path 15, it turned at 537 and 887 in
+    // bounds of 528..900)
+    static const s32 kSligStopMin = 25;
+    static const s32 kSligStopMax = 45;
+    // ... and his way along it: from x to x at that many hundredths of a pixel a frame (a sneak 250, a run 625), after
+    // mStart frames, then on where he gets to for mAfter (0 for a shadow, where he is not seen)
+    struct FloorLeg final
+    {
+        s32 mFromX = 0;
+        s32 mToX = 0;
+        s32 mSpeed100 = 250;
+        s32 mStart = 4;
+        s32 mAfter = 0;
+        // A run: heard by every Slig on his screen as he goes (Abe::Motion_33_RunLoop's kEventSuspiciousNoise, which
+        // Slig::Brain_21_Walking turns to). A sneak is heard by none.
+        bool mNoisy = false;
+    };
+    // (a Slig walks 25/9 of a pixel a frame; its turn takes some frames, and it faces the other way from early in it:
+    // Slig::VIsFacingMe, from the turn's sixth frame on)
+    static const s32 kSligWalk9 = 25;
+    static const s32 kSligTurnMin = 6;
+    static const s32 kSligTurnMax = 20;
+    static const s32 kSligTurnFlip = 4;
+    // The first frame from now that one of them may see him on that way, -1 for none: each Slig as the game moves it,
+    // every length of each pause from its least up (and of its turn) tried. It sees him when it is on his screen (the
+    // camera he is in) facing him (Slig::VIsFacingMe, Brain_15_Idle, Brain_21_Walking).
+    static s32 FloorLegSeen(const std::vector<FloorSlig>& sligs, const FloorLeg& leg, const std::function<s32(s32 x)>& camOf);
     // His way from node from onto the foot switch target at node plate and back, by walks and hops, onto no other foot
     // switch, every door open as he comes to it. steps: {x, 0 walk to x / 1 hop from x / 2 on the plate, left}.
     // state: the switches he changes, as they are when he is back.
@@ -1967,6 +2023,7 @@ private:
     s32 mWallWaits = 0;
     // Frames waited in a shadow for the Sligs of its floor to walk away
     s32 mShadowWaits = 0;
+    // (AE save_all, the Brewery's path 15: frames waited in a shadow for a way to the next that no Slig sees, FloorLegSeen)
     // (AE save_all, the Brewery: frames stood below a hoist for Sligs that turn where they stand, TimedSligsClear)
     s32 mTimedWaits = 0;
     // Over what a switch that keeps turning over shuts (see Next): waits for it, and whether he is on it now

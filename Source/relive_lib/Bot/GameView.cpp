@@ -3471,6 +3471,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 static_cast<::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, wakeCells, slig.mSightDelay);
                 slig.mBeatPause = static_cast<::Slig*>(pObj)->BeatPause();
                 static_cast<::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
+                static_cast<::Slig*>(pObj)->BeatPausesMax(slig.mPauseLeftMax, slig.mPauseRightMax);
                 slig.mPanics = static_cast<::Slig*>(pObj)->PanicsAtAChant();
                 // (Motion_6_Shoot; or Motion_7_Falling and Motion_40_LandingSoft under a spawner whose Slig starts
                 // out after him: one a lever calls to be taken over drops in the same way and does not shoot)

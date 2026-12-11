@@ -3126,6 +3126,182 @@ static bool ShutAwayFromHim(Bot& bot, const NavGraph& nav, const Entity& mud, s3
     return bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && GoToTask::ShutAway(nav, bot.GetWorld(), mud, abeNode, over);
 }
 
+s32 GoToTask::FloorLegSeen(const std::vector<FloorSlig>& sligs, const FloorLeg& leg, const std::function<s32(s32 x)>& camOf)
+{
+    // A Slig as it may be: walking (or not there yet, where the map starts it, to walk on that way), stood at an end of its
+    // beat with that many frames of its pause left at least, or turning round from that way for that many frames (facing
+    // the other way from kSligTurnFlip on).
+    // Its x in ninths of a pixel: it walks 25 of them a frame.
+    enum : u8
+    {
+        kWalk,
+        kPause,
+        kTurn,
+        kHold
+    };
+    struct Maybe final
+    {
+        s32 mX9 = 0;
+        s32 mWay = 1;
+        u8 mPhase = kWalk;
+        s32 mFrames = 0;
+        bool operator<(const Maybe& o) const
+        {
+            return mX9 != o.mX9 ? mX9 < o.mX9 : mWay != o.mWay ? mWay < o.mWay : mPhase != o.mPhase ? mPhase < o.mPhase : mFrames < o.mFrames;
+        }
+        bool operator==(const Maybe& o) const
+        {
+            return mX9 == o.mX9 && mWay == o.mWay && mPhase == o.mPhase && mFrames == o.mFrames;
+        }
+    };
+    std::vector<std::vector<Maybe>> now(sligs.size());
+    for (std::size_t i = 0; i < sligs.size(); i++)
+    {
+        const SligAt& s = sligs[i].mSlig;
+        const s32 way = s.mFacingLeft ? -1 : 1;
+        const s32 x9 = s.mX * 9;
+        if (sligs[i].mUnseen)
+        {
+            now[i].push_back({x9, way, kHold, 0});
+        }
+        // (Motion_1_StandToWalk, Motion_2_Walking)
+        else if (s.mMotion == 1 || s.mMotion == 2)
+        {
+            now[i].push_back({x9, way, kWalk, 0});
+        }
+        // (Motion_5_TurnAroundStanding)
+        else if (s.mMotion == 5)
+        {
+            now[i].push_back({x9, way, kTurn, 0});
+        }
+        // (Motion_18_WalkToStand: stopping at an end of its beat, its pause begun, some ten frames of it gone by the time it
+        // stands)
+        else if (s.mMotion == 18)
+        {
+            now[i].push_back({x9, way, kPause, std::max(0, (way > 0 ? s.mPauseRight : s.mPauseLeft) - 10)});
+        }
+        else if (s.mPauseLeftNow > 0 || s.mIdleLeftNow > 0)
+        {
+            now[i].push_back({x9, way, kPause, std::max(s.mPauseLeftNow, s.mIdleLeftNow)});
+        }
+        // (stood, nothing known of how long: turned already and about to walk on the way it faces, or about to turn)
+        else
+        {
+            now[i].push_back({x9, way, kPause, 0});
+            now[i].push_back({x9, way, kWalk, 0});
+        }
+    }
+    const s32 dist = std::abs(leg.mToX - leg.mFromX);
+    const s32 dir = leg.mToX >= leg.mFromX ? 1 : -1;
+    const s32 speed = std::max(1, leg.mSpeed100);
+    const s32 there = leg.mStart + (dist * 100 + speed - 1) / speed;
+    const s32 horizon = there + leg.mAfter;
+    for (s32 t = 0; t <= horizon; t++)
+    {
+        const s32 moved = std::min(dist, std::max(0, t - leg.mStart) * speed / 100);
+        const s32 abeX = leg.mFromX + dir * moved;
+        // (in the shadow he left, as he sets off, and in the one he gets to)
+        const bool open = t >= 2 && (t <= there || leg.mAfter > 0);
+        const s32 abeCam = camOf(abeX);
+        const bool heard = leg.mNoisy && t <= there;
+        for (std::size_t i = 0; (open || heard) && i < sligs.size(); i++)
+        {
+            for (const Maybe& m : now[i])
+            {
+                const s32 x = m.mX9 / 9;
+                if (m.mPhase == kHold || camOf(x) != abeCam)
+                {
+                    continue;
+                }
+                if (heard)
+                {
+                    return t;
+                }
+                const s32 faces = m.mPhase == kTurn && m.mFrames >= kSligTurnFlip ? -m.mWay : m.mWay;
+                if ((faces < 0 && abeX <= x + 5) || (faces > 0 && abeX >= x - 5))
+                {
+                    return t;
+                }
+            }
+        }
+        // The next frame
+        for (std::size_t i = 0; i < sligs.size(); i++)
+        {
+            const FloorSlig& f = sligs[i];
+            std::vector<Maybe> next;
+            next.reserve(now[i].size() + 4);
+            for (const Maybe& m : now[i])
+            {
+                switch (m.mPhase)
+                {
+                    case kWalk:
+                    {
+                        Maybe w = m;
+                        w.mX9 += m.mWay * kSligWalk9;
+                        const s32 end9 = (m.mWay > 0 ? f.mRightEnd : f.mLeftEnd) * 9;
+                        const s32 soon9 = (m.mWay > 0 ? f.mRightSoon : f.mLeftSoon) * 9;
+                        const s32 pause = m.mWay > 0 ? f.mSlig.mPauseRight : f.mSlig.mPauseLeft;
+                        if ((m.mWay > 0 && w.mX9 >= end9) || (m.mWay < 0 && w.mX9 <= end9))
+                        {
+                            w.mX9 = end9;
+                            w.mPhase = kPause;
+                            w.mFrames = pause;
+                        }
+                        else if ((m.mWay > 0 && w.mX9 >= soon9) || (m.mWay < 0 && w.mX9 <= soon9))
+                        {
+                            next.push_back({w.mX9, m.mWay, kPause, pause});
+                        }
+                        next.push_back(w);
+                        break;
+                    }
+                    case kPause:
+                    {
+                        // (past its least, it may go on for the rest of its longest, as frames below 0; with no longest known,
+                        // for ever. Unbounded, the one Slig left of 1205..1420 was always taken to be able to see him on
+                        // his way back from 2037, s27 build 20)
+                        const s32 longest = m.mWay > 0 ? f.mSlig.mPauseRightMax : f.mSlig.mPauseLeftMax;
+                        const s32 least = m.mWay > 0 ? f.mSlig.mPauseRight : f.mSlig.mPauseLeft;
+                        const s32 more = longest > 0 && longest >= least ? longest - least : -1;
+                        Maybe p = m;
+                        p.mFrames = more < 0 ? std::max(0, m.mFrames - 1) : m.mFrames - 1;
+                        if (more < 0 || m.mFrames > -more)
+                        {
+                            next.push_back(p);
+                        }
+                        if (m.mFrames <= 0)
+                        {
+                            next.push_back({m.mX9, m.mWay, kTurn, 0});
+                        }
+                        break;
+                    }
+                    case kTurn:
+                    {
+                        if (m.mFrames + 1 < kSligTurnMax)
+                        {
+                            next.push_back({m.mX9, m.mWay, kTurn, m.mFrames + 1});
+                        }
+                        if (m.mFrames + 1 >= kSligTurnMin)
+                        {
+                            next.push_back({m.mX9, -m.mWay, kWalk, 0});
+                        }
+                        break;
+                    }
+                    case kHold:
+                    {
+                        // (it comes on as he gets onto its screen, and walks off the way it faces)
+                        next.push_back(camOf(m.mX9 / 9) == abeCam ? Maybe{m.mX9, m.mWay, kWalk, 0} : m);
+                        break;
+                    }
+                }
+            }
+            std::sort(next.begin(), next.end());
+            next.erase(std::unique(next.begin(), next.end()), next.end());
+            now[i] = std::move(next);
+        }
+    }
+    return -1;
+}
+
 bool GoToTask::ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over)
 {
     if (abeNode < 0 || !mud.mLive)
@@ -6510,6 +6686,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE, saving Mudokons: under no orb as well, the Sligs shoot all the same. FeeCo's path 1, Secret 18: the
         // shadows of 2587..2637 and 2737 are on the screen with no orb.)
         orb = orb || bot.SavesMudokons();
+        // (AE, saving them, the Brewery's path 15, Secret 27: to the first cell of the shadow where all of him is in it, where
+        // he is timed out of it again (FloorLegSeen): stopped at its last, at 887 and 1262, its edge, he was shot at 1262, s27/r4)
+        const bool secret27 = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 15;
         for (std::size_t k = 0; orb && slig && k + 1 < path.size(); k++)
         {
             const NavEdge& in = nav.Edges()[path[k]];
@@ -6519,7 +6698,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 break;
             }
-            if ((stop.mHidden || stop.mHiddenStill) && !after.mHidden && !after.mHiddenStill)
+            if (secret27 ? stop.mHidden : (stop.mHidden || stop.mHiddenStill) && !after.mHidden && !after.mHiddenStill)
             {
                 return TaskStep::Do(Prim::MoveTo(stop.mX, Gait::eSneak));
             }
@@ -6539,6 +6718,252 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
             mSteps--;
             return TaskStep::Do(Prim::Wait(1));
+        }
+    }
+    // (AE, saving them, the Brewery's path 15, Secret 27: along the floor of 460 out of a shadow to the next one of his way,
+    // or on to the last cell of his way on that floor, only when no Slig of the floor may see him on the way, whatever the
+    // lengths of their pauses (FloorLegSeen); till then he stays in the shadow. "Drop off the ledge into the shadows while
+    // the Slig's away. When he comes back, sneak along immediately behind him to the next screen, stopping in the first
+    // shadow ... You may need to wait a while again for the patrol patterns to match up". Timed by the Sligs' backs alone,
+    // he was seen out of the shadows of 862 and 1237 and shot 28 to 78 times, and the secret given up, b20.)
+    // (or from a cell of that floor on a screen none of its Sligs can be on: back from 2037 for the ring, he ran on into the
+    // sight of the Slig of 1355..1795 and was shot 8 times, and the trip given up, s27 build 7)
+    const auto offTheirScreens = [&bot, &nav, cur]()
+    {
+        const NavNode& at = nav.Nodes()[cur];
+        const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+        for (const SligAt& s : bot.GetWorld().mSligs)
+        {
+            s32 lo = s.mX;
+            s32 hi = s.mX;
+            if (s.mAsleep || s.mPossessed || s.mHalf != at.mHalf || std::abs(s.mY - at.mY) > 10)
+            {
+                continue;
+            }
+            if (!bot.BeatOf(s, lo, hi))
+            {
+                lo = hi = s.mX;
+            }
+            if (nav.CameraOf(s.mX, at.mY - 5) == cam || nav.CameraOf(lo, at.mY - 5) == cam || nav.CameraOf(hi, at.mY - 5) == cam)
+            {
+                return false;
+            }
+        }
+        for (const Entity& ent : bot.GetWorld().mEntities)
+        {
+            if (ent.mKind == EntityKind::eSlig && !ent.mGone && !ent.mLive && ent.mHalf == at.mHalf && std::abs(ent.mY2 - at.mY) <= 10 && nav.CameraOf(ent.CentreX(), at.mY - 5) == cam)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 15 &&
+        !bot.GetWorld().mInvisible && first.mKind == EdgeKind::eWalk && (nav.Nodes()[cur].mHidden || nav.Nodes()[cur].mHiddenStill || offTheirScreens()))
+    {
+        s32& floorWaits = bot.FloorWaits(abe.mLevel, nav.Input().mPath);
+        // (stood still first: just stopped in the shadow of 862, the shadow rules below had him on out of it at once)
+        if ((!abe.Settled() || !abe.mOnGround) && floorWaits < 12000)
+        {
+            floorWaits++;
+            mSteps--;
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        const NavNode& here = nav.Nodes()[cur];
+        s32 toX = here.mX;
+        bool shade = false;
+        for (const s32 idx : path)
+        {
+            const NavEdge& e = nav.Edges()[idx];
+            const NavNode& stop = nav.Nodes()[e.mTo];
+            if (e.mKind != EdgeKind::eWalk || stop.mLine != here.mLine)
+            {
+                break;
+            }
+            toX = stop.mX;
+            if (stop.mHidden)
+            {
+                shade = true;
+                break;
+            }
+        }
+        std::vector<FloorSlig> sligs;
+        std::string which;
+        const auto addSlig = [&](const SligAt& s, bool unseen)
+        {
+            FloorSlig f;
+            f.mSlig = s;
+            f.mUnseen = unseen;
+            s32 lo = 0;
+            s32 hi = 0;
+            // (one not seen: on the way it faces, as each one came on when he got onto the screen next to its own; the beats the
+            // path's bounds give for them were wrong, 1067..1407 for both the one of 912..1262 and the one of 1312..1412)
+            if (!unseen && bot.BeatOf(s, lo, hi) && hi - lo > 100)
+            {
+                // (Slig::Brain_21_Walking: it stands once it is two cells short of its bounds, as its walk lets it)
+                f.mLeftSoon = lo + 50 - kSligStopMin;
+                f.mLeftEnd = lo + 50 - kSligStopMax;
+                f.mRightSoon = hi - 50 + kSligStopMin;
+                f.mRightEnd = hi - 50 + kSligStopMax;
+            }
+            else if (unseen)
+            {
+                // (one not seen, whose beat isn't known: on the way it faces, 150 at least before it may turn)
+                f.mLeftSoon = s.mX - 150;
+                f.mLeftEnd = s.mX - 600;
+                f.mRightSoon = s.mX + 150;
+                f.mRightEnd = s.mX + 600;
+            }
+            else
+            {
+                f.mLeftSoon = f.mLeftEnd = s.mX;
+                f.mRightSoon = f.mRightEnd = s.mX;
+            }
+            sligs.push_back(f);
+            which += " " + std::to_string(s.mX) + (s.mFacingLeft ? "L" : "R") + "m" + std::to_string(s.mMotion) + "(" + std::to_string(f.mLeftEnd) + ".." + std::to_string(f.mRightEnd) + " p" + std::to_string(s.mPauseLeft) + "/" + std::to_string(s.mPauseRight) +
+                     (unseen ? " unseen" : "") + ")";
+        };
+        for (const SligAt& s : bot.GetWorld().mSligs)
+        {
+            if (!s.mAsleep && !s.mPossessed && s.mHalf == here.mHalf && std::abs(s.mY - here.mY) <= 10)
+            {
+                addSlig(s, false);
+            }
+        }
+        // (and those of the floor whose screens aren't loaded, where the map starts them: the one of 912..1262 comes on
+        // as he gets onto its screen)
+        for (const Entity& ent : bot.GetWorld().mEntities)
+        {
+            if (ent.mKind != EntityKind::eSlig || ent.mGone || ent.mLive || ent.mSwitch > 1 || ent.mHalf != here.mHalf || std::abs(ent.mY2 - here.mY) > 10)
+            {
+                continue;
+            }
+            bool seen = false;
+            for (const SligAt& live : bot.GetWorld().mSligs)
+            {
+                seen = seen || live.mId == ent.mId;
+            }
+            if (!seen)
+            {
+                SligAt at;
+                at.mX = ent.CentreX();
+                at.mY = ent.mY2;
+                at.mHalf = ent.mHalf;
+                at.mFacingLeft = ent.mOp == 1;
+                at.mSeen = false;
+                at.mId = ent.mId;
+                addSlig(at, true);
+            }
+        }
+        if (toX != here.mX && !sligs.empty())
+        {
+            FloorLeg leg;
+            leg.mFromX = here.mX;
+            leg.mToX = toX;
+            // (sneaking, which makes no noise, to a shadow; on at a run, which makes none either, to the end of his way on the floor)
+            leg.mSpeed100 = shade ? 250 : 625;
+            leg.mStart = shade ? 4 : 8;
+            leg.mAfter = shade ? 0 : 40;
+            const s32 y = here.mY;
+            const auto camOf = [&nav, y](s32 x) { return nav.CameraOf(x, y - 5); };
+            // (a run is heard by the Sligs of his screen, and the one he runs up behind turns to him: back from 2037 for the
+            // ring, at a run behind the Slig of 1205..1420, he was shot at 1428 and 1337 six times a seed, s27 build 21.
+            // Walked, he is heard as well: sneaked to the last cell, unless a run is unheard and unseen.)
+            leg.mNoisy = !shade;
+            s32 seenAt = FloorLegSeen(sligs, leg, camOf);
+            bool run = !shade;
+            if (seenAt >= 0 && !shade)
+            {
+                FloorLeg quiet = leg;
+                quiet.mSpeed100 = 250;
+                quiet.mStart = 4;
+                quiet.mNoisy = false;
+                const s32 quietSeen = FloorLegSeen(sligs, quiet, camOf);
+                if (quietSeen < 0)
+                {
+                    seenAt = -1;
+                    run = false;
+                }
+            }
+            // (to a shadow out of the open: at a run when a sneak would be seen, if no Slig of his screen hears it)
+            if (seenAt >= 0 && shade && !here.mHidden && !here.mHiddenStill)
+            {
+                FloorLeg fast = leg;
+                fast.mSpeed100 = 625;
+                fast.mStart = 8;
+                fast.mNoisy = true;
+                const s32 fastSeen = FloorLegSeen(sligs, fast, camOf);
+                if (fastSeen < 0)
+                {
+                    seenAt = -1;
+                    run = true;
+                }
+            }
+            // (or at a run as far as the last cell of his way on no screen a Slig of the floor can be on, and on from there
+            // sneaking: from 2037 to the shadow of 1387 a sneak all the way was always seen and a run all the way heard by
+            // the Slig of 1205..1420 as he came onto its screen, and he waited 8000 frames at 2037, s27 build 22)
+            if (seenAt >= 0)
+            {
+                s32 stopX = here.mX;
+                for (const s32 idx : path)
+                {
+                    const NavEdge& e = nav.Edges()[idx];
+                    const NavNode& stop = nav.Nodes()[e.mTo];
+                    if (e.mKind != EdgeKind::eWalk || stop.mLine != here.mLine || stop.mX == toX)
+                    {
+                        break;
+                    }
+                    const s32 cam = camOf(stop.mX);
+                    bool theirs = false;
+                    for (const FloorSlig& f : sligs)
+                    {
+                        const s32 lo = camOf(std::min(f.mLeftEnd, f.mSlig.mX));
+                        const s32 hi = camOf(std::max(f.mRightEnd, f.mSlig.mX));
+                        theirs = theirs || (cam >= std::min(lo, hi) && cam <= std::max(lo, hi));
+                    }
+                    if (theirs)
+                    {
+                        break;
+                    }
+                    stopX = stop.mX;
+                }
+                if (stopX != here.mX)
+                {
+                    FloorLeg part = leg;
+                    part.mToX = stopX;
+                    part.mSpeed100 = 625;
+                    part.mStart = 8;
+                    part.mAfter = 40;
+                    part.mNoisy = true;
+                    if (FloorLegSeen(sligs, part, camOf) < 0)
+                    {
+                        bot.Log("out of the shadow at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " at a run to " + std::to_string(stopX) + ", the last cell of his way to " + std::to_string(toX) +
+                                " off the screens of the floor's Sligs:" + which);
+                        floorWaits++;
+                        return TaskStep::Do(Prim::MoveTo(stopX, Gait::eRun));
+                    }
+                }
+            }
+            // (not for ever: a step failed, which is given up on in time, and the path with it)
+            if (seenAt >= 0 && floorWaits >= 12000)
+            {
+                return TaskStep::Failed("no way along the floor to " + std::to_string(toX) + " out of the sight of its Sligs");
+            }
+            if (seenAt >= 0)
+            {
+                if (floorWaits % 2000 == 0)
+                {
+                    bot.Log("in the shadow at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + ": on to " + std::to_string(toX) + " when no Slig of the floor can see him on the way (seen " +
+                            std::to_string(seenAt) + " frames on now):" + which);
+                }
+                floorWaits++;
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            bot.Log("out of the shadow at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " to " + std::to_string(toX) + (shade ? " (a shadow)" : "") + (run ? " at a run" : "") + " after " + std::to_string(floorWaits) +
+                    " frames: no Slig of the floor sees him on the way:" + which);
+            floorWaits++;
+            return TaskStep::Do(Prim::MoveTo(toX, run ? Gait::eRun : Gait::eSneak));
         }
     }
     // (hidden stood still is a shadow too: Zulag 9's sixth level, 513..565)
@@ -18175,6 +18600,18 @@ static const SligAt* GlukkonsSlig(const NavGraph& nav, const World& world, const
     return slig;
 }
 
+// The Slig the Glukkon has along, by GlukkonOrders::mFollowX where that is known (within 60 of it, and the nearest one of its
+// screen, as "Hey" is heard by that one alone; null otherwise), else GlukkonsSlig
+const SligAt* VoiceLockTask::OrderedSlig(const NavGraph& nav, const World& world, const GlukkonAt& me, const GlukkonOrders& orders)
+{
+    const SligAt* nearest = GlukkonsSlig(nav, world, me);
+    if (orders.mFollowX < 0 || !nearest)
+    {
+        return nearest;
+    }
+    return std::abs(nearest->mX - orders.mFollowX) <= 60 ? nearest : nullptr;
+}
+
 // A Mudokon in the line of the shots of a Slig at x1 at one at x2 on that floor: a shot takes the first thing it meets
 static bool MudInLine(const World& world, s32 x1, s32 x2, s32 y, bool half)
 {
@@ -18308,7 +18745,7 @@ static bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, T
     // (only when it is told where they come from, as with a lever's Slogs: SligLeverTask, a gate opened on them)
     if (!seen && spawnX != 0)
     {
-        const SligAt* target = VoiceLockTask::SligToShoot(bot.Nav(), world, me, GlukkonsSlig(bot.Nav(), world, me), only);
+        const SligAt* target = VoiceLockTask::SligToShoot(bot.Nav(), world, me, VoiceLockTask::OrderedSlig(bot.Nav(), world, me, orders), only);
         if (target)
         {
             slogX = target->mX;
@@ -18331,7 +18768,12 @@ static bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, T
         step = TaskStep::Do(Prim::Wait(2));
         return true;
     }
-    const SligAt* slig = GlukkonsSlig(bot.Nav(), world, me);
+    const SligAt* slig = VoiceLockTask::OrderedSlig(bot.Nav(), world, me, orders);
+    // (its own Slig not the nearest: no call for help, which would bring another; nothing ordered, and it goes to its own)
+    if (!slig && orders.mFollowX >= 0)
+    {
+        return false;
+    }
     if (!slig)
     {
         orders.mQuiet = 150;
@@ -18461,7 +18903,7 @@ static bool GlukkonRecall(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, 
     // as it follows stops there for good (Slig.cpp). It is called again from where the Glukkon has got to: off
     // its screen it does not hear. ("And bring the Slig over the right edge." Measured: gone on alone, Director
     // Phleg called for help at the next lever and none came.)
-    if (const SligAt* slig = GlukkonsSlig(nav, bot.GetWorld(), me))
+    if (const SligAt* slig = VoiceLockTask::OrderedSlig(nav, bot.GetWorld(), me, orders))
     {
         const s32 away = std::abs(slig->mX - me.mX);
         // (once it is being called, until it has been: it answers "Hey", and so does not stand still)
@@ -18756,7 +19198,10 @@ TaskStep VoiceLockTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (me)
     {
-        const bool inBox = me->mX >= lock->mX1 + 3 && me->mX <= lock->mX2 - 3 && me->mY >= lock->mY1 && me->mY <= lock->mY2 + 4;
+        // (AE, saving them, the Brewery's path 15: not while it is still to clear the floor of 460 (below), whose way left goes
+        // through the box: walked through it after the first Slig was shot, it said "Do it" there with three left, s27 build 18)
+        const bool floorFirst = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 15 && !me->mHalf && std::abs(me->mY - 460) <= 20 && mFloorPhase < 3;
+        const bool inBox = !floorFirst && me->mX >= lock->mX1 + 3 && me->mX <= lock->mX2 - 3 && me->mY >= lock->mY1 && me->mY <= lock->mY2 + 4;
         // (with a Slig across the door the lock opens: off the door first, on the box's side away from the Slig)
         s32 side = 0;
         const NavFeature* lure = inBox && me->mMotion == 0 ? LureDoor(bot.Nav(), world, *lock, *me, side) : nullptr;
@@ -18808,7 +19253,7 @@ TaskStep VoiceLockTask::Next(Bot& bot, const std::string& lastFailed)
             }
             if (mOrdersGiven.mFollow && mKills < 900)
             {
-                const SligAt* with = GlukkonsSlig(bot.Nav(), world, *me);
+                const SligAt* with = VoiceLockTask::OrderedSlig(bot.Nav(), world, *me, mOrdersGiven);
                 if (with && std::abs(with->mX - me->mX) <= 60)
                 {
                     bool blocked = false;
@@ -18938,7 +19383,219 @@ TaskStep VoiceLockTask::Next(Bot& bot, const std::string& lastFailed)
             std::vector<s32> nodes;
             std::vector<bool> hops;
             std::vector<bool> lifts;
-            if (!Domain::GlukkonWay(bot.Nav(), world, me->mX, me->mY, me->mHalf, *lock, nullptr, &nodes, &hops, &lifts) || nodes.size() < 2)
+            // (AE, saving them, the Brewery's path 15, Secret 27: the Sligs of the floor of 460 that would see Abe on his way back
+            // for the ring shot first, by one the Glukkon has along, and that one run into the gap at the floor's left end:
+            // "Get a Slig and have him shoot all the others as you move left. Go to the end and hop over the gap, then make the
+            // Slig run and fall into it. Return to the tear extractor machine and talk to the Glukkon Voice Lock". Left alive,
+            // they shot him on his way back, or he waited for them for good, s27 builds 7 to 12.)
+            s32 floorTo = -1;
+            const bool secret27 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 15 && !me->mHalf && std::abs(me->mY - 460) <= 20;
+            if (secret27 && mFloorPhase < 3)
+            {
+                mWalked = 0;
+                // (20000: at 9000 two of the four were still about, the Glukkon having waited for its own Slig on its beat, s27 build 23)
+                if ((mFloorFrames += 2) > 20000)
+                {
+                    mFloorPhase = 3;
+                    bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": the Sligs of its floor not all shot in time: on to the lock");
+                }
+                // (its Slig: by its id where the game has one for it, else the one nearest where it was last, within 60: the ids of
+                // live Sligs were all 0 here, and the one it had along was taken for one to shoot and called again, s27 build 16)
+                const SligAt* follower = nullptr;
+                const SligAt* other = nullptr;
+                for (const SligAt& s : world.mSligs)
+                {
+                    if (mFloorPhase == 0 || s.mPossessed || s.mHalf || std::abs(s.mY - me->mY) > 20)
+                    {
+                        continue;
+                    }
+                    const bool byId = mFloorSlig != 0 && s.mId == mFloorSlig;
+                    const bool byPlace = mFloorSlig == 0 && std::abs(s.mX - mFloorSligX) <= 60 && (!follower || std::abs(s.mX - mFloorSligX) < std::abs(follower->mX - mFloorSligX));
+                    if (byId || byPlace)
+                    {
+                        follower = &s;
+                    }
+                }
+                if (follower)
+                {
+                    mFloorSligX = follower->mX;
+                }
+                mOrdersGiven.mFollowX = follower ? follower->mX : -1;
+                for (const SligAt& s : world.mSligs)
+                {
+                    if (&s == follower || s.mPossessed || s.mHalf || std::abs(s.mY - me->mY) > 20)
+                    {
+                        continue;
+                    }
+                    if (!other || std::abs(s.mX - me->mX) < std::abs(other->mX - me->mX))
+                    {
+                        other = &s;
+                    }
+                }
+                s32 otherX = other ? other->mX : -1;
+                // (and those whose screens aren't loaded, where they were last or the map starts them: one comes on as it gets onto
+                // its screen. Not by whether they are loaded: taken for none left, the Glukkon went to the lock with two of them
+                // alive, s27 build 17)
+                for (const Entity& e : other ? NoneOf<Entity>() : world.mEntities)
+                {
+                    const s32 ex = e.mLive ? e.mLiveX : e.CentreX();
+                    if (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch <= 1 && !e.mHalf && std::abs(e.mY2 - me->mY) <= 20 && (mFloorSlig == 0 || e.mId != mFloorSlig) &&
+                        !(follower && std::abs(ex - follower->mX) <= 40) && (otherX < 0 || std::abs(ex - me->mX) < std::abs(otherX - me->mX)))
+                    {
+                        otherX = ex;
+                    }
+                }
+                if (mFloorPhase == 1 && !follower)
+                {
+                    bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": its Slig is not with it any more: another called");
+                    mFloorPhase = 0;
+                    mFloorSlig = 0;
+                    mOrdersGiven.mFollow = false;
+                    mOrdersGiven.mHey = false;
+                }
+                if (mFloorPhase == 0 && otherX < 0)
+                {
+                    mFloorPhase = 3;
+                    bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": no Slig of its floor left to shoot: on to the lock");
+                }
+                if (mFloorPhase == 1 && otherX < 0)
+                {
+                    mFloorPhase = 2;
+                    bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": the other Sligs of its floor shot: over the gap at its left end, its Slig after it");
+                }
+                if (mFloorPhase == 0)
+                {
+                    const SligAt* near = GlukkonsSlig(bot.Nav(), world, *me);
+                    if (near && std::abs(near->mX - me->mX) <= 250)
+                    {
+                        if (me->mMotion != 0 || mOrdersGiven.mQuiet > 0)
+                        {
+                            mOrdersGiven.mQuiet = std::max(0, mOrdersGiven.mQuiet - 2);
+                            return TaskStep::Do(Prim::Wait(2));
+                        }
+                        if (me->mFacingLeft != (near->mX < me->mX) && std::abs(near->mX - me->mX) > 12)
+                        {
+                            return TaskStep::Do(Prim::Wait(1, near->mX < me->mX ? Btn::eLeft : Btn::eRight));
+                        }
+                        if (near->mMotion != 0)
+                        {
+                            return TaskStep::Do(Prim::Wait(2));
+                        }
+                        if (!mOrdersGiven.mHey)
+                        {
+                            mOrdersGiven.mHey = true;
+                            mOrdersGiven.mQuiet = 50;
+                            return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+                        }
+                        bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": \"Come here\" to the Slig at " + std::to_string(near->mX) + ", to have it shoot the others of the floor");
+                        mOrdersGiven.mFollow = true;
+                        mOrdersGiven.mQuiet = 60;
+                        mFloorSlig = near->mId;
+                        mFloorSligX = near->mX;
+                        mFloorPhase = 1;
+                        return TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
+                    }
+                    floorTo = otherX;
+                }
+                else if (mFloorPhase == 1)
+                {
+                    // (its own gone back to its beat, as it does after its shots: to it, for it to be the Slig nearest the
+                    // Glukkon and called again (GlukkonRecall), not the next one of the floor, which would hear the "Hey".
+                    // Slig#3008 went back to 1387..1787 after "Kill 'em", the Glukkon stayed at 1462 by the Slig of 1205..1420
+                    // and the clearing ran out of time with two left, s27 build 23)
+                    if (follower && std::abs(follower->mX - me->mX) > 60)
+                    {
+                        if (VoiceLockTask::OrderedSlig(bot.Nav(), world, *me, mOrdersGiven) != follower || std::abs(follower->mX - me->mX) > 250)
+                        {
+                            floorTo = follower->mX;
+                        }
+                        else
+                        {
+                            // (the nearest, and on its screen: "Hey", then "Come here", once it and the Glukkon stand)
+                            if (me->mMotion != 0 || mOrdersGiven.mQuiet > 0)
+                            {
+                                mOrdersGiven.mQuiet = std::max(0, mOrdersGiven.mQuiet - 2);
+                                return TaskStep::Do(Prim::Wait(2));
+                            }
+                            if (me->mFacingLeft != (follower->mX < me->mX))
+                            {
+                                return TaskStep::Do(Prim::Wait(1, follower->mX < me->mX ? Btn::eLeft : Btn::eRight));
+                            }
+                            if (follower->mMotion != 0)
+                            {
+                                return TaskStep::Do(Prim::Wait(2));
+                            }
+                            if (!mFloorHey)
+                            {
+                                mFloorHey = true;
+                                mOrdersGiven.mQuiet = 50;
+                                return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+                            }
+                            mFloorHey = false;
+                            mOrdersGiven.mQuiet = 60;
+                            bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": \"Come here\" again to its own Slig, back on its beat at " + std::to_string(follower->mX));
+                            return TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
+                        }
+                    }
+                    else if (other && bot.Nav().CameraOf(other->mX, other->mY - 5) == bot.Nav().CameraOf(me->mX, me->mY - 5) && std::abs(other->mX - me->mX) <= 300)
+                    {
+                        return TaskStep::Do(Prim::Wait(2));
+                    }
+                    else
+                    {
+                        floorTo = otherX;
+                    }
+                }
+                else if (mFloorPhase == 2)
+                {
+                    if (me->mX > 450)
+                    {
+                        floorTo = 437;
+                    }
+                    else if (!follower || mFloorCalls > 900)
+                    {
+                        mFloorPhase = 3;
+                        bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + (follower ? ": its Slig did not come over the gap: on to the lock" : ": its Slig is down the gap: on to the lock"));
+                    }
+                    else
+                    {
+                        // ("Hey", then "Come here", over and over: it runs at the Glukkon and into the gap)
+                        mFloorCalls += 3;
+                        if (me->mMotion == 0 && me->mFacingLeft != (follower->mX < me->mX))
+                        {
+                            return TaskStep::Do(Prim::Wait(1, follower->mX < me->mX ? Btn::eLeft : Btn::eRight));
+                        }
+                        if (mFloorCalls % 90 == 3)
+                        {
+                            return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+                        }
+                        if (mFloorCalls % 90 == 48)
+                        {
+                            return TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
+                        }
+                        return TaskStep::Do(Prim::Wait(3));
+                    }
+                }
+            }
+            if (secret27 && mFloorPhase >= 3)
+            {
+                mOrdersGiven.mFollowX = -1;
+            }
+            const bool wayFound = floorTo >= 0 ? Domain::GlukkonWayTo(bot.Nav(), world, me->mX, me->mY, me->mHalf, floorTo - 30, floorTo + 30, 460, nullptr, &nodes, &hops, &lifts)
+                                               : Domain::GlukkonWay(bot.Nav(), world, me->mX, me->mY, me->mHalf, *lock, nullptr, &nodes, &hops, &lifts);
+            // (no way over the gap for it, from 887: on to the lock with its Slig, which is the one Sligs of the floor left, s27 build 19)
+            if (floorTo >= 0 && !wayFound && mFloorPhase == 2)
+            {
+                mFloorPhase = 3;
+                bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": no way over the gap: on to the lock with its Slig");
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            if (floorTo >= 0 && wayFound && nodes.size() < 2)
+            {
+                // (there: it waits for the Slig to come on)
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            if (!wayFound || nodes.size() < 2)
             {
                 // (in the air, or between cells: it comes to rest first)
                 if ((mLost += 2) > 200)
@@ -23921,7 +24578,10 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     // (AE, saving them, the Barracks: as long. Block 1, the half-scale Sligs of 860..1061 under the cover of 912..1014: they
     // walk on and off the screen, and Slig#5009's chant from 1087,420 was given up at 400 with the Slig his 60 frames
     // later. "Possess the Sligs and kill them".)
-    const s32 chantFor = (!bot.IsAe() && mTaking != 0) || (bot.IsAe() && bot.SavesMudokons() && world.mBarracks) ? 800 : 400;
+    // (and the Brewery's path 15, Secret 27: the Slig of 1462..1770 taken over from the floor of 340 is on his screen only
+    // for the right end of its beat and runs from the chant; at 400 it was given up twice and the trip with it, s27 build 11)
+    const bool secret27 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 15;
+    const s32 chantFor = secret27 ? 2000 : (!bot.IsAe() && mTaking != 0) || (bot.IsAe() && bot.SavesMudokons() && world.mBarracks) ? 800 : 400;
     if (mAmbush && mFrames > chantFor)
     {
         // (AO: and the chant let go of and seen out first. Once Abe::Motion_150_Chant has picked the Slig it takes it with
@@ -26900,8 +27560,9 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             // before any is led off. Its mud_count_for_shrykull is 5, counted for one opening of it only (BirdPortal: a new one reads
             // the TLV again): led up the lift with four following and #1017 left sad by the others' slaps at 2537,1260, the four went
             // in, #1017 alone after, and no Shrykull, so no way through the mines of 775..1074,440 to Secret 27's door, c48)
-            // Off until Secret 27 itself can be done: in full runs c54/c55 it cost Zulag 13 its five (stuck in path 20, c55)
-            constexpr bool kShrykullStraggler = false;
+            // (On again for Secret 27, whose way in needs the Shrykull. Off in full runs c54/c55 it cost Zulag 13 its five, stuck in
+            // path 20, c55: to be watched in the full run.)
+            constexpr bool kShrykullStraggler = true;
             if (kShrykullStraggler && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && abe.mPath == 20 && mGroupSwaps < 8 && mud->mLive)
             {
                 const Entity* straggler = StragglerBy(world, *mud, abe.mX, abe.mY, 250);

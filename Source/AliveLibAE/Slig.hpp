@@ -496,6 +496,12 @@ public:
         left = mSligTlv.mPauseLeftMin;
         right = mSligTlv.mPauseRightMin;
     }
+    // ... and the longest they can be (PauseALittle: the least and a random part of the rest)
+    void BeatPausesMax(s32& left, s32& right) const
+    {
+        left = mSligTlv.mPauseLeftMax > mSligTlv.mPauseLeftMin ? mSligTlv.mPauseLeftMax : mSligTlv.mPauseLeftMin;
+        right = mSligTlv.mPauseRightMax > mSligTlv.mPauseRightMin ? mSligTlv.mPauseRightMax : mSligTlv.mPauseRightMin;
+    }
     // For the bot: at a chant it runs for it (it has a time set to panic for)
     bool PanicsAtAChant() const
     {
