@@ -2768,6 +2768,29 @@ bool Bot::Replan(BaseMap& map)
             continue;
         }
         Goap::Plan plan = Goap::Planner::Find(domain.mStart, goal.second, actions);
+        // (AE, saving them, the Brewery's path 20, Zulag 13: a Mudokon's rescue that 5,000 states don't find is looked for
+        // again in 200,000, as the way off to path 15 is (longTrip). Seed 2 with the path 2 work: after a death on the way
+        // to FootSwitch#5005, #1014 and #1017 got "search gave up after 5000 states" for the rest of the visit, were left,
+        // and with them the Shrykull that opens path 15 (Secret 27): -5. Not again for a while once that failed too.)
+        if (!plan.mFound && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 &&
+            plan.mMiss.rfind("search gave up", 0) == 0)
+        {
+            const u32 key = goal.second[0].mKey;
+            const auto failed = mLongSearchFailed.find(key);
+            if (failed == mLongSearchFailed.end() || mAbe.mFrame < failed->second || mAbe.mFrame - failed->second > 1500)
+            {
+                plan = Goap::Planner::Find(domain.mStart, goal.second, actions, 200000);
+                Log(goal.first + ": the longer search " + (plan.mFound ? "found it, " + std::to_string(plan.mSteps.size()) + " steps" : "didn't find it either: " + plan.mMiss));
+                if (plan.mFound)
+                {
+                    mLongSearchFailed.erase(key);
+                }
+                else
+                {
+                    mLongSearchFailed[key] = mAbe.mFrame;
+                }
+            }
+        }
         // AE, a run that saves Mudokons: not down where there is no coming back from, unless the way back is planned with it.
         // The Mines' path 4: off 1612,460 into Secret 6 by the hop that hangs and lets go (NavInput::mSaves), whose way back
         // is the well up to the mine of 1812,460, there still: shut in. ("Blow up the mines ... then jump across the gap so
@@ -6198,7 +6221,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         }
     }
     const World* teleWorld = &mWorld;
-    const NavGraph::EdgeCost base = telePlates.empty() ? baseL : NavGraph::EdgeCost([know, baseL, telePlates, teleWorld](const NavEdge& e) -> s32
+    const NavGraph::EdgeCost baseT = telePlates.empty() ? baseL : NavGraph::EdgeCost([know, baseL, telePlates, teleWorld](const NavEdge& e) -> s32
                                                                                     {
                                                                                         const s32 cost = baseL(e);
                                                                                         // (a teleporter's down by a portal's doves, with one back off that floor:
@@ -6226,6 +6249,40 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                                                                                         }
                                                                                         return cost;
                                                                                     });
+    // (AE, saving them, the Brewery's path 20, Zulag 13: a hop that comes down by an electric wall whose switch the Mudokons
+    // under him turn over on their plates is dear: walked, the way stops two cells short of such a wall and waits for them
+    // (WalkStep's othersSet). Hopped from 1287 to 1362, by the wall of 118 at 1375, he was killed as they went over a plate,
+    // on every seed, and the rewinds after it split them up: #1014/#1017, or #1012/#1015, never saved, nor Secret 27.)
+    std::vector<std::array<s32, 3>> plateWalls;
+    for (const NavFeature& f : savesAe && mWorld.mBrewery && know && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && know->mNav.Input().mPath == 20 ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
+    {
+        bool others = false;
+        for (const Entity& plate : f.mKind == FeatureKind::eBarrier && f.mBeam ? mWorld.mEntities : NoneOf<Entity>())
+        {
+            others = others || (plate.mKind == EntityKind::eFootSwitch && !plate.mGone && plate.mInputs[0] == 1 && plate.mSwitch == f.mSwitch);
+        }
+        if (others)
+        {
+            plateWalls.push_back({f.mX1, f.mY1, f.mY2});
+        }
+    }
+    const NavGraph::EdgeCost base = plateWalls.empty() ? baseT : NavGraph::EdgeCost([know, baseT, plateWalls](const NavEdge& e) -> s32
+                                                                                     {
+                                                                                         const s32 cost = baseT(e);
+                                                                                         if (cost < 0 || e.mKind != EdgeKind::eHop)
+                                                                                         {
+                                                                                             return cost;
+                                                                                         }
+                                                                                         const NavNode& to = know->mNav.Nodes()[e.mTo];
+                                                                                         for (const std::array<s32, 3>& w : plateWalls)
+                                                                                         {
+                                                                                             if (std::abs(to.mX - w[0]) <= 25 && w[1] <= to.mY && w[2] >= to.mY - 40)
+                                                                                             {
+                                                                                                 return cost + 1000;
+                                                                                             }
+                                                                                         }
+                                                                                         return cost;
+                                                                                     });
     // Sligs that shoot from the background: a cell they see him on costs more than one in cover, and one on
     // their beat (seen whichever way they face) more again, so that of two ways the one with less of the open in
     // it is gone

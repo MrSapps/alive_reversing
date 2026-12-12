@@ -1332,6 +1332,8 @@ private:
     // the whole run: not BotMemory, which a lookahead's rewind puts back)
     std::map<s32, s32> mGiveUpRetries;
     std::map<s32, u32> mGiveUpRetryFrame;
+    // (AE, saving them, the Brewery's path 20: per Mudokon's rescue fact, the frame the longer search for it last failed)
+    std::map<u32, u32> mLongSearchFailed;
     bool mZulagOneSaid = false;
     // (Zulag 1's rescue: the failed tries and frames spent on it, rewinds and all, and whether it was given up)
     s32 mZulagOneTries = 0;

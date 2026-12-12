@@ -5200,7 +5200,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 fallerBehind = fallerBehind || FallerBetween(bot.GetWorld(), e.mLiveX, abe.mX, e.mLiveY, e.mHalf) != nullptr;
             }
         }
-        if (behind && mLeadWaits < 60 && !fallerBehind)
+        // (AE, saving them, the Brewery's path 9, Zulag 11: not stood waiting for them out in the open under a Slig in the
+        // background: on to the next cover, and waited for there. Seeds 1 and 3 with the path 2 work: down off the cover at
+        // 1262,1440 with the six, he stood at 1412,1500 under the Slig of 1365..1417 for 60 frames as they caught up, it
+        // turned and shot him and the one behind him, -5 and -6.) (Nor stood up in a cover he crouches in: 1412,1500 is one,
+        // and stood there 70 frames for them, the Slig of 1417 turned and shot him, then the one behind him as he rolled on,
+        // seed 1 with the path 2 work and the fixes here, -6. Down in it, he waits for them there.)
+        const bool openUnderZ = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && abe.mPath == 9 &&
+                                (!nav.Nodes()[cur].mZCover || abe.mMove != Move::eCrouch) && ZShooterAbout(nav, bot.GetWorld(), abe.mX, abe.mY);
+        if (behind && mLeadWaits < 60 && !fallerBehind && !openUnderZ)
         {
             mLeadWaits++;
             mSteps--;
@@ -19429,7 +19437,14 @@ TaskStep VoiceLockTask::Next(Bot& bot, const std::string& lastFailed)
             if (mOrdersGiven.mFollow && mKills < 900)
             {
                 const SligAt* with = VoiceLockTask::OrderedSlig(bot.Nav(), world, *me, mOrdersGiven);
-                if (with && std::abs(with->mX - me->mX) <= 60)
+                // (AE, saving them, Zulag 14 (path 4), floor 1400 on the lock's screen: its Slig taken as with it up to 100 back, as
+                // it is when it walks: seeds 2 and 3 with the path 2 work, it was 70 back at 1262, where the Glukkon was to stand
+                // for the floor's two Sligs (Zulag14Stands), so it walked on to the lock, and they shot Abe on his way to 1500
+                // hundreds of times)
+                const bool zulag14Lock = with && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 4 && std::abs(me->mY - kZulag14FloorY) <= 20 &&
+                                         bot.Nav().CameraOf((lock->mX1 + lock->mX2) / 2, me->mY - 5) == bot.Nav().CameraOf(me->mX, me->mY - 5) &&
+                                         bot.Nav().CameraOf(with->mX, with->mY - 5) == bot.Nav().CameraOf(me->mX, me->mY - 5);
+                if (with && (std::abs(with->mX - me->mX) <= 60 || (zulag14Lock && std::abs(with->mX - me->mX) <= 100)))
                 {
                     bool blocked = false;
                     // (AE, saving them, the Brewery: none shot with a Mudokon anywhere ahead of its Slig on the screen, nor waited for
@@ -19542,7 +19557,18 @@ TaskStep VoiceLockTask::Next(Bot& bot, const std::string& lastFailed)
                     if (zulag14Floor && lockScreen && mSligWaits < kZulag14SligWait)
                     {
                         const s32 way = (lock->mX1 + lock->mX2) / 2 >= me->mX ? 1 : -1;
-                        if (Zulag14Stands(bot.Nav(), world, *me, *with, way))
+                        // (its Slig stood too near the screen's edge for its shots (Zulag14HoldsFire): on a cell, for it to come
+                        // up after it. Seed 1 with the path 2 work: it stood at 1237 with its Slig at 1212, 87 onto the screen,
+                        // 4,000 frames with none shot, then walked on to the lock, and Abe was shot on his way to 1500: STUCK.)
+                        const s32 camW = bot.Nav().Input().mCamW;
+                        const s32 withRoom = way > 0 ? with->mX - (with->mX / camW) * camW : (with->mX / camW + 1) * camW - with->mX;
+                        if (mZ14StepFrom < 0 && mSligWaits >= 300 && with->mMotion == 0 && withRoom < kZulag14Room && bot.Nav().CameraOf(with->mX, with->mY - 5) == myCam)
+                        {
+                            mZ14StepFrom = me->mX;
+                            bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": its Slig at " + std::to_string(with->mX) + " too near the screen's edge to shoot: on a cell");
+                        }
+                        const bool stepping = mZ14StepFrom >= 0 && std::abs(me->mX - mZ14StepFrom) < 25;
+                        if (!stepping && Zulag14Stands(bot.Nav(), world, *me, *with, way))
                         {
                             if (mSligWaits == 0)
                             {
@@ -23431,8 +23457,14 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
                 s32 since = 100000;
                 bot.SwitchCycles(f.mSwitch, &since);
                 const bool shut = bot.GetWorld().Switch(f.mSwitch) == (f.mStartClosed ? 0 : 1);
-                // (still turning over, and not just shut: the worker pulls some 60 frames apart)
-                if (since < 200 && !(shut && since < 25))
+                // (AE, saving them, Zulag 1: and not with the doors open, nor with the lever pulled since they last turned over:
+                // the timer turns them over again after that. Seed 1 with the path 2 work: told with no turn over for 200
+                // frames, the doors of 167 were open for good, and the way back over them to #2000 was hopped into the hole
+                // twenty times, #2000 and #4005 not had on that visit.)
+                s32 leverSince = 100000;
+                bot.SwitchCycles(lever.mSwitch, &leverSince);
+                const bool pending = leverSince < since;
+                if ((since < 200 && !(shut && since < 25)) || !shut || (pending && leverSince < 200))
                 {
                     if (mDoorsShutWaits == 0)
                     {
@@ -34512,7 +34544,10 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
             // (AE, saving them, the Brewery's Zulag 7, three or more: all of them listening and facing their way before the
             // follow me, an all o' ya alone first. #1000, #3003 and #11000 on the lift at 1412..1437,620: the follow me came as
             // #1000 listened, #11000 at 1437 never set off and was left there, z7/runs/r3_s1.)
-            if (nav.Input().mZulag7 && bot.IsAe() && bot.SavesMudokons() && muds.size() >= 3)
+            // (not again once the first bone is thrown (mBoneFirst): "down at once after it". Seed 1 with the path 2 work: the
+            // bone thrown from 1387,620, then 150 frames waited for them to face their way, and by the follow me Slog#6003 was
+            // back under the drop to 1362,720: no route, the lead begun again, -6.)
+            if (nav.Input().mZulag7 && bot.IsAe() && bot.SavesMudokons() && muds.size() >= 3 && !mBoneFirst)
             {
                 bool deaf = false;
                 bool ready = true;
@@ -34628,6 +34663,40 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return step;
             }
+            // (AE, saving them, Zulag 7 (path 6): not down beside the pen's Slog on its way to the bone: only once it eats, or
+            // while it is well off the cell he lands on. Seed 3 with the path 2 work, the floor of 1500: the bone from 1212,1400
+            // came back off the wall to 1263, Slog#8002 ran from 1180 to it and stood at 1258 as he landed at 1237, turned on
+            // him, and #1000 was killed with the bones run out: -6.)
+            if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && bot.Abe().mPath == 6 && mDropWaits < 150)
+            {
+                const s32 landX = nav.Nodes()[nav.Edges()[mCross.mFall].mTo].mX;
+                // (only for a bone come down, or coming down, by where he lands: one at the far end takes the Slog away)
+                bool boneBy = false;
+                for (const RockAt& bone : world.mBones)
+                {
+                    boneBy = boneBy || (std::abs(bone.mX - landX) < 60 && bone.mY <= mCross.mFloorY + 5 && bone.mY >= mCross.mFloorY - 200);
+                }
+                bool near = false;
+                // (begun, the wait goes on while the Slog is near, the bone or not: it took the bone at 1252 and walked on
+                // to 1236 as he would have landed at 1237, seed 3; down then, he and #11000 were killed)
+                for (const SlogAt& slog : boneBy || mDropWaits > 0 ? world.mSlogs : NoneOf<SlogAt>())
+                {
+                    if (std::abs(slog.mY - mCross.mFloorY) <= 20 && slog.mX >= mCross.mPenX1 - 30 && slog.mX <= mCross.mPenX2 + 30)
+                    {
+                        // (Slog.cpp's Motion_20_Eating)
+                        near = near || (!slog.mAsleep && slog.mMotion != 20 && std::abs(slog.mX - landX) < 120);
+                    }
+                }
+                if (near)
+                {
+                    if (mDropWaits++ == 0)
+                    {
+                        bot.Log("the Slog of the floor of " + std::to_string(mCross.mFloorY) + " is near where he lands at " + std::to_string(landX) + ", the bone by it and the Slog not at it yet: down once it eats");
+                    }
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+            }
+            mDropWaits = 0;
             mGo = GoToNode(nav.Edges()[mCross.mFall].mTo);
             mPhase = 15;
             return Next(bot, lastFailed);

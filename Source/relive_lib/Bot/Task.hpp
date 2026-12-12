@@ -1134,6 +1134,8 @@ private:
     s32 mClearWaits = 0;
     // (Zulag 14: frames stood for the Sligs of floor 1400, Zulag14Stands)
     s32 mSligWaits = 0;
+    // (Zulag 14: where it went on from, its Slig stood too near the screen's edge to shoot: -1 none)
+    s32 mZ14StepFrom = -1;
     // Frames stood past the Mudokons of its screen for Sligs to walk in front of its Slig (AE, saving them, the Brewery)
     s32 mStood = 0;
     s32 mWalked = 0;
@@ -3816,6 +3818,8 @@ private:
     s32 mFaceHellos = 0;
     bool mBoneFirst = false;
     s32 mFaceWaits = 0;
+    // (Zulag 7: frames waited on the ledge for the pen's Slog to be at its bone before the drop, case 18)
+    s32 mDropWaits = 0;
 };
 
 // AE, saving them, the Brewery's path 9 (Zulag 11): a sick pair on a floor beside the lift, cured and told to follow, ridden
