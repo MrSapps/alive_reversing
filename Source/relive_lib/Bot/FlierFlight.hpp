@@ -39,6 +39,8 @@ public:
     static s32 GrenadeFrames(s32 drop);
     // Where it is a number of frames after it is thrown from (x, y) (the Slig's point), at the middle speed
     static void GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32& gx, s32& gy);
+    // The same at a given speed (hundredths of a pixel a frame along: it is random from 500 to 640)
+    static void GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32 speed100, s32& gx, s32& gy);
     static s32 GrenadeReach(s32 drop);
     // The blast of one (a small one: half an explosion's box) about where it went off, against a thing's box
     static constexpr s32 kBlastX = 30;

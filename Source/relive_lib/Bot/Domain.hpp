@@ -453,6 +453,8 @@ struct Domain final
     // 15 to its left and 13 to its right (Lever_Idle), so from 12..65 to its left or 10..63 to its right, and the flying Slig
     // stops within 6 of where it is steered to. Its run in to there is kNearRunIn.
     // AE save_all, the Brewery's path 3: one of Zulag 8's pen levers (on the floor of 620 between kPensLeft and kPensRight)
+    // (AE, saving them, the Barracks' path 14, Secret 20: where he takes over a flying Slig of the map's, Builder::SecretFlierPulls)
+    static s32 SecretFlierSpot(const NavGraph& nav, const Entity& flier);
     static bool IsPenLever(const NavInput& in, const World& world, const Entity& lever);
     static constexpr s32 kPensLeft = 850;
     static constexpr s32 kPensRight = 2150;

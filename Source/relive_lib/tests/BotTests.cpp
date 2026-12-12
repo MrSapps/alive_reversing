@@ -1012,6 +1012,42 @@ static Entity MakeEntity(EntityKind kind, u32 id, s32 x1, s32 y1, s32 x2, s32 y2
 // AE, saving them, the Brewery's Zulag 10: the Sligs to go after with the Slig taken over are those of the floors that
 // Mudokons still to be saved are on, whose beats go over more than one screen (not one a spawner makes, nor one that
 // stays on its screen, nor one of a floor with none or with a saved one only)
+TEST(BotDomain, TheSpotToTakeOverAFlyingSligOfTheMapsIsWhereAPortalLetsHimOntoItsScreen)
+{
+    // The Barracks' path 14, Secret 20: a floor across two screens (0..375 and 375..750) at 460, a flying Slig over
+    // the second screen, and a bird portal on a floor of the screen under that lets him out at 450,460
+    NavInput in;
+    in.mLines.push_back(Line(25, 460, 700, 460, 0));
+    in.mLines.push_back(Line(25, 700, 700, 700, 0));
+    NavFeature portal = Feature(FeatureKind::ePortal, 500, 680, 524, 704);
+    portal.mDir = 0;
+    portal.mCamera = 21;
+    portal.mDestCamera = 11;
+    in.mFeatures.push_back(portal);
+    NavFeature out = Feature(FeatureKind::ePortalExit, 438, 440, 462, 464);
+    out.mCamera = 11;
+    in.mFeatures.push_back(out);
+    NavGraph g;
+    g.Build(in);
+    Entity flier;
+    flier.mId = 7;
+    flier.mKind = EntityKind::eFlier;
+    flier.mX1 = 574;
+    flier.mX2 = 598;
+    flier.mY1 = 332;
+    flier.mY2 = 356;
+    const s32 spot = Domain::SecretFlierSpot(g, flier);
+    ASSERT_GE(spot, 0);
+    // Not where he walks onto its screen from the first, at 387: the portal's way in
+    EXPECT_EQ(g.Nodes()[spot].mY, 460);
+    EXPECT_NE(g.Nodes()[spot].mX, 387);
+    EXPECT_EQ(g.CameraOf(g.Nodes()[spot].mX, 455), g.CameraOf(586, 340));
+    // None with no portal or well onto its screen
+    flier.mX1 += 750;
+    flier.mX2 += 750;
+    EXPECT_LT(Domain::SecretFlierSpot(g, flier), 0);
+}
+
 TEST(BotDomain, TheSligsByMudokonsAreTheOnesThatWalkOffTheirScreens)
 {
     NavInput in;
@@ -16531,5 +16567,47 @@ TEST(BotDomain, Zulag2HasRunningJumpsOverItsLastTwoRowsOfMines)
         };
         EXPECT_EQ(has(2237, 2062, 2162), zulag2);
         EXPECT_EQ(has(2062, 1937, 2037), zulag2);
+    }
+}
+
+// Where a flying Slig's grenade thrown right from its point (bx, by) at speed100 first comes down on a floor at floorY, or
+// hits the underside or side of a block (blockX1..blockX2, blockTop..blockBottom): false if it hits the block
+static bool GrenadeDownBy(s32 bx, s32 by, s32 speed100, s32 blockX1, s32 blockX2, s32 blockTop, s32 blockBottom, s32 floorY, s32& downX)
+{
+    for (s32 t = 1; t < 100; t++)
+    {
+        s32 gx = 0;
+        s32 gy = 0;
+        Bot::FlierFlight::GrenadeAt(bx, by, false, t, speed100, gx, gy);
+        if (gx >= blockX1 && gx <= blockX2 && gy >= blockTop && gy <= blockBottom)
+        {
+            return false;
+        }
+        if (gy >= floorY)
+        {
+            downX = gx;
+            return true;
+        }
+    }
+    return false;
+}
+
+// (AE, the Barracks' path 14, Secret 20: the moving bombs of sw75 and sw76 parked at the ends of their tracks, 1348,464 and
+// 1673,459, are each blown up by a grenade from under a block, so that Abe can walk the floor under them. Measured, i15_s2: a
+// grenade leaves 5 over the flown point, so from 1571,397 it hit the side of the block of 1625..1675,380..400.)
+TEST(BotFlierFlight, Secret20ParkedBombGrenadesComeDownByThemAtAnySpeed)
+{
+    s32 downX = 0;
+    EXPECT_FALSE(GrenadeDownBy(1571, 397, 570, 1625, 1675, 380, 400, 480, downX));
+    for (s32 speed = 500; speed <= 640; speed += 10)
+    {
+        // sw76's from 1565,416: under the block, down within 40 of it, and 85 or more off the flying Slig
+        ASSERT_TRUE(GrenadeDownBy(1565, 416, speed, 1625, 1675, 380, 400, 480, downX)) << speed;
+        EXPECT_LE(std::abs(downX - 1673), 40) << speed;
+        EXPECT_GE(downX - 1565, 85) << speed;
+        // sw75's from 1225,395: under the foot of the block of 1325..1350,340..420
+        ASSERT_TRUE(GrenadeDownBy(1225, 395, speed, 1325, 1350, 340, 420, 480, downX)) << speed;
+        EXPECT_LE(std::abs(downX - 1348), 40) << speed;
+        EXPECT_GE(downX - 1225, 85) << speed;
     }
 }

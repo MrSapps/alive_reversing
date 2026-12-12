@@ -7619,6 +7619,73 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (what the step for the edge in hand is worked out from)
     const Way way{abe, nav, cur, path, atGoal, led, zOther, sweepStop, sweepWalk, sweepRoll, wasDucked, first, overGap};
+    // (AE, saving them, the Barracks' path 14, Secret 20: onto the screen of a bird portal of his own the way goes on to, from
+    // another, only with no flying Slig near: one there throws at him as he goes, and the blast anywhere on the path scares
+    // the portal's doves off as its screen comes up (BirdPortal: kEventShooting). The flying Slig of 1356,1373 over the
+    // way down into the secret, s20/runs/pq_*; it hangs about 1295,1350 for good, s20/runs/n7s1.)
+    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks && nav.Input().mPath == 14 && mSecretWait < 2400)
+    {
+        const NavNode& from = nav.Nodes()[first.mFrom];
+        const NavNode& to = nav.Nodes()[first.mTo];
+        bool onto = false;
+        for (const s32 idx : path)
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(idx)];
+            if (e.mKind == EdgeKind::ePortal)
+            {
+                const NavNode& at = nav.Nodes()[e.mFrom];
+                const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+                onto = onto || (nav.CameraOf(to.mX, to.mY - 5) == cam && nav.CameraOf(from.mX, from.mY - 5) != cam);
+            }
+        }
+        // (one that never leaves that screen, as that one: until it has its back to him, a way off. It throws at what is in
+        // front of it.)
+        bool near = false;
+        for (const FlierAt& f : onto ? bot.GetWorld().mFliers : std::vector<FlierAt>{})
+        {
+            const bool facing = f.mFacingLeft ? f.mX > from.mX : f.mX < from.mX;
+            near = near || (f.mHalf == from.mHalf && std::abs(f.mX - from.mX) <= 400 && std::abs(f.mY - from.mY) <= 300 && (facing || std::abs(f.mX - from.mX) < 120));
+        }
+        if (near)
+        {
+            if (mSecretWait == 0)
+            {
+                bot.Log("a flying Slig near the way down onto the screen of the bird portal: waited for it to have its back to him");
+            }
+            mSecretWait += 2;
+            mSteps--;
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        // (and once on its screen, chanted open at once from where he is, before a blast scares its doves off: on the way
+        // down to the cells it is chanted from, it was gone each time, s20/runs/n8s1. From the ledge of 1437,1660 the chant
+        // opens it, s20/runs/ch_*.)
+        const s32 here = nav.CameraOf(abe.mX, abe.mY - 5);
+        for (const s32 idx : mSecretChants < 40 && (mSecretChants > 0 || (abe.Settled() && abe.mMove == Move::eIdle)) ? path : std::vector<s32>{})
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(idx)];
+            if (e.mKind != EdgeKind::ePortal || e.mFeature < 0)
+            {
+                continue;
+            }
+            const NavFeature& portal = nav.Input().mFeatures[static_cast<std::size_t>(e.mFeature)];
+            const s32 px = (portal.mX1 + portal.mX2) / 2;
+            bool open = false;
+            for (const RockAt& at : bot.GetWorld().mPortalsOpen)
+            {
+                open = open || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+            }
+            if (!open && idx != path[0] && nav.CameraOf(px, portal.mY2 - 5) == here && std::abs(abe.mX - px) >= 75 + 25)
+            {
+                if (mSecretChants++ == 0)
+                {
+                    bot.Log("on the screen of the bird portal at " + std::to_string(px) + ": chanted open from here");
+                }
+                mSteps--;
+                return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+            }
+            break;
+        }
+    }
     // On the beast with a mine on the move after him: a hop at a run, which is the beast's running jump (Elum's
     // Motion_33_RunJumpBegin, 200 on), where that comes down on a floor. Stood for a hop, the mine is on him. Scrabania's
     // path 7: the gap of 4474..4575 with the mine of 98 behind.
@@ -35983,6 +36050,13 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return TaskStep::Failed("the flying Slig was lost and its spawner is off again");
             }
+            // (AE, saving them, the Barracks' path 14, Secret 20: the map's flying Slig, of no spawner, is not had again. Lost (the
+            // moving mine lever 70 lets go meets it on its track at 604..700,377, some 50 frames after the pull,
+            // s20/runs/n14s2), the secret is given up at once (Bot: its Mudokons), not rewound to and lost again 8 times)
+            if (mLost > 0 && spawner && spawner->mKind == EntityKind::eFlier && bot.IsAe() && bot.SavesMudokons() && world.mBarracks && bot.Nav().Input().mPath == 14)
+            {
+                return TaskStep::Failed("the map's flying Slig was lost");
+            }
             if (++mWaits > (mLost > 0 ? 900 : 3000))
             {
                 // (the one he had was lost and no other came: taken back to before that, as a Mudokon a task
@@ -36484,6 +36558,374 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
             return true;
         };
+        // (AE, saving them, the Barracks' path 14, Secret 20: lever 70 lets the moving bomb of 424,369 out of its pocket by the slam
+        // door of 500..524,340 (sw70: no grenade gets in before), and it goes at 6 a frame up to 313, along to 607, down to 377, on
+        // through the gap of 625..675,340..400 to 700, down and along the floor to the Mudokons. Up the column of 606 after the
+        // pull the flying Slig met it there 79 frames on, s20/runs/m14_s2. So first, at its top speed, through that gap ahead of
+        // it to 742,357 at the right of its screen, and a grenade at it head on as it comes along 377 (a grenade goes off on what
+        // it touches that can blow up, Grenade::OnCollision_InstantExplode, and its blast takes a moving bomb, MovingBomb::
+        // VTakeDamage). Kept on its screen: off the screen shown, a grenade does not go off.)
+        // (then the moving bomb of sw76, parked at the end of its track at 1673,459 over the floor the Mudokons are led along to
+        // the bird portal of 1713: left alive it is made again at 974,314 when Abe's screen takes it in, and with 76 on it comes
+        // straight down the column of 975 and blew up by him at 962,480, i15_s2. A grenade at it from the corridor under the
+        // block of 1625..1675,380..400 (from over that block it comes down on the block): thrown from 1565,416 (from 1571,397 it hit the side of that block at 389) it comes down by
+        // it at 1652..1678 or meets it, 90 and more off the flying Slig, and over 100 off the Mudokons of 1775..1824.)
+        if (lever && spawner->mKind == EntityKind::eFlier && bot.IsAe() && bot.SavesMudokons() && world.mBarracks && nav.Input().mPath == 14 &&
+            mInterceptFrames >= 400 && mPhase75 == 0 && mParkKill < 2 && world.Switch(lever->mSwitch) == 0)
+        {
+            // (and first the one of sw75 parked at the end of its track at 1348,464 under the block of 1325..1350,340..420: Abe
+            // walks the floor under it to 1512 and it took him at 1312, i15_s2. From 1225,395 a grenade comes down by it at 1320..
+            // 1347 or meets it, under that block's foot at 420, 95 and more off the flying Slig.)
+            struct ParkedBomb final
+            {
+                s32 mX;
+                s32 mY;
+                s32 mThrowX;
+                s32 mThrowY;
+                s32 mFromX;
+                s32 mToX;
+            };
+            static constexpr ParkedBomb kParked[2] = {{1348, 464, 1225, 395, 1100, 1300}, {1673, 459, 1565, 416, 1480, 1640}};
+            const ParkedBomb& target = kParked[mParkTarget];
+            const RockAt* parked = nullptr;
+            for (const RockAt& m : world.mAeMovingBombs)
+            {
+                if (m.mMotion == 0 && !m.mHalf && std::abs(m.mX - target.mX) <= 15 && std::abs(m.mY - target.mY) <= 15)
+                {
+                    parked = &m;
+                }
+            }
+            if (mParkKill == 1)
+            {
+                mParkKillFrames++;
+                if ((!parked && mParkKillFrames > 10) || mParkKillFrames > 90)
+                {
+                    bot.Log("the parked moving bomb at " + std::to_string(target.mX) + "," + std::to_string(target.mY) + (parked ? " still there after the grenade" : " gone") + ": on for the lever");
+                    mParkTarget++;
+                    mParkKill = mParkTarget >= 2 ? 2 : 0;
+                    mParkKillFrames = 0;
+                    mParkFacing = 0;
+                    mState = 0;
+                    mLegFrames = 0;
+                    mWay.clear();
+                    mCorner = 0;
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            if (parked && bx >= target.mFromX && bx <= target.mToX && by >= 330 && by <= 470)
+            {
+                const s32 kThrowX = target.mThrowX;
+                const s32 kThrowY = target.mThrowY;
+                if (mParkKillFrames == 0)
+                {
+                    bot.Log("the moving bomb parked at " + std::to_string(parked->mX) + "," + std::to_string(parked->mY) + ": a grenade at it from " + std::to_string(kThrowX) + "," + std::to_string(kThrowY) + " first");
+                }
+                mParkKillFrames++;
+                const bool there = std::abs(bx - kThrowX) <= 8 && std::abs(by - kThrowY) <= 6 && std::abs(flown.mVelX100) <= 60 && std::abs(flown.mVelY100) <= 60;
+                mParkFacing = flown.mFacingLeft ? 0 : mParkFacing + 1;
+                if (there && mParkFacing >= 3)
+                {
+                    s32 gx = 0;
+                    s32 gy = 0;
+                    FlierFlight::GrenadeAt(bx, by, false, 18, gx, gy);
+                    bot.Log("a grenade at the parked moving bomb from " + std::to_string(bx) + "," + std::to_string(by) + ", down by " + std::to_string(gx) + "," + std::to_string(gy));
+                    mParkKill = 1;
+                    mParkKillFrames = 0;
+                    return TaskStep::Do(Prim::Wait(1, Btn::eThrow));
+                }
+                // (there facing left, turned by a press of left on the way: a tap of right turns it, 1569,415 in i15_s2)
+                if (there && flown.mFacingLeft && (mParkKillFrames % 12) == 0)
+                {
+                    return TaskStep::Do(Prim::Wait(1, Btn::eRight));
+                }
+                if (there)
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                if (mParkKillFrames > 300)
+                {
+                    bot.Log("not at the place for a grenade at the parked moving bomb: on for the lever");
+                    mParkTarget++;
+                    mParkKill = mParkTarget >= 2 ? 2 : 0;
+                    mParkKillFrames = 0;
+                    mParkFacing = 0;
+                }
+                else
+                {
+                    s32 velX = flown.mVelX100;
+                    s32 velY = flown.mVelY100;
+                    FlierFlight::Step(velX, velY, mLastHeld);
+                    mLastHeld = FlierFlight::Steer(flown.mX100 + velX, flown.mY100 + velY, velX, velY, kThrowX, kThrowY);
+                    // (never pressing left near it: pressed left it turns)
+                    if (std::abs(bx - kThrowX) <= 12 && std::abs(by - kThrowY) <= 20 && (mLastHeld & Btn::eLeft) != 0)
+                    {
+                        mLastHeld &= ~static_cast<u32>(Btn::eLeft);
+                    }
+                    return TaskStep::Do(Prim::Wait(1, mLastHeld));
+                }
+            }
+        }
+        if (lever && spawner->mKind == EntityKind::eFlier && bot.IsAe() && bot.SavesMudokons() && world.mBarracks && nav.Input().mPath == 14 &&
+            world.Switch(70) != 0 && world.Switch(lever->mSwitch) == 0 && (mInterceptFrames < 400 || mPhase75 > 0))
+        {
+            // The fastest moving bomb on the move, from where each was a frame ago
+            const RockAt* fast = nullptr;
+            s32 fastVX = 0;
+            s32 fastVY = 0;
+            for (const RockAt& m : world.mAeMovingBombs)
+            {
+                if (m.mMotion != 0 || m.mHalf != flown.mHalf)
+                {
+                    continue;
+                }
+                for (const RockAt& p : mInterceptPrev)
+                {
+                    const s32 vx = m.mX - p.mX;
+                    const s32 vy = m.mY - p.mY;
+                    if (std::abs(vx) + std::abs(vy) <= 12 && std::abs(vx) + std::abs(vy) > std::abs(fastVX) + std::abs(fastVY))
+                    {
+                        fast = &m;
+                        fastVX = vx;
+                        fastVY = vy;
+                    }
+                }
+            }
+            mInterceptPrev = world.mAeMovingBombs;
+            mInterceptFrames++;
+            if (mInterceptFrames == 1)
+            {
+                bot.Log("lever 70 pulled: ahead of its moving bomb through the gap of 625..675 to 742,357, to meet it with a grenade");
+            }
+            // (then the moving bombs the invisible switches on the way to lever 61 set going, each set going on purpose with the
+            // flying Slig out of its way until it is past. The one of 715,318 (sw75; switch 778..829,301..384) goes along 319, down to
+            // 340 and through the tunnel of 834..950 to the column of 929 at 4.7 a frame: it caught the flying Slig, at 3, at 930,340,
+            // i15_s2; set going from under its switch, the flying Slig under the tunnel's track. The one of 974,314 (sw76; switch
+            // 874..1024,382..403 after the tunnel) comes down the column of 975 and goes off right along 441: it met the flying Slig
+            // going down by it; set going from the tunnel's end, which it keeps 50 off.)
+            struct TrapStep final
+            {
+                s32 mX;
+                s32 mY;
+                // 0: go there; 1: there until the switch is on; 2: there until the bomb is past
+                s32 mKind;
+            };
+            struct Trap final
+            {
+                s32 mParkX;
+                s32 mParkY;
+                s32 mSwitch;
+                s32 mPastX;
+                s32 mPastY;
+                TrapStep mSteps[4];
+                s32 mCount;
+            };
+            static constexpr Trap kTraps[2] = {
+                {715, 318, 75, 925, 420, {{812, 425, 0}, {812, 358, 1}, {812, 432, 2}, {0, 0, 0}}, 3},
+                {974, 314, 76, 1060, 430, {{812, 341, 0}, {925, 341, 0}, {925, 374, 1}, {925, 341, 2}}, 4},
+            };
+            if (mPhase75 > 0)
+            {
+                const s32 trapIdx = (mPhase75 - 1) / 10;
+                const s32 stepIdx = (mPhase75 - 1) % 10;
+                const Trap& trap = kTraps[trapIdx];
+                const TrapStep& step = trap.mSteps[stepIdx];
+                bool live = false;
+                s32 best = 16;
+                for (const RockAt& m : world.mAeMovingBombs)
+                {
+                    const s32 d = std::abs(m.mX - mBomb75X) + std::abs(m.mY - mBomb75Y);
+                    if (m.mMotion == 0 && !m.mHalf && d < best)
+                    {
+                        best = d;
+                        mBomb75NextX = m.mX;
+                        mBomb75NextY = m.mY;
+                        live = true;
+                    }
+                }
+                if (live)
+                {
+                    mBomb75X = mBomb75NextX;
+                    mBomb75Y = mBomb75NextY;
+                }
+                mPhase75Frames++;
+                bool next = false;
+                if (step.mKind == 0)
+                {
+                    next = std::abs(bx - step.mX) <= 8 && std::abs(by - step.mY) <= 8;
+                }
+                else if (step.mKind == 1)
+                {
+                    if (world.Switch(trap.mSwitch) != 0 || mPhase75Frames > 120)
+                    {
+                        bot.Log("the invisible switch of " + std::to_string(trap.mSwitch) + (world.Switch(trap.mSwitch) != 0 ? " on" : " not on") + " from " + std::to_string(bx) + "," + std::to_string(by) + ": out of the way of its moving bomb, at " + std::to_string(mBomb75X) + "," + std::to_string(mBomb75Y));
+                        next = true;
+                    }
+                }
+                else if (!live || (mBomb75X >= trap.mPastX && mBomb75Y >= trap.mPastY) || mPhase75Frames > 400)
+                {
+                    bot.Log("the moving bomb of " + std::to_string(trap.mSwitch) + (!live ? " gone" : " past, at " + std::to_string(mBomb75X) + "," + std::to_string(mBomb75Y)));
+                    next = true;
+                }
+                if (next)
+                {
+                    mPhase75Frames = 0;
+                    if (stepIdx + 1 < trap.mCount)
+                    {
+                        mPhase75++;
+                    }
+                    else
+                    {
+                        // The next trap whose bomb is still parked, or on for the lever
+                        mPhase75 = 0;
+                        for (s32 t = trapIdx + 1; t < 2 && mPhase75 == 0; t++)
+                        {
+                            for (const RockAt& m : world.mAeMovingBombs)
+                            {
+                                if (m.mMotion == 0 && !m.mHalf && std::abs(m.mX - kTraps[t].mParkX) <= 20 && std::abs(m.mY - kTraps[t].mParkY) <= 20 && world.Switch(kTraps[t].mSwitch) == 0)
+                                {
+                                    mPhase75 = t * 10 + 1;
+                                    mBomb75X = m.mX;
+                                    mBomb75Y = m.mY;
+                                }
+                            }
+                        }
+                        bot.Log(mPhase75 != 0 ? "on to the moving bomb of " + std::to_string(kTraps[(mPhase75 - 1) / 10].mSwitch) : std::string("the moving bombs on the way are past: on for the lever"));
+                        if (mPhase75 == 0)
+                        {
+                            mInterceptFrames = 400;
+                            mState = 0;
+                            mLegFrames = 0;
+                            mWay.clear();
+                            mCorner = 0;
+                        }
+                    }
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                s32 velX = flown.mVelX100;
+                s32 velY = flown.mVelY100;
+                FlierFlight::Step(velX, velY, mLastHeld);
+                mLastHeld = FlierFlight::Steer(flown.mX100 + velX, flown.mY100 + velY, velX, velY, step.mX, step.mY);
+                return TaskStep::Do(Prim::Wait(1, mLastHeld));
+            }
+            if (mInterceptThrown)
+            {
+                // (after the throw: where it is until the bomb is gone, or past)
+                if (!fast && mInterceptFrames > mInterceptThrownAt + 10)
+                {
+                    bool parked75 = false;
+                    for (const RockAt& m : world.mAeMovingBombs)
+                    {
+                        if (m.mMotion == 0 && !m.mHalf && std::abs(m.mX - 715) <= 20 && std::abs(m.mY - 318) <= 20 && world.Switch(75) == 0)
+                        {
+                            parked75 = true;
+                            mBomb75X = m.mX;
+                            mBomb75Y = m.mY;
+                        }
+                    }
+                    bot.Log(std::string("the moving bomb is gone: ") + (parked75 ? "the one of 75 set going from under its switch first" : "on for the lever"));
+                    mInterceptFrames = parked75 ? mInterceptFrames : 400;
+                    mPhase75 = parked75 ? 1 : 0;
+                    mPhase75Frames = 0;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                else if (mInterceptFrames > mInterceptThrownAt + 120)
+                {
+                    bot.Log("the moving bomb is still about after the grenade: on for the lever");
+                    mInterceptFrames = 400;
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            const s32 hy = 400;
+            // (facing right, on the next screen: it is met as it comes along the floor of 455 under it and goes up the
+            // column of 834. Met head on along 377 the flying Slig was still on its way there when it went by, i15_s2.)
+            // Where it will be t frames on, at 6 a frame: along 455 to 834, then up
+            const bool onFloor = fast && fastVX > 0 && std::abs(fastVY) <= 1 && std::abs(fast->mY - 455) <= 6 && fast->mX >= 690 && fast->mX <= 834;
+            const bool upColumn = fast && fastVY < 0 && std::abs(fastVX) <= 1 && std::abs(fast->mX - 834) <= 4 && fast->mY > 357;
+            if ((onFloor || upColumn) && flown.mCanThrow && !flown.mFacingLeft)
+            {
+                for (s32 t = 6; t <= 22; t++)
+                {
+                    s32 mx = fast->mX;
+                    s32 my = fast->mY;
+                    s32 left = 6 * t;
+                    if (onFloor)
+                    {
+                        const s32 along = std::min(left, 834 - mx);
+                        mx += along;
+                        left -= along;
+                    }
+                    my -= left;
+                    if (my < 360)
+                    {
+                        break;
+                    }
+                    s32 gx = 0;
+                    s32 gy = 0;
+                    FlierFlight::GrenadeAt(bx, by + FlierFlight::kBody, false, t, gx, gy);
+                    s32 ex = 0;
+                    s32 ey = 0;
+                    // (on the floor run only: its blast there, 38 up from it, is short of the flying Slig's box over it. Met up the
+                    // column of 834 at 397, it took the flying Slig at 772 with it, i15_s2. Or the grenade down on the floor by it:
+                    // its own blast takes it there.)
+                    const bool meets = std::abs(gx - mx) <= 8 && std::abs(gy - my) <= 10;
+                    const bool landsBy = gy >= 470 && std::abs(gx - mx) <= 22;
+                    // (from the floor's height the grenade comes down past 834, i15_s2: so up the column too, from 72 or
+                    // more off; at 62 off, from 772, the blast took the flying Slig)
+                    // (from the first screen only, 90 or more off: off the screen shown its grenade still goes off, and the blast
+                    // missed it nowhere nearer. Not on the floor run: from 737 a grenade at random speed came down 21 past it.)
+                    if (mx == 834 && meets && gx - bx >= 90 && bx >= 736 &&
+                        clearTo(bx, by + FlierFlight::kBody, false, t - 1, ex, ey))
+                    {
+                        mInterceptThrown = true;
+                        mInterceptThrownAt = mInterceptFrames;
+                        bot.Log("a grenade at the moving bomb at " + std::to_string(fast->mX) + "," + std::to_string(fast->mY) + " from " + std::to_string(bx) + "," + std::to_string(by) + ", to meet it at " + std::to_string(mx) + "," + std::to_string(my) + " in " + std::to_string(t));
+                        return TaskStep::Do(Prim::Wait(1, Btn::eThrow));
+                    }
+                }
+            }
+            // (to 728..748 from its left, never pressing left there: pressed left it turns, and turned back it was off the place
+            // each time with no throw, i15_s2. Then crept right a tap every other frame, under a pixel a frame stopping dead each
+            // time, facing right for the throw, from 86 or more off the column of 834: at 74 and 75 off the bomb's blast,
+            // AirExplosion's 60 to either side on its sixth frame, took it.)
+            static constexpr s32 kWay[3][2] = {{612, 372}, {700, 372}, {735, 400}};
+            while (mInterceptLeg < 2 && std::abs(bx - kWay[mInterceptLeg][0]) <= 12 && std::abs(by - kWay[mInterceptLeg][1]) <= 12)
+            {
+                mInterceptLeg++;
+            }
+            const bool slow = std::abs(flown.mVelX100) <= 100 && std::abs(flown.mVelY100) <= 100;
+            if (mInterceptLeg == 2 && bx >= 727 && slow)
+            {
+                if (flown.mVelX100 != 0 || flown.mVelY100 != 0)
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                u32 held = by < hy - 3 ? static_cast<u32>(Btn::eDown) : by > hy + 3 ? static_cast<u32>(Btn::eUp) : 0u;
+                // (to 739..744: at 732,399 the bomb took it as it turned down at 699,377, 33 across and 32 down, i15_s2; 35 clear of
+                // that column, 35 over its floor run of 455, and 90 off the column of 834)
+                if (flown.mFacingLeft || (bx < 739 && (mInterceptFrames & 1) == 0))
+                {
+                    held |= static_cast<u32>(Btn::eRight);
+                }
+                return TaskStep::Do(Prim::Wait(1, held));
+            }
+            const s32 tx = kWay[mInterceptLeg][0];
+            const s32 ty = kWay[mInterceptLeg][1];
+            if (mInterceptFrames % 5 == 1)
+            {
+                bot.Log("to 732,400 from " + std::to_string(bx) + "," + std::to_string(by) + " by " + std::to_string(tx) + "," + std::to_string(ty) + (fast ? ", the bomb at " + std::to_string(fast->mX) + "," + std::to_string(fast->mY) : ""));
+            }
+            // (its top speed: no cap of kFlierPace here, the bomb is at 6 a frame; braking for each leg: carried on up past the
+            // gap's height to 330, it was met on the bomb's way along 313, i15_s2)
+            s32 velX = flown.mVelX100;
+            s32 velY = flown.mVelY100;
+            FlierFlight::Step(velX, velY, mLastHeld);
+            mLastHeld = FlierFlight::Steer(flown.mX100 + velX, flown.mY100 + velY, velX, velY, tx, ty);
+            if (mInterceptLeg == 2)
+            {
+                mLastHeld &= ~static_cast<u32>(Btn::eLeft);
+            }
+            return TaskStep::Do(Prim::Wait(1, mLastHeld));
+        }
         const FlierAt* prey = nullptr;
         std::array<s32, 4> preyKey{};
         const auto sameTrack = [](const std::array<s32, 4>& a, const std::array<s32, 4>& b)
@@ -36864,6 +37306,38 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         // round over the lever at 1962,1200 shot it.)
         if (foe && lever && !orb && std::abs(foe->mY - lever->mY2) < 90 && foe->mFacingLeft == (bx < foe->mX))
         {
+            // (AE, saving them, Zulag 2: #2005's on its way to #13000, the one on its round there hung facing it at 2058,341
+            // with this one at 1980,328 over the tunnel's floor, no way under it: waited for 600 frames, let be, and gone on
+            // into its sight, it was lost in every full run (c70_full, f_s20). A grenade at it from there instead, as kept on
+            // from #13000 (from 80: from 2576,302 the grenade met it at 2493,311).)
+            const bool patrolFoe = mSpawner == 2005 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 &&
+                                   foe->mX >= 2050 && foe->mX <= 2650 && foe->mY >= 250 && foe->mY <= 460;
+            // (turned to face it, to throw)
+            if (patrolFoe && still && flown.mMotion == 0 && flown.mFacingLeft != (foe->mX < bx) && std::abs(foe->mX - bx) >= 76)
+            {
+                return TaskStep::Do(Prim::Wait(1, foe->mX < bx ? Btn::eLeft : Btn::eRight));
+            }
+            if (patrolFoe && flown.mCanThrow && flown.mFacingLeft == (foe->mX < bx) && std::abs(foe->mX - bx) >= 76)
+            {
+                for (s32 t = 3; t <= 18; t++)
+                {
+                    s32 gx = 0;
+                    s32 gy = 0;
+                    FlierFlight::GrenadeAt(bx, by, flown.mFacingLeft, t, gx, gy);
+                    const s32 fx = foe->mX + foe->mVelX * t / 256;
+                    const s32 fy = foe->mY + foe->mVelY * t / 256;
+                    if (std::abs(gx - fx) <= 16 && gy >= fy - 22 && gy <= fy + 8)
+                    {
+                        mFoeThrown++;
+                        mFoeSaid = 3;
+                        mFoeThrowAt = static_cast<s32>(bot.Abe().mFrame);
+                        mFoeThrowX = bx;
+                        mFoeThrowY = by;
+                        bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + " on its round by the lever faces it: a grenade from " + std::to_string(bx) + "," + std::to_string(by) + " to meet it in " + std::to_string(t) + " frames");
+                        return TaskStep::Do(Prim::Wait(1, Btn::eThrow));
+                    }
+                }
+            }
             if (mFoeSaid != 5)
             {
                 mFoeSaid = 5;
@@ -36871,6 +37345,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
             mState = 0;
             mLegFrames = 0;
+            // (that one held where it is: steered down to under it at 1980,328 it was on the floor there in
+            // Motion_19_DownKnockback the whole time, and could never throw, f_z2a)
+            if (patrolFoe)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
             return steerTo(bx, std::max(by, foe->mY + 70));
         }
         if (foe)

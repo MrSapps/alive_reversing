@@ -2008,6 +2008,10 @@ bool Bot::Replan(BaseMap& map)
         {
             in = in || s.mPossessed;
         }
+        // (AE, saving them, the Barracks' path 14, Secret 20: in the map's flying Slig, kept after lever 70 for lever 61: on
+        // at once, the moving mines lever 70 lets go are on their way. Waited for here, one got it where it was, 210
+        // frames on, s20/runs/n13s2)
+        in = in || (SavesMudokons() && mWorld.mBarracks && mAbe.mPath == 14 && mWorld.mFlown.mLive);
         if (!in && ++mTranceWaits < 150)
         {
             mPilot.Start(Prim::Wait(10), mAbe);
@@ -2980,8 +2984,20 @@ bool Bot::Replan(BaseMap& map)
             bestFacts = firstFacts;
         }
     }
+    // (AE, saving them, the Barracks' path 14: a rescue by Secret 20's flying Slig, Domain::Builder::SecretFlierPulls, is not
+    // to be had before a door's errand that can be: that, and the rest of the path it opens, first. Gone for first, the
+    // flying Slig over the secret threw at him on his way down into it, and the blast scared off its bird portal's doves,
+    // s20/runs/n5s1. "Don't leave yet, though, because there's a secret".)
+    bool secretBest = false;
+    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mAbe.mPath == 14 && best.mFound)
+    {
+        for (const s32 k : best.mSteps)
+        {
+            secretBest = secretBest || actions[static_cast<std::size_t>(k)].mName.find("(the map's flying Slig)") != std::string::npos;
+        }
+    }
     // What a door of another path wants and can be set here: that is what he is in this path for
-    for (const s32 sw : best.mFound ? std::vector<s32>() : mLevel.Wanted(mAbe.mPath))
+    for (const s32 sw : best.mFound && !secretBest ? std::vector<s32>() : mLevel.Wanted(mAbe.mPath))
     {
         const std::vector<Goap::Fact> facts{{Key::Switch(sw), 1}};
         if (mWorld.Switch(sw) != 0)
@@ -3002,8 +3018,13 @@ bool Bot::Replan(BaseMap& map)
             Log("a way to set switch " + std::to_string(sw) + " for the door of another path after all");
         }
         const std::vector<Goap::Fact>& errandFacts = facts;
-        if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || plan.mCost < best.mCost))
+        if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || secretBest || plan.mCost < best.mCost))
         {
+            if (secretBest)
+            {
+                Log("the door's errand of switch " + std::to_string(sw) + " before " + bestGoal + ", by Secret 20's flying Slig");
+            }
+            secretBest = false;
             best = plan;
             bestGoal = "Set switch " + std::to_string(sw) + " for a door of another path";
             bestFacts = errandFacts;
@@ -12383,6 +12404,28 @@ void Bot::Think(BaseMap& map)
                 {
                     // Another way, or the same again if it was a fluke: twice and the action is given up
                     Log("action_failed: " + mTask->Name() + ": " + step.mWhy);
+                    // (AE, saving them, the Barracks' path 14, Secret 20: its bird portal not opened, its doves scared off by a blast
+                    // somewhere on the path as he came: the secret's Mudokons, those of the screen of the one gone for, given up on
+                    // here, not gone for over and over, s20/runs/n7s2)
+                    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow && mAbe.mPath == 14 && (step.mWhy == "the bird portal did not open" || step.mWhy == "the map's flying Slig was lost") &&
+                        mKeptGoalName.rfind("Save Mudokon#", 0) == 0)
+                    {
+                        const Entity* mud = mWorld.Find(static_cast<u32>(std::strtoul(mKeptGoalName.c_str() + 13, nullptr, 10)));
+                        const s32 cam = mud ? mKnow->mNav.CameraOf(mud->CentreX(), mud->mY2 - 5) : -1;
+                        std::string ids;
+                        for (const Entity& e : mud ? mWorld.mEntities : NoneOf<Entity>())
+                        {
+                            if (e.mKind == EntityKind::eMudokon && !e.mGone && mKnow->mNav.CameraOf(e.CentreX(), e.mY2 - 5) == cam &&
+                                mSecretsGivenUp.insert({mAbe.mLevel * 1000 + mAbe.mPath, e.mId}).second)
+                            {
+                                ids += " #" + std::to_string(e.mId);
+                            }
+                        }
+                        if (!ids.empty())
+                        {
+                            Log("Secret 20 failed (" + step.mWhy + "): its Mudokons" + ids + " given up on");
+                        }
+                    }
                     // (AE, saving them, the Barracks: out of steps waiting under Sligs in the background, which are never all looking
                     // away for long enough: those of the screen are burst first from here on. Block 1, path 10, past the orb #5006:
                     // "Payback time. Possess the Sligs and kill them"; the rescues of 937,340 and 712,340 waited 9,000 frames each.)

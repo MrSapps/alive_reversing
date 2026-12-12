@@ -993,6 +993,8 @@ struct World final
     bool mRing = false;
     // AO's moving bombs about: where each is now
     std::vector<RockAt> mMovingBombs;
+    // AE's moving bombs (and timed mines: the same type), where they are now. Read only by the Barracks' path 14, Secret 20
+    std::vector<RockAt> mAeMovingBombs;
     // AO's rocks lying still on a floor, to be picked up (Rock, eOnGround_3): crouched on, he has it
     // (Abe::Motion_21_StandToCrouch). Scrabania's path 4, the one the well's flight knocks out of the sack at 2477,1169.
     std::vector<RockAt> mLooseRocks;

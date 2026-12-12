@@ -4577,6 +4577,21 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         }
     }
 
+    // AE's, the same way (MovingBomb.cpp: eTimedMine_or_MovingBomb)
+    world.mAeMovingBombs.clear();
+    for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eTimedMine_or_MovingBomb && pObj->mHealth > FP_FromInteger(0))
+        {
+            RockAt bomb;
+            bomb.mX = FP_GetExponent(pObj->mXPos);
+            bomb.mY = FP_GetExponent(pObj->mYPos);
+            bomb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
+            world.mAeMovingBombs.push_back(bomb);
+        }
+    }
+
     // AO's ring Mudokons, and the ring's power
     world.mListeners.clear();
     world.mRing = !isAe && AO::gAbe && AO::gAbe->mRingPulseTimer > static_cast<s32>(sGnFrame) && AO::gAbe->mHaveShrykull == 0;

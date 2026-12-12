@@ -128,7 +128,12 @@ s32 FlierFlight::GrenadeFrames(s32 drop)
 
 void FlierFlight::GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32& gx, s32& gy)
 {
-    gx = x + (left ? -1 : 1) * frames * kGrenadeSpeed / 100;
+    GrenadeAt(x, y, left, frames, kGrenadeSpeed, gx, gy);
+}
+
+void FlierFlight::GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32 speed100, s32& gx, s32& gy)
+{
+    gx = x + (left ? -1 : 1) * frames * speed100 / 100;
     gy = y - kGrenadeUp;
     s32 velY = -6;
     for (s32 i = 0; i < frames; i++)

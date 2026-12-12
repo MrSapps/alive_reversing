@@ -2023,6 +2023,10 @@ private:
     s32 mZTo = 0;
     // Chants at a bird portal that has not opened yet
     s32 mPortalChants = 0;
+    // (AE, saving them, the Barracks' path 14, Secret 20: frames waited, before going down onto its bird portal's screen, for
+    // the flying Slig over it to be elsewhere)
+    s32 mSecretWait = 0;
+    s32 mSecretChants = 0;
     // Times he was sent to two cells before an open portal
     s32 mPortalBacks = 0;
     // Times he was sent off to chant at a portal not open yet
@@ -4210,6 +4214,33 @@ private:
     s32 mAmbushX = 0;
     s32 mAmbushY = 0;
     s32 mAmbushFrames = 0;
+    // (AE, saving them, the Barracks' path 14, Secret 20: the moving bombs its lever lets go, bombed where they wait first: frames
+    // at it, grenades thrown, frames since the last, and the one the last was thrown at)
+    s32 mInterceptFrames = 0;
+    s32 mPhase75 = 0;
+    s32 mParkKill = 0;
+    s32 mParkTarget = 0;
+    s32 mParkKillFrames = 0;
+    s32 mParkFacing = 0;
+    s32 mPhase75Frames = 0;
+    s32 mBomb75X = 0;
+    s32 mBomb75Y = 0;
+    s32 mBomb75NextX = 0;
+    s32 mBomb75NextY = 0;
+    s32 mInterceptLeg = 0;
+    bool mInterceptThrown = false;
+    s32 mInterceptThrownAt = 0;
+    std::vector<RockAt> mInterceptPrev;
+    s32 mPreBombFrames = 0;
+    s32 mPreBombThrows = 0;
+    s32 mPreBombSince = 100;
+    bool mPreBombLogged = false;
+    s32 mPreBombKey = 0;
+    s32 mPreBombStill = 0;
+    s32 mPreBombLastX = 0;
+    s32 mPreBombLastY = 0;
+    s32 mPreBombStuck = 0;
+    std::vector<s32> mPreBombSkip;
     FlierWatch mPreyWatch;
     // (where it left its way for that, to go back to: 3 is on the way back)
     s32 mAmbushFromX = 0;
