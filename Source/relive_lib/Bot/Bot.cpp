@@ -2655,9 +2655,30 @@ bool Bot::Replan(BaseMap& map)
         // (200,000: at 40,000 it was not found from the same cell, 2762,880, once Zulag 13's rescues had gone otherwise, and
         // the run left for path 25 without the secret, s27 build 14)
         sideTrip = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, sideOnly, longTrip ? 200000 : 5000);
+        // (and once more at 1,500,000 where 200,000 gave up, not again for 1500 frames: with the pair of Zulag 2 saved, the
+        // full run's foot switches of the bottom floor stood otherwise on the way back, it was not found from 2487,1260, and
+        // the run left for path 25 with the Shrykull and without Secret 27's three, nec/c69_full)
+        if (longTrip && !sideTrip.mFound && sideTrip.mMiss.rfind("search gave up", 0) == 0)
+        {
+            static constexpr u32 kSideTripKey = 0xFFFFFFF0u;
+            const auto failed = mLongSearchFailed.find(kSideTripKey);
+            if (failed == mLongSearchFailed.end() || mAbe.mFrame < failed->second || mAbe.mFrame - failed->second > 1500)
+            {
+                sideTrip = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, sideOnly, 1500000);
+                Log(std::string("a path off the way: the longer search ") + (sideTrip.mFound ? "found it, " + std::to_string(sideTrip.mSteps.size()) + " steps" : "didn't find it either: " + sideTrip.mMiss));
+                if (sideTrip.mFound)
+                {
+                    mLongSearchFailed.erase(kSideTripKey);
+                }
+                else
+                {
+                    mLongSearchFailed[kSideTripKey] = mAbe.mFrame;
+                }
+            }
+        }
         if (longTrip && !sideTrip.mFound)
         {
-            Log("no plan for a path off the way from here (" + std::to_string(mSideTripExits.size()) + " ways into one)");
+            Log("no plan for a path off the way from here (" + std::to_string(mSideTripExits.size()) + " ways into one): " + sideTrip.mMiss);
         }
         // (and before this path's own Mudokons, while it can be got to: what is done here first can shut the way back
         // to it. The Mines' path 1: up by the lift and door 5037 (sw66) for #6001, and the Slig spawner on the 1400 floor
@@ -12604,7 +12625,18 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 {
                     doors = doors || (g.mKind == FeatureKind::eDoor && g.mSwitch == f.mSwitch && f.mSwitch > 1);
                 }
-                if (!doors && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mA == 1 && f.mSwitch > 1 && mWorld.mGatesGone.count(f.mSwitch) == 0 && (mWorld.Switch(f.mSwitch, true) != 0) == f.mStartClosed)
+                // (AE, saving them, Zulag 2: nor one a flying Slig spawner's switch is too, which the spawner turns off again when its
+                // flying Slig is gone. The slam door of 1600,960 and spawner #2005 are both switch 4: taken for on for good, #2005 was
+                // planned for Lever#2002 with its switch off, "no flying Slig came to be taken over", z2/runs/d2.end.json.)
+                bool spawners = false;
+                if (IsAe() && SavesMudokons() && mKnow->mNav.Input().mZulag2)
+                {
+                    for (const Entity& e : mWorld.mEntities)
+                    {
+                        spawners = spawners || (e.mKind == EntityKind::eFlierSpawner && e.mSwitch == f.mSwitch);
+                    }
+                }
+                if (!doors && !spawners && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mA == 1 && f.mSwitch > 1 && mWorld.mGatesGone.count(f.mSwitch) == 0 && (mWorld.Switch(f.mSwitch, true) != 0) == f.mStartClosed)
                 {
                     mWorld.mGatesGone[f.mSwitch] = mWorld.Switch(f.mSwitch, true);
                 }

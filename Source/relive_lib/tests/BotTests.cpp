@@ -15416,10 +15416,17 @@ TEST(BotTasks, TheMudokonsUnderHimAreLetThroughEachPairOfZulag13sDoors)
 {
     using Act = GateShepherdTask::Act;
     const std::vector<GateShepherdTask::Gate>& gates = GateShepherdTask::Zulag13();
-    ASSERT_EQ(gates.size(), 3u);
+    ASSERT_EQ(gates.size(), 4u);
     const GateShepherdTask::Gate& first = gates[0];
     const GateShepherdTask::Gate& last = gates[1];
     const GateShepherdTask::Gate& start = gates[2];
+    const GateShepherdTask::Gate& second = gates[3];
+    // (962 open at 147 = 0, on its own, his plate for it the one of 1012 past it: two shut out at 937 by those before them over
+    // their plate of 912 (nec/c67_full): opened again; open, waited for; all past it, those far on included: done)
+    EXPECT_EQ(GateShepherdTask::Decide(second, {937, 937, 1037, 1062, 1087}, 1, 0), Act::eFlip1);
+    EXPECT_EQ(GateShepherdTask::Decide(second, {937, 937, 1037}, 0, 0), Act::eWait);
+    EXPECT_EQ(GateShepherdTask::Decide(second, {962, 1037}, 1, 0), Act::eWait);
+    EXPECT_EQ(GateShepherdTask::Decide(second, {1037, 1062, 1487}, 1, 0), Act::eDone);
     // (862 open at 146 = 1, his plate for it between his doors: only that door is his here. Shut on one at 837 by those
     // before it over their plate of 812: opened again; open, those still coming are waited for; all past it: done, with
     // 962 shut on them or not)
@@ -15706,6 +15713,61 @@ TEST(BotFlierTargets, ALeverInAPenIsPulledFromNearerInOnTheBrewerysPath3)
     EXPECT_EQ(Domain::FlierLeverPull(box, world, lever27, false).mX, 2941);
     box.mLines[0] = Line(2865, 620, 2865, 760, 1);
     EXPECT_EQ(Domain::FlierLeverPull(box, world, lever27, false).mX, 2917);
+}
+
+// Zulag 2's Lever#2002 (1600..1676 at 860), cut down: walls 38 to its left and 14 to its right. Saving them in the Brewery's
+// Zulag 2, a flying Slig pulls it from the near side of the wall it can't go through, 30 past it; from its left as for path 3.
+// Elsewhere, from the usual 46, which on its left the wall held it short of (z2/runs/r26_s1).
+TEST(BotFlierTargets, ALeverWalledInOnZulag2IsPulledFromPastTheWall)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mPath = 2;
+    in.mLines.push_back(Line(1600, 700, 1600, 900, 1));
+    in.mLines.push_back(Line(1652, 700, 1652, 900, 2));
+    const Entity lever = MakeEntity(EntityKind::eLever, 2002, 1600, 840, 1676, 864);
+    World world;
+    world.mBrewery = true;
+    EXPECT_EQ(Domain::FlierLeverPull(in, world, lever, false).mX, 1592);
+    EXPECT_EQ(Domain::FlierLeverPull(in, world, lever, true).mX, 1684);
+    in.mZulag2 = true;
+    const FlierFlight::Shot left = Domain::FlierLeverPull(in, world, lever, false);
+    const FlierFlight::Shot right = Domain::FlierLeverPull(in, world, lever, true);
+    EXPECT_EQ(left.mX, 1616);
+    EXPECT_EQ(right.mX, 1682);
+    EXPECT_EQ(right.mWaitX, 1682);
+    EXPECT_TRUE(right.mFaceLeft);
+    world.mBrewery = false;
+    EXPECT_EQ(Domain::FlierLeverPull(in, world, lever, true).mX, 1684);
+}
+
+// A place to throw from within 16 of the side of its screen that the flying Slig comes from (Zulag 2: Mine#4002 at 1987
+// from 1879, 4 into the screen of 1875..2250, from the spawner at 1825, z2/runs/r28_s1); from the other side, or within
+// its screen, not
+TEST(BotFlierTargets, APlaceToThrowFromJustInAtTheSideComeFromIsKnown)
+{
+    EXPECT_TRUE(Domain::AtScreenEdge(1879, 1825, 375));
+    EXPECT_FALSE(Domain::AtScreenEdge(1879, 2100, 375));
+    EXPECT_FALSE(Domain::AtScreenEdge(1879, 2400, 375));
+    EXPECT_FALSE(Domain::AtScreenEdge(1891, 1585, 375));
+    EXPECT_FALSE(Domain::AtScreenEdge(2245, 1585, 375));
+    EXPECT_TRUE(Domain::AtScreenEdge(2245, 2400, 375));
+}
+
+// Zulag 2's mine row, cut down: the floor of 1800..1975 at 1140 over the mines' floor of 1240. A flying Slig that threw from
+// 60 over the mines has room to rise out of their blast past the end of that floor, not under it (z2/runs/t32)
+TEST(BotFlierTargets, AFlyingSligHasRoomToRiseOutOfAMinesBlastOnlyWhereNothingIsOverIt)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(1600, 1240, 2400, 1240, 0));
+    in.mLines.push_back(Line(1800, 1140, 1975, 1140, 0));
+    in.mLines.push_back(Line(1975, 1020, 1975, 1140, 1));
+    EXPECT_FALSE(Domain::FlierRoomAbove(in, false, 1895, 1180));
+    EXPECT_FALSE(Domain::FlierRoomAbove(in, false, 1990, 1180));
+    EXPECT_TRUE(Domain::FlierRoomAbove(in, false, 2095, 1180));
+    EXPECT_TRUE(Domain::FlierRoomAbove(in, false, 2245, 1180));
 }
 
 // Zulag 8's gate of switch 27, cut down: a slam door across the bottom screen of FlierColumn between the spawner and a place

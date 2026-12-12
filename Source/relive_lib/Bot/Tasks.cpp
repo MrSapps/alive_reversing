@@ -19020,6 +19020,32 @@ static bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, T
     // shots end has the Glukkon 31 frames on, from 60 px off. And an order given while the last Slog was still
     // about had the Slig shoot 45 frames more at nothing, with the drills coming down on Director Phleg.)
     static constexpr s32 kOrderAfterShots = 24;
+    // (AE, saving them, the Brewery's path 15, Secret 27: a Slig it is told to shoot that faces it shoots back, and won: Slig#3008
+    // at 1412 told to shoot the one of 1312 at 1220 as it turned, and shot by it; that one was then the floor's last, left on
+    // its beat by the ring giver of 1337, and shot him there eight times, nec/c68 from z13/brewery_20.json. Told once that one
+    // has its back to it, as in c65's run: "Kill 'em", what is at 1406, to the Slig at 1498.)
+    if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 15 && orders.mFaceWaits < 600)
+    {
+        const SligAt* target = nullptr;
+        for (const SligAt& o : world.mSligs)
+        {
+            if (&o != slig && !o.mPossessed && !o.mHalf && std::abs(o.mY - slig->mY) <= 20 && std::abs(o.mX - slogX) <= 40 &&
+                (!target || std::abs(o.mX - slogX) < std::abs(target->mX - slogX)))
+            {
+                target = &o;
+            }
+        }
+        if (target && target->mFacingLeft == (slig->mX < target->mX))
+        {
+            if (orders.mFaceWaits++ == 0)
+            {
+                bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": the Slig at " + std::to_string(target->mX) + " faces its own: \"Kill 'em\" once it turns its back");
+            }
+            step = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        orders.mFaceWaits = 0;
+    }
     if (spam)
     {
         const s32 now = bot.Abe().mFrame;
@@ -35763,7 +35789,9 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 e.mX2 += dx;
             }
         }
-        mTargets = Domain::FlierTargets(nav.Input(), here, *spawner);
+        // (Zulag 2's first flying Slig, the mines first: all of them, as the guide has it, the row of 1975..2149 too, 1354 from
+        // the spawner of #7002)
+        mTargets = Domain::FlierTargets(nav.Input(), here, *spawner, mBombFirst && !mBombFirstDone ? 1500 : 0);
         // (AE, saving them, the Brewery's path 3: for the Slogs of a stretch of the floor under Zulag 8's pens, and only
         // them, thrown at as mines are. "Take him back along your path, killing the Sloggie and Slogs".)
         if (mBurstX != 0)
@@ -35996,11 +36024,68 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         // (the chant let go first, or it would burst)
         return TaskStep::Do(Prim::Wait(2));
     }
+    // (AE, saving them, the Brewery's Zulag 2: the first flying Slig, #7002's or #7003's, taken over for Lever#10000, gets the
+    // mines in its reach first, while it is by its spawner: "Use him to blow up the other Slig ... and all of the mines, then
+    // fly left past Abe. Fly past the lower electric gate and go down to pull a lever". The row of 2783..2849 is in no
+    // other's reach and Abe has no grenades in the path; burst at #10000, there was none left for it and the pair #2004
+    // and #2006, who need it gone, were "can't be had" for good, z2/runs/r40_s1.)
+    const bool zulag2 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2;
+    if (zulag2 && !mBombFirst && mPhase == 2 && mLever == 10000 && (mSpawner == 7002 || mSpawner == 7003) && lever && world.Switch(lever->mSwitch) == 0)
+    {
+        mBombFirst = true;
+        mLeverAfter = mLever;
+        mLever = 0;
+        mLeverKnown = false;
+        mTargetsIn = 0;
+        mShot = 0;
+        mState = 0;
+        mLegFrames = 0;
+        mWay.clear();
+        mCorner = 0;
+        bot.Log("the mines in reach first, then Lever#10000");
+        return TaskStep::Do(Prim::Wait(1));
+    }
     const s32 bx = flown.mX100 / 100;
     const s32 by = flown.mY100 / 100;
     const bool still = flown.mVelX100 == 0 && flown.mVelY100 == 0;
     if (nothingLeft || mPhase == 3)
     {
+        if (mSecondFirst && mLever == 2002 && flown.mLive && mPhase != 3)
+        {
+            mSecondFirst = false;
+            mLever = mLeverAfter;
+            mLeverKnown = false;
+            mShot = 0;
+            mState = 0;
+            mLegFrames = 0;
+            mWay.clear();
+            mCorner = 0;
+            bot.Log("Lever#2002 is pulled: on to Lever#" + std::to_string(mLever));
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (mBombFirst && !mBombFirstDone && flown.mLive && mPhase != 3)
+        {
+            mBombFirstDone = true;
+            mGivenUp.clear();
+            mLever = mLeverAfter;
+            // (and Lever#2002 on the way, sw7, the trap door the pair #2004/#2006 drop through: "At the end ... pull the
+            // lever". Pulled by #2005's after the cage, its spawner was off and nothing turned it on again.)
+            const Entity* second = world.Find(2002);
+            if (second && second->mKind == EntityKind::eLever && world.Switch(second->mSwitch) == 0)
+            {
+                mLever = 2002;
+                mSecondFirst = true;
+            }
+            mLeverKnown = false;
+            mTargetsIn = 0;
+            mShot = 0;
+            mState = 0;
+            mLegFrames = 0;
+            mWay.clear();
+            mCorner = 0;
+            bot.Log("the mines are got: on to Lever#" + std::to_string(mLever));
+            return TaskStep::Do(Prim::Wait(1));
+        }
         // (not burst with more for it to do in the plan: the next step finds him in it. The Barracks' path 14:
         // the levers of 214 and 208 with the one flying Slig the lever of 210 lets out.)
         // (nor once its Sligs are got: Zulag 11, the lever at 2008,1173 after the three Sligs of floor 1400, by the
@@ -36023,6 +36108,51 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 return TaskStep::Do(Prim::Wait(1));
             }
+        }
+        // (AE, saving them, Zulag 2: #2005's, its lever pulled, on to Lever#2002 before it is burst, if that is still to pull.
+        // Burst, its spawner turns switch 4 off and there is no flying Slig left for #2002's trap door, which the pair #2004
+        // and #2006 drop through to their portal (z2/runs/d2.end.json); the cage's plan has no step for #2002, the pair's
+        // other needs (the mine rows, switch 5) not being met then.)
+        // (Kept from #13000 itself, before the cage: burst there, the flying Slig on its round by #13000 was left, and its
+        // grenades got the cage's three as he chanted at 2512,459, z2/runs/f52_s1/s2. Kept, it blows that one up on the way,
+        // "by the Mudokons in the cage, pull the lever, and blow up the other flying Slig", below.)
+        if (lever && flown.mLive && mPhase != 3 && !mOnToSecond && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 && mSpawner == 2005)
+        {
+            const Entity* second = world.Find(2002);
+            if (second && second->mKind == EntityKind::eLever && second->mId != mLever && world.Switch(second->mSwitch) == 0)
+            {
+                mOnToSecond = true;
+                // (and the one by #13000 is not let be from before: waited for ten seconds on the way to #13000, it was still let
+                // be as this one flew past it to #2002, and it got it, z2/runs/f53_s1)
+                mFoeIgnoreFrames = 0;
+                mFoeWaitFrames = 0;
+                mLever = second->mId;
+                mLeverKnown = false;
+                mShot = 0;
+                mState = 0;
+                mLegFrames = 0;
+                mWay.clear();
+                mCorner = 0;
+                bot.Log("the lever is pulled: on to Lever#2002 with the flying Slig before it is burst");
+                return TaskStep::Do(Prim::Wait(1));
+            }
+        }
+        // (and with #2002 pulled, on to the Sligs it is to bomb for the pair too, #4001 and #4002 over their portal, as the plan
+        // for them has it: "Have the flying Slig of FlierSpawner#2005 pull Lever#2002 sw7 on, ..., Bomb Sligs #4001 #4002
+        // with the flying Slig of FlierSpawner#2005", z2/runs/f20_s1)
+        if (lever && flown.mLive && mPhase != 3 && mOnToSecond && !mOnToSligs && mLever == 2002 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
+        {
+            mOnToSligs = true;
+            mLever = 0;
+            mLeverKnown = false;
+            mTargetsIn = 0;
+            mShot = 0;
+            mState = 0;
+            mLegFrames = 0;
+            mWay.clear();
+            mCorner = 0;
+            bot.Log("Lever#2002 is pulled: on to the Sligs with the flying Slig before it is burst");
+            return TaskStep::Do(Prim::Wait(1));
         }
         if (mPhase != 3 && bot.PlanLater("FlierSpawner#" + std::to_string(mSpawner) + " "))
         {
@@ -36118,6 +36248,21 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     else if (lever && !orb)
     {
         pull = Domain::FlierLeverPull(nav.Input(), world, *lever, mShot % 2 == 1);
+        // (Zulag 2's first flying Slig: #2002 not pulled from either side, on to Lever#10000 all the same; failed, the
+        // flying Slig was lost with #10000 not pulled and he was shut in at 1887,1140 for good, z2/runs/r45_s1)
+        if (mShot >= 8 && mSecondFirst && flown.mLive)
+        {
+            mSecondFirst = false;
+            mLever = mLeverAfter;
+            mLeverKnown = false;
+            mShot = 0;
+            mState = 0;
+            mLegFrames = 0;
+            mWay.clear();
+            mCorner = 0;
+            bot.Log("Lever#2002 is not pulled: on to Lever#" + std::to_string(mLever));
+            return TaskStep::Do(Prim::Wait(1));
+        }
         if (mShot >= 8)
         {
             // (AE, saving them, the Brewery's path 3: burst first, not left in it: he stood in his trance at the spawner and
@@ -36169,6 +36314,24 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     there = there || (sl.mSeen && !sl.mPossessed && sl.mHalf == flown.mHalf && std::abs(sl.mY - t.mFloorY) <= 25 && std::abs(sl.mX - t.mX) <= 150);
                 }
                 d += there ? 0 : 100000;
+            }
+            // (Zulag 2's first flying Slig, the mines first: those in its spawner's usual reach before the row of 1975..2149,
+            // which takes it left past where #7003's comes at it: the first for #4001 there, it was lost, z2/runs/r44_s1)
+            if (t.mMine && mBombFirst && !mBombFirstDone && std::abs(t.mX - spawner->CentreX()) + std::abs(t.mFloorY - (spawner->mY1 + spawner->mY2) / 2) > 1200)
+            {
+                d += 50000;
+            }
+            // (AE, saving them, the Brewery's Zulag 2: a mine thrown at from nowhere with room over it to rise out of the
+            // blast last. Mine#4002 from 1895,1180, under the floor of 1800..1975 at 1140: the mines' blast reached it
+            // there, 8 frames after the grenade, z2/runs/t32; from 2095, with the others gone, there is room.)
+            if (t.mMine && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
+            {
+                bool room = false;
+                for (const FlierFlight::Shot& s : t.mShots)
+                {
+                    room = room || Domain::FlierRoomAbove(nav.Input(), flown.mHalf, s.mWaitX, s.mWaitY);
+                }
+                d += room ? 0 : 50000;
             }
             return d;
         };
@@ -36554,7 +36717,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             // (on the way to an orb the same, with no lever's height to mind: the Barracks' path 14, the one the lever of
             // 214 lets out at 846,1416, kept under for at the lever until it got the one he flew, five times running)
             const bool watches = lever && !orb && f.mFacingLeft == (bx < f.mX) && std::abs(f.mY - lever->mY2) < 90;
-            if ((lever || orb) && !watches && (f.mX - bx) * (goal - bx) < 0 && std::abs(f.mX - bx) > 60)
+            // (AE, saving them, Zulag 2: #2005's, kept on from Lever#13000 to #2002, blows up the one on its round by #13000 though
+            // it is behind it: left, its grenades got the cage's three as he chanted, z2/runs/f52_s1/s2. Its round goes from 2100 to
+            // 2500 at 340: flown past it on the way to #2002, unbombed, it got this one, z2/runs/f53_s1)
+            const bool cagePatrol = mOnToSecond && mSpawner == 2005 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 &&
+                                    f.mX >= 2050 && f.mX <= 2650 && f.mY >= 250 && f.mY <= 460;
+            if ((lever || orb) && !watches && !cagePatrol && (f.mX - bx) * (goal - bx) < 0 && std::abs(f.mX - bx) > 60)
             {
                 continue;
             }
@@ -36682,7 +36850,8 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 mFoeWaitFrames = 0;
             }
-            else if (++mFoeWaitFrames > 600)
+            // (kept on from #13000, the one by it is waited for longer: it is to be got before the cage)
+            else if (++mFoeWaitFrames > (mOnToSecond && mSpawner == 2005 ? 3000 : 600))
             {
                 mFoeWaitFrames = 0;
                 mFoeIgnoreFrames = 1200;
@@ -36706,6 +36875,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         }
         if (foe)
         {
+            // (AE, saving them, Zulag 2: the one by #13000, to be got before the cage by #2005's kept on from there)
+            const bool cagePatrolFoe = mOnToSecond && mSpawner == 2005 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 &&
+                                       foe->mX >= 2050 && foe->mX <= 2650 && foe->mY >= 250 && foe->mY <= 460;
+            // (thrown at from 80 too: it hangs still at 2493,311 and no place 100 off and more is to be flown to under the roof
+            // there; from 2576,302 the grenade comes down on it, and at 100 was never thrown, z2/runs/d57_s1)
+            const s32 throwFrom = cagePatrolFoe ? 80 : kFoeThrowFrom;
             if (flown.mCanThrow && flown.mFacingLeft == (foe->mX < bx))
             {
                 for (s32 t = 3; t <= 18; t++)
@@ -36715,7 +36890,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     FlierFlight::GrenadeAt(bx, by, flown.mFacingLeft, t, gx, gy);
                     const s32 fx = foe->mX + foe->mVelX * t / 256;
                     const s32 fy = foe->mY + foe->mVelY * t / 256;
-                    if (std::abs(gx - fx) <= 16 && gy >= fy - 22 && gy <= fy + 8 && std::abs(fx - bx) >= kFoeThrowFrom)
+                    if (std::abs(gx - fx) <= 16 && gy >= fy - 22 && gy <= fy + 8 && std::abs(fx - bx) >= throwFrom)
                     {
                         mFoeThrown++;
                         mFoeSaid = 3;
@@ -36730,8 +36905,11 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             // (the way to the lock is found anew when it is gone)
             mState = 0;
             mLegFrames = 0;
-            const bool east = foe->mFacingLeft;
-            const bool behind = (bx > foe->mX) == east;
+            // (AE, saving them, Zulag 2: the one by #13000, to be got before the cage by #2005's kept on from there, is gone round
+            // to from the side it is on, whichever way it faces: facing it at 2466,370 from 2540,316 it was waited for to turn for
+            // 3000 frames and never did, nor shot, and it got this one as it flew past to #2002, z2/runs/f54_s1)
+            const bool east = cagePatrolFoe ? bx > foe->mX : foe->mFacingLeft;
+            const bool behind = cagePatrolFoe || (bx > foe->mX) == east;
             const u32 towards = foe->mX < bx ? Btn::eLeft : Btn::eRight;
             if (behind)
             {
@@ -36810,6 +36988,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             if (still && flown.mMotion == 0 && flown.mFacingLeft != (foe->mX < bx) && std::abs(foe->mX - bx) > 30)
             {
                 return TaskStep::Do(Prim::Wait(1, towards));
+            }
+            // (the one by #13000 from where it is, not gone down to its height: from 2572,305 a grenade comes down on it at 2470,358,
+            // from 343 it falls past, and it got this one there, z2/runs/f55_s1)
+            if (cagePatrolFoe)
+            {
+                return steerTo(bx, by);
             }
             return steerTo(bx, std::abs(foe->mX - bx) >= 45 ? foe->mY - 15 : by);
         }
@@ -36941,6 +37125,22 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 back -= 5;
             }
             back = std::max(back, 0);
+        }
+        // (AE, saving them, the Brewery's Zulag 2: not back off the screen it threw on, with 20 to spare. The game's
+        // screen goes with the flying Slig, and a grenade off it does not go off: Mine#4001 at 2137, thrown at from
+        // 2245 and back to 2280 on the next screen, three times and still there; Mine#4002 from 1879, back to 1844,
+        // z2/runs/r31_s1, d31_b.json.)
+        if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
+        {
+            // (and from a mine: up out of its blast, 113 to either side and 50 up from it, where there is room. Mine#4002
+            // from 1896,1180 and not back: the flying Slig died in the blast 8 frames after the grenade, z2/runs/t32.)
+            if (target && target->mMine && Domain::FlierRoomAbove(nav.Input(), flown.mHalf, shot.mWaitX, shot.mWaitY))
+            {
+                return steerTo(shot.mWaitX, shot.mWaitY - Domain::kRiseOverBlast);
+            }
+            const s32 camW = nav.Input().mCamW;
+            const s32 room = shot.mFaceLeft ? camW - 20 - shot.mWaitX % camW : shot.mWaitX % camW - 20;
+            back = std::max(0, std::min(back, room));
         }
         return steerTo(shot.mWaitX + (shot.mFaceLeft ? back : -back), shot.mWaitY);
     }
@@ -37216,7 +37416,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             s32 far = 0;
             s32 holdX = bx;
             bool on = false;
-            bool seen = false;
+            s32 offFor = 0;
             for (const NavFeature& f : nav.Input().mFeatures)
             {
                 if (f.mKind != FeatureKind::eBarrier || !f.mBeam || f.mHalf != flown.mHalf || by < f.mY1 - 80 || by > f.mY2 + 10 || !Domain::ZoneCycled(nav, f.mSwitch, (f.mX1 + f.mX2) / 2, f.mY1))
@@ -37229,12 +37429,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     continue;
                 }
                 const bool wallOn = (world.Switch(f.mSwitch) != 0) != f.mStartClosed;
-                if (!seen)
-                {
-                    // (how long it has been off: the walls of a zone go on and off together)
-                    mWallOff = wallOn ? 0 : mWallOff + 1;
-                    seen = true;
-                }
+                // (how long it has been off, each wall for itself: one of a zone's walls may start on and another off, and
+                // they go on and off by turns. Zulag 2's of switch 8 at 1625 (off) and 1700 (on): through 1625 just as it
+                // went off, the time of that one was taken for 1700, off for some 30 frames already, and it came on as the
+                // flying Slig got there, z2/runs/t33.)
+                const s32 wallOff = wallOn ? 0 : mWallOff[wx] + 1;
+                mWallOff[wx] = wallOff;
                 if (std::abs(bx - wx) < kWallReach)
                 {
                     inside = true;
@@ -37245,6 +37445,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     far = std::abs(wx - bx) + kWallReach;
                     holdX = wx - dir * (kWallReach + 12);
                     on = wallOn;
+                    offFor = wallOff;
                 }
             }
             if (!inside && dir != 0 && nearest <= 60)
@@ -37259,7 +37460,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                     gone += v;
                     frames++;
                 }
-                if (on || frames + 1 > kWallOffFrames - mWallOff)
+                if (on || frames + 1 > kWallOffFrames - offFor)
                 {
                     if (mFrames % 60 == 0)
                     {
@@ -38077,6 +38278,24 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 const s32 way = shot.mFaceLeft ? -1 : 1;
                 mEscapeX = bx + kWays[mEscapes % 4][0] * way;
                 mEscapeY = by + kWays[mEscapes % 4][1];
+                // (AE, saving them, Zulag 2: not down onto a mine's floor by one still there: held at 2387,1178 after #5002's
+                // blast, it went down to 2387,1223 by Mine#5001 at 2462,1240 and was lost, and with it #10000, the cage and the
+                // pair, nec/c66_full)
+                for (s32 tries = 0; tries < 3 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 && mEscapeY > by; tries++)
+                {
+                    bool nearMine = false;
+                    for (const Entity& e : world.mEntities)
+                    {
+                        nearMine = nearMine || (e.mKind == EntityKind::eMine && !e.mGone && e.mHalf == flown.mHalf && std::abs(e.CentreX() - mEscapeX) <= 130 && e.mY2 >= mEscapeY && e.mY2 - mEscapeY < 45);
+                    }
+                    if (!nearMine)
+                    {
+                        break;
+                    }
+                    mEscapes++;
+                    mEscapeX = bx + kWays[mEscapes % 4][0] * way;
+                    mEscapeY = by + kWays[mEscapes % 4][1];
+                }
                 mEscapes++;
                 mEscape = 40;
                 mUnstick = 0;
@@ -38112,6 +38331,24 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 const s32 way = shot.mFaceLeft ? -1 : 1;
                 mEscapeX = bx + kWays[mEscapes % 4][0] * way;
                 mEscapeY = by + kWays[mEscapes % 4][1];
+                // (AE, saving them, Zulag 2: not down onto a mine's floor by one still there: held at 2387,1178 after #5002's
+                // blast, it went down to 2387,1223 by Mine#5001 at 2462,1240 and was lost, and with it #10000, the cage and the
+                // pair, nec/c66_full)
+                for (s32 tries = 0; tries < 3 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 && mEscapeY > by; tries++)
+                {
+                    bool nearMine = false;
+                    for (const Entity& e : world.mEntities)
+                    {
+                        nearMine = nearMine || (e.mKind == EntityKind::eMine && !e.mGone && e.mHalf == flown.mHalf && std::abs(e.CentreX() - mEscapeX) <= 130 && e.mY2 >= mEscapeY && e.mY2 - mEscapeY < 45);
+                    }
+                    if (!nearMine)
+                    {
+                        break;
+                    }
+                    mEscapes++;
+                    mEscapeX = bx + kWays[mEscapes % 4][0] * way;
+                    mEscapeY = by + kWays[mEscapes % 4][1];
+                }
                 mEscapes++;
                 mEscape = 40;
                 mUnstick = 0;
@@ -39913,7 +40150,7 @@ const std::vector<GateShepherdTask::Gate>& GateShepherdTask::Zulag13()
     // (from its data: their floor's doors and anyone's plates at 1260, his plates (Abe's only) up at 1140)
     static const std::vector<Gate> gates = []()
     {
-        std::vector<Gate> g(3);
+        std::vector<Gate> g(4);
         // The doors of 1612 (open at 149 = 0) and 1712 (open at 148 = 1); his plate of 1762 for 149 on his side, the
         // one of 1662 for 148 between his doors (1612 open at 148 = 1, 1712 at 149 = 0: his way in and out with 149 as
         // the Mudokons' first door has it). The Mudokons from 1037, past the doors of 862/962.
@@ -39970,6 +40207,22 @@ const std::vector<GateShepherdTask::Gate>& GateShepherdTask::Zulag13()
         g[2].mZoneX1 = 887;
         g[2].mZoneX2 = 937;
         g[2].mFirstOnly = true;
+        // (AE, saving them) The second door of 962 (open at 147 = 0), on its own: their plate of 912 between 862 and 962 turns 147
+        // as each goes over it, so with five the door was shut on the last two at 937 as he went on; #1012 and #1015 were never
+        // had again, nor the Shrykull for Secret 27: -5, nec/c67_full, z13/runs/base_s1. His plate for 147 on its far side is
+        // the one of 1012 (FootSwitch#3006); he waits for them, or opens it again, from up to 1237, short of his door of 1275.
+        g[3].mLowY = 1260;
+        g[3].mTopY = 1140;
+        g[3].mFromX = 875;
+        g[3].mDoor1X = 962;
+        g[3].mSw1 = 147;
+        g[3].mOpen1 = 0;
+        g[3].mDoor2X = 1612;
+        g[3].mPlate1X = 1012;
+        g[3].mStand1X = 1037;
+        g[3].mZoneX1 = 987;
+        g[3].mZoneX2 = 1237;
+        g[3].mFirstOnly = true;
         return g;
     }();
     return gates;

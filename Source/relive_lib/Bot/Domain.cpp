@@ -21709,6 +21709,20 @@ bool Domain::BoneThrow(const NavGraph& nav, s32 node, s32 x1, s32 x2, s32 floorY
 
 s32 Domain::FlierSpot(const NavGraph& nav, const World& world, const Entity& spawner, const std::vector<u8>& reach, bool ownOnly)
 {
+    // (AE, saving them, Zulag 2: #2005's from the top of the lift at 1512,720, where base had it, when he gets there: with the
+    // mines of 1240 gone the cage's floor is reached too, and from 2487,459 there, under the round of the flying Slig by
+    // Lever#13000, he died 6 and 12 times and #13000, the cage and #2002 were given up, z2/runs/f46_s1)
+    if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mZulag2 && spawner.mId == 2005)
+    {
+        // (whether he can get there as things are or not: the way from 1887,1140 is through the electric walls of switch 8
+        // at 1687 and 1712, which go on and off by turns, and as things were it was off, so the cage's floor was had instead;
+        // the planner crosses those walls as it did in base, z2/runs/d51_s1)
+        const s32 top = nav.NodeAt(1512, 720, spawner.mHalf, 10);
+        if (top >= 0)
+        {
+            return top;
+        }
+    }
     const s32 cam = nav.CameraOf(spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2);
     // Where he isn't seen, if there is such a cell; else the cell furthest from the track it flies along (the
     // Barracks' path 1: the ledge at 2187,860, which is where the walkthrough takes it over from)
@@ -21936,7 +21950,9 @@ std::map<s32, s32> Domain::FlierOpens(const NavInput& in, const World& world, bo
 FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world, const Entity& lever, bool fromRight)
 {
     FlierFlight::Shot pull = FlierFlight::LeverPull(lever.CentreX(), lever.mY2 - 4, fromRight);
-    if (!in.mIsAe || !in.mSaves || !world.mBrewery || in.mPath != 3)
+    // (and Zulag 2's Lever#2002 at 1638,860, walled in close: from its left held at 1570 by the wall of 1600, short of the pull
+    // at 1592, it never got it pulled, z2/runs/r26_s1; from 1682 on its right it was, r27_s1)
+    if (!in.mIsAe || !in.mSaves || !world.mBrewery || (in.mPath != 3 && !in.mZulag2))
     {
         return pull;
     }
@@ -21947,6 +21963,7 @@ FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world,
     // at 11 off where it stopped.)
     const s32 room = FlierFlight::kLeverAlong + kFlierRunIn + kFlierSide;
     bool walled = false;
+    s32 nearest = room;
     for (const NavLine& line : in.mLines)
     {
         if (line.mX1 != line.mX2 || (line.mType != 1 && line.mType != 2) || pull.mY < std::min(line.mY1, line.mY2) || pull.mY > std::max(line.mY1, line.mY2))
@@ -21955,10 +21972,17 @@ FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world,
         }
         const s32 off = fromRight ? line.mX1 - lever.CentreX() : lever.CentreX() - line.mX1;
         walled = walled || (off > 0 && off < room);
+        nearest = off > 0 ? std::min(nearest, off) : nearest;
     }
     if (walled)
     {
         pull.mX = lever.CentreX() + (fromRight ? kNearPullRight : -kNearPullLeft);
+        // (Zulag 2: a wall nearer than that, the lever in a pocket: from the wall's far side, as near as the flying Slig's
+        // width lets it be. FlyingSlig::TryPullLever finds a lever whose box is from 25 to 50 ahead of it, through the wall.)
+        if (in.mZulag2 && nearest < kNearPullLeft + 10)
+        {
+            pull.mX = lever.CentreX() + (fromRight ? nearest + 30 : -(nearest + 30));
+        }
         pull.mWaitX = pull.mX;
     }
     return pull;
@@ -22829,7 +22853,19 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
     return targets;
 }
 
-std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, const World& world, const Entity& spawner)
+bool Domain::FlierRoomAbove(const NavInput& in, bool half, s32 x, s32 y)
+{
+    for (const s32 side : {-kFlierSide, 0, kFlierSide})
+    {
+        if (!FartFlight::Open(in, half, FartFlight::Point{x + side, y - 36}, FartFlight::Point{x + side, y - 36 - kRiseOverBlast - 4}))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, const World& world, const Entity& spawner, s32 mineReach)
 {
     // (without the floors kept off for its targets, GameView's MarkFlierTargets: those are no walls in the air, and
     // with them in the planning saw every grenade and way blocked. Zulag 11's Sligs at 1650 and 1750.)
@@ -22896,7 +22932,7 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
         // (and within a flight of the spawner: a way through the air is not looked for to the other end of the path)
         // (twice as far for Sligs: Zulag 11's flying Slig is let out at the top left and its Sligs are four screens
         // down)
-        if (!orb || floorY < 0 || floorY - slig.mY1 > 60 || std::abs(slig.CentreX() - from.mX) + std::abs(floorY - from.mY) > (mine ? kFlierReach : 2 * kFlierReach))
+        if (!orb || floorY < 0 || floorY - slig.mY1 > 60 || std::abs(slig.CentreX() - from.mX) + std::abs(floorY - from.mY) > (mine ? (mineReach > 0 ? mineReach : kFlierReach) : 2 * kFlierReach))
         {
             continue;
         }
@@ -22939,6 +22975,23 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
                     {
                         tries.push_back(other);
                     }
+                }
+            }
+        }
+        // (AE, saving them, the Brewery's Zulag 2: not from just in at the side of the screen it comes from, 20 in instead. The
+        // game's screen is still the one before there, and the grenade finds no mine: Mine#4002 at 1987 from 1879, 4 into
+        // the screen of 1875, from the spawner at 1825; three grenades and it was given up, and the pair #2004/#2006 with
+        // it, z2/runs/r28_s1.)
+        if (in.mIsAe && in.mSaves && in.mZulag2)
+        {
+            for (FlierFlight::Shot& shot : tries)
+            {
+                if (AtScreenEdge(shot.mX, from.mX, in.mCamW))
+                {
+                    const s32 dx = from.mX < shot.mX ? 20 - shot.mX % in.mCamW : in.mCamW - 20 - shot.mX % in.mCamW;
+                    shot.mX += dx;
+                    shot.mWaitX += dx;
+                    shot.mLandX += dx;
                 }
             }
         }

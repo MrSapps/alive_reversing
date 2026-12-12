@@ -425,7 +425,23 @@ struct Domain final
         // With none: the switches (and what each has to be) that open the way to one
         std::vector<std::pair<s32, s32>> mNeeds;
     };
-    static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner);
+    // (mineReach: how far from the spawner its mines are looked for, 0 for kFlierReach)
+    static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner, s32 mineReach = 0);
+    // Within 16 of the side of its screen that faces the screen of fromX: a flying Slig come in from there is still on the
+    // screen before as the game has it
+    // Room for a flying Slig at x,y to go kRiseOverBlast up, its sides and top clear: over a mine's ground blast (113 to either
+    // side, 50 up) where it threw from 60 over the mine's floor
+    static constexpr s32 kRiseOverBlast = 35;
+    static bool FlierRoomAbove(const NavInput& in, bool half, s32 x, s32 y);
+    static bool AtScreenEdge(s32 x, s32 fromX, s32 camW)
+    {
+        if (x / camW == fromX / camW)
+        {
+            return false;
+        }
+        const s32 in = x % camW;
+        return fromX < x ? in < 16 : in >= camW - 16;
+    }
     // AE save_all, the Brewery's path 3: the gates and trap doors of half that are shut now and that an action opens, as the
     // switch and the value that opens them (Builder::Fliers)
     static std::map<s32, s32> FlierOpens(const NavInput& in, const World& world, bool half, const std::vector<Goap::Action>& actions);

@@ -1083,6 +1083,8 @@ struct GlukkonOrders final
     // called again when the nearest was another, the Slig of 1205..1420 came along instead of Slig#3008, which it then
     // shot, and was left walking its beat in his way back for the ring, s27 builds 20 to 22)
     s32 mFollowX = -1;
+    // (and frames waited for the Slig to be shot to have its back to the one that shoots)
+    s32 mFaceWaits = 0;
 };
 
 class VoiceLockTask final : public Task
@@ -4263,6 +4265,13 @@ private:
     s32 mLockState = -1;
     // What the lever's switch was when this began
     bool mLeverKnown = false;
+    bool mOnToSecond = false;
+    // (Zulag 2: #7002's or #7003's taken over for Lever#10000 bombs the mines first, the lever after: mLeverAfter)
+    bool mBombFirst = false;
+    bool mBombFirstDone = false;
+    u32 mLeverAfter = 0;
+    bool mSecondFirst = false;
+    bool mOnToSligs = false;
     s32 mLeverWas = 0;
     std::unique_ptr<GoToTask> mGo;
     // 0 Abe to the cell, 1 chanting, 2 flying, 3 bursting it, 4 Abe again
@@ -4303,7 +4312,8 @@ private:
     u32 mLastHeld = 0;
     // The frames it has been on the run in to where it waits
     // (AE save_all, the Brewery: the frames the electric wall it waits at has been off, Domain::FlierGates)
-    s32 mWallOff = 0;
+    // How long each electric wall of a cycled zone has been off, by its x: the two of Zulag 2's switch 8 go on and off by turns
+    std::map<s32, s32> mWallOff;
     s32 mFoeWaitFrames = 0;
     s32 mFoeIgnoreFrames = 0;
     s32 mRunInFrames = 0;
