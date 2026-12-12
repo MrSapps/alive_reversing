@@ -3874,7 +3874,17 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
     const Goap::Fact leave{Key::kExited, 1};
     if (usedOnly && Goap::Planner::Find(start, {leave}, actions).mFound)
     {
-        return !Goap::Planner::Find(after, {leave}, others ? *others : actions).mFound;
+        if (Goap::Planner::Find(after, {leave}, others ? *others : actions).mFound)
+        {
+            return false;
+        }
+        // (from where he is now, not where the rescue leaves him: from the portal's floor the way back up to this one is round
+        // through the level's other paths, which this path's actions don't have. c62's full run: called down from the ledge at
+        // 2137,620, the blind #2006 #2007 were "something else needs it as it is" there, for sw159's floor to the train, the
+        // way out by Lever#2016's gate not seen from the portal's floor at 1987,880; and he went round by path 10 all the same.)
+        Goap::State back = after;
+        back.Set(Key::kRegion, start.Get(Key::kRegion));
+        return !Goap::Planner::Find(back, {leave}, others ? *others : actions).mFound;
     }
     // (and with no way out of this path known at all, the level left through its other paths: nothing here is kept for it.
     // c58's full run, the lobby (path 2) given up: from path 5 "the way out of the level from this path is shut", and the

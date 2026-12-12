@@ -2720,6 +2720,21 @@ TEST(BotDomain, FeecoBlindMudokonIsNotLeftForASwitchTheWayOutDoesntNeed)
     actions.erase(actions.begin() + 2);
     actions.push_back({"Exit to path 16", {{here, 6}, {Key::Switch(159), 1}}, {{Key::kExited, 1}}, 200});
     EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true, nullptr, true));
+    // The way out from where he is, but not from the portal's floor the rescue leaves him on (c62): not left for the wheels
+    {
+        std::vector<Goap::Action> round;
+        round.push_back({"Rescue Mudokon#2006", {{here, 5}, {Key::Mud(2006), 0}}, {saved, {here, 6}}, 400});
+        round.push_back({"Work together SwitchLogic#7006 sw159", {{here, 5}, {Key::Mud(2006), 0}}, {{Key::Switch(159), 1}}, 600});
+        round.push_back({"Exit to path 16", {{here, 5}, {Key::Switch(159), 1}}, {{Key::kExited, 1}}, 200});
+        round.push_back({"Use Lever#2016 sw154 on", {{here, 5}, {Key::Switch(154), 0}}, {{Key::Switch(154), 1}}, 100});
+        round.push_back({"Exit by the gate", {{here, 5}, {Key::Switch(154), 1}}, {{Key::kExited, 1}}, 300});
+        Goap::State ledge;
+        ledge.Set(here, 5);
+        EXPECT_FALSE(Domain::WantedAsItIs(ledge, saved, round, true, nullptr, true));
+        // Only by the wheels: left for them still
+        round.pop_back();
+        EXPECT_TRUE(Domain::WantedAsItIs(ledge, saved, round, true, nullptr, true));
+    }
     // No way out of this path at all (the level is left through its other paths): not left for the wheels
     actions.pop_back();
     EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, true));
