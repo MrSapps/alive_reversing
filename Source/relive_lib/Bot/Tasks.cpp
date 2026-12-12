@@ -7531,6 +7531,13 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                     turns = turns || (Domain::AngryWorker(mud) && std::abs((mud.mLive ? mud.mLiveX : mud.CentreX()) - lever.CentreX()) < 60 && std::abs((mud.mLive ? mud.mLiveY : mud.mY2) - lever.mY2) < 40);
                 }
             }
+            // (AE, saving them, Zulag 2: and one a zone turns on and off while he is in it, switch 8's of 1700,1140. Walked
+            // into from 1737 to 1712 as it came on, he was got there twice in r18/r19)
+            if (!turns && bot.IsAe() && bot.SavesMudokons() && nav.Input().mZulag2)
+            {
+                const NavFeature& f = nav.Input().mFeatures[wall];
+                turns = Domain::ZoneCycled(nav, sw, (f.mX1 + f.mX2) / 2, f.mY1);
+            }
             if (!turns)
             {
                 continue;
@@ -34536,6 +34543,38 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
                 mFaceHellos = 0;
                 mFaceWaits = 0;
             }
+            // (Zulag 7: one of them where he stands, the first bone before the follow me and down at once after it. A blind
+            // Mudokon following him turns to face him, and one on his cell has him on its right (Mudokon::NeedToTurnAround);
+            // it stood there as the others walked into it while he threw the bone, turned to face them and walked off the other
+            // way, and #11000 was left at 1437,620 short of the door (z2/runs/t19_s1, f=789738). With him gone at once it sets
+            // off with the others.)
+            if (nav.Input().mZulag7 && bot.IsAe() && bot.SavesMudokons() && muds.size() >= 3 && !mBoneFirst)
+            {
+                bool onHim = false;
+                for (const Entity* m : muds)
+                {
+                    onHim = onHim || (std::abs(m->mLiveX - bot.Abe().mX) <= 12 && std::abs(m->mLiveY - bot.Abe().mY) <= 10);
+                }
+                if (onHim)
+                {
+                    const s32 land = nav.Edges()[mCross.mFall].mTo;
+                    const s32 w1 = mCross.mDir < 0 ? mCross.mPenX2 - 120 : mCross.mPenX1 - 150;
+                    const s32 w2 = mCross.mDir < 0 ? mCross.mPenX2 + 150 : mCross.mPenX1 + 120;
+                    u32 aim = 0;
+                    s32 frames = 0;
+                    if (Domain::BoneThrow(nav, land, w1, w2, mCross.mFloorY, aim, frames, nullptr, nullptr, false, &world))
+                    {
+                        mBoneFirst = true;
+                        bot.Log("a blind Mudokon stands where he does: the first bone before the follow me, and down at once after it");
+                        if (!Feed(bot, step))
+                        {
+                            mBoneFirst = false;
+                            return step;
+                        }
+                        return Next(bot, lastFailed);
+                    }
+                }
+            }
             bot.Log("all o' ya, follow me, to the blind Mudokons over the Slogs' floor of " + std::to_string(mCross.mFloorY));
             mRecruit = std::make_unique<RecruitTask>(lead->mId);
             mRecruit->SetAll(true);
@@ -34554,6 +34593,12 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
             if (step.mKind == TaskStep::Kind::eFailed)
             {
                 return step;
+            }
+            if (mBoneFirst)
+            {
+                mBoneFirst = false;
+                mPhase = 18;
+                return Next(bot, lastFailed);
             }
             // (down after them at once: they walk slower than he does, and the Slog is back from its bone before they are
             // past its door. z7b7: at the ring only after they stood, a Mudokon was killed every time.)
@@ -35612,6 +35657,17 @@ static const s32 kFlierPace = 300;
 // Slig's own box 24 on top of that
 static const s32 kFlierBlast = 45;
 
+// Whether the stretch from (x1, y1) to (x2, y2), widened by a flying Slig's half width (20) sideways, meets the upright
+// wall at wx from wy1 down to wy2
+static bool FlierWallAhead(s32 x1, s32 y1, s32 x2, s32 y2, s32 wx, s32 wy1, s32 wy2)
+{
+    if (std::max(y1, y2) < wy1 || std::min(y1, y2) > wy2)
+    {
+        return false;
+    }
+    return std::min(x1, x2) - 20 <= wx && std::max(x1, x2) + 20 >= wx;
+}
+
 TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -36120,8 +36176,22 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     // button that would turn it round (the way it is not to face).
     const u32 pending = mLastHeld;
     mLastHeld = 0;
-    const auto steerTo = [this, &flown, pending](s32 x, s32 y, u32 never = 0)
+    // (AE, saving them, Zulag 2: never down onto the rows of mines on its floor. r16: the first flying Slig taken over there,
+    // held at 2104,1153, went down onto the mine of 2100..2149 at 2107,1226 and was blown up)
+    const bool overMines = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2;
+    const auto steerTo = [this, &flown, &world, overMines, pending](s32 x, s32 y, u32 never = 0)
     {
+        if (overMines)
+        {
+            const s32 fx = flown.mX100 / 100;
+            for (const Entity& mine : world.mEntities)
+            {
+                if (mine.mKind == EntityKind::eMine && !mine.mGone && mine.mHalf == flown.mHalf && std::max(fx, x) + 35 >= mine.mX1 && std::min(fx, x) - 35 <= mine.mX2)
+                {
+                    y = std::min(y, mine.mY1 - 35);
+                }
+            }
+        }
         s32 velX = flown.mVelX100;
         s32 velY = flown.mVelY100;
         FlierFlight::Step(velX, velY, pending);
@@ -36528,6 +36598,28 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         if (mOrbDash || mLeverDash)
         {
             foe = nullptr;
+        }
+        // (AE, saving them, Zulag 2: one waited for that never comes is let be after ten seconds, for twenty. r18: the one
+        // of #2005 at 1738,884, over the ceiling of 1600..1650,900 that the flying Slig taken over was held under at
+        // 1614,922, out of reach of a grenade from there; waited for 14000 frames until the task gave up)
+        if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
+        {
+            if (mFoeIgnoreFrames > 0)
+            {
+                mFoeIgnoreFrames--;
+                foe = nullptr;
+            }
+            else if (!foe)
+            {
+                mFoeWaitFrames = 0;
+            }
+            else if (++mFoeWaitFrames > 600)
+            {
+                mFoeWaitFrames = 0;
+                mFoeIgnoreFrames = 1200;
+                bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + " waited for ten seconds: let be");
+                foe = nullptr;
+            }
         }
         // (one on its round by the lever that faces it: kept out of its height, under it, until it has its back to
         // it; then on to the lever, which it is left alone for. Zulag 11: waited for at its height, the one on its
@@ -36976,7 +37068,8 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
     }
     if (mState == 0)
     {
-        const std::vector<NavLine> gates = FartFlight::Gates(nav.Input(), flown.mHalf, &world);
+        // (not the electric walls a zone it is in turns on and off: waited at, below)
+        const std::vector<NavLine> gates = Domain::FlierGates(nav.Input(), flown.mHalf, &world);
         // (to a little way out from where it waits: it faces the way it flies, so it is to come to that place
         // flying at the Slig)
         // (a lever pulled from nearer in, Domain::FlierLeverPull: a shorter run in)
@@ -37033,6 +37126,80 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         if (last || runIn)
         {
             mLegFrames = 0;
+        }
+        // (AE, saving them, the Brewery: an electric wall on its leg that the zone it is in turns on and off by turns (some
+        // 31 frames each way, InvisibleSwitch::VUpdate): held short of it until it has just gone off, then through. Zulag 2:
+        // "fly past the lower electric gate and go down to pull a lever", the walls of switch 8 at 1637 and 1712.)
+        // The wall kills where it stands, its TLV's left (ElectricWall: its x, 4 to each side), not its box's middle: with the
+        // flying Slig's half width (20) and a few to spare, a flying Slig whose middle is within kWallReach of it when it comes
+        // on is electrocuted. Measured in r16: the flying Slig from 2134 to Lever#10000 crossed the wall of 1625 at 3 a frame
+        // from 1687, where it had just gone off; it came on with it at 1624 and the flying Slig died at 1575 17 frames on.
+        // So: not into the wall's reach unless it is out of it on the far side, at kFlierPace from its speed now (and two
+        // frames before what is held tells), a frame before the wall comes on again; until then held 12 short of its reach
+        // (held at 60 short, at 1704 for the wall of 1625, it never had the time from there).
+        if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
+        {
+            static const s32 kWallReach = 27;
+            static const s32 kWallOffFrames = 31;
+            const s32 dir = tx < bx - 2 ? -1 : (tx > bx + 2 ? 1 : 0);
+            bool inside = false;
+            s32 nearest = 1 << 20;
+            s32 far = 0;
+            s32 holdX = bx;
+            bool on = false;
+            bool seen = false;
+            for (const NavFeature& f : nav.Input().mFeatures)
+            {
+                if (f.mKind != FeatureKind::eBarrier || !f.mBeam || f.mHalf != flown.mHalf || by < f.mY1 - 80 || by > f.mY2 + 10 || !Domain::ZoneCycled(nav, f.mSwitch, (f.mX1 + f.mX2) / 2, f.mY1))
+                {
+                    continue;
+                }
+                const s32 wx = f.mX1;
+                if (std::abs(bx - wx) > 300)
+                {
+                    continue;
+                }
+                const bool wallOn = (world.Switch(f.mSwitch) != 0) != f.mStartClosed;
+                if (!seen)
+                {
+                    // (how long it has been off: the walls of a zone go on and off together)
+                    mWallOff = wallOn ? 0 : mWallOff + 1;
+                    seen = true;
+                }
+                if (std::abs(bx - wx) < kWallReach)
+                {
+                    inside = true;
+                }
+                else if (dir != 0 && (wx - bx) * dir > 0 && std::abs(wx - bx) - kWallReach < nearest)
+                {
+                    nearest = std::abs(wx - bx) - kWallReach;
+                    far = std::abs(wx - bx) + kWallReach;
+                    holdX = wx - dir * (kWallReach + 12);
+                    on = wallOn;
+                }
+            }
+            if (!inside && dir != 0 && nearest <= 60)
+            {
+                // (frames to be out past it: from its speed now, 0.4 a frame more, to kFlierPace)
+                s32 v = std::min(kFlierPace, std::max(0, flown.mVelX100 * dir));
+                s32 gone = 2 * v;
+                s32 frames = 2;
+                while (gone < far * 100 && frames < 200)
+                {
+                    v = std::min(kFlierPace, v + 40);
+                    gone += v;
+                    frames++;
+                }
+                if (on || frames + 1 > kWallOffFrames - mWallOff)
+                {
+                    if (mFrames % 60 == 0)
+                    {
+                        bot.Log("the flying Slig waits at " + std::to_string(bx) + "," + std::to_string(by) + " for the electric wall a zone turns on and off");
+                    }
+                    mLegFrames = 0;
+                    return steerTo(holdX, by);
+                }
+            }
         }
         if (last && ++mRunInFrames > 90)
         {

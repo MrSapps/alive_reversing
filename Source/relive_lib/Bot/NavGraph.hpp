@@ -135,6 +135,8 @@ struct NavInput final
     bool mBarracks = false;
     // SoulStorm Brewery's path 6, Zulag 7: the rules made for its save_all only hold there (set by the Bot)
     bool mZulag7 = false;
+    // SoulStorm Brewery's path 2, Zulag 2: the same (set by the Bot)
+    bool mZulag2 = false;
     // (AE: a lift mover's stop as LiftMover.cpp has it, a middle one short of the end: the end's feature, that stop's.
     // Taken for the runs that save Mudokons only.)
     std::vector<std::array<s32, 2>> mMoverStops;
@@ -397,6 +399,8 @@ public:
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 
     std::string Text() const;
+    // AE, saving them, Zulag 2: the take-off of the running jump begun from the run the one off at takeoff lands in, or 0
+    static s32 Zulag2NextTakeoff(s32 takeoff);
     static s32 GridStep(bool half)
     {
         return half ? 13 : 25;

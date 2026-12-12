@@ -1273,6 +1273,14 @@ void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) co
     }
 }
 
+// AE, saving them, Zulag 2: the running jumps over its last two rows of mines (from, take-off, down at), Build
+static const s32 kZulag2Jumps[2][3] = {{2237, 2162, 2062}, {2062, 2037, 1937}};
+
+s32 NavGraph::Zulag2NextTakeoff(s32 takeoff)
+{
+    return takeoff == kZulag2Jumps[0][1] ? kZulag2Jumps[1][1] : 0;
+}
+
 void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool overLift) const
 {
     const NavNode& n = mNodes[from];
@@ -2937,6 +2945,23 @@ void NavGraph::Build(const NavInput& input)
             const std::size_t runJumpsFrom = edges.size();
             AddRunJumps(edges, from, dir);
             AddRunJumps(edges, from, dir, true);
+            // (AE, saving them, Zulag 2: the run left from the lever over the mines of 2100..2149 and 1975..2024 at a run, no
+            // stand on that row: a running jump off at 2162, the cell past the mine of 2125, down at 2062 between the two rows,
+            // and from the run he lands in the next off at 2037 and down at 1937 (a running jump is begun at the cell he is on
+            // when the run takes the hop, and is in the air four cells, NavGraph::AddRunJumps). The only way over was the hop
+            // from a stand at 2162, and the flying Sligs' grenades set the mine of 2125 off by him every time.)
+            if (mInput.mIsAe && mInput.mSaves && mInput.mZulag2 && dir < 0 && !n.mHalf && std::abs(n.mY - 1240) <= 5)
+            {
+                for (const auto& j : kZulag2Jumps)
+                {
+                    const s32 to = NodeOnLine(n.mLine, j[2]);
+                    if (std::abs(n.mX - j[0]) <= 2 && to >= 0 && std::abs(mNodes[to].mX - j[2]) <= 2 && !mNodes[to].mHazard && !n.mHazard)
+                    {
+                        AddEdge(edges, from, to, EdgeKind::eRunJump, kRunJumpCost, -1, true);
+                        edges.back().mX = j[1];
+                    }
+                }
+            }
             // (AE, in a run that saves Mudokons: the same running jumps from a cell on into the run-up, where that cell is in
             // a cover from the Sligs in the background: he waits there, hidden, and runs from there. Measured in Necrum's path
             // 2, Secret 11, "run one step and jump across the gap": from a stand at 1262,1780 in the tall pipe's cover, run

@@ -4139,25 +4139,59 @@ bool Domain::SickForNow(const NavGraph& nav, const World& world, const Entity& m
 
 bool Domain::ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y)
 {
-    if (sw <= 1 || !nav.Input().mIsAe)
+    return ZoneCycled(nav.Input(), sw, x, y);
+}
+
+bool Domain::ZoneCycled(const NavInput& in, s32 sw, s32 x, s32 y)
+{
+    if (sw <= 1 || !in.mIsAe)
     {
         return false;
     }
-    for (const NavFeature& zone : nav.Input().mFeatures)
+    for (const NavFeature& zone : in.mFeatures)
     {
         if (zone.mKind != FeatureKind::eSwitchZone || zone.mA != 2 || zone.mSwitch != sw || x < zone.mX1 || x > zone.mX2 || y < zone.mY1 || y > zone.mY2 + 20)
         {
             continue;
         }
-        for (const NavFeature& door : nav.Input().mFeatures)
+        for (const NavFeature& door : in.mFeatures)
         {
-            if (door.mKind == FeatureKind::eTrapDoor && door.mSwitch == sw && door.mX2 >= zone.mX1 && door.mX1 <= zone.mX2 && door.mY1 >= zone.mY1 && door.mY1 <= zone.mY2)
+            const bool wall = door.mKind == FeatureKind::eBarrier && door.mBeam && in.mSaves && in.mZulag2;
+            if ((door.mKind == FeatureKind::eTrapDoor || wall) && door.mSwitch == sw && door.mX2 >= zone.mX1 && door.mX1 <= zone.mX2 && door.mY1 >= zone.mY1 && door.mY1 <= zone.mY2)
             {
                 return true;
             }
         }
     }
     return false;
+}
+
+std::vector<NavLine> Domain::FlierGates(const NavInput& in, bool half, const World* world, std::vector<s32>* which)
+{
+    if (!(in.mIsAe && in.mSaves && in.mZulag2))
+    {
+        return FartFlight::Gates(in, half, world, which);
+    }
+    std::vector<s32> all;
+    const std::vector<NavLine> lines = FartFlight::Gates(in, half, world, &all);
+    std::vector<NavLine> kept;
+    if (which)
+    {
+        which->clear();
+    }
+    for (std::size_t i = 0; i < lines.size(); i++)
+    {
+        const NavFeature& f = in.mFeatures[static_cast<std::size_t>(all[i])];
+        if (!(f.mKind == FeatureKind::eBarrier && f.mBeam && ZoneCycled(in, f.mSwitch, (f.mX1 + f.mX2) / 2, f.mY1)))
+        {
+            kept.push_back(lines[i]);
+            if (which)
+            {
+                which->push_back(all[i]);
+            }
+        }
+    }
+    return kept;
 }
 
 bool Domain::AngryWorker(const Entity& mud)
@@ -4809,6 +4843,9 @@ struct Domain::Builder final
     void DrillSlogs();
     void Orbs();
     void Fliers();
+    // (AE, saving them, Zulag 2: the levers with no use of his own that a spawner's flying Slig pulls, Fliers)
+    s32 CheapestApart(const NavEdge& e, bool barrier) const;
+    void BareLeverPulls(const Entity& spawner, s32 spot, s32 wayIn, bool wantsOn, s32 orbGone, const std::vector<Goap::Fact>& flierGone);
     void PenDrops();
     void SligLocks();
     void BrewMachines();
@@ -7065,6 +7102,23 @@ static std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(cons
 }
 
 // From region to region: the crossings of the nav graph, with what each needs
+// What the ways between two regions are told apart by, of which the cheapest of each is kept: the gate or trap door it waits
+// on, the lift it waits for. (AE, saving them, the Brewery: and the mine it waits on, apart from a way that waits on none.
+// Zulag 2, back left over the mines of 2775..2849: the running jump from 2912,1240 runs onto the mine of 2825 and the one
+// from 2937 clears it; only the first was kept, and the way back to the pair waited on mines only a flying Slig let out from
+// that side can get at.)
+s32 Domain::Builder::CheapestApart(const NavEdge& e, bool barrier) const
+{
+    if (barrier && e.mFeature < 0 && mSaves && mNav.Input().mIsAe && mWorld.mBrewery && mNav.Input().mZulag2)
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        mNav.Condition(e, &sw, &value);
+        return -100000 - sw * 2 - value;
+    }
+    return barrier ? e.mFeature : (OntoLiftAway(mNav, mWorld, e) ? -2 - mNav.Nodes()[e.mTo].mLiftStop : -1);
+}
+
 void Domain::Builder::Crossings()
 {
     const NavGraph& nav = mNav;
@@ -7347,7 +7401,7 @@ void Domain::Builder::Crossings()
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)
-        const auto key = std::make_tuple(rf, rt, barrier ? e.mFeature : (OntoLiftAway(nav, world, e) ? -2 - nav.Nodes()[e.mTo].mLiftStop : -1));
+        const auto key = std::make_tuple(rf, rt, CheapestApart(e, barrier));
         const auto found = cheapest.find(key);
         if (found == cheapest.end() || cost < found->second.first)
         {
@@ -7366,7 +7420,7 @@ void Domain::Builder::Crossings()
         s32 condSwitch = 0;
         s32 condValue = 0;
         const bool barrier = nav.Condition(e, &condSwitch, &condValue);
-        if (cheapest[std::make_tuple(rf, rt, barrier ? e.mFeature : (OntoLiftAway(nav, world, e) ? -2 - nav.Nodes()[e.mTo].mLiftStop : -1))].second != i)
+        if (cheapest[std::make_tuple(rf, rt, CheapestApart(e, barrier))].second != i)
         {
             continue;
         }
@@ -10768,6 +10822,58 @@ static bool NoWayOnto(const NavGraph& nav, s32 node)
     return true;
 }
 
+// AE, saving them, the Brewery: the cells any edge at all, whatever shuts it, takes him to from where he is
+static std::vector<char> Reached(const NavGraph& nav, s32 abeNode)
+{
+    std::vector<char> seen(nav.Nodes().size(), 0);
+    if (abeNode < 0)
+    {
+        return seen;
+    }
+    std::vector<s32> todo{abeNode};
+    seen[static_cast<std::size_t>(abeNode)] = 1;
+    while (!todo.empty())
+    {
+        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(todo.back())];
+        todo.pop_back();
+        for (s32 i = n.mFirstEdge; i < n.mFirstEdge + n.mEdgeCount; i++)
+        {
+            const s32 to = nav.Edges()[static_cast<std::size_t>(i)].mTo;
+            if (!seen[static_cast<std::size_t>(to)])
+            {
+                seen[static_cast<std::size_t>(to)] = 1;
+                todo.push_back(to);
+            }
+        }
+    }
+    return seen;
+}
+
+// Whether none of those is that cell
+static bool OutOfReach(const NavGraph& nav, s32 abeNode, s32 node)
+{
+    return abeNode >= 0 && node >= 0 && !Reached(nav, abeNode)[static_cast<std::size_t>(node)];
+}
+
+// A fall that waits on a trap door's switch: through it once it is open
+static bool TrapDrop(const NavGraph& nav, const NavEdge& e)
+{
+    s32 sw = 0;
+    s32 value = 0;
+    if (e.mKind != EdgeKind::eFall || !nav.Condition(e, &sw, &value) || sw <= 1)
+    {
+        return false;
+    }
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eTrapDoor && f.mSwitch == sw && value == (f.mStartClosed ? 1 : 0))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
@@ -10922,6 +11028,11 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             wayIn = wayIn || (d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region);
         }
         wayIn = wayIn && !(world.mBrewery && NoWayOnto(nav, node));
+        // (the Brewery: nor where the ways in are all from cells he can't get to himself whatever is shut, and a trap door
+        // drops it to him: asked from under it, on any screen, once the trap door is open (a flying Slig pulls its lever).
+        // Zulag 2's pair over the trap door of 7 at 1812,980, Zulag 8's four over theirs at 620, "can't be had from here".)
+        const bool trapOnly = wayIn && world.mBrewery && nav.Input().mZulag2 && OutOfReach(nav, mAbeNode, node);
+        wayIn = wayIn && !trapOnly;
         if (!wayIn)
         {
             const s32 cam = nav.CameraOf(nav.Nodes()[node].mX, nav.Nodes()[node].mY - 5);
@@ -10932,7 +11043,7 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                 const NavNode& to = nav.Nodes()[e.mTo];
                 const s32 drop = (to.mY - nav.Nodes()[e.mFrom].mY) * scale;
                 if (e.mKind == EdgeKind::eFall && d.mRegions[e.mFrom] == region && d.mRegions[e.mTo] != region && drop > 0 && drop <= 200 && !to.mHazard &&
-                    nav.CameraOf(to.mX, to.mY - 5) == cam && (bestFall < 0 || std::abs(to.mX - best->CentreX()) < std::abs(nav.Nodes()[bestFall].mX - best->CentreX())))
+                    (trapOnly ? TrapDrop(nav, e) : nav.CameraOf(to.mX, to.mY - 5) == cam) && (bestFall < 0 || std::abs(to.mX - best->CentreX()) < std::abs(nav.Nodes()[bestFall].mX - best->CentreX())))
                 {
                     bestFall = e.mTo;
                 }
@@ -18593,6 +18704,13 @@ void Domain::Builder::Fliers()
             a.mCost += 1500;
         }
     }
+    // (AE, saving them, the Brewery: a lever he has no use of himself, on no floor he stands on, pulled by a flying Slig all
+    // the same. Those first, in a pass of their own, so that a spawner such a lever turns on is planned with it. Zulag 2:
+    // "fly past the lower electric gate and go down to pull a lever", Lever#14001 of switch 4 at 1687,1440, which turns on
+    // spawner #2005 whose flying Slig opens the cage of #13002, #13003 and #13010, "can't be had from here".)
+    const bool bareLevers = mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mZulag2;
+    std::set<u32> barePulled;
+    for (s32 pass = bareLevers ? 0 : 1; pass < 2; pass++)
     for (const Entity& spawner : world.mEntities)
     {
         if (spawner.mKind != EntityKind::eFlierSpawner || world.mNoFlier.count(spawner.mId) != 0)
@@ -18633,7 +18751,14 @@ void Domain::Builder::Fliers()
         // (AE, saving them, the Brewery: one off with nothing in the plan to turn it on, and no flying Slig of the map's by it:
         // nothing to be had of it. Zulag 2's spawner #2005, of switch 4 that a lever only a flying Slig gets to turns on: had
         // pull the lever by the Mudokons' cage, he waited 3,300 frames for it, and the path was given up.)
-        if (mSaves && nav.Input().mIsAe && world.mBrewery && !turnedOn && !canTurnOn && !onItsWay && !mapFlier)
+        // (Zulag 2: but not one whose flying Slig is out and about: the timer of the lever of 3 turns switch 6 on and off
+        // again, and the two it let out chase him left to where he takes one over, "run left from the flying Sligs")
+        bool outAbout = false;
+        for (const FlierAt& f : bareLevers ? world.mFliers : NoneOf<FlierAt>())
+        {
+            outAbout = outAbout || (f.mEntity == 0 && f.mHalf == spawner.mHalf && std::abs(f.mX - spawner.CentreX()) + std::abs(f.mY - (spawner.mY1 + spawner.mY2) / 2) <= 1500);
+        }
+        if (mSaves && nav.Input().mIsAe && world.mBrewery && !turnedOn && !canTurnOn && !onItsWay && !mapFlier && !outAbout)
         {
             continue;
         }
@@ -18702,7 +18827,15 @@ void Domain::Builder::Fliers()
         }
         // (not by its own track only, though it is off: the Barracks' path 7 has one flying about already by
         // a spawner that is off, and that one is taken over from a screen of its own track)
-        s32 spot = FlierSpot(nav, world, spawner, reach, false);
+        // (AE, saving them, Zulag 2: from where its own flying Slig is had, not one of the others' about: #2005's was
+        // looked for at 1887,1140 for the flying Sligs of #7002 and #7003 that fly there, where he took over one of theirs
+        // and it never got past #2005's to Lever#13000 (14000 frames, z2/runs/r19_s1); from 2487,459 on #2005's own track
+        // it was had and pulled the lever)
+        s32 spot = nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mZulag2 ? FlierSpot(nav, world, spawner, reach, true) : -1;
+        if (spot < 0)
+        {
+            spot = FlierSpot(nav, world, spawner, reach, false);
+        }
         // (no place for it but on screens with security orbs: from one of those once its orb is gone, where
         // something here gets rid of that orb. Terminal 5: the Chant Protector over the Brew machine's screen is
         // blown up with a fart, and the flying Slig taken over from that screen then.)
@@ -18757,6 +18890,31 @@ void Domain::Builder::Fliers()
                 }
             }
         }
+        // (the levers he has no use of himself, as above: once for each spawner, in the first pass it is planned in)
+        if (bareLevers && barePulled.insert(spawner.mId).second)
+        {
+            // (Zulag 2: had from the region of the cell on the spawner's own screen furthest from it, by its lever, when it is
+            // taken over a screen and more off (FlierSpot): the run left to there, with its flying Sligs after him, is the step's
+            // own, one go-to at a run with nothing to stop for between the rows of mines. Planned as crossings, he stood at
+            // the end of each, and the grenades got him at 2712 and 2337.)
+            s32 from = wayIn;
+            const s32 ownCam = nav.CameraOf(spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2);
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& node = nav.Nodes()[n];
+                if (std::abs(nav.Nodes()[static_cast<std::size_t>(spot)].mX - spawner.CentreX()) > nav.Input().mCamW && reach[n] && !node.mHazard && !node.mLow && node.mTrapDoor < 0 && node.mLiftStop < 0 &&
+                    node.mHalf == spawner.mHalf && nav.CameraOf(node.mX, node.mY - 5) == ownCam &&
+                    (from == wayIn || node.mX < nav.Nodes()[static_cast<std::size_t>(from)].mX))
+                {
+                    from = static_cast<s32>(n);
+                }
+            }
+            BareLeverPulls(spawner, spot, from, wantsOn, orbGone, flierGone);
+        }
+        if (pass == 0)
+        {
+            continue;
+        }
         // One step for those that can be got at as things are, and one for each that something has to be opened
         // for first
         std::vector<Goap::Fact> gives;
@@ -18766,6 +18924,23 @@ void Domain::Builder::Fliers()
         bomb.mEntity = spawner.mId;
         bomb.mEdge = spot;
         const std::string from = " with the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " from " + std::to_string(nav.Nodes()[spot].mX) + "," + std::to_string(nav.Nodes()[spot].mY);
+        // (AE, saving them, the Brewery: a grenade's blast at a mine sets off the mines by it too, AirExplosion's 60 to
+        // each side, Mine::VTakeDamage. Zulag 2's rows of mines 25 apart at 1975..2149, 2400..2474 and 2775..2849,
+        // "blow up ... all of the mines": the ones between others have no place to be thrown at from, and his own
+        // way past them, which the pair's needs, was never had.)
+        const auto blastGives = [&](const FlierTarget& target)
+        {
+            std::vector<Goap::Fact> also;
+            for (const Entity& other : target.mMine && bareLevers ? world.mEntities : NoneOf<Entity>())
+            {
+                if (other.mKind == EntityKind::eMine && !other.mGone && other.mId != target.mSlig && other.mHalf == spawner.mHalf && std::abs(other.mY2 - target.mFloorY) <= 20 &&
+                    std::abs(other.CentreX() - target.mX) <= FartFlight::kBlastX)
+                {
+                    also.push_back({Key::Switch(World::HazardSwitch(other.mId)), 1});
+                }
+            }
+            return also;
+        };
         for (const FlierTarget& target : targets)
         {
             if (onTheirs)
@@ -18774,9 +18949,17 @@ void Domain::Builder::Fliers()
             }
             // (its floor is a stretch nothing is crossed into until it is dead: GameView::BuildNavInput)
             const Goap::Fact dead{Key::Switch(World::HazardSwitch(target.mSlig)), 1};
+            const std::vector<Goap::Fact> blast = blastGives(target);
             if (!target.mShots.empty())
             {
                 gives.push_back(dead);
+                for (const Goap::Fact& f : blast)
+                {
+                    if (std::find(gives.begin(), gives.end(), f) == gives.end())
+                    {
+                        gives.push_back(f);
+                    }
+                }
                 names += " #" + std::to_string(target.mSlig);
                 continue;
             }
@@ -18793,7 +18976,9 @@ void Domain::Builder::Fliers()
             {
                 pre.push_back({Key::Switch(spawner.mSwitch), 1});
             }
-            add("Bomb Slig #" + std::to_string(target.mSlig) + from + " once the way to it is open", pre, {dead}, 800, bomb);
+            std::vector<Goap::Fact> killed{dead};
+            killed.insert(killed.end(), blast.begin(), blast.end());
+            add("Bomb Slig #" + std::to_string(target.mSlig) + from + " once the way to it is open", pre, killed, 800, bomb);
         }
         if (!gives.empty())
         {
@@ -18815,7 +19000,8 @@ void Domain::Builder::Fliers()
         // stands. (The Barracks' path 1: "the right lever deactivates the electric walls and opens the door",
         // on a floor he can't get to.)
         std::vector<s32> which;
-        const std::vector<NavLine> shut = FartFlight::Gates(nav.Input(), spawner.mHalf, &world, &which);
+        // (AE, saving them, the Brewery: not the electric walls a zone turns on and off, FlierGates)
+        const std::vector<NavLine> shut = bareLevers ? FlierGates(nav.Input(), spawner.mHalf, &world, &which) : FartFlight::Gates(nav.Input(), spawner.mHalf, &world, &which);
         const s32 fromX = spawner.CentreX();
         const s32 fromY = (spawner.mY1 + spawner.mY2) / 2;
         // (AE, saving them, the Brewery's path 3 (Zulag 8): a lever it gets to once gates something here opens are open, as
@@ -19095,6 +19281,145 @@ void Domain::Builder::Fliers()
             }
             add("Open SligLock#" + std::to_string(lock.mId) + " sw" + std::to_string(lock.mSwitch) + " with the flying Slig of FlierSpawner#" + std::to_string(spawner.mId), pre, {{Key::Switch(lock.mSwitch), 1}}, 900, speak);
         }
+    }
+}
+
+void Domain::Builder::BareLeverPulls(const Entity& spawner, s32 spot, s32 wayIn, bool wantsOn, s32 orbGone, const std::vector<Goap::Fact>& flierGone)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    const s32 fromX = spawner.CentreX();
+    const s32 fromY = (spawner.mY1 + spawner.mY2) / 2;
+    // Whether it flies there with the switches as in w
+    const auto flies = [&](const World& w, const Entity& lever)
+    {
+        const std::vector<NavLine> shut = FlierGates(nav.Input(), spawner.mHalf, &w);
+        for (s32 side = 0; side < 2; side++)
+        {
+            const FlierFlight::Shot pull = FlierFlight::LeverPull(lever.CentreX(), lever.mY2 - 4, side == 1);
+            std::vector<std::pair<s32, s32>> corners;
+            if (FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, pull.mX, pull.mY, &shut, corners, &w))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    // The gates shut now that something here opens (each switch to the one value that opens all of its shut ones): with those
+    // open, if that is what it takes, and then only those of them it can't do without. Zulag 2: the slam doors of 5 in front
+    // of spawners #7002 and #7003, opened as the lever of 3 lets their flying Sligs out.
+    std::map<s32, s32> opens;
+    std::set<s32> torn;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mHalf != spawner.mHalf || (f.mKind != FeatureKind::eBarrier && f.mKind != FeatureKind::eTrapDoor) || f.mSwitch <= 1 || (world.Switch(f.mSwitch) != 0) == f.mStartClosed)
+        {
+            continue;
+        }
+        const s32 value = f.mStartClosed ? 1 : 0;
+        const auto it = opens.find(f.mSwitch);
+        if (it != opens.end() && it->second != value)
+        {
+            torn.insert(f.mSwitch);
+        }
+        opens[f.mSwitch] = value;
+    }
+    for (auto it = opens.begin(); it != opens.end();)
+    {
+        bool given = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            given = given || std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(it->first), it->second}) != a.mEffects.end();
+        }
+        it = torn.count(it->first) != 0 || !given ? opens.erase(it) : std::next(it);
+    }
+    const auto with = [&world](const std::map<s32, s32>& set)
+    {
+        World w = world;
+        for (const auto& [sw, value] : set)
+        {
+            if (sw > 1 && sw < 256)
+            {
+                w.mSwitches[sw] = static_cast<s8>(value);
+            }
+            if (w.mGatesGone.count(sw) != 0)
+            {
+                w.mGatesGone[sw] = value;
+            }
+        }
+        return w;
+    };
+    for (const Entity& lever : world.mEntities)
+    {
+        if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mHalf != spawner.mHalf || world.Switch(lever.mSwitch) != 0 ||
+            std::abs(lever.CentreX() - fromX) + std::abs(lever.mY2 - fromY) > 2 * kFlierReach)
+        {
+            continue;
+        }
+        // (and only one he has no use of: the others are pulled for him as he would pull them, Fliers)
+        bool own = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            own = own || (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == lever.mId);
+        }
+        if (own)
+        {
+            continue;
+        }
+        std::map<s32, s32> need;
+        bool way = flies(world, lever);
+        if (!way && !opens.empty())
+        {
+            std::map<s32, s32> set = opens;
+            set.erase(lever.mSwitch);
+            way = flies(with(set), lever);
+            for (auto it = set.begin(); way && it != set.end();)
+            {
+                std::map<s32, s32> fewer = set;
+                fewer.erase(it->first);
+                if (flies(with(fewer), lever))
+                {
+                    set = fewer;
+                    it = set.begin();
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+            need = set;
+        }
+        if (!way)
+        {
+            continue;
+        }
+        std::vector<Goap::Fact> pre{regionFact(wayIn), {Key::Switch(lever.mSwitch), 0}};
+        for (const auto& [sw, value] : need)
+        {
+            pre.push_back({Key::Switch(sw), value});
+        }
+        if (wantsOn)
+        {
+            // (not the lever that turns it on, with the flying Slig it lets out)
+            if (lever.mSwitch == spawner.mSwitch)
+            {
+                continue;
+            }
+            pre.push_back({Key::Switch(spawner.mSwitch), 1});
+        }
+        if (orbGone != 0)
+        {
+            pre.push_back({Key::Switch(orbGone), 1});
+        }
+        std::vector<Goap::Fact> effects{{Key::Switch(lever.mSwitch), 1}};
+        effects.insert(effects.end(), flierGone.begin(), flierGone.end());
+        DomainStep pull;
+        pull.mKind = StepKind::eFlierPull;
+        pull.mEntity = spawner.mId;
+        pull.mOther = lever.mId;
+        pull.mEdge = spot;
+        add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, a lever of no floor of his", pre, effects, 700, pull);
     }
 }
 
@@ -21467,6 +21792,33 @@ s32 Domain::FlierSpot(const NavGraph& nav, const World& world, const Entity& spa
         }
         if (node.mHidden)
         {
+            // (AE, saving them, Zulag 2: not on the spawner's own screen, where its flying Slig comes out on him and the
+            // grenades get him as he chants (a chanting Abe is not hidden by shadows), but the hidden cell furthest from it
+            // sideways, the higher of two. "Run left from the flying Sligs ... climb to the upper right ledge on this
+            // screen and go right, then possess a flying Slig from safety here": 1887,1140, not 3062,1240 by the lever.)
+            if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mZulag2 && nav.CameraOf(node.mX, node.mY - 5) == cam)
+            {
+                s32 far = -1;
+                for (std::size_t m = 0; m < nav.Nodes().size(); m++)
+                {
+                    const NavNode& o = nav.Nodes()[m];
+                    if (!reach[m] || !o.mHidden || o.mHazard || o.mLow || o.mHalf != spawner.mHalf || o.mTrapDoor >= 0 || o.mLiftStop >= 0 || cams.count(nav.CameraOf(o.mX, o.mY - 5)) == 0 ||
+                        nav.CameraOf(o.mX, o.mY - 5) == cam)
+                    {
+                        continue;
+                    }
+                    const NavNode* f = far >= 0 ? &nav.Nodes()[static_cast<std::size_t>(far)] : nullptr;
+                    const s32 dx = std::abs(o.mX - spawner.CentreX());
+                    if (!f || dx > std::abs(f->mX - spawner.CentreX()) || (dx == std::abs(f->mX - spawner.CentreX()) && o.mY < f->mY))
+                    {
+                        far = static_cast<s32>(m);
+                    }
+                }
+                if (far >= 0)
+                {
+                    return far;
+                }
+            }
             return static_cast<s32>(n);
         }
         // (out of the sight of all of the tracks, their ends and their middles: the Barracks' path 14,
@@ -22503,7 +22855,9 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
     const FartFlight::Point from{spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2};
     // What is shut as things are (gates, electric walls, trap doors), and which feature each is
     std::vector<s32> which;
-    const std::vector<NavLine> shut = FartFlight::Gates(in, spawner.mHalf, &world, &which);
+    // (AE, saving them, the Brewery: not the electric walls a zone turns on and off, FlierGates; the flying Slig waits
+    // for them to go off, FlierBombTask)
+    const std::vector<NavLine> shut = in.mIsAe && in.mSaves && in.mZulag2 ? FlierGates(in, spawner.mHalf, &world, &which) : FartFlight::Gates(in, spawner.mHalf, &world, &which);
     const auto screen = [&in](s32 x, s32 y)
     {
         return std::make_pair(x / in.mCamW, y / in.mCamH);

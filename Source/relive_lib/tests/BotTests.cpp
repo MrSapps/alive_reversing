@@ -16162,3 +16162,312 @@ TEST(BotBlind, ABlindMudokonsLeadFailedTwiceIsNoPartOfTheEscort)
     Domain::DropFailedFromEscorts(d, failed);
     EXPECT_EQ(d.mActions.size(), 2u);
 }
+
+// Zulag 2, cut down: an electric wall of switch 8 on his floor inside the zone of an invisible switch that toggles 8 over
+// and over while he is in it (InvisibleSwitch::VUpdate), so the wall is on and off by turns. Saving them in the Brewery, the
+// way through it waits on nothing (the GoToTask times it) and a flying Slig's way is not kept from it (FlierBombTask
+// waits for it to go off); elsewhere, or not saving them, it is a wall that switch 8 shuts as ever.
+TEST(BotDomain, AnElectricWallAZoneTurnsOnAndOffIsCrossedWithNoSwitchInTheBrewery)
+{
+    for (const bool brewery : {false, true})
+    {
+        for (const bool saves : {false, true})
+        {
+            NavInput in;
+            in.mIsAe = true;
+            in.mSaves = saves;
+            in.mZulag2 = brewery;
+            in.mLines.push_back(Line(0, 100, 400, 100, 0));
+            NavFeature wall = Feature(FeatureKind::eBarrier, 200, 80, 224, 104);
+            wall.mSwitch = 8;
+            wall.mBeam = true;
+            wall.mStartClosed = true;
+            in.mFeatures.push_back(wall);
+            NavFeature zone = Feature(FeatureKind::eSwitchZone, 0, 20, 400, 150);
+            zone.mSwitch = 8;
+            zone.mA = 2;
+            zone.mAnyScale = true;
+            in.mFeatures.push_back(zone);
+            NavGraph g;
+            g.Build(in);
+            const bool cycled = brewery && saves;
+            EXPECT_EQ(Domain::ZoneCycled(g, 8, 212, 100), cycled);
+            World world;
+            const Domain domain = Domain::Build(g, world, g.NodeAt(37, 100, false), nullptr, false, saves);
+            bool wants8 = false;
+            for (const Goap::Action& a : domain.mActions)
+            {
+                wants8 = wants8 || std::find_if(a.mPre.begin(), a.mPre.end(), [](const Goap::Fact& f) { return f.mKey == Key::Switch(8); }) != a.mPre.end();
+            }
+            EXPECT_EQ(wants8, !cycled) << domain.Text();
+            // (the flying Slig's gates: the wall, shut now, only where it is not on and off by turns)
+            EXPECT_EQ(Domain::FlierGates(g.Input(), false, &world).size(), cycled ? 0u : 1u);
+            EXPECT_EQ(FartFlight::Gates(in, false, &world).size(), 1u);
+        }
+    }
+}
+
+// Zulag 2's pair, cut down: two Mudokons on a trap door (switch 7) on a ledge that only a floor he can't get to leads onto.
+// In the Brewery, saving them, each is rescued from the floor under the trap door, once it is open; not elsewhere.
+TEST(BotDomain, AMudokonOnATrapDoorOfALedgeOutOfHisReachIsRescuedFromUnderItInTheBrewery)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mZulag2 = true;
+    // His floor, the Mudokon's ledge 100 over it, and the floor 80 over the ledge that drops onto it
+    // (the trap door at 125..175 is the ledge's floor there, as GameView has it)
+    in.mLines.push_back(Line(0, 200, 400, 200, 0));
+    in.mLines.push_back(Line(75, 100, 125, 100, 0));
+    in.mLines.push_back(Line(175, 100, 250, 100, 0));
+    in.mLines.push_back(Line(225, 20, 400, 20, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 125, 100, 175, 120);
+    trap.mSwitch = 7;
+    trap.mStartClosed = true;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    const s32 abe = g.NodeAt(337, 200, false);
+    ASSERT_GE(abe, 0);
+    for (const bool brewery : {false, true})
+    {
+        World world;
+        world.mBrewery = brewery;
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10, 138, 80, 162, 104));
+        Entity portal = MakeEntity(EntityKind::eBirdPortal, 20, 325, 180, 349, 204);
+        portal.mRescuePortal = true;
+        world.mEntities.push_back(portal);
+        const Domain domain = Domain::Build(g, world, abe, nullptr, false, true);
+        bool fromBelow = false;
+        bool open = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            // (not the chant from the portal's screen, which is had from anywhere on it)
+            if (domain.mSteps[a.mTag].mKind != StepKind::eRescue || domain.mSteps[a.mTag].mEntity != 10u || a.mName.find("by a chant") != std::string::npos)
+            {
+                continue;
+            }
+            fromBelow = fromBelow || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kRegion, domain.mRegions[abe] + 1}) != a.mPre.end();
+            open = open || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(7), 1}) != a.mPre.end();
+        }
+        EXPECT_EQ(fromBelow, brewery) << domain.Text();
+        EXPECT_TRUE(open) << domain.Text();
+    }
+}
+
+// Zulag 2's lever of switch 4, cut down: a lever on no floor of his, out in the air, that a spawner's flying Slig flies to.
+// In the Brewery, saving them, the flying Slig pulls it for him; not elsewhere.
+TEST(BotFlierTargets, ALeverOnNoFloorOfHisIsPulledByAFlyingSligInTheBrewery)
+{
+    NavGraph g;
+    NavInput column = FlierColumn();
+    column.mZulag2 = true;
+    g.Build(column);
+    for (const bool brewery : {false, true})
+    {
+        World world;
+        world.mBrewery = brewery;
+        world.mEntities.push_back(MakeEntity(EntityKind::eFlierSpawner, 2001, 188, 600, 212, 624));
+        Entity lever = MakeEntity(EntityKind::eLever, 5, 300, 236, 376, 260);
+        lever.mSwitch = 9;
+        world.mEntities.push_back(lever);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(12, 700, false), nullptr, false, true);
+        bool pulled = false;
+        bool own = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            const DomainStep& step = domain.mSteps[a.mTag];
+            own = own || (step.mKind == StepKind::eUse && step.mEntity == 5u);
+            if (step.mKind == StepKind::eFlierPull && step.mEntity == 2001u && step.mOther == 5u)
+            {
+                pulled = true;
+                EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(9), 1}), a.mEffects.end());
+                EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(9), 0}), a.mPre.end());
+            }
+        }
+        EXPECT_FALSE(own);
+        EXPECT_EQ(pulled, brewery) << domain.Text();
+    }
+}
+
+// Zulag 2's rows of mines, cut down: two mines 25 apart on the ledge. A grenade's blast at one sets off the other
+// (AirExplosion, Mine::VTakeDamage): in the Brewery, saving them, the flying Slig's bombing of either gives both.
+TEST(BotFlierTargets, AFlyingSligsGrenadeAtAMineSetsOffTheMineByItInTheBrewery)
+{
+    NavGraph g;
+    NavInput column = FlierColumn();
+    column.mZulag2 = true;
+    g.Build(column);
+    for (const bool brewery : {false, true})
+    {
+        World world;
+        world.mBrewery = brewery;
+        world.mEntities.push_back(MakeEntity(EntityKind::eFlierSpawner, 2001, 188, 600, 212, 624));
+        world.mEntities.push_back(MakeEntity(EntityKind::eMine, 4000, 100, 420, 124, 444));
+        world.mEntities.push_back(MakeEntity(EntityKind::eMine, 4001, 125, 420, 149, 444));
+        // (the second none to be thrown at itself: what it gives is the first's blast only)
+        world.mNoBomb.insert(4001);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(12, 700, false), nullptr, false, true);
+        bool bombs = false;
+        bool both = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            if (domain.mSteps[a.mTag].mKind != StepKind::eFlierBomb)
+            {
+                continue;
+            }
+            const auto gives = [&a](u32 id) { return std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(World::HazardSwitch(id)), 1}) != a.mEffects.end(); };
+            bombs = bombs || gives(4000) || gives(4001);
+            both = both || (gives(4000) && gives(4001));
+        }
+        EXPECT_TRUE(bombs) << domain.Text();
+        EXPECT_EQ(both, brewery) << domain.Text();
+    }
+}
+
+// Zulag 2's row of three mines, cut down: of the running jumps back over it, the one that runs onto a mine first waits on
+// that mine and another clears it. In the Brewery, saving them, both are kept, so the way back waits on no mine.
+TEST(BotDomain, AWayOverMinesThatWaitsOnNoneIsKeptBesideOneThatDoesInTheBrewery)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mZulag2 = true;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    World world;
+    world.mBrewery = true;
+    for (s32 i = 0; i < 3; i++)
+    {
+        NavFeature mine = Feature(FeatureKind::eHazard, 400 + i * 25, 80, 424 + i * 25, 104);
+        mine.mSwitch = World::HazardSwitch(2000 + i);
+        in.mFeatures.push_back(mine);
+        Entity m = MakeEntity(EntityKind::eMine, 2000 + i, 400 + i * 25, 80, 424 + i * 25, 104);
+        m.mSwitch = World::HazardSwitch(m.mId);
+        world.mEntities.push_back(m);
+    }
+    NavGraph g;
+    g.Build(in);
+    const s32 abe = g.NodeAt(712, 100, false);
+    ASSERT_GE(abe, 0);
+    const Domain domain = Domain::Build(g, world, abe, nullptr, false, true);
+    const s32 left = domain.mRegions[g.NodeAt(212, 100, false)] + 1;
+    const s32 right = domain.mRegions[abe] + 1;
+    bool clean = false;
+    for (const Goap::Action& a : domain.mActions)
+    {
+        if (domain.mSteps[a.mTag].mKind == StepKind::eCross && a.mPre.size() == 1 && a.mPre[0] == Goap::Fact{Key::kRegion, right} &&
+            std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kRegion, left}) != a.mEffects.end())
+        {
+            clean = true;
+        }
+    }
+    EXPECT_TRUE(clean) << domain.Text();
+}
+
+// Zulag 2's take-over place, cut down: a spawner at the left end of a track three screens long, a shadow on its own screen
+// and two further along. Saving them in Zulag 2, its flying Slig is taken over from the hidden cell furthest from it
+// sideways, off its screen ("run left from the flying Sligs ... possess a flying Slig from safety here"); elsewhere from the
+// first hidden cell, the one on its screen.
+TEST(BotFlierTargets, AFlyingSligIsTakenOverFromTheFurthestShadowInZulag2)
+{
+    for (const bool zulag2 : {false, true})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mZulag2 = zulag2;
+        in.mLines.push_back(Line(0, 200, 1100, 200, 0));
+        in.mLines.push_back(Line(100, 100, 800, 100, 8));
+        in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 25, 100, 150, 210));
+        in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 450, 100, 600, 210));
+        in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 800, 100, 950, 210));
+        NavGraph g;
+        g.Build(in);
+        World world;
+        const Entity spawner = MakeEntity(EntityKind::eFlierSpawner, 7002, 88, 88, 112, 112);
+        world.mEntities.push_back(spawner);
+        const std::vector<u8> reach(g.Nodes().size(), 1);
+        const s32 spot = Domain::FlierSpot(g, world, spawner, reach);
+        ASSERT_GE(spot, 0);
+        EXPECT_TRUE(g.Nodes()[spot].mHidden);
+        if (zulag2)
+        {
+            EXPECT_EQ(g.Nodes()[spot].mX, 912);
+        }
+        else
+        {
+            EXPECT_EQ(g.CameraOf(g.Nodes()[spot].mX, 195), 0);
+        }
+    }
+}
+
+// Zulag 2's spawners of switch 6, cut down: the timer turns 6 on and off again, and the flying Slig it let out is about.
+// Saving them in Zulag 2, the spawner is not written off while that one is out: it is still the one to take over.
+TEST(BotFlierTargets, ASpawnerTurnedOffAgainWithItsFlyingSligOutIsStillUsedInZulag2)
+{
+    NavGraph g;
+    NavInput column = FlierColumn();
+    column.mZulag2 = true;
+    g.Build(column);
+    for (const bool out : {false, true})
+    {
+        World world;
+        world.mBrewery = true;
+        Entity spawner = MakeEntity(EntityKind::eFlierSpawner, 2001, 188, 600, 212, 624);
+        spawner.mSwitch = 6;
+        world.mEntities.push_back(spawner);
+        Entity lever = MakeEntity(EntityKind::eLever, 5, 300, 236, 376, 260);
+        lever.mSwitch = 9;
+        world.mEntities.push_back(lever);
+        if (out)
+        {
+            FlierAt f;
+            f.mX = 200;
+            f.mY = 500;
+            world.mFliers.push_back(f);
+        }
+        const Domain domain = Domain::Build(g, world, g.NodeAt(12, 700, false), nullptr, false, true);
+        bool pulled = false;
+        for (const Goap::Action& a : domain.mActions)
+        {
+            pulled = pulled || (domain.mSteps[a.mTag].mKind == StepKind::eFlierPull && domain.mSteps[a.mTag].mEntity == 2001u);
+        }
+        EXPECT_EQ(pulled, out) << domain.Text();
+    }
+}
+
+// Zulag 2's last two rows of mines, cut down: the floor at 1240 with mines at 1975..2024 and 2100..2149. Saving them in
+// Zulag 2 there are running jumps left over both at a run, 2237 to 2062 (off at 2162) and 2062 to 1937 (off at 2037);
+// not elsewhere.
+TEST(BotDomain, Zulag2HasRunningJumpsOverItsLastTwoRowsOfMines)
+{
+    for (const bool zulag2 : {false, true})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mZulag2 = zulag2;
+        in.mLines.push_back(Line(1600, 1240, 2600, 1240, 0));
+        for (const s32 x : {1975, 2000, 2100, 2125})
+        {
+            NavFeature mine = Feature(FeatureKind::eHazard, x, 1220, x + 24, 1244);
+            mine.mSwitch = World::HazardSwitch(static_cast<u32>(x));
+            in.mFeatures.push_back(mine);
+        }
+        NavGraph g;
+        g.Build(in);
+        const auto has = [&g](s32 fromX, s32 toX, s32 takeoff)
+        {
+            for (const NavEdge& e : g.Edges())
+            {
+                if (e.mKind == EdgeKind::eRunJump && g.Nodes()[e.mFrom].mX == fromX && g.Nodes()[e.mTo].mX == toX && e.mX == takeoff)
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        EXPECT_EQ(has(2237, 2062, 2162), zulag2);
+        EXPECT_EQ(has(2062, 1937, 2037), zulag2);
+    }
+}

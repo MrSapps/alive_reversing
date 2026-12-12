@@ -3814,6 +3814,7 @@ private:
     u32 mSack = 0;
     // (Zulag 7, three or more: all o' yas said and frames waited for all of them to listen, facing their way, case 6)
     s32 mFaceHellos = 0;
+    bool mBoneFirst = false;
     s32 mFaceWaits = 0;
 };
 
@@ -4297,6 +4298,10 @@ private:
     // The direction buttons it held last frame
     u32 mLastHeld = 0;
     // The frames it has been on the run in to where it waits
+    // (AE save_all, the Brewery: the frames the electric wall it waits at has been off, Domain::FlierGates)
+    s32 mWallOff = 0;
+    s32 mFoeWaitFrames = 0;
+    s32 mFoeIgnoreFrames = 0;
     s32 mRunInFrames = 0;
     // The frames since the way to where it throws from was last found
     s32 mLegFrames = 0;

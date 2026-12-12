@@ -906,6 +906,8 @@ public:
     }
     // A flying Slig that stays on his screen is not hidden from any more, for as long as it is on it: what there is
     // to do is done at a run between its grenades (HideTask)
+    // AE, saving them, Zulag 2: a spawner's flying Sligs after him (Bot::MakeReflex, the bans of ways he died on)
+    bool Zulag2Chase() const;
     void FlierDash(bool on)
     {
         mFlierDash = on;

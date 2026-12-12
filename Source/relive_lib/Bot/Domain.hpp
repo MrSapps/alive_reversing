@@ -1167,7 +1167,14 @@ struct Domain final
     // as long as he is on that screen. (x, y): where he is, or the cell in question. Necrum's path 5, secret 12: the zone
     // of sw22 over the whole of camera 12 and its three trap doors, "roll to the UXB, deactivate it, and roll forward
     // before the trapdoor drops away".
+    // (AE save_all, the Brewery: and electric walls of that switch in the zone, on and off by turns while he or what he
+    // flies is in it. Zulag 2's zone of switch 8 over 1486..1891 by 1034..1293 and its two walls at 1637 and 1712, one on
+    // while the other is off.)
     static bool ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y);
+    static bool ZoneCycled(const NavInput& in, s32 sw, s32 x, s32 y);
+    // The gates a flying Slig's way is kept from (FartFlight::Gates), but for such walls: it waits for them to go off
+    // (FlierBombTask). Zulag 2: "fly past the lower electric gate and go down to pull a lever".
+    static std::vector<NavLine> FlierGates(const NavInput& in, bool half, const World* world, std::vector<s32>* which = nullptr);
     // AE save_all: a sick Mudokon while he has no healing power (World::CantCure): it is left out of every plan
     static bool SickForNow(const NavGraph& nav, const World& world, const Entity& mud);
     // ledDown (AE save_all): blind Mudokons with no way to the wheels as they stand, and the cell of their portal's floor they

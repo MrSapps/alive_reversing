@@ -4495,6 +4495,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 input.mFeeco = destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
                 input.mBarracks = destLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || destLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
                 input.mZulag7 = destLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destPath == 6;
+                input.mZulag2 = destLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destPath == 2;
                 nav.Build(input);
                 // Where Abe comes in: the door or well this one is paired with, else anywhere on its camera
                 s32 entry = -1;
@@ -4671,6 +4672,16 @@ s32 Bot::AbeNode() const
     }
     // (riding, he is in the riding twin of the cell)
     return mAbe.mRiding && foot >= 0 ? mKnow->mNav.Nodes()[foot].mTwin : foot;
+}
+
+bool Bot::Zulag2Chase() const
+{
+    bool chase = false;
+    for (const FlierAt& flier : mIsAe && SavesMudokons() && mWorld.mBrewery && mKnow && mKnow->mNav.Input().mZulag2 ? mWorld.mFliers : std::vector<FlierAt>())
+    {
+        chase = chase || flier.mEntity == 0;
+    }
+    return chase;
 }
 
 void Bot::BanEdge(s32 edge)
@@ -6521,6 +6532,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
         input.mFeeco = key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
         input.mBarracks = key.first == static_cast<s32>(EReliveLevelIds::eBarracks) || key.first == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
         input.mZulag7 = key.first == static_cast<s32>(EReliveLevelIds::eBrewery) && key.second == 6;
+        input.mZulag2 = key.first == static_cast<s32>(EReliveLevelIds::eBrewery) && key.second == 2;
         know.mNav.Build(input);
         it = mKnowledge.emplace(key, std::move(know)).first;
         mVisitedPaths.insert(key);
@@ -8053,7 +8065,8 @@ void Bot::OnDeath(BaseMap& map)
             {
                 MineBlockEdge(mCurrentEdge);
             }
-            else if (OtherWayThan(mCurrentEdge))
+            // (Zulag 2: not a way the flying Sligs' grenades got him on: it is the way, at a run, and the timing is what changes)
+            else if (OtherWayThan(mCurrentEdge) && !Zulag2Chase())
             {
                 BanEdge(mCurrentEdge);
             }
@@ -8125,7 +8138,7 @@ void Bot::OnDeath(BaseMap& map)
             // time, until the same cell has killed him twenty times: ruled out after two, it left no plan at
             // all. Bonewerkz' path 2, the hop at 3512,1240; the Scrab trial's last drop.)
             const bool another = OtherWayThan(mCurrentEdge);
-            if (another)
+            if (another && !Zulag2Chase())
             {
                 BanEdge(mCurrentEdge);
             }
@@ -10078,6 +10091,48 @@ bool Bot::Hurry() const
 
 Prim Bot::Keen(Prim prim) const
 {
+    // (AE, saving them, Zulag 2, the spawner's flying Sligs after him: a running jump begun from a run, not a stand, with its
+    // take-off cell on a mine: from the cell before it. At a run from 3062 into the jump over the mines of 2400..2474 he set
+    // the one of 2450 off, "run jump left from 2462".)
+    if (prim.mKind == Prim::Kind::eRunJump && Zulag2Chase())
+    {
+        const s32 cell = NavGraph::GridStep(mAbe.mHalfScale);
+        const auto offMine = [&](s32& x)
+        {
+            for (s32 tries = 0; tries < 3 && x != 0; tries++)
+            {
+                bool onMine = false;
+                for (const Entity& mine : mWorld.mEntities)
+                {
+                    onMine = onMine || (mine.mKind == EntityKind::eMine && !mine.mGone && mine.mHalf == mAbe.mHalfScale && std::abs(mine.mY2 - mAbe.mY) <= 20 && x + 12 >= mine.mX1 && x - 12 <= mine.mX2);
+                }
+                if (!onMine)
+                {
+                    break;
+                }
+                x += prim.mFaceLeft ? cell : -cell;
+            }
+        };
+        // (the jumps chained on from the run he lands in, and this one when it is begun from a run)
+        if (!mAbe.Settled())
+        {
+            offMine(prim.mX);
+        }
+        offMine(prim.mX2);
+        offMine(prim.mX3);
+        offMine(prim.mX4);
+        // (the jump over 2100..2149 and the one over 1975..2024 as one: let go after the first, he slid onto the mine of 2000)
+        // (in whichever place of the chain it comes)
+        s32* const chain[4] = {&prim.mX, &prim.mX2, &prim.mX3, &prim.mX4};
+        for (s32 k = 0; k < 3 && mKnow->mNav.Input().mZulag2; k++)
+        {
+            if (*chain[k] != 0 && *chain[k + 1] == 0 && NavGraph::Zulag2NextTakeoff(*chain[k]) != 0)
+            {
+                *chain[k + 1] = NavGraph::Zulag2NextTakeoff(*chain[k]);
+                break;
+            }
+        }
+    }
     // (what was to be sneaked is run too, unless a Slig with a gun is near on his floor with nothing shut between
     // them: the Barracks' Slig bunks, where one walks the floor the naked ones crawl on)
     bool hears = false;
@@ -11719,7 +11774,15 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // from where it is: the Mines' path 7, where the two of camera 12 never leave and the way to the next thing is
     // under their track all along, so this held him in the shadow at 1812,640 for good)
     const WorkTogetherTask* together = dynamic_cast<const WorkTogetherTask*>(mTask.get());
-    if (!mWorld.mFliers.empty() && !mFlierDash && AbeNode() != mFlierTimedNode && !(mIsAe && together && together->MindsFliers()) && FlierThreat() && mFlierHides < 40)
+    // (AE, saving them, Zulag 2: not from the flying Sligs a spawner let out, which chase him left to where he takes one over:
+    // "pull the lever and run left from the flying Sligs, jumping over the mines". A hide in the shadows by the mines held him
+    // at 2712 and 2737, their grenades set the mines off under them, and both were lost, or he was. On at a run instead.)
+    const bool zulag2Run = Zulag2Chase();
+    if (zulag2Run)
+    {
+        RunFor(20);
+    }
+    if (!zulag2Run && !mWorld.mFliers.empty() && !mFlierDash && AbeNode() != mFlierTimedNode && !(mIsAe && together && together->MindsFliers()) && FlierThreat() && mFlierHides < 40)
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 node = AbeNode();
