@@ -704,6 +704,24 @@ s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
     return best;
 }
 
+s32 NavGraph::FloorEndsBy(const NavGraph& nav, s32 node)
+{
+    if (node < 0 || static_cast<std::size_t>(node) >= nav.mNodes.size())
+    {
+        return 0;
+    }
+    const NavNode& n = nav.mNodes[static_cast<std::size_t>(node)];
+    for (const s32 dir : {-1, 1})
+    {
+        const s32 next = nav.NodeAt(n.mX + dir * GridStep(n.mHalf), n.mY, n.mHalf, 5);
+        if (next < 0 || nav.mNodes[static_cast<std::size_t>(next)].mLine != n.mLine)
+        {
+            return dir;
+        }
+    }
+    return 0;
+}
+
 s32 NavGraph::CameraOf(s32 x, s32 y) const
 {
     return (x / mInput.mCamW) + (y / mInput.mCamH) * 256;
@@ -2553,14 +2571,20 @@ void NavGraph::Build(const NavInput& input)
             {
                 // All of him has to be in it, and he is wider than he looks: with 12 either side he was shot in
                 // the edge cells of the Mines' shadows
-                if (f.mKind == FeatureKind::eInvisibleZone && x - (half ? 13 : 25) >= f.mX1 && x + (half ? 13 : 25) <= f.mX2 && n.mY >= f.mY1 + 40 && n.mY <= f.mY2 + 4)
+                if (f.mKind == FeatureKind::eInvisibleZone && x - (half ? 13 : 25) >= f.mX1 && x + (half ? 13 : 25) <= f.mX2 && n.mY >= f.mY1 + ZoneTall(mInput, true) && n.mY <= f.mY2 + 4)
                 {
                     n.mHidden = true;
+                }
+                // (AO, saving them: a zone that begins 34..54 over the floor takes him crouched or rolling, 34 high.
+                // The Stock Yards' path 1, the rock's zone of 3360..3440 is 48: stood in it he was shot from 50 px)
+                else if (f.mKind == FeatureKind::eInvisibleZone && ZoneTall(mInput, true) > 40 && x - (half ? 13 : 25) >= f.mX1 && x + (half ? 13 : 25) <= f.mX2 && n.mY >= f.mY1 + 34 && n.mY <= f.mY2 + 4)
+                {
+                    n.mHiddenLow = true;
                 }
                 // (stood still he is narrower: measured in FeeCo's Executive Offices at 1612,1500, two pixels short
                 // of the shadow of 1589..1662 by the rule above, not seen in 400 frames by the Slig that comes to
                 // 1662 to face him each round)
-                if (f.mKind == FeatureKind::eInvisibleZone && x - (half ? 7 : 13) >= f.mX1 && x + (half ? 7 : 13) <= f.mX2 && n.mY >= f.mY1 + 40 && n.mY <= f.mY2 + 4)
+                if (f.mKind == FeatureKind::eInvisibleZone && x - (half ? 7 : 13) >= f.mX1 && x + (half ? 7 : 13) <= f.mX2 && n.mY >= f.mY1 + ZoneTall(mInput, false) && n.mY <= f.mY2 + 4)
                 {
                     n.mHiddenStill = true;
                 }

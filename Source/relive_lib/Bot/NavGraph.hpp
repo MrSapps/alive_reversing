@@ -126,6 +126,9 @@ struct NavFeature final
 struct NavInput final
 {
     bool mIsAe = true;
+    // (AO) The path has a KillUnsavedMuds TLV: its count (0: none). As its camera loads the game sets the killed
+    // count to this less the ones rescued (Factory::KillUnsavedMudsAO): the ones left in the level before it
+    s32 mKillUnsaved = 0;
     // The run saves Mudokons (Bot::SavesMudokons): AE ways only such a run takes are in its graph, and in no other
     // run's (the hop that hangs from a ledge and lets go, into the Mines' Secret 6)
     bool mSaves = false;
@@ -266,6 +269,8 @@ struct NavNode final
     bool mHidden = false;
     // The same for one who stands still in it (his box is narrower then)
     bool mHiddenStill = false;
+    // (AO, saving them) In a zone that takes him crouched or rolling, not stood
+    bool mHiddenLow = false;
     // Standing here he is wholly in a Z cover: the Sligs in the background don't see him
     bool mZCover = false;
     // Crouched here he is: under something too low to stand behind
@@ -327,12 +332,20 @@ public:
     }
     // Two lift stops of one shaft
     static bool SameShaft(const NavFeature& a, const NavFeature& b);
+    // How far over its floor an invisible zone has to begin to hide him moving or stood still. AO, saving them: all of
+    // his box has to be in it (55 walking, 52 stood; crouched 34). Otherwise the old 40
+    static s32 ZoneTall(const NavInput& in, bool moving)
+    {
+        return !in.mIsAe && in.mSaves ? (moving ? 55 : 52) : 40;
+    }
 
     // The edge's kind by name, "ride " before it for a way the beast he rides goes
     std::string EdgeName(const NavEdge& edge) const;
 
     // The cell at a world position standing on a floor near y, or -1
     s32 NodeAt(s32 x, s32 y, bool half, s32 yTolerance = 20) const;
+    // -1 or +1 where the floor of the cell `node` ends in that direction (no cell of its line a step along), else 0. Read-only.
+    static s32 FloorEndsBy(const NavGraph& nav, s32 node);
     // Whether a wall stands between two places of a floor
     bool Walled(s32 xa, s32 xb, s32 y, bool half) const
     {
@@ -412,6 +425,8 @@ public:
     // alone, and working them all out again at each plan was most of what the bot spent its time on. Copies of the
     // graph share them. (Defined in ThrowArc.cpp.)
     ThrowMemo& Throws() const;
+    // Lets go of the kept grenade flights (only memory: a flight is worked out again if asked for)
+    void DropGrenades() const;
 
     // Whether a cell at x, y (his feet) is where bats fly, hung or stood
     bool InBats(s32 x, s32 y) const;

@@ -163,8 +163,8 @@ struct Entity final
     s32 mSwitch = 0;
     // 0 sets it, 1 clears it, 2 toggles it
     s32 mOp = 0;
-    // (eight for the doors of a hub, AO's hub door and AE's tasks door)
-    s32 mInputs[8] = {};
+    // (eight for the doors of a hub, AO's hub door and AE's tasks door; a Slig keeps its panic timeout and whether it shoots a possessed Slig in the last two)
+    s32 mInputs[10] = {};
     // A wheel that only counts while it is being turned
     bool mHoldOnly = false;
     // A portal Mudokons can be sent through
@@ -176,6 +176,9 @@ struct Entity final
     // A Slig: the ends of its beat, from the path's bounds for it (both 0 when it has none)
     s32 mBeatMin = 0;
     s32 mBeatMax = 0;
+    // (a Slig) the left edge of its right bound: it turns before it gets there (Slig::Brain_Walking pauses at
+    // mXPos + 2 cells >= zone.w, the zone's w that edge). 0: not known. mBeatMin is the left bound's left edge already.
+    s32 mBeatTurnMax = 0;
 
     // Its TLV says it is gone for good: a Mudokon saved or dead
     bool mGone = false;
@@ -186,6 +189,9 @@ struct Entity final
     // The top of what can be hit of it now: low when it ducks
     s32 mLiveTop = 0;
     bool mFollowing = false;
+    // AO: Mudokon::mAlerted. Set by the hello it answered, and by its portal opening while it works; cleared when it is
+    // back at its work, hurt or gone. While any Mudokon has it, no other answers a hello (sAlertedMudCount).
+    bool mAlerted = false;
     s32 mState = 0;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
@@ -441,6 +447,8 @@ struct SweepAt final
     // Zulag's; taken as none, the drill of 449..625,340 came back twice as often as it does)
     s32 mRest = 0;
     bool mWillStart = true;
+    // (AO's meat saw) It kills only what has its x within its box (MeatSaw::GrindUpObjects), not what merely touches it
+    bool mByMiddle = false;
 
     // Where it kills t frames from now, starting as soon as it may. False if it is parked then.
     bool At(s32 t, s32& x1, s32& y1, s32& x2, s32& y2) const
@@ -1017,9 +1025,9 @@ struct World final
     // one chant cures all five and takes the power: from then on they are seen well.)
     bool CantCure(const Entity& e) const
     {
-        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick) && !(mBrewery && RingGiverHere());
+        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick) && !RingGiverHere();
     }
-    // The Brewery: a ring giver in the path, for the healing ring (Domain's BreweryHealRings)
+    // A ring giver in the path (only the Brewery has them), for the healing ring (Domain's BreweryHealRings)
     bool RingGiverHere() const
     {
         for (const Entity& e : mEntities)
@@ -1255,6 +1263,10 @@ struct World final
     // floor they sit on (its mHitY). Abe within 75 of one, and 30 of that floor, scares them off (IsScaredAway), and it is
     // gone until its screen is come back to.
     std::vector<RockAt> mPortalsIdle;
+    // AO: every bird portal there is that is not open, x and the floor (mHitY): waiting for the chant or opening. Where one is on
+    // the screen and not open and not here, its doves are gone (a Slig on the screen, or a shot fired: BirdPortal::IdlePortal_1)
+    // and it is not to be chanted at.
+    std::vector<RockAt> mAoPortalsIdle;
     std::vector<LiftAt> mLifts;
     // Where each lift was when it was last about
     // What a Slig has to say to each Slig lock, in turn: the numbers of the speak buttons (1 to 8)

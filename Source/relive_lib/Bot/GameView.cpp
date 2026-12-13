@@ -937,6 +937,11 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     in.mFeatures.push_back(f);
                     break;
                 }
+                case ReliveTypes::eKillUnsavedMuds:
+                {
+                    in.mKillUnsaved = static_cast<s32>(static_cast<const relive::Path_KillUnsavedMuds&>(tlv).mMudsToKillCount);
+                    break;
+                }
                 default:
                     break;
             }
@@ -1142,7 +1147,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 // The ends of the beat the path's bounds with this id give a Slig (both 0 when there are none)
 // (the pair around the Slig on its floor: a bound id can be used again on another screen, AO's Rupture Farms path 16 has
 // 9 at 3426..3695 and at 6377..6621, and the last one found was taken for the Slig at 3600 over the trap door at 3539)
-static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& beatMin, s32& beatMax)
+static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& beatMin, s32& beatMax, s32* turnMax = nullptr)
 {
     const relive::Path_TLV* pLeft = nullptr;
     const relive::Path_TLV* pRight = nullptr;
@@ -1177,6 +1182,10 @@ static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& b
     {
         beatMin = pLeft->mTopLeftX;
         beatMax = pRight->mBottomRightX;
+        if (turnMax)
+        {
+            *turnMax = pRight->mTopLeftX;
+        }
     }
 }
 
@@ -1874,7 +1883,10 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[6] = t.mStartState == relive::Path_Slig::StartState::Listening ? 1 : 0;
                     // (mInputs[7]: 1 for one in the background that shoots into the foreground, whatever it starts as)
                     e.mInputs[7] = e.mHalf && t.mCanZShoot ? 1 : 0;
-                    SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax);
+                    // (mInputs[8]: its panic timeout, [9]: 1 when it shoots a Slig taken over: AO's, Domain::kSligPanicTimeout)
+                    e.mInputs[8] = t.mPanicTimeout;
+                    e.mInputs[9] = t.mShootPossessedSligs ? 1 : 0;
+                    SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax, &e.mBeatTurnMax);
                     break;
                 }
                 case ReliveTypes::eTeleporter:
@@ -2113,7 +2125,7 @@ static void MarkRingSligs(NavInput& in, World& world)
         {
             for (const NavFeature& f : in.mFeatures)
             {
-                if (f.mKind == FeatureKind::eInvisibleZone && f.mHalf == ring.mHalf && x - width >= f.mX1 && x + width <= f.mX2 && floorY >= f.mY1 + 40 && floorY <= f.mY2 + 4)
+                if (f.mKind == FeatureKind::eInvisibleZone && f.mHalf == ring.mHalf && x - width >= f.mX1 && x + width <= f.mX2 && floorY >= f.mY1 + NavGraph::ZoneTall(in, false) && floorY <= f.mY2 + 4)
                 {
                     return true;
                 }
@@ -3370,6 +3382,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         e.mGone = e.mGone || (e.mKind == EntityKind::eUxb && UxbOff(*pTlv));
         e.mLive = false;
         e.mFollowing = false;
+        e.mAlerted = false;
         e.mMood = MudMood::eNormal;
     }
 
@@ -3962,6 +3975,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
     world.mPortalsOpen.clear();
     world.mPortalsIdle.clear();
+    world.mAoPortalsIdle.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -3984,6 +3998,15 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                     }
                 }
                 world.mPortalsIdle.push_back(idle);
+            }
+            // (AO: every one there is that is not open, waiting or opening: one whose doves are scared away is dead and gone from
+            // the list, BirdPortal::IdlePortal_1)
+            if (!isAe && !pPortal->IsActivePortalState())
+            {
+                RockAt idle;
+                idle.mX = FP_GetExponent(pPortal->mXPos);
+                idle.mY = FP_GetExponent(pPortal->mHitY);
+                world.mAoPortalsIdle.push_back(idle);
             }
             if (pPortal->IsActivePortalState())
             {
@@ -4421,6 +4444,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         sweep.mPause = v.mPauseLeft;
         sweep.mRest = v.mRest;
         sweep.mWillStart = v.mWillStart;
+        sweep.mByMiddle = true;
         world.mSweeps.push_back(sweep);
     }
 
@@ -4717,6 +4741,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             const bool listens = pAoMud->field_1B8_brain_state == 10 && (sub == 0 || sub == 1 || sub == 6);
             match->mFollowing = pAoMud->field_1B8_brain_state == 10 && !listens;
             match->mState = listens ? 400 + sub : 0;
+            match->mAlerted = pAoMud->mAlerted;
         }
     }
 }

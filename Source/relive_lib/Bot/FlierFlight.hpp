@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Types.hpp"
+#include <functional>
 #include <vector>
 
 namespace Bot {
@@ -41,6 +42,16 @@ public:
     static void GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32& gx, s32& gy);
     // The same at a given speed (hundredths of a pixel a frame along: it is random from 500 to 640)
     static void GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32 speed100, s32& gx, s32& gy);
+    // Whether a grenade thrown from (x, y) comes down within (tolX, tolY) of (tx, ty) after frames, at the middle speed
+    static bool GrenadeComesDownBy(s32 x, s32 y, bool left, s32 frames, s32 tx, s32 ty, s32 tolX, s32 tolY);
+    // A grenade thrown from x,y passes within tol of tx,ty in its first maxFrames frames (it blows up on what it touches)
+    static bool GrenadeMeets(s32 x, s32 y, bool left, s32 maxFrames, s32 tx, s32 ty, s32 tol);
+    // Where to throw a grenade at an orb from: beside it and over it (side < 0 is left of it, so it is thrown to the right: left
+    // is whether it is thrown left), the first place that meets it and that reachable says is reached
+    static bool OrbThrowPlace(s32 orbX, s32 orbY, s32 firstSide, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, bool& left);
+    // Where a grenade thrown level at a flying Slig that hangs still meets it: beside it on `side` (-1 left of it, +1 right),
+    // at its height or over it, never nearer than minDx (its blast).
+    static bool FoeThrowPlace(s32 foeX, s32 foeY, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y);
     static s32 GrenadeReach(s32 drop);
     // The blast of one (a small one: half an explosion's box) about where it went off, against a thing's box
     static constexpr s32 kBlastX = 30;

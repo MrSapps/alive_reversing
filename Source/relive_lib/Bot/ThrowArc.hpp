@@ -58,6 +58,9 @@ public:
     // for Slig#4004 ... from 2563,773, throw 0, to go off at 2693", past camera 4's edge of 2663; it came down at 3531 on
     // camera 5. (Zulag 3's path 5, the run that made this optional, failed the same without it.)
     static Flight Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
+    // The same, worked out once per path and then looked up (NavGraph::Throws). The reference holds until the
+    // graph is built again or NavGraph::DropGrenades is called.
+    static const Flight& Grenade(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
 
     // AO: the mines (each its x and y as the game has it) a rock thrown from a cell (its middle, its floor) sets off, by
     // their place in mines, in the order it meets them: as AO's Rock flies once thrown (Rock::InTheAir in its bouncing

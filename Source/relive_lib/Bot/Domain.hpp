@@ -314,7 +314,12 @@ struct DomainStep final
     u32 mSetSlog = 0;
     // (AO, eBurstSlig: the other Slig of its screen + 1, which shoots it as it is taken over and is taken over next)
     u32 mPair = 0;
+    // (AO, saving them: a take-over from a shadow on the Slig's own floor, ClearSligTask waits for its back)
+    bool mOwnFloor = false;
+    // (AO, saving them: a take-over that shoots every Slig of the floor it comes to, one after the other)
+    bool mAllOfFloor = false;
     // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
+    // (AO, eLureSlig: the lever + 1 pulled from the cell mTarget - 1 as the Slig stops under what it drops)
     u32 mLever2 = 0;
     // (AO, eBurstSlig: a cell + 1 in the trigger zone of the Slog kennel whose Slig a spawner makes: walked into first, and back
     // up to the take-over cell mEdge at once by a running jump, LureKennelTask)
@@ -433,6 +438,50 @@ struct Domain final
     // side, 50 up) where it threw from 60 over the mine's floor
     static constexpr s32 kRiseOverBlast = 35;
     static bool FlierRoomAbove(const NavInput& in, bool half, s32 x, s32 y);
+    // (AO) Abe at x,y scares a bird portal's doves off (AO BirdPortal::IsScaredAway: within 75, scaled, of its mXPos, which
+    // in AO is the TLV's left edge (AE's is its middle), and within 30 of its floor)
+    static bool AoDovesScared(s32 x, s32 y, s32 portalX1, s32 portalY, bool half)
+    {
+        const s32 reach = half ? 37 : 75;
+        return (x - portalX1 < 0 ? portalX1 - x : x - portalX1) < reach && (y - portalY < 0 ? portalY - y : y - portalY) < 30;
+    }
+    // (AO) A Mudokon on the floor of a pair of Sligs, within the span their beats walk: the one not taken over shoots the
+    // one that is, and its shot takes the nearest Mudokon in the way, ducked or not (AO Bullet::ShootObject)
+    static bool AoPairShotCrossesMud(const World& world, const Entity& a, const Entity& b);
+    // (AO, saving them) An enemy stopper that keeps a Slig at sligX off the cell x,y of its floor (SligBursts' take-over from a shadow)
+    static bool StopperKeepsOff(const World& world, s32 sligX, s32 x, s32 y, bool half);
+    // Where in a Slig entity's mInputs GameView keeps its panic timeout, and whether it shoots a possessed Slig (1)
+    static constexpr s32 kSligPanicTimeout = 8;
+    static constexpr s32 kSligShootsPossessed = 9;
+    // (AO) A Mudokon at its work at x,y runs to its portal by itself when that opens (AO Mudokon::FindBirdPortal: within
+    // the display's width of it, and within 10 of the floor under it)
+    static bool AoRunsToPortalAlone(s32 mudX, s32 mudY, s32 portalX, s32 portalFloorY)
+    {
+        return std::abs(portalX - mudX) < 640 && std::abs(portalFloorY - mudY) < 10;
+    }
+    // What an action's failures are counted under: its name less the cell it is done from, which in AO follows Abe
+    // (MudokonThing's spots), so the same chant has a name for each cell he came from
+    static std::string FailKey(const std::string& name)
+    {
+        const std::size_t at = name.find(" by a chant from ");
+        return at == std::string::npos ? name : name.substr(0, at);
+    }
+    // (AO) The killed count went up to what a KillUnsavedMuds TLV of this path sets (its count less the rescued,
+    // Factory::KillUnsavedMudsAO): the ones left behind in the level before it written off, no Mudokon's death
+    static bool AoWrittenOff(s32 killUnsaved, s32 rescued, s32 killedBefore, s32 killedNow)
+    {
+        return killUnsaved > 0 && killedNow > killedBefore && killedNow == killUnsaved - rescued;
+    }
+    // (AO) A Slig on its beat gets onto the stretch x1..x2 (a trap door, a saw's place): it stays between the left edges
+    // of its bounds (AO Slig::Brain_Walking and the zone of Slig's constructor). True where the bounds are not known.
+    static bool AoBeatReaches(const Entity& slig, s32 x1, s32 x2)
+    {
+        if (slig.mBeatMax <= slig.mBeatMin || slig.mBeatTurnMax <= slig.mBeatMin)
+        {
+            return true;
+        }
+        return slig.mBeatTurnMax > x1 + 4 && slig.mBeatMin < x2 - 4;
+    }
     static bool AtScreenEdge(s32 x, s32 fromX, s32 camW)
     {
         if (x / camW == fromX / camW)
@@ -514,7 +563,7 @@ struct Domain final
         s32 mLineX2 = 0;
         std::vector<GrenadeShot> mShots;
     };
-    static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world);
+    static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
     // A Slig the map has asleep with a mine on its floor within its wake distance, that shoots as soon as it sees him
     // (no wait to outrun): the way past it goes over the mine, a hop it hears, so its floor within that distance is
     // gone onto only once it is dead, and the mine's blast is what kills it where the mine is that near. (AO's Stock
@@ -706,7 +755,7 @@ struct Domain final
         s32 mBombX = 0;
         s32 mBombY = 0;
     };
-    static std::vector<OrbTarget> OrbTargets(const NavInput& in, const World& world);
+    static std::vector<OrbTarget> OrbTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
     // Whether a naked Slig is on the floor of a button for them with nothing shut between the two: taken over,
     // it crawls there and presses it. x: where such a one is.
     static bool CrawlerFor(const NavInput& in, const World& world, const Entity& button, s32* x = nullptr);
@@ -1168,8 +1217,10 @@ struct Domain final
     // A slam door (a solid barrier of a switch) shut across the floor at floorY between x1 and x2: what is on one side
     // can't get to the other
     static bool ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half);
-    // AE: a throwable lying still on the floor of the sack's use cell (node), within 250 of it: what the sack gave, to pick up
-    static bool SackGaveLying(const NavGraph& nav, const World& world, const Entity& sack, s32 node);
+    // Whether a plan leaves him where nothing known takes him back to where he set off from, nor out of the path.
+    // By the planner's estimate, which leaves out what is used up and what is undone: no way by that is no way at all.
+    // ... nor to anything else still to be tried (others): there, trying goes on, and what it changes may be the way.
+    static bool Strands(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<Goap::Fact>& others);
     // AE, saving them, the Brewery: the stretches no Slog starts on (World::mSlogFloors) of a floor with no slam door, with
     // the awake Slogs of the screen next to them on that floor, that come along onto them after him: {stretch's switch,
     // those Slogs}

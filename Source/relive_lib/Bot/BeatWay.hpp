@@ -32,6 +32,7 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 private:
+    friend struct BotTestAccess;
     std::string mName;
     s32 mGoal = -1;
     std::unique_ptr<Task> mThen;
@@ -50,6 +51,10 @@ private:
     // Frames stood since the last stretch, waiting for a way (given up after a full beat cycle with none, or 1200)
     s32 mStoodFrames = 0;
     s32 mSteps = 0;
+    // Resting crouched in a shadow that takes him crouched only (AO, saving them): going down, down, and getting up again
+    bool mLowRest = false;
+    bool mRising = false;
+    s32 mCrouchTries = 0;
 };
 
 } // namespace Bot

@@ -17,6 +17,7 @@ void LevelGraph::Build(s32 level, const std::vector<PathSummary>& paths, const s
                        p.mWants.end());
     }
     mShut.clear();
+    mBackIn.clear();
     Measure();
 }
 
@@ -30,6 +31,7 @@ bool LevelGraph::Shut(s32 path)
     // Its ways towards the end: out of the level, or into a path that is nearer to the end than it is
     const std::vector<PathSummary> was = mPaths;
     const std::set<s32> wasShut = mShut;
+    const std::set<s32> wasBackIn = mBackIn;
     bool any = false;
     for (PathSummary& p : mPaths)
     {
@@ -55,9 +57,36 @@ bool LevelGraph::Shut(s32 path)
     {
         return true;
     }
+    // (the level's only way out, and no other: round through a path of the level that leads back into this one. FeeCo's
+    // path 5, third visit: its way out to the Brewery is in its lower part, come into from path 10; from its upper part
+    // nothing led there, and "no way on from here" was the end, nec/f_m3. The baseline went round only because paths 3
+    // and 4 still had ways into levels been in, which a wiped mLevelsBeen had left in the graph.)
+    if (here == 0 && any && Distance(path) < 0)
+    {
+        for (const PathSummary& p : mPaths)
+        {
+            if (p.mPath != path)
+            {
+                continue;
+            }
+            for (const auto& exit : p.mExits)
+            {
+                if (exit.first == mLevel && exit.second != path && Leads(exit.second, path))
+                {
+                    mBackIn.insert(exit.second);
+                }
+            }
+        }
+        Measure();
+        if (Distance(path) > 0)
+        {
+            return true;
+        }
+    }
     // (no other way from it: it stays as it was)
     mPaths = was;
     mShut = wasShut;
+    mBackIn = wasBackIn;
     Measure();
     return false;
 }
@@ -74,6 +103,13 @@ void LevelGraph::Measure()
             {
                 mDistance[p.mPath] = 0;
             }
+        }
+    }
+    for (const s32 path : mBackIn)
+    {
+        if (mShut.count(path) == 0)
+        {
+            mDistance[path] = 0;
         }
     }
     // Outwards from the paths that leave the level, a step at a time
@@ -99,6 +135,40 @@ void LevelGraph::Measure()
             }
         }
     }
+}
+
+bool LevelGraph::Leads(s32 from, s32 to) const
+{
+    std::set<s32> done{from};
+    std::vector<s32> open{from};
+    while (!open.empty())
+    {
+        const s32 at = open.back();
+        open.pop_back();
+        for (const PathSummary& p : mPaths)
+        {
+            if (p.mPath != at)
+            {
+                continue;
+            }
+            for (const auto& exit : p.mExits)
+            {
+                if (exit.first != mLevel)
+                {
+                    continue;
+                }
+                if (exit.second == to)
+                {
+                    return true;
+                }
+                if (done.insert(exit.second).second)
+                {
+                    open.push_back(exit.second);
+                }
+            }
+        }
+    }
+    return false;
 }
 
 bool LevelGraph::LeadsToNew(s32 from, s32 avoid, const std::function<bool(s32 path)>& seen) const

@@ -134,6 +134,9 @@ struct ThrowMemo final
     using MinesKey = std::tuple<s32, s32, bool, bool, s32, std::vector<s32>>;
     std::map<MinesKey, std::vector<s32>> mRockMines;
     std::map<MinesKey, std::vector<s32>> mRockMinesCounts;
+    // AE/AO grenades: x, y, half, left, kind, fuse, skipVoid, the boxes it comes back off (x1, y1, x2, y2 each, in order)
+    using GrenadeKey = std::tuple<s32, s32, bool, bool, s32, s32, bool, std::vector<s32>>;
+    std::map<GrenadeKey, ThrowArc::Flight> mGrenades;
 };
 
 std::vector<s32> ThrowArc::RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase)
@@ -298,6 +301,14 @@ ThrowMemo& NavGraph::Throws() const
         mThrows = std::make_shared<ThrowMemo>();
     }
     return *mThrows;
+}
+
+void NavGraph::DropGrenades() const
+{
+    if (mThrows)
+    {
+        mThrows->mGrenades.clear();
+    }
 }
 
 ThrowArc::Flight ThrowArc::Throw(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine)
@@ -608,6 +619,29 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
 ThrowArc::Flight ThrowArc::Grenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse, const std::vector<Box>* off, bool skipVoid)
 {
     return FlyGrenade(in, x, y, half, left, kind, nullptr, fuse, off, skipVoid);
+}
+
+const ThrowArc::Flight& ThrowArc::Grenade(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse, const std::vector<Box>* off, bool skipVoid)
+{
+    std::vector<s32> boxes;
+    if (off)
+    {
+        for (const Box& b : *off)
+        {
+            boxes.push_back(b.mX1);
+            boxes.push_back(b.mY1);
+            boxes.push_back(b.mX2);
+            boxes.push_back(b.mY2);
+        }
+    }
+    std::map<ThrowMemo::GrenadeKey, Flight>& flights = nav.Throws().mGrenades;
+    ThrowMemo::GrenadeKey key{x, y, half, left, static_cast<s32>(kind), fuse, skipVoid, std::move(boxes)};
+    auto it = flights.find(key);
+    if (it == flights.end())
+    {
+        it = flights.emplace(std::move(key), Grenade(nav.Input(), x, y, half, left, kind, fuse, off, skipVoid)).first;
+    }
+    return it->second;
 }
 
 // The rock's box, five lower, on the mine's (measured: the rock's is 4 or 5 either side of it and 9 or 10 to 2

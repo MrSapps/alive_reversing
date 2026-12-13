@@ -340,6 +340,9 @@ static bool Unknown(const NavGraph& nav, const std::vector<BeatWatch>& watches, 
     return false;
 }
 
+// Frames to crouch down or get up again, in sight of what is out there
+static const s32 kCrouchFrames = 12;
+
 // Where he is each frame of the first `count` edges of a way and `dwell` frames after, sneaking (or running: run) from a
 // stand. Measured in the hub: a cell sneaked in 10 frames, run in 4; a running jump over the gap of 1414..1514 with its
 // run-up 47; a hoist from a stand facing away 52, the first 26 of them on the floor below.
@@ -406,7 +409,17 @@ static void Poses(const NavGraph& nav, const std::vector<s32>& path, std::size_t
                 break;
         }
     }
-    stay(nav.Nodes()[nav.Edges()[path[std::min(count, path.size()) - 1]].mTo], dwell, false);
+    const NavNode& last = nav.Nodes()[nav.Edges()[path[std::min(count, path.size()) - 1]].mTo];
+    if (last.mHiddenLow && !last.mHidden)
+    {
+        // (a shadow that takes him crouched only: the first 12 frames of the stay he is going down, in the open)
+        for (s32 f = 0; f < dwell; f++)
+        {
+            out.push_back({last.mX, last.mY, f >= kCrouchFrames, false});
+        }
+        return;
+    }
+    stay(last, dwell, false);
 }
 
 // Whether the Slig of that track has him in sight at frame t of it, him as he is then: on its screen and level with it,
@@ -547,6 +560,13 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
             return step;
         }
         mGo.reset();
+        mLowRest = false;
+        mRising = false;
+        if (step.mKind == TaskStep::Kind::eDone && mLegEnd >= 0 && mLegEnd != mGoal && nav.Nodes()[mLegEnd].mHiddenLow && !nav.Nodes()[mLegEnd].mHidden)
+        {
+            mLowRest = true;
+            mCrouchTries = 0;
+        }
         if (step.mKind == TaskStep::Kind::eFailed)
         {
             bot.Log("the stretch to " + std::to_string(nav.Nodes()[mLegEnd].mX) + "," + std::to_string(nav.Nodes()[mLegEnd].mY) + " failed: " + step.mWhy);
@@ -560,6 +580,28 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     if (cur < 0 || !abe.Settled() || abe.mMove == Move::eHang)
     {
         return TaskStep::Do(Prim::Wait(1));
+    }
+    if (mLowRest && mRising && abe.mMove == Move::eCrouch && mCrouchTries++ < 30)
+    {
+        return TaskStep::Do(Prim::Press(Btn::eUp));
+    }
+    if (mLowRest && mRising)
+    {
+        mLowRest = false;
+        mRising = false;
+    }
+    if (mLowRest && abe.mMove != Move::eCrouch && cur == mLegEnd && mCrouchTries++ < 30)
+    {
+        if (mCrouchTries == 1)
+        {
+            bot.Log("crouched in the low shadow at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
+        }
+        return TaskStep::Do(Prim::Press(Btn::eDown));
+    }
+    if (mLowRest && !mRising && abe.mMove != Move::eCrouch)
+    {
+        // (could not crouch: no cover to count on)
+        mLowRest = false;
     }
     if (cur == mGoal)
     {
@@ -595,7 +637,12 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     const auto rest = [&](s32 n)
     {
         const NavNode& c = nav.Nodes()[n];
-        return !nav.AtScreenEdge(n) && (c.mHidden || !Watched(nav, watches, c));
+        // (mHiddenLow: a shadow that takes him crouched, rested in crouched)
+        return !nav.AtScreenEdge(n) && (c.mHidden || c.mHiddenLow || !Watched(nav, watches, c));
+    };
+    const auto shade = [&nav](s32 n)
+    {
+        return nav.Nodes()[n].mHidden || nav.Nodes()[n].mHiddenLow;
     };
     // Where a stretch may end: the goal, a cell no Slig sees (in a shadow, the last of it along the way that is not at a
     // screen's edge), and the first cell onto a screen whose Sligs aren't there yet (it ends there: the rest is looked at
@@ -629,7 +676,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         if (rest(n))
         {
             std::size_t j = k;
-            while (nav.Nodes()[n].mHidden && j + 1 < path.size() && nav.Nodes()[nav.Edges()[path[j + 1]].mTo].mHidden && nav.Nodes()[nav.Edges()[path[j + 1]].mTo].mLine == nav.Nodes()[n].mLine &&
+            while (shade(n) && j + 1 < path.size() && shade(nav.Edges()[path[j + 1]].mTo) && nav.Nodes()[nav.Edges()[path[j + 1]].mTo].mLine == nav.Nodes()[n].mLine &&
                    !nav.AtScreenEdge(nav.Edges()[path[j + 1]].mTo) && nav.Edges()[path[j + 1]].mTo != mGoal)
             {
                 j++;
@@ -640,6 +687,15 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     }
     const auto start = [&](std::size_t count, bool run, const std::string& what)
     {
+        if (mLowRest && !mRising)
+        {
+            // (up from the crouch first: its frames are in the poses the leg was chosen by)
+            mRising = true;
+            mCrouchTries = 0;
+            return TaskStep::Do(Prim::Press(Btn::eUp));
+        }
+        mLowRest = false;
+        mRising = false;
         mLegEnd = nav.Edges()[path[count - 1]].mTo;
         const NavNode& end = nav.Nodes()[mLegEnd];
         bot.Log(what + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " to " + std::to_string(end.mX) + "," + std::to_string(end.mY) + (run ? " at a run" : " at a sneak") +
@@ -674,6 +730,13 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
                 continue;
             }
             poses.clear();
+            if (mLowRest)
+            {
+                for (s32 f = 0; f < kCrouchFrames; f++)
+                {
+                    poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, false, false});
+                }
+            }
             Poses(nav, path, it->mCount, run, abe.mFacingLeft, 12, poses);
             if (FirstSeen(nav, tracks, poses) < 0)
             {
@@ -693,7 +756,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     poses.clear();
     for (s32 f = 0; f < 40; f++)
     {
-        poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, nav.Nodes()[cur].mHidden, false});
+        poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, nav.Nodes()[cur].mHidden || (mLowRest && nav.Nodes()[cur].mHiddenLow), false});
     }
     if (FirstSeen(nav, tracks, poses) < 0)
     {
@@ -711,6 +774,13 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         !back.empty())
     {
         poses.clear();
+        if (mLowRest)
+        {
+            for (s32 f = 0; f < kCrouchFrames; f++)
+            {
+                poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, false, false});
+            }
+        }
         Poses(nav, back, back.size(), false, abe.mFacingLeft, 12, poses);
         if (FirstSeen(nav, tracks, poses) < 0)
         {

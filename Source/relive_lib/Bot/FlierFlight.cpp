@@ -1,5 +1,6 @@
 #include "FlierFlight.hpp"
 #include "GameView.hpp"
+#include <algorithm>
 #include <cstdlib>
 
 namespace Bot {
@@ -129,6 +130,81 @@ s32 FlierFlight::GrenadeFrames(s32 drop)
 void FlierFlight::GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32& gx, s32& gy)
 {
     GrenadeAt(x, y, left, frames, kGrenadeSpeed, gx, gy);
+}
+
+bool FlierFlight::GrenadeComesDownBy(s32 x, s32 y, bool left, s32 frames, s32 tx, s32 ty, s32 tolX, s32 tolY)
+{
+    s32 gx = 0;
+    s32 gy = 0;
+    GrenadeAt(x, y, left, frames, gx, gy);
+    return std::abs(gx - tx) <= tolX && std::abs(gy - ty) <= tolY;
+}
+
+bool FlierFlight::OrbThrowPlace(s32 orbX, s32 orbY, s32 firstSide, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, bool& left)
+{
+    static constexpr s32 kDx[] = {60, 70, 80, 90, 100, 50, 40};
+    static constexpr s32 kDy[] = {-40, -50, -30, -60, -20};
+    for (s32 dx : kDx)
+    {
+        for (s32 side : {firstSide, -firstSide})
+        {
+            for (s32 dy : kDy)
+            {
+                const s32 tx = orbX + side * dx;
+                const s32 ty = orbY + dy;
+                // (a place right of the orb throws left, at it)
+                if (GrenadeMeets(tx, ty, side > 0, 25, orbX, orbY, 8) && reachable(tx, ty))
+                {
+                    x = tx;
+                    y = ty;
+                    left = side > 0;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool FlierFlight::FoeThrowPlace(s32 foeX, s32 foeY, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y)
+{
+    for (s32 dx = std::max(minDx, 80); dx <= 180; dx += 10)
+    {
+        for (s32 dy = 0; dy >= -70; dy -= 10)
+        {
+            const s32 cx = foeX + side * dx;
+            const s32 cy = foeY + dy;
+            for (s32 t = 3; t <= 18; t++)
+            {
+                s32 gx = 0;
+                s32 gy = 0;
+                // (a place right of it throws left, at it)
+                GrenadeAt(cx, cy, side > 0, t, gx, gy);
+                if (std::abs(gx - foeX) <= 12 && gy >= foeY - 18 && gy <= foeY + 4 && reachable(cx, cy))
+                {
+                    x = cx;
+                    y = cy;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool FlierFlight::GrenadeMeets(s32 x, s32 y, bool left, s32 maxFrames, s32 tx, s32 ty, s32 tol)
+{
+    for (s32 t = 1; t <= maxFrames; t++)
+    {
+        s32 gx = 0;
+        s32 gy = 0;
+        GrenadeAt(x, y, left, t, gx, gy);
+        if (std::abs(gx - tx) <= tol && std::abs(gy - ty) <= tol)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void FlierFlight::GrenadeAt(s32 x, s32 y, bool left, s32 frames, s32 speed100, s32& gx, s32& gy)

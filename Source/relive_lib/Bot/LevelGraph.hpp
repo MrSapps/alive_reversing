@@ -74,10 +74,15 @@ public:
     bool LeadsToNew(s32 from, s32 avoid, const std::function<bool(s32 path)>& seen) const;
 
 private:
+    // Whether the level's own exits lead from path `from` to path `to`
+    bool Leads(s32 from, s32 to) const;
     void Measure();
     // The paths with a door on the way on that wants the switch
     std::set<s32> Wanters(s32 sw) const;
     std::set<s32> mShut;
+    // Paths that lead back into a path whose way out of the level (the level's only one) is shut: counted as ends
+    // while that is so. He comes back into it somewhere else, or with what he did on the way. Cleared by Build.
+    std::set<s32> mBackIn;
     s32 mLevel = -1;
     std::vector<PathSummary> mPaths;
     std::map<s32, s32> mDistance;
