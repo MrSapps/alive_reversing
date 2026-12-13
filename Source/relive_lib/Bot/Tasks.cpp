@@ -1247,14 +1247,32 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         {
             lag = lag || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
         }
-        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (bot.IsAe() && bot.SavesMudokons() && leap.mKind == EdgeKind::eHoistDown ? 20 : 0) + (lag ? 40 : 0);
+        // (AE, saving them, the Brewery, leading: and where he lands in the open, the cells walked on from there to the next cover,
+        // theirs as well. Zulag 9's path 9, the fall from 1262,1440 to 1312,1500 and on in the open to the cover at 1512: a
+        // follower was shot there with 39 frames had for the fall alone, nec/f_m11 (and Abe hurt, f_z2b))
+        s32 openAfter = 0;
+        if (lag)
+        {
+            // (on the camera he lands on: 1262,1440 is on the one above that of 1500)
+            const NavNode& landed = nav.Nodes()[leap.mTo];
+            for (std::size_t i = lead; i < path.size(); i++)
+            {
+                const NavNode& to = nav.Nodes()[nav.Edges()[path[i]].mTo];
+                if (to.mZCover || nav.CameraOf(to.mX, to.mY - 5) != nav.CameraOf(landed.mX, landed.mY - 5))
+                {
+                    break;
+                }
+                openAfter += i == lead ? 0 : 9;
+            }
+        }
+        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (bot.IsAe() && bot.SavesMudokons() && leap.mKind == EdgeKind::eHoistDown ? 20 : 0) + (lag ? 40 : 0) + openAfter;
         const bool clear = ZBacksTurnedFor(bot, nav, here, need);
         if (!clear && mZAwayWaits < 3000)
         {
             mZAwayWaits++;
             return wait(3, "the Sligs in the background keep no beat: off when each walks away with far enough to go");
         }
-        bot.Log(std::string(clear ? "each of the Sligs in the background walks away with " : "waited long enough for the Sligs in the background to walk away with ") + std::to_string(need) + " frames to go");
+        bot.Log(std::string(clear ? "each of the Sligs in the background walks away with " : "waited long enough for the Sligs in the background to walk away with ") + std::to_string(need) + " frames to go" + (lag ? " (open after " + std::to_string(openAfter) + ", " + std::to_string(path.size() - lead) + " edges on)" : ""));
         mZAwayWaits = 0;
         if (lowStand)
         {
@@ -1850,8 +1868,29 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // (out in the open there is nothing to wait for: they see him where he is as well as on the way. The
         // rifle range's fourth screen: crouched a cell short of the cutout until he was shot dead.)
         const bool exposed = !here.mZCover && !here.mZLow;
-        if (exposed)
+        // (AE, saving them, the Brewery, leading: out in the open with ones following a few steps behind, they come on after him
+        // into what the Sligs see: as each of them walks away with his frames and 40 more for theirs. Zulag 9's path 9, landed
+        // at 1412,1500 off the fall from 1287,1440 and on to the cover at 1512 at once, a follower shot, nec/f_m11..f_m14)
+        bool trail = false;
+        if (exposed && mLeading && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && !cycle.Known())
         {
+            for (const Entity& m : bot.GetWorld().mEntities)
+            {
+                trail = trail || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
+            }
+        }
+        if (trail && !ZBacksTurnedFor(bot, nav, here, 12 + 9 * static_cast<s32>(far + 1) + 40) && mZAwayWaits < 1500)
+        {
+            if (mZAwayWaits++ == 0)
+            {
+                bot.Log("out in the open at " + std::to_string(here.mX) + " with ones following: to the cover at " + std::to_string(farX) + " when each of the Sligs in the background walks away");
+            }
+            mZGo = static_cast<s32>(abe.mFrame) + 1;
+            mZFrom = -1;
+        }
+        else if (exposed)
+        {
+            mZAwayWaits = trail ? 0 : mZAwayWaits;
             mZGo = static_cast<s32>(abe.mFrame);
         }
         else if (!cycle.Known() && move.mSpotters > 0)
@@ -10438,6 +10477,35 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     const s32 cur = way.mCur;
     std::vector<s32>& path = way.mPath;
     const NavEdge& first = way.mFirst;
+    // (AE, saving them, the Brewery: a fall that lands about level with where it starts (over a gap, down a step) onto a Slig's
+    // floor, the same: down with quiet for what comes after. Zulag 1's fall 1937,460 -> 2012,460 to Lever#6010, the Slig of
+    // 2387 facing this way: it came to 2187 and shot him, 300 tries, given up, nec/f_m11)
+    // (Zulag 1's path, brewery 1, only: no other level fall there was looked at)
+    const bool fallSlig = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Abe().mPath == 1 && !bot.GetWorld().mInvisible && nav.Nodes()[first.mTo].mY <= nav.Nodes()[cur].mY + 30 &&
+        !nav.Nodes()[first.mTo].mHidden &&
+        [&]
+        {
+            // (any awake within 450 of where he lands: that one stood at 2387 turning, off the screen, its beat taken as long)
+            const NavNode& to = nav.Nodes()[first.mTo];
+            for (const SligAt& slig : bot.GetWorld().mSligs)
+            {
+                if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) <= 45 && std::abs(slig.mX - to.mX) <= 450)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }();
+    if (fallSlig && mFallSligWaits < 3000)
+    {
+        if (mFallSligWaits++ == 0)
+        {
+            bot.Log("a Slig walks the floor he falls onto at " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) + ": when it has left");
+        }
+        mSteps--;
+        return TaskStep::Do(Prim::Wait(1));
+    }
+    mFallSligWaits = fallSlig ? mFallSligWaits : 0;
     // Down onto a floor a Slig walks: when it cannot be on that screen with its face to where he lands
     // within 110 frames (SligComes), which is as it walks off it. The Barracks' path 9: out of the
     // tunnel at 712,340 "when the patrolling Slig below has left".
@@ -22581,9 +22649,29 @@ static s32 SweepFreeReach(const NavGraph& nav, const World& world, s32 mudNode, 
     return best < 0 ? maxHalfCells : best;
 }
 
+// (on its screen if there is a place there; else from the next screen: the Brewery's Zulag 2, #2004 at 1837,1140 on the floor
+// of 1812..1962, 3 to 5 half cells off on its side of 1875 is no cell at all, and it was given up ("goal cells 0"), nec/f_m5)
+s32 GoToTask::TalkCamera(const NavGraph& nav, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side, s32 altLine)
+{
+    const s32 mudCam = nav.CameraOf(nav.Nodes()[mudNode].mX, nav.Nodes()[mudNode].mY - 5);
+    const s32 line = nav.Nodes()[mudNode].mLine;
+    const s32 mudX = nav.Nodes()[mudNode].mX;
+    const s32 half = NavGraph::GridStep(nav.Nodes()[mudNode].mHalf) / 2;
+    for (const NavNode& node : nav.Nodes())
+    {
+        const s32 dx = std::abs(node.mX - mudX);
+        if ((node.mLine == line || (altLine >= 0 && node.mLine == altLine)) && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 &&
+            nav.CameraOf(node.mX, node.mY - 5) == mudCam)
+        {
+            return mudCam;
+        }
+    }
+    return -1;
+}
+
 static std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side = 0, bool sameScreen = false, const std::vector<char>* clearOfSweeps = nullptr, bool clearOfFallers = false, s32 altLine = -1)
 {
-    const s32 mudCam = sameScreen ? nav.CameraOf(nav.Nodes()[mudNode].mX, nav.Nodes()[mudNode].mY - 5) : -1;
+    const s32 mudCam = sameScreen ? GoToTask::TalkCamera(nav, mudNode, minHalfCells, maxHalfCells, side, altLine) : -1;
     const s32 line = nav.Nodes()[mudNode].mLine;
     const s32 mudX = nav.Nodes()[mudNode].mX;
     const s32 half = NavGraph::GridStep(nav.Nodes()[mudNode].mHalf) / 2;
@@ -36046,7 +36134,14 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             // (and in the Brewery with none lost by this task: the one before burst or lost, the plan thought it on still. Zulag 11
             // in the full run c41: burst after 15000 frames held in cover, then 3000 frames waited, "no flying Slig came to be taken
             // over", and the spawner written off for good)
-            if (spawner && spawner->mSwitch > 1 && world.Switch(spawner->mSwitch) == 0 && world.mFliers.empty() && (mLost > 0 || (bot.IsAe() && bot.SavesMudokons() && world.mBrewery)) && mWaits > 90)
+            // (AE, saving them, the Brewery: after one is lost, whatever other flying Slig is about off his screen: it is none of this
+            // spawner's, which waits for its switch. Zulag 9's path 9: #1001's lost to the one of 1193,712, that one still about, and
+            // he waited 900 frames for none instead of pulling Lever#1004 (sw55, a toggle) anew, nec/f_m8. After 400 frames: Zulag 2's
+            // #7002 is made again 192 frames after it is lost, its switch set again by something else, and given up at 90 there was
+            // no plan for the path, nec/f_m9)
+            // (not Zulag 2's: no lever of his sets #2005's again, and the rewind after 900 frames is what got #13000 pulled, nec/f_m10)
+            const bool othersOnly = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && !bot.Nav().Input().mZulag2 && mLost > 0;
+            if (spawner && spawner->mSwitch > 1 && world.Switch(spawner->mSwitch) == 0 && (mLost > 0 || (bot.IsAe() && bot.SavesMudokons() && world.mBrewery)) && (world.mFliers.empty() ? mWaits > 90 : othersOnly && mWaits > 400))
             {
                 return TaskStep::Failed("the flying Slig was lost and its spawner is off again");
             }
@@ -37360,7 +37455,10 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                                        foe->mX >= 2050 && foe->mX <= 2650 && foe->mY >= 250 && foe->mY <= 460;
             // (thrown at from 80 too: it hangs still at 2493,311 and no place 100 off and more is to be flown to under the roof
             // there; from 2576,302 the grenade comes down on it, and at 100 was never thrown, z2/runs/d57_s1)
-            const s32 throwFrom = cagePatrolFoe ? 80 : kFoeThrowFrom;
+            // (AE, saving them, the Brewery: from 76 too, waited for at its height as it comes: from no nearer than 100 it was never
+            // thrown at, came on to 77 and got this one, Zulag 9's path 9 (#1001's, the one of 1193,712), nec/f_m6. Not Zulag 2: from
+            // 79 at the one of 2384,1126 #7002's was lost all the same, and its spawner left off, nec/f_m7)
+            const s32 throwFrom = cagePatrolFoe ? 80 : bot.IsAe() && bot.SavesMudokons() && world.mBrewery && !nav.Input().mZulag2 ? 76 : kFoeThrowFrom;
             if (flown.mCanThrow && flown.mFacingLeft == (foe->mX < bx))
             {
                 for (s32 t = 3; t <= 18; t++)

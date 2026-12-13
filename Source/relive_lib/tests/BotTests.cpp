@@ -16611,3 +16611,19 @@ TEST(BotFlierFlight, Secret20ParkedBombGrenadesComeDownByThemAtAnySpeed)
         EXPECT_GE(downX - 1225, 85) << speed;
     }
 }
+
+// (AE, saving them, the Brewery's Zulag 2: #2004 at 1837,1140 on the floor of 1800..1975, talked to from 3 to 5 half cells
+// off: the only such cell, 1887, is past the screen's edge at 1875, so any screen will do; at 1812 1862 is on its screen)
+TEST(BotTasks, AMudokonIsTalkedToFromTheNextScreenWhenItsOwnHasNoPlace)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(1800, 1140, 1975, 1140, 0));
+    Bot::NavGraph nav;
+    nav.Build(in);
+    const s32 at1837 = nav.NodeAt(1837, 1140, false);
+    const s32 at1812 = nav.NodeAt(1812, 1140, false);
+    ASSERT_GE(at1837, 0);
+    ASSERT_GE(at1812, 0);
+    EXPECT_EQ(Bot::GoToTask::TalkCamera(nav, at1837, 3, 5, 0, -1), -1);
+    EXPECT_EQ(Bot::GoToTask::TalkCamera(nav, at1812, 3, 5, 0, -1), nav.CameraOf(1812, 1135));
+}

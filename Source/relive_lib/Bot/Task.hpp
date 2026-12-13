@@ -1681,6 +1681,9 @@ public:
     // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
     static s32 OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCounts);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
+    // The screen to talk to a Mudokon from (at mudNode), minHalfCells..maxHalfCells off on its floor (and altLine) on the given side
+    // (0: either): its own if there is a place for it there, else -1 (any screen)
+    static s32 TalkCamera(const NavGraph& nav, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side, s32 altLine);
     // The frames he can stand at the cell from `from` on before a mine meets him, up to `within` (within + 1: none does;
     // 0: one whose way isn't known yet can)
     // (up: how tall he is there, standing or as low as a roll leaves him)
@@ -2036,6 +2039,7 @@ private:
     // Steps spent waiting for a Slurg to get out of the way
     s32 mSlurgWaits = 0;
     s32 mHopWaits = 0;
+    s32 mFallSligWaits = 0;
     // Frames waited before an electric wall for the Mudokons following to be clear of the plates that work it
     s32 mWallWaits = 0;
     // Frames waited in a shadow for the Sligs of its floor to walk away
