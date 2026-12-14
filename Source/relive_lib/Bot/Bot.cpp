@@ -4109,7 +4109,7 @@ bool Bot::Replan(BaseMap& map)
         {
             const std::string keep = mTaskAction;
             mTaskAction = mFlierLossAction;
-            WantLossRewind(lossAt);
+            WantLossRewind(lossAt, mFlierLossTaskBegan);
             mTaskAction = keep;
             Log("the flying Slig's loss costs " + std::to_string(mSaveMisses - mFlierLossMisses) + " Mudokons: rewound");
         }
@@ -4398,6 +4398,7 @@ bool Bot::Replan(BaseMap& map)
     mTaskAction = doing->mName;
     mGoalStandFrames = 0;
     mSaveMissesAtTaskStart = mSaveMisses;
+    mTaskBeganAt = static_cast<u32>(mAbe.mFrame);
     mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill || domain.mSteps[doing->mTag].mKind == StepKind::eSickGather ||
                     domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup || domain.mSteps[doing->mTag].mKind == StepKind::eTrapGather ||
                     domain.mSteps[doing->mTag].mKind == StepKind::eZapPulse || domain.mSteps[doing->mTag].mKind == StepKind::eBlindLedge;
@@ -7359,6 +7360,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     saved.mInputCount = mInputs.size();
     saved.mRng = mRng.State();
     saved.mGatesGone = mWorld.mGatesGone;
+    saved.mLiftsSeen = mWorld.mLiftsSeen;
     // (the count of runs from a Slig that woke is of one stretch: kept for the whole run, the eight were used up
     // in the Barracks' first screens and there was none left for the Slig that stands at 1962,1400)
     mAmbushes = 0;
@@ -8566,12 +8568,32 @@ void Bot::RewindLoss(BaseMap& map)
     {
         mCheckpoints.pop_back();
     }
-    s32& lossRewinds = mLossRewinds[LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath)];
+    const s32 key = LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath);
+    s32& lossRewinds = mLossRewinds[key];
     if (mCheckpoints.empty() || mCheckpoints.back().mCheckpoint.mFrame + 20 > mKillFrame || lossRewinds >= 8)
     {
         return;
     }
     lossRewinds++;
+    // (saving them: a try that was lost on the frame the one before was is the same try, a save further back)
+    if (SavesMudokons())
+    {
+        const auto last = mLossRewindKillFrame.find(key);
+        s32& same = mLossRewindSame[key];
+        same = (last != mLossRewindKillFrame.end() && last->second == static_cast<s32>(mKillFrame)) ? same + 1 : 0;
+        mLossRewindKillFrame[key] = static_cast<s32>(mKillFrame);
+        std::vector<s32> frames;
+        for (const Saved& c : mCheckpoints)
+        {
+            frames.push_back(static_cast<s32>(c.mCheckpoint.mFrame));
+        }
+        const s32 target = LossRewindTarget(frames, static_cast<s32>(mKillFrame), same, static_cast<s32>(mLossNotAfter));
+        mLossNotAfter = 0;
+        while (target >= 0 && mCheckpoints.size() > static_cast<size_t>(target) + 1)
+        {
+            mCheckpoints.pop_back();
+        }
+    }
     Saved& saved = mCheckpoints.back();
     Log("what was needed is lost: back to f=" + std::to_string(saved.mCheckpoint.mFrame) + ", try " + std::to_string(lossRewinds));
     RewindTo(map, saved);
@@ -10155,6 +10177,13 @@ void Bot::PutMemoryBack(const Saved& saved)
     }
 }
 
+// AE, saving them all: whether a path is nearer the level's way out than the one it was entered from (-1: not known): then
+// the way on goes through it, and it is gone through again
+bool Bot::TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath)
+{
+    return entryPath >= 0 && level.Distance(path) >= 0 && level.Distance(entryPath) > level.Distance(path);
+}
+
 // AE, saving them all: a path gone into for its Mudokons only (a side trip) given up, and the run on from the save before
 // he went in, with what he knew then. False where there is no save from before it.
 bool Bot::GiveUpTrip(BaseMap& map, const std::string& why)
@@ -10176,7 +10205,10 @@ bool Bot::GiveUpTrip(BaseMap& map, const std::string& why)
     // deaths, over and over, 600 of them. Not one given up with no death in it, whose Mudokons can't be had only for
     // now: the Barracks' path 9, left at f=513,300 for "Cross walk 937,460->912,460 needs Mudokon#3002=2", and its
     // Mudokons and path 14's never gone back for, 5 lost.)
-    for (const Entity& e : mTripDeaths[key] >= 3 ? mWorld.mEntities : NoneOf<Entity>())
+    // (not a path the way on goes through, gone through again: its Mudokons are goals again on that pass. Zulag 4, path 19: its
+    // hoists and hop are the Brewery's way on, and its three given up at the third death there were never come back for.)
+    const bool onTheWay = TripOnTheWay(mLevel, mAbe.mPath, mCheckpoints[before - 1].mPathKey / 1000 == mAbe.mLevel ? mCheckpoints[before - 1].mPathKey % 1000 : -1);
+    for (const Entity& e : mTripDeaths[key] >= 3 && !onTheWay ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (e.mKind == EntityKind::eMudokon && !e.mGone)
         {
@@ -12897,6 +12929,12 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         // Executive Offices: all of them forgotten, the lever whose switch puts itself back was pulled again
         // after every death.)
         mWorld.mGatesGone = mCheckpoints.back().mGatesGone;
+        // (AE, saving them: and the lifts' places as the save had them. One ridden down and put back by the game was still
+        // taken for down, and nothing got down without it: Brewery's path 6, every action "a lift is away".)
+        if (SavesMudokons())
+        {
+            mWorld.mLiftsSeen = LiftsAfterRewind(mCheckpoints.back().mLiftsSeen);
+        }
         // (and the slap locks taken for slapped: one slapped after the save is whole again. The second Mudomo
         // vault: back before its two locks, he went to the door they open and stood there for good.)
         mWorld.mLocksSlapped = mCheckpoints.back().mLocksSlapped;
@@ -12932,6 +12970,16 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         EnsureKnowledge(map);
         mWorld.mOpenGatesPen = mIsAe && SavesMudokons() && (mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender));
         GameView::ReadWorld(map, mWorld);
+        for (SligAt& slig : mWorld.mSligs)
+        {
+            if (slig.mId == 0)
+            {
+                continue;
+            }
+            s32& bits = mSligsTurn[{mAbe.mLevel * 1000 + mAbe.mPath, slig.mId}];
+            bits |= slig.mIdleLeftNow > 0 ? (slig.mFacingLeft ? 1 : 2) : 0;
+            slig.mSeenToTurn = bits == 3;
+        }
         if (ZulagOneTrying() && ZulagOneSpent(mZulagOneTries, ++mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneFrames) + " frames"))
         {
             return;
@@ -12943,11 +12991,15 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             {
                 mFlierClock.Clear();
                 mFlierClockPath = path;
+                mFliersGoneAt = 0;
+                mAnyFliersBefore = false;
                 mFlierLooseNode = -1;
                 mFlierHeld.clear();
                 mSweepSeen.clear();
             }
             mFlierClock.See(static_cast<s32>(mAbe.mFrame), mWorld.mFliers);
+            mFliersGoneAt = FliersGoneAt(mFliersGoneAt, mAnyFliersBefore, !mWorld.mFliers.empty(), mWorld.mFlown.mLive, static_cast<u32>(mAbe.mFrame));
+            mAnyFliersBefore = !mWorld.mFliers.empty();
             for (const SweepAt& sweep : mWorld.mSweeps)
             {
                 if (sweep.mId == 0)

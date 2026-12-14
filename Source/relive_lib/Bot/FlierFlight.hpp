@@ -2,6 +2,7 @@
 
 #include "../Types.hpp"
 #include <functional>
+#include "NavGraph.hpp"
 #include <vector>
 
 namespace Bot {
@@ -51,8 +52,45 @@ public:
     static bool OrbThrowPlace(s32 orbX, s32 orbY, s32 firstSide, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, bool& left);
     // Where a grenade thrown level at a flying Slig that hangs still meets it: beside it on `side` (-1 left of it, +1 right),
     // at its height or over it, never nearer than minDx (its blast).
-    static bool FoeThrowPlace(s32 foeX, s32 foeY, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y);
+    static bool FoeThrowPlace(s32 foeX, s32 foeY, bool foeFacesLeft, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& safe = nullptr);
     static s32 GrenadeReach(s32 drop);
+    // (AE, saving them) Measured in the Brewery's Zulag 2, where a flying Slig of the other spawner's kills the one he has:
+    // - its grenade is GrenadeAt(foe.mX, foe.mY - 20, foe.mFacingLeft, t, 500..640) and it bursts on what it touches;
+    // - the possessed one's box is 26 either side of its point, 23 over and 8 under it (kBoxSide, kBoxOver, kBoxUnder);
+    // - a burst 47 off killed a flying Slig, 53..55 off did not: keep his own burst kBurstLeast (62) or more from him;
+    // - a chasing one stands at target x +-80 on its track and throws every 30..37 frames, and there nothing is safe: at its
+    //   level the hit is direct, under it down to 110 a slow grenade (500) clips the box, lower the floor burst does;
+    // - seen facing him on his screen it brakes at 0.4 px a frame less each frame and rests 16..30 frames (its prechase delay)
+    //   before it chases; at the ends of its round it rests 30..60;
+    // - from 92..100 off, 10..20 over its point, his grenade meets its box at every speed in 11..15 frames with the burst
+    //   68..77 from him (at its level only 85..88 works; from 104 on, not at every speed).
+    static constexpr s32 kBoxSide = 26;
+    static constexpr s32 kBoxOver = 23;
+    static constexpr s32 kBoxUnder = 8;
+    static constexpr s32 kBurstLeast = 62;
+    // The foe's grenade, thrown now, touches the box of one at (x, y) (its point): at the slowest, middle or fastest speed.
+    // foeY is the foe's drawn y, its point + 20.
+    static bool InFoeFire(s32 foeX, s32 foeY, bool foeFacesLeft, s32 x, s32 y);
+    // Where a flying Slig going at velX256 comes to rest if it brakes from now (0.4 px a frame less each frame)
+    static s32 FoeRestX(s32 foeX, s32 velX256);
+    // Where to meet one that rests at (restX, restY: its drawn y) facing him: 92..100 in front of it, 10..20 over its point
+    // (its level at 85..100 if there is no room), the first place reachable from which GrenadeMeetsBox holds at 500, 570 and
+    // 640 with the burst kBurstLeast or more off
+    static bool FoeAmbushPlace(s32 restX, s32 restY, bool foeFacesLeft, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& safe = nullptr);
+    // Where a chasing flying Slig on these track lines goes to throw at one whose point is (x, y), as FlyingSlig::sub_436C60 has
+    // it: on a line less steep than 4 in 1, the place on it at his x +-80 when that is on the line and his drawn y (point + 20)
+    // is from the line's top to 150 under its bottom; on a steeper one, the place at his drawn y - 40 when that is on the line
+    // and he is no more than 120 to either side of its first x (10 more on those two bounds, and on the line's y). False: on none
+    // of them, it will not throw. Appends each place it has to `places` when given.
+    static bool FoeStandOff(const std::vector<NavLine>& trackLines, s32 x, s32 y, std::vector<std::pair<s32, s32>>* places);
+    // It can throw at him there and the grenade touches his box (InFoeFire from each stand-off, facing him)
+    static bool FoeCanHit(const std::vector<NavLine>& trackLines, s32 x, s32 y);
+    // The lines of type 8 that make up the track the foe (at foeX, foeY: drawn) is on: the one nearest it, and the lines on
+    // from it and before it by mNext
+    static std::vector<NavLine> FoeTrack(const std::vector<NavLine>& lines, s32 foeX, s32 foeY);
+    // His grenade thrown from (x, y) facing `left` at speed100 meets the box of a flying Slig at foeX, foeY (drawn y): in
+    // how many frames, and how far from him it bursts
+    static bool GrenadeMeetsBox(s32 x, s32 y, bool left, s32 speed100, s32 foeX, s32 foeY, s32& frames, s32& burstOff);
     // The blast of one (a small one: half an explosion's box) about where it went off, against a thing's box
     static constexpr s32 kBlastX = 30;
     static constexpr s32 kBlastUp = 30;

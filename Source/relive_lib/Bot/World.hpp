@@ -264,6 +264,9 @@ struct SligAt final
     s32 mPauseLeftNow = 0;
     // AE: the frames left of its stand on the spot before it turns round (Slig::IdleFramesLeft), 0 when it is not in that
     s32 mIdleLeftNow = 0;
+    // AE: it has been seen standing out a pause facing each way (the bot's own note, Bot::mSligsTurn): it turns where it stands by its
+    // timer. One that never has is no timer Slig, whatever its pauses say.
+    bool mSeenToTurn = false;
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;

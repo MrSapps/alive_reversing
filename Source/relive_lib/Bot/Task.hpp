@@ -1771,6 +1771,17 @@ public:
     // to be up and off it (there, the one whose beat on the floor below ends at 1912: it shot him at 2087,1738 as
     // he came up). why: the Slig waited for.
     static bool UpBehind(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // The wait for the Sligs of a ledge to turn away goes on for 1500 frames at most, then he goes up
+    static bool LedgeWaitOn(s32 waits, bool go, s32 comes)
+    {
+        return waits < 1500 && (!go || comes < 60);
+    }
+    // AE, saving them all: whether every Slig that turns where it stands by its timer has its back to him for as long as each
+    // step of the way from cur sees him (what the long comment at its definition says). why: the Slig that does not
+    static bool TimedSligsClear(const World& world, const NavGraph& nav, s32 cur, const std::vector<s32>& path, std::string& why);
+    // AE, saving them: whether a Slig on the floor of the next hoist up lets him come up to its ledge at x (it walks away for long
+    // enough). A Slig that turns where it stands by its timer has no beat to walk, and is TimedSligsClear's, not this one's: true.
+    static bool NextHoistSligClear(const SligAt& slig, s32 x);
     // From that cell, with such a guard between him and a hoist three cells on that faces him: where the running
     // jump that catches the hoist takes off (0: no such jump). Measured in the Barracks' first path, from a stand
     // at 2087,1739 behind the guard at 2137: the run is one he can jump from two cells on (off at 2137, the hop
@@ -2439,6 +2450,9 @@ private:
     // Hung under a Slig that stands guard: the frames waited for it to turn its back, and whether that was said
     s32 mHangWaits = 0;
     bool mHangSaid = false;
+    // (AE save_all: the way on from the ledge he hangs under, for the Sligs that turn where they stand, TimedSligsClear)
+    s32 mHangRestTop = -1;
+    std::vector<s32> mHangRest;
     s32 mLiftGlide = 0;
     // AE, saving Mudokons: the screen of a lift's stop last turned back from for its Sligs in the background, and when
     std::map<s32, s32> mLiftFaced;
@@ -4309,6 +4323,12 @@ public:
     ~FlierBombTask() override;
     // How long a spawner that went off with its flying Slig is waited for before its lever is asked of the plan again
     // (-1: not given up on). With a flying Slig about it is the other's to be waited for, when saving Mudokons.
+    // The foe-fire rules (a grenade place and an ambush place out of the other flying Slig's fire) are for an errand to pull a
+    // lever; one to burst a SecurityOrb or for Sligs keeps the plain pick.
+    static bool FireRulesApply(bool lever, bool orb)
+    {
+        return lever && !orb;
+    }
     static s32 SpawnerOffWait(bool saves, bool fliersAbout, bool othersOnly)
     {
         if (!fliersAbout)
@@ -4493,6 +4513,13 @@ private:
     // (AE, saving them, the Brewery's path 9: the same for the lever it is to pull, with the other flying Slig on its round
     // there)
     bool mLeverDash = false;
+    // (saving them: the dash begun because a foe hangs and there is no place to throw at it from that it can not hit; and where the
+    // flying Slig last was, for where it is lost)
+    bool mDashHang = false;
+    s32 mDashHangFrames = 0;
+    s32 mLastFlownX = 0;
+    s32 mLastFlownY = 0;
+    bool mLastFlownSet = false;
     s32 mLeverDashFrames = 0;
     s32 mLeverHold = 0;
     s32 mLeverHoldX = 0;

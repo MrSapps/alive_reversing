@@ -637,6 +637,29 @@ public:
         const auto it = mFlierLostHops.find({mAbe.mLevel, mAbe.mPath});
         return it == mFlierLostHops.end() ? kNone : it->second;
     }
+    // AE, saving them: where the flying Slig he had was when it was lost, for this level and path, kept past the rewinds: a place
+    // within 40 of one is not a throw or a waiting place again
+    void NoteFlierLostAt(s32 x, s32 y)
+    {
+        mFlierLostAts[{mAbe.mLevel, mAbe.mPath}].push_back({x, y});
+    }
+    const std::vector<std::pair<s32, s32>>& FlierLostAts() const
+    {
+        static const std::vector<std::pair<s32, s32>> kNone;
+        const auto it = mFlierLostAts.find({mAbe.mLevel, mAbe.mPath});
+        return it == mFlierLostAts.end() ? kNone : it->second;
+    }
+    static bool PlaceWasLost(const std::vector<std::pair<s32, s32>>& lost, s32 x, s32 y, s32 tol = 40)
+    {
+        for (const auto& p : lost)
+        {
+            if (std::abs(p.first - x) <= tol && std::abs(p.second - y) <= tol)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // Whether a hop from (fromX, fromY) to (toX, toY) is one of these, both ends within tol (that direction only)
     static bool HopWasLost(const std::vector<FlierLostHop>& lost, s32 fromX, s32 fromY, s32 toX, s32 toY, s32 tol = 30)
     {
@@ -899,22 +922,66 @@ public:
     {
         return saveGoalsWithNoPlanNow > saveGoalsWithNoPlanBefore && rewindsUsed < cap;
     }
+    // The lifts' places after a rewind: the save's, one that is not in it is dropped (LiftAtStop then takes its start)
+    static std::vector<LiftAt> LiftsAfterRewind(const std::vector<LiftAt>& saved)
+    {
+        return saved;
+    }
     // The loss rewinds are counted by path when saving them (8 a path), else all together under 0
     static s32 LossRewindKey(bool saves, s32 level, s32 path)
     {
         return saves ? level * 1000 + path : 0;
+    }
+    // The save a loss is rewound to: the last made 20 frames or more before it, and one further back for each try before
+    // that ended on the same frame (the hold of the tries did nothing, the lost thing came at the same frame: it was the same
+    // try over again). -1 when there is none.
+    // (notAfter, when not 0: a save made inside the task that lost it holds the world half-way through it and the plan from
+    // there is another one, so the last save made at or before the frame the task began, the first if none is, and the tries
+    // that ended on the same frame further back from that)
+    static s32 LossRewindTarget(const std::vector<s32>& saveFrames, s32 killFrame, s32 sameKillTries, s32 notAfter = 0)
+    {
+        s32 at = -1;
+        for (size_t i = 0; i < saveFrames.size(); i++)
+        {
+            if (saveFrames[i] + 20 <= killFrame && (notAfter == 0 || saveFrames[i] <= notAfter))
+            {
+                at = static_cast<s32>(i);
+            }
+        }
+        if (at < 0 && notAfter != 0 && !saveFrames.empty() && saveFrames[0] + 20 <= killFrame)
+        {
+            at = 0;
+        }
+        return at < 0 ? -1 : std::max(0, at - sameKillTries);
+    }
+    // The frame the last flying Slig went from the world, when none of them was his (0: none gone, or one still about, or
+    // possessed): `was` kept while there are none, set to `frame` on the frame the last one went
+    static u32 FliersGoneAt(u32 was, bool anyBefore, bool anyNow, bool flownNow, u32 frame)
+    {
+        if (anyNow || flownNow)
+        {
+            return 0;
+        }
+        return anyBefore ? frame : was;
+    }
+    u32 FliersGoneAt() const
+    {
+        return mFliersGoneAt;
     }
     void NoteFlierLoss(u32 at)
     {
         mFlierLossAt = at;
         mFlierLossAction = mTaskAction;
         mFlierLossMisses = mSaveMissesAtTaskStart;
+        mFlierLossTaskBegan = mTaskBeganAt;
     }
-    // (at: when it was lost, where that is not a Mudokon's death, which is seen as it happens)
-    void WantLossRewind(u32 at = 0)
+    // (at: when it was lost, where that is not a Mudokon's death, which is seen as it happens; notAfter: the frame of the task
+    // that lost it, which the rewind goes back to before, 0 for none)
+    void WantLossRewind(u32 at = 0, u32 notAfter = 0)
     {
         mLossRewind = true;
         mLossAction = mTaskAction;
+        mLossNotAfter = notAfter;
         if (at != 0)
         {
             mKillFrame = at;
@@ -1237,7 +1304,10 @@ private:
     void RewindLoss(BaseMap& map);
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
+    static bool TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath);
     bool GiveUpTrip(BaseMap& map, const std::string& why);
+    // AE: the Sligs seen to stand out a pause facing left (bit 1) and right (bit 2), by path and id (SligAt::mSeenToTurn)
+    std::map<std::pair<s32, u32>, s32> mSligsTurn;
     // AE, saving them: Zulag 1's rescue under way (its Mudokons not all out, not given up on yet)
     bool ZulagOneTrying() const;
     // and given up: back to the first save in the path, its Mudokons left as before (ZulagOneSpent). False with no such save.
@@ -1365,11 +1435,20 @@ private:
     std::string mLossAction;
     // (by path when saving them, under key 0 for all otherwise: LossRewindKey)
     std::map<s32, s32> mLossRewinds;
+    // (the frame of the last loss rewound and the tries in a row that came at that same frame, by the same key)
+    std::map<s32, s32> mLossRewindKillFrame;
+    std::map<s32, s32> mLossRewindSame;
     // (AE, saving them: the Save goals that had no plan in the last planning pass, and as they were when the task began; a flying
     // Slig lost with its spawner off, where and what it was doing, and the goals with no plan then)
     s32 mSaveMisses = 0;
     s32 mSaveMissesAtTaskStart = 0;
     u32 mFlierLossAt = 0;
+    u32 mFlierLossTaskBegan = 0;
+    u32 mLossNotAfter = 0;
+    // The frame the task now at began, and the frame the last flying Slig of the world went with none of them his
+    u32 mTaskBeganAt = 0;
+    u32 mFliersGoneAt = 0;
+    bool mAnyFliersBefore = false;
     std::string mFlierLossAction;
     s32 mFlierLossMisses = 0;
     // The frame the count of Mudokons killed last went up
@@ -1475,6 +1554,7 @@ private:
     // AE, saving them: the hops from cover to cover that lost the flying Slig, by level and path, past the rewinds
     // (FlierBombTask: a hop that lost it is not flown again)
     std::map<std::pair<s32, s32>, std::vector<FlierLostHop>> mFlierLostHops;
+    std::map<std::pair<s32, s32>, std::vector<std::pair<s32, s32>>> mFlierLostAts;
     // AO: deaths while stocking up before leaving, by path (level x 1000 + path), past the rewinds: a stock that keeps
     // killing him is done without (PlanAndAct). And whether the goal in hand is such a stock.
     std::map<s32, s32> mStockDeaths;
@@ -1612,6 +1692,8 @@ private:
     {
         // The gates taken for gone for good as it was made (World::mGatesGone)
         std::map<s32, s32> mGatesGone;
+        // Where the lifts were last seen as it was made (World::mLiftsSeen)
+        std::vector<LiftAt> mLiftsSeen;
         // The slap locks taken for slapped as it was made (World::mLocksSlapped)
         std::set<u32> mLocksSlapped;
         Checkpoint mCheckpoint;

@@ -166,11 +166,14 @@ bool FlierFlight::OrbThrowPlace(s32 orbX, s32 orbY, s32 firstSide, const std::fu
     return false;
 }
 
-bool FlierFlight::FoeThrowPlace(s32 foeX, s32 foeY, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y)
+bool FlierFlight::FoeThrowPlace(s32 foeX, s32 foeY, bool foeFacesLeft, s32 side, s32 minDx, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& safe)
 {
-    for (s32 dx = std::max(minDx, 80); dx <= 180; dx += 10)
+    // (in front of it: in its line of fire, and its blast reaches no nearer than 100. Only from above its line, where the
+    // grenade drops onto it: Brewery's Zulag 2, thrown from 81 in front at its height it was gone 5 frames on)
+    const bool inFront = (side < 0) == foeFacesLeft;
+    for (s32 dx = std::max(minDx, inFront ? 100 : 80); dx <= 180; dx += 10)
     {
-        for (s32 dy = 0; dy >= -70; dy -= 10)
+        for (s32 dy = inFront ? -40 : 0; dy >= -70; dy -= 10)
         {
             const s32 cx = foeX + side * dx;
             const s32 cy = foeY + dy;
@@ -180,7 +183,223 @@ bool FlierFlight::FoeThrowPlace(s32 foeX, s32 foeY, s32 side, s32 minDx, const s
                 s32 gy = 0;
                 // (a place right of it throws left, at it)
                 GrenadeAt(cx, cy, side > 0, t, gx, gy);
-                if (std::abs(gx - foeX) <= 12 && gy >= foeY - 18 && gy <= foeY + 4 && reachable(cx, cy))
+                if (std::abs(gx - foeX) <= 12 && gy >= foeY - 18 && gy <= foeY + 4 && reachable(cx, cy) && (!safe || safe(cx, cy)))
+                {
+                    x = cx;
+                    y = cy;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool FlierFlight::FoeStandOff(const std::vector<NavLine>& trackLines, s32 x, s32 y, std::vector<std::pair<s32, s32>>* places)
+{
+    static constexpr s32 kMargin = 10;
+    const s32 drawn = y + kBody;
+    bool any = false;
+    for (const NavLine& l : trackLines)
+    {
+        const s32 dx = std::abs(l.mX2 - l.mX1);
+        const s32 dy = std::abs(l.mY2 - l.mY1);
+        const s32 top = std::min(l.mY1, l.mY2);
+        const s32 bottom = std::max(l.mY1, l.mY2);
+        const bool steep = dx == 0 || dy / dx >= 4;
+        if (steep)
+        {
+            // (40 over him, and he no more than 120 to either side of the line's first x)
+            const s32 sy = drawn - 40;
+            if (std::abs(x - l.mX1) <= 120 + kMargin && sy >= top - kMargin && sy <= bottom + kMargin)
+            {
+                const s32 sx = dy == 0 ? l.mX1 : l.mX1 + (sy - l.mY1) * (l.mX2 - l.mX1) / (l.mY2 - l.mY1);
+                any = true;
+                if (places)
+                {
+                    places->push_back({sx, sy});
+                }
+            }
+        }
+        else if (drawn >= top - kMargin && drawn <= bottom + 150 + kMargin)
+        {
+            const s32 left = std::min(l.mX1, l.mX2);
+            const s32 right = std::max(l.mX1, l.mX2);
+            for (const s32 side : {-80, 80})
+            {
+                const s32 sx = x + side;
+                if (sx >= left && sx <= right)
+                {
+                    const s32 sy = l.mY1 + (sx - l.mX1) * (l.mY2 - l.mY1) / (l.mX2 - l.mX1);
+                    any = true;
+                    if (places)
+                    {
+                        places->push_back({sx, sy});
+                    }
+                }
+            }
+        }
+    }
+    return any;
+}
+
+bool FlierFlight::FoeCanHit(const std::vector<NavLine>& trackLines, s32 x, s32 y)
+{
+    std::vector<std::pair<s32, s32>> places;
+    if (!FoeStandOff(trackLines, x, y, &places))
+    {
+        return false;
+    }
+    for (const auto& p : places)
+    {
+        // (its drawn y is its point + 20; it faces him)
+        if (InFoeFire(p.first, p.second + kBody, p.first > x, x, y))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<NavLine> FlierFlight::FoeTrack(const std::vector<NavLine>& lines, s32 foeX, s32 foeY)
+{
+    std::vector<NavLine> track;
+    s64 bestFar = -1;
+    s32 start = -1;
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        const NavLine& l = lines[i];
+        if (l.mType != 8)
+        {
+            continue;
+        }
+        // (the distance to the segment, squared)
+        const s64 ex = static_cast<s64>(l.mX2) - l.mX1;
+        const s64 ey = static_cast<s64>(l.mY2) - l.mY1;
+        const s64 len = ex * ex + ey * ey;
+        s64 t = len == 0 ? 0 : ((static_cast<s64>(foeX) - l.mX1) * ex + (static_cast<s64>(foeY - kBody) - l.mY1) * ey) * 1000 / len;
+        t = std::max<s64>(0, std::min<s64>(1000, t));
+        const s64 px = l.mX1 + ex * t / 1000 - foeX;
+        const s64 py = l.mY1 + ey * t / 1000 - (foeY - kBody);
+        const s64 far = px * px + py * py;
+        if (bestFar < 0 || far < bestFar)
+        {
+            bestFar = far;
+            start = static_cast<s32>(i);
+        }
+    }
+    if (start < 0)
+    {
+        return track;
+    }
+    std::vector<bool> taken(lines.size(), false);
+    // (on by mNext, then the ones before)
+    for (s32 at = start; at >= 0 && at < static_cast<s32>(lines.size()) && !taken[at]; at = lines[at].mNext)
+    {
+        taken[at] = true;
+        track.push_back(lines[at]);
+    }
+    for (bool grew = true; grew;)
+    {
+        grew = false;
+        for (size_t i = 0; i < lines.size(); i++)
+        {
+            if (!taken[i] && lines[i].mType == 8 && lines[i].mNext >= 0 && lines[i].mNext < static_cast<s32>(lines.size()) && taken[lines[i].mNext])
+            {
+                taken[i] = true;
+                track.push_back(lines[i]);
+                grew = true;
+            }
+        }
+    }
+    return track;
+}
+
+static constexpr s32 kFoeSpeeds[] = {500, 570, 640};
+
+bool FlierFlight::InFoeFire(s32 foeX, s32 foeY, bool foeFacesLeft, s32 x, s32 y)
+{
+    for (const s32 speed : kFoeSpeeds)
+    {
+        for (s32 t = 1; t <= 45; t++)
+        {
+            s32 gx = 0;
+            s32 gy = 0;
+            GrenadeAt(foeX, foeY - kBody, foeFacesLeft, t, speed, gx, gy);
+            if (std::abs(gx - x) <= kBoxSide && gy >= y - kBoxOver && gy <= y + kBoxUnder)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+s32 FlierFlight::FoeRestX(s32 foeX, s32 velX256)
+{
+    // (in hundredths of a pixel a frame, less 0.4 a frame, moving on what is left)
+    s32 v = std::abs(velX256) * 100 / 256;
+    s32 along = 0;
+    while (v > 40)
+    {
+        v -= 40;
+        along += v;
+    }
+    return foeX + (velX256 < 0 ? -1 : 1) * (along / 100);
+}
+
+bool FlierFlight::GrenadeMeetsBox(s32 x, s32 y, bool left, s32 speed100, s32 foeX, s32 foeY, s32& frames, s32& burstOff)
+{
+    const s32 point = foeY - kBody;
+    for (s32 t = 1; t <= 45; t++)
+    {
+        s32 gx = 0;
+        s32 gy = 0;
+        GrenadeAt(x, y, left, t, speed100, gx, gy);
+        if (std::abs(gx - foeX) <= kBoxSide && gy >= point - kBoxOver && gy <= point + kBoxUnder)
+        {
+            frames = t;
+            burstOff = std::abs(gx - x);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FlierFlight::FoeAmbushPlace(s32 restX, s32 restY, bool foeFacesLeft, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& safe)
+{
+    const s32 point = restY - kBody;
+    // (in front of it: it faces left, he is on its left and throws right)
+    const s32 side = foeFacesLeft ? -1 : 1;
+    const auto holds = [&](s32 cx, s32 cy)
+    {
+        for (const s32 speed : kFoeSpeeds)
+        {
+            s32 frames = 0;
+            s32 burstOff = 0;
+            if (!GrenadeMeetsBox(cx, cy, side > 0, speed, restX, restY, frames, burstOff) || burstOff < kBurstLeast)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    // (over its point first and out of its fire, the highest first: late there, its grenade goes under him and his still meets
+    // it; then in its fire, then its level)
+    for (s32 pass = 0; pass < 3; pass++)
+    {
+        const bool level = pass == 2;
+        for (s32 dx = level ? 85 : 92; dx <= 100; dx++)
+        {
+            for (s32 dy = level ? 0 : (pass == 0 ? 20 : 10); level ? dy <= 0 : (pass == 0 ? dy >= 10 : dy <= 20); dy += (pass == 0 ? -2 : 2))
+            {
+                const s32 cx = restX + side * dx;
+                const s32 cy = point - dy;
+                if (pass == 0 && InFoeFire(restX, restY, foeFacesLeft, cx, cy))
+                {
+                    continue;
+                }
+                if (holds(cx, cy) && (!safe || safe(cx, cy)) && reachable(cx, cy))
                 {
                     x = cx;
                     y = cy;

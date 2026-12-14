@@ -10882,6 +10882,175 @@ static void FlyAFrame(s32& x, s32& y, s32& velX, s32& velY, u32 held)
     y += velY;
 }
 
+TEST(BotFlierFlight, FlierFlight_InFoeFire_AtItsLevelEightyInFront)
+{
+    EXPECT_TRUE(Bot::FlierFlight::InFoeFire(2378, 1125, true, 2303, 1113));
+    EXPECT_FALSE(Bot::FlierFlight::InFoeFire(2489, 1126, true, 2305, 1150));
+    EXPECT_FALSE(Bot::FlierFlight::InFoeFire(2378, 1125, true, 2460, 1113));
+}
+
+TEST(BotFlierFlight, FlierFlight_InFoeFire_UnderAStandOffFoe)
+{
+    for (const s32 under : {40, 60, 75, 90, 110})
+    {
+        EXPECT_TRUE(Bot::FlierFlight::InFoeFire(2388, 1125, true, 2308, 1105 + under)) << under;
+    }
+    EXPECT_FALSE(Bot::FlierFlight::InFoeFire(2388, 1125, true, 2308, 1105 + 125));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeRestX_BrakesAtPointFour)
+{
+    EXPECT_NEAR(Bot::FlierFlight::FoeRestX(2600, -2458), 2490, 6);
+    EXPECT_NEAR(Bot::FlierFlight::FoeRestX(2000, 2458), 2110, 6);
+    EXPECT_EQ(Bot::FlierFlight::FoeRestX(2000, 0), 2000);
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeAmbushPlace_NinetyFiveOffAndOver)
+{
+    s32 x = 0;
+    s32 y = 0;
+    ASSERT_TRUE(Bot::FlierFlight::FoeAmbushPlace(2490, 1126, true, [](s32, s32) { return true; }, x, y));
+    EXPECT_GE(x, 2390);
+    EXPECT_LE(x, 2398);
+    EXPECT_GE(y, 1086);
+    EXPECT_LE(y, 1096);
+    for (const s32 speed : {500, 570, 640})
+    {
+        s32 frames = 0;
+        s32 burstOff = 0;
+        EXPECT_TRUE(Bot::FlierFlight::GrenadeMeetsBox(x, y, false, speed, 2490, 1126, frames, burstOff)) << speed;
+        EXPECT_GE(burstOff, 62);
+        EXPECT_GE(frames, 11);
+        EXPECT_LE(frames, 15);
+    }
+    // nothing over its level reachable: its level, 85..88 in front
+    ASSERT_TRUE(Bot::FlierFlight::FoeAmbushPlace(2490, 1126, true, [](s32, s32 ty) { return ty >= 1106; }, x, y));
+    EXPECT_EQ(y, 1106);
+    EXPECT_GE(x, 2490 - 88);
+    EXPECT_LE(x, 2490 - 85);
+    EXPECT_FALSE(Bot::FlierFlight::FoeAmbushPlace(2490, 1126, true, [](s32, s32) { return false; }, x, y));
+}
+
+TEST(BotFlierFlight, FlierFlight_GrenadeMeetsBox_NotFromAHundredAndTenAtItsLevel)
+{
+    for (const s32 speed : {500, 570, 640})
+    {
+        s32 frames = 0;
+        s32 burstOff = 0;
+        EXPECT_FALSE(Bot::FlierFlight::GrenadeMeetsBox(2380, 1106, false, speed, 2490, 1126, frames, burstOff)) << speed;
+    }
+}
+
+static std::vector<Bot::NavLine> FoeTrackL()
+{
+    std::vector<Bot::NavLine> lines(3);
+    lines[0] = {2493, 292, 2455, 375, 8, -1};
+    lines[1] = {2455, 375, 2403, 367, 8, -1};
+    lines[2] = {2403, 367, 2387, 303, 8, -1};
+    return lines;
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeStandOff_SteepLineSitsFortyOverHim)
+{
+    const auto l = FoeTrackL();
+    std::vector<std::pair<s32, s32>> at;
+    ASSERT_TRUE(Bot::FlierFlight::FoeStandOff(l, 2283, 325, &at));
+    ASSERT_EQ(at.size(), 1u);
+    EXPECT_GE(at[0].first, 2387);
+    EXPECT_LE(at[0].first, 2390);
+    EXPECT_NEAR(at[0].second, 305, 1);
+    EXPECT_FALSE(Bot::FlierFlight::FoeStandOff(l, 2265, 325, nullptr));
+    EXPECT_TRUE(Bot::FlierFlight::FoeStandOff(l, 2316, 327, nullptr));
+    EXPECT_FALSE(Bot::FlierFlight::FoeStandOff(l, 2320, 305, nullptr));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeStandOff_GentleLineEightyBeside)
+{
+    const auto l = FoeTrackL();
+    std::vector<std::pair<s32, s32>> at;
+    ASSERT_TRUE(Bot::FlierFlight::FoeStandOff(l, 2541, 313, &at));
+    EXPECT_EQ(at[0].first, 2461);
+    EXPECT_NEAR(at[0].second, 362, 1);
+    at.clear();
+    ASSERT_TRUE(Bot::FlierFlight::FoeStandOff(l, 2385, 305, &at));
+    EXPECT_EQ(at[0].first, 2465);
+    std::vector<Bot::NavLine> flat = {{2746, 1116, 2175, 1100, 8, -1}};
+    at.clear();
+    ASSERT_TRUE(Bot::FlierFlight::FoeStandOff(flat, 2303, 1113, &at));
+    bool found = false;
+    for (const auto& p : at)
+    {
+        found = found || (p.first == 2383 && std::abs(p.second - 1106) <= 1);
+    }
+    EXPECT_TRUE(found);
+    // the line ending at 2390: no place at 2383 on it (nor at 2223)
+    std::vector<Bot::NavLine> shortLine = {{2746, 1116, 2390, 1105, 8, -1}};
+    EXPECT_FALSE(Bot::FlierFlight::FoeStandOff(shortLine, 2303, 1113, nullptr));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeCanHit_NotUnderTheCeilingOfTheCageRoom)
+{
+    const auto l = FoeTrackL();
+    for (s32 x = 2300; x <= 2364; x++)
+    {
+        EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, 303)) << x;
+        EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, 308)) << x;
+    }
+    EXPECT_TRUE(Bot::FlierFlight::FoeCanHit(l, 2308, 327));
+    EXPECT_TRUE(Bot::FlierFlight::FoeCanHit(l, 2471, 339));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeThrowPlace_SkipsWhatItCanHit)
+{
+    const auto l = FoeTrackL();
+    const auto always = [](s32, s32) { return true; };
+    const auto safe = [&l](s32 x, s32 y) { return !Bot::FlierFlight::FoeCanHit(l, x, y); };
+    s32 x = 0;
+    s32 y = 0;
+    ASSERT_TRUE(Bot::FlierFlight::FoeThrowPlace(2390, 335, true, -1, 80, always, x, y));
+    s32 sx = 0;
+    s32 sy = 0;
+    if (Bot::FlierFlight::FoeThrowPlace(2390, 335, true, -1, 80, always, sx, sy, safe))
+    {
+        EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, sx, sy));
+    }
+    EXPECT_FALSE(Bot::FlierFlight::FoeThrowPlace(2390, 335, true, -1, 80, always, sx, sy, [](s32, s32) { return false; }));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeTrack_TheLinesOnFromTheNearest)
+{
+    auto l = FoeTrackL();
+    l[0].mNext = 1;
+    l[1].mNext = 2;
+    l.push_back({0, 0, 50, 0, 8, -1});
+    l.push_back({2000, 2000, 2100, 2000, 4, -1});
+    EXPECT_EQ(Bot::FlierFlight::FoeTrack(l, 2475, 320).size(), 3u);
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeAmbushPlace_NotInItsFire)
+{
+    s32 x = 0;
+    s32 y = 0;
+    ASSERT_TRUE(Bot::FlierFlight::FoeAmbushPlace(2490, 1128, true, [](s32, s32) { return true; }, x, y));
+    EXPECT_FALSE(Bot::FlierFlight::InFoeFire(2490, 1128, true, x, y));
+    for (const s32 speed : {500, 570, 640})
+    {
+        s32 frames = 0;
+        s32 burstOff = 0;
+        EXPECT_TRUE(Bot::FlierFlight::GrenadeMeetsBox(x, y, false, speed, 2490, 1128, frames, burstOff)) << speed;
+    }
+    EXPECT_TRUE(Bot::FlierFlight::InFoeFire(2490, 1128, true, 2396, 1098));
+}
+
+TEST(BotLossRewind, Bot_FlierLostAt_NotAPlaceAgain)
+{
+    const std::vector<std::pair<s32, s32>> lost = {{2308, 327}, {2471, 339}};
+    EXPECT_TRUE(::Bot::Bot::PlaceWasLost(lost, 2310, 330));
+    EXPECT_TRUE(::Bot::Bot::PlaceWasLost(lost, 2471, 379));
+    EXPECT_FALSE(::Bot::Bot::PlaceWasLost(lost, 2308, 400));
+    EXPECT_FALSE(::Bot::Bot::PlaceWasLost({}, 2308, 327));
+}
+
 TEST(BotFlierFlight, AHeldDirectionSpeedsItUpAndTheFasterItGoesTheMoreItLoses)
 {
     s32 velX = 0;
@@ -18184,6 +18353,14 @@ TEST(BotFlierSpawner, ASpawnerOffAfterALossIsWaitedForAsLongWithNoFlyingSligAbou
     ASSERT_EQ(::Bot::FlierBombTask::SpawnerOffWait(false, true, false), -1);
 }
 
+TEST(BotFlierSpawner, TheFoeFireRulesAreForALeverErrandOnly)
+{
+    ASSERT_TRUE(::Bot::FlierBombTask::FireRulesApply(true, false));
+    ASSERT_FALSE(::Bot::FlierBombTask::FireRulesApply(false, true));
+    ASSERT_FALSE(::Bot::FlierBombTask::FireRulesApply(false, false));
+    ASSERT_FALSE(::Bot::FlierBombTask::FireRulesApply(true, true));
+}
+
 TEST(BotFlierSpawner, AFlyingSligIsKeptOnlyForThePlansVeryNextStep)
 {
     const std::vector<std::string> far = {"Open SligLock#9002 sw181 with the flying Slig of FlierSpawner#9001", "Cross walk 1237,980->1262,980",
@@ -18443,6 +18620,10 @@ struct BotTestAccess
     static bool GivenUp(const ::Bot::Bot& bot, s32 key, u32 id)
     {
         return bot.mGoalsGivenUp.count({key, "Save Mudokon#" + std::to_string(id)}) != 0;
+    }
+    static bool TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath)
+    {
+        return ::Bot::Bot::TripOnTheWay(level, path, entryPath);
     }
 };
 } // namespace Bot
@@ -19284,7 +19465,7 @@ TEST(BotFlierFlight, AFlyingSligThatHangsStillIsThrownAtFromWhereTheGrenadeMeets
     {
         s32 x = 0;
         s32 y = 0;
-        ASSERT_TRUE(::Bot::FlierFlight::FoeThrowPlace(2390, 335, side, 80, always, x, y));
+        ASSERT_TRUE(::Bot::FlierFlight::FoeThrowPlace(2390, 335, side > 0, side, 80, always, x, y));
         EXPECT_GE(std::abs(x - 2390), 80);
         EXPECT_EQ((x - 2390) < 0, side < 0);
         bool met = false;
@@ -19296,7 +19477,7 @@ TEST(BotFlierFlight, AFlyingSligThatHangsStillIsThrownAtFromWhereTheGrenadeMeets
             met = met || (std::abs(gx - 2390) <= 12 && gy >= 335 - 18 && gy <= 335 + 4);
         }
         EXPECT_TRUE(met);
-        EXPECT_FALSE(::Bot::FlierFlight::FoeThrowPlace(2390, 335, side, 80, never, x, y));
+        EXPECT_FALSE(::Bot::FlierFlight::FoeThrowPlace(2390, 335, side > 0, side, 80, never, x, y));
     }
     // 118 off at 2272,328: no frame of the grenade meets it (why it was never thrown there)
     for (s32 t = 3; t <= 18; t++)
@@ -19319,6 +19500,58 @@ TEST(BotLossRewind, AFlyingSligLostWithItsSpawnerOffIsRewoundOnlyWhenItCostsMudo
     ASSERT_TRUE(::Bot::Bot::LossCostsMudokons(0, 5, 0, 8));
     ASSERT_FALSE(::Bot::Bot::LossCostsMudokons(2, 2, 0, 8));
     ASSERT_FALSE(::Bot::Bot::LossCostsMudokons(0, 5, 8, 8));
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeThrowPlace_NotInFrontAtItsHeight)
+{
+    const auto always = [](s32, s32) { return true; };
+    s32 x = 0;
+    s32 y = 0;
+    // foe at 2388,327 facing left, a place free to fly to anywhere: right of it (behind), or left from above its line and 100 off
+    ASSERT_TRUE(::Bot::FlierFlight::FoeThrowPlace(2388, 327, true, -1, 80, always, x, y));
+    EXPECT_LE(y, 327 - 40);
+    EXPECT_GE(2388 - x, 100);
+    ASSERT_TRUE(::Bot::FlierFlight::FoeThrowPlace(2388, 327, true, 1, 80, always, x, y));
+    EXPECT_GT(x, 2388);
+    // only places on its side at its height or under 100 off: none
+    const auto atItsHeight = [](s32 tx, s32 ty) { return tx < 2388 && ty > 327 - 40; };
+    EXPECT_FALSE(::Bot::FlierFlight::FoeThrowPlace(2388, 327, true, -1, 80, atItsHeight, x, y));
+}
+
+TEST(BotLossRewind, Bot_LossRewind_SameKillFrameGoesFurtherBack)
+{
+    const std::vector<s32> saves = {100, 400, 700, 1000};
+    // the kill at 1010: the save at 1000 is under 20 before it, so 700
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 0), 2);
+    // the same frame again: one further back, and again, down to the first
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 1), 1);
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 2), 0);
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 9), 0);
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 50, 0), -1);
+}
+
+TEST(BotLossRewind, Bot_LossRewind_GoesBackToBeforeTheTaskBegan)
+{
+    const std::vector<s32> saves = {100, 400, 700, 1000};
+    // the kill at 1010, the task began at 650: the save at 400, not 700
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 0, 650), 1);
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 1, 650), 0);
+    // none that early: the first
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 0, 50), 0);
+    // not asked for: as it was
+    EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 0, 0), 2);
+}
+
+TEST(BotLossRewind, Bot_FliersGone_NotedWhenNoneWasHis)
+{
+    // some -> none at f=500
+    EXPECT_EQ(::Bot::Bot::FliersGoneAt(0, true, false, false, 500), 500u);
+    // one possessed: none gone
+    EXPECT_EQ(::Bot::Bot::FliersGoneAt(0, true, false, true, 500), 0u);
+    // none -> none keeps it
+    EXPECT_EQ(::Bot::Bot::FliersGoneAt(500, false, false, false, 600), 500u);
+    // one about again: cleared
+    EXPECT_EQ(::Bot::Bot::FliersGoneAt(500, false, true, false, 600), 0u);
 }
 
 TEST(BotLossRewind, LossRewindsAreCountedByPathWhenSavingMudokons)
@@ -19705,4 +19938,253 @@ TEST(BotAoSaves, StuckWithNoPlanGivesUpTheMudokonsNotYetSavedAndGoesBackToThePat
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 9006));
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 10007));
     EXPECT_FALSE(BotTestAccess::GivenUp(bot, 0, 8011));
+}
+
+// ---- Zulag 4's Sligs that turn where they stand ----
+
+// Two floors at 339 and 309 with a hoist of 2180 between them and a way on along the upper one
+static NavInput TimerSligHoists()
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(2100, 339, 2300, 339, 0));
+    in.mLines.push_back(Line(2100, 309, 2300, 309, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 2168, 309, 2192, 334));
+    return in;
+}
+
+// A Slig that turns where it stands: no beat, its pauses 80 and 80
+static SligAt TimerSlig(s32 y, bool facingLeft, s32 idleLeft)
+{
+    SligAt slig = GuardAt(2206, y, facingLeft, 0);
+    slig.mIdleLeftNow = idleLeft;
+    slig.mPauseLeft = 80;
+    slig.mPauseRight = 80;
+    slig.mSeenToTurn = true;
+    return slig;
+}
+
+TEST(BotGoTo, NextHoistRule_LeavesTimerSligsToTheTimedRule)
+{
+    // facing him, with its pause just begun: the next hoist's rule waits for a Slig that walks a beat, not for one that has none
+    SligAt timer = TimerSlig(308, true, 100);
+    EXPECT_TRUE(GoToTask::NextHoistSligClear(timer, 2180));
+    SligAt beat = timer;
+    beat.mBeatMin = 1900;
+    beat.mBeatMax = 2500;
+    EXPECT_FALSE(GoToTask::NextHoistSligClear(beat, 2180));
+}
+
+TEST(BotGoTo, TimedSligsClear_FromTheHang)
+{
+    NavGraph g;
+    g.Build(TimerSligHoists());
+    const s32 top = g.NodeAt(2180, 309, false);
+    const s32 on = g.NodeAt(2260, 309, false);
+    ASSERT_GE(top, 0) << g.Text();
+    ASSERT_GE(on, 0);
+    ASSERT_NE(top, on);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(top, on, nullptr, path)) << g.Text();
+    ASSERT_FALSE(path.empty());
+    World world;
+    // the lower one turned away 5 frames ago with 95 left, the upper one has its back to him with 95 left
+    world.mSligs = {TimerSlig(338, false, 95), TimerSlig(308, false, 95)};
+    std::string why;
+    EXPECT_TRUE(GoToTask::TimedSligsClear(world, g, top, path, why)) << why;
+    // the upper one with its back turned for 20 more frames only: it faces him before he is across
+    world.mSligs[1] = TimerSlig(308, false, 20);
+    EXPECT_FALSE(GoToTask::TimedSligsClear(world, g, top, path, why));
+    EXPECT_FALSE(why.empty());
+}
+
+TEST(BotGoTo, TimedSligsClear_HopOntoTheSligsFloor)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 25, 100, 0));
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 100, 100, 124, 124);
+    ledge.mA = 1;
+    ledge.mDir = 1;
+    in.mFeatures.push_back(ledge);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(12, 100, false);
+    const s32 to = g.NodeAt(112, 100, false);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(from, to, nullptr, path)) << g.Text();
+    ASSERT_EQ(g.Edges()[path[0]].mKind, EdgeKind::eHop);
+    World world;
+    SligAt slig = TimerSlig(100, true, 0);
+    slig.mX = 150;
+    world.mSligs = {slig};
+    std::string why;
+    EXPECT_FALSE(GoToTask::TimedSligsClear(world, g, from, path, why));
+    // with its back to him for a long time
+    world.mSligs[0] = TimerSlig(100, false, 200);
+    world.mSligs[0].mX = 150;
+    EXPECT_TRUE(GoToTask::TimedSligsClear(world, g, from, path, why)) << why;
+}
+
+TEST(BotGoTo, TimedWaitSpent_FailsNotGoes)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 25, 100, 0));
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 100, 100, 124, 124);
+    ledge.mA = 1;
+    ledge.mDir = 1;
+    in.mFeatures.push_back(ledge);
+    for (const bool saves : {true, false})
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, saves, 12, 100);
+        SligAt slig = TimerSlig(100, true, 0);
+        slig.mX = 150;
+        BotTestAccess::SetSligs(bot, {slig});
+        const NavGraph& nav = bot.Nav();
+        const s32 to = NodeNear(nav, 112, 100);
+        ASSERT_GE(to, 0);
+        GoToTask task("over the gap", [to](s32 n)
+                      { return n == to; });
+        bool failed = false;
+        s32 waits = 0;
+        for (s32 i = 0; i < 4100 && !failed; i++)
+        {
+            const TaskStep step = task.Next(bot, "");
+            failed = step.mKind == TaskStep::Kind::eFailed && step.mWhy.find("backs never came together") != std::string::npos;
+            waits += step.mKind == TaskStep::Kind::ePrim && step.mPrim.mKind == Prim::Kind::eWait ? 1 : 0;
+        }
+        EXPECT_EQ(failed, saves);
+        if (saves)
+        {
+            EXPECT_GT(waits, 3000);
+        }
+    }
+}
+
+TEST(BotLevel, GiveUpTrip_PathOnTheWayKeepsItsMudokons)
+{
+    // 1 -> 2 -> 3 -> another level, with 7 a dead end off 1
+    std::vector<PathSummary> paths(4);
+    paths[0].mPath = 1;
+    paths[0].mExits = {{5, 2}, {5, 7}};
+    paths[1].mPath = 2;
+    paths[1].mExits = {{5, 3}};
+    paths[2].mPath = 3;
+    paths[2].mExits = {{6, 1}};
+    paths[3].mPath = 7;
+    paths[3].mMudokons = 12;
+    paths[3].mExits = {{5, 1}};
+    LevelGraph level;
+    level.Build(5, paths);
+    // entered from 1: 2 is on the way and gone through again, 7 is a dead end
+    EXPECT_TRUE(BotTestAccess::TripOnTheWay(level, 2, 1));
+    EXPECT_FALSE(BotTestAccess::TripOnTheWay(level, 7, 1));
+    // no entry known
+    EXPECT_FALSE(BotTestAccess::TripOnTheWay(level, 2, -1));
+}
+
+TEST(BotGoTo, TimedSligsClear_NotAskedToLeaveTheSligsOwnFloor)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 25, 100, 0));
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 100, 100, 124, 124);
+    ledge.mA = 1;
+    ledge.mDir = 1;
+    in.mFeatures.push_back(ledge);
+    for (const bool hurry : {true, false})
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, true, 12, 100);
+        SligAt slig = TimerSlig(100, true, 0);
+        slig.mX = 150;
+        BotTestAccess::SetSligs(bot, {slig});
+        const s32 to = NodeNear(bot.Nav(), 112, 100);
+        ASSERT_GE(to, 0);
+        GoToTask task("off the floor", [to](s32 n)
+                      { return n == to; });
+        task.SetHurry(hurry);
+        const TaskStep step = task.Next(bot, "");
+        ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim);
+        // a Slig awake next to him sends him off at once; not in a hurry he waits for its back
+        EXPECT_EQ(step.mPrim.mKind == Prim::Kind::eWait, !hurry);
+    }
+}
+
+TEST(BotGoTo, TimedSligsClear_ASligNeverSeenToTurnIsNotOnATimer)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 25, 100, 0));
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 100, 100, 124, 124);
+    ledge.mA = 1;
+    ledge.mDir = 1;
+    in.mFeatures.push_back(ledge);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(12, 100, false);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(from, g.NodeAt(112, 100, false), nullptr, path)) << g.Text();
+    World world;
+    // no beat, never seen to turn: no back to wait for, so there is no back to wait for
+    SligAt still = TimerSlig(100, true, 0);
+    still.mX = 150;
+    still.mSeenToTurn = false;
+    world.mSligs = {still};
+    std::string why;
+    EXPECT_TRUE(GoToTask::TimedSligsClear(world, g, from, path, why)) << why;
+    // seen to turn it is on a timer, and facing him it is waited for
+    world.mSligs[0].mSeenToTurn = true;
+    EXPECT_FALSE(GoToTask::TimedSligsClear(world, g, from, path, why));
+}
+
+TEST(BotRewind, LiftsSeenAreAsTheSaveHadThem)
+{
+    // seen at 380 since, the save had it at 200: after the rewind the stop at 200 is where it is
+    World world;
+    world.mLiftsSeen.push_back({804, 872, 380});
+    EXPECT_TRUE(world.LiftAtStop(804, 872, 380, false));
+    const std::vector<LiftAt> saved = {{804, 872, 200}};
+    world.mLiftsSeen = ::Bot::Bot::LiftsAfterRewind(saved);
+    EXPECT_TRUE(world.LiftAtStop(804, 872, 200, false));
+    EXPECT_FALSE(world.LiftAtStop(804, 872, 380, false));
+}
+
+TEST(BotRewind, ALiftNotInTheSaveIsAtItsStart)
+{
+    World world;
+    world.mLiftsSeen.push_back({804, 872, 380});
+    world.mLiftsSeen = ::Bot::Bot::LiftsAfterRewind({});
+    EXPECT_TRUE(world.mLiftsSeen.empty());
+    EXPECT_TRUE(world.LiftAtStop(804, 872, 200, true));
+    EXPECT_FALSE(world.LiftAtStop(804, 872, 380, false));
+}
+
+TEST(BotGoTo, LedgeWaitEndsAfter1500AndGoesNotFails)
+{
+    EXPECT_TRUE(GoToTask::LedgeWaitOn(100, false, 9999));
+    EXPECT_TRUE(GoToTask::LedgeWaitOn(100, true, 30));
+    EXPECT_FALSE(GoToTask::LedgeWaitOn(100, true, 200));
+    EXPECT_FALSE(GoToTask::LedgeWaitOn(1500, false, 10));
 }
