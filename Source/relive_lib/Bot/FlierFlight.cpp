@@ -261,6 +261,87 @@ bool FlierFlight::FoeCanHit(const std::vector<NavLine>& trackLines, s32 x, s32 y
     return false;
 }
 
+static constexpr s32 kFoeSpeeds[] = {500, 570, 640};
+
+bool FlierFlight::FoeClearPlace(const std::vector<NavLine>& trackLines, s32 bx, s32 by, s32 foeX, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& lost)
+{
+    // (clear by 20 on towards it: the foe's own stand-off moves as it does)
+    const s32 away = foeX > bx ? -1 : 1;
+    const auto clear = [&](s32 cx, s32 cy)
+    {
+        return !FoeCanHit(trackLines, cx, cy) && !FoeCanHit(trackLines, cx - away * 20, cy) && (!lost || !lost(cx, cy));
+    };
+    for (s32 dx = 0; dx <= 400; dx += 5)
+    {
+        for (const s32 dy : {0, -20, 20, -40, 40})
+        {
+            const s32 cx = bx + away * dx;
+            const s32 cy = by + dy;
+            if (clear(cx, cy) && ((dx == 0 && dy == 0) || reachable(cx, cy)))
+            {
+                x = cx;
+                y = cy;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool FlierFlight::FoeOverPlace(const std::vector<NavLine>& trackLines, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, s32& sx, s32& sy, const std::function<bool(s32, s32)>& lost)
+{
+    if (trackLines.empty())
+    {
+        return false;
+    }
+    s32 minX = trackLines[0].mX1;
+    s32 maxX = trackLines[0].mX1;
+    s32 minY = trackLines[0].mY1;
+    s32 maxY = trackLines[0].mY1;
+    for (const NavLine& l : trackLines)
+    {
+        minX = std::min({minX, l.mX1, l.mX2});
+        maxX = std::max({maxX, l.mX1, l.mX2});
+        minY = std::min({minY, l.mY1, l.mY2});
+        maxY = std::max({maxY, l.mY1, l.mY2});
+    }
+    for (s32 cx = minX - 200; cx <= maxX + 200; cx += 4)
+    {
+        for (s32 cy = minY - 40; cy <= maxY + 40; cy += 4)
+        {
+            std::vector<std::pair<s32, s32>> places;
+            if (!FoeStandOff(trackLines, cx, cy, &places) || FoeCanHit(trackLines, cx, cy) || (lost && lost(cx, cy)))
+            {
+                continue;
+            }
+            for (const auto& s : places)
+            {
+                // (40..55 under him: its grenades, lobbed from there, go under him)
+                if (s.second - cy < 40 || s.second - cy > 55)
+                {
+                    continue;
+                }
+                bool meets = true;
+                for (const s32 speed : kFoeSpeeds)
+                {
+                    s32 frames = 0;
+                    s32 burstOff = 0;
+                    meets = meets && GrenadeMeetsBox(cx, cy, s.first < cx, speed, s.first, s.second + kBody, frames, burstOff) && burstOff >= kBurstLeast;
+                }
+                if (meets && reachable(cx, cy))
+                {
+                    x = cx;
+                    y = cy;
+                    sx = s.first;
+                    sy = s.second;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 std::vector<NavLine> FlierFlight::FoeTrack(const std::vector<NavLine>& lines, s32 foeX, s32 foeY)
 {
     std::vector<NavLine> track;
@@ -314,8 +395,6 @@ std::vector<NavLine> FlierFlight::FoeTrack(const std::vector<NavLine>& lines, s3
     }
     return track;
 }
-
-static constexpr s32 kFoeSpeeds[] = {500, 570, 640};
 
 bool FlierFlight::InFoeFire(s32 foeX, s32 foeY, bool foeFacesLeft, s32 x, s32 y)
 {

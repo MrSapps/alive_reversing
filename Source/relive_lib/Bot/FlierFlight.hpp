@@ -85,6 +85,14 @@ public:
     static bool FoeStandOff(const std::vector<NavLine>& trackLines, s32 x, s32 y, std::vector<std::pair<s32, s32>>* places);
     // It can throw at him there and the grenade touches his box (InFoeFire from each stand-off, facing him)
     static bool FoeCanHit(const std::vector<NavLine>& trackLines, s32 x, s32 y);
+    // Where to wait so that it can not hit him: from (bx, by) away from the foe (foeX), the nearest place `reachable` finds
+    // (searched back along the way he came first: same height, then 20 over and under) that FoeCanHit is false for, and is
+    // still false for 20 on towards the foe, and `lost` does not call a place it was lost at. (bx, by) itself when it is
+    static bool FoeClearPlace(const std::vector<NavLine>& trackLines, s32 bx, s32 by, s32 foeX, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, const std::function<bool(s32, s32)>& lost = nullptr);
+    // Where to throw from for the foe to be got as it comes to its stand-off s (FoeStandOff of the place) by itself: a place
+    // `reachable` finds with no FoeCanHit, from which his grenade meets its box at s at 500, 570 and 640 with the burst
+    // kBurstLeast or more from him, the stand-off 40..55 under him. The lowest x first. sx, sy: the stand-off (its point)
+    static bool FoeOverPlace(const std::vector<NavLine>& trackLines, const std::function<bool(s32, s32)>& reachable, s32& x, s32& y, s32& sx, s32& sy, const std::function<bool(s32, s32)>& lost = nullptr);
     // The lines of type 8 that make up the track the foe (at foeX, foeY: drawn) is on: the one nearest it, and the lines on
     // from it and before it by mNext
     static std::vector<NavLine> FoeTrack(const std::vector<NavLine>& lines, s32 foeX, s32 foeY);

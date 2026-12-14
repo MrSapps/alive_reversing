@@ -2863,6 +2863,42 @@ static s32 SligBackFor(const SligAt& slig, s32 x)
     return slig.mPauseLeftNow > 0 ? slig.mPauseLeftNow + 10 : -1;
 }
 
+// AE, saving them: hung under the ledge, a Slig that walks a beat on the ledge's floor, on its screen, and has not its back
+// to the ledge for as long as the pull up takes (24 frames, and some). Sentry leaves out the ones that walk, and UpBehind
+// then lets him up in their faces. why: that Slig.
+bool GoToTask::PullUpSeen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why)
+{
+    static const s32 kPullUp = 35;
+    const NavNode& at = nav.Nodes()[ledge];
+    const s32 scale = at.mHalf ? 2 : 1;
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    for (const SligAt& slig : world.mSligs)
+    {
+        if (slig.mAsleep || slig.mPossessed || !slig.mSeen || slig.mHalf != at.mHalf || slig.mBeatMax <= slig.mBeatMin || std::abs(slig.mY - at.mY) * scale > 12 || nav.CameraOf(slig.mX, slig.mY - 5) != cam || TurnsFrom(slig, at.mX))
+        {
+            continue;
+        }
+        if (SligBackFor(slig, at.mX) < kPullUp)
+        {
+            if (why)
+            {
+                *why = &slig;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// AE, saving them, FeeCo: whether to wait before the step out of a shadow to a hoist. The top floor's Slig, where the hoist
+// comes up in a shadow, is timed for the pull up only: it is turning away, or has its back for 75 frames (the step and the
+// jump take some 40 and the pull up 24). Any other Slig needs its back turned for 70.
+bool GoToTask::HoistSortieWaits(const SligAt& slig, bool topSlig, bool hoistTopHidden, s32 hoistTopX, s32 hereX)
+{
+    const bool topOk = topSlig && hoistTopHidden ? (TurnsFrom(slig, hoistTopX) || SligBackFor(slig, hoistTopX) >= 75) : false;
+    return !topOk && SligBackFor(slig, topSlig ? hoistTopX : hereX) < 70;
+}
+
 // AE, saving them all, the Brewery: whether every Slig that turns where it stands by its timer (Slig::PauseALittle, a beat
 // with no room to walk: Brain_15_Idle turns it when field_120_timer runs out, IdleFramesLeft) has its back to him for as
 // long as each step of the way from cur sees him on its floor, up to the next shadow or well. A step is seen from the
@@ -3871,6 +3907,15 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             const NavNode& ledge = nav.Nodes()[top];
             const SligAt* guard = nullptr;
             bool wait = !UpBehind(nav, bot.GetWorld(), top, &guard);
+            // (AE, saving them: and a Slig that walks the ledge's floor, which UpBehind does not see, with its back turned for
+            // the pull up. FeeCo's lobby, 1562,360: pulled up in the face of the one walking to the ledge)
+            const SligAt* walker = nullptr;
+            const bool walkerSeen = !wait && bot.SavesMudokons() && PullUpSeen(nav, bot.GetWorld(), top, &walker);
+            if (walkerSeen)
+            {
+                wait = true;
+                guard = walker;
+            }
             // (AE, saving them all: and where the Slig of that floor turns where it stands by its timer, by TimedSligsClear alone,
             // not as well as UpBehind, which wants the moment it turns: both at once came about once in 3000 frames, and the
             // wait ran out into a blind pull up. Up when the backs of all of them are turned for as long as the way on from the
@@ -3895,7 +3940,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 if (!mHangSaid)
                 {
                     mHangSaid = true;
-                    if (timedWhy.empty() && guard)
+                    if (walkerSeen)
+                    {
+                        bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + ": up when the Slig that walks that floor at " + std::to_string(guard->mX) + " has its back to it for the pull up");
+                    }
+                    else if (timedWhy.empty() && guard)
                     {
                         bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + " under the Slig that stands at " + std::to_string(guard->mX) + ": up as it turns its back, with no other about to see");
                     }
@@ -7193,9 +7242,9 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             if (hoistTopX >= 0 && orb && !slig.mAsleep && !slig.mPossessed && slig.mHalf == here.mHalf && nav.CameraOf(slig.mX, slig.mY - 5) == cam &&
                 (std::abs(slig.mY - here.mY) <= 10 || std::abs(slig.mY - hoistTopY) <= 10))
             {
-                // (the top's Sligs not where the hoist comes up in a shadow: FeeCo's lobby, 1562,360)
+                // (the top's Sligs of a hoist that comes up in a shadow only for the pull up: FeeCo's lobby, 1562,360)
                 const bool topSlig = std::abs(slig.mY - here.mY) > 10;
-                wait = wait || (!(topSlig && hoistTopHidden) && SligBackFor(slig, topSlig ? hoistTopX : here.mX) < 70);
+                wait = wait || HoistSortieWaits(slig, topSlig, hoistTopHidden, hoistTopX, here.mX);
                 continue;
             }
             if (!orb || slig.mAsleep || slig.mPossessed || slig.mHalf != here.mHalf || std::abs(slig.mY - here.mY) > (hungHop ? 160 : 10) || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
@@ -38054,6 +38103,10 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         {
             mFoeThrowAt = -1000;
         }
+        if (mFoeCrossUntil > nowFrame + 100)
+        {
+            mFoeCrossUntil = 0;
+        }
         if (nowFrame - mFoeThrowAt < kFoeGrenadeFrames)
         {
             return steerTo(mFoeThrowX, mFoeThrowY);
@@ -38226,18 +38279,23 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return false;
             }
-            if (std::abs(f.mX - mFoeHungX) <= 12 && std::abs(f.mY - mFoeHungY) <= 12)
+            // (a place over its stand-off, once found, is kept to while it is about: it moves to its stand-off and the hang count restarts)
+            const bool overOn = mFoeHangOver && mFoeHangFound && mFoeHangSet;
+            if (!overOn)
             {
-                mFoeHung++;
+                if (std::abs(f.mX - mFoeHungX) <= 12 && std::abs(f.mY - mFoeHungY) <= 12)
+                {
+                    mFoeHung++;
+                }
+                else
+                {
+                    mFoeHung = 0;
+                    mFoeHungX = f.mX;
+                    mFoeHungY = f.mY;
+                    mFoeHangSet = false;
+                }
             }
-            else
-            {
-                mFoeHung = 0;
-                mFoeHungX = f.mX;
-                mFoeHungY = f.mY;
-                mFoeHangSet = false;
-            }
-            if (!FoeHangs(mFoeHung) || mFoeSitThrows >= 4)
+            if ((!overOn && !FoeHangs(mFoeHung)) || mFoeSitThrows >= 4)
             {
                 return false;
             }
@@ -38259,7 +38317,12 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 };
                 // (behind it first: in front of it is its line of fire)
                 const s32 behind = f.mFacingLeft ? 1 : -1;
-                mFoeHangFound = FlierFlight::FoeThrowPlace(f.mX, f.mY, f.mFacingLeft, behind, 80, reachableHang, mFoeHangPlaceX, mFoeHangPlaceY, safeHang) ||
+                // (AE, saving them: first from over its stand-off, where it comes to by itself and its grenades go under him: a place
+                // out of its reach to wait at, and the throw at it when it is there. Zulag 2's Lever#13000, nec/f_pm7)
+                mFoeHangOver = fireRules && FlierFlight::FoeOverPlace(trackHang, reachableHang, mFoeHangPlaceX, mFoeHangPlaceY, mFoeOverSX, mFoeOverSY, [&](s32 tx, s32 ty)
+                                                                      { return Bot::PlaceWasLost(lostAtsHang, tx, ty); });
+                mFoeHangFound = mFoeHangOver ||
+                                FlierFlight::FoeThrowPlace(f.mX, f.mY, f.mFacingLeft, behind, 80, reachableHang, mFoeHangPlaceX, mFoeHangPlaceY, safeHang) ||
                                 FlierFlight::FoeThrowPlace(f.mX, f.mY, f.mFacingLeft, -behind, 80, reachableHang, mFoeHangPlaceX, mFoeHangPlaceY, safeHang);
             }
             if (!mFoeHangFound)
@@ -38279,7 +38342,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
             const s32 px = mFoeHangPlaceX;
             const s32 py = mFoeHangPlaceY;
-            const bool leftToIt = f.mX < px;
+            const bool leftToIt = (mFoeHangOver ? mFoeOverSX : f.mX) < px;
             if (std::abs(px - bx) + std::abs(py - by) > 12)
             {
                 if (mFoeSaid != 6)
@@ -38309,7 +38372,9 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
                 return true;
             }
             const s32 nowHang = static_cast<s32>(bot.Abe().mFrame);
-            if (still && flown.mMotion == 0 && flown.mCanThrow && flown.mFacingLeft == leftToIt && nowHang - mFoeThrowAt >= kFoeGrenadeFrames)
+            // (from over its stand-off: not before it is at it, and at rest)
+            const bool foeAtStandOff = !mFoeHangOver || (std::abs(f.mX - mFoeOverSX) <= 8 && std::abs(f.mY - (mFoeOverSY + FlierFlight::kBody)) <= 8 && std::abs(f.mVelX) < 256);
+            if (still && flown.mMotion == 0 && flown.mCanThrow && flown.mFacingLeft == leftToIt && foeAtStandOff && nowHang - mFoeThrowAt >= kFoeGrenadeFrames)
             {
                 mFoeSitThrows++;
                 mFoeThrown++;
@@ -38324,6 +38389,56 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             out = steerTo(px, py);
             return true;
         };
+        // (AE, saving them, a lever's errand: never at rest where the other flying Slig can hit him. Where it goes to throw at him
+        // is a place of its track by his point (FoeStandOff), and a place the port says it can hit him from is left for the nearest
+        // one it cannot, 20 clear of it, back along the way he came first: every branch below then waits, turns and throws from a
+        // clear place. A place it was lost at counts as one it can hit from. Zulag 2's Lever#13000: waited at 2285,329 at the
+        // tunnel's mouth, it threw from over him 13 frames after he came in; all eight tries, nec/f_pm7)
+        if (foe && bot.SavesMudokons() && FireRulesApply(mLever != 0 || mLeverAfter != 0, mOrb != 0) && static_cast<s32>(bot.Abe().mFrame) >= mFoeCrossUntil)
+        {
+            const std::vector<NavLine> trackClear = FlierFlight::FoeTrack(nav.Input().mLines, foe->mX, foe->mY);
+            const std::vector<std::pair<s32, s32>>& lostAtsClear = bot.FlierLostAts();
+            const auto lostClear = [&](s32 tx, s32 ty)
+            {
+                return Bot::PlaceWasLost(lostAtsClear, tx, ty);
+            };
+            const bool atHangPlace = mFoeHangFound && mFoeHangSet && std::abs(mFoeHangPlaceX - bx) + std::abs(mFoeHangPlaceY - by) <= 12;
+            if (!atHangPlace && (FlierFlight::FoeCanHit(trackClear, bx, by) || lostClear(bx, by)))
+            {
+                const std::vector<NavLine> gatesClear = FartFlight::Gates(nav.Input(), flown.mHalf, &world);
+                const auto reachableClear = [&](s32 tx, s32 ty)
+                {
+                    std::vector<std::pair<s32, s32>> cornersClear;
+                    return Domain::FlierWay(nav.Input(), flown.mHalf, bx, by, tx, ty, &gatesClear, cornersClear, &bot.GetWorld());
+                };
+                s32 cx = bx;
+                s32 cy = by;
+                // (on another screen than its own where there is one to be had: it sees only the one shown, and one it does not see
+                // goes back to its round)
+                const s32 foeCam = nav.CameraOf(foe->mX, foe->mY - 20);
+                const auto reachableOut = [&](s32 tx, s32 ty)
+                {
+                    return nav.CameraOf(tx, ty - 20) != foeCam && reachableClear(tx, ty);
+                };
+                if (FlierFlight::FoeClearPlace(trackClear, bx, by, foe->mX, reachableOut, cx, cy, lostClear) || FlierFlight::FoeClearPlace(trackClear, bx, by, foe->mX, reachableClear, cx, cy, lostClear))
+                {
+                    mFoeBackOff = nav.CameraOf(cx, cy - 20) != foeCam;
+                    mFoeBackX = cx;
+                    mFoeBackY = cy;
+                    mFoeBackFrames = 0;
+                    std::vector<std::pair<s32, s32>> corners;
+                    Domain::FlierWay(nav.Input(), flown.mHalf, bx, by, cx, cy, &gatesClear, corners, &bot.GetWorld());
+                    if (mFoeClearSaid != 1)
+                    {
+                        mFoeClearSaid = 1;
+                        bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + " could hit him at " + std::to_string(bx) + "," + std::to_string(by) + ": out of its reach at " + std::to_string(cx) + "," + std::to_string(cy));
+                    }
+                    mState = 0;
+                    mLegFrames = 0;
+                    return corners.empty() ? steerTo(cx, cy) : steerTo(corners[0].first, corners[0].second);
+                }
+            }
+        }
         // (one on its round by the lever that faces it: kept out of its height, under it, until it has its back to
         // it; then on to the lever, which it is left alone for. Zulag 11: waited for at its height, the one on its
         // round over the lever at 1962,1200 shot it.)
@@ -38609,9 +38724,51 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             }
             return steerTo(bx, std::abs(foe->mX - bx) >= 45 ? foe->mY - 15 : by);
         }
+        // (AE, saving them, a lever's errand: backed off out of the other's sight, he stays there while it is still about the stretch
+        // of its stand-offs ahead, for no more than 900 frames: it neither chases nor throws at one it does not see, and goes back to
+        // its round. Let go, the stretch is crossed with no more heed of its reach for 100 frames, at full speed)
+        if (mFoeBackOff && bot.SavesMudokons() && FireRulesApply(mLever != 0 || mLeverAfter != 0, mOrb != 0))
+        {
+            const s32 dirOn = lever ? (lever->CentreX() >= bx ? 1 : -1) : 1;
+            bool about = false;
+            for (const FlierAt& f : world.mFliers)
+            {
+                if (f.mHalf != flown.mHalf || (std::abs(f.mX - bx) <= 20 && std::abs(f.mY - by) <= 20))
+                {
+                    continue;
+                }
+                const std::vector<NavLine> trackAhead = FlierFlight::FoeTrack(nav.Input().mLines, f.mX, f.mY);
+                for (s32 off = 0; off <= 160 && !about; off += 10)
+                {
+                    for (const s32 dy : {0, 20})
+                    {
+                        std::vector<std::pair<s32, s32>> places;
+                        FlierFlight::FoeStandOff(trackAhead, bx + dirOn * off, by + dy, &places);
+                        for (const auto& s : places)
+                        {
+                            about = about || (std::abs(f.mX - s.first) <= 70 && std::abs(f.mY - (s.second + FlierFlight::kBody)) <= 50);
+                        }
+                    }
+                }
+            }
+            if (about && ++mFoeBackFrames <= 900)
+            {
+                std::vector<std::pair<s32, s32>> corners;
+                const std::vector<NavLine> gatesBack = FartFlight::Gates(nav.Input(), flown.mHalf, &world);
+                Domain::FlierWay(nav.Input(), flown.mHalf, bx, by, mFoeBackX, mFoeBackY, &gatesBack, corners, &bot.GetWorld());
+                mState = 0;
+                mLegFrames = 0;
+                return corners.empty() ? steerTo(mFoeBackX, mFoeBackY) : steerTo(corners[0].first, corners[0].second);
+            }
+            mFoeBackOff = false;
+            mFoeCrossUntil = static_cast<s32>(bot.Abe().mFrame) + 100;
+            bot.Log("out of its sight he waited for the other flying Slig to go from the stretch ahead " + std::string(about ? "(not gone after 900 frames)" : "(gone)") + ": on, crossed at once");
+        }
         mFoeSaid = 0;
         mFoeHung = 0;
         mFoeHangSet = false;
+        mFoeHangOver = false;
+        mFoeClearSaid = 0;
         if (!mFoeRound)
         {
             mSafeX = bx;

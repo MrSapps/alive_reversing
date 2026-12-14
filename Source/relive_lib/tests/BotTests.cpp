@@ -10481,6 +10481,92 @@ TEST(BotSligGuard, HungUnderAGuardHeComesUpAsItTurnsAwayWithNoOtherSligAboutToSe
     EXPECT_TRUE(GoToTask::UpBehind(g, world, ledge, &why));
 }
 
+static SligAt BeatSligAt(s32 x, s32 y, bool facingLeft, s32 motion)
+{
+    SligAt slig = GuardAt(x, y, facingLeft, motion);
+    slig.mSeen = true;
+    slig.mBeatMin = 270;
+    slig.mBeatMax = 370;
+    return slig;
+}
+
+TEST(BotSligGuard, PullUpSeen_ASligWalkingAtTheLedgeIsWaitedFor)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    world.mSligs.push_back(BeatSligAt(360, 200, true, 2));
+    const SligAt* why = nullptr;
+    EXPECT_TRUE(GoToTask::UpBehind(g, world, ledge, &why));
+    EXPECT_TRUE(GoToTask::PullUpSeen(g, world, ledge, &why));
+    EXPECT_EQ(why, &world.mSligs[0]);
+}
+
+TEST(BotSligGuard, PullUpSeen_OneWalkingAwayWithItsBeatAheadIsNot)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    world.mSligs.push_back(BeatSligAt(275, 200, false, 2));
+    world.mSligs[0].mPauseRight = 0;
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+}
+
+TEST(BotSligGuard, PullUpSeen_OneAtItsBeatsEndWithItsPauseNearlyOverIs)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    world.mSligs.push_back(BeatSligAt(370, 200, false, 0));
+    world.mSligs[0].mPauseLeftNow = 10;
+    EXPECT_TRUE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+    world.mSligs[0].mPauseLeftNow = 40;
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+}
+
+TEST(BotSligGuard, PullUpSeen_NotTheSligOfTheFloorBelowNorOneAsleepNorOneThatTurnsAway)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    world.mSligs.push_back(BeatSligAt(360, 221, true, 2));
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+    world.mSligs[0] = BeatSligAt(360, 200, true, 2);
+    world.mSligs[0].mAsleep = true;
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+    world.mSligs[0] = BeatSligAt(360, 200, true, 5);
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, nullptr));
+}
+
+TEST(BotGoTo, ShadowToHoist_TheTopSligOfAShadowLedgeIsTimedForThePullUp)
+{
+    // (the hoist's top at 100, the floor's Slig at 200; the Sligs' beat 270..370)
+    // top Slig walking at the ledge: wait
+    EXPECT_TRUE(GoToTask::HoistSortieWaits(BeatSligAt(360, 100, true, 2), true, true, 262, 200));
+    // turning away: go
+    EXPECT_FALSE(GoToTask::HoistSortieWaits(BeatSligAt(360, 100, true, 5), true, true, 262, 200));
+    // walking away with 60 px of beat left and a pause of 45: go (60 * 100 / 275 + 45 + 10 >= 75)
+    SligAt away = BeatSligAt(310, 100, false, 2);
+    away.mPauseRight = 45;
+    EXPECT_FALSE(GoToTask::HoistSortieWaits(away, true, true, 262, 200));
+    // the floor's own Slig with its back for 40 frames: wait
+    SligAt own = BeatSligAt(370, 200, false, 0);
+    own.mPauseLeftNow = 30;
+    EXPECT_TRUE(GoToTask::HoistSortieWaits(own, false, true, 262, 200));
+    // a top Slig of a hoist that comes up in the open is timed for the whole 70: this one's 76 will do
+    EXPECT_FALSE(GoToTask::HoistSortieWaits(away, true, false, 262, 200));
+    away.mPauseRight = 20;
+    EXPECT_TRUE(GoToTask::HoistSortieWaits(away, true, false, 262, 200));
+}
+
 TEST(BotSligGuard, PastAGuardTheHoistThreeCellsOnIsCaughtAtARunningJumpFromAStand)
 {
     NavGraph g;
@@ -11025,6 +11111,76 @@ TEST(BotFlierFlight, FlierFlight_FoeTrack_TheLinesOnFromTheNearest)
     l.push_back({0, 0, 50, 0, 8, -1});
     l.push_back({2000, 2000, 2100, 2000, 4, -1});
     EXPECT_EQ(Bot::FlierFlight::FoeTrack(l, 2475, 320).size(), 3u);
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeClearPlace_BackOutOfTheBandByTwenty)
+{
+    const auto l = FoeTrackL();
+    const auto air = [](s32 x, s32 y) { return x >= 1700 && y >= (x >= 2300 ? 303 : 323); };
+    s32 x = 0;
+    s32 y = 0;
+    ASSERT_TRUE(Bot::FlierFlight::FoeClearPlace(l, 2285, 329, 2392, air, x, y));
+    EXPECT_LE(x, 2260);
+    EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, y));
+    EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x + 20, y));
+    ASSERT_TRUE(Bot::FlierFlight::FoeClearPlace(l, 2240, 323, 2392, air, x, y));
+    EXPECT_EQ(x, 2240);
+    EXPECT_EQ(y, 323);
+    // a place it was lost at is not clear
+    ASSERT_TRUE(Bot::FlierFlight::FoeClearPlace(l, 2240, 323, 2392, air, x, y, [](s32 px, s32) { return px > 2200; }));
+    EXPECT_LE(x, 2200);
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeCanHit_TheTunnelsMouth)
+{
+    const auto l = FoeTrackL();
+    for (s32 x = 2273; x <= 2299; x++)
+    {
+        EXPECT_TRUE(Bot::FlierFlight::FoeCanHit(l, x, 323)) << x;
+    }
+    for (s32 x = 2255; x <= 2267; x++)
+    {
+        EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, 323)) << x;
+    }
+}
+
+TEST(BotFlierFlight, FlierFlight_FoeOverPlace_OverTheBottomOfTheGentleLine)
+{
+    const auto l = FoeTrackL();
+    const auto air = [](s32 x, s32 y) { return x >= 1700 && y >= (x >= 2300 ? 303 : 323); };
+    s32 x = 0;
+    s32 y = 0;
+    s32 sx = 0;
+    s32 sy = 0;
+    ASSERT_TRUE(Bot::FlierFlight::FoeOverPlace(l, air, x, y, sx, sy));
+    EXPECT_GE(x, 2370);
+    EXPECT_LE(x, 2396);
+    EXPECT_GE(y, 303);
+    EXPECT_LE(y, 320);
+    EXPECT_GT(sy, y);
+    EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, y));
+    for (const s32 speed : {500, 570, 640})
+    {
+        s32 frames = 0;
+        s32 burstOff = 0;
+        EXPECT_TRUE(Bot::FlierFlight::GrenadeMeetsBox(x, y, sx < x, speed, sx, sy + Bot::FlierFlight::kBody, frames, burstOff)) << speed;
+        EXPECT_GE(burstOff, Bot::FlierFlight::kBurstLeast) << speed;
+    }
+    // with the ceiling at 300 everywhere (no place at 303..320 that is out of its reach)
+    const auto low = [](s32 px, s32 py) { return px >= 1700 && py >= 323; };
+    if (Bot::FlierFlight::FoeOverPlace(l, low, x, y, sx, sy))
+    {
+        EXPECT_GE(y, 323);
+        EXPECT_FALSE(Bot::FlierFlight::FoeCanHit(l, x, y));
+    }
+}
+
+TEST(BotLossRewind, LossRewindKeyIsByPathAndAction)
+{
+    EXPECT_NE(::Bot::Bot::LossRewindKey(true, 5, 12, "Pull Lever#10000"), ::Bot::Bot::LossRewindKey(true, 5, 12, "Pull Lever#13000"));
+    EXPECT_NE(::Bot::Bot::LossRewindKey(true, 5, 12, "Pull Lever#10000"), ::Bot::Bot::LossRewindKey(true, 5, 13, "Pull Lever#10000"));
+    EXPECT_EQ(::Bot::Bot::LossRewindKey(true, 5, 12, "Pull Lever#10000"), ::Bot::Bot::LossRewindKey(true, 5, 12, "Pull Lever#10000"));
+    EXPECT_EQ(::Bot::Bot::LossRewindKey(false, 5, 12, "Pull Lever#10000"), 0);
 }
 
 TEST(BotFlierFlight, FlierFlight_FoeAmbushPlace_NotInItsFire)

@@ -4102,7 +4102,7 @@ bool Bot::Replan(BaseMap& map)
     // gone, the five Mudokons of the path "can't be had from here" and the path left, nec/f_m11)
     if (mFlierLossAt != 0)
     {
-        const s32 used = mLossRewinds[LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath)];
+        const s32 used = mLossRewinds[LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath, mFlierLossAction)];
         const u32 lossAt = mFlierLossAt;
         mFlierLossAt = 0;
         if (SavesMudokons() && LossCostsMudokons(mFlierLossMisses, mSaveMisses, used, 8))
@@ -8568,7 +8568,7 @@ void Bot::RewindLoss(BaseMap& map)
     {
         mCheckpoints.pop_back();
     }
-    const s32 key = LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath);
+    const s32 key = LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath, mLossAction);
     s32& lossRewinds = mLossRewinds[key];
     if (mCheckpoints.empty() || mCheckpoints.back().mCheckpoint.mFrame + 20 > mKillFrame || lossRewinds >= 8)
     {

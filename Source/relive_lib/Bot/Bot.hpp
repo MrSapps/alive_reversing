@@ -928,9 +928,19 @@ public:
         return saved;
     }
     // The loss rewinds are counted by path when saving them (8 a path), else all together under 0
-    static s32 LossRewindKey(bool saves, s32 level, s32 path)
+    // and by the action that lost it: a flying Slig lost for one lever no longer takes a try from the next one's
+    static s32 LossRewindKey(bool saves, s32 level, s32 path, const std::string& action = std::string())
     {
-        return saves ? level * 1000 + path : 0;
+        if (!saves)
+        {
+            return 0;
+        }
+        u32 hash = 2166136261u;
+        for (const char c : action)
+        {
+            hash = (hash ^ static_cast<u8>(c)) * 16777619u;
+        }
+        return level * 1000 + path + (action.empty() ? 0 : static_cast<s32>(hash % 10000u + 1u) * 100000);
     }
     // The save a loss is rewound to: the last made 20 frames or more before it, and one further back for each try before
     // that ended on the same frame (the hold of the tries did nothing, the lost thing came at the same frame: it was the same

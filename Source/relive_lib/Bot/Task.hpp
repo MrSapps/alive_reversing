@@ -1771,6 +1771,11 @@ public:
     // to be up and off it (there, the one whose beat on the floor below ends at 1912: it shot him at 2087,1738 as
     // he came up). why: the Slig waited for.
     static bool UpBehind(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // AE, saving them: a Slig that walks the ledge's floor and has not its back to the ledge for the pull up (UpBehind
+    // does not see the ones that walk). why: that Slig.
+    static bool PullUpSeen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // AE, saving them, FeeCo: wait before the step out of a shadow to a hoist because of this Slig (topSlig: of the floor it comes up on)
+    static bool HoistSortieWaits(const SligAt& slig, bool topSlig, bool hoistTopHidden, s32 hoistTopX, s32 hereX);
     // The wait for the Sligs of a ledge to turn away goes on for 1500 frames at most, then he goes up
     static bool LedgeWaitOn(s32 waits, bool go, s32 comes)
     {
@@ -4551,6 +4556,19 @@ private:
     bool mFoeHangFound = false;
     s32 mFoeHangPlaceX = 0;
     s32 mFoeHangPlaceY = 0;
+    // (the place found is one to be got from over the foe's stand-off, which it comes to by itself: that stand-off)
+    bool mFoeHangOver = false;
+    s32 mFoeOverSX = 0;
+    s32 mFoeOverSY = 0;
+    // (steered out of where the other can hit him: said once)
+    s32 mFoeClearSaid = 0;
+    // (6b: backed off to a place out of the other's sight, held there while it is still about the stretch ahead, and the
+    // frames after it is let go that the way on is crossed with no more heed of its reach)
+    bool mFoeBackOff = false;
+    s32 mFoeBackX = 0;
+    s32 mFoeBackY = 0;
+    s32 mFoeBackFrames = 0;
+    s32 mFoeCrossUntil = 0;
     // The frame it last threw at another flying Slig, and where it was: held there while the grenade comes down
     s32 mFoeThrowAt = -1000;
     s32 mFoeThrowX = 0;
