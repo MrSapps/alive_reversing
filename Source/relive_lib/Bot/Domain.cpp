@@ -4866,7 +4866,7 @@ struct Domain::Builder final
     void LiftCalls();
     void ShrykullZaps();
     void FartsFirstToHand();
-    void BreweryGasHazards();
+    void GasHazards();
     void BreweryHealRings();
     void BlindSlogEscorts();
     void SickGathers();
@@ -5280,7 +5280,7 @@ Domain Domain::Builder::Run()
     // (AE, saving them, the Brewery: with the Shrykull's power and a zap planned, no chant for a rescue first: a chant turns
     // him into it (Abe::Motion_0_Idle_44EEB0), and the zap is gone. Zulag 7: the power from the three blind ones is for
     // the Slogs of 1760, then the five past them are chanted for.)
-    if (mNav.Input().mIsAe && mNav.Input().mSaves && mWorld.mBrewery && mNav.Input().mZulag7 && mWorld.mShrykull)
+    if (mNav.Input().mIsAe && mNav.Input().mSaves && mWorld.mShrykull)
     {
         bool zap = false;
         for (const Goap::Action& a : mD.mActions)
@@ -5447,7 +5447,7 @@ Domain Domain::Builder::Run()
     TrapGathers();
     PenDrops();
     FeecoBlindLedge();
-    BreweryGasHazards();
+    GasHazards();
     return mD;
 }
 
@@ -6298,7 +6298,7 @@ void Domain::Builder::BreweryHealRings()
     // gas they walk, and one walked onto the UXB of 950..974,1500 by them and it went off, him at the lever and it: Block 2's
     // Lever#10005 of 125, pulled with UXB#10016 still on, killed 2 over and over. "Walk to the UXBs and turn them off
     // [red-red-green] ... pull the lever".)
-    for (const Entity& gas : world.mBarracks ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& gas : world.mEntities) // (protects Mudokons)
     {
         if (gas.mKind != EntityKind::eLaughingGas || gas.mSwitch <= 1)
         {
@@ -6478,12 +6478,12 @@ void Domain::Builder::BreweryHealRings()
 // Zulag (path 18): "As the Slig, shoot the Greeters ... have Abe bring the 3 Mudokons to the middle screen", and below,
 // "shout 'Look out!', pull the lever and shoot. Kill all the Slogs and Sloggies before the laughing gas takes effect
 // and the Mudokon runs into them". (sbk61: lever 5002 pulled first, Mudokon#5001 ran onto the Slogs, 481 deaths.)
-void Domain::Builder::BreweryGasHazards()
+void Domain::Builder::GasHazards()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery)
+    if (!mSaves || !nav.Input().mIsAe)
     {
         return;
     }
@@ -13252,7 +13252,7 @@ void Domain::Builder::SlogPens()
         // rolled through to 1887, the three came after him onto the next screen and had him at 2003, 19 deaths a seed, p6/r2.
         // "Go back to the last lift and go all the way down, then chant to kill the Slogs. Roll through the tunnel".)
         std::set<s32> followed;
-        for (const auto& onto : nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mZulag7 ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{})
+        for (const auto& onto : nav.Input().mIsAe && nav.Input().mSaves ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{})
         {
             d.mStart.Set(Key::Switch(onto.first), 0);
             followed.insert(onto.first);
@@ -20647,7 +20647,12 @@ void Domain::Builder::BrewMachines()
                     }
                     // (flown from there, not left under it: FartBombTask::kFlyFrom)
                     bomb.mOther = 0xFFFFFFFFu;
-                    add("Fly a fart from " + std::to_string(n.mX) + "," + std::to_string(n.mY) + " to Slig#" + std::to_string(orb.mId), pre, {{Key::Mud(orb.mId), 2}, {Key::kBrew, 0}}, 500 + length / 3, bomb);
+                    // (not from a stand in the open on the floor it walks, on its screen: the flight takes some 330 frames. The
+                    // Brewery's path 17, from 1337,980 to the Slig of 1412..1562: shot at 1287,980 on the way there.)
+                    if (!(nav.Input().mSaves && FartStandInItsSight(n, orb.mY2, nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(orb.CentreX(), orb.mY2 - 5))))
+                    {
+                        add("Fly a fart from " + std::to_string(n.mX) + "," + std::to_string(n.mY) + " to Slig#" + std::to_string(orb.mId), pre, {{Key::Mud(orb.mId), 2}, {Key::kBrew, 0}}, 500 + length / 3, bomb);
+                    }
                     // (and, as for one a fart from the machine gets, the ways onto its floor by it need it dead: the
                     // plan then drinks before it goes down, where the machine is out of reach)
                     if (zoned.insert(orb.mId).second)
@@ -20856,7 +20861,7 @@ void Domain::Builder::ShrykullZaps()
     std::map<s32, std::vector<const Entity*>> byCamera;
     // (AE, saving them, the Brewery: Slogs too, Shrykull::CanKill. Zulag 7: "go all the way down, then chant to kill the
     // Slogs. Roll through the tunnel on the bottom right and chant to save the other 5 Mudokons".)
-    const bool slogs = nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mZulag7;
+    const bool slogs = nav.Input().mIsAe && nav.Input().mSaves;
     const std::vector<std::pair<s32, std::vector<u32>>> onto = slogs ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{};
     for (const Entity& e : world.mEntities)
     {

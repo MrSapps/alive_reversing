@@ -288,6 +288,9 @@ struct BotMemory
     std::map<u32, std::pair<s32, s32>> mScrabBeat;
     // By Scrab: where it was last frame, and its pace while it goes, in tenths of a pixel a frame
     std::map<u32, std::pair<s32, s32>> mScrabPace;
+    // AE: the Sligs seen to stand out a pause facing left (bit 1) and right (bit 2), by path and id (SligAt::mSeenToTurn).
+    // Memory, so a try taken back takes the note back too
+    std::map<std::pair<s32, u32>, s32> mSligsTurn;
 };
 
 // Plays the game: see BOT_DESIGN.md. Updated once per main loop iteration, like Automation, and only ever acts
@@ -859,6 +862,13 @@ public:
     {
         mSweepStopFrame = static_cast<s32>(mAbe.mFrame);
     }
+    // "Stop it!" for Mudokons upset between slaps (StopItTask::Angry): a fight only when he is saving them. Killing them,
+    // the ones upset are upset at him for a kill, and the reflex took ~1,190 of every 1,500 frames, so the kill never got done
+    // (kill_all, the Bonewerkz ender's path 12: 2,258 rounds). Slapping and showered ones are stopped under both.
+    static bool AngerBetweenSlapsIsAFight(Ending ending)
+    {
+        return ending != Ending::eKillAll;
+    }
     // AE, the ending played for wants every Mudokon dead: one led as for a rescue is killed once it follows (RescueTask)
     bool KillsLed() const
     {
@@ -1315,9 +1325,15 @@ private:
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
     static bool TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath);
+    // AE: note what a Slig does now in the bits of the turns seen of it (1 facing left, 2 facing right in a stand), and
+    // whether that makes it one that turns by its timer. One that waits for a noise has no timer running: it is seen again
+    static void NoteSligTurn(s32& bits, SligAt& slig)
+    {
+        bits |= slig.mIdleLeftNow > 0 ? (slig.mFacingLeft ? 1 : 2) : 0;
+        bits = slig.mWaitsForNoise ? 0 : bits;
+        slig.mSeenToTurn = bits == 3;
+    }
     bool GiveUpTrip(BaseMap& map, const std::string& why);
-    // AE: the Sligs seen to stand out a pause facing left (bit 1) and right (bit 2), by path and id (SligAt::mSeenToTurn)
-    std::map<std::pair<s32, u32>, s32> mSligsTurn;
     // AE, saving them: Zulag 1's rescue under way (its Mudokons not all out, not given up on yet)
     bool ZulagOneTrying() const;
     // and given up: back to the first save in the path, its Mudokons left as before (ZulagOneSpent). False with no such save.
@@ -1547,6 +1563,11 @@ private:
     std::map<std::pair<s32, s32>, std::set<s32>> mLookEdgeDeaths;
     // The paths (level x 1000 + path) looking ahead gave up in: played on without it there
     std::set<s32> mLookGivenUp;
+    // AE, saving them: and the places (path key, x / 25, y / 20 of the newest save) it was given up at. Looking ahead comes back at a
+    // save somewhere that is not one of those (TakeLookBack), so one bad obstacle does not leave the rest of the path without it;
+    // giving up at one of them again is the end.
+    std::set<std::tuple<s32, s32, s32>> mLookGaveUpAt;
+    bool TakeLookBack(s32 key, s32 x, s32 y);
     // AE save_all: the side trips (level x 1000 + path) given up after he was stuck in them: gone back to before he went in,
     // and not gone into again (RewindStuck)
     std::set<s32> mTripsGivenUp;
@@ -1584,6 +1605,9 @@ private:
     bool OtherWayThan(s32 edge) const;
     // Whether the run may take an exit to that path now
     bool ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip);
+    // Whether the errand to path errand is still open from this path: a feature of it leads there. saves (AE, saving them): and a feature
+    // that is not a door only if one of the nav graph's exits is it (a well the nav graph makes no exit of leads nowhere)
+    static bool ErrandOpenHere(const NavGraph& nav, const World& world, s32 errand, s32 level, const std::set<s32>& givenUp, bool saves);
     // The human option's last dawdle, so two don't follow each other
     // Off the beast he rode where a mine or a Slig asleep is about at its level: it is told to stay where he left it (left to itself it
     // walks after him to where he leaves that floor: Scrabania's path 7, after him to the hoist down to the lever at

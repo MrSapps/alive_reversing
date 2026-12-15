@@ -648,6 +648,9 @@ public:
     // gThrowableArray's count), for 600 frames at most (one out can stay out for good, World::mAeOutFor). Waited out
     // at the sack. Not a boom machine.
     static bool WaitsForWhatIsOut(bool isAe, bool saves, const World& world, const Entity& sack);
+    // (AE, saving them) A bone or rock r lies on a floor a Slog is awake on (within 30 in y, 400 in x) that no slam door
+    // shuts off from it: it is what he threw, which the Slog eats
+    static bool SlogBy(const NavGraph& nav, const World& world, s32 x, s32 y, bool half);
 
 private:
     // A boom machine's button has been pressed with a Slig about: off its screen first
@@ -1584,6 +1587,14 @@ public:
     // (AE, saving them, the Brewery) Whether a Mudokon has no walk, drop or lift to Abe's node with the switches as they
     // are (over: as some are to be)
     static bool ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over = nullptr);
+    // (AE, saving them, leading) Whether "follow me" is due again in a wait: now - last of 250 frames, with last restarted
+    // when unset or over 260 old; last is set to now when true (only when canSay)
+    static bool LeadTalkDue(s32 now, s32& last, bool canSay = true);
+    // (AE, saving them, leading) The first of followers that has stopped following within 200 in x and 30 in y of Abe, on
+    // his scale (half), else 0
+    static u32 StoppedFollowerBy(const World& world, const std::vector<u32>& followers, s32 abeX, s32 abeY, bool half);
+    // (AE, saving them) Whether a Mudokon that follows him is by him (100 in x, 30 in y), on a lift
+    static bool LedOnLift(const World& world, s32 abeX, s32 abeY);
     // (AE save_all, the Brewery's path 15, Secret 27) A Slig of the floor he goes along, with where it may stop at each end
     // of its beat to pause and turn: from mLeftSoon/mRightSoon on, and mLeftEnd/mRightEnd at the furthest (its bounds 50
     // in, Slig::Brain_21_Walking, and on to where its walk can stop); its pauses there at least. One not yet seen (its
@@ -1674,6 +1685,11 @@ public:
     // (ran: the walks of it at a run)
     // (hang: run off into the gap of the first jump of it and hung from its far edge that many frames, then up: HangGap)
     // A mine that a zone of the way sets going (BombCycle::Sleepers) is gone along with from the frame it is.
+    // (AE) How long he stands at a lever's pull that the mines must stay clear for (see BombsClear dwell)
+    static s32 LeverDwell(bool isAe, bool saves, s32 stand, bool downTurns)
+    {
+        return isAe ? (saves ? std::min(stand, 33) : 0) : std::min(stand, 22) + (downTurns ? 12 : 0);
+    }
     static bool BombsClear(const NavGraph& nav, const BombCycle& bombs, const std::vector<s32>& path, std::size_t count, bool rolled, s32 delay, s32 later = 0, bool ran = false, s32 hang = -1, s32 dwell = 0);
     // Of the first `count` edges of a way: a hop or running jump over a gap at his own height with an edge to catch
     // hold of on its far side, after nothing but walks that way (-1: none). He runs off the end of the floor into it
@@ -1784,6 +1800,40 @@ public:
     // AE, saving them all: whether every Slig that turns where it stands by its timer has its back to him for as long as each
     // step of the way from cur sees him (what the long comment at its definition says). why: the Slig that does not
     static bool TimedSligsClear(const World& world, const NavGraph& nav, s32 cur, const std::vector<s32>& path, std::string& why);
+    // AE, saving them: the frames from the cell path[first] starts at that he is in the open: up to the first shadow or well, or
+    // (oneFloor) the first step that takes him off that floor, counted as TimedSligsClear counts the steps. windows, when given,
+    // gets the floor and the frames of each stretch of them seen from.
+    struct SeenWindow
+    {
+        s32 mY;
+        s32 mFrom;
+        s32 mTo;
+    };
+    static s32 FramesSeenFrom(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, bool half, bool oneFloor, std::vector<SeenWindow>* windows = nullptr);
+    // AE, saving them: the drop onto a Slig's floor is made when it is behind his way on from the landing, walking away from him
+    static bool SligBehindWayOn(const SligAt& slig, s32 landX, bool goesLeft);
+    // The quiet a drop onto a Slig's floor asks for, for a way on that is seen for that many frames: the way's own, and 10, 120 at most
+    static s32 HopQuietAsked(s32 seen)
+    {
+        return std::min(120, seen + 10);
+    }
+    // The waits for a drop onto a Slig's floor are 600 frames at most: then it is made blind, but not with Mudokons to save: the step fails
+    // (with Mudokons to save it goes on for 600 more, for the moment HopLateGo gives, and only then does the step fail)
+    static bool HopWaitFails(bool saves, bool waits, s32 waited)
+    {
+        return saves && waits && waited >= 1200;
+    }
+    // After the first 600 waits, with Mudokons to save: the drop is made when every Slig of the landing's floor is clear of it (off its
+    // screen and facing away, or behind his way on) and that has just begun, or has held for 600 steps. Never part way through a stand.
+    static bool HopLateGo(bool clear, s32 clearFor)
+    {
+        return clear && (clearFor <= 1 || clearFor >= 600);
+    }
+    // Whether a Slig of the landing's floor is clear of the landing: off its screen and facing away from it, or behind his way on
+    static bool SligClearOfLanding(const SligAt& slig, bool onLandingScreen, s32 landX, bool goesLeft)
+    {
+        return onLandingScreen ? SligBehindWayOn(slig, landX, goesLeft) : slig.mFacingLeft != (slig.mX > landX);
+    }
     // AE, saving them: whether a Slig on the floor of the next hoist up lets him come up to its ledge at x (it walks away for long
     // enough). A Slig that turns where it stands by its timer has no beat to walk, and is TimedSligsClear's, not this one's: true.
     static bool NextHoistSligClear(const SligAt& slig, s32 x);
@@ -2114,6 +2164,8 @@ private:
     // Steps spent waiting for a Slurg to get out of the way
     s32 mSlurgWaits = 0;
     s32 mHopWaits = 0;
+    // (AE save_all: the steps in a row the Sligs of the landing's floor have been clear of it, HopLateGo)
+    s32 mHopClearFor = 0;
     s32 mFallSligWaits = 0;
     // Frames waited before an electric wall for the Mudokons following to be clear of the plates that work it
     s32 mWallWaits = 0;
@@ -2593,6 +2645,9 @@ public:
         mPullGates = pull;
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // (AE, saving them) The id of a blind Mudokon that listens (state 4xx) on Abe's screen, not the one talked to (mud) and
+    // not level with him (> 10 in y), whose floor is not the one under Abe's x: it would walk off to the follow me. 0 for none.
+    static u32 BlindListenerOffFloor(const NavGraph& nav, const World& world, u32 mud, s32 abeX, s32 abeY);
     // (AO) What keeps Mudokon mudId from answering a hello said by Abe at x,y: another Mudokon that is alerted (*alerted
     // set), or one as near to him or nearer (Mudokon::IAmNearestToAbe, by AoDistance; ring and lift Mudokons count).
     // Its id, kAoListener for a ring or lift Mudokon, 0 for none.
@@ -2762,6 +2817,11 @@ public:
     // (AE save_all, the Brewery) Another Mudokon on the floor of y within reach of x, not following him (nor a ring giver,
     // nor gone), the nearest: one of a group that is to go into the portal with the others, or null
     static const Entity* StragglerBy(const World& world, const Entity& mud, s32 x, s32 y, s32 reach);
+    // (AE save_all) Whether a portal is a Shrykull's, wanting more than one Mudokon at one chant: its group goes in together
+    static bool ShrykullGroup(const World&, const Entity* portal)
+    {
+        return portal && portal->mShrykullCount > 1;
+    }
     // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
     void LeadGroup(s32 others)
     {
@@ -3792,6 +3852,11 @@ private:
 class FartBombTask final : public Task
 {
 public:
+    // The second failed walk to the perch ends the task
+    static bool FailedWalkEnds(s32 fails)
+    {
+        return fails >= 2;
+    }
     // brew 0: with the Brew he has in him, from the cell "from"
     // brew kFlyFrom: flown from the cell from with the Brew he has (Domain's fart from anywhere at a Slig)
     static constexpr u32 kFlyFrom = 0xFFFFFFFFu;
@@ -3840,6 +3905,8 @@ private:
     s32 mLift = 0;
     s32 mSligWaits = 0;
     bool mPerched = false;
+    // (the walks to the perch that failed)
+    s32 mPerchFails = 0;
     bool mClimbed = false;
     std::unique_ptr<GoToTask> mUp;
     bool mShort = false;
@@ -4801,7 +4868,7 @@ private:
 class SligCallTask final : public Task
 {
 public:
-    // kill: the Greeters and Slogs it is to shoot (the Brewery, saving them: Domain's BreweryGasHazards). The Greeters
+    // kill: the Greeters and Slogs it is to shoot (the Brewery, saving them: Domain's GasHazards). The Greeters
     // before the lever, the Slogs after it (they are behind the gate it opens), "Look out!" said before it.
     // pullFirst: the Greeters are behind the gate the lever opens: pulled first, then shot.
     SligCallTask(u32 lever, u32 slig, u32 pull, std::vector<u32> kill = {}, bool pullFirst = false)

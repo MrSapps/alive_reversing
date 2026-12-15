@@ -626,6 +626,11 @@ struct Domain final
         s32 mRunUp = -1;
     };
     static SlogLedge SlogMineLedge(const NavGraph& nav, const World& world, const SlogMine& lure);
+    // AE, saving them: a stand for flying a fart at a Slig that is in the open on the floor the Slig stands on (its feet at floorY), on its screen
+    static bool FartStandInItsSight(const NavNode& stand, s32 floorY, bool sameScreen)
+    {
+        return sameScreen && std::abs(stand.mY - floorY) <= 10 && !stand.mHidden && !stand.mHiddenStill;
+    }
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).

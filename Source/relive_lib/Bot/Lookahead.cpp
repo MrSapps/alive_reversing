@@ -37,7 +37,7 @@ s32 Lookahead::Delay(s32 index)
 
 bool Lookahead::Repeats(Way way)
 {
-    return way == Way::eSame || way == Way::eFine;
+    return way == Way::eSame || way == Way::eFine || way == Way::eEvery;
 }
 
 // The delays a way is tried at: [first, end) of Delay()
@@ -51,6 +51,9 @@ static s32 FirstOf(Lookahead::Way way)
             return 1;
         case Lookahead::Way::eFine:
             return Lookahead::kWindow / Lookahead::kCoarsest;
+        case Lookahead::Way::eEvery:
+            // (the frame itself, not an index of Delay)
+            return 1;
         default:
             return 0;
     }
@@ -58,11 +61,25 @@ static s32 FirstOf(Lookahead::Way way)
 
 static s32 EndOf(Lookahead::Way way)
 {
-    return way == Lookahead::Way::eFine ? Lookahead::Count() : Lookahead::kWindow / Lookahead::kCoarsest;
+    return way == Lookahead::Way::eEvery ? Lookahead::kWindow : way == Lookahead::Way::eFine ? Lookahead::Count() : Lookahead::kWindow / Lookahead::kCoarsest;
 }
 
 static s32 NextDelay(Lookahead::Stretch& stretch)
 {
+    if (stretch.mWay == Lookahead::Way::eEvery)
+    {
+        // Every frame below the ceiling that the steps of the passes before did not try
+        while (stretch.mNext < EndOf(stretch.mWay) && stretch.mNext < stretch.mCeiling)
+        {
+            const s32 delay = stretch.mNext++;
+            if (delay % Lookahead::kFinest != 0)
+            {
+                stretch.mDelay = delay;
+                return delay;
+            }
+        }
+        return -1;
+    }
     while (stretch.mNext < EndOf(stretch.mWay))
     {
         const s32 delay = Lookahead::Delay(stretch.mNext++);
@@ -75,11 +92,16 @@ static s32 NextDelay(Lookahead::Stretch& stretch)
     return -1;
 }
 
-s32 Lookahead::NextWay(Stretch& stretch)
+s32 Lookahead::NextWay(Stretch& stretch, bool every)
 {
-    while (stretch.mWay != Way::eFine)
+    const Way last = every ? Way::eEvery : Way::eFine;
+    while (stretch.mWay != last)
     {
         stretch.mWay = static_cast<Way>(static_cast<s32>(stretch.mWay) + 1);
+        if (stretch.mWay == Way::eEvery && stretch.mCeiling > kEveryCeiling)
+        {
+            return -1;
+        }
         stretch.mNext = FirstOf(stretch.mWay);
         stretch.mAlike = 0;
         const s32 delay = NextDelay(stretch);
@@ -111,7 +133,7 @@ s32 Lookahead::Failed(Stretch& stretch, s32 frames, s32 place)
             stretch.mAfter = after;
             stretch.mPlace = place;
         }
-        if (stretch.mAlike >= kAlike)
+        if (stretch.mAlike >= kAlike && stretch.mWay != Way::eEvery)
         {
             stretch.mNext = EndOf(stretch.mWay);
             return -1;

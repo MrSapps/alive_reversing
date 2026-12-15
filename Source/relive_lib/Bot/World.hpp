@@ -169,6 +169,8 @@ struct Entity final
     bool mHoldOnly = false;
     // A portal Mudokons can be sent through
     bool mRescuePortal = false;
+    // A Shrykull portal: how many Mudokons it wants for the Shrykull (its TLV), else 0
+    s32 mShrykullCount = 0;
     // A Mudokon that can't see: told to follow it walks towards Abe and on past him, until it is told to wait,
     // walks into a wall or falls
     bool mBlind = false;
@@ -267,6 +269,8 @@ struct SligAt final
     // AE: it has been seen standing out a pause facing each way (the bot's own note, Bot::mSligsTurn): it turns where it stands by its
     // timer. One that never has is no timer Slig, whatever its pauses say.
     bool mSeenToTurn = false;
+    // AE: it waits for a noise (Slig::WaitsForANoise): no timer is running, whatever it was seen to do before
+    bool mWaitsForNoise = false;
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;

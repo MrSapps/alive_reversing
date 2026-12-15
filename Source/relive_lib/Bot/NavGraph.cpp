@@ -1147,8 +1147,8 @@ void NavGraph::AddWellEdges(std::vector<NavEdge>& edges, s32 from, s32 wellIdx, 
     const bool express = well.mKind == FeatureKind::eWellExpress;
     const s32 off = well.mSwitch == 1 ? -1 : WellOut(wellIdx, 0);
     const s32 on = well.mSwitch <= 0 ? -1 : WellOut(wellIdx, 1);
-    const bool offOut = express && well.mSwitch != 1 && well.mDestPath >= 0;
-    const bool onOut = express && well.mSwitch > 0 && well.mOnDestPath >= 0;
+    const bool offOut = WellLeadsOut(well, false);
+    const bool onOut = WellLeadsOut(well, true);
     const auto add = [&](s32 to, s32 when)
     {
         if (to >= 0 && to != from)
@@ -3029,7 +3029,7 @@ void NavGraph::Build(const NavInput& input)
                 // 3512,1420 to the ledge of 3550..3574,1380, 40 up where his floor ends at 3550, he hangs from it (tried
                 // in the game; from 3537, one cell off, he goes by under it). Without it the top was only the running jump
                 // from 3362, which fell short onto the middle floor, and #8000 was not saved.)
-                const bool lowStep = mInput.mIsAe && mInput.mSaves && mInput.mBarracks && FloorNear(n.mX + dir * 2 * step, n.mY, n.mHalf, 12, nullptr) < 0 &&
+                const bool lowStep = mInput.mIsAe && mInput.mSaves && FloorNear(n.mX + dir * 2 * step, n.mY, n.mHalf, 12, nullptr) < 0 &&
                                      FloorNear(n.mX + dir * step, n.mY, n.mHalf, 12, nullptr) >= 0;
                 for (s32 k = 1; k <= 4 && gap && !caught; k++)
                 {
@@ -3590,7 +3590,7 @@ void NavGraph::Build(const NavInput& input)
                 continue;
             }
             AddWellEdges(edges, from, featureIdx, EdgeKind::eWell, kWellCost, featureIdx, false);
-            const bool offOut = kind == 1 && well->mSwitch != 1 && well->mDestPath >= 0;
+            const bool offOut = kind == 1 && WellLeadsOut(*well, false);
             // Out of the path (as it goes with its switch off: which is how the level's paths are counted)
             // (or only with its switch on: Necrum's last well, which the five wheels turn to Feeco)
             const bool onOut = kind == 1 && well->mSwitch > 1 && well->mDestPath < 0 && well->mOnDestPath >= 0;

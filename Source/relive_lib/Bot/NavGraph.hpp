@@ -334,6 +334,12 @@ public:
     static bool SameShaft(const NavFeature& a, const NavFeature& b);
     // How far over its floor an invisible zone has to begin to hide him moving or stood still. AO, saving them: all of
     // his box has to be in it (55 walking, 52 stood; crouched 34). Otherwise the old 40
+    // Whether an express well takes him out of the path on its off side (on false) or its on side (on true). A well on the switch that is
+    // always on (1) never takes its off side; on its on side it needs a switch (above 0) and a path there.
+    static bool WellLeadsOut(const NavFeature& well, bool on)
+    {
+        return well.mKind == FeatureKind::eWellExpress && (on ? well.mSwitch > 0 && well.mOnDestPath >= 0 : well.mSwitch != 1 && well.mDestPath >= 0);
+    }
     static s32 ZoneTall(const NavInput& in, bool moving)
     {
         return !in.mIsAe && in.mSaves ? (moving ? 55 : 52) : 40;

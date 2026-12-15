@@ -4324,12 +4324,11 @@ static World Zulag7Slogs()
     return world;
 }
 
-TEST(BotSlogs, TheSlogsOfTheNextScreenShutTheBrewerysStretchTheyFollowOntoUntilTheShrykullZapsThem)
+TEST(BotSlogs, TheSlogsOfTheNextScreenShutTheStretchTheyFollowOntoUntilTheShrykullZapsThem)
 {
     NavInput in;
     in.mIsAe = true;
     in.mSaves = true;
-    in.mZulag7 = true;
     in.mLines.push_back(Line(0, 100, 749, 100, 0));
     NavGraph g;
     g.Build(in);
@@ -4362,11 +4361,12 @@ TEST(BotSlogs, TheSlogsOfTheNextScreenShutTheBrewerysStretchTheyFollowOntoUntilT
         EXPECT_EQ(d.mStart.Get(Key::Switch(sw)), 0);
         EXPECT_TRUE(zaps(d, sw));
     }
-    // Not outside the Brewery
+    // The same in any level
     world.mBrewery = false;
     {
         const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
-        EXPECT_FALSE(zaps(d, sw));
+        EXPECT_EQ(d.mStart.Get(Key::Switch(sw)), 0);
+        EXPECT_TRUE(zaps(d, sw));
     }
     world.mBrewery = true;
     // Gone, nothing holds the stretch
@@ -9331,6 +9331,14 @@ TEST(BotLevel, TheOnlyWayOutShutWithNoWayBackInStaysAsItWas)
     EXPECT_EQ(level.Distance(3), -1);
 }
 
+// Killing them, Mudokons upset between slaps are upset at him: no "Stop it!" rounds; saving them, they are a fight
+TEST(BotReflex, StopIt_UpsetAtHimIsNoFight)
+{
+    EXPECT_FALSE(::Bot::Bot::AngerBetweenSlapsIsAFight(::Bot::Ending::eKillAll));
+    EXPECT_TRUE(::Bot::Bot::AngerBetweenSlapsIsAFight(::Bot::Ending::eSaveAll));
+    EXPECT_TRUE(::Bot::Bot::AngerBetweenSlapsIsAFight(::Bot::Ending::eAny));
+}
+
 TEST(BotReflex, AWiredMudokonHeHasNoWayToIsNotGoneFor)
 {
     NavInput in;
@@ -9432,6 +9440,82 @@ TEST(BotLevel, FromAHubTheWaysToWhatItsDoorWantsAreTheWaysOut)
     EXPECT_TRUE(level.ErrandExits(7, open).empty());
     // What is to be set where he is is not a reason to go out and come back in
     EXPECT_TRUE(level.ErrandExits(10, open).empty());
+}
+
+// ---- Mudanchee Vault 5's express wells on the switch that is always on ----
+
+static NavFeature ExpressWell(s32 sw, s32 destPath, s32 onDestPath)
+{
+    NavFeature f = Feature(FeatureKind::eWellExpress, 100, 100, 124, 124);
+    f.mSwitch = sw;
+    f.mDestLevel = 6;
+    f.mDestPath = destPath;
+    f.mOnDestLevel = 6;
+    f.mOnDestPath = onDestPath;
+    return f;
+}
+
+TEST(BotLevel, AWellOnTheAlwaysOnSwitchLeadsOnlyWhereItsOnSideDoes)
+{
+    const NavFeature always = ExpressWell(1, 1, -1);
+    PathSummary saving;
+    GameView::SummaryExits(always, true, saving);
+    EXPECT_TRUE(saving.mExits.empty());
+    PathSummary other;
+    GameView::SummaryExits(always, false, other);
+    EXPECT_EQ(other.mExits, (std::vector<std::pair<s32, s32>>{{6, 1}}));
+    // a switch of its own: both sides, and the want kept
+    const NavFeature own = ExpressWell(100, 1, 7);
+    PathSummary both;
+    GameView::SummaryExits(own, true, both);
+    EXPECT_EQ(both.mExits, (std::vector<std::pair<s32, s32>>{{6, 1}, {6, 7}}));
+    ASSERT_EQ(both.mWants.size(), 1u);
+    EXPECT_EQ(both.mWants[0].mSwitch, 100);
+}
+
+TEST(BotLevel, AWellsOffSideIsNoWayOutWithItsSwitchAlwaysOn)
+{
+    EXPECT_TRUE(NavGraph::WellLeadsOut(ExpressWell(0, 1, 7), false));
+    EXPECT_FALSE(NavGraph::WellLeadsOut(ExpressWell(1, 1, 7), false));
+    EXPECT_TRUE(NavGraph::WellLeadsOut(ExpressWell(100, 1, 7), false));
+    EXPECT_FALSE(NavGraph::WellLeadsOut(ExpressWell(0, 1, 7), true));
+    EXPECT_TRUE(NavGraph::WellLeadsOut(ExpressWell(1, 1, 7), true));
+    EXPECT_TRUE(NavGraph::WellLeadsOut(ExpressWell(100, 1, 7), true));
+    EXPECT_FALSE(NavGraph::WellLeadsOut(ExpressWell(100, 1, -1), true));
+}
+
+TEST(BotLevel, FromAPathOffTheHubAnotherPathsErrandIsNotAWayOut)
+{
+    // the hub 7 has a door to 9 that wants 110 (path 1 sets it) and 203 (path 5 sets it, done)
+    const auto build = [](bool phantom)
+    {
+        std::vector<PathSummary> paths(4);
+        paths[0].mPath = 7;
+        paths[0].mExits = {{6, 1}, {6, 5}, {6, 9}, {13, 11}};
+        paths[0].mWants = {{13, 11, 110}, {13, 11, 203}};
+        paths[1].mPath = 1;
+        paths[1].mExits = {{6, 7}};
+        paths[1].mSets = {110};
+        paths[2].mPath = 5;
+        paths[2].mExits = {{6, 7}};
+        if (phantom)
+        {
+            paths[2].mExits.push_back({6, 1});
+        }
+        paths[2].mSets = {203};
+        paths[3].mPath = 9;
+        paths[3].mExits = {{6, 7}};
+        LevelGraph level;
+        level.Build(6, paths);
+        return level;
+    };
+    const auto open = [](s32 path, s32 sw)
+    {
+        return !(path == 5 && sw == 203);
+    };
+    EXPECT_TRUE(build(false).ErrandExits(5, open).empty());
+    // the way a well that leads nowhere gave him: the errand to path 1, which nothing in path 5 leads to
+    EXPECT_EQ(build(true).ErrandExits(5, open), (std::set<s32>{1}));
 }
 
 TEST(BotLevel, ADoorBackToALevelHeHasBeenInWantsNothing)
@@ -18781,6 +18865,40 @@ struct BotTestAccess
     {
         return ::Bot::Bot::TripOnTheWay(level, path, entryPath);
     }
+    static void NoteSligTurn(s32& bits, SligAt& slig)
+    {
+        ::Bot::Bot::NoteSligTurn(bits, slig);
+    }
+    static void NoteSligTurned(::Bot::Bot& bot, s32 path, u32 id)
+    {
+        bot.mSligsTurn[{path, id}] = 3;
+    }
+    static bool SligNoted(const ::Bot::Bot& bot, s32 path, u32 id)
+    {
+        return bot.mSligsTurn.count({path, id}) != 0;
+    }
+    static bool ErrandOpenHere(const NavGraph& nav, const World& world, s32 errand, s32 level, const std::set<s32>& givenUp, bool saves)
+    {
+        return ::Bot::Bot::ErrandOpenHere(nav, world, errand, level, givenUp, saves);
+    }
+    static void GaveUpLooking(::Bot::Bot& bot, s32 key, s32 x, s32 y)
+    {
+        bot.mLookGivenUp.insert(key);
+        bot.mLookGaveUpAt.insert({key, x / 25, y / 20});
+    }
+    static bool TakeLookBack(::Bot::Bot& bot, s32 key, s32 x, s32 y)
+    {
+        return bot.TakeLookBack(key, x, y);
+    }
+    static bool LooksGivenUp(const ::Bot::Bot& bot, s32 key)
+    {
+        return bot.mLookGivenUp.count(key) != 0;
+    }
+    static void PutBlankMemoryBack(::Bot::Bot& bot)
+    {
+        ::Bot::Bot::Saved saved;
+        bot.PutMemoryBack(saved);
+    }
 };
 } // namespace Bot
 
@@ -20134,6 +20252,289 @@ TEST(BotGoTo, NextHoistRule_LeavesTimerSligsToTheTimedRule)
     EXPECT_FALSE(GoToTask::NextHoistSligClear(beat, 2180));
 }
 
+TEST(BotGoTo, NextHoistRule_SligThatWaitsForANoiseIsABeatSligsCase)
+{
+    SligAt timer = TimerSlig(308, true, 100);
+    EXPECT_TRUE(GoToTask::NextHoistSligClear(timer, 2180));
+    timer.mWaitsForNoise = true;
+    EXPECT_FALSE(GoToTask::NextHoistSligClear(timer, 2180));
+}
+
+TEST(BotGoTo, TimedSligsClear_SligThatWaitsForANoiseIsNotWaitedFor)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 25, 100, 0));
+    in.mLines.push_back(Line(100, 100, 200, 100, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 100, 100, 124, 124);
+    ledge.mA = 1;
+    ledge.mDir = 1;
+    in.mFeatures.push_back(ledge);
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(12, 100, false);
+    const s32 to = g.NodeAt(112, 100, false);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(from, to, nullptr, path)) << g.Text();
+    World world;
+    SligAt slig = TimerSlig(100, false, 0);
+    slig.mX = 150;
+    world.mSligs = {slig};
+    std::string why;
+    EXPECT_FALSE(GoToTask::TimedSligsClear(world, g, from, path, why));
+    world.mSligs[0].mWaitsForNoise = true;
+    EXPECT_TRUE(GoToTask::TimedSligsClear(world, g, from, path, why)) << why;
+}
+
+TEST(Bot, NoteSligTurn_SeenBothWaysThenWaitingForANoise)
+{
+    SligAt slig;
+    slig.mIdleLeftNow = 40;
+    s32 bits = 0;
+    slig.mFacingLeft = true;
+    BotTestAccess::NoteSligTurn(bits, slig);
+    EXPECT_FALSE(slig.mSeenToTurn);
+    slig.mFacingLeft = false;
+    BotTestAccess::NoteSligTurn(bits, slig);
+    EXPECT_TRUE(slig.mSeenToTurn);
+    slig.mWaitsForNoise = true;
+    slig.mIdleLeftNow = 0;
+    BotTestAccess::NoteSligTurn(bits, slig);
+    EXPECT_EQ(bits, 0);
+    EXPECT_FALSE(slig.mSeenToTurn);
+    slig.mWaitsForNoise = false;
+    slig.mIdleLeftNow = 40;
+    BotTestAccess::NoteSligTurn(bits, slig);
+    EXPECT_FALSE(slig.mSeenToTurn);
+}
+
+TEST(BotMemory, SligsSeenToTurnGoBackWithTheSave)
+{
+    ::Bot::Bot bot;
+    BotTestAccess::NoteSligTurned(bot, 5001, 7);
+    ASSERT_TRUE(BotTestAccess::SligNoted(bot, 5001, 7));
+    BotTestAccess::PutBlankMemoryBack(bot);
+    EXPECT_FALSE(BotTestAccess::SligNoted(bot, 5001, 7));
+}
+
+// ---- Barracks path 1 again: through the Slig that turns where it stands ----
+
+// ---- and look-ahead's every frame ----
+
+TEST(BotLookahead, EveryFrameIsTriedWhenTheCeilingIsShort)
+{
+    Lookahead::Stretch stretch;
+    stretch.mWay = Lookahead::Way::eFine;
+    stretch.mNext = Lookahead::Count();
+    stretch.mCeiling = 20;
+    s32 delay = Lookahead::NextWay(stretch, true);
+    std::vector<s32> tried;
+    while (delay >= 0)
+    {
+        tried.push_back(delay);
+        delay = Lookahead::Failed(stretch, delay + 30, 1);
+    }
+    EXPECT_EQ(stretch.mWay, Lookahead::Way::eEvery);
+    // every frame under the ceiling, but the ones the steps of eight tried
+    const std::vector<s32> want = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19};
+    EXPECT_EQ(tried, want);
+    EXPECT_TRUE(Lookahead::Repeats(Lookahead::Way::eEvery));
+}
+
+TEST(BotLookahead, NoEveryFramePassWithALongCeiling)
+{
+    Lookahead::Stretch stretch;
+    stretch.mWay = Lookahead::Way::eFine;
+    stretch.mNext = Lookahead::Count();
+    stretch.mCeiling = Lookahead::kEveryCeiling + 1;
+    EXPECT_EQ(Lookahead::NextWay(stretch, true), -1);
+    // and not asked for (not saving them): none either, however short
+    Lookahead::Stretch other;
+    other.mWay = Lookahead::Way::eFine;
+    other.mNext = Lookahead::Count();
+    other.mCeiling = 20;
+    EXPECT_EQ(Lookahead::NextWay(other, false), -1);
+    EXPECT_EQ(other.mWay, Lookahead::Way::eFine);
+}
+
+TEST(BotLookahead, TheEveryFramePassIsNotEndedByTriesThatFailAlike)
+{
+    for (const bool every : {false, true})
+    {
+        Lookahead::Stretch stretch;
+        stretch.mWay = every ? Lookahead::Way::eEvery : Lookahead::Way::eFine;
+        stretch.mNext = every ? 1 : Lookahead::kWindow / Lookahead::kCoarsest;
+        stretch.mCeiling = Lookahead::kEveryCeiling;
+        // each failing the same 5 frames after it began, in the same place
+        s32 ended = -1;
+        for (s32 i = 0; i < Lookahead::kAlike + 4; i++)
+        {
+            const s32 next = Lookahead::Failed(stretch, stretch.mDelay + 5, 3);
+            if (next < 0)
+            {
+                ended = i;
+                break;
+            }
+        }
+        if (every)
+        {
+            EXPECT_EQ(ended, -1);
+        }
+        else
+        {
+            EXPECT_EQ(ended, Lookahead::kAlike - 1);
+        }
+    }
+}
+
+// ---- and the drop onto a Slig's beat ----
+
+TEST(BotGoTo, HopDown_WaitsForTheSligToBeBehindTheWayOn)
+{
+    // goes right from a landing at 150: a Slig to the left of it that faces left, standing or walking, is behind him
+    EXPECT_TRUE(GoToTask::SligBehindWayOn(GuardAt(100, 100, true, 1), 150, false));
+    EXPECT_TRUE(GoToTask::SligBehindWayOn(GuardAt(100, 100, true, 0), 150, false));
+    // one that faces him, in its turn, or on the way on: not
+    EXPECT_FALSE(GoToTask::SligBehindWayOn(GuardAt(100, 100, false, 1), 150, false));
+    EXPECT_FALSE(GoToTask::SligBehindWayOn(GuardAt(100, 100, true, 5), 150, false));
+    EXPECT_FALSE(GoToTask::SligBehindWayOn(GuardAt(200, 100, false, 1), 150, false));
+    EXPECT_FALSE(GoToTask::SligBehindWayOn(GuardAt(200, 100, true, 1), 150, false));
+    // and the same going left
+    EXPECT_TRUE(GoToTask::SligBehindWayOn(GuardAt(200, 100, false, 1), 150, true));
+    EXPECT_FALSE(GoToTask::SligBehindWayOn(GuardAt(100, 100, false, 1), 150, true));
+}
+
+TEST(BotGoTo, HopDown_QuietAskedForIsWhatTheWayNeeds)
+{
+    EXPECT_EQ(GoToTask::HopQuietAsked(30), 40);
+    EXPECT_EQ(GoToTask::HopQuietAsked(0), 10);
+    EXPECT_EQ(GoToTask::HopQuietAsked(500), 120);
+    // the frames seen: up to the shadow, or off the floor
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    NavInput shaded = in;
+    shaded.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 150, 52, 250, 104));
+    NavGraph open;
+    open.Build(in);
+    NavGraph shadow;
+    shadow.Build(shaded);
+    std::vector<s32> openPath;
+    std::vector<s32> shadowPath;
+    ASSERT_TRUE(open.FindPath(open.NodeAt(12, 100, false), open.NodeAt(387, 100, false), nullptr, openPath)) << open.Text();
+    ASSERT_TRUE(shadow.FindPath(shadow.NodeAt(12, 100, false), shadow.NodeAt(387, 100, false), nullptr, shadowPath)) << shadow.Text();
+    const s32 inTheOpen = GoToTask::FramesSeenFrom(open, openPath, 0, false, true);
+    const s32 toTheShadow = GoToTask::FramesSeenFrom(shadow, shadowPath, 0, false, true);
+    EXPECT_GT(inTheOpen, 0);
+    EXPECT_GT(toTheShadow, 0);
+    EXPECT_LT(toTheShadow, inTheOpen);
+    EXPECT_LT(GoToTask::HopQuietAsked(toTheShadow), GoToTask::HopQuietAsked(inTheOpen) + 1);
+}
+
+TEST(BotGoTo, HopDown_AfterTheCountOutGoesAsTheSligLeavesTheLandingsScreen)
+{
+    // the Sligs of the floor just clear of the landing (the step before they were not): down
+    EXPECT_TRUE(GoToTask::HopLateGo(true, 1));
+    EXPECT_FALSE(GoToTask::HopLateGo(false, 0));
+    // off the landing's screen and facing away from it (the Slig to its right faces right), or behind his way on
+    EXPECT_TRUE(GoToTask::SligClearOfLanding(GuardAt(1600, 980, false, 0), false, 1412, true));
+    EXPECT_FALSE(GoToTask::SligClearOfLanding(GuardAt(1600, 980, true, 0), false, 1412, true));
+    EXPECT_TRUE(GoToTask::SligClearOfLanding(GuardAt(1500, 980, false, 1), true, 1412, false) == false);
+    EXPECT_TRUE(GoToTask::SligClearOfLanding(GuardAt(1300, 980, true, 1), true, 1412, false));
+}
+
+TEST(BotGoTo, HopDown_AfterTheCountOutNotPartWayThroughAStand)
+{
+    // clear for a while already: not a moment to go at
+    EXPECT_FALSE(GoToTask::HopLateGo(true, 300));
+    EXPECT_FALSE(GoToTask::HopLateGo(true, 599));
+}
+
+TEST(BotGoTo, HopDown_AfterTheCountOutGoesWhenNoSligHasFacedItIn600)
+{
+    EXPECT_TRUE(GoToTask::HopLateGo(true, 600));
+    EXPECT_FALSE(GoToTask::HopLateGo(false, 600));
+}
+
+TEST(BotGoTo, HopDown_FailsOnlyWithNoSuchMomentInAFurther600)
+{
+    EXPECT_FALSE(GoToTask::HopWaitFails(true, true, 1199));
+    EXPECT_TRUE(GoToTask::HopWaitFails(true, true, 1200));
+    // any: never fails, the drop is made when the waiting is spent as ever
+    EXPECT_FALSE(GoToTask::HopWaitFails(false, true, 1200));
+    EXPECT_FALSE(GoToTask::HopWaitFails(true, false, 1200));
+}
+
+TEST(BotFartBomb, AFailedWalkToThePerchIsSaidAndEndsTheTaskTheSecondTime)
+{
+    EXPECT_FALSE(FartBombTask::FailedWalkEnds(1));
+    EXPECT_TRUE(FartBombTask::FailedWalkEnds(2));
+}
+
+TEST(BotDomain, NoFartFlownFromAnAwakeSligsFloorInTheOpen)
+{
+    NavNode open;
+    open.mY = 980;
+    EXPECT_TRUE(Domain::FartStandInItsSight(open, 980, true));
+    // not on its screen, on another floor, or hidden
+    EXPECT_FALSE(Domain::FartStandInItsSight(open, 980, false));
+    EXPECT_FALSE(Domain::FartStandInItsSight(open, 880, true));
+    NavNode shade = open;
+    shade.mHidden = true;
+    EXPECT_FALSE(Domain::FartStandInItsSight(shade, 980, true));
+}
+
+TEST(Bot, LookGivenUpIsTakenBackAtASaveSomewhereNew)
+{
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1800, 1400, 2000, 1400, 0));
+    BotTestAccess::Set(bot, in, true, 1987, 1400);
+    // not given up: nothing to take back
+    EXPECT_FALSE(BotTestAccess::TakeLookBack(bot, 0, 500, 300));
+    BotTestAccess::GaveUpLooking(bot, 0, 1612, 1760);
+    // a save where it was given up, or a cell of it: still given up
+    EXPECT_FALSE(BotTestAccess::TakeLookBack(bot, 0, 1612, 1760));
+    EXPECT_TRUE(BotTestAccess::LooksGivenUp(bot, 0));
+    // somewhere new, or another path's: back
+    EXPECT_FALSE(BotTestAccess::TakeLookBack(bot, 7, 1987, 1400));
+    EXPECT_TRUE(BotTestAccess::TakeLookBack(bot, 0, 1987, 1400));
+    EXPECT_FALSE(BotTestAccess::LooksGivenUp(bot, 0));
+}
+
+TEST(BotLevel, AnErrandNoExitHereLeadsToIsDropped)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 300, 60, 330, 100);
+    door.mDestLevel = 6;
+    door.mDestPath = 7;
+    in.mFeatures.push_back(door);
+    in.mFeatures.push_back(ExpressWell(1, 1, -1));
+    NavGraph nav;
+    nav.Build(in);
+    World world;
+    const std::set<s32> none;
+    EXPECT_TRUE(BotTestAccess::ErrandOpenHere(nav, world, 7, 6, none, true));
+    // the well's off side leads nowhere with its switch always on: no errand to path 1 from here
+    EXPECT_FALSE(BotTestAccess::ErrandOpenHere(nav, world, 1, 6, none, true));
+    EXPECT_TRUE(BotTestAccess::ErrandOpenHere(nav, world, 1, 6, none, false));
+}
+
 TEST(BotGoTo, TimedSligsClear_FromTheHang)
 {
     NavGraph g;
@@ -20343,4 +20744,278 @@ TEST(BotGoTo, LedgeWaitEndsAfter1500AndGoesNotFails)
     EXPECT_TRUE(GoToTask::LedgeWaitOn(100, true, 30));
     EXPECT_FALSE(GoToTask::LedgeWaitOn(100, true, 200));
     EXPECT_FALSE(GoToTask::LedgeWaitOn(1500, false, 10));
+}
+
+TEST(BotTasks, AFollowerBehindAShutDoorIsShutAwayInAnyLevel)
+{
+    NavInput in;
+    World world;
+    Zulag13Doors(in, world);
+    world.mBrewery = false;
+    world.mBarracks = false;
+    NavGraph g;
+    g.Build(in);
+    const s32 a = g.NodeAt(2337, 1260, false, 10);
+    const s32 b = g.NodeAt(2362, 1260, false, 10);
+    s32 open = -1;
+    for (const NavEdge& e : g.Edges())
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        if (e.mKind == EdgeKind::eWalk && e.mFrom == a && e.mTo == b && g.Condition(e, &sw, &value))
+        {
+            open = value;
+        }
+    }
+    ASSERT_GE(open, 0);
+    world.mSwitches[150] = open;
+    world.mSwitches[115] = 1 - open;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 1, 2300, 1236, 2324, 1260);
+    mud.mLive = true;
+    mud.mLiveX = 2312;
+    mud.mLiveY = 1260;
+    const s32 abe = g.NodeAt(2612, 1260, false, 10);
+    ASSERT_GE(abe, 0);
+    EXPECT_TRUE(GoToTask::ShutAway(g, world, mud, abe));
+    world.mSwitches[115] = open;
+    EXPECT_FALSE(GoToTask::ShutAway(g, world, mud, abe));
+}
+
+TEST(BotTasks, AShrykullPortalsCountIsReadFromItsTlv)
+{
+    World world;
+    Entity worker = MakeEntity(EntityKind::eBirdPortal, 1, 100, 100, 200, 200);
+    Entity shry = worker;
+    shry.mShrykullCount = 5;
+    Entity none = worker;
+    none.mShrykullCount = 0;
+    for (const bool brewery : {true, false})
+    {
+        world.mBrewery = brewery;
+        EXPECT_FALSE(RescueTask::ShrykullGroup(world, nullptr));
+        EXPECT_FALSE(RescueTask::ShrykullGroup(world, &worker));
+        EXPECT_FALSE(RescueTask::ShrykullGroup(world, &none));
+        EXPECT_TRUE(RescueTask::ShrykullGroup(world, &shry));
+    }
+}
+
+TEST(BotTasks, TheStandForALeversPullIsClearOfTheMinesToo)
+{
+    EXPECT_EQ(GoToTask::LeverDwell(true, true, 50, false), 33);
+    EXPECT_EQ(GoToTask::LeverDwell(true, false, 50, false), 0);
+    EXPECT_EQ(GoToTask::LeverDwell(false, true, 10, true), 22);
+    EXPECT_EQ(GoToTask::LeverDwell(false, false, 30, true), 34);
+}
+
+// AE, saving them: a Slog that goes along a floor of the next screen is a hazard for the Shrykull's zap in any level, with no
+// rescue chanted before a planned zap (8.6, 8.7, 8.8)
+TEST(BotDomain, WithAZapPlannedNoRescueChantComesFirstInAnyLevel)
+{
+    for (const bool brewery : {true, false})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mZulag7 = brewery;
+        in.mLines.push_back(Line(0, 100, 749, 100, 0));
+        NavGraph g;
+        g.Build(in);
+        World world = Zulag7Slogs();
+        world.mBrewery = brewery;
+        world.mShrykull = true;
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 9, 600, 60, 624, 100));
+        world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, 10, 700, 20, 724, 100));
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr, false, true);
+        bool zap = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            zap = zap || a.mName.rfind("Zap the screen", 0) == 0;
+            if (a.mName.rfind("Rescue ", 0) == 0)
+            {
+                EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kShrykull, 0}), a.mPre.end()) << a.mName;
+            }
+        }
+        EXPECT_TRUE(zap) << brewery;
+    }
+}
+
+// (9.5) the Greeters and Slogs gone are dead from the start in any level
+TEST(BotDomain, GasHazardsAreClearedBeforeItsLeverInAnyLevel)
+{
+    for (const bool brewery : {true, false})
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = true;
+        in.mLines.push_back(Line(0, 444, 900, 444, 0));
+        World world;
+        world.mBrewery = brewery;
+        Entity gas = MakeEntity(EntityKind::eLaughingGas, 2000, 425, 340, 753, 442);
+        gas.mSwitch = 202;
+        world.mEntities.push_back(gas);
+        Entity lever = MakeEntity(EntityKind::eLever, 1001, 100, 420, 124, 444);
+        lever.mSwitch = 202;
+        lever.mOp = 2;
+        world.mEntities.push_back(lever);
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 1005, 500, 420, 524, 440));
+        Entity slog = MakeEntity(EntityKind::eSlog, 1009, 600, 420, 624, 444);
+        slog.mGone = true;
+        world.mEntities.push_back(slog);
+        NavGraph g;
+        g.Build(in);
+        const Domain d = Domain::Build(g, world, g.NodeAt(12, 444, false), nullptr, false, true);
+        EXPECT_EQ(d.mStart.Get(Key::Mud(1009)), 2) << brewery;
+    }
+}
+
+// (13.7) a ledge a step up, two cells off the end of his floor, is caught in any level
+TEST(BotNav, ALedgeAStepUpTwoCellsOffIsCaughtInAnyLevel)
+{
+    const auto hops = [](bool barracks, bool saves, s32 fromX)
+    {
+        NavInput in;
+        in.mIsAe = true;
+        in.mSaves = saves;
+        in.mBarracks = barracks;
+        in.mLines.push_back(Line(0, 100, 380, 100, 0));
+        in.mLines.push_back(Line(385, 60, 700, 60, 0));
+        NavFeature ledge = Feature(FeatureKind::eEdge, 385, 60, 410, 84);
+        ledge.mA = 1;
+        ledge.mDir = 2;
+        in.mFeatures.push_back(ledge);
+        NavGraph g;
+        g.Build(in);
+        const s32 from = g.NodeAt(fromX, 100, false);
+        EXPECT_GE(from, 0);
+        for (const NavEdge& e : g.Edges())
+        {
+            if (e.mFrom == from && e.mKind == EdgeKind::eHop && g.Nodes()[e.mTo].mY < 100)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const bool barracks : {true, false})
+    {
+        EXPECT_TRUE(hops(barracks, true, 337)) << barracks;
+        EXPECT_FALSE(hops(barracks, false, 337)) << barracks;
+    }
+}
+
+TEST(BotTasks, AFollowerIsToldAgainEvery250FramesOfAWait)
+{
+    s32 last = -1;
+    EXPECT_FALSE(GoToTask::LeadTalkDue(1000, last));
+    EXPECT_EQ(last, 1000);
+    EXPECT_FALSE(GoToTask::LeadTalkDue(1249, last));
+    EXPECT_EQ(last, 1000);
+    EXPECT_TRUE(GoToTask::LeadTalkDue(1250, last));
+    EXPECT_EQ(last, 1250);
+    // Too long since: restarted
+    EXPECT_FALSE(GoToTask::LeadTalkDue(1511, last));
+    EXPECT_EQ(last, 1511);
+    // Due but he cannot say it: not used up
+    EXPECT_FALSE(GoToTask::LeadTalkDue(1761, last, false));
+    EXPECT_EQ(last, 1511);
+}
+
+TEST(BotTasks, TwoFollowersOneStoppedAreToldAllOYa)
+{
+    World world;
+    const auto mud = [&world](u32 id, s32 x, s32 y, bool following, bool half)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        e.mFollowing = following;
+        e.mHalf = half;
+        world.mEntities.push_back(e);
+    };
+    mud(1, 100, 200, true, false);
+    mud(2, 300, 200, false, false);
+    const std::vector<u32> both{1, 2};
+    EXPECT_EQ(GoToTask::StoppedFollowerBy(world, both, 200, 200, false), 2u);
+    EXPECT_EQ(GoToTask::StoppedFollowerBy(world, both, 501, 200, false), 0u);
+    EXPECT_EQ(GoToTask::StoppedFollowerBy(world, both, 200, 231, false), 0u);
+    EXPECT_EQ(GoToTask::StoppedFollowerBy(world, both, 200, 200, true), 0u);
+    world.mEntities[1].mFollowing = true;
+    EXPECT_EQ(GoToTask::StoppedFollowerBy(world, both, 200, 200, false), 0u);
+}
+
+TEST(BotTasks, ABlindListenerOnAnotherFloorOfTheScreenStopsTheFollowMe)
+{
+    NavInput in;
+    // (a gap in the upper floor under Abe's x)
+    in.mLines.push_back(Line(0, 100, 150, 100, 0));
+    in.mLines.push_back(Line(250, 100, 370, 100, 0));
+    in.mLines.push_back(Line(0, 200, 370, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    const auto blind = [&world](u32 id, s32 x, s32 y)
+    {
+        Entity e = MakeEntity(EntityKind::eMudokon, id, x - 12, y - 40, x + 12, y);
+        e.mBlind = true;
+        e.mLive = true;
+        e.mLiveX = x;
+        e.mLiveY = y;
+        e.mState = 400;
+        world.mEntities.push_back(e);
+    };
+    blind(1, 62, 100);
+    EXPECT_EQ(RecruitTask::BlindListenerOffFloor(g, world, 9, 312, 200), 1u);
+    // The one talked to, one level with him, not listening, gone
+    EXPECT_EQ(RecruitTask::BlindListenerOffFloor(g, world, 1, 312, 200), 0u);
+    EXPECT_EQ(RecruitTask::BlindListenerOffFloor(g, world, 9, 312, 105), 0u);
+    world.mEntities[0].mState = 200;
+    EXPECT_EQ(RecruitTask::BlindListenerOffFloor(g, world, 9, 312, 200), 0u);
+    world.mEntities[0].mState = 400;
+    world.mEntities[0].mGone = true;
+    EXPECT_EQ(RecruitTask::BlindListenerOffFloor(g, world, 9, 312, 200), 0u);
+}
+
+TEST(BotTasks, WithAFollowerOnTheLiftTheMinesAreKeptACellOffEitherSide)
+{
+    World world;
+    Entity e = MakeEntity(EntityKind::eMudokon, 1, 188, 160, 212, 200);
+    e.mLive = true;
+    e.mLiveX = 200;
+    e.mLiveY = 200;
+    e.mFollowing = true;
+    world.mEntities.push_back(e);
+    EXPECT_TRUE(GoToTask::LedOnLift(world, 280, 220));
+    EXPECT_FALSE(GoToTask::LedOnLift(world, 301, 200));
+    EXPECT_FALSE(GoToTask::LedOnLift(world, 200, 231));
+    world.mEntities[0].mFollowing = false;
+    EXPECT_FALSE(GoToTask::LedOnLift(world, 200, 200));
+}
+
+TEST(BotTasks, ALyingBoneIsLeftOnlyForASlogNoShutDoorKeepsOff)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mZulag7 = false;
+    in.mLines.push_back(Line(0, 100, 749, 100, 0));
+    NavFeature door = Feature(FeatureKind::eBarrier, 360, 40, 370, 100);
+    door.mSolid = true;
+    door.mSwitch = 50;
+    door.mStartClosed = true;
+    NavGraph open;
+    open.Build(in);
+    in.mFeatures.push_back(door);
+    NavGraph shut;
+    shut.Build(in);
+    World world;
+    world.mSwitches[50] = 0;
+    SlogAt slog;
+    slog.mX = 300;
+    slog.mY = 100;
+    world.mSlogs.push_back(slog);
+    EXPECT_TRUE(GetRocksTask::SlogBy(open, world, 446, 100, false));
+    EXPECT_FALSE(GetRocksTask::SlogBy(shut, world, 446, 100, false));
+    world.mSlogs[0].mAsleep = true;
+    EXPECT_FALSE(GetRocksTask::SlogBy(open, world, 446, 100, false));
 }

@@ -1653,6 +1653,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eBirdPortal;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mRescuePortal = t.mPortalType == relive::Path_BirdPortal::PortalType::eWorker || t.mPortalType == relive::Path_BirdPortal::PortalType::eShrykull;
+                    e.mShrykullCount = t.mPortalType == relive::Path_BirdPortal::PortalType::eShrykull ? t.mMudCountForShrykull : 0;
                     // It is only there once the first is on, and gone for good once the second is
                     e.mInputs[0] = t.mCreatePortalSwitchId;
                     e.mInputs[1] = t.mDeletePortalSwitchId;
@@ -3498,6 +3499,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 slig.mZLooks = slig.mZShoot && static_cast<::Slig*>(pObj)->LooksToZShoot();
                 slig.mPauseLeftNow = static_cast<::Slig*>(pObj)->PauseFramesLeft();
                 slig.mIdleLeftNow = static_cast<::Slig*>(pObj)->IdleFramesLeft();
+                slig.mWaitsForNoise = static_cast<::Slig*>(pObj)->WaitsForANoise();
                 static_cast<::Slig*>(pObj)->ZShootTiming(slig.mZShootDelay, slig.mZShots);
             }
             else
@@ -4746,7 +4748,31 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
 }
 
-std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
+void GameView::SummaryExits(const NavFeature& f, bool saves, PathSummary& summary)
+{
+    const bool well = f.mKind == FeatureKind::eWellExpress;
+    if (f.mDestPath >= 0 && (f.mKind == FeatureKind::eDoor || well || f.mKind == FeatureKind::ePathExit || f.mKind == FeatureKind::eLevelLoader || f.mKind == FeatureKind::ePortal) && (!saves || !well || NavGraph::WellLeadsOut(f, false)))
+    {
+        summary.mExits.push_back({f.mDestLevel, f.mDestPath});
+    }
+    // (a well that a switch sends to another path: that way out too. Bonewerkz' path 2, whose only way on
+    // to path 3 is the well at 1651,720 once switch 145 is set: without it no way to the level's end was
+    // known from paths 1, 2 and 7, and from the first annex he had no reason to go back out.)
+    if (well && f.mOnDestPath >= 0 && (!saves || NavGraph::WellLeadsOut(f, true)))
+    {
+        summary.mExits.push_back({f.mOnDestLevel, f.mOnDestPath});
+        if (f.mSwitch > 1)
+        {
+            PathSummary::Want want;
+            want.mLevel = f.mOnDestLevel;
+            want.mPath = f.mOnDestPath;
+            want.mSwitch = f.mSwitch;
+            summary.mWants.push_back(want);
+        }
+    }
+}
+
+std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
 {
     std::vector<PathSummary> out;
     for (auto& path : map.GetLoadedPaths())
@@ -4756,25 +4782,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map)
         const NavInput in = BuildNavInput(*path, static_cast<s32>(map.mCurrentLevel), summary.mPath);
         for (const NavFeature& f : in.mFeatures)
         {
-            if (f.mDestPath >= 0 && (f.mKind == FeatureKind::eDoor || f.mKind == FeatureKind::eWellExpress || f.mKind == FeatureKind::ePathExit || f.mKind == FeatureKind::eLevelLoader || f.mKind == FeatureKind::ePortal))
-            {
-                summary.mExits.push_back({f.mDestLevel, f.mDestPath});
-            }
-            // (a well that a switch sends to another path: that way out too. Bonewerkz' path 2, whose only way on
-            // to path 3 is the well at 1651,720 once switch 145 is set: without it no way to the level's end was
-            // known from paths 1, 2 and 7, and from the first annex he had no reason to go back out.)
-            if (f.mKind == FeatureKind::eWellExpress && f.mOnDestPath >= 0)
-            {
-                summary.mExits.push_back({f.mOnDestLevel, f.mOnDestPath});
-                if (f.mSwitch > 1)
-                {
-                    PathSummary::Want want;
-                    want.mLevel = f.mOnDestLevel;
-                    want.mPath = f.mOnDestPath;
-                    want.mSwitch = f.mSwitch;
-                    summary.mWants.push_back(want);
-                }
-            }
+            SummaryExits(f, saves, summary);
         }
         World things;
         BuildEntities(*path, things);

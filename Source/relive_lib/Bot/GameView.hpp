@@ -117,7 +117,10 @@ public:
     // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
     static NavInput BuildNavInput(BaseMap& map, bool saves = false);
     // Every path of the level the game is in
-    static std::vector<PathSummary> ReadLevel(BaseMap& map);
+    // saves (AE, saving them): an express well counts only the ways out it really has (NavGraph::WellLeadsOut)
+    static std::vector<PathSummary> ReadLevel(BaseMap& map, bool saves = false);
+    // What one feature adds to a path's summary: its way out and what it wants
+    static void SummaryExits(const NavFeature& f, bool saves, PathSummary& summary);
     // Another path of the level, as its data has it (nothing of it is about until Abe is there): for weighing
     // whether it is worth going to. False if it isn't loaded.
     static bool ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world);

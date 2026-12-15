@@ -113,6 +113,7 @@ void Bot::Start(const Profile& profile)
     mVary = Lookahead::Way::eSame;
     mTryingAgain = false;
     mSavePlaces.clear();
+    mLookGaveUpAt.clear();
     mPopFloor = 0;
     mTryFrames = 0;
     mRepeat.clear();
@@ -4488,6 +4489,33 @@ u64 Bot::WorldStateKey() const
     return hash;
 }
 
+bool Bot::ErrandOpenHere(const NavGraph& nav, const World& world, s32 errand, s32 level, const std::set<s32>& givenUp, bool saves)
+{
+    bool open = false;
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        const s32 index = static_cast<s32>(&f - nav.Input().mFeatures.data());
+        if (givenUp.count(index) != 0)
+        {
+            continue;
+        }
+        if (f.mKind == FeatureKind::eDoor && f.mDestPath == errand && (f.mDestLevel < 0 || f.mDestLevel == level))
+        {
+            open = open || f.mSwitch <= 1 || f.mSwitch >= 256 || world.Switch(f.mSwitch) == (f.mStartClosed ? 1 : 0);
+        }
+        else if (f.mDestPath == errand && (f.mDestLevel < 0 || f.mDestLevel == level))
+        {
+            bool leads = !saves;
+            for (const NavExit& x : nav.Exits())
+            {
+                leads = leads || x.mFeature == index;
+            }
+            open = open || leads;
+        }
+    }
+    return open;
+}
+
 bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
 {
     s32 destLevel = exit.mDestLevel;
@@ -4541,22 +4569,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     }
     for (auto it = errands.begin(); mKnow && it != errands.end();)
     {
-        bool open = false;
-        for (const NavFeature& f : mKnow->mNav.Input().mFeatures)
-        {
-            if (givenUp.count(static_cast<s32>(&f - mKnow->mNav.Input().mFeatures.data())) != 0)
-            {
-                continue;
-            }
-            if (f.mKind == FeatureKind::eDoor && f.mDestPath == *it && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel))
-            {
-                open = open || f.mSwitch <= 1 || f.mSwitch >= 256 || mWorld.Switch(f.mSwitch) == (f.mStartClosed ? 1 : 0);
-            }
-            else if (f.mDestPath == *it && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel))
-            {
-                open = true;
-            }
-        }
+        const bool open = ErrandOpenHere(mKnow->mNav, mWorld, *it, mAbe.mLevel, givenUp, mIsAe && SavesMudokons());
         it = open ? std::next(it) : errands.erase(it);
     }
     // AE, saving them, the Barracks: a door into a path he has been in and left Mudokons in, to a camera of it he has not
@@ -6626,7 +6639,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
 {
     if (mLevel.Level() != mAbe.mLevel)
     {
-        const std::vector<PathSummary> paths = GameView::ReadLevel(map);
+        const std::vector<PathSummary> paths = GameView::ReadLevel(map, mIsAe && SavesMudokons());
         for (const PathSummary& p : paths)
         {
             for (const auto& exit : p.mExits)
@@ -6775,6 +6788,21 @@ void Bot::EnsureKnowledge(BaseMap& map)
         mKnow->mNav.DropGrenades();
     }
     mKnow = &it->second;
+}
+
+bool Bot::TakeLookBack(s32 key, s32 x, s32 y)
+{
+    if (mLookGivenUp.count(key) == 0 || mLookGaveUpAt.count({key, x / 25, y / 20}) != 0)
+    {
+        return false;
+    }
+    // (a place a save was taken at while looking is not new either)
+    if (mSavePlaces.count({key, x / 25, y / 20, static_cast<s32>(mAbe.mMove)}) != 0)
+    {
+        return false;
+    }
+    mLookGivenUp.erase(key);
+    return true;
 }
 
 bool Bot::LookNow() const
@@ -7100,6 +7128,11 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     // Standing or crouched only: a save taken hanging from a ledge or holding a lift's rope didn't come back right
     // (looking ahead it is taken hanging too, and with Sligs about: a save nothing gets on from is found out by
     // the tries from it, and the one before it gone back to)
+    // (AE, saving them: looking ahead given up in this path comes back, at a save somewhere new)
+    if (mAuto && mIsAe && SavesMudokons() && TakeLookBack(mAbe.mLevel * 1000 + mAbe.mPath, mAbe.mX, mAbe.mY))
+    {
+        Log("a save somewhere new in this path: looking ahead again");
+    }
     const bool look = mAuto && LookNow();
     const bool hung = look && mAbe.mMove == Move::eHang;
     // In a Glukkon it is the Glukkon that has to stand, with no Slog awake near it and no drill going over its
@@ -7772,7 +7805,22 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     bool lookGivenUp = false;
     const auto giveUpLooking = [&]()
     {
-        if (!mLookGivenUp.insert(mAbe.mLevel * 1000 + mAbe.mPath).second)
+        // (AE, saving them: once at a place, not once a path: the same newest save again is the end)
+        const std::tuple<s32, s32, s32> at(mAbe.mLevel * 1000 + mAbe.mPath, mCheckpoints.back().mX / 25, mCheckpoints.back().mY / 20);
+        if (SavesMudokons() && mIsAe)
+        {
+            // (and no more than a few places in a path: each give-up leaves the one obstacle and finds the next)
+            std::size_t gaveUp = 0;
+            for (const std::tuple<s32, s32, s32>& place : mLookGaveUpAt)
+            {
+                gaveUp += std::get<0>(place) == std::get<0>(at) ? 1 : 0;
+            }
+            if (gaveUp >= 4 || !mLookGaveUpAt.insert(at).second)
+            {
+                return false;
+            }
+        }
+        if (!mLookGivenUp.insert(mAbe.mLevel * 1000 + mAbe.mPath).second && !(SavesMudokons() && mIsAe))
         {
             return false;
         }
@@ -7825,7 +7873,7 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
         if (delay < 0 && !spent)
         {
             // No moment gets that through: something else at each moment
-            delay = Lookahead::NextWay(saved.mStretch);
+            delay = Lookahead::NextWay(saved.mStretch, SavesMudokons());
         }
         if (delay >= 0 && !spent)
         {
@@ -11965,7 +12013,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // switch), and the five there fight: "Say "Stop it!" once you're up top so that they'll stop slapping each other".
     // Gone on to the lift for #9000, one of them died at f=766702, every try from the oldest checkpoint: STUCK.)
     // (and after a death's rewind to before the last one: mAbe.mFrame < mStopItAt)
-    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.Settled() && mAbe.mMove == Move::eIdle && (mAbe.mFrame >= mStopItAt + 40 || mAbe.mFrame < mStopItAt))
+    if (mIsAe && SavesMudokons() && mAbe.Settled() && mAbe.mMove == Move::eIdle && (mAbe.mFrame >= mStopItAt + 40 || mAbe.mFrame < mStopItAt))
     {
         // (they hear him only at their own scale (Mudokon::LastGameSpeak: Abe's words need the same sprite scale): Zulag 6's
         // floor of 960 under them, where he pulls lever #1008 and walks to the well, is half scale. Said from there, every
@@ -11990,7 +12038,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (or angry at each other between slaps, StopItTask::Angry: the slap states are only part of the time, and he may
         // be on their screen for one check only, as he comes out of Zulag 6's well. Again at most every 1,500 frames, so
         // that ones a sorry did not calm don't hold him there.)
-        if (mAbe.mFrame >= mStopItAngryAt + 1500 || mAbe.mFrame < mStopItAngryAt)
+        if (AngerBetweenSlapsIsAFight(mProfile.mEnding) && (mAbe.mFrame >= mStopItAngryAt + 1500 || mAbe.mFrame < mStopItAngryAt))
         {
             if (const Entity* e = StopItTask::Angry(*this))
             {
@@ -12977,8 +13025,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 continue;
             }
             s32& bits = mSligsTurn[{mAbe.mLevel * 1000 + mAbe.mPath, slig.mId}];
-            bits |= slig.mIdleLeftNow > 0 ? (slig.mFacingLeft ? 1 : 2) : 0;
-            slig.mSeenToTurn = bits == 3;
+            NoteSligTurn(bits, slig);
         }
         if (ZulagOneTrying() && ZulagOneSpent(mZulagOneTries, ++mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneFrames) + " frames"))
         {

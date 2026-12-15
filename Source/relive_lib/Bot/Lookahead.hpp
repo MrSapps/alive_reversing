@@ -33,7 +33,10 @@ public:
         eQuiet, // planned anew, and every step of the way sneaked
         eFast,  // planned anew, and every step of the way run
         eFine,  // the buttons of the first try again, at the moments between the coarse ones
+        eEvery, // the same, at every frame the others left out, when a try held back so little failed that it is a short window (saving them)
     };
+    // The ceiling at or under which eEvery is tried: at most this many short tries
+    static constexpr s32 kEveryCeiling = 96;
     // Whether a try that way presses what the first try pressed
     static bool Repeats(Way way);
 
@@ -61,8 +64,8 @@ public:
     // the same place would fail whenever they began.
     static s32 Failed(Stretch& stretch, s32 frames, s32 place);
     // No moment got that through: on to the next thing to try (stretch.mWay). Its first delay, or -1 when
-    // everything has been tried.
-    static s32 NextWay(Stretch& stretch);
+    // everything has been tried. every: eEvery comes after eFine (where a window of a frame or two can fall between the steps)
+    static s32 NextWay(Stretch& stretch, bool every = false);
     // Something was ruled out: every delay is worth trying once more (what is known to be too long still is)
     static s32 Again(Stretch& stretch);
 };
