@@ -1011,6 +1011,14 @@ public:
     {
         return "lure Slig#" + std::to_string(mSlig) + " off its screen";
     }
+    // Whether the Slig is far enough along its beat, with its back to the way he runs, to run off now
+    // (seenMin..seenMax: where it has been seen to walk; stood: the frames it has stood so far with its back to the way he runs)
+    static bool ClearToRunOff(bool saves, bool left, s32 sligX, s32 beatMin, s32 beatMax, s32 seenMin = 0, s32 seenMax = 0, s32 stood = 0);
+    // Whether a Slig seen on the screen sligCam has come off the screen fromCam after him, on his floor, behind him as he runs
+    static bool BackTurnedToHim(s32 sligX, bool sligFacesLeft, s32 sligMotion, s32 abeX);
+    static bool HailedOrToHail(s32 hailedFor, bool backTurned);
+    static bool BesideAJoinsEnd(s32 atX, s32 atY, s32 joinFromX, s32 x, s32 y);
+    static bool CameAfter(bool left, s32 fromCam, s32 sligCam, s32 sligX, s32 sligY, s32 abeX, s32 abeY);
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // (AO, saving them: the lever of what drops on the Slig as it comes after him, pulled from the cell he waits in)
     void SetSmashLever(u32 lever)
@@ -1033,6 +1041,10 @@ private:
     std::unique_ptr<RunOffTask> mRun;
     s32 mHide = -1;
     s32 mWaited = 0;
+    // (AO, saving them: where the Slig has been seen to walk, and how long it has stood with its back to the way he runs)
+    s32 mSeenMin = 0;
+    s32 mSeenMax = 0;
+    s32 mStood = 0;
     // (AE: where the run off ends, at the foot of the hoist up to the cell to wait in; -1 not worked out, 0 none)
     s32 mRunTo = -1;
     std::unique_ptr<Task> mGo;
@@ -1721,6 +1733,7 @@ public:
     static bool FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax);
     // A Mudokon that follows him and has stopped off the lift he waits on, near enough to come on to it: the end of the lift to
     // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
+    static bool StepsToTheLiftsFarEnd(bool isAe, bool saves, bool barracksOrBrewery);
     static s32 OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCounts);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
     // The screen to talk to a Mudokon from (at mudNode), minHalfCells..maxHalfCells off on its floor (and altLine) on the given side
@@ -1976,6 +1989,11 @@ public:
     }
     // With Mudokons in tow: by a way they can come along (they walk and drop off ledges, nothing else), never
     // far ahead of them, never faster than a walk
+    // Cells his way keeps out of, whatever the costs say
+    void SetRefuse(std::function<bool(s32)> refuse)
+    {
+        mRefuse = std::move(refuse);
+    }
     void SetLeading(bool leading)
     {
         mLeading = leading;
@@ -2523,6 +2541,15 @@ private:
     s32 mShaftBackSince = -1;
     s32 mShaftWaits = 0;
     s32 mLeadWaits = 0;
+    std::function<bool(s32)> mRefuse;
+    // (AO, saving them: one that follows called down off the end of its floor from the floor below: which, the calls so far, when the
+    // last was, the wait for it to stand at the end, and where it was last)
+    u32 mCallMud = 0;
+    u32 mCallNone = 0;
+    s32 mCallDowns = 0;
+    s32 mCallAt = -1000;
+    s32 mCallWaits = 0;
+    s32 mCallMudX = 0;
     std::unique_ptr<DisarmTask> mDisarm;
     s32 mDisarms = 0;
     // After a drop with Mudokons in tow: the cell a few on from the ledge to wait in. They only walk off it after
@@ -2661,6 +2688,7 @@ public:
     {
         return node >= 0 && nav.Nodes()[node].mLow;
     }
+    static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells);
     static u32 AoHelloBlocker(const World& world, s32 x, s32 y, u32 mudId, bool* alerted = nullptr);
     // AO's Math_Distance
     static s32 AoDistance(s32 x1, s32 y1, s32 x2, s32 y2);
@@ -2708,6 +2736,7 @@ private:
     s32 mSide = 0;
     s32 mAoSide = 0;
     s32 mAoHalf = 0;
+    s32 mAoNode = -1;
     s32 mAoReleaseWaits = 0;
     s32 mAoMoves = 0;
     bool mRemote = false;
@@ -2925,6 +2954,10 @@ private:
     s32 mBlindLastX = 0;
     // (AO: it was following, and is off his screen now: waited for a while to come on)
     bool mWasFollowing = false;
+    // (AO, saving them: the Mudokon is brought onto its portal's floor by following his x along its own, him on his way to a cell of the
+    // portal's screen its doves don't mind; where it last was)
+    bool mLeadByX = false;
+    s32 mByXMudX = -1;
     s32 mOffWaits = 0;
     s32 mBlindStill = 0;
     bool mBlindAhead = false;
@@ -3177,6 +3210,36 @@ private:
     std::string mName;
     std::unique_ptr<Task> mFirst;
     std::unique_ptr<Task> mSecond;
+};
+
+// AO, saving them: before a Slig is lured under a thing that drops (LureSligTask with a lever): a Mudokon at its work under that
+// thing is called off it, and it and any others that follow him are brought to the lever's cell and told to wait there, out of the
+// thing's reach and not taken along into the Slig's sight. RuptureFarms' path 18: #6014 works at 7708 under the barrel of 7731 and
+// died with the Slig; #6013 and #7018 were shot as he came to be seen with one in tow (a31).
+class ClearTheDropTask final : public Task
+{
+public:
+    ClearTheDropTask(u32 lever, s32 park)
+        : mLever(lever)
+        , mPark(park)
+    {
+    }
+    std::string Name() const override
+    {
+        return "clear the drop of Mudokons";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // A Mudokon that follows him and has stopped clear of the drop: it can be told to wait
+    static bool ParkedClear(s32 mudX, s32 mudY, bool moving, s32 dropX, s32 floorY);
+
+private:
+    u32 mLever;
+    s32 mPark;
+    u32 mMud = 0;
+    s32 mPhase = 0;
+    s32 mWaits = 0;
+    std::unique_ptr<Task> mRecruit;
+    std::unique_ptr<GoToTask> mGo;
 };
 
 // A Mudokon that stands a cell from a lever: hello and work, said from within two cells of it, and it pulls it
@@ -3441,6 +3504,7 @@ private:
     s32 mFarCalls = 0;
     u32 mEntity;
     bool mShootIt;
+    s32 mNoWayOn = 0;
     s32 mShootFrames = 0;
     std::function<std::unique_ptr<Task>()> mMake;
     std::unique_ptr<Task> mInner;
@@ -3468,6 +3532,12 @@ public:
         mLever2 = leverPlusOne;
     }
     // The Slig (its entity + 1) it is walked to and made to shoot first (Domain's take-over with a Slig to shoot)
+    // The frames with no way on to the Slig it is to shoot after which that is given up: a few steps' worth, a lift on its way
+    // or a door that opens is there by then
+    static bool NoWayOnIsTheEnd(s32 frames)
+    {
+        return frames > 150;
+    }
     void ShootFirst(u32 sligPlusOne)
     {
         mShootSlig = sligPlusOne;
@@ -5963,6 +6033,8 @@ public:
     {
         return "Set Scrab#" + std::to_string(mFight.mScrab) + " on another";
     }
+    // Whether the Scrab is 80 to 220 behind the landing, on its floor
+    static bool BehindTheWay(s32 landingX, s32 landingY, s32 scrabX, s32 scrabY, bool right, s32 scale);
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // One for the way to `to`, if it leads over the floor of a Scrab on his screen and another is on that floor
     static bool Find(const Bot& bot, s32 to, Fight& fight);

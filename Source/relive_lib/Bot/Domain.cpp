@@ -1,4 +1,5 @@
 #include "Domain.hpp"
+#include "Task.hpp"
 #include "FollowBelow.hpp"
 #include "FartFlight.hpp"
 #include "ThrowArc.hpp"
@@ -7930,8 +7931,8 @@ void Domain::Builder::Crossings()
         // (a way of its own with it dead, and dearer as it is: GoToTask waits for the Slig to face away, which may never
         // come right where its beat is short, and it is a way all the same where it does)
         std::vector<Goap::Fact> facingGuards;
+        std::vector<u32> facing;
         {
-            std::vector<u32> facing;
             if (LandsBySlig(nav, world, e, &facing, true))
             {
                 for (u32 id : facing)
@@ -8103,7 +8104,16 @@ void Domain::Builder::Crossings()
                               // to the next screen he was not (measured): "Don't stop or even pause or you will be dead")
                               (e.mKind == EdgeKind::eDismount && (InZSight(nav, mZSights, e.mTo) || ZShotScreen(nav, world, e.mTo)) ? 3000 : 0);
         const std::string crossName = "Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);
-        add(crossName, pre, gives, crossCost + (wokenBy != 0 ? kSleeperWokenCost : 0), step);
+        // (AO, saving them: not down in front of a Slig that faced where he lands and never turned: with it dead, above)
+        bool neverTurns = false;
+        for (const u32 id : mSaves && !nav.Input().mIsAe && !sligFloor ? facing : std::vector<u32>())
+        {
+            neverTurns = neverTurns || world.mSligNeverTurns.count(id) != 0;
+        }
+        if (!neverTurns)
+        {
+            add(crossName, pre, gives, crossCost + (wokenBy != 0 ? kSleeperWokenCost : 0), step);
+        }
         if (paraCornered)
         {
             add(crossName, seenPre, gives, crossCost + 3000, step);
@@ -11637,6 +11647,43 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             dearer = 5000;
         }
     }
+    // (AO, saving them: a way to its portal through the zone of a Slog kennel, which is shut to him until the kennel has let out all
+    // its Slogs, wants that done first. The Rupture Farms return's path 10: planned as it was, Slig#5004 was grenaded for the
+    // rescue and the kennel's floor stayed shut for good, "no route ... shut by 800000".)
+    if (mSaves && !nav.Input().mIsAe && !world.mSlogSpawners.empty())
+    {
+        for (const Goap::Fact& need : LeadWayKennels(nav, world, entity, *best))
+        {
+            if (!d.mStart.Has(need) && std::find(pre.begin(), pre.end(), need) == pre.end())
+            {
+                pre.push_back(need);
+            }
+        }
+    }
+    // (AO, saving them: one on a ledge with a Slog asleep on the floor under it: that Slog dead first. Talked to, the Slog wakes
+    // and leaps up at the ledge, he leaves it and the Mudokon goes back to its work. The Rupture Farms return's path 8, #2006 on
+    // the ledge of 1314..1389,215 over the Slog asleep at 1405,315: "a Slog awake under this ledge: leaving as it leaps up" twelve
+    // times, "the Mudokon keeps wandering off", and the grenade rolled at that Slog only after, a24s2.)
+    if (mSaves && !nav.Input().mIsAe)
+    {
+        for (const u32 slog : AoSleepersUnder(world, entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, nav.Input().mCamW))
+        {
+            const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog)), 1};
+            if (!d.mStart.Has(dead) && std::find(pre.begin(), pre.end(), dead) == pre.end())
+            {
+                pre.push_back(dead);
+            }
+        }
+    }
+    // (AO, saving them: with the ring's power the chant that opens its portal blows up the bombs of the screen, and the ones by
+    // where he chants take him and the Mudokon with them: the rescue is without the ring, used up on those bombs from a place clear
+    // of them first, or run out. The Rupture Farms return's path 18, #1005 of 1443 and the portal of 1303..1327, the mines right of
+    // it: sent for the ring for another's rescue, he came back to this one with it, and 24 frames after "follow me" both were
+    // dead, 14 times on two seeds, a32. From a fresh start of the path, with no ring, the same rescue works.)
+    if (mSaves && !nav.Input().mIsAe && BombsByTheChant(world, entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, best->CentreX()))
+    {
+        pre.push_back({Key::kRing, 0});
+    }
     add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4 + dearer, step);
     d.mRescuable.push_back(entity.mId);
     // AE, with Mudokons to save: one on a floor he can never get to, on its portal's screen: chanted for from a cell of
@@ -14430,7 +14477,9 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
         const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
         const bool sees = edge ? nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5) && !WallBetween(nav, slig.mX, to.mX, to.mY, to.mHalf)
                                : std::abs(slig.mX - to.mX) * scale < 250;
-        if (sees && (to.mX < slig.mX) == facesLeft)
+        // (AO, saving them: one that never turned in the wait for it, GoToTask, is taken to face the landing whichever way it
+        // looks at the moment: it turns now and then, and the plan was the plain way down again each time)
+        if (sees && ((to.mX < slig.mX) == facesLeft || world.mSligNeverTurns.count(slig.mId) != 0))
         {
             any = true;
             if (sligs)
@@ -15280,6 +15329,13 @@ void Domain::Builder::SligBursts()
                 {
                     continue;
                 }
+                // (AO, saving them: nor a cell in the open under a Slig of the background that shoots whatever is in front of it: he
+                // waits there for the Slig below to turn its back, and it is shot first. The Scrabania temple's path 3, dead at
+                // 1514,1175 three times in four.)
+                if (!LureCellOk(nav, world, static_cast<s32>(n), mSaves))
+                {
+                    continue;
+                }
                 bool othersLedge = false;
                 for (const Entity& o : mSaves ? world.mEntities : NoneOf<Entity>())
                 {
@@ -15516,6 +15572,11 @@ void Domain::Builder::SligBursts()
                     {
                         continue;
                     }
+                    // (AO, saving them: a Mudokon at its work under the thing is killed with the Slig. RuptureFarms' path 18: #6014 works at
+                    // 7708, the barrel of Dropper#6000 lands on 7712..7726, a27. Not a precondition "that one saved first": its portal is
+                    // the one this Slig watches, so nothing was planned and the workers were led into its sight instead, three shot, a31.
+                    // It is called off the thing before the lure: ClearTheDropTask.)
+                    std::vector<Goap::Fact> lurePre{regionFact(seenFrom), {Key::Mud(slig.mId), 0}};
                     DomainStep lure;
                     lure.mKind = StepKind::eLureSlig;
                     lure.mEntity = slig.mId;
@@ -15525,7 +15586,7 @@ void Domain::Builder::SligBursts()
                     lure.mLever2 = lever.mId + 1;
                     add("Lure Slig#" + std::to_string(slig.mId) + " under Dropper#" + std::to_string(drop.mId) + ", seen from " + std::to_string(nav.Nodes()[seenFrom].mX) + "," +
                             std::to_string(nav.Nodes()[seenFrom].mY) + ", and drop it with Lever#" + std::to_string(lever.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY),
-                        {regionFact(seenFrom), {Key::Mud(slig.mId), 0}}, {{Key::Mud(slig.mId), 2}}, 700, lure);
+                        lurePre, {{Key::Mud(slig.mId), 2}}, 700, lure);
                     lured = true;
                     break;
                 }
@@ -16899,6 +16960,309 @@ void Domain::Builder::TimedMines()
     }
 }
 
+// A cell a Slig is lured off its screen from. (AO, saving them: not one in the open under a Slig of the background that shoots whatever is in
+// front of it: he waits there for the Slig below to turn its back, and is shot first. The Scrabania temple's path 3, dead at 1514,1175 three
+// times in four.)
+bool Domain::LureCellOk(const NavGraph& nav, const World& world, s32 node, bool saves)
+{
+    const NavNode& n = nav.Nodes()[static_cast<std::size_t>(node)];
+    return !(saves && !n.mHalf && !n.mZCover && GoToTask::ZShooterAbout(nav, world, n.mX, n.mY));
+}
+
+// The cells of a bird portal's screen that don't scare its doves (AO BirdPortal::IsScaredAway), nearest the portal first
+std::vector<s32> Domain::AoChantCells(const NavGraph& nav, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half)
+{
+    std::vector<std::pair<s32, s32>> found;
+    const s32 cam = nav.CameraOf(portalCentreX, portalY2 - 5);
+    for (std::size_t k = 0; k < nav.Nodes().size(); k++)
+    {
+        const NavNode& c = nav.Nodes()[k];
+        if (c.mHalf == half && !c.mRide && !c.mLow && !c.mHazard && c.mTrapDoor < 0 && nav.CameraOf(c.mX, c.mY - 5) == cam && !AoDovesScared(c.mX, c.mY, portalX1, portalY2, half))
+        {
+            found.push_back({std::abs(c.mX - portalCentreX) + std::abs(c.mY - portalY2), static_cast<s32>(k)});
+        }
+    }
+    std::stable_sort(found.begin(), found.end());
+    std::vector<s32> cells;
+    for (const auto& f : found)
+    {
+        cells.push_back(f.second);
+    }
+    return cells;
+}
+
+s32 Domain::AoFollowerStop(const NavGraph& nav, s32 mudNode, s32 abeX)
+{
+    s32 at = mudNode;
+    for (s32 guard = 0; guard < 400 && at >= 0; guard++)
+    {
+        const NavNode& here = nav.Nodes()[static_cast<std::size_t>(at)];
+        const s32 cell = NavGraph::GridStep(here.mHalf);
+        if (std::abs(here.mX - abeX) <= 2 * cell)
+        {
+            break;
+        }
+        const s32 dir = abeX < here.mX ? -1 : 1;
+        s32 next = -1;
+        for (s32 k = 0; k < here.mEdgeCount; k++)
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(here.mFirstEdge + k)];
+            const NavNode& to = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+            if (e.mKind == EdgeKind::eWalk && (to.mX - here.mX) * dir > 0 && !to.mRide && to.mTrapDoor < 0 && (next < 0 || std::abs(to.mX - here.mX) < std::abs(nav.Nodes()[static_cast<std::size_t>(next)].mX - here.mX)))
+            {
+                next = e.mTo;
+            }
+        }
+        if (next < 0)
+        {
+            break;
+        }
+        at = next;
+    }
+    return at;
+}
+
+s32 Domain::AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half, const std::function<bool(s32)>& abeWay)
+{
+    const s32 cam = nav.CameraOf(portalCentreX, portalY2 - 5);
+    const std::vector<s32> cells = AoChantCells(nav, portalX1, portalCentreX, portalY2, half);
+    for (const s32 c : cells)
+    {
+        // (the plain lead will do: a cell of the portal's own floor is clear)
+        const NavNode& at = nav.Nodes()[static_cast<std::size_t>(c)];
+        const s32 on = nav.NodeAt(portalCentreX, portalY2, half, 30);
+        if (on >= 0 && at.mLine == nav.Nodes()[static_cast<std::size_t>(on)].mLine)
+        {
+            return -1;
+        }
+    }
+    const s32 mudLine = nav.Nodes()[static_cast<std::size_t>(mudNode)].mLine;
+    for (const bool level : {true, false})
+    {
+        for (const s32 c : cells)
+        {
+            const NavNode& at = nav.Nodes()[static_cast<std::size_t>(c)];
+            if ((std::abs(at.mY - portalY2) < 30) != level || at.mLine == mudLine)
+            {
+                continue;
+            }
+            const s32 stop = AoFollowerStop(nav, mudNode, at.mX);
+            const NavNode& s = nav.Nodes()[static_cast<std::size_t>(stop)];
+            if (nav.CameraOf(s.mX, s.mY - 5) == cam && AoRunsToPortalAlone(s.mX, s.mY, portalCentreX, portalY2) && (!abeWay || abeWay(c)))
+            {
+                return c;
+            }
+        }
+    }
+    return -1;
+}
+
+// The way a follower steps off the end of its floor by the edge: -1 left, 1 right, 0 when the edge is none it steps off by
+static s32 AoStepOffDir(const NavGraph& nav, const NavEdge& edge)
+{
+    if (edge.mKind != EdgeKind::eFall && edge.mKind != EdgeKind::eHoistDown)
+    {
+        return 0;
+    }
+    const NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const NavNode& to = nav.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    const s32 drop = (to.mY - from.mY) * (from.mHalf ? 2 : 1);
+    if (from.mHalf != to.mHalf || from.mRide || from.mTrapDoor >= 0 || to.mHazard || drop < 40 || drop >= 180 || edge.mHung || edge.mOnTrap >= 0)
+    {
+        return 0;
+    }
+    // (the last cell of its floor on a side: no cell of the floor a step on that way)
+    const s32 cell = NavGraph::GridStep(from.mHalf);
+    const auto last = [&nav, &from, cell](s32 dir)
+    {
+        const s32 next = nav.NodeAt(from.mX + dir * cell, from.mY, from.mHalf, 8);
+        return next < 0 || nav.Nodes()[static_cast<std::size_t>(next)].mLine != from.mLine;
+    };
+    if (edge.mKind == EdgeKind::eFall)
+    {
+        const s32 dir = edge.mLeft ? -1 : 1;
+        return last(dir) ? dir : 0;
+    }
+    return last(-1) == last(1) ? 0 : last(-1) ? -1 : 1;
+}
+
+bool Domain::AoFollowerStepsOff(const NavGraph& nav, const NavEdge& edge)
+{
+    return AoStepOffDir(nav, edge) != 0;
+}
+
+s32 Domain::AoCallDownCell(const NavGraph& nav, const NavEdge& edge)
+{
+    const s32 dir = AoStepOffDir(nav, edge);
+    if (dir == 0)
+    {
+        return -1;
+    }
+    const NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const NavNode& to = nav.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    const s32 cell = NavGraph::GridStep(from.mHalf);
+    // (it lands a step out from the end of its floor)
+    const s32 landX = from.mX + dir * cell;
+    for (const s32 k : {3, 2, 4})
+    {
+        const s32 n = nav.NodeAt(landX + dir * k * cell, to.mY, to.mHalf, 8);
+        if (n >= 0 && nav.Nodes()[static_cast<std::size_t>(n)].mLine == to.mLine && !nav.Nodes()[static_cast<std::size_t>(n)].mHazard && !nav.Nodes()[static_cast<std::size_t>(n)].mLow)
+        {
+            return n;
+        }
+    }
+    return -1;
+}
+
+s32 Domain::AoStepOffEdge(const NavGraph& nav, s32 x, s32 y, bool half, s32 landLine)
+{
+    const s32 at = nav.NodeAt(x, y, half, 30);
+    if (at < 0)
+    {
+        return -1;
+    }
+    const s32 line = nav.Nodes()[static_cast<std::size_t>(at)].mLine;
+    s32 best = -1;
+    for (std::size_t k = 0; k < nav.Edges().size(); k++)
+    {
+        const NavEdge& e = nav.Edges()[k];
+        if (nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mLine != line || nav.Nodes()[static_cast<std::size_t>(e.mTo)].mLine != landLine || !AoFollowerStepsOff(nav, e) || AoCallDownCell(nav, e) < 0)
+        {
+            continue;
+        }
+        // (a fall before a hoist down from the same cell: its way is known)
+        if (best < 0 || (e.mKind == EdgeKind::eFall && nav.Edges()[static_cast<std::size_t>(best)].mKind != EdgeKind::eFall) ||
+            (e.mKind == nav.Edges()[static_cast<std::size_t>(best)].mKind && std::abs(nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mX - x) < std::abs(nav.Nodes()[static_cast<std::size_t>(nav.Edges()[static_cast<std::size_t>(best)].mFrom)].mX - x)))
+        {
+            best = static_cast<s32>(k);
+        }
+    }
+    return best;
+}
+
+// The kennel switches (World::KennelSwitch) of the zones the way from the Mudokon to its portal's cell goes through, on foot and
+// down: what the rescue needs done before it
+std::vector<Goap::Fact> Domain::LeadWayKennels(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal)
+{
+    std::vector<Goap::Fact> needs;
+    const s32 from = nav.NodeAt(mud.mLive ? mud.mLiveX : mud.CentreX(), mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf, 30);
+    const s32 to = UseNode(nav, portal, nullptr);
+    if (from < 0 || to < 0 || from == to)
+    {
+        return needs;
+    }
+    std::vector<s32> way;
+    const auto walks = [&nav](const NavEdge& e) -> s32
+    {
+        const bool on = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eLift;
+        return on && !nav.Nodes()[e.mFrom].mRide && !nav.Nodes()[e.mTo].mRide ? e.mCost : -1;
+    };
+    if (!nav.FindPath(from, to, walks, way))
+    {
+        return needs;
+    }
+    for (const s32 k : way)
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        if (nav.Condition(nav.Edges()[static_cast<std::size_t>(k)], &sw, &value) && sw >= World::KennelSwitch(0) && sw < World::KennelSwitch(world.mSlogSpawners.size()))
+        {
+            const Goap::Fact need{Key::Switch(sw), value};
+            if (std::find(needs.begin(), needs.end(), need) == needs.end())
+            {
+                needs.push_back(need);
+            }
+        }
+    }
+    return needs;
+}
+
+// The Mudokons at their work within reach of a thing that drops at dropX onto the floor of floorY: its box and theirs meet
+// (FallingItem.cpp), 20 and some 25 either way
+std::vector<u32> Domain::MudokonsUnderTheDrop(const World& world, s32 dropX, s32 floorY, bool half)
+{
+    std::vector<u32> under;
+    for (const Entity& e : world.mEntities)
+    {
+        const s32 x = e.mLive ? e.mLiveX : e.CentreX();
+        const s32 y = e.mLive ? e.mLiveY : e.mY2;
+        if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == half && std::abs(x - dropX) <= 45 && std::abs(y - floorY) <= 30)
+        {
+            under.push_back(e.mId);
+        }
+    }
+    return under;
+}
+
+// Live mines or UXBs that would take him or the Mudokon when a chant by its portal sets the ring's power off: within a ground
+// explosion's reach (116 along, 53 up and down, GroundExplosion) of the Mudokon, of the portal, or of the cells between and the
+// three to either side of the portal, where the chant is made from and the Mudokon is brought to
+bool Domain::BombsByTheChant(const World& world, s32 mudX, s32 mudY, bool half, s32 portalX)
+{
+    const s32 scale = half ? 2 : 1;
+    const s32 lo = std::min(mudX, portalX - 75 / scale) - 116 / scale;
+    const s32 hi = std::max(mudX, portalX + 75 / scale) + 116 / scale;
+    for (const Entity& e : world.mEntities)
+    {
+        if ((e.mKind == EntityKind::eMine || e.mKind == EntityKind::eUxb) && !e.mGone && world.Switch(e.mSwitch) == 0 && e.mHalf == half && std::abs(e.mY2 - mudY) <= 53 / scale &&
+            e.CentreX() >= lo && e.CentreX() <= hi)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The Slogs the map has asleep on the floor under a ledge at x,y, on its screen: a floor 40 to 200 below, within 200 of x
+std::vector<u32> Domain::AoSleepersUnder(const World& world, s32 x, s32 y, bool half, s32 camW)
+{
+    std::vector<u32> out;
+    const s32 scale = half ? 2 : 1;
+    for (const Entity& slog : world.mAoSlogsAsleep)
+    {
+        const s32 drop = (slog.mY2 - y) * scale;
+        if (!slog.mGone && slog.mHalf == half && drop >= 40 && drop <= 200 && std::abs(slog.CentreX() - x) * scale <= 200 && (camW <= 0 || slog.CentreX() / camW == x / camW))
+        {
+            out.push_back(slog.mId);
+        }
+    }
+    return out;
+}
+
+// Whether a Slig walked off the end of its floor where a hoist goes down comes down on the floor the hoist lands on: it goes on
+// the way it walked as it falls, some 50 over a drop of 380, so that floor has to go on two cells that way under it, or a wall
+// a cell or two out has to stop it. (The Stock Yards' path 2: off 5649,317 by the pillar of 5624. Scrabania's path 1: off
+// 3487,317 it came down at 3538, past the end of the floor of 3387..3487,696, and was gone down the pit: "Take over Slig#3003
+// ... and shoot Slig#2005 with it" done with #2005 alive, and the hoist down onto its beat the only way out, a23.)
+bool Domain::SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e)
+{
+    if (e.mKind != EdgeKind::eHoistDown)
+    {
+        return false;
+    }
+    const s32 dir = NavGraph::FloorEndsBy(nav, e.mFrom);
+    if (dir == 0)
+    {
+        return false;
+    }
+    const NavNode& from = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
+    const NavNode& to = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+    const s32 cell = NavGraph::GridStep(from.mHalf);
+    if (WallBetween(nav, from.mX, from.mX + dir * (2 * cell + 1), to.mY, from.mHalf) || WallBetween(nav, from.mX, from.mX + dir * (2 * cell + 1), from.mY, from.mHalf))
+    {
+        return true;
+    }
+    for (s32 k = 1; k <= 2; k++)
+    {
+        const s32 under = nav.NodeAt(to.mX + dir * k * cell, to.mY, to.mHalf, 8);
+        if (under < 0 || nav.Nodes()[static_cast<std::size_t>(under)].mLine != to.mLine)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, bool liveLifts)
 {
     // (along floors, on lifts and down off ends: a Slig neither hops nor climbs. Not down onto a lift's stop: the lift is
@@ -16924,7 +17288,8 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         // floor that way. Walked off it, the Slig comes down on the floor the hoist lands on, along the wall if there is
         // one a cell out. The Stock Yards' path 2: off 5649,317 between it and the pillar of 5624 onto 5604..5672,694,
         // where a fall edge has no cell to land on; "fall off the ledge to the right then again to the left".)
-        const bool ledgeEnd = !nav.Input().mIsAe && nav.Input().mSaves && e.mKind == EdgeKind::eHoistDown && NavGraph::FloorEndsBy(nav, e.mFrom) != 0;
+        // (and only where it comes down on that floor: walked off, it lands two cells out from the end, SligLandsOffLedgeEnd)
+        const bool ledgeEnd = !nav.Input().mIsAe && nav.Input().mSaves && SligLandsOffLedgeEnd(nav, e);
         const bool ways = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || (e.mKind == EdgeKind::eFall && nav.Nodes()[e.mTo].mLiftStop < 0 && !lower) || ledgeEnd;
         // (a hazard gone for good is no bar: Scrabania's path 8, the mines the ring has blown up)
         const NavNode& onto = nav.Nodes()[e.mTo];

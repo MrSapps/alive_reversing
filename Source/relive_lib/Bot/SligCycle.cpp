@@ -92,11 +92,87 @@ SligCycle::Seen SligCycle::Ahead(s32 slig, s32 frames) const
     return mSeen[n - 1 - (back == period ? 0 : back)][slig];
 }
 
+// (AO, saving them: a Slig whose beat is a frame or a few longer one time than the next has no period to find, and nothing
+// timed against it was ever due. The Scrabanian Temple's path 3, the Slig in the background of 1308..1490: 295, 296, 295, 289,
+// 289, 291 frames a lap; "no moment for #3014's lever" for 24,000 frames, a21.)
+bool SligCycle::Walks(s32 slig) const
+{
+    s32 lo = mSeen.empty() ? 0 : mSeen[0][slig].mX;
+    s32 hi = lo;
+    for (const std::vector<Seen>& then : mSeen)
+    {
+        lo = std::min(lo, then[slig].mX);
+        hi = std::max(hi, then[slig].mX);
+    }
+    return hi - lo >= 25;
+}
+
+s32 SligCycle::AwayFor(s32 x) const
+{
+    if (mSeen.empty() || Count() == 0)
+    {
+        return 0;
+    }
+    s32 least = AwayFor(0, x);
+    for (s32 i = 1; i < Count(); i++)
+    {
+        least = std::min(least, AwayFor(i, x));
+    }
+    return least;
+}
+
+s32 SligCycle::AwayFor(s32 slig, s32 x) const
+{
+    if (mSeen.empty())
+    {
+        return 0;
+    }
+    const s32 n = static_cast<s32>(mSeen.size());
+    const Seen& now = mSeen[n - 1][slig];
+    if (now.mBlind || (now.mFacingLeft ? x <= now.mX : x >= now.mX))
+    {
+        return 0;
+    }
+    s32 lo = now.mX;
+    s32 hi = now.mX;
+    s32 pace = 0;
+    bool otherWay = false;
+    for (s32 k = 0; k < n; k++)
+    {
+        const Seen& then = mSeen[k][slig];
+        lo = std::min(lo, then.mX);
+        hi = std::max(hi, then.mX);
+        otherWay = otherWay || then.mFacingLeft != now.mFacingLeft;
+        if (k > 0)
+        {
+            pace = std::max(pace, std::abs(then.mX - mSeen[k - 1][slig].mX));
+        }
+    }
+    if (!otherWay || pace == 0)
+    {
+        return 0;
+    }
+    return std::abs(now.mX - (now.mFacingLeft ? lo : hi)) / pace;
+}
+
 u32 SligCycle::SeenBy(s32 x, s32 frames) const
 {
     u32 mask = 0;
     for (s32 i = 0; i < Count() && i < 5; i++)
     {
+        // (wary, of one with no period known: it has its back to x until it can have got to the end of its beat, and is
+        // taken to look from then on)
+        // (only once it has been watched long enough for a period to have been found if it had one: before that it is as it
+        // was, as ever)
+        // (nor one that turns where it stands: nothing tells when it turns next, and it is as it was too)
+        if (mWary && mPeriods[i] == 0 && frames > 0 && Watched() >= kWaryWatched && Walks(i))
+        {
+            if (frames + 1 > AwayFor(i, x))
+            {
+                mask |= 1u << i;
+            }
+            continue;
+        }
         for (s32 slack = -1; slack <= 1; slack++)
         {
             const Seen s = Ahead(i, frames + slack);

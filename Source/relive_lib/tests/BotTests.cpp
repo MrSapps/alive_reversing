@@ -18830,6 +18830,13 @@ struct BotTestAccess
         bot.mStuckRewinds[bot.mAbe.mLevel * 1000 + bot.mAbe.mPath] = rewinds;
         bot.BanTheWayIn(why);
     }
+    static bool MineBlockThenForgive(::Bot::Bot& bot, s32 edge, u32 bomb, bool* blockedAfter)
+    {
+        bot.mKnow->mMineBlocked[edge] = {bomb};
+        const bool forgiven = bot.ForgiveMineBlocks();
+        *blockedAfter = bot.mKnow->mMineBlocked.count(edge) != 0;
+        return forgiven;
+    }
     static bool Banned(const ::Bot::Bot& bot, s32 edge)
     {
         return bot.mKnow && bot.mKnow->mBannedEdges.count(edge) != 0;
@@ -18860,6 +18867,98 @@ struct BotTestAccess
     static bool GivenUp(const ::Bot::Bot& bot, s32 key, u32 id)
     {
         return bot.mGoalsGivenUp.count({key, "Save Mudokon#" + std::to_string(id)}) != 0;
+    }
+    static Goap::Plan PlanWithWayOut(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, bool outAfterGoal = true)
+    {
+        return ::Bot::Bot::PlanWithWayOut(start, facts, actions, outAfterGoal);
+    }
+    static bool RuleOut(::Bot::Bot& bot, const std::string& action, bool withTask, bool withSave)
+    {
+        if (withTask && !bot.mTask)
+        {
+            bot.mTask = std::make_unique<PickUpTask>(0);
+        }
+        if (withSave && bot.mCheckpoints.empty())
+        {
+            bot.mCheckpoints.emplace_back();
+        }
+        bot.mTaskAction = action;
+        return bot.RuleOutTheDeadlyAction();
+    }
+    static bool RuledOut(const ::Bot::Bot& bot, const std::string& action)
+    {
+        return bot.mRuledOut.count({bot.mAbe.mLevel * 1000 + bot.mAbe.mPath, action}) != 0;
+    }
+    static s32 FailedCount(const ::Bot::Bot& bot, const std::string& action)
+    {
+        const auto it = bot.mFailedActions.find(action);
+        return it == bot.mFailedActions.end() ? 0 : it->second;
+    }
+    static Goap::Plan PlanSparing(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, const Goap::Plan& plan,
+                                  const std::vector<std::vector<Goap::Fact>>& others, const std::set<u32>& sligKeys)
+    {
+        return ::Bot::Bot::PlanSparingWantedSligs(start, facts, actions, plan, others, sligKeys, nullptr);
+    }
+    static s32 PathEntryLimit(bool ae, bool saves)
+    {
+        return ::Bot::Bot::PathEntryLimit(ae, saves);
+    }
+    static bool GoalsPingPong(const std::vector<::Bot::GoalStart>& starts)
+    {
+        return ::Bot::Bot::GoalsPingPong(starts);
+    }
+    static std::string GoalToHold(const std::string& other, const std::string& current)
+    {
+        return ::Bot::Bot::GoalToHold(other, current);
+    }
+    // (two things left in path 12005, one in 12013: how many go with path 12005, and how many are left after)
+    static std::pair<s32, std::size_t> ForgetSpotFails()
+    {
+        std::map<std::pair<s32, std::string>, ::Bot::Bot::SpotFail> fails;
+        fails[{12005, "Cross runjump 415,693->565,694"}].mCount = 4;
+        fails[{12005, "Burst a grenade by the moving bomb #1006 from 287,693"}].mCount = 4;
+        fails[{12013, "Rescue Mudokon#7002 via BirdPortal#7001"}].mCount = 4;
+        const s32 gone = ::Bot::Bot::ForgetSpotFailsOf(fails, 12005);
+        return {gone, fails.size()};
+    }
+    static std::string TimedPullMissed(const std::string& task, const std::string& why)
+    {
+        return ::Bot::Bot::TimedPullMissed(task, why);
+    }
+    static bool TimedPullOf(const std::string& action, const std::string& thing)
+    {
+        return ::Bot::Bot::TimedPullOf(action, thing);
+    }
+    static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
+    {
+        return ::Bot::Bot::KeepsPathsBeenOverABlankSave(saves, hasMemory);
+    }
+    static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times)
+    {
+        return ::Bot::Bot::ReentryForgivesMineBlocks(ae, saves, times);
+    }
+    static bool GivenByAnother(const std::vector<Goap::Action>& actions, const Goap::Action& a)
+    {
+        return ::Bot::Bot::GivenByAnother(actions, a);
+    }
+    static bool SaveGoalSkipped(const ::Bot::Bot& bot, const Entity& e)
+    {
+        return bot.SaveGoalSkipped(e);
+    }
+    static void GiveUpGoal(::Bot::Bot& bot, u32 id)
+    {
+        bot.mGoalsGivenUp.insert({bot.mAbe.mLevel * 1000 + bot.mAbe.mPath, "Save Mudokon#" + std::to_string(id)});
+    }
+    static u64 PathEntrySeen(const ::Bot::Bot& bot)
+    {
+        return bot.PathEntrySeen();
+    }
+    static std::string CantBeHadDiag(::Bot::Bot& bot, const std::string& goal)
+    {
+        const Domain domain;
+        bot.CantBeHadDiag(goal, {}, domain);
+        bot.CantBeHadDiag(goal, {}, domain);
+        return bot.LogText();
     }
     static bool TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath)
     {
@@ -20212,6 +20311,1192 @@ TEST(BotAoSaves, StuckWithNoPlanGivesUpTheMudokonsNotYetSavedAndGoesBackToThePat
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 9006));
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 10007));
     EXPECT_FALSE(BotTestAccess::GivenUp(bot, 0, 8011));
+}
+
+// AO save_all: a Mudokon given up on in a path is not a goal again; AE and `any` as they were
+TEST(BotAoSaves, AMudokonGivenUpAfterAStuckIsNotAGoalAgain)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    const Entity given = MakeEntity(EntityKind::eMudokon, 9006, 300, 60, 324, 100);
+    const Entity other = MakeEntity(EntityKind::eMudokon, 10007, 330, 60, 354, 100);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 300, 100);
+    BotTestAccess::GiveUpGoal(bot, 9006);
+    EXPECT_TRUE(BotTestAccess::SaveGoalSkipped(bot, given));
+    EXPECT_FALSE(BotTestAccess::SaveGoalSkipped(bot, other));
+    ::Bot::Bot any;
+    BotTestAccess::Set(any, in, false, 300, 100);
+    BotTestAccess::GiveUpGoal(any, 9006);
+    EXPECT_FALSE(BotTestAccess::SaveGoalSkipped(any, given));
+    NavInput ae = in;
+    ae.mIsAe = true;
+    ::Bot::Bot aeBot;
+    BotTestAccess::Set(aeBot, ae, true, 300, 100);
+    BotTestAccess::GiveUpGoal(aeBot, 9006);
+    EXPECT_TRUE(BotTestAccess::SaveGoalSkipped(aeBot, given));
+}
+
+// AO save_all: into a hub again with one more rescued is a change, not back and forth; with nothing risen it is the same
+TEST(BotAoSaves, IntoAHubAgainAfterARescueIsNotBackAndForth)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    const auto seen = [&in](bool saves, s32 rescued, s32 killed)
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, saves, 300, 100);
+        BotTestAccess::TheWorld(bot).mRescued = rescued;
+        BotTestAccess::TheWorld(bot).mKilled = killed;
+        return BotTestAccess::PathEntrySeen(bot);
+    };
+    EXPECT_EQ(seen(true, 1, 0), seen(true, 1, 0));
+    EXPECT_NE(seen(true, 1, 0), seen(true, 2, 0));
+    EXPECT_NE(seen(true, 1, 0), seen(true, 1, 1));
+    // `any`: as today
+    EXPECT_EQ(seen(false, 1, 0), seen(false, 2, 1));
+}
+
+// AO save_all: a Mudokon that can't be had says what its rescue needs, once
+TEST(BotAoSaves, ACantBeHadMudokonLogsWhatItsRescueNeeds)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, true, 300, 100);
+        const std::string log = BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002");
+        EXPECT_NE(log.find("(diag) no usable action rescues Mudokon#4002"), std::string::npos) << log;
+        EXPECT_EQ(log.find("(diag)"), log.rfind("(diag)")) << log;
+    }
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, false, 300, 100);
+        EXPECT_EQ(BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002").find("(diag)"), std::string::npos);
+    }
+}
+
+// AO save_all: a rescue whose cheapest plan leaves no way out is planned with the way out in its goal: what the way out
+// needs is done on the way
+TEST(BotAoSaves, ARescueWithNoWayOutAfterIsPlannedWithTheWayOutInAo)
+{
+    // The cheap rescue shuts the gate the way out goes through; the dear one, after the lever, leaves it open
+    const u32 kMud = 100;
+    const u32 kGate = 101;
+    const std::vector<Goap::Action> actions = {
+        Act("rescue by the short way", {}, {{kMud, 1}, {kGate, 0}}, 10),
+        Act("pull lever", {}, {{5, 1}}, 5),
+        Act("rescue after the lever", {{5, 1}}, {{kMud, 1}}, 20),
+        Act("exit", {{kGate, 1}}, {{Key::kExited, 1}}, 1),
+    };
+    Goap::State start;
+    start.Set(kGate, 1);
+    const Goap::Plan plain = Goap::Planner::Find(start, {{kMud, 1}}, actions);
+    ASSERT_TRUE(plain.mFound);
+    EXPECT_FALSE(Goap::Planner::Find(Goap::Planner::Apply(start, plain, actions), {{Key::kExited, 1}}, actions).mFound);
+    const Goap::Plan with = BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, actions);
+    ASSERT_TRUE(with.mFound);
+    EXPECT_EQ(with.mSteps.size(), 2u);
+    EXPECT_TRUE(Goap::Planner::Find(Goap::Planner::Apply(start, with, actions), {{Key::kExited, 1}}, actions).mFound);
+    // No way out whatever is done: not a plan
+    const std::vector<Goap::Action> none = {Act("rescue", {}, {{kMud, 1}, {kGate, 0}}, 10), Act("exit", {{kGate, 2}}, {{Key::kExited, 1}}, 1)};
+    EXPECT_FALSE(BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, none).mFound);
+}
+
+// And the way out comes after the rescue in that plan: leaving first is no way out after it
+TEST(BotAoSaves, TheWayOutPlannedWithARescueIsNotTakenBeforeIt)
+{
+    const u32 kMud = 100;
+    const u32 kGate = 101;
+    // The rescue shuts the gate the only exit needs: leaving first and "rescuing" after is the one plan that has both facts
+    const std::vector<Goap::Action> actions = {
+        Act("rescue", {}, {{kMud, 1}, {kGate, 0}}, 10),
+        Act("exit", {{kGate, 1}}, {{Key::kExited, 1}}, 1),
+    };
+    Goap::State start;
+    start.Set(kGate, 1);
+    const Goap::Plan naive = Goap::Planner::Find(start, {{kMud, 1}, {Key::kExited, 1}}, actions);
+    ASSERT_TRUE(naive.mFound);
+    EXPECT_EQ(actions[static_cast<std::size_t>(naive.mSteps[0])].mName, "exit");
+    EXPECT_FALSE(BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, actions).mFound);
+    // With a lever that opens the gate again, the plan is the rescue, and the lever and the exit are for after
+    std::vector<Goap::Action> more = actions;
+    more.push_back(Act("open the gate again", {{kMud, 1}}, {{kGate, 1}}, 5));
+    const Goap::Plan with = BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, more);
+    ASSERT_TRUE(with.mFound);
+    ASSERT_EQ(with.mSteps.size(), 1u);
+    EXPECT_EQ(more[static_cast<std::size_t>(with.mSteps[0])].mName, "rescue");
+}
+
+// AE keeps the way out as it was planned before: the exits are not tied to the goal, so the plan that has both is taken whole
+TEST(BotSaves, AeWayOutWithARescueKeepsTheExitsAsTheyAre)
+{
+    const u32 kMud = 100;
+    const u32 kGate = 101;
+    const std::vector<Goap::Action> actions = {
+        Act("rescue", {}, {{kMud, 1}, {kGate, 0}}, 10),
+        Act("exit", {{kGate, 1}}, {{Key::kExited, 1}}, 1),
+    };
+    Goap::State start;
+    start.Set(kGate, 1);
+    EXPECT_FALSE(BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, actions, true).mFound);
+    const Goap::Plan ae = BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, actions, false);
+    ASSERT_TRUE(ae.mFound);
+    EXPECT_EQ(actions[static_cast<std::size_t>(ae.mSteps[0])].mName, "exit");
+}
+
+// AO save_all: down in front of a Slig that faces the landing is waited for; one that never turned in the wait is no plain
+// way down any more: only with it dead, taken over from above
+TEST(BotAoSaves, ASligThatNeverTurnsFromTheLandingIsTakenOverFromAbove)
+{
+    // The ways down onto the lower floor: plain (no Slig dead in its needs) and with the Slig dead
+    const auto ways = [](bool isAe, bool neverTurns, s32& plain, s32& dead)
+    {
+        NavInput in;
+        in.mIsAe = isAe;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(240, 100, 400, 100, 0));
+        in.mLines.push_back(Line(240, 200, 610, 200, 0));
+        NavGraph g;
+        g.Build(in);
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 7000, 540, 160, 565, 200));
+        SligAt slig;
+        slig.mId = 7000;
+        slig.mX = 552;
+        slig.mY = 200;
+        slig.mFacingLeft = true;
+        world.mSligs.push_back(slig);
+        if (neverTurns)
+        {
+            world.mSligNeverTurns.insert(7000);
+        }
+        const s32 abe = g.NodeAt(300, 100, false);
+        EXPECT_GE(abe, 0);
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        plain = 0;
+        dead = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.find("Cross fall") != 0)
+            {
+                continue;
+            }
+            const bool needsDead = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(7000), 2}) != a.mPre.end();
+            (needsDead ? dead : plain)++;
+        }
+    };
+    s32 plain = 0;
+    s32 dead = 0;
+    ways(false, false, plain, dead);
+    EXPECT_GT(plain, 0);
+    ways(false, true, plain, dead);
+    EXPECT_EQ(plain, 0);
+    EXPECT_GT(dead, 0);
+    // AE: as it was
+    ways(true, true, plain, dead);
+    EXPECT_GT(plain, 0);
+}
+
+// ... and whichever way it looks at the moment: it turns now and then
+TEST(BotAoSaves, ASligThatNeverTurnsIsTakenToFaceTheLandingWhicheverWayItLooks)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 400, 100, 0));
+    in.mLines.push_back(Line(240, 200, 610, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SligAt slig;
+    slig.mId = 7000;
+    slig.mX = 552;
+    slig.mY = 200;
+    slig.mFacingLeft = false;
+    world.mSligs.push_back(slig);
+    const s32 from = g.NodeAt(380, 100, false);
+    ASSERT_GE(from, 0);
+    bool onceFacing = false;
+    bool neverFacing = false;
+    for (const NavEdge& e : g.Edges())
+    {
+        if (e.mFrom != from || e.mKind != EdgeKind::eFall)
+        {
+            continue;
+        }
+        onceFacing = onceFacing || Domain::LandsBySlig(g, world, e);
+    }
+    world.mSligNeverTurns.insert(7000);
+    for (const NavEdge& e : g.Edges())
+    {
+        if (e.mFrom == from && e.mKind == EdgeKind::eFall)
+        {
+            neverFacing = neverFacing || Domain::LandsBySlig(g, world, e);
+        }
+    }
+    EXPECT_FALSE(onceFacing);
+    EXPECT_TRUE(neverFacing);
+}
+
+// AO save_all: a half scale portal that lets him out at full scale on a floor of its path's screens is a way through, not a way out
+TEST(BotAoSaves, HalfScalePortalWithFullScaleExitIsAWayThroughInAo)
+{
+    const auto build = [](bool isAe, bool saves, NavGraph& g)
+    {
+        NavInput in;
+        in.mIsAe = isAe;
+        in.mSaves = saves;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 100, 420, 100, 4));
+        in.mLines.push_back(Line(1300, 100, 1500, 100, 0));
+        NavFeature portal = Feature(FeatureKind::ePortal, 400, 70, 414, 100);
+        portal.mDir = 0;
+        portal.mHalf = true;
+        portal.mSwitch = 1;
+        portal.mCamera = 0;
+        portal.mDestCamera = 1;
+        in.mFeatures.push_back(portal);
+        NavFeature out = Feature(FeatureKind::ePortalExit, 1350, 60, 1375, 100);
+        out.mCamera = 1;
+        in.mFeatures.push_back(out);
+        g.Build(in);
+    };
+    // Saving them: an edge through the portal onto the exit's floor, and no way out of the path
+    NavGraph g;
+    build(false, true, g);
+    const s32 to = g.NodeAt(1362, 100, false);
+    ASSERT_GE(to, 0);
+    bool through = false;
+    for (std::size_t n = 0; n < g.Nodes().size(); n++)
+    {
+        through = through || FindEdge(g, static_cast<s32>(n), to, EdgeKind::ePortal) != nullptr;
+    }
+    EXPECT_TRUE(through);
+    EXPECT_TRUE(g.Exits().empty());
+    // `any`: no edge, a way out as before
+    NavGraph any;
+    build(false, false, any);
+    const s32 anyTo = any.NodeAt(1362, 100, false);
+    bool anyThrough = false;
+    for (std::size_t n = 0; n < any.Nodes().size() && anyTo >= 0; n++)
+    {
+        anyThrough = anyThrough || FindEdge(any, static_cast<s32>(n), anyTo, EdgeKind::ePortal) != nullptr;
+    }
+    EXPECT_FALSE(anyThrough);
+    EXPECT_FALSE(any.Exits().empty());
+}
+
+// AO save_all: what he died at in every try, sweeps and all, is ruled out in the path for good, once
+TEST(BotAoSaves, DeadAtEveryMomentRulesTheActionOut)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    const std::string action = "Lure Slig#3004 off its screen from 1514,1176";
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, true, 300, 100);
+        // With no task or no save to go back to: nothing to rule out, the end as before
+        ::Bot::Bot noTask;
+        BotTestAccess::Set(noTask, in, true, 300, 100);
+        EXPECT_FALSE(BotTestAccess::RuleOut(noTask, action, false, true));
+        ::Bot::Bot noSave;
+        BotTestAccess::Set(noSave, in, true, 300, 100);
+        EXPECT_FALSE(BotTestAccess::RuleOut(noSave, action, true, false));
+        EXPECT_FALSE(BotTestAccess::RuledOut(noSave, action));
+        EXPECT_TRUE(BotTestAccess::RuleOut(bot, action, true, true));
+        EXPECT_TRUE(BotTestAccess::RuledOut(bot, action));
+        EXPECT_EQ(BotTestAccess::FailedCount(bot, action), 2);
+        // Once: the second time it is out already, and that is the end
+        EXPECT_FALSE(BotTestAccess::RuleOut(bot, action, true, true));
+    }
+    {
+        // `any` and AE keep the old end
+        ::Bot::Bot any;
+        BotTestAccess::Set(any, in, false, 300, 100);
+        EXPECT_FALSE(BotTestAccess::RuleOut(any, action, true, true));
+        NavInput ae = in;
+        ae.mIsAe = true;
+        ::Bot::Bot aeBot;
+        BotTestAccess::Set(aeBot, ae, true, 300, 100);
+        EXPECT_FALSE(BotTestAccess::RuleOut(aeBot, action, true, true));
+    }
+}
+
+// AO save_all: an action left alone for failing from one spot is gone for anyway when it is the only one that gives what it gives
+TEST(BotAoSaves, TheOnlyWayToAnErrandIsGoneForAnyway)
+{
+    const u32 kSwitch = 207;
+    const Goap::Action lever = Act("Use Lever#1005 sw207 on", {{Key::kRegion, 11}}, {{Key::Switch(static_cast<s32>(kSwitch)), 1}});
+    const Goap::Action other = Act("Open the door by a Slig", {{Key::kRegion, 3}}, {{Key::Switch(static_cast<s32>(kSwitch)), 1}});
+    const Goap::Action unrelated = Act("Cross a floor", {{Key::kRegion, 3}}, {{Key::kRegion, 4}});
+    // The only giver: not given by another, so it is gone for once more
+    EXPECT_FALSE(BotTestAccess::GivenByAnother({lever, unrelated}, lever));
+    // With another giver of the same switch: left to that one
+    EXPECT_TRUE(BotTestAccess::GivenByAnother({lever, other, unrelated}, lever));
+    // A move between regions alone is no giver
+    EXPECT_FALSE(BotTestAccess::GivenByAnother({unrelated}, lever));
+}
+
+// ---- AO save_all: the helpers of rounds 2 to 4 ----
+
+// T3a, S: a lure runs off as the Slig comes to a stop at the end of its walk away from the way he runs: not when it has stood there a
+// while (it is about to turn), and the end is the one it was seen to turn at, which a woken Slig's may be well short of its beat's
+TEST(BotAoSaves, LureNotDroppedBesideTheSligsTurningEnd)
+{
+    // He runs left; the Slig faces right, away; beat 1289..1539, seen to walk all of it
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(true, true, 1539, 1289, 1539, 1289, 1539, 2));
+    // Stood there a while: about to turn round
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, true, 1539, 1289, 1539, 1289, 1539, 40));
+    // Not at that end: stood facing right at the other one it has just turned to face the landing
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, true, 1289, 1289, 1539, 1289, 1539, 2));
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, true, 1430, 1289, 1539, 1289, 1539, 2));
+    // A woken Slig that walks 4386..4436 of a beat of 4373..4471: the end it turns at
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(true, true, 4436, 4373, 4471, 4386, 4436, 0));
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, true, 4386, 4373, 4471, 4386, 4436, 0));
+    // Not seen to walk yet: no moment, but for one with no beat at all
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, true, 4436, 4373, 4471, 4436, 4436, 0));
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(true, true, 1500, 0, 0, 1500, 1500, 0));
+    // The other way
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(true, false, 1289, 1289, 1539, 1289, 1539, 4));
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(true, false, 1539, 1289, 1539, 1289, 1539, 4));
+    // `any` and AE keep the end-of-beat rule, whatever was seen
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(false, true, 1539, 1289, 1539));
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(false, true, 1400, 1289, 1539));
+    EXPECT_FALSE(LureSligTask::ClearToRunOff(false, true, 4436, 4373, 4471, 4386, 4436, 0));
+    EXPECT_TRUE(LureSligTask::ClearToRunOff(false, true, 1500, 0, 0));
+}
+
+// S: the Slig lured comes after him late: it is drawn off once it is seen off its screen, on his floor, behind him
+// L2: the follower that stops off the lift's end is brought on from the platform's far end, in AO anywhere
+TEST(BotAoSaves, AFollowerOffTheLiftsEndIsCalledOnFromItsFarEnd)
+{
+    EXPECT_TRUE(GoToTask::StepsToTheLiftsFarEnd(false, true, false));
+    EXPECT_FALSE(GoToTask::StepsToTheLiftsFarEnd(false, false, false));
+    // AE as before: the Barracks and the Brewery only
+    EXPECT_FALSE(GoToTask::StepsToTheLiftsFarEnd(true, true, false));
+    EXPECT_TRUE(GoToTask::StepsToTheLiftsFarEnd(true, true, true));
+    // RuptureFarms' path 15: the lift of 9670..9744,313, the follower stopped at 9656: from 9730 its stop two cells off is 9680
+    LiftAt lift;
+    lift.mX1 = 9670;
+    lift.mX2 = 9744;
+    lift.mY = 313;
+    Entity mud;
+    mud.mKind = EntityKind::eMudokon;
+    mud.mLive = true;
+    mud.mFollowing = true;
+    mud.mLiveX = 9656;
+    mud.mLiveY = 313;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, false), 9730);
+    mud.mLiveX = 9681;
+    EXPECT_EQ(GoToTask::OffLiftFarEnd(mud, lift, false), 0);
+}
+
+// K6: a path come into a third time with nothing changed has the ways its flying mines left no time for tried again
+TEST(BotAoSaves, AThirdEntryTriesTheWaysTheFlyingMinesShutAgain)
+{
+    EXPECT_FALSE(BotTestAccess::ReentryForgivesMineBlocks(false, true, 2));
+    EXPECT_TRUE(BotTestAccess::ReentryForgivesMineBlocks(false, true, 3));
+    // Before the 4th entry, which is the end
+    EXPECT_LT(3, BotTestAccess::PathEntryLimit(false, true));
+    EXPECT_FALSE(BotTestAccess::ReentryForgivesMineBlocks(true, true, 3));
+    EXPECT_FALSE(BotTestAccess::ReentryForgivesMineBlocks(false, false, 3));
+}
+
+// K8: put back to a save with a blank memory, the paths he has been in are still known as been in (AO as AE)
+TEST(BotAoSaves, ThePathsBeenInAreKeptOverASaveWithABlankMemory)
+{
+    EXPECT_TRUE(BotTestAccess::KeepsPathsBeenOverABlankSave(true, false));
+    // A save that holds its own memory puts that back
+    EXPECT_FALSE(BotTestAccess::KeepsPathsBeenOverABlankSave(true, true));
+    EXPECT_FALSE(BotTestAccess::KeepsPathsBeenOverABlankSave(false, false));
+}
+
+// K6b: a third entry with nothing changed lets go of what was "left until something does" in that path, and only there
+TEST(BotAoSaves, AThirdEntryTriesWhatWasLeftUntilSomethingChanges)
+{
+    const std::pair<s32, std::size_t> r = BotTestAccess::ForgetSpotFails();
+    EXPECT_EQ(r.first, 2);
+    EXPECT_EQ(r.second, 1u);
+    EXPECT_TRUE(BotTestAccess::ReentryForgivesMineBlocks(false, true, 3));
+}
+
+// T3: a pull and through at once whose door is shut again before he is there is given up in that path, every way through it
+TEST(BotAoSaves, ATimedPullThatMissesTwiceIsGivenUpInItsPath)
+{
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "no route from 9806,313 (refused: ...)"), "#6000");
+    // Another failure of it, and another task, are not a miss
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "a Slig watches"), "");
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000", "no route from 9806,313"), "");
+    // Every action that pulls it and goes through at once, whichever cell it falls from; not the plain pull, nor another thing's
+    EXPECT_TRUE(BotTestAccess::TimedPullOf("Use PullRing#6000 sw5 on and at once Cross fall 8632,316->8657,794", "#6000"));
+    EXPECT_TRUE(BotTestAccess::TimedPullOf("Use PullRing#6000 sw5 off and at once Cross walk 8632,316->8657,316", "#6000"));
+    EXPECT_FALSE(BotTestAccess::TimedPullOf("Use PullRing#6000 sw5 on", "#6000"));
+    EXPECT_FALSE(BotTestAccess::TimedPullOf("Use Lever#3002 sw15 on and at once Cross fall 3537,313->3537,695", "#6000"));
+    EXPECT_FALSE(BotTestAccess::TimedPullOf("Use Lever#3002 sw15 on and at once Cross fall 6000,313->6000,695", "#600"));
+}
+
+// K7: two goals that undo each other with nothing changed are put in order, the Mudokon's held back
+TEST(BotAoSaves, TwoGoalsThatUndoEachOtherArePutInOrder)
+{
+    const auto at = [](const char* goal, s32 node, u64 seen)
+    {
+        ::Bot::GoalStart s;
+        s.mGoal = goal;
+        s.mNode = node;
+        s.mSeen = seen;
+        return s;
+    };
+    std::vector<::Bot::GoalStart> starts;
+    for (s32 k = 0; k < 3; k++)
+    {
+        starts.push_back(at("Save Mudokon#18001", 10, 7));
+        EXPECT_FALSE(BotTestAccess::GoalsPingPong(starts));
+        starts.push_back(at("Stock up on grenades before leaving", 20, 7));
+        EXPECT_EQ(BotTestAccess::GoalsPingPong(starts), k == 2);
+    }
+    // Something changed in between (a rock taken, a Mudokon saved): not it
+    starts[3].mSeen = 8;
+    EXPECT_FALSE(BotTestAccess::GoalsPingPong(starts));
+    starts[3].mSeen = 7;
+    // Set out on from another cell: not it
+    starts[2].mNode = 11;
+    EXPECT_FALSE(BotTestAccess::GoalsPingPong(starts));
+    // The Mudokon's goal is the one held back, whichever came last; two that are not Mudokons' are left
+    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#18001", "Stock up on grenades before leaving"), "Save Mudokon#18001");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", "Save Mudokon#18001"), "Save Mudokon#18001");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#1", "Save Mudokon#2"), "Save Mudokon#1");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", "Stock up on grenades before leaving"), "");
+}
+
+// S2: a Slig that stands with its back to him is turned with a word
+TEST(BotAoSaves, ASligStandingWithItsBackToHimIsHailed)
+{
+    // RuptureFarms' path 18: the Slig at 8582 faces right, he is at 8457
+    EXPECT_TRUE(LureSligTask::BackTurnedToHim(8582, false, 0, 8457));
+    // Facing him, or walking away, it is not hailed
+    EXPECT_FALSE(LureSligTask::BackTurnedToHim(8582, true, 0, 8457));
+    EXPECT_FALSE(LureSligTask::BackTurnedToHim(8582, false, 1, 8457));
+    // He is to its right
+    EXPECT_TRUE(LureSligTask::BackTurnedToHim(8582, true, 0, 8700));
+    EXPECT_FALSE(LureSligTask::BackTurnedToHim(8582, false, 0, 8700));
+    // Hailed, it is waited for through its turn, 600 frames at most; one never hailed that faces him is not
+    EXPECT_TRUE(LureSligTask::HailedOrToHail(0, true));
+    EXPECT_TRUE(LureSligTask::HailedOrToHail(8, false));
+    EXPECT_FALSE(LureSligTask::HailedOrToHail(0, false));
+    EXPECT_FALSE(LureSligTask::HailedOrToHail(600, true));
+}
+
+// S2: the cell to be seen from is the end of a walk that joins two screens: a cell beside it on its floor does
+TEST(BotAoSaves, TheLureIsBegunBesideTheEndOfAWalkThatJoinsTwoScreens)
+{
+    // The walk 7783 -> 8432 sets him down at 8457
+    EXPECT_TRUE(LureSligTask::BesideAJoinsEnd(8432, 316, 7783, 8457, 314));
+    // The end itself is the plain goal, and cells further in are not it
+    EXPECT_FALSE(LureSligTask::BesideAJoinsEnd(8432, 316, 7783, 8432, 316));
+    EXPECT_FALSE(LureSligTask::BesideAJoinsEnd(8432, 316, 7783, 8507, 314));
+    // Another floor
+    EXPECT_FALSE(LureSligTask::BesideAJoinsEnd(8432, 316, 7783, 8457, 214));
+    // Screens side by side: only the cell itself
+    EXPECT_FALSE(LureSligTask::BesideAJoinsEnd(8432, 316, 8407, 8457, 316));
+}
+
+TEST(BotAoSaves, TheLuredSligIsDrawnOffOnceItIsSeenOffItsScreenBehindHim)
+{
+    // He ran left off screen 4 and stands a screen on at 2663,316; the Slig at 3392,317 on screen 3
+    EXPECT_TRUE(LureSligTask::CameAfter(true, 4, 3, 3392, 317, 2663, 316));
+    // Still on its own screen
+    EXPECT_FALSE(LureSligTask::CameAfter(true, 4, 4, 4411, 316, 2663, 316));
+    // Another Slig ahead of him, and one on another floor, are not it
+    EXPECT_FALSE(LureSligTask::CameAfter(true, 4, 2, 2413, 316, 2663, 316));
+    EXPECT_FALSE(LureSligTask::CameAfter(true, 4, 3, 3392, 214, 2663, 316));
+    // Run off to the right
+    EXPECT_TRUE(LureSligTask::CameAfter(false, 4, 5, 5200, 316, 5600, 316));
+    EXPECT_FALSE(LureSligTask::CameAfter(false, 4, 5, 5700, 316, 5600, 316));
+}
+
+// S6a: the Scrab is 80 to 220 behind the landing, on its floor, at its scale
+TEST(BotAoSaves, ScrabFightTakesTheWayDownTheScrabIsBehind)
+{
+    EXPECT_TRUE(ScrabFightTask::BehindTheWay(6609, 796, 6529, 796, true, 1));
+    EXPECT_TRUE(ScrabFightTask::BehindTheWay(6609, 796, 6389, 796, true, 1));
+    EXPECT_FALSE(ScrabFightTask::BehindTheWay(6609, 796, 6530, 796, true, 1));
+    EXPECT_FALSE(ScrabFightTask::BehindTheWay(6609, 796, 6388, 796, true, 1));
+    // Ahead of it, and on another floor
+    EXPECT_FALSE(ScrabFightTask::BehindTheWay(6609, 796, 6700, 796, true, 1));
+    EXPECT_FALSE(ScrabFightTask::BehindTheWay(6609, 796, 6529, 690, true, 1));
+    // Running left, the Scrab to the right of the landing
+    EXPECT_TRUE(ScrabFightTask::BehindTheWay(6509, 796, 6600, 796, false, 1));
+    // Half scale doubles what it is behind
+    EXPECT_FALSE(ScrabFightTask::BehindTheWay(6609, 796, 6489, 796, true, 2));
+    EXPECT_TRUE(ScrabFightTask::BehindTheWay(6609, 796, 6559, 796, true, 2));
+}
+
+// S6b2: the cells of a portal's screen that don't scare its doves: none on a floor all within 75 of it, the floors above and below are in
+TEST(BotAoSaves, LedToThePortalsFarSideWhenTheNearSideIsShort)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(518, 213, 774, 213, 0));
+    in.mLines.push_back(Line(250, 320, 610, 320, 0));
+    NavGraph g;
+    g.Build(in);
+    // The portal's left edge at 576, on the upper floor
+    const std::vector<s32> cells = Domain::AoChantCells(g, 576, 588, 213, false);
+    ASSERT_FALSE(cells.empty());
+    for (const s32 c : cells)
+    {
+        EXPECT_GE(std::abs(g.Nodes()[static_cast<std::size_t>(c)].mY - 213), 30);
+    }
+    // A long floor: cells 75 or more off on both sides
+    NavInput wide = in;
+    wide.mLines.clear();
+    wide.mLines.push_back(Line(250, 213, 610, 213, 0));
+    NavGraph w;
+    w.Build(wide);
+    bool left = false;
+    for (const s32 c : Domain::AoChantCells(w, 420, 432, 213, false))
+    {
+        left = left || w.Nodes()[static_cast<std::size_t>(c)].mX <= 345;
+        EXPECT_GE(std::abs(w.Nodes()[static_cast<std::size_t>(c)].mX - 420), 75);
+    }
+    EXPECT_TRUE(left);
+}
+
+// T3b: a cell in the open under a background Slig that shoots is no cell to lure from; a cover cell or no such Slig is
+TEST(BotAoSaves, LureCellNotInTheOpenToBackgroundSligs)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 213, 610, 213, 0));
+    NavGraph g;
+    g.Build(in);
+    const s32 node = g.NodeAt(400, 213, false);
+    ASSERT_GE(node, 0);
+    World world;
+    EXPECT_TRUE(Domain::LureCellOk(g, world, node, true));
+    SligAt shooter;
+    shooter.mX = 500;
+    shooter.mY = 250;
+    shooter.mZShoot = true;
+    world.mSligs.push_back(shooter);
+    EXPECT_FALSE(Domain::LureCellOk(g, world, node, true));
+    // `any`: as before
+    EXPECT_TRUE(Domain::LureCellOk(g, world, node, false));
+    // One asleep shoots nobody
+    world.mSligs[0].mAsleep = true;
+    EXPECT_TRUE(Domain::LureCellOk(g, world, node, true));
+}
+
+// N1: the cell a hello is said from, where its Mudokon is the nearest, is a cell of the graph and can be gone to
+TEST(BotAoSaves, TheHelloCellWhereItIsTheNearestIsACellHeCanGoTo)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 200, 610, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(AoTalkMud(5002, 400));
+    world.mEntities.push_back(AoTalkMud(5019, 450));
+    for (Entity& e : world.mEntities)
+    {
+        e.mLiveY = 200;
+    }
+    const s32 mudNode = g.NodeAt(400, 200, false);
+    ASSERT_GE(mudNode, 0);
+    // two cells off on the far side from the other one
+    const s32 n = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, -1, 4);
+    ASSERT_GE(n, 0);
+    EXPECT_LT(g.Nodes()[n].mX, 400);
+    EXPECT_GE(g.Nodes()[n].mX, 325);
+    std::vector<s32> way;
+    EXPECT_TRUE(g.FindPath(mudNode, [n](s32 c) { return c == n; }, [&g](const NavEdge& e) -> s32 { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; }, way));
+    // the near side, where 5019 is the nearest: none
+    EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), 0);
+}
+
+// A Slig in the background whose laps are not all as long has no period: how long it can't look his way is told from where it
+// is on its beat, its back to him, and the most it was seen to walk a frame
+TEST(BotAoSaves, ASligWithNoPeriodIsTimedByItsBackAndItsBeatsEnd)
+{
+    SligCycle cycle;
+    u32 frame = 1;
+    s32 x = 1490;
+    bool left = true;
+    const auto watch = [&cycle, &frame](s32 at, bool facingLeft, bool blind)
+    {
+        SligCycle::Seen s;
+        s.mX = at;
+        s.mFacingLeft = facingLeft;
+        s.mBlind = blind;
+        s.mMotion = blind ? 5 : 2;
+        cycle.Observe(frame++, 7, {s});
+    };
+    // Seen only going one way: nothing known of its beat
+    for (s32 k = 0; k < 20; k++)
+    {
+        x -= 2;
+        watch(x, left, false);
+    }
+    EXPECT_EQ(cycle.AwayFor(1539), 0);
+    // Three laps of 1308..1490 at 2 a frame, the wait at each end a frame longer every time
+    for (s32 lap = 0; lap < 3; lap++)
+    {
+        for (; x > 1308; x -= 2)
+        {
+            watch(x, true, false);
+        }
+        for (s32 k = 0; k < 10 + lap; k++)
+        {
+            watch(x, k < 5, k >= 5);
+        }
+        for (; x < 1490; x += 2)
+        {
+            watch(x, false, false);
+        }
+        for (s32 k = 0; k < 10 + lap; k++)
+        {
+            watch(x, k >= 5, k >= 5);
+        }
+    }
+    EXPECT_FALSE(cycle.Known());
+    // Turning at 1490: nothing
+    EXPECT_EQ(cycle.AwayFor(1539), 0);
+    // On its way left from 1490: 1539 is behind it for as long as it takes to 1308
+    for (x = 1490; x > 1450; x -= 2)
+    {
+        watch(x, true, false);
+    }
+    EXPECT_EQ(cycle.AwayFor(1539), (1452 - 1308) / 2);
+    // and a place it walks towards is looked at now
+    EXPECT_EQ(cycle.AwayFor(1320), 0);
+    // Not wary, it is taken to stay as it is for good; wary, to look at 1539 from when it can have turned at 1308
+    EXPECT_EQ(cycle.SeenBy(1539, 200), 0u);
+    cycle.SetWary(true);
+    ASSERT_GE(cycle.Watched(), s32{SligCycle::kWaryWatched});
+    EXPECT_EQ(cycle.SeenBy(1539, 60), 0u);
+    EXPECT_EQ(cycle.SeenBy(1539, 80), 1u);
+    EXPECT_EQ(cycle.SeenBy(1320, 5), 1u);
+}
+
+// N1: nor is it a cell under a drill, or under a ceiling too low to stand under: he can't stand up and talk there
+TEST(BotAoSaves, TheHelloCellIsNotOneUnderADrill)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 200, 610, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(AoTalkMud(5011, 400));
+    world.mEntities.push_back(AoTalkMud(5012, 500));
+    for (Entity& e : world.mEntities)
+    {
+        e.mLiveY = 200;
+    }
+    const s32 mudNode = g.NodeAt(400, 200, false);
+    ASSERT_GE(mudNode, 0);
+    // two cells off on the far side from the other one, as before
+    const s32 free = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 4);
+    ASSERT_GE(free, 0);
+    // a drill at work over that cell: not from there
+    world.mEntities.push_back(MakeEntity(EntityKind::eDrill, 77, g.Nodes()[free].mX - 12, 110, g.Nodes()[free].mX + 12, 190));
+    SweepAt drill;
+    drill.mId = 77;
+    drill.mPhase = 1;
+    world.mSweeps.push_back(drill);
+    ASSERT_NE(world.SweepOver(g.Nodes()[free].mX, 200, false), nullptr);
+    EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 4), 0);
+    // a cell and a half off instead, out from under it
+    const s32 nearer = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 3);
+    if (nearer >= 0)
+    {
+        EXPECT_EQ(world.SweepOver(g.Nodes()[nearer].mX, 200, false), nullptr);
+    }
+}
+
+// L1: a ledge over a floor, the ledge's end at its left: the edges a follower steps off it by, when told "Follow me" again there
+static NavGraph AoLedgeOver(s32 ledgeY, s32 floorY)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(450, ledgeY, 610, ledgeY, 0));
+    in.mLines.push_back(Line(250, floorY, 610, floorY, 0));
+    NavGraph g;
+    g.Build(in);
+    return g;
+}
+
+// A ledge at 100 that ends at a hoist's cell, 362, over a floor at 200 that ends at floorEnd; wallAt != 0: a wall there
+static NavGraph AoLedgeEndHoist(s32 floorEnd, s32 wallAt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 100, 374, 100, 0));
+    in.mLines.push_back(Line(250, 200, floorEnd, 200, 0));
+    if (wallAt != 0)
+    {
+        in.mLines.push_back(Line(wallAt, 60, wallAt, 200, 1));
+    }
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 350, 100, 374, 195));
+    NavGraph g;
+    g.Build(in);
+    return g;
+}
+
+static s32 HoistDownAtAnEnd(const NavGraph& g)
+{
+    for (std::size_t i = 0; i < g.Edges().size(); i++)
+    {
+        if (g.Edges()[i].mKind == EdgeKind::eHoistDown && NavGraph::FloorEndsBy(g, g.Edges()[i].mFrom) > 0)
+        {
+            return static_cast<s32>(i);
+        }
+    }
+    return -1;
+}
+
+// S3: a Mudokon at its work under a thing that is dropped on a Slig is found, to be called off it before the lure
+TEST(BotAoSaves, TheMudokonUnderADropperIsFoundBeforeTheDrop)
+{
+    World world;
+    // RuptureFarms' path 18: #6014 at 7698..7722,315, the barrel of 7731; #6013 at 7483 is clear of it
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 6014, 7698, 295, 7722, 315));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 6013, 7471, 295, 7495, 315));
+    const std::vector<u32> under = Domain::MudokonsUnderTheDrop(world, 7731, 314, false);
+    ASSERT_EQ(under.size(), 1u);
+    EXPECT_EQ(under[0], 6014u);
+    // Another floor, another scale: none
+    EXPECT_TRUE(Domain::MudokonsUnderTheDrop(world, 7731, 214, false).empty());
+    EXPECT_TRUE(Domain::MudokonsUnderTheDrop(world, 7731, 314, true).empty());
+    // Gone (saved): none
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(Domain::MudokonsUnderTheDrop(world, 7731, 314, false).empty());
+    // Called off it: told to wait once it stands two cells from him at the lever of 7508, not while it walks or is under the thing
+    EXPECT_TRUE(ClearTheDropTask::ParkedClear(7558, 315, false, 7731, 314));
+    EXPECT_FALSE(ClearTheDropTask::ParkedClear(7620, 315, true, 7731, 314));
+    EXPECT_FALSE(ClearTheDropTask::ParkedClear(7708, 315, false, 7731, 314));
+}
+
+// A Mudokon on a ledge with a Slog asleep on the floor under it: that Slog is what its rescue wants dead first
+TEST(BotAoSaves, TheSlogAsleepUnderAMudokonsLedgeIsFoundForItsRescue)
+{
+    World world;
+    world.mAoSlogsAsleep.push_back(MakeEntity(EntityKind::eSlog, 2003, 1393, 295, 1417, 315));
+    // under the ledge of 215, a cell or two along: that one
+    const std::vector<u32> under = Domain::AoSleepersUnder(world, 1339, 215, false, 1024);
+    ASSERT_EQ(under.size(), 1u);
+    EXPECT_EQ(under[0], 2003u);
+    // on its own floor, not under a ledge: none (the plain rescue's own care)
+    EXPECT_TRUE(Domain::AoSleepersUnder(world, 1339, 315, false, 1024).empty());
+    // two floors up, far along the floor, or on the next screen: none
+    EXPECT_TRUE(Domain::AoSleepersUnder(world, 1339, 100, false, 1024).empty());
+    EXPECT_TRUE(Domain::AoSleepersUnder(world, 1700, 215, false, 1024).empty());
+    EXPECT_TRUE(Domain::AoSleepersUnder(world, 1000, 215, false, 1024).empty());
+    // gone: none
+    world.mAoSlogsAsleep[0].mGone = true;
+    EXPECT_TRUE(Domain::AoSleepersUnder(world, 1339, 215, false, 1024).empty());
+}
+
+// With the ring's power a chant by a portal blows the screen's bombs: mines by the Mudokon and its portal make its rescue one without the ring
+TEST(BotAoSaves, MinesByAPortalMakeTheRescueOneWithoutTheRing)
+{
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMine, 1006, 1490, 306, 1514, 316));
+    world.mEntities[0].mSwitch = World::HazardSwitch(1006);
+    // the Mudokon of 1443 and the portal of 1315, the mine 59 from the Mudokon
+    EXPECT_TRUE(Domain::BombsByTheChant(world, 1443, 319, false, 1315));
+    // a mine well past the Mudokon, on another floor or of the other size: none
+    EXPECT_FALSE(Domain::BombsByTheChant(world, 1343, 319, false, 1215));
+    EXPECT_FALSE(Domain::BombsByTheChant(world, 1443, 215, false, 1315));
+    EXPECT_FALSE(Domain::BombsByTheChant(world, 1443, 319, true, 1315));
+    // by where the chant is made from, the Mudokon far on the other side: found
+    EXPECT_TRUE(Domain::BombsByTheChant(world, 2000, 319, false, 1650));
+    // gone: none
+    world.mEntities[0].mGone = true;
+    EXPECT_FALSE(Domain::BombsByTheChant(world, 1443, 319, false, 1315));
+}
+
+// A Slig taken over that has no way on to the one it is to shoot gives that up after a few steps, not after the 3000 frames
+TEST(BotAoSaves, ASligWithNoWayOnToTheOneToShootGivesItUpSoon)
+{
+    EXPECT_FALSE(ClearSligTask::NoWayOnIsTheEnd(2));
+    EXPECT_FALSE(ClearSligTask::NoWayOnIsTheEnd(150));
+    EXPECT_TRUE(ClearSligTask::NoWayOnIsTheEnd(152));
+}
+
+// A Slig taken over is walked off a ledge's end where a hoist goes down only where it comes down on the hoist's floor: it
+// lands two cells out, so that floor goes on that far, or a wall stops it
+TEST(BotAoSaves, ASligIsNotWalkedOffALedgesEndPastTheFloorBelow)
+{
+    // the floor below ends under the hoist: it would come down past it
+    const NavGraph past = AoLedgeEndHoist(374, 0);
+    const s32 a = HoistDownAtAnEnd(past);
+    ASSERT_GE(a, 0);
+    EXPECT_FALSE(Domain::SligLandsOffLedgeEnd(past, past.Edges()[a]));
+    World world;
+    EXPECT_LT(Domain::SligWays(past, world, false)(past.Edges()[a]), 0);
+    // the floor goes on: it lands on it
+    const NavGraph on = AoLedgeEndHoist(500, 0);
+    const s32 b = HoistDownAtAnEnd(on);
+    ASSERT_GE(b, 0);
+    EXPECT_TRUE(Domain::SligLandsOffLedgeEnd(on, on.Edges()[b]));
+    EXPECT_GE(Domain::SligWays(on, world, false)(on.Edges()[b]), 0);
+    // or a wall a cell out stops it over the floor's end
+    const NavGraph walled = AoLedgeEndHoist(374, 395);
+    const s32 c = HoistDownAtAnEnd(walled);
+    ASSERT_GE(c, 0);
+    EXPECT_TRUE(Domain::SligLandsOffLedgeEnd(walled, walled.Edges()[c]));
+    // a walk is no such edge
+    for (const NavEdge& w : on.Edges())
+    {
+        if (w.mKind == EdgeKind::eWalk)
+        {
+            EXPECT_FALSE(Domain::SligLandsOffLedgeEnd(on, w));
+        }
+    }
+}
+
+TEST(BotAoSaves, AFollowerIsCalledOffALedgesEnd)
+{
+    const NavGraph g = AoLedgeOver(214, 317);
+    const s32 floor = g.NodeAt(300, 317, false);
+    ASSERT_GE(floor, 0);
+    // the follower stands on the ledge; the floor under it is where it lands
+    const s32 edge = Domain::AoStepOffEdge(g, 487, 214, false, g.Nodes()[floor].mLine);
+    ASSERT_GE(edge, 0);
+    const NavEdge& e = g.Edges()[edge];
+    EXPECT_TRUE(Domain::AoFollowerStepsOff(g, e));
+    const NavNode& from = g.Nodes()[e.mFrom];
+    EXPECT_EQ(from.mY, 214);
+    // from the ledge's last cell
+    EXPECT_LT(g.NodeAt(from.mX - 25, 214, false, 8), 0);
+    // called from the floor below, two to four cells on past where it lands, away from the ledge
+    const s32 call = Domain::AoCallDownCell(g, e);
+    ASSERT_GE(call, 0);
+    EXPECT_EQ(g.Nodes()[call].mY, 317);
+    EXPECT_LE(g.Nodes()[call].mX, from.mX - 25 - 2 * 25 + 8);
+    EXPECT_GE(g.Nodes()[call].mX, from.mX - 25 - 4 * 25 - 8);
+    // no walk between the two floors is such an edge
+    for (const NavEdge& w : g.Edges())
+    {
+        if (w.mKind == EdgeKind::eWalk || w.mKind == EdgeKind::eHoistUp)
+        {
+            EXPECT_FALSE(Domain::AoFollowerStepsOff(g, w));
+            EXPECT_LT(Domain::AoCallDownCell(g, w), 0);
+        }
+    }
+}
+
+TEST(BotAoSaves, AFollowerIsNotCalledOffADropOf180)
+{
+    // 180 down it does not live through (AO Mudokon's fall)
+    const NavGraph g = AoLedgeOver(137, 317);
+    const s32 floor = g.NodeAt(300, 317, false);
+    ASSERT_GE(floor, 0);
+    EXPECT_LT(Domain::AoStepOffEdge(g, 487, 137, false, g.Nodes()[floor].mLine), 0);
+    for (const NavEdge& e : g.Edges())
+    {
+        EXPECT_FALSE(Domain::AoFollowerStepsOff(g, e));
+    }
+}
+
+TEST(BotAoSaves, AFollowerIsNotCalledOffWhereItsFloorGoesOn)
+{
+    // one on the floor below has no edge down; nor is there one onto a floor that is not under the ledge's end
+    const NavGraph g = AoLedgeOver(214, 317);
+    const s32 ledge = g.NodeAt(500, 214, false);
+    ASSERT_GE(ledge, 0);
+    EXPECT_LT(Domain::AoStepOffEdge(g, 300, 317, false, g.Nodes()[ledge].mLine), 0);
+    EXPECT_LT(Domain::AoStepOffEdge(g, 487, 214, false, g.Nodes()[ledge].mLine), 0);
+}
+
+// S6b2: a short floor with the portal on it, a ledge level with it across a gap, a floor below
+static NavGraph AoShortPortalFloor()
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(518, 213, 610, 213, 0));
+    in.mLines.push_back(Line(250, 213, 398, 213, 0));
+    in.mLines.push_back(Line(250, 320, 610, 320, 0));
+    NavGraph g;
+    g.Build(in);
+    return g;
+}
+
+TEST(BotAoSaves, AoFollowerStopsAtTheLinesEnd)
+{
+    const NavGraph g = AoShortPortalFloor();
+    const s32 mud = g.NodeAt(600, 213, false, 12);
+    ASSERT_GE(mud, 0);
+    // him across the gap at 390: it walks toward his x to the end of its floor, and no further
+    const s32 stop = Domain::AoFollowerStop(g, mud, 390);
+    ASSERT_GE(stop, 0);
+    EXPECT_EQ(g.Nodes()[stop].mLine, g.Nodes()[mud].mLine);
+    EXPECT_LE(g.Nodes()[stop].mX, 545);
+    EXPECT_LT(g.NodeAt(g.Nodes()[stop].mX - 25, 213, false, 8), 0);
+    // him on the floor below, wherever: his floor is nothing to it
+    EXPECT_EQ(Domain::AoFollowerStop(g, mud, 300), stop);
+}
+
+TEST(BotAoSaves, AoFollowerStopsTwoCellsFromHim)
+{
+    const NavGraph g = AoShortPortalFloor();
+    const s32 mud = g.NodeAt(300, 320, false, 12);
+    ASSERT_GE(mud, 0);
+    // two cells off already: it stays
+    EXPECT_EQ(Domain::AoFollowerStop(g, mud, g.Nodes()[mud].mX + 50), mud);
+    // further: up to two cells from his x
+    const s32 stop = Domain::AoFollowerStop(g, mud, g.Nodes()[mud].mX + 200);
+    EXPECT_EQ(g.Nodes()[stop].mX, g.Nodes()[mud].mX + 150);
+}
+
+TEST(BotAoSaves, LedAlongItsFloorAndChantedForFromAcrossTheGapOrTheFloorBelow)
+{
+    const NavGraph g = AoShortPortalFloor();
+    const s32 mud = g.NodeAt(600, 213, false, 12);
+    ASSERT_GE(mud, 0);
+    // the portal's left edge at 576: every cell of its floor is within 75 of it
+    const s32 level = Domain::AoLeadByX(g, mud, 576, 588, 213, false, nullptr);
+    ASSERT_GE(level, 0);
+    // level with the portal first: the ledge across the gap
+    EXPECT_EQ(g.Nodes()[level].mY, 213);
+    EXPECT_LE(g.Nodes()[level].mX, 400);
+    EXPECT_FALSE(Domain::AoDovesScared(g.Nodes()[level].mX, g.Nodes()[level].mY, 576, 213, false));
+    // with no way of his onto the ledge: from the floor below
+    const s32 below = Domain::AoLeadByX(g, mud, 576, 588, 213, false, [&g](s32 n) { return g.Nodes()[n].mY > 300; });
+    ASSERT_GE(below, 0);
+    EXPECT_EQ(g.Nodes()[below].mY, 320);
+    // with no way of his to any: none
+    EXPECT_LT(Domain::AoLeadByX(g, mud, 576, 588, 213, false, [](s32) { return false; }), 0);
+    // nor for one whose floor is not the portal's: it never comes onto it
+    const s32 other = g.NodeAt(300, 320, false, 12);
+    ASSERT_GE(other, 0);
+    EXPECT_LT(Domain::AoLeadByX(g, other, 576, 588, 213, false, nullptr), 0);
+}
+
+TEST(BotAoSaves, APortalWithRoomOnItsFloorIsLedToAsBefore)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 213, 610, 213, 0));
+    in.mLines.push_back(Line(250, 320, 610, 320, 0));
+    NavGraph g;
+    g.Build(in);
+    const s32 mud = g.NodeAt(300, 213, false, 12);
+    ASSERT_GE(mud, 0);
+    EXPECT_LT(Domain::AoLeadByX(g, mud, 576, 588, 213, false, nullptr), 0);
+}
+
+// N1's stuck (the Stock Yards' path 6): a way the flying mines left no time for is a way again when there is no plan at all, in AO saving them
+TEST(BotAoSaves, AWayTheFlyingMinesLeftNoTimeForIsTriedAgainWhenThereIsNoPlan)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 236, 610, 236, 0));
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, true, 486, 236);
+        bool after = true;
+        EXPECT_TRUE(BotTestAccess::MineBlockThenForgive(bot, 0, 4360, &after));
+        EXPECT_FALSE(after);
+        // nothing blocked: nothing forgiven
+        ::Bot::Bot none;
+        BotTestAccess::Set(none, in, true, 486, 236);
+        EXPECT_FALSE(none.ForgiveMineBlocks());
+    }
+    // `any`, and AE: as before
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, in, false, 486, 236);
+        bool after = false;
+        EXPECT_FALSE(BotTestAccess::MineBlockThenForgive(bot, 0, 4360, &after));
+        EXPECT_TRUE(after);
+        NavInput ae = in;
+        ae.mIsAe = true;
+        ::Bot::Bot aeBot;
+        BotTestAccess::Set(aeBot, ae, true, 486, 236);
+        after = false;
+        EXPECT_FALSE(BotTestAccess::MineBlockThenForgive(aeBot, 0, 4360, &after));
+        EXPECT_TRUE(after);
+    }
+}
+
+// K4b: the plan compared with the one in hand spares the Sligs another goal needs as they are, too
+TEST(BotAoSaves, TheCheaperPlanDoesNotKillTheSparedSlig)
+{
+    const u32 slig = Key::Mud(5004);
+    const Goap::Fact sw12{Key::Switch(12), 1};
+    const std::vector<Goap::Action> actions = {
+        Act("grenade", {{Key::kRegion, 1}}, {{slig, 2}}, 10),
+        Act("take over and pull", {{Key::kRegion, 1}, {slig, 0}}, {{slig, 2}, sw12}, 500),
+        Act("rescue", {{slig, 2}}, {{Key::Mud(5002), 1}}, 20),
+    };
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    const Goap::Fact saved{Key::Mud(5002), 1};
+    const Goap::Plan fresh = Goap::Planner::Find(start, {saved}, actions);
+    ASSERT_TRUE(fresh.mFound);
+    const Goap::Plan spared = BotTestAccess::PlanSparing(start, {saved}, actions, fresh, {{sw12}}, {slig});
+    ASSERT_TRUE(spared.mFound);
+    ASSERT_EQ(spared.mSteps.size(), 2u);
+    EXPECT_EQ(actions[static_cast<std::size_t>(spared.mSteps[0])].mName, "take over and pull");
+}
+
+// K5: how many entries with nothing changed are the end
+TEST(BotAoSaves, BackAndForthWithNothingToTryAgainEndsAtOnce)
+{
+    EXPECT_EQ(BotTestAccess::PathEntryLimit(false, true), 4);
+    EXPECT_EQ(BotTestAccess::PathEntryLimit(true, true), 6);
+    EXPECT_EQ(BotTestAccess::PathEntryLimit(false, false), 6);
+}
+
+// K1: a rescue whose way to its portal goes through a kennel's zone needs the kennel's switch first
+TEST(BotAoSaves, ARescueNeedsTheSwitchesOfItsLeadWay)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 200, 610, 200, 0));
+    NavFeature zone = Feature(FeatureKind::eDanger, 400, 160, 450, 210);
+    zone.mA = 1;
+    zone.mSwitch = World::KennelSwitch(0);
+    in.mFeatures.push_back(zone);
+    NavFeature portal = Feature(FeatureKind::ePortal, 560, 170, 584, 200);
+    portal.mSwitch = 1;
+    in.mFeatures.push_back(portal);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mSlogSpawners.push_back(std::array<s32, 4>{425, 200, 88, 3});
+    const Entity mud = MakeEntity(EntityKind::eMudokon, 5002, 280, 160, 304, 200);
+    Entity bp = MakeEntity(EntityKind::eBirdPortal, 4000, 560, 170, 584, 200);
+    bp.mRescuePortal = true;
+    const std::vector<Goap::Fact> needs = Domain::LeadWayKennels(g, world, mud, bp);
+    ASSERT_FALSE(needs.empty());
+    EXPECT_EQ(needs[0].mKey, Key::Switch(World::KennelSwitch(0)));
+    EXPECT_EQ(needs[0].mValue, 1);
+    // With nothing in the way: none
+    NavInput clear = in;
+    clear.mFeatures.erase(clear.mFeatures.begin());
+    NavGraph c;
+    c.Build(clear);
+    EXPECT_TRUE(Domain::LeadWayKennels(c, world, mud, bp).empty());
+}
+
+// K4: a Slig another goal's plan needs as it is is not killed by this goal's plan
+TEST(BotAoSaves, ASligAnotherGoalTakesOverIsNotGrenadedFirst)
+{
+    const u32 slig = Key::Mud(5004);
+    const Goap::Fact sw13{Key::Switch(13), 1};
+    const Goap::Fact kennel{Key::Switch(800000), 1};
+    const Goap::Fact saved{Key::Mud(5002), 1};
+    // Goal A, the switch: by a grenade at the Slig and the lever, or dearer by the Slig taken over; goal B: the rescue, which needs the kennel
+    // cleared, which only the Slig taken over does
+    const std::vector<Goap::Action> actions = {
+        Act("grenade", {{Key::kRegion, 1}}, {{slig, 2}}, 10),
+        Act("lever", {{slig, 2}}, {sw13}, 5),
+        Act("take over and pull", {{Key::kRegion, 1}, {slig, 0}}, {{slig, 2}, kennel, sw13}, 50),
+        Act("rescue", {kennel}, {saved}, 20),
+    };
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    const std::set<u32> keys{slig};
+    const std::vector<std::vector<Goap::Fact>> others{{saved}, {sw13}};
+    const Goap::Plan grenade = Goap::Planner::Find(start, {sw13}, actions);
+    ASSERT_TRUE(grenade.mFound);
+    ASSERT_EQ(grenade.mSteps.size(), 2u);
+    EXPECT_EQ(actions[static_cast<std::size_t>(grenade.mSteps[0])].mName, "grenade");
+    // Spared: the take-over plan
+    const Goap::Plan spared = BotTestAccess::PlanSparing(start, {sw13}, actions, grenade, others, keys);
+    ASSERT_TRUE(spared.mFound);
+    ASSERT_EQ(spared.mSteps.size(), 1u);
+    EXPECT_EQ(actions[static_cast<std::size_t>(spared.mSteps[0])].mName, "take over and pull");
+    // Nothing else wants the Slig as it is: the grenade stays
+    const Goap::Plan kept = BotTestAccess::PlanSparing(start, {sw13}, actions, grenade, {{sw13}}, keys);
+    EXPECT_EQ(kept.mSteps, grenade.mSteps);
+    // Not a Slig of the plan's kills: no change
+    EXPECT_EQ(BotTestAccess::PlanSparing(start, {sw13}, actions, grenade, others, {}).mSteps, grenade.mSteps);
+}
+
+// K4c: nor is it burst by a take-over that gives the other goal nothing, when another take-over gives both
+TEST(BotAoSaves, ASligAnotherGoalsLeverNeedsIsNotBurstForTheRescue)
+{
+    const u32 slig = Key::Mud(5004);
+    const Goap::Fact sw12{Key::Switch(12), 1};
+    const Goap::Fact saved{Key::Mud(5002), 1};
+    // The rescue wants the Slig dead: by its burst, or dearer by the take-over that pulls the lever first, which only the Slig does
+    const std::vector<Goap::Action> actions = {
+        Act("Take over Slig#5004 and burst it", {{Key::kRegion, 1}, {slig, 0}}, {{slig, 2}}, 10),
+        Act("Take over Slig#5004 and pull Lever#5001 sw12 with it", {{Key::kRegion, 1}, {slig, 0}}, {{slig, 2}, sw12}, 50),
+        Act("rescue", {{slig, 2}}, {saved}, 20),
+    };
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    const Goap::Plan burst = Goap::Planner::Find(start, {saved}, actions);
+    ASSERT_TRUE(burst.mFound);
+    EXPECT_EQ(actions[static_cast<std::size_t>(burst.mSteps[0])].mName, "Take over Slig#5004 and burst it");
+    const Goap::Plan spared = BotTestAccess::PlanSparing(start, {saved}, actions, burst, {{saved}, {sw12}}, {slig});
+    ASSERT_TRUE(spared.mFound);
+    ASSERT_EQ(spared.mSteps.size(), 2u);
+    EXPECT_EQ(actions[static_cast<std::size_t>(spared.mSteps[0])].mName, "Take over Slig#5004 and pull Lever#5001 sw12 with it");
+    // No goal for the lever: the burst stays
+    EXPECT_EQ(BotTestAccess::PlanSparing(start, {saved}, actions, burst, {{saved}}, {slig}).mSteps, burst.mSteps);
+    // And with no take-over that pulls it, the burst stays too: the lever can't be had either way
+    const std::vector<Goap::Action> fewer = {actions[0], actions[2]};
+    const Goap::Plan only = Goap::Planner::Find(start, {saved}, fewer);
+    EXPECT_EQ(BotTestAccess::PlanSparing(start, {saved}, fewer, only, {{saved}, {sw12}}, {slig}).mSteps, only.mSteps);
 }
 
 // ---- Zulag 4's Sligs that turn where they stand ----

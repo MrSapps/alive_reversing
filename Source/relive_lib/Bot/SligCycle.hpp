@@ -35,6 +35,8 @@ public:
     // The least and the most a period can be
     static const s32 kMinPeriod = 40;
     static const s32 kMaxPeriod = 900;
+    // The frames watched from which one with no period found is taken to have none (two laps of the beats there are)
+    static const s32 kWaryWatched = 600;
 
     // Each frame: the Sligs of the screen `key`, always in the same order. Another screen, another number of
     // them or a frame missed (a rewind) and it starts over.
@@ -56,6 +58,25 @@ public:
     }
     // Every one's period is known
     bool Known() const;
+    // The frames for which none of them can come to look at x, by what they were seen to do alone, period or none: one that
+    // has its back to x has to get to the end of its beat that way, at the most it was seen to go a frame, before it turns.
+    // 0 when one looks that way now, turns, or was not yet seen at both ends of its beat.
+    s32 AwayFor(s32 x) const;
+    // The same for one of them
+    s32 AwayFor(s32 slig, s32 x) const;
+    // One of them was seen to walk a beat, not only to turn where it stands
+    bool Walks(s32 slig) const;
+    // Wary: one whose period isn't known is taken to look at a place from the frame it can have turned to it (AwayFor), not to
+    // stay for good as it was last seen
+    void SetWary(bool wary)
+    {
+        mWary = wary;
+    }
+    // The screen they are watched on, as Observe was given it
+    s32 Key() const
+    {
+        return mKey;
+    }
     // One of them as it will be that many frames from the last one seen (as it is now, while its period isn't
     // known)
     Seen Ahead(s32 slig, s32 frames) const;
@@ -120,6 +141,7 @@ private:
     // [frame][slig]
     std::vector<std::vector<Seen>> mSeen;
     std::vector<s32> mPeriods;
+    bool mWary = false;
 };
 
 } // namespace Bot

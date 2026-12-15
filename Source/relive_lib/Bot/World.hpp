@@ -1196,6 +1196,9 @@ struct World final
     // AE, saving them, the Brewery's path 5: Sligs the pulses of a wall that flashes did not get (the bot's, Bot::ZapFailed): no more
     // pulses planned at them
     std::set<u32> mZapFailed;
+    // AO, saving them: Sligs that faced where a way down lands and never turned while it was waited for (the bot's): that way
+    // down is planned with them dead only
+    std::set<u32> mSligNeverTurns;
     // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
     std::set<u32> mScrabsKilled;
     std::map<u32, s32> mScrabParked;

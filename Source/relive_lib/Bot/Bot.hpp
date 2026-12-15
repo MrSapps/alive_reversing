@@ -45,6 +45,9 @@ struct PathKnowledge final
     bool mCallLifts = false;
     // AE, saving them, the Brewery's path 5: Sligs a flashing wall was pulsed at in vain (ZapPulseTask): not again (World::mZapFailed)
     std::set<u32> mZapFailed;
+    // AO, saving them: Sligs that faced where a way down lands and never turned in the wait for it (GoToTask): that way down is
+    // then only with them dead (World::mSligNeverTurns)
+    std::set<u32> mSligNeverTurns;
     // Throws at a mine (its id, the cell thrown from, how) that missed or killed Abe: not tried again
     std::set<std::tuple<u32, s32, s32>> mBadThrows;
     // AO: throws at a group of mines (the cell thrown from, how) and the mines (their switches) each set off when last
@@ -75,6 +78,14 @@ struct FlierLostHop
     s32 mFromY = 0;
     s32 mToX = 0;
     s32 mToY = 0;
+};
+
+// A goal set out on: which, from which cell, and what the path's state was (Bot::PathEntrySeen)
+struct GoalStart final
+{
+    std::string mGoal;
+    s32 mNode = -1;
+    u64 mSeen = 0;
 };
 
 struct BotMemory
@@ -132,6 +143,16 @@ struct BotMemory
     // the ones given up on for that (Bot::Replan)
     std::map<std::pair<s32, std::string>, s32> mGoalStarts;
     std::set<std::pair<s32, std::string>> mGoalsGivenUp;
+    // AO, saving them: the goals set out on of late (the goal, his cell, Bot::PathEntrySeen), for two that undo each other with
+    // nothing changed (Bot::GoalsPingPong); the Save goals held back for the other to be done first (the path, the goal), what
+    // PathEntrySeen was then, and the ones that were held once already
+    // AO, saving them: pulls and through at once that ended with the door shut (the path, the thing pulled): Bot::TimedPullMissed
+    std::map<std::pair<s32, std::string>, s32> mTimedMissed;
+    std::vector<GoalStart> mGoalStartLog;
+    s32 mGoalStartLogPath = -1;
+    std::set<std::pair<s32, std::string>> mGoalsHeld;
+    u64 mGoalsHeldSeen = 0;
+    std::set<std::pair<s32, std::string>> mGoalsOrdered;
     // AE, saving them, the Barracks: the screens (the path, the camera) where a task ran out of steps under Sligs in the
     // background: those Sligs are taken over and burst first there (Bot::PlanGoals)
     std::set<std::pair<s32, s32>> mZStalled;
@@ -178,6 +199,7 @@ struct BotMemory
     bool mUnseenMerged = false;
     bool mWasInvisible = false;
     SligCycle mSligCycle;
+    s32 mWarySligKey = -1;
     BombCycle mBombCycle;
     // The rocks lying about to be picked up when he last stood (World::mLooseRocks)
     std::size_t mLooseRocksSeen = 0;
@@ -743,6 +765,8 @@ public:
     u32 SpeakWait() const;
     // (AE, saving them, the Brewery's path 5: Slig sligId was not got by the flashes of its wall: not tried again here, World::mZapFailed)
     void ZapFailed(u32 sligId);
+    // AO, saving them: Slig sligId faces where a way down lands and never turned: not waited for again here (World::mSligNeverTurns)
+    void SligNeverTurns(u32 sligId);
     // The cell Abe stands in, or -1
     s32 AbeNode() const;
     void BanEdge(s32 edge);
@@ -752,6 +776,14 @@ public:
     // AO: a way the flying mines leave no time for: kept for the planner as one that wants them gone (World::mMineBlocked)
     // where there are moving bombs on its screen to throw rocks at, else banned. True when it was kept.
     bool MineBlockEdge(s32 edge);
+    // (AO, saving them) With no plan at all: the ways the flying mines left no time for are ways again, to be timed afresh. False when there were none.
+    bool ForgiveMineBlocks();
+    // The Sligs in the background of this screen are timed against by where they are on their beats from now on, SligCycle::SetWary
+    void WaryOfTheseSligs()
+    {
+        mWarySligKey = mSligCycle.Key();
+        mSligCycle.SetWary(!mIsAe && SavesMudokons());
+    }
     void KeepDeadly();
     void BanTheWayIn(const std::string& why);
     // The first time only for that edge: banned as one that goes into cells of a drill not about yet
@@ -1517,6 +1549,17 @@ public:
     // (AO, saving them) An action's failures from one spot with the world as it was: by path (level*1000+path) and FailKey
     struct SpotFail { s32 mX = 0; s32 mY = 0; s32 mCount = 0; u64 mState = 0; };
     static constexpr s32 kSpotFails = 4;
+    // What was "left until something does" in a path is let go: how many
+    static s32 ForgetSpotFailsOf(std::map<std::pair<s32, std::string>, SpotFail>& fails, s32 path)
+    {
+        s32 gone = 0;
+        for (auto it = fails.begin(); it != fails.end();)
+        {
+            gone += it->first.first == path ? 1 : 0;
+            it = it->first.first == path ? fails.erase(it) : std::next(it);
+        }
+        return gone;
+    }
     // Failed again at x,y with the world at state: one more if it is about the same spot (UsableActions' 400/150) and
     // nothing has changed since, else the first of a new count
     static void NoteSpotFail(SpotFail& f, s32 x, s32 y, u64 state)
@@ -1768,6 +1811,29 @@ private:
     // What the bot knew as a save was made put back: its memory, and the edges ruled out and learnt by path
     void PutMemoryBack(const Saved& saved);
     void GiveUpUnsaved(s32 key);
+    // Save goals: one not to be planned (given up on, ...), the hash of an entry into a path, and why a goal can't be had
+    bool SaveGoalSkipped(const Entity& e) const;
+    static Goap::Plan PlanSparingWantedSligs(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, const Goap::Plan& plan,
+                                             const std::vector<std::vector<Goap::Fact>>& others, const std::set<u32>& sligKeys, std::string* spared);
+    static s32 PathEntryLimit(bool ae, bool saves);
+    static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times);
+    static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory);
+    static std::string TimedPullMissed(const std::string& task, const std::string& why);
+    static bool TimedPullOf(const std::string& action, const std::string& thing);
+    static constexpr s32 kTimedMissesMax = 2;
+    static bool GoalsPingPong(const std::vector<GoalStart>& starts);
+    static std::string GoalToHold(const std::string& other, const std::string& current);
+    static bool GivenByAnother(const std::vector<Goap::Action>& actions, const Goap::Action& a);
+    // AO, saving them: actions that killed him at every moment tried, by path: out of the plans there for good
+    bool RuleOutTheDeadlyAction();
+    std::set<std::pair<s32, std::string>> mRuledOut;
+    // AO, saving them: how often an action left alone for failing from one spot was gone for anyway, being the only one to its facts
+    std::map<std::pair<s32, std::string>, s32> mSpotAllowed;
+    // Saving them: the plan for the facts with the way out in its goal, cut after the last step that makes them true, if there
+    // is a way out after it (not found otherwise)
+    static Goap::Plan PlanWithWayOut(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, bool outAfterGoal = true);
+    u64 PathEntrySeen() const;
+    void CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>& actions, const Domain& domain);
     void PutStuckCountsBack(const Saved& saved);
     bool mRestoring = false;
     s32 mAttempt = 0;

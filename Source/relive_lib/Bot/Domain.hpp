@@ -688,6 +688,26 @@ struct Domain final
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
+    static bool LureCellOk(const NavGraph& nav, const World& world, s32 node, bool saves);
+    static std::vector<s32> AoChantCells(const NavGraph& nav, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half);
+    // (AO) Where one that follows him ends up on its own floor with him at abeX on another: it walks toward his x, over the seams between
+    // screens, and stops at its floor's end or two cells from his x (AO Mudokon's Brain_10: VIsObjNearby is x only)
+    static s32 AoFollowerStop(const NavGraph& nav, s32 mudNode, s32 abeX);
+    // (AO) The cell he chants from for a Mudokon brought along its own floor by his x, when no cell of its portal's floor on the portal's
+    // screen is out of reach of the doves: a cell of that screen off the Mudokon's floor that the doves don't mind (AoChantCells), level
+    // with the portal before one above or below, with him at which the Mudokon ends up (AoFollowerStop) on the portal's floor on its screen,
+    // from where it runs to the portal alone, and that abeWay says he can get to. -1: none, or the portal's floor has a clear cell.
+    static s32 AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half, const std::function<bool(s32)>& abeWay);
+    // (AO) Whether one that follows him takes the edge when it is told "Follow me" again at the end of its floor: a fall or a hoist down
+    // from the last cell of a floor, less than 180 down (scaled), which it lives through (AO Mudokon's Brain_10 sub-states 3 and 2)
+    static bool AoFollowerStepsOff(const NavGraph& nav, const NavEdge& edge);
+    // The cell he calls it down from: on the floor it lands on, a few cells on past where it lands, away from the floor it steps off, so
+    // that it faces him. -1: none.
+    static s32 AoCallDownCell(const NavGraph& nav, const NavEdge& edge);
+    // The edge by which a follower at x,y steps off its floor onto the floor landLine (AoFollowerStepsOff), or -1
+    static s32 AoStepOffEdge(const NavGraph& nav, s32 x, s32 y, bool half, s32 landLine);
+    // AO, saving them: the kennel switches (World::KennelSwitch) a Mudokon's way to its portal goes through (what the rescue needs first)
+    static std::vector<Goap::Fact> LeadWayKennels(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal);
     static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
     // AO: SligWays, and not through an electric wall that is on, unless it is of openSwitch (one a lever pulled on the way
     // turns off): the wall kills the Slig
@@ -916,6 +936,10 @@ struct Domain final
     static std::vector<LooseScrab> LooseScrabs(const World& world, bool waiting = false);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
+    static bool SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e);
+    static std::vector<u32> AoSleepersUnder(const World& world, s32 x, s32 y, bool half, s32 camW);
+    static bool BombsByTheChant(const World& world, s32 mudX, s32 mudY, bool half, s32 portalX);
+    static std::vector<u32> MudokonsUnderTheDrop(const World& world, s32 dropX, s32 floorY, bool half);
     // Something else has a use for a Mudokon as it is (goal: the fact of its rescue or death): an action needs it so and
     // gets something besides. With 'spare' set, only what can't be had any more once that goal is got (the plan for it
     // found from start): what another way gets as well is no use of it.

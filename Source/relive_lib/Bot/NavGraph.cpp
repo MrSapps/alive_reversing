@@ -3622,7 +3622,7 @@ void NavGraph::Build(const NavInput& input)
             // (AE, a run that saves Mudokons: an exit of the other scale too. The Mudanchee vault's path 2, Secret 15: the
             // half scale portal of 52,708 lets him out at full scale on the ledge of 262..362,900 of camera 6, and was taken
             // for a way out of the path.)
-            const bool anyScale = mInput.mIsAe && mInput.mSaves;
+            const bool anyScale = mInput.mSaves;
             const auto exitOf = [&](const NavFeature& out)
             {
                 return out.mKind == FeatureKind::ePortalExit && out.mCamera == portal.mDestCamera && (out.mHalf == portal.mHalf || anyScale);
