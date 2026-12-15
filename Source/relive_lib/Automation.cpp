@@ -665,6 +665,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "bot_wait <max frames>") && expectNumber(command.mArgs[0], 1);
     }
 
+    if (name == "bot_wait_leave")
+    {
+        return expectArgs(1, "bot_wait_leave <max frames>") && expectNumber(command.mArgs[0], 1);
+    }
+
+    if (name == "save_paths")
+    {
+        return expectArgs(2, "save_paths <dir> <settle frames>") && expectNumber(command.mArgs[1], 0);
+    }
+
     if (name == "bot_stop")
     {
         return expectArgs(0, "bot_stop");
@@ -868,6 +878,11 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     if (mBot)
     {
         mBot->Update(map, betweenFrames);
+    }
+
+    if (!mSavePathsDir.empty() && betweenFrames && !mRestoring)
+    {
+        SavePathEntry(map);
     }
 
     if (!mClockStarted)
@@ -1853,6 +1868,38 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return false;
     }
 
+    if (name == "bot_wait_leave")
+    {
+        // As bot_wait, and also done once Abe is on another path than the one he was on when it began (a path test: from a save at
+        // a path's entry until he leaves it)
+        Bot::Bot& bot = TheBot();
+        if (mStep == 0)
+        {
+            mWaitUntilFrame = mFrames + static_cast<u32>(std::stoi(command.mArgs[0]));
+            mLeaveLevel = static_cast<s32>(map.mCurrentLevel);
+            mLeavePath = map.mCurrentPath;
+            mStep = 1;
+        }
+        const bool left = betweenFrames && sControlledCharacter && map.mCamState == BaseMap::CamChangeStates::eInactive_0 &&
+            (static_cast<s32>(map.mCurrentLevel) != mLeaveLevel || map.mCurrentPath != mLeavePath);
+        if (bot.State() == Bot::BotState::eRunning && mFrames < mWaitUntilFrame && !left)
+        {
+            return false;
+        }
+        LOG_INFO("[bot_wait_leave] %s to %s %d at frame %u: %s", left ? "left" : "did not leave", LevelName(map.mCurrentLevel).c_str(), static_cast<s32>(map.mCurrentPath), mFrames, bot.Report().c_str());
+        return true;
+    }
+
+    if (name == "save_paths")
+    {
+        mSavePathsDir = command.mArgs[0];
+        mSavePathsSettle = static_cast<u32>(std::stoi(command.mArgs[1]));
+        mSavePathsLevel = static_cast<s32>(map.mCurrentLevel);
+        mSavePathsPath = map.mCurrentPath;
+        mSavePathsDue = 0;
+        return true;
+    }
+
     if (name == "bot_wait")
     {
         Bot::Bot& bot = TheBot();
@@ -2458,6 +2505,43 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
 
     NewGame::Finish(map, where);
     return true;
+}
+
+// save_paths: a save at each path's entry, <settle> frames in, written as <dir>/<level>_<path>_f<frame>.json. The game's own quicksave
+// is put back as it was (as the bot's checkpoints do), so a death still goes back to the game's own last save.
+void Automation::SavePathEntry(BaseMap& map)
+{
+    if (!sControlledCharacter || map.mCurrentLevel == EReliveLevelIds::eMenu || map.mCamState != BaseMap::CamChangeStates::eInactive_0)
+    {
+        return;
+    }
+    if (static_cast<s32>(map.mCurrentLevel) != mSavePathsLevel || map.mCurrentPath != mSavePathsPath)
+    {
+        mSavePathsLevel = static_cast<s32>(map.mCurrentLevel);
+        mSavePathsPath = map.mCurrentPath;
+        mSavePathsDue = mFrames + mSavePathsSettle;
+    }
+    if (mSavePathsDue == 0 || mFrames < mSavePathsDue)
+    {
+        return;
+    }
+    mSavePathsDue = 0;
+    const std::string file = mSavePathsDir + "/" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_f" + std::to_string(mFrames) + ".json";
+    if (GetGameType() != GameType::eAe)
+    {
+        SaveText(file, AO::SaveGame::SaveToJson(map));
+        return;
+    }
+    if (!gAbe)
+    {
+        return;
+    }
+    auto active = std::make_unique<::Quicksave>(QuikSave::gActiveQuicksaveData);
+    QuikSave::DoQuicksave(map);
+    nlohmann::json j;
+    to_json(j, QuikSave::gActiveQuicksaveData);
+    QuikSave::gActiveQuicksaveData = *active;
+    SaveText(file, j.dump());
 }
 
 bool Automation::WaitUntil(const Command& command, BaseMap& map, bool betweenFrames) const

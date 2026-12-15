@@ -246,6 +246,7 @@ private:
     bool RestoreCheck(const Command& command, BaseMap& map, bool betweenFrames);
     bool Screenshot(const std::string& path);
     bool WaitUntil(const Command& command, BaseMap& map, bool betweenFrames) const;
+    void SavePathEntry(BaseMap& map);
     // The InputCommands bits of a +-joined button list, false with error for an unknown name
 public:
     static bool ParseButtons(const std::string& buttons, u32& bits, std::string& error);
@@ -277,6 +278,15 @@ private:
     // The current command's progress
     s32 mStep = 0;
     u32 mWaitUntilFrame = 0;
+    // bot_wait_leave: the path it began on
+    s32 mLeaveLevel = -1;
+    s32 mLeavePath = -1;
+    // save_paths: where the saves go, the frames after a path's entry, the path Abe is on and the frame its save is due (0: none due)
+    std::string mSavePathsDir;
+    u32 mSavePathsSettle = 0;
+    s32 mSavePathsLevel = -1;
+    s32 mSavePathsPath = -1;
+    u32 mSavePathsDue = 0;
     // hash_log's file, whether it logs each part, the log so far and the last frame logged
     std::string mHashLogPath;
     bool mHashLogFull = false;
