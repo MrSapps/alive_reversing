@@ -2820,6 +2820,10 @@ public:
     {
         return killsLed && sw <= 1 && blind && live && !tried;
     }
+    // AO, saving them: the bird portal of a Mudokon chanted for from a floor it can't be led from has lost its doves (a blast
+    // or a shot on its screen as it waited: BirdPortal::IdlePortal_1, kEventShooting), so no chant opens it till its screen is
+    // come back to (as GoToTask::DovesGone)
+    static bool ChantPortalGone(const World& world, const NavGraph& nav, const Entity& portal, const AbeState& abe);
     // Only as far along its way to the portal as takes it out from under the drill, and left there
     void LeadOffDrill(u32 drillId)
     {
@@ -2899,6 +2903,8 @@ private:
     s32 mChantFrom = -1;
     s32 mChants = 0;
     s32 mChantGoes = 0;
+    // (AO: times gone off the portal's screen and back to bring its doves back, ChantPortalGone)
+    s32 mChantOffs = 0;
     // (AE, saving them: frames Abe has stood in a trance at the spot it is chanted for from, a Slig of his still taken over)
     s32 mTranceWaits = 0;
     u32 mOffDrill = 0;
@@ -3552,6 +3558,10 @@ public:
     {
         mShootSlig = sligPlusOne;
     }
+    // What the take-over was for that is not done yet, "" when nothing: the lever not pulled, the mine not walked onto, and
+    // (shotToo) the Slig to shoot not dead yet. Dead is the game's dead state (Entity::mGone, World::mFleechKilled): one
+    // off the screen is still about.
+    std::string Undone(const World& world, bool shotToo) const;
     // AO: and then this one (+ 1), walked on to from there, after any given before
     void ShootNext(u32 sligPlusOne)
     {

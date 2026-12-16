@@ -25546,29 +25546,14 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         // (one gone with the lever it was to pull not pulled yet: not done, the plan's next steps need that lever. The Rupture
         // Farms return's path 18 from the Stock Yards: ground up by the saw of 6667 on its way to lever 84, the take-over was
         // taken for done, and he went back and forth between paths 18 and 19 to the end.)
-        const Entity* unpulled = mLever2 != 0 ? world.Find(mLever2 - 1) : mLever != 0 ? world.Find(mLever - 1) : nullptr;
-        if (mAmbush && !mMine && unpulled && world.Switch(unpulled->mSwitch, true) == 0)
-        {
-            return TaskStep::Failed("the Slig was gone before it pulled the lever");
-        }
         // (AE: and one gone with the mine it was walked onto still there: the same)
-        const Entity* mineLeft = mOnto != 0 ? world.Find(mOnto - 1) : nullptr;
-        if (mAmbush && mineLeft && !mineLeft->mGone && world.Switch(mineLeft->mSwitch) == 0)
-        {
-            return TaskStep::Failed("the Slig was gone before it got onto the mine");
-        }
         // (AO, saving them: and one gone with the Slig it was to shoot still about: the same. Scrabania's path 1: walked off the
         // ledge of 3487,317 it went down the pit past the floor of 696; "done", and the hoist down onto the beat of Slig#2005, alive,
         // was the way out, a23.)
-        if (mAmbush && !bot.IsAe() && bot.SavesMudokons() && mShootSlig != 0)
+        const std::string undone = mAmbush ? Undone(world, !bot.IsAe() && bot.SavesMudokons()) : std::string();
+        if (!undone.empty())
         {
-            for (const SligAt& left : world.mSligs)
-            {
-                if (left.mId == mShootSlig - 1 && !left.mPossessed)
-                {
-                    return TaskStep::Failed("the Slig was gone before it shot Slig#" + std::to_string(mShootSlig - 1));
-                }
-            }
+            return TaskStep::Failed("the Slig was gone before it " + undone);
         }
         if (mAmbush)
         {
@@ -26045,8 +26030,25 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     if (mAmbush && !here)
     {
         // (it isn't listed for a moment as it is taken: not given up on at once)
+        // (and with no Slig on his screen to take over, what the take-over was for not done yet is a failure, not done: the
+        // Slig to shoot is shot only when the game has it dead, not when it has walked off the screen. RuptureFarms' path 16:
+        // Slig#7012 burst, "Take over Slig#7012 ... and shoot Slig#6005 with it" was done as #6005 walked off the screen, and
+        // he walked into #6005 on the next crossing four times.)
         if (++mFloorFrames > 25)
         {
+            const std::string undone = Undone(world, !bot.IsAe() && bot.SavesMudokons());
+            if (!undone.empty())
+            {
+                return TaskStep::Failed("no Slig on his screen to take over, and none has " + undone);
+            }
+            // (AO, saving them: nor is the Slig the plan takes over, still about, done with: it was never his. RuptureFarms
+            // return's path 16: "Take over Slig#2001 and burst it from 2538,213" with #2001 off his screen was done every 150
+            // frames, and the plan that had it dead was made again to the frame cap, x5a.)
+            const Entity* taken = !bot.IsAe() && bot.SavesMudokons() && mTaking != 0 ? world.Find(mTaking) : nullptr;
+            if (taken && !taken->mGone && world.mFleechKilled.count(taken->mId) == 0)
+            {
+                return TaskStep::Failed("no Slig on his screen to take over: Slig#" + std::to_string(taken->mId) + " was never his");
+            }
             return TaskStep::Done();
         }
         return TaskStep::Do(Prim::Wait(6));
@@ -26475,6 +26477,28 @@ Prim ClearSligTask::Fire(const World& world, const SligAt& me)
         return Prim::Wait(6);
     }
     return Prim::Wait(2, Btn::eThrow);
+}
+
+std::string ClearSligTask::Undone(const World& world, bool shotToo) const
+{
+    const Entity* unpulled = mLever2 != 0 ? world.Find(mLever2 - 1) : mLever != 0 ? world.Find(mLever - 1) : nullptr;
+    if (!mMine && unpulled && world.Switch(unpulled->mSwitch, true) == 0)
+    {
+        return "pulled the lever";
+    }
+    const Entity* mineLeft = mOnto != 0 ? world.Find(mOnto - 1) : nullptr;
+    if (mineLeft && !mineLeft->mGone && world.Switch(mineLeft->mSwitch) == 0)
+    {
+        return "got onto the mine";
+    }
+    // (dead is the game's dead state only, the TLV destroyed or the body seen (Entity::mGone), or got rid of some other way
+    // (World::mFleechKilled): one off the screen, not listed in World::mSligs, is still about)
+    const Entity* target = shotToo && mShootSlig != 0 ? world.Find(mShootSlig - 1) : nullptr;
+    if (target && !target->mGone && world.mFleechKilled.count(target->mId) == 0)
+    {
+        return "shot Slig#" + std::to_string(target->mId);
+    }
+    return {};
 }
 
 TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
@@ -28249,6 +28273,31 @@ bool GoToTask::DovesSpotAny(const NavGraph& g, const World& w, s32 n, s32 cam, s
     return true;
 }
 
+bool RescueTask::ChantPortalGone(const World& world, const NavGraph& nav, const Entity& portal, const AbeState& abe)
+{
+    // (a Mudokons' portal is no feature of the map's, NavGraph: only Abe's own are. Told as GoToTask::DovesGone tells one.)
+    const s32 px = portal.CentreX();
+    if (nav.Input().mIsAe || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(abe.mX, abe.mY - 5))
+    {
+        return false;
+    }
+    for (const RockAt& at : world.mPortalsOpen)
+    {
+        if (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120)
+        {
+            return false;
+        }
+    }
+    for (const RockAt& at : world.mAoPortalsIdle)
+    {
+        if (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 60)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -28358,6 +28407,19 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                 }
             }
             return TaskStep::Do(Prim::Wait(1));
+        }
+        // (AO, saving them: its doves gone, off its screen and back first. RuptureFarms' path 15, Secret Area C: the grenade
+        // that burst the claw over the ledge of 1174 scared them off, and 80 chants from 6684 opened nothing.)
+        if (!bot.IsAe() && bot.SavesMudokons() && mChantOffs < 2 && ChantPortalGone(world, bot.Nav(), *portal, abe))
+        {
+            mChantOffs++;
+            mChants = 0;
+            bot.Log("the bird portal for Mudokon#" + std::to_string(mMud) + " has lost its doves: off its screen and back to bring them back");
+            const NavGraph* g = &bot.Nav();
+            const s32 cam = g->CameraOf(portal->CentreX(), portal->mY2 - 5);
+            mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
+                                             { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
+            return Next(bot, "");
         }
         if (++mChants > 20)
         {
