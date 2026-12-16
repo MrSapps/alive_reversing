@@ -133,6 +133,7 @@ SDLSoundSystem::SDLSoundSystem(const Options& options)
 
     mPs1Sound = std::make_unique<PsxSoundEngine>();
     mPs1Sound->SetInterpolation(options.mInterpolation);
+    mPs1Sound->SetSilent(options.mSilent);
     OpenAudioDump(dumpPath);
     mCreated = true;
 
@@ -217,6 +218,15 @@ void SDLSoundSystem::WaitUntilTicks(u32 ticks)
 
     while (SYS_GetTicks() < ticks)
     {
+    }
+}
+
+void SDLSoundSystem::GameFrame()
+{
+    if (sInstance && sInstance->mPs1Sound->Silent())
+    {
+        static constexpr u32 kGameFps = 30;
+        sInstance->mPs1Sound->TickGameFrame(kGameFps);
     }
 }
 

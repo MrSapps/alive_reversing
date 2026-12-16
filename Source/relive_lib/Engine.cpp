@@ -214,6 +214,8 @@ void Engine::CmdLineRenderInit(const std::string& activeModName)
     {
         ALIVE_FATAL("Failed to create a window and renderer, see the log for details");
     }
+    // (nothing draws the sprites: only their sizes are read)
+    mResMan->SetSpritePixels(displaySettings.mRenderer != IRenderer::Renderers::Null);
     if (mOptions.mShowFps)
     {
         IRenderer::GetRenderer()->ShowFrameStats(std::make_unique<FrameStatsOverlay>(*mResMan));
@@ -312,6 +314,7 @@ void Engine::Init_Sound_DynamicArrays_And_Others()
     GameSoundConfig soundConfig;
     soundConfig.mGame = mGameType;
     soundConfig.mGaussianInterpolation = mOptions.mSpuFilterGaussian;
+    soundConfig.mSilent = mOptions.mNullAudio;
     soundConfig.mDumpPath = mOptions.mDumpAudio.value_or("");
     soundConfig.mLiveDumpPath = mOptions.mDumpLiveAudio.value_or("");
     if (mGameType == GameType::eAe)
@@ -660,13 +663,19 @@ void Engine::RunFrame(BaseMap& map)
             else if (pDrawable->GetDrawable())
             {
                 pDrawable->SetCantKill(true);
-                pDrawable->VRender(gPsxDisplay.mDrawEnv.mOrderingTable);
+                if (!gPsxDisplay.mSkipRender)
+                {
+                    pDrawable->VRender(gPsxDisplay.mDrawEnv.mOrderingTable);
+                }
             }
         }
         GetGameAutoPlayer().SyncPoint(SyncPoints::DrawAllEnd);
 
         gPsxDisplay.mDebugFont.DebugFont_Flush();
-        gScreenManager->VRender(gPsxDisplay.mDrawEnv.mOrderingTable);
+        if (!gPsxDisplay.mSkipRender)
+        {
+            gScreenManager->VRender(gPsxDisplay.mDrawEnv.mOrderingTable);
+        }
 
         GetGameAutoPlayer().SyncPoint(SyncPoints::RenderOT);
         gPsxDisplay.RenderOrderingTable();
@@ -828,6 +837,8 @@ void Engine::RunFrame(BaseMap& map)
     {
         AO::Input().Update(GetGameAutoPlayer());
     }
+
+    SDLSoundSystem::GameFrame();
 
     if (gNumCamSwappers == 0)
     {

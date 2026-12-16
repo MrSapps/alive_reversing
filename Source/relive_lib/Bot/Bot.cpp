@@ -12389,9 +12389,37 @@ public:
                 mLineSteps++;
                 const AbeState& abe = bot.Abe();
                 const s32 cell = NavGraph::GridStep(mud->mHalf);
-                const bool fromRight = abe.mX > mud->mLiveX;
-                const s32 standX = mud->mLiveX + (fromRight ? cell : -cell);
+                bool fromRight = abe.mX > mud->mLiveX;
+                s32 standX = mud->mLiveX + (fromRight ? cell : -cell);
                 mTarget = mud->mId;
+                // (not into the sight of a Slig that shoots from the background, for the walk there and the sorry (a touch, its
+                // answer and the wait for it, 80 frames): the other side of the Mudokon if that is out of it, or a wait until
+                // one is. The Barracks' path 10, #5016 at 937 with Sligs walking 860..1055 under it: up to 912 in the open, shot.)
+                if (std::abs(abe.mX - standX) > 3)
+                {
+                    const NavGraph& nav = bot.Nav();
+                    const auto watched = [&](s32 x)
+                    {
+                        const s32 node = nav.NodeAt(x, mud->mLiveY, mud->mHalf);
+                        if (node < 0 || nav.Nodes()[node].mZCover || !GoToTask::ZShooterAbout(nav, bot.GetWorld(), x, mud->mLiveY))
+                        {
+                            return false;
+                        }
+                        const SligCycle& cycle = bot.GetSligCycle();
+                        return cycle.Key() != abe.mPath * 65536 + nav.CameraOf(x, mud->mLiveY - 5) || cycle.WatchedFor(x, std::abs(abe.mX - x) / 2 + 80);
+                    };
+                    const s32 otherX = mud->mLiveX + (fromRight ? -cell : cell);
+                    if (watched(standX) && nav.NodeAt(otherX, mud->mLiveY, mud->mHalf) >= 0 && !watched(otherX))
+                    {
+                        standX = otherX;
+                        fromRight = !fromRight;
+                    }
+                    else if (watched(standX) && mSightWaits < 900)
+                    {
+                        mSightWaits += 3;
+                        return TaskStep::Do(Prim::Wait(3));
+                    }
+                }
                 if (std::abs(abe.mX - standX) > 3 && mWalks[mTarget]++ < 3)
                 {
                     bot.Log("Mudokon#" + std::to_string(mud->mId) + " still upset at " + std::to_string(mud->mLiveX) + " (state " + std::to_string(mud->mState) + "): up to " + std::to_string(standX) + " for a sorry of its own");
@@ -12446,6 +12474,7 @@ private:
     u32 mTarget = 0;
     std::map<u32, s32> mSaid;
     std::map<u32, s32> mWalks;
+    s32 mSightWaits = 0;
 };
 
 std::unique_ptr<Task> Bot::MakeReflex()

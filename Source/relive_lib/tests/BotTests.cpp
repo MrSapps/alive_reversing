@@ -10212,6 +10212,131 @@ TEST(BotNav, ACoverOfTheNextScreenThatReachesOverIsNone)
     EXPECT_TRUE(own.Nodes()[own.NodeAt(162, 200, false)].mZCover);
 }
 
+TEST(BotGoTo, ARunPastAWellIsOnlyMadeOverAFallHeLivesThrough)
+{
+    // The Barracks' war room: off the ledge at 2162,340 to the floor at 461, a well between. Run off, he comes down past it
+    // (a fall of 121: lived through)
+    NavInput in;
+    in.mLines.push_back(Line(2000, 461, 2300, 461, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eWellLocal, 2125, 441, 2149, 461));
+    // The Barracks' path 7: off 887,720 to the floor at 980, a well between. A fall of 260 kills him past the well
+    in.mLines.push_back(Line(700, 980, 1300, 980, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eWellLocal, 912, 960, 936, 980));
+    NavGraph g;
+    g.Build(in);
+    const auto node = [](s32 x, s32 y)
+    {
+        NavNode n;
+        n.mX = x;
+        n.mY = y;
+        return n;
+    };
+    EXPECT_TRUE(GoToTask::RunPastWell(g, node(2162, 340), node(2112, 461)));
+    EXPECT_FALSE(GoToTask::RunPastWell(g, node(887, 720), node(962, 980)));
+    // No well on the way: nothing to run past
+    EXPECT_FALSE(GoToTask::RunPastWell(g, node(1100, 860), node(1150, 980)));
+}
+
+TEST(BotSligCycle, ASpotIsWatchedWhileItsPeriodIsUnknownOrItLooksThereSoon)
+{
+    // One Slig on a beat from 500 to 580: x 450 is looked at whenever it faces left
+    const auto one = [](s32 frame)
+    {
+        return std::vector<SligCycle::Seen>{BeatAt(frame, 500, 580, 30, 20, 0)};
+    };
+    SligCycle cycle;
+    for (s32 f = 1; f <= 100; f++)
+    {
+        cycle.Observe(static_cast<u32>(f), 1, one(f));
+    }
+    // (not watched long enough for its period: anywhere it can see is taken as watched)
+    ASSERT_FALSE(cycle.Known());
+    EXPECT_TRUE(cycle.WatchedFor(450, 10));
+    for (s32 f = 101; f <= 700; f++)
+    {
+        cycle.Observe(static_cast<u32>(f), 1, one(f));
+    }
+    ASSERT_TRUE(cycle.Known());
+    // Over a whole lap it faces left some time: watched
+    EXPECT_TRUE(cycle.WatchedFor(450, 234));
+    // A stretch of frames on which it faces right all the way (and is not turning): not watched then
+    s32 from = -1;
+    for (s32 f = 0; f < 234 && from < 0; f++)
+    {
+        bool away = true;
+        for (s32 k = -1; k <= 21; k++)
+        {
+            const SligCycle::Seen s = one(700 + f + k)[0];
+            away = away && !s.mFacingLeft && !s.mBlind;
+        }
+        from = away ? f : -1;
+    }
+    ASSERT_GE(from, 0);
+    SligCycle later;
+    for (s32 f = 1; f <= 700 + from; f++)
+    {
+        later.Observe(static_cast<u32>(f), 1, one(f));
+    }
+    EXPECT_FALSE(later.WatchedFor(450, 20));
+}
+
+TEST(BotSligCycle, AWaitIsFoundAsAFrameByFrameLookFindsIt)
+{
+    // Two Sligs on beats of different lengths, a long way in the open through the beat of the second (it always sees some of
+    // it, so no wait is unseen and every wait is looked at): Through (which works out each wait of a lap of both
+    // once) gives what a look at every wait does, with and without waits ruled out, landing or not
+    const auto two = [](s32 frame)
+    {
+        return std::vector<SligCycle::Seen>{BeatAt(frame, 500, 580, 30, 20, 0), BeatAt(frame, 380, 409, 25, 10, 0)};
+    };
+    SligCycle cycle;
+    for (s32 f = 1; f <= 1500; f++)
+    {
+        cycle.Observe(static_cast<u32>(f), 1, two(f));
+    }
+    ASSERT_TRUE(cycle.Known());
+    // (234 and 117 frames: a lap of both is 234, well within the waits looked at)
+    ASSERT_EQ(cycle.Period(0), 234);
+    ASSERT_EQ(cycle.Period(1), 117);
+    std::vector<SligCycle::Cell> track(3, SligCycle::Cell{475, true});
+    for (s32 x = 470; x > 360; x -= 1)
+    {
+        track.push_back(SligCycle::Cell{x, x % 41 == 0});
+    }
+    track.insert(track.end(), 3, SligCycle::Cell{340, true});
+    const std::vector<SligCycle::Shooter> shooters{{10, 1}, {6, 2}};
+    const std::function<bool(s32)> some = [](s32 delay)
+    {
+        return delay % 5 != 2 && (delay < 40 || delay > 900);
+    };
+    for (const bool landing : {false, true})
+    {
+        for (const std::function<bool(s32)>* ok : {static_cast<const std::function<bool(s32)>*>(nullptr), &some})
+        {
+            s32 best = 99;
+            s32 bestDelay = 0;
+            for (s32 delay = 0; delay <= 3000 && best > 0; delay++)
+            {
+                if (ok && !(*ok)(delay))
+                {
+                    continue;
+                }
+                const s32 bursts = cycle.Bursts(track, shooters, delay, landing);
+                if (bursts < best)
+                {
+                    best = bursts;
+                    bestDelay = delay;
+                }
+            }
+            const SligCycle::Move move = cycle.Through(track, shooters, 3000, ok, landing);
+            // (none is unseen: every wait is looked at, past a lap of both)
+            EXPECT_GT(best, 0);
+            EXPECT_EQ(move.mSpotters, best);
+            EXPECT_EQ(move.mDelay, bestDelay);
+        }
+    }
+}
+
 TEST(BotSligCycle, ALeapIsMadeWhenTheFewestSeeHimOnIt)
 {
     // One Slig on a beat from 500 to 580, and a way that has him at 450 in the open for a while: it sees him

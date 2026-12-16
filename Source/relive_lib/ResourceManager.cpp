@@ -290,10 +290,13 @@ public:
 
             pPngData = std::make_shared<PngData>();
             PNGFile pngFile;
-            pngFile.LoadSprite(fs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight);
-            pngFile.LoadMask(fs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+            pngFile.LoadSprite(fs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight, mResMan->mSpritePixels);
+            if (mResMan->mSpritePixels)
+            {
+                pngFile.LoadMask(fs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+            }
 
-            if (!pAnimationAttributesAndFrames->mAttributes.mHasLuma)
+            if (!pAnimationAttributesAndFrames->mAttributes.mHasLuma && mResMan->mSpritePixels)
             {
                 // A sheet that isn't from the data conversion (a mod's)
                 SpriteFx::ComputeLuma(pPngData->mRgba, pAnimationAttributesAndFrames->mAttributes.mLuma);
@@ -420,8 +423,11 @@ std::shared_ptr<PngData> ResourceManager::LoadSheetPage(const std::string& baseP
 
     auto pPngData = std::make_shared<PngData>();
     PNGFile pngFile;
-    pngFile.LoadSprite(mFs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight);
-    pngFile.LoadMask(mFs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+    pngFile.LoadSprite(mFs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight, mSpritePixels);
+    if (mSpritePixels)
+    {
+        pngFile.LoadMask(mFs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+    }
     mSheetPages[pngPath] = pPngData;
     return pPngData;
 }
@@ -948,8 +954,11 @@ PalResource ResourceManager::LoadPal(PalId pal)
     {
         newRes.mFontSheet = std::make_shared<PngData>();
         PNGFile pngFile;
-        pngFile.LoadSprite(mFs, filePath.GetPath().c_str(), newRes.mFontSheet->mRgba, newRes.mFontSheet->mWidth, newRes.mFontSheet->mHeight);
-        pngFile.LoadMask(mFs, filePath.GetPath(), newRes.mFontSheet->mMask, newRes.mFontSheet->mWidth, newRes.mFontSheet->mHeight);
+        pngFile.LoadSprite(mFs, filePath.GetPath().c_str(), newRes.mFontSheet->mRgba, newRes.mFontSheet->mWidth, newRes.mFontSheet->mHeight, mSpritePixels);
+        if (mSpritePixels)
+        {
+            pngFile.LoadMask(mFs, filePath.GetPath(), newRes.mFontSheet->mMask, newRes.mFontSheet->mWidth, newRes.mFontSheet->mHeight);
+        }
         return newRes;
     }
 
@@ -1307,10 +1316,12 @@ private:
             }
 
             PNGFile pngFile;
-            pngFile.LoadSprite(fs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight);
-            if (!pPngData->mRgba.empty())
+            if (pngFile.LoadSprite(fs, pngPath.c_str(), pPngData->mRgba, pPngData->mWidth, pPngData->mHeight, mResMan->mSpritePixels))
             {
-                pngFile.LoadMask(fs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+                if (mResMan->mSpritePixels)
+                {
+                    pngFile.LoadMask(fs, pngPath, pPngData->mMask, pPngData->mWidth, pPngData->mHeight);
+                }
                 return pPngData;
             }
         }

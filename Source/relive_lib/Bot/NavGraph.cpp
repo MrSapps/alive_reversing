@@ -39,8 +39,6 @@ static const s32 kHighLedge = 60;
 static const s32 kHoistCost = 55;
 static const s32 kDoorCost = 80;
 static const s32 kWellCost = 100;
-// A fall this far kills (at full scale)
-static const s32 kDeadlyFall = 180;
 
 const char* EdgeKindName(EdgeKind kind)
 {
@@ -687,18 +685,33 @@ s32 NavGraph::NodeOnLine(s32 line, s32 x) const
 
 s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
 {
-    s32 best = -1;
-    const s32 reach = GridStep(half) / 2 + 1;
-    for (std::size_t i = 0; i < mNodes.size(); i++)
+    // (by the index of the cells by x: only those within reach of x are looked at. The nearest, the first of the path's cells
+    // on a tie, as a look through them all in order finds)
+    if (mNodesByXFor != mNodes.size())
     {
-        const NavNode& n = mNodes[i];
-        if (n.mRide || n.mHalf != half || std::abs(n.mX - x) > reach || std::abs(n.mY - y) > yTolerance)
+        mNodesByX.clear();
+        for (std::size_t i = 0; i < mNodes.size(); i++)
+        {
+            mNodesByX.push_back({mNodes[i].mX, static_cast<s32>(i)});
+        }
+        std::sort(mNodesByX.begin(), mNodesByX.end());
+        mNodesByXFor = mNodes.size();
+    }
+    s32 best = -1;
+    s32 bestScore = 0;
+    const s32 reach = GridStep(half) / 2 + 1;
+    for (auto it = std::lower_bound(mNodesByX.begin(), mNodesByX.end(), std::pair<s32, s32>{x - reach, -1}); it != mNodesByX.end() && it->first <= x + reach; ++it)
+    {
+        const NavNode& n = mNodes[static_cast<std::size_t>(it->second)];
+        if (n.mRide || n.mHalf != half || std::abs(n.mY - y) > yTolerance)
         {
             continue;
         }
-        if (best < 0 || std::abs(n.mY - y) * 100 + std::abs(n.mX - x) < std::abs(mNodes[best].mY - y) * 100 + std::abs(mNodes[best].mX - x))
+        const s32 score = std::abs(n.mY - y) * 100 + std::abs(n.mX - x);
+        if (best < 0 || score < bestScore || (score == bestScore && it->second < best))
         {
-            best = static_cast<s32>(i);
+            best = it->second;
+            bestScore = score;
         }
     }
     return best;
@@ -2469,6 +2482,7 @@ void NavGraph::Build(const NavInput& input)
     mLearnt.clear();
     mBuiltTo.clear();
     mNodes.clear();
+    mNodesByXFor = static_cast<std::size_t>(-1);
     mEdges.clear();
     mExits.clear();
     // A lift's platform is a floor wherever it stops

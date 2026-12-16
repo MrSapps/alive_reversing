@@ -59,6 +59,8 @@ public:
     // Frames run as usual but nothing is drawn or shown, and no time is waited for: what a bot or a test that only
     // wants the game's state uses to run fast. The objects still fill the ordering table, so they behave the same.
     bool mSkipDraw = false;
+    // (automation "render 0": the objects' VRender isn't called at all, for runs nobody watches; their CantKill is still set)
+    bool mSkipRender = false;
 
 	s16 mWidth = 0;
 	s16 mHeight = 0;

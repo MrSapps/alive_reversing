@@ -203,7 +203,7 @@ void PNGFile::Load(FileSystem& fs, const char_type* pFileName, std::vector<u8>& 
     Decode(pFileName, buffer, pixelData, width, height);
 }
 
-bool PNGFile::LoadSprite(FileSystem& fs, const char_type* pFileName, std::vector<u8>& rgba, u32& width, u32& height)
+bool PNGFile::LoadSprite(FileSystem& fs, const char_type* pFileName, std::vector<u8>& rgba, u32& width, u32& height, bool pixels)
 {
     rgba.clear();
 
@@ -221,6 +221,10 @@ bool PNGFile::LoadSprite(FileSystem& fs, const char_type* pFileName, std::vector
     const spng_ihdr ihdr = api.GetHeader();
     width = ihdr.width;
     height = ihdr.height;
+    if (!pixels)
+    {
+        return true;
+    }
 
     // Whatever the file is (grey, 16 bit, with or without alpha) comes out as 8 bit RGBA
     std::size_t rgbaSize = 0;

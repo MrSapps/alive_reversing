@@ -185,68 +185,114 @@ u32 SligCycle::SeenBy(s32 x, s32 frames) const
     return mask;
 }
 
+s32 SligCycle::Bursts(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 delay, bool landing) const
+{
+    const s32 n = static_cast<s32>(track.size());
+    // The frame each of them first sees him on
+    s32 first[5] = {-1, -1, -1, -1, -1};
+    for (s32 t = 0; t < n; t++)
+    {
+        if (track[t].mCover)
+        {
+            continue;
+        }
+        const u32 mask = SeenBy(track[t].mX, delay + t + 1 - kTrackSlack) | SeenBy(track[t].mX, delay + t + 1 + kTrackSlack) |
+                         SeenBy(track[t].mX - kTrackAside, delay + t + 1) | SeenBy(track[t].mX + kTrackAside, delay + t + 1);
+        for (s32 i = 0; i < 5; i++)
+        {
+            if (first[i] < 0 && (mask & (1u << i)))
+            {
+                first[i] = t;
+            }
+        }
+    }
+    s32 bursts = 0;
+    for (s32 i = 0; i < 5; i++)
+    {
+        const Shooter shooter = i < static_cast<s32>(shooters.size()) ? shooters[i] : Shooter();
+        const s32 burst = shooter.mAfter + kShotFrame + kShotGap * std::max(shooter.mTimes, 1);
+        for (s32 t = first[i]; t >= 0 && t < n;)
+        {
+            if (!landing)
+            {
+                bursts++;
+            }
+            else
+            {
+                // (landing: the bullets of it that come while he is in the open, two at most a burst, as measured: one in
+                // a cover only hurts him; past the end of the way, where that ends)
+                s32 open = 0;
+                for (s32 k = 0; k < std::max(shooter.mTimes, 1); k++)
+                {
+                    const s32 lands = t + shooter.mAfter + kShotFrame + kShotGap * k;
+                    open += track[static_cast<std::size_t>(std::min(lands, n - 1))].mCover ? 0 : 1;
+                }
+                bursts += std::min(open, 2);
+            }
+            // (and again, the next time it sees him after that)
+            s32 next = -1;
+            for (s32 u = t + burst; u < n && next < 0; u++)
+            {
+                if (!track[u].mCover && (SeenBy(track[u].mX, delay + u + 1) & (1u << i)))
+                {
+                    next = u;
+                }
+            }
+            t = next;
+        }
+    }
+    return bursts;
+}
+
 SligCycle::Move SligCycle::Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok, bool landing) const
 {
     Move out;
     out.mSpotters = 99;
-    const s32 n = static_cast<s32>(track.size());
+    // (what they see repeats: from a few frames on (none of the frames asked about is still the last one seen) each of them
+    // is where it was its period before, so the bursts of a wait are those of a wait the least common multiple of their
+    // periods shorter. Each is worked out once, and only `ok` is asked again. Not when one is taken to look from when it can
+    // have turned (wary, SeenBy): that goes by the frames themselves.)
+    const s32 steady = kTrackSlack + 2;
+    s32 cycle = 1;
+    for (s32 i = 0; i < Count() && i < 5 && cycle > 0; i++)
+    {
+        if (mWary && mPeriods[i] == 0 && Watched() >= kWaryWatched && Walks(i))
+        {
+            cycle = 0;
+        }
+        else if (mPeriods[i] > 0)
+        {
+            s32 a = cycle;
+            s32 b = mPeriods[i];
+            while (b != 0)
+            {
+                const s32 r = a % b;
+                a = b;
+                b = r;
+            }
+            const s64 lcm = static_cast<s64>(cycle) / a * mPeriods[i];
+            cycle = lcm > within ? 0 : static_cast<s32>(lcm);
+        }
+    }
+    std::vector<s32> known(static_cast<std::size_t>(cycle), -1);
     for (s32 delay = 0; delay <= within && out.mSpotters > 0; delay++)
     {
         if (ok && !(*ok)(delay))
         {
             continue;
         }
-        // The frame each of them first sees him on
-        s32 first[5] = {-1, -1, -1, -1, -1};
-        for (s32 t = 0; t < n; t++)
-        {
-            if (track[t].mCover)
-            {
-                continue;
-            }
-            const u32 mask = SeenBy(track[t].mX, delay + t + 1 - kTrackSlack) | SeenBy(track[t].mX, delay + t + 1 + kTrackSlack) |
-                             SeenBy(track[t].mX - kTrackAside, delay + t + 1) | SeenBy(track[t].mX + kTrackAside, delay + t + 1);
-            for (s32 i = 0; i < 5; i++)
-            {
-                if (first[i] < 0 && (mask & (1u << i)))
-                {
-                    first[i] = t;
-                }
-            }
-        }
         s32 bursts = 0;
-        for (s32 i = 0; i < 5; i++)
+        s32* const same = cycle > 0 && delay >= steady ? &known[static_cast<std::size_t>(delay % cycle)] : nullptr;
+        if (same && *same >= 0)
         {
-            const Shooter shooter = i < static_cast<s32>(shooters.size()) ? shooters[i] : Shooter();
-            const s32 burst = shooter.mAfter + kShotFrame + kShotGap * std::max(shooter.mTimes, 1);
-            for (s32 t = first[i]; t >= 0 && t < n;)
+            bursts = *same;
+        }
+        else
+        {
+            bursts = Bursts(track, shooters, delay, landing);
+            if (same)
             {
-                if (!landing)
-                {
-                    bursts++;
-                }
-                else
-                {
-                    // (landing: the bullets of it that come while he is in the open, two at most a burst, as measured: one in
-                    // a cover only hurts him; past the end of the way, where that ends)
-                    s32 open = 0;
-                    for (s32 k = 0; k < std::max(shooter.mTimes, 1); k++)
-                    {
-                        const s32 lands = t + shooter.mAfter + kShotFrame + kShotGap * k;
-                        open += track[static_cast<std::size_t>(std::min(lands, n - 1))].mCover ? 0 : 1;
-                    }
-                    bursts += std::min(open, 2);
-                }
-                // (and again, the next time it sees him after that)
-                s32 next = -1;
-                for (s32 u = t + burst; u < n && next < 0; u++)
-                {
-                    if (!track[u].mCover && (SeenBy(track[u].mX, delay + u + 1) & (1u << i)))
-                    {
-                        next = u;
-                    }
-                }
-                t = next;
+                *same = bursts;
             }
         }
         if (bursts < out.mSpotters)
@@ -256,6 +302,22 @@ SligCycle::Move SligCycle::Through(const std::vector<Cell>& track, const std::ve
         }
     }
     return out;
+}
+
+bool SligCycle::WatchedFor(s32 x, s32 frames) const
+{
+    if (!Known())
+    {
+        return true;
+    }
+    for (s32 f = 0; f <= frames; f++)
+    {
+        if (SeenBy(x, f) != 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 SligCycle::Move SligCycle::Cross(const std::vector<Cell>& cells, const std::function<bool(s32 x, bool rolling)>& covered) const

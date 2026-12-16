@@ -89,6 +89,8 @@ TEST(CommandLineOptions, RendererChecks)
     EXPECT_FALSE(Parse({"-spu_filter=bogus"}).mSpuFilterGaussian);
     EXPECT_TRUE(Parse({"-sound_debug"}).mSoundDebug);
     EXPECT_FALSE(Parse({}).mSoundDebug);
+    EXPECT_TRUE(Parse({"-null_audio"}).mNullAudio);
+    EXPECT_FALSE(Parse({}).mNullAudio);
 }
 
 TEST(CommandLineOptions, AutomationScript)

@@ -132,6 +132,11 @@ public:
     Move Through(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 within, const std::function<bool(s32 delay)>* ok = nullptr, bool landing = false) const;
     // Which of them (a bit each) see him at x that many frames from now
     u32 SeenBy(s32 x, s32 frames) const;
+    // Whether one of them can see him at x from now for that many frames: true while a period isn't known (nothing tells when
+    // it looks his way)
+    bool WatchedFor(s32 x, s32 frames) const;
+    // Through's count for one wait: the bursts (or with landing the bullets) shot at him on the track after that many frames
+    s32 Bursts(const std::vector<Cell>& track, const std::vector<Shooter>& shooters, s32 delay, bool landing) const;
 
 private:
     void FindPeriod(s32 slig);

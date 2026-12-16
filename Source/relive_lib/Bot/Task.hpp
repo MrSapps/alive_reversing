@@ -1596,6 +1596,10 @@ public:
     // (AO, saving them) The bird portal's doves are gone: Abe is on its screen and it is neither open nor waiting nor opening there
     // (World::mAoPortalsIdle), so BirdPortal::IdlePortal_1 scared them off and it is dead until its screen is come back to
     static bool DovesGone(const World& world, const NavGraph& nav, const NavFeature& portal, const AbeState& abe);
+    // (AE) A fall off the end of a floor (full size) that is made at a run, over the well under it: a well between the end
+    // and where it comes down, and a fall short enough to be lived through without the well (one longer kills him once the
+    // run has carried him past it: the Barracks' path 7, off 887,720 down to 962,980, 260)
+    static bool RunPastWell(const NavGraph& nav, const NavNode& from, const NavNode& to);
     // (AE, saving them, the Brewery) Whether a Mudokon has no walk, drop or lift to Abe's node with the switches as they
     // are (over: as some are to be)
     static bool ShutAway(const NavGraph& nav, const World& world, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over = nullptr);

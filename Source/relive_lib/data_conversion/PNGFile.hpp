@@ -15,8 +15,8 @@ public:
 
     // Sprite sheets are true colour: 8 bit RGBA, the alpha is how much of the pixel is there. Any
     // other kind of PNG is converted to that when it's loaded. Returns false if the file can't be
-    // opened.
-    bool LoadSprite(FileSystem& fs, const char_type* pFileName, std::vector<u8>& rgba, u32& width, u32& height);
+    // opened. pixels false: only the size is read (rgba is left empty).
+    bool LoadSprite(FileSystem& fs, const char_type* pFileName, std::vector<u8>& rgba, u32& width, u32& height, bool pixels = true);
     void SaveSprite(FileSystem& fs, const char_type* pFileName, const std::vector<u8>& rgba, u32 width, u32 height);
 
     // A sheet's optional mask is next to it, see SpriteMask.hpp: sheet.png has sheet_mask.png

@@ -123,6 +123,33 @@ struct NavFeature final
     }
 };
 
+// The ways through the air FartFlight::Route has found for a path's input, by what it was asked (the ends, the reach, the
+// gates). They depend on nothing else: the input's lines and features don't change once its graph is built, and the
+// planner asks the same ones on every replan (BrewMachines: most of a replan's time on a path with brew machines). A
+// copy starts empty (a copy is made to be changed: Domain's shifted copies).
+// A fall this far kills (at full scale)
+static const s32 kDeadlyFall = 180;
+
+struct NavRouteMemo final
+{
+    struct Result final
+    {
+        bool mFound = false;
+        s32 mLength = 0;
+        std::vector<std::array<s32, 2>> mCorners;
+    };
+    NavRouteMemo() = default;
+    NavRouteMemo(const NavRouteMemo&)
+    {
+    }
+    NavRouteMemo& operator=(const NavRouteMemo&)
+    {
+        mResults.clear();
+        return *this;
+    }
+    mutable std::map<std::vector<s32>, Result> mResults;
+};
+
 struct NavInput final
 {
     bool mIsAe = true;
@@ -178,6 +205,8 @@ struct NavInput final
     s32 mCamH = 260;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
+    // FartFlight::Route's answers for this input
+    NavRouteMemo mRouteMemo;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one
     bool mBrew = false;
 };
@@ -491,6 +520,10 @@ private:
 
     NavInput mInput;
     std::vector<NavNode> mNodes;
+    // NodeAt's index: the cells by x (x, index), for as many cells as mNodes had when it was made (none: SIZE_MAX).
+    // Cells are only ever added (Build clears them and drops the index), and don't move once added.
+    mutable std::vector<std::pair<s32, s32>> mNodesByX;
+    mutable std::size_t mNodesByXFor = static_cast<std::size_t>(-1);
     // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
     std::vector<std::array<s32, 4>> mBatBoxes;
     std::vector<NavEdge> mEdges;

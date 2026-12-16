@@ -10974,23 +10974,13 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     // walkthrough: "Have Abe RUN off the ledge so that you don't fall into the well".
     // (at full size, where it was measured. At half size the run carries him over to the next ledge: the
     // Scrab vault's path 2, off 266,320 to 292,320 with its Fleeches behind him and no way on from there.)
-    if (!first.mCrouched && !nav.Nodes()[cur].mHalf)
+    if (!first.mCrouched && RunPastWell(nav, nav.Nodes()[cur], nav.Nodes()[first.mTo]))
     {
         const NavNode& from = nav.Nodes()[cur];
-        const NavNode& to = nav.Nodes()[first.mTo];
-        bool well = false;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            const s32 wx = (f.mX1 + f.mX2) / 2;
-            well = well || ((f.mKind == FeatureKind::eWellLocal || f.mKind == FeatureKind::eWellExpress) && f.mHalf == to.mHalf && std::abs(f.mY2 - to.mY) <= 30 && wx > std::min(from.mX, to.mX) && wx < std::max(from.mX, to.mX));
-        }
-        if (well)
-        {
-            bot.Log("a well under the end of the floor at " + std::to_string(from.mX) + "," + std::to_string(from.mY) + ": off it at a run");
-            Prim run = Prim::WalkOff(first.mLeft);
-            run.mRunOff = 1;
-            return TaskStep::Do(run);
-        }
+        bot.Log("a well under the end of the floor at " + std::to_string(from.mX) + "," + std::to_string(from.mY) + ": off it at a run");
+        Prim run = Prim::WalkOff(first.mLeft);
+        run.mRunOff = 1;
+        return TaskStep::Do(run);
     }
     // Down onto a floor a pack of Paramites hunts him on, seen: run off, through every ledge on the way
     // down, and on. A walk off, or a hop with its landing, leaves him standing a cell or two from them.
@@ -11756,6 +11746,23 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
     mShadeFrom = first.mTo;
     mShadeSteps = 0;
     return TaskStep::Do(Prim::Press(Btn::eDown));
+}
+
+bool GoToTask::RunPastWell(const NavGraph& nav, const NavNode& from, const NavNode& to)
+{
+    if (from.mHalf || to.mY - from.mY >= kDeadlyFall)
+    {
+        return false;
+    }
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        const s32 wx = (f.mX1 + f.mX2) / 2;
+        if ((f.mKind == FeatureKind::eWellLocal || f.mKind == FeatureKind::eWellExpress) && f.mHalf == to.mHalf && std::abs(f.mY2 - to.mY) <= 30 && wx > std::min(from.mX, to.mX) && wx < std::max(from.mX, to.mX))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool GoToTask::DovesGone(const World& world, const NavGraph& nav, const NavFeature& portal, const AbeState& abe)

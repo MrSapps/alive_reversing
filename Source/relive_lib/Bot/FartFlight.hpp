@@ -39,6 +39,8 @@ public:
     // more: what else is in the way (shut gates, trap doors), as lines of type 1 (stops it sideways) or 0 (up and
     // down)
     static bool Route(const NavInput& in, bool half, Point from, Point to, s32 maxLen, std::vector<Point>& corners, s32* length = nullptr, const std::vector<NavLine>* more = nullptr);
+    // Route without its memo (NavRouteMemo)
+    static bool RouteOnce(const NavInput& in, bool half, Point from, Point to, s32 maxLen, std::vector<Point>& corners, s32* length, const std::vector<NavLine>* more);
 
     // The gates and trap doors of the path a fart can't get through as lines for Route: all of them, or with a
     // world only those that are shut in it. features: which feature of the path each is.

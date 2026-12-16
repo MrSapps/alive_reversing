@@ -457,6 +457,13 @@ public:
     }
 
     // For testing slow storage: each resource loaded on a worker thread takes at least this long
+    // False: sprite sheets, masks and fonts are loaded without their pixels (mRgba and mMask stay empty, the size is read),
+    // for a renderer that draws nothing (the null one). Only the renderer reads the pixels.
+    void SetSpritePixels(bool pixels)
+    {
+        mSpritePixels = pixels;
+    }
+
     void SetDebugLoadDelay(u32 delayMs)
     {
         mDebugLoadDelayMs = delayMs;
@@ -598,6 +605,7 @@ public:
     std::set<FontType> mPendingFonts;
     std::condition_variable mResourceLoaded;
     u32 mDebugLoadDelayMs = 0;
+    bool mSpritePixels = true;
 
     // FileSystem has no state, so sharing this reference across ThreadPool worker threads is safe.
     FileSystem& mFs;

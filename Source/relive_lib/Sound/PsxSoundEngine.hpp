@@ -63,6 +63,18 @@ public:
 
     // How the SPU resamples the voices
     void SetInterpolation(PsxSpu::Interpolation interpolation);
+    // Silent: no voice is made, and Mix does nothing. libsnd (the sequencer, what the game asks about: SsIsEos) is ticked by
+    // TickGameFrame instead, by the game's frames and not the audio device's clock, so a run goes the same way each time.
+    void SetSilent(bool silent)
+    {
+        mSilent = silent;
+    }
+    bool Silent() const
+    {
+        return mSilent;
+    }
+    // Silent: libsnd's ticks for one game frame (of gameFps a second)
+    void TickGameFrame(u32 gameFps);
     // Fade a voice that stops while it is loud instead of cutting it off (see PsxSpu::SetDeclick). On
     // by default, off to get the hardware's output
     void SetDeclick(bool enable);
@@ -158,6 +170,8 @@ private:
     void FilterSamples(s32 vabId, const std::array<u32, 256>& maxPitch);
 
     std::mutex mMutex;
+    bool mSilent = false;
+    u32 mGameFrameTicks = 0;
     PsxSpu mSpu;
     Libsnd mLibsnd;
     std::array<Vab, kMaxVabs> mVabs;

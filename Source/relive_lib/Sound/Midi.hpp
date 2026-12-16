@@ -23,6 +23,8 @@ struct GameSoundConfig final
     // No audio device or render thread: audio is only made when asked for and the sound clock is the
     // length of the audio made (for the sound gold tests and tools)
     bool mOffline = false;
+    // -null_audio (SDLSoundSystem::Options::mSilent)
+    bool mSilent = false;
     // -dump_audio and -dump_live_audio: write everything rendered to this WAV (empty: no dump)
     std::string mDumpPath;
     std::string mLiveDumpPath;

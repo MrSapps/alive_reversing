@@ -757,6 +757,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "draw <0|1>") && expectNumber(command.mArgs[0], 0);
     }
 
+    if (name == "render")
+    {
+        return expectArgs(1, "render <0|1>") && expectNumber(command.mArgs[0], 0);
+    }
+
     if (name == "restore_check")
     {
         if (argCount < 1 || argCount > 2 || !expectNumber(command.mArgs[0], 1))
@@ -2062,6 +2067,12 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     if (name == "draw")
     {
         gPsxDisplay.mSkipDraw = command.mArgs[0] == "0";
+        return true;
+    }
+
+    if (name == "render")
+    {
+        gPsxDisplay.mSkipRender = command.mArgs[0] == "0";
         return true;
     }
 

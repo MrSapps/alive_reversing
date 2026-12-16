@@ -25,6 +25,9 @@ public:
         // clock (GetTicks) is the length of the audio rendered so far. Makes the sound code
         // deterministic, for the sound gold tests and tools.
         bool mOffline = false;
+        // -null_audio: no voice is made (silence), only libsnd's sequencer runs, a game frame at a time (GameFrame), for
+        // SsIsEos and the rest of what the game asks of the sound
+        bool mSilent = false;
         // -dump_audio: everything rendered is written to this WAV file (empty: no dump). The dump
         // is made offline, one frame of audio a game frame, so it's locked to the game's time
         // whatever the audio driver does.
@@ -50,6 +53,8 @@ public:
     // -dump_audio: renders one frame (1/30 s) of audio into the dump. The dumping sound system has no
     // audio device, so this is what moves its clock on: called once a frame by PSX_VSync.
     static void DumpFrame();
+    // Once a game frame (Engine::RunFrame): with -null_audio, libsnd's ticks for it
+    static void GameFrame();
 
     PsxSoundEngine& Engine()
     {

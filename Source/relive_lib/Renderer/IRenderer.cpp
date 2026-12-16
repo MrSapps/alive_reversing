@@ -3,6 +3,7 @@
 #include "FrameStatsOverlay.hpp"
 #include "OpenGL3/OpenGLRenderer.hpp"
 #include "SDL3/Sdl3Renderer.hpp"
+#include "NullRenderer.hpp"
 
 #include "../../relive_lib/FatalError.hpp"
 #include "../../relive_lib/Window.hpp"
@@ -53,6 +54,11 @@ bool IRenderer::CreateRenderer(Renderers type, Window& window, bool checks)
             MakeRenderer<OpenGLRenderer>(window, checks);
             break;
 
+        case Renderers::Null:
+            LOG_INFO("Create null renderer");
+            MakeRenderer<NullRenderer>(window, checks);
+            break;
+
         default:
             ALIVE_FATAL("Unknown or unsupported renderer type");
             break;
@@ -68,6 +74,8 @@ const char* IRenderer::TypeToString(Renderers type)
             return "SDL3";
         case Renderers::OpenGL:
             return "OpenGL";
+        case Renderers::Null:
+            return "Null";
     }
     return "Unknown";
 }

@@ -40,6 +40,7 @@ static SDLSoundSystem::Options AudioOptions(const GameSoundConfig& config)
     SDLSoundSystem::Options options;
     options.mInterpolation = config.mGaussianInterpolation ? PsxSpu::Interpolation::Gaussian : PsxSpu::Interpolation::BandLimited;
     options.mOffline = config.mOffline;
+    options.mSilent = config.mSilent;
     options.mDumpPath = config.mDumpPath;
     options.mLiveDumpPath = config.mLiveDumpPath;
     return options;

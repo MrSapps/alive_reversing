@@ -109,6 +109,44 @@ bool FartFlight::Open(const NavInput& in, bool half, Point from, Point to, const
 
 bool FartFlight::Route(const NavInput& in, bool half, Point from, Point to, s32 maxLen, std::vector<Point>& corners, s32* length, const std::vector<NavLine>* more)
 {
+    // (asked before: the same answer, NavRouteMemo)
+    std::vector<s32> key{half ? 1 : 0, from.mX, from.mY, to.mX, to.mY, maxLen, more ? 1 : 0};
+    for (const NavLine& line : more ? *more : std::vector<NavLine>{})
+    {
+        key.insert(key.end(), {line.mX1, line.mY1, line.mX2, line.mY2, static_cast<s32>(line.mType)});
+    }
+    const auto known = in.mRouteMemo.mResults.find(key);
+    if (known != in.mRouteMemo.mResults.end())
+    {
+        corners.clear();
+        for (const std::array<s32, 2>& c : known->second.mCorners)
+        {
+            corners.push_back({c[0], c[1]});
+        }
+        if (length && known->second.mFound)
+        {
+            *length = known->second.mLength;
+        }
+        return known->second.mFound;
+    }
+    s32 found = 0;
+    const bool ok = RouteOnce(in, half, from, to, maxLen, corners, &found, more);
+    NavRouteMemo::Result& result = in.mRouteMemo.mResults[key];
+    result.mFound = ok;
+    result.mLength = found;
+    for (const Point& c : corners)
+    {
+        result.mCorners.push_back({c.mX, c.mY});
+    }
+    if (length && ok)
+    {
+        *length = found;
+    }
+    return ok;
+}
+
+bool FartFlight::RouteOnce(const NavInput& in, bool half, Point from, Point to, s32 maxLen, std::vector<Point>& corners, s32* length, const std::vector<NavLine>* more)
+{
     corners.clear();
     if (Clear(in, half, more, from.mX, from.mY, to.mX, to.mY))
     {

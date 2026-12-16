@@ -79,6 +79,7 @@ CommandLineOptions CommandLineOptions::Parse(const CommandLineParser& clp)
 
     options.mRendererChecks = clp.HasSwitch("-renderer_checks");
     options.mSoundDebug = clp.HasSwitch("-sound_debug");
+    options.mNullAudio = clp.HasSwitch("-null_audio");
     if (const auto ps1Data = clp.GetValue("-ps1_data"))
     {
         options.mPs1DataDir = *ps1Data;
@@ -134,7 +135,7 @@ const char* CommandLineOptions::Usage()
            "  AE, -AE                     Run Abe's Exoddus (the default)\n"
            "  AO, -AO                     Run Abe's Oddysee\n"
            "  -mod=<name>                 Run a mod from relive_data/mods, by directory or name\n"
-           "  -renderer=<name>            sdl3 (default) or opengl\n"
+           "  -renderer=<name>            sdl3 (default), opengl, or null (draws nothing: for bot runs)\n"
            "  -fullscreen                 Start fullscreen\n"
            "  -keep_aspect_ratio          Letterbox to 4:3 (=false stretches to the window)\n"
            "  -filter_screen              Filter (smooth) the scaled image\n"
@@ -147,6 +148,7 @@ const char* CommandLineOptions::Usage()
            "  -ddslowload=<ms>            Make each resource take at least this long to load\n"
            "  -renderer_checks            Check for renderer errors as it goes (slower)\n"
            "  -sound_debug                Show a window to play music, sound effects and SEQs by hand\n"
+           "  -null_audio                 Make no sound (the music sequencer still runs), for bot runs\n"
            "  -ps1_data=<dir>             Play the PS1's own sound data, read from the LVL files\n"
            "                              below <dir> (a PS1 disc's files), instead of the PC's\n"
            "  -spu_filter=<name>          hq (default, no aliasing at high notes)\n"

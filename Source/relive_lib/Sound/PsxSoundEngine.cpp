@@ -527,9 +527,30 @@ void PsxSoundEngine::ClearReverb()
     mSpu.Reverb().Clear();
 }
 
+void PsxSoundEngine::TickGameFrame(u32 gameFps)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (!mSilent)
+    {
+        return;
+    }
+    // libsnd's 50 ticks a second over the game's frames, the same number each second whatever the clock says
+    mGameFrameTicks += 50;
+    while (mGameFrameTicks >= gameFps)
+    {
+        mLibsnd.Tick();
+        mGameFrameTicks -= gameFps;
+    }
+}
+
 void PsxSoundEngine::Mix(StereoSample_S16* pOut, u32 frames)
 {
     std::lock_guard<std::mutex> lock(mMutex);
+    if (mSilent)
+    {
+        // (TickGameFrame runs libsnd)
+        return;
+    }
     while (frames > 0)
     {
         // libsnd's tick, between samples like the PS1's vsync interrupt

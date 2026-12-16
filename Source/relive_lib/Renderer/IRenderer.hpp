@@ -110,7 +110,9 @@ public:
     enum class Renderers
     {
         Sdl3,
-        OpenGL
+        OpenGL,
+        // Draws nothing (NullRenderer)
+        Null
     };
 
     static IRenderer* GetRenderer();

@@ -87,12 +87,16 @@ std::optional<IRenderer::Renderers> DisplaySettings::RendererFromString(const st
     {
         return IRenderer::Renderers::OpenGL;
     }
+    if (lower == "null")
+    {
+        return IRenderer::Renderers::Null;
+    }
     return std::nullopt;
 }
 
 const char* DisplaySettings::RendererToString(IRenderer::Renderers renderer)
 {
-    return renderer == IRenderer::Renderers::OpenGL ? "opengl" : "sdl3";
+    return renderer == IRenderer::Renderers::OpenGL ? "opengl" : renderer == IRenderer::Renderers::Null ? "null" : "sdl3";
 }
 
 bool DisplaySettings::operator==(const DisplaySettings& rhs) const

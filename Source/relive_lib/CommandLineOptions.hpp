@@ -43,6 +43,8 @@ struct CommandLineOptions final
     bool mRendererChecks = false;
     // -sound_debug: always show the "Sound" window to play music, sound effects and SEQs by hand
     bool mSoundDebug = false;
+    // -null_audio: make no sound (the sequencer still runs): for bot and test runs, which nobody listens to
+    bool mNullAudio = false;
     // -ps1_data=<dir>: play the PS1's own sound data (VH, VB, SEQs), read from the LVL files below
     // dir, instead of the PC's. Empty = the PC's
     std::string mPs1DataDir;
