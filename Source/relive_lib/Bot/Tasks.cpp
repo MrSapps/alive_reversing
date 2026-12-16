@@ -5918,6 +5918,12 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return SweepsClear(nav, world, path, edges, bot.SweepLate(), rolled, false, mDwell) && (followLag < 0 || SweepsClear(nav, world, path, edges, bot.SweepLate() + followLag, false));
         };
+        // (AO, saving them, leading: the drill's moment is timed from him standing, not from the middle of the hello below)
+        if (followLag >= 0 && !nav.Input().mIsAe && bot.SavesMudokons() && mSweepHelloAt >= 0 && static_cast<s32>(abe.mFrame) - mSweepHelloAt < 40 && !abe.Settled())
+        {
+            mSteps--;
+            return TaskStep::Do(Prim::Wait(1));
+        }
         // (AE, saving them: on under a row of drills begun a cell or more at a time, from each stop crouched; dropped once past)
         if (mLaneHop && (inside || ahead) && followLag < 0)
         {
@@ -6030,7 +6036,11 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 // (AE, saving them, leading: under two cells of drills as well. FeeCo's lobby, Secret 26: the fast drill
                 // of 1762 (18 a frame, no pause) between him and the portal of 1562: "lead them RUNNING past the drill ...
                 // run just after the drill hits the ground". Waited for a walk to fit, the Mudokons were drilled.)
-                const std::size_t runMin = feecoLead ? 2 : 3;
+                // (AO, saving them, leading: so is a meat saw one cell wide, "Run through the grinder when it's at the top". The
+                // Rupture Farms return's path 18: the saw of 6667..6693 rests some 3 to 25 frames between strokes; a walk with
+                // #7012 a cell behind him never fitted, and he waited 1000 frames at 6709 till "the drill leaves no time".)
+                const bool aoLead = followLag >= 0 && !nav.Input().mIsAe && bot.SavesMudokons();
+                const std::size_t runMin = feecoLead || aoLead ? 2 : 3;
                 // (timed from standing: up from a crouch first, which takes 9 frames the timing has no room for)
                 if (followLag >= 0 && foot >= count && count >= runMin && abe.mMove == Move::eCrouch)
                 {
@@ -6209,6 +6219,22 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
                 const s32 most = count > 4 ? 4000 : slow && slow->mSpeed < 128 ? 1600 : 900;
                 if (stay && mSweepWait < most)
                 {
+                    // (AO, saving them, leading: one that follows him and stands by him goes back to its work after 150 frames
+                    // stood (Brain_10, sub-state 3, field_1B4_idle_time). A hello heard there is answered, and the answer starts
+                    // that count again, with no step taken. The Rupture Farms return's path 18: waited at 6709 for the drill of
+                    // 6667..6693, #7012 at 6734 stood 178 frames, stopped following, and was talked to anew from under the drill.)
+                    const s32 now = static_cast<s32>(abe.mFrame);
+                    if (mSweepHelloAt < 0 || now - mSweepHelloAt > 400)
+                    {
+                        mSweepHelloAt = now;
+                    }
+                    if (followLag >= 0 && !nav.Input().mIsAe && bot.SavesMudokons() && now - mSweepHelloAt >= 100 && abe.Settled() && abe.mMove == Move::eIdle)
+                    {
+                        mSweepHelloAt = now;
+                        mSweepWait += 6;
+                        mSteps--;
+                        return TaskStep::Do(Prim::Press(bot.SpeakHello(), 6));
+                    }
                     // (AO, saving them: the roll branch's turn and crouch have added to mSweepWait by now, so say it once here too)
                     const bool say = mSweepWait == 0 || (!mSweepSaid && !nav.Input().mIsAe && nav.Input().mSaves);
                     mSweepSaid = true;

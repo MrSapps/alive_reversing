@@ -1292,6 +1292,8 @@ struct Domain final
     // Why a goal has no plan, as far as the regions tell: what is in reach of Abe as things stand, and which
     // barriers on the edge of that have a switch nothing reachable sets
     std::string Frontier() const;
+    // The switch facts (real and the bot's own, not Mudokons) those barriers on the edge of his reach need and don't have
+    std::vector<Goap::Fact> FrontierSwitches() const;
     // The switch and Mudokon facts that aren't true now but something in reach could make true
     std::vector<Goap::Fact> Reachable() const;
     // The regions (as kRegion values) that can be got to from the start, by whatever it takes

@@ -2177,6 +2177,7 @@ bool Bot::Replan(BaseMap& map)
     }
     mSwitchesPutBackSeen = true;
     Domain domain = BuildDomain(know, abeNode);
+    StuckGoalsAgain(domain);
     std::vector<Goap::Action> actions = UsableActions(map, domain);
     mRockReserveOn = false;
     if (RockReserve(domain, actions))
@@ -10334,6 +10335,10 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
     }
     // (what there was to plan with, for whoever reads the log)
     Log("the actions there were:\n" + domain.Text());
+    if (!mIsAe && SavesMudokons())
+    {
+        NoteStuckOpeners(mStuckOpeners[mAbe.mLevel * 1000 + mAbe.mPath], domain);
+    }
     Stuck("no_plan: Leave the path: " + plan.mMiss + ". " + domain.Frontier() + (misses.empty() ? "" : " Also no plan for: " + misses));
     return false;
 }
@@ -10862,6 +10867,54 @@ void Bot::GiveUpUnsaved(s32 key)
         if (e.mKind == EntityKind::eMudokon && !e.mGone && mStuckGoals[key].insert(e.mId).second)
         {
             Log("stuck with no plan: Mudokon#" + std::to_string(e.mId) + " given up on this path");
+        }
+    }
+}
+
+void Bot::NoteStuckOpeners(std::set<std::pair<u32, s32>>& openers, const Domain& domain)
+{
+    for (auto it = openers.begin(); it != openers.end();)
+    {
+        it = domain.mStart.Get(it->first) == it->second ? openers.erase(it) : std::next(it);
+    }
+    for (const Goap::Fact& f : domain.FrontierSwitches())
+    {
+        openers.insert({f.mKey, f.mValue});
+    }
+}
+
+Goap::Fact Bot::OpenerHeld(const std::set<std::pair<u32, s32>>& openers, const Goap::State& start)
+{
+    for (const auto& o : openers)
+    {
+        if (start.Get(o.first) == o.second)
+        {
+            return {o.first, o.second};
+        }
+    }
+    return {};
+}
+
+// (AO, saving them: what a stuck with no plan gave up on stands until what shut the way on there is open: a switch that an
+// action at the edge of his reach needed holds. Not any switch: Scrabania Temple's path 6, stuck at 1389,213 behind the one-way
+// portal to Mudokon#10002 (nothing at the edge there), tried again for the lever on his own way out, sw21, and stuck in there
+// again, back to the path's start each time, and he never left. The Rupture Farms return's path 18: stuck at 2463,313, the
+// roll at 315,317 shut by sw84, the two Sligs the zone of sw49 let out killing him, and 3006, 5009 and 7012 given up; back at
+// the path's first save, the Slig taken over shot both and pulled sw84, and the three are goals again.)
+void Bot::StuckGoalsAgain(const Domain& domain)
+{
+    const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
+    const auto stuck = mStuckGoals.find(here);
+    if (mIsAe || !SavesMudokons() || stuck == mStuckGoals.end())
+    {
+        return;
+    }
+    const Goap::Fact open = OpenerHeld(mStuckOpeners[here], domain.mStart);
+    for (const u32 id : open.mKey != 0 ? stuck->second : std::set<u32>())
+    {
+        if (mGoalsGivenUp.erase({here, "Save Mudokon#" + std::to_string(id)}) != 0)
+        {
+            Log("Mudokon#" + std::to_string(id) + " tried again: switch " + std::to_string(static_cast<s32>(open.mKey) - 1000) + " is " + std::to_string(open.mValue) + ", which shut the way on at a stuck with no plan here");
         }
     }
 }

@@ -1481,6 +1481,9 @@ private:
     // AO, saving them: the Mudokons given up on a path by a stuck with no plan (path key, ids). Outside BotMemory, so that no
     // rewind puts it back: PutMemoryBack makes them given up goals again
     std::map<s32, std::set<u32>> mStuckGoals;
+    // and what shut the way on at those stucks (path key; switch key and the value wanted): the switches the actions at the edge
+    // of his reach needed there, less any that held at a later one. The give-ups stand until one of those holds.
+    std::map<s32, std::set<std::pair<u32, s32>>> mStuckOpeners;
     // AO, saving them: each bird portal feature on his screen: 0 open, 1 waiting, 2 gone (told once on the change)
     std::map<s32, s32> mPortalState;
     // AO, saving them: the one-way step he took last (path key, edge; -1: none) and the ones kept ruled out after a stuck
@@ -1813,6 +1816,12 @@ private:
     // What the bot knew as a save was made put back: its memory, and the edges ruled out and learnt by path
     void PutMemoryBack(const Saved& saved);
     void GiveUpUnsaved(s32 key);
+    // AO, saving them: those Mudokons goals again once a switch holds that shut the way on at one of the path's stucks with no plan
+    void StuckGoalsAgain(const Domain& domain);
+    // A stuck with no plan: the switches at the edge of his reach go in, the ones held as he got stuck all the same come out
+    static void NoteStuckOpeners(std::set<std::pair<u32, s32>>& openers, const Domain& domain);
+    // The first of openers that holds in start (key 0: none)
+    static Goap::Fact OpenerHeld(const std::set<std::pair<u32, s32>>& openers, const Goap::State& start);
     // Save goals: one not to be planned (given up on, ...), the hash of an entry into a path, and why a goal can't be had
     bool SaveGoalSkipped(const Entity& e) const;
     static Goap::Plan PlanSparingWantedSligs(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, const Goap::Plan& plan,

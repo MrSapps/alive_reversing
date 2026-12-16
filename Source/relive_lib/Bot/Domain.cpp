@@ -22373,6 +22373,27 @@ std::string Domain::Frontier() const
     return out;
 }
 
+std::vector<Goap::Fact> Domain::FrontierSwitches() const
+{
+    const Reach r = MakeReach(*this);
+    std::vector<Goap::Fact> out;
+    for (std::size_t i = 0; i < mActions.size(); i++)
+    {
+        if (r.mReached[i] || mActions[i].mPre.empty() || !r.Holds(mActions[i].mPre[0]))
+        {
+            continue;
+        }
+        for (const Goap::Fact& p : mActions[i].mPre)
+        {
+            if (!r.Holds(p) && p.mKey >= Key::Switch(0) && p.mKey < Key::Mud(0))
+            {
+                out.push_back(p);
+            }
+        }
+    }
+    return out;
+}
+
 SideTrip Domain::WeighSideTrip(const NavGraph& nav, const World& world, s32 entryNode, const std::function<bool(const NavFeature&)>& leadsOn)
 {
     SideTrip trip;

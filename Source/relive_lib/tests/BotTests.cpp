@@ -18989,6 +18989,18 @@ struct BotTestAccess
         ::Bot::Bot::Saved saved;
         bot.PutMemoryBack(saved);
     }
+    static void NoteStuckOpeners(::Bot::Bot& bot, s32 key, const Domain& domain)
+    {
+        ::Bot::Bot::NoteStuckOpeners(bot.mStuckOpeners[key], domain);
+    }
+    static std::set<std::pair<u32, s32>> StuckOpeners(::Bot::Bot& bot, s32 key)
+    {
+        return bot.mStuckOpeners[key];
+    }
+    static void StuckGoalsAgain(::Bot::Bot& bot, const Domain& domain)
+    {
+        bot.StuckGoalsAgain(domain);
+    }
     static bool GivenUp(const ::Bot::Bot& bot, s32 key, u32 id)
     {
         return bot.mGoalsGivenUp.count({key, "Save Mudokon#" + std::to_string(id)}) != 0;
@@ -19312,6 +19324,132 @@ TEST(BotAoSneak, ALegThatEndsOnTheLedgeOverASleepingSligInItsWakeDistanceIsSneak
         }
         EXPECT_GT(moves, 0) << "wake " << wake;
     }
+}
+
+// (AO, saving them: one that follows him and stands by him goes back to its work after 150 frames stood. The Rupture Farms
+// return's path 18: waited at 6709 for the saw of 6667..6693, #7012 at 6734 stopped following and was talked to anew from
+// under it, three deaths. Waiting for a drill leading one, he says hello now and then, which it answers and so stays.)
+static s32 FirstHelloWaitingForADrill(bool following, s32* hellos)
+{
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 400, 20, 424, 104));
+    BotTestAccess::Set(bot, in, true, 437, 100);
+    World& world = BotTestAccess::TheWorld(bot);
+    // (a stroke too short to walk under at any time: never clear for the walk he leads it on)
+    SweepAt sweep;
+    sweep.mId = 9;
+    sweep.mVertical = true;
+    sweep.mSign = -1;
+    sweep.mTravel = 70 * 256;
+    sweep.mSpeed = 5 * 256;
+    sweep.mPhase = 2;
+    sweep.mOffset = 0;
+    sweep.mX1 = 400;
+    sweep.mX2 = 424;
+    sweep.mY1 = 94;
+    sweep.mY2 = 100;
+    world.mSweeps.push_back(sweep);
+    world.mEntities.push_back(MakeEntity(EntityKind::eDrill, 9, 400, 20, 424, 104));
+    Entity mud = MakeEntity(EntityKind::eMudokon, 7012, 452, 50, 472, 100);
+    mud.mLive = true;
+    mud.mLiveX = 462;
+    mud.mLiveY = 100;
+    mud.mFollowing = following;
+    world.mEntities.push_back(mud);
+    const NavGraph& nav = bot.Nav();
+    const s32 to = NodeNear(nav, 337, 100);
+    GoToTask task("to the portal", [to](s32 n)
+                  { return n == to; });
+    task.SetLeading(true);
+    s32 first = -1;
+    *hellos = 0;
+    for (s32 frame = 0; frame < 600; frame += 2)
+    {
+        BotTestAccess::Put(bot, 437, 100);
+        const TaskStep step = task.Next(bot, "");
+        if (step.mKind != TaskStep::Kind::ePrim)
+        {
+            break;
+        }
+        if (following)
+        {
+            EXPECT_NE(step.mPrim.mKind, Prim::Kind::eMoveTo) << "frame " << frame;
+        }
+        if (step.mPrim.mKind == Prim::Kind::ePress && step.mPrim.mBits == bot.SpeakHello())
+        {
+            first = first < 0 ? frame : first;
+            (*hellos)++;
+        }
+    }
+    return first;
+}
+
+TEST(BotAoSaves, WaitingForADrillLeadingOneTheFollowerIsGreetedBeforeItStands150Frames)
+{
+    s32 hellos = 0;
+    const s32 first = FirstHelloWaitingForADrill(true, &hellos);
+    EXPECT_GE(first, 90);
+    EXPECT_LT(first, 150);
+    EXPECT_GE(hellos, 4);
+    // No one following: nothing said
+    EXPECT_LT(FirstHelloWaitingForADrill(false, &hellos), 0);
+    EXPECT_EQ(hellos, 0);
+}
+
+TEST(BotAoSaves, LeadingOneUnderAMeatSawOneCellWideIsAtARunWhileItRests)
+{
+    // (the Rupture Farms return's path 18: the saw of 6667..6693 rests 3 to 25 frames between strokes, and a walk with #7012
+    // a cell behind him never fitted. "Run through the grinder when it's at the top")
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 402, 41, 426, 130));
+    BotTestAccess::Set(bot, in, true, 437, 100);
+    World& world = BotTestAccess::TheWorld(bot);
+    SweepAt saw;
+    saw.mId = 9;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mTravel = 65 * 256;
+    saw.mOffset = 65 * 256;
+    saw.mSpeed = 8 * 256;
+    saw.mPhase = 0;
+    saw.mPause = 40;
+    saw.mRest = 3;
+    saw.mWillStart = true;
+    saw.mX1 = 396;
+    saw.mX2 = 422;
+    saw.mY1 = 11;
+    saw.mY2 = 35;
+    saw.mByMiddle = true;
+    world.mSweeps.push_back(saw);
+    world.mEntities.push_back(MakeEntity(EntityKind::eDrill, 9, 402, 41, 426, 130));
+    Entity mud = MakeEntity(EntityKind::eMudokon, 7012, 452, 50, 472, 100);
+    mud.mLive = true;
+    mud.mLiveX = 462;
+    mud.mLiveY = 100;
+    mud.mFollowing = true;
+    world.mEntities.push_back(mud);
+    const NavGraph& nav = bot.Nav();
+    const s32 to = NodeNear(nav, 237, 100);
+    GoToTask task("to the portal", [to](s32 n)
+                  { return n == to; });
+    task.SetLeading(true);
+    const TaskStep step = task.Next(bot, "");
+    ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim);
+    ASSERT_EQ(step.mPrim.mKind, Prim::Kind::eMoveTo) << step.mPrim.Text();
+    EXPECT_EQ(step.mPrim.mGait, Gait::eRun) << step.mPrim.Text();
+    EXPECT_LT(step.mPrim.mX, 380);
 }
 
 TEST(BotAoSaves, ANoLeverAndHopOverATrapDoorThatIsAFloorWhileShut)
@@ -20436,6 +20574,81 @@ TEST(BotAoSaves, StuckWithNoPlanGivesUpTheMudokonsNotYetSavedAndGoesBackToThePat
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 9006));
     EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 10007));
     EXPECT_FALSE(BotTestAccess::GivenUp(bot, 0, 8011));
+}
+
+// AO save_all: what a stuck with no plan gave up on is a goal again once a switch holds that shut the way on there (an action at
+// the edge of his reach needed it: the roll the lever sw84 opens), not for any other switch (a lever on his own way out, behind
+// a one-way portal with nothing at the edge), and stands while he only gets back into the same dead end
+TEST(BotAoSaves, AStuckGiveUpIsLiftedOnceASwitchThatShutTheWayOnThereHolds)
+{
+    // stuck in region 1: the roll to region 2 wants sw84, the walk to region 3 is open, the lever of sw21 is in region 3
+    Domain stuck;
+    stuck.mStart.Set(Key::kRegion, 1);
+    stuck.mActions.push_back({"Cross roll", {{Key::kRegion, 1}, {Key::Switch(84), 1}}, {{Key::kRegion, 2}}});
+    stuck.mActions.push_back({"Cross walk", {{Key::kRegion, 1}}, {{Key::kRegion, 3}}});
+    stuck.mActions.push_back({"Use Lever sw21 on", {{Key::kRegion, 3}, {Key::Switch(21), 0}}, {{Key::Switch(21), 1}}});
+    stuck.mActions.push_back({"Rescue Mudokon#3006", {{Key::kRegion, 2}, {Key::Mud(3006), 0}}, {{Key::Mud(3006), 1}}});
+    // and a stuck behind a one-way portal: nothing at the edge of his reach
+    Domain portal;
+    portal.mStart.Set(Key::kRegion, 24);
+    portal.mActions.push_back({"Rescue Mudokon#10002", {{Key::kRegion, 24}, {Key::Mud(10002), 0}}, {{Key::Mud(10002), 1}}});
+    portal.mActions.push_back({"Use Lever sw21 on", {{Key::kRegion, 2}, {Key::Switch(21), 0}}, {{Key::Switch(21), 1}}});
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 300, 100);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 3006, 300, 60, 324, 100));
+    BotTestAccess::NoteStuckOpeners(bot, 0, stuck);
+    EXPECT_EQ(BotTestAccess::StuckOpeners(bot, 0), (std::set<std::pair<u32, s32>>{{Key::Switch(84), 1}}));
+    BotTestAccess::GiveUpUnsavedAndPutBack(bot, 0);
+    // back at the path's first save: given up
+    Domain now = stuck;
+    BotTestAccess::StuckGoalsAgain(bot, now);
+    EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 3006));
+    // the lever on his way, sw21, on: still given up
+    now.mStart.Set(Key::Switch(21), 1);
+    BotTestAccess::StuckGoalsAgain(bot, now);
+    EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 3006));
+    // sw84 on: a goal again
+    now.mStart.Set(Key::Switch(84), 1);
+    BotTestAccess::StuckGoalsAgain(bot, now);
+    EXPECT_FALSE(BotTestAccess::GivenUp(bot, 0, 3006));
+    // stuck with no plan with sw84 on as well: given up for good, also after a rewind that puts the memory back
+    Domain again = stuck;
+    again.mStart.Set(Key::Switch(84), 1);
+    again.mActions[0].mPre[1] = {Key::Switch(80), 1};
+    BotTestAccess::NoteStuckOpeners(bot, 0, again);
+    EXPECT_EQ(BotTestAccess::StuckOpeners(bot, 0), (std::set<std::pair<u32, s32>>{{Key::Switch(80), 1}}));
+    BotTestAccess::GiveUpUnsavedAndPutBack(bot, 0);
+    BotTestAccess::StuckGoalsAgain(bot, now);
+    EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 3006));
+    // behind the one-way portal: no switch lifts it
+    ::Bot::Bot inPortal;
+    BotTestAccess::Set(inPortal, in, true, 300, 100);
+    BotTestAccess::TheWorld(inPortal).mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10002, 300, 60, 324, 100));
+    BotTestAccess::NoteStuckOpeners(inPortal, 0, portal);
+    EXPECT_TRUE(BotTestAccess::StuckOpeners(inPortal, 0).empty());
+    BotTestAccess::GiveUpUnsavedAndPutBack(inPortal, 0);
+    Domain out = portal;
+    out.mStart.Set(Key::kRegion, 2);
+    out.mStart.Set(Key::Switch(21), 1);
+    out.mStart.Set(Key::Switch(207), 1);
+    BotTestAccess::StuckGoalsAgain(inPortal, out);
+    EXPECT_TRUE(BotTestAccess::GivenUp(inPortal, 0, 10002));
+    // AE: as it was (no stuck give-ups to lift)
+    NavInput ae = in;
+    ae.mIsAe = true;
+    ::Bot::Bot aeBot;
+    BotTestAccess::Set(aeBot, ae, true, 300, 100);
+    BotTestAccess::GiveUpGoal(aeBot, 3006);
+    BotTestAccess::NoteStuckOpeners(aeBot, 0, stuck);
+    BotTestAccess::StuckGoalsAgain(aeBot, now);
+    EXPECT_TRUE(BotTestAccess::GivenUp(aeBot, 0, 3006));
 }
 
 // AO save_all: a Mudokon given up on in a path is not a goal again; AE and `any` as they were

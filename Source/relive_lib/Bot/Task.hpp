@@ -2398,6 +2398,8 @@ private:
     s32 mSweepWait = 0;
     // (AO, saving them) The drill being waited for has been logged
     bool mSweepSaid = false;
+    // (AO, saving them, leading) Frame of the last hello to the ones following, said to keep them by him through the wait
+    s32 mSweepHelloAt = -1;
     // (AE, saving them: under a row of drills too long to roll under in one, a cell or more at a time, crouched between
     // (LaneHop); and the frames waited so with no way through in sight)
     bool mLaneHop = false;
