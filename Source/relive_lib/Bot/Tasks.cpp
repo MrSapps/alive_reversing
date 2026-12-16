@@ -18690,6 +18690,21 @@ bool LureSligTask::BesideAJoinsEnd(s32 atX, s32 atY, s32 joinFromX, s32 x, s32 y
     return std::abs(atX - joinFromX) > 100 && std::abs(y - atY) <= 10 && x != atX && std::abs(x - atX) <= 30;
 }
 
+s32 LureSligTask::SlideStopX(s32 x, s32 dxPerFrame)
+{
+    // (each frame it moves by its speed, then is slowed by 2.125, to nothing)
+    const double slow = 2.125;
+    double v = std::abs(static_cast<double>(dxPerFrame));
+    double moved = 0;
+    while (v > 0)
+    {
+        moved += v;
+        v -= slow;
+    }
+    const s32 d = static_cast<s32>(moved + 0.5);
+    return dxPerFrame < 0 ? x - d : x + d;
+}
+
 bool LureSligTask::CameAfter(bool left, s32 fromCam, s32 sligCam, s32 sligX, s32 sligY, s32 abeX, s32 abeY)
 {
     return sligCam != fromCam && std::abs(sligY - abeY) <= 40 && (left ? sligX > abeX : sligX < abeX);
@@ -19041,7 +19056,12 @@ TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
         }
         // (pulled as it has stopped running under the thing, or walks in under it: UseTask::DropLandsOn has the walk and
         // its stop at the pull. Its box and the thing's only have to meet, FallingItem.cpp: 20 either way.)
-        const bool stopped = slig && slig->mMotion != 4 && slig->mMotion != 2 && std::abs(slig->mX - drop->CentreX()) <= 20;
+        // (AO: one sliding to a stand is still on its way: where it comes to rest. The Rupture Farms' path 18, the dropper of
+        // 7731: pulled with the Slig sliding at 7749 it was under it as it landed; at 7742 it slid on past, and shot him.)
+        const bool sliding = slig && !bot.IsAe() && slig->mMotion == 9 && mSmashLastX >= 0;
+        const s32 restX = sliding ? SlideStopX(slig->mX, (slig->mX - mSmashLastX) / 2) : slig ? slig->mX : 0;
+        mSmashLastX = slig ? slig->mX : -1;
+        const bool stopped = slig && slig->mMotion != 4 && slig->mMotion != 2 && std::abs(restX - drop->CentreX()) <= 20;
         if (slig && abe.Settled() && (stopped || UseTask::DropLandsOn(bot, mSmashLever, mSlig)))
         {
             bot.Log("the Slig at " + std::to_string(slig->mX) + " (motion " + std::to_string(slig->mMotion) + ") is under the thing at " + std::to_string(drop->CentreX()) + ": the lever");

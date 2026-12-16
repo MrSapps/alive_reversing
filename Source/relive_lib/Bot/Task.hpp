@@ -1019,6 +1019,8 @@ public:
     static bool HailedOrToHail(s32 hailedFor, bool backTurned);
     static bool BesideAJoinsEnd(s32 atX, s32 atY, s32 joinFromX, s32 x, s32 y);
     static bool CameAfter(bool left, s32 fromCam, s32 sligCam, s32 sligX, s32 sligY, s32 abeX, s32 abeY);
+    // AO: where a Slig sliding to a stand at x, dx a frame, comes to rest (Slig::Motion_9_SlidingToStand slows it 2.125 a frame)
+    static s32 SlideStopX(s32 x, s32 dxPerFrame);
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     // (AO, saving them: the lever of what drops on the Slig as it comes after him, pulled from the cell he waits in)
     void SetSmashLever(u32 lever)
@@ -1032,6 +1034,8 @@ private:
     u32 mSmashLever = 0;
     s32 mSmashPhase = 0;
     s32 mSmashWaits = 0;
+    // (where the Slig was seen the time before, two frames back: how fast it slides)
+    s32 mSmashLastX = -1;
     s32 mPhase = 0;
     s32 mFrames = 0;
     s32 mFromCam = -1;

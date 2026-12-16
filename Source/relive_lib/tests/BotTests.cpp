@@ -22429,3 +22429,89 @@ TEST(BotTasks, ALyingBoneIsLeftOnlyForASlogNoShutDoorKeepsOff)
     world.mSlogs[0].mAsleep = true;
     EXPECT_FALSE(GetRocksTask::SlogBy(open, world, 446, 100, false));
 }
+
+// AO, saving them: a Slig alone in the background that shoots into the foreground is taken over from a cell in the
+// foreground's cover and burst ("chant and explode that tiny Slig in the background", RuptureFarms' path 18, the Slig of
+// 375..505,236 over the cover of 186..317). Not one that doesn't shoot into the foreground, and not from out of the cover.
+TEST(BotAoSaves, ALoneBackgroundSligThatShootsIntoTheForegroundIsBurstFromACover)
+{
+    const auto cells = [](bool zShoot, bool ae)
+    {
+        NavInput in;
+        in.mIsAe = ae;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(150, 315, 900, 315, 0));
+        in.mFeatures.push_back(Feature(FeatureKind::eZCover, 186, 121, 317, 361));
+        NavGraph g;
+        g.Build(in);
+        World world;
+        Entity slig = MakeEntity(EntityKind::eSlig, 10005, 428, 216, 452, 236);
+        slig.mHalf = true;
+        world.mEntities.push_back(slig);
+        SligAt live;
+        live.mX = 440;
+        live.mY = 236;
+        live.mHalf = true;
+        live.mZShoot = zShoot;
+        world.mSligs.push_back(live);
+        const Domain domain = Domain::Build(g, world, g.NodeAt(600, 315, false), nullptr, false, true);
+        std::vector<s32> xs;
+        const std::string prefix = "Take over Slig#10005 and burst it from ";
+        for (const Goap::Action& a : domain.mActions)
+        {
+            if (a.mName.rfind(prefix, 0) == 0)
+            {
+                xs.push_back(std::atoi(a.mName.c_str() + prefix.size()));
+            }
+        }
+        return xs;
+    };
+    const std::vector<s32> xs = cells(true, false);
+    ASSERT_EQ(xs.size(), 1u);
+    // (in the cover with his whole box, and in from the screen's edge)
+    EXPECT_GE(xs[0], 256);
+    EXPECT_LE(xs[0], 317 - 13);
+    EXPECT_TRUE(cells(false, false).empty());
+    // (AE: as before, the Barracks' chain alone)
+    EXPECT_TRUE(cells(true, true).empty());
+}
+
+// A plan that sets the switch of a Slig spawner yet to let its Slig out lets it out (and is planned after the others); one
+// whose spawner is out already, or that sets another switch, or only turns it off, does not
+TEST(BotSaves, APlanThatSetsOffASligSpawnerLetsItsSligOut)
+{
+    World world;
+    Entity spawner = MakeEntity(EntityKind::eSlig, 6006, 5252, 290, 5276, 313);
+    spawner.mSwitch = 171;
+    world.mEntities.push_back(spawner);
+    std::vector<Goap::Action> actions(3);
+    actions[0].mName = "Cross walk";
+    actions[1].mName = "Rescue Mudokon#8005 via BirdPortal#8004";
+    actions[1].mEffects = {{Key::Switch(171), 1}};
+    actions[2].mName = "Use Lever";
+    actions[2].mEffects = {{Key::Switch(40), 1}, {Key::Switch(171), 0}};
+    Goap::Plan rescue;
+    rescue.mFound = true;
+    rescue.mSteps = {0, 1};
+    Goap::Plan lever;
+    lever.mFound = true;
+    lever.mSteps = {0, 2};
+    EXPECT_TRUE(::Bot::Bot::PlanLetsOutSligs(rescue, actions, world));
+    EXPECT_FALSE(::Bot::Bot::PlanLetsOutSligs(lever, actions, world));
+    world.mSwitches[171] = 1;
+    EXPECT_FALSE(::Bot::Bot::PlanLetsOutSligs(rescue, actions, world));
+}
+
+// AO: a Slig sliding to a stand moves on by its speed, less 2.125 each frame, until it has none (Slig::Motion_9_SlidingToStand)
+TEST(BotAoSaves, ASligSlidingToAStandComesToRestPastWhereItIs)
+{
+    EXPECT_EQ(::Bot::LureSligTask::SlideStopX(7742, 0), 7742);
+    EXPECT_EQ(::Bot::LureSligTask::SlideStopX(7742, -2), 7740);
+    // 4 + 1.875 = 5.875
+    EXPECT_EQ(::Bot::LureSligTask::SlideStopX(7742, -4), 7736);
+    // 9 + 6.875 + 4.75 + 2.625 + 0.5 = 23.75
+    EXPECT_EQ(::Bot::LureSligTask::SlideStopX(7742, -9), 7718);
+    EXPECT_EQ(::Bot::LureSligTask::SlideStopX(100, 9), 124);
+}

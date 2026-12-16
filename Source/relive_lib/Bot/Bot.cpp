@@ -2389,8 +2389,9 @@ bool Bot::Replan(BaseMap& map)
         }
     }
     // (AE, saving them, the Barracks: on a screen where a task ran out of steps under Sligs in the background, those Sligs
-    // first, while that can be done: Bot::mZStalled)
-    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow)
+    // first, while that can be done: Bot::mZStalled. AO, saving them, anywhere: Domain's lone one in the background,
+    // RuptureFarms' "chant and explode that tiny Slig in the background".)
+    if (SavesMudokons() && (!mIsAe || mWorld.mBarracks) && mKnow)
     {
         std::vector<std::pair<std::string, std::vector<Goap::Fact>>> bursts;
         for (const SligAt& slig : mWorld.mSligs)
@@ -2619,6 +2620,7 @@ bool Bot::Replan(BaseMap& map)
         best = Goap::Plan{};
     }
     bool tookFreed = false;
+    bool bestLetsOut = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     const bool keptOn = best.mFound;
 
@@ -2999,7 +3001,13 @@ bool Bot::Replan(BaseMap& map)
             }
         }
         const bool freedGoal = mFreed.count(goal.second[0].mKey) != 0;
-        if (plan.mFound && !plan.mSteps.empty() && (!best.mFound || (freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))
+        // (saving them: a plan that sets off a Slig spawner, after any that doesn't: what it lets out is on the way to the rest.
+        // The Rupture Farms return's path 16: #8005's rescue sets the switch of three chasing Sligs on the only floor west,
+        // and the five there and path 15's thirteen were never had. PlanLetsOutSligs)
+        const bool letsOut = SavesMudokons() && plan.mFound && PlanLetsOutSligs(plan, actions, mWorld);
+        if (plan.mFound && !plan.mSteps.empty() &&
+            (!best.mFound || (bestLetsOut && !letsOut) ||
+             (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -3015,6 +3023,7 @@ bool Bot::Replan(BaseMap& map)
             bestGoal = goal.first;
             bestFacts = facts;
             tookFreed = freedGoal;
+            bestLetsOut = letsOut;
             plansFound++;
         }
         else if (!plan.mFound)
@@ -10168,6 +10177,24 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     return -1;
 }
 
+bool Bot::PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world)
+{
+    for (const s32 step : plan.mSteps)
+    {
+        for (const Goap::Fact& fact : actions[step].mEffects)
+        {
+            for (const Entity& e : world.mEntities)
+            {
+                if (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && fact.mKey == Key::Switch(e.mSwitch) && fact.mValue != 0 && world.Switch(e.mSwitch) == 0)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 // No plan for anything at all: what is left to try before it is the end, one rung a time (each sets a task, or
 // is passed over for the next), and then the end
 bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::string& misses)
@@ -13409,7 +13436,7 @@ void Bot::Think(BaseMap& map)
                     // away for long enough: those of the screen are burst first from here on. Block 1, path 10, past the orb #5006:
                     // "Payback time. Possess the Sligs and kill them"; the rescues of 937,340 and 712,340 waited 9,000 frames each.)
                     // (or the way out of a cover there given up for them: the same screen, #5017 led from 937,340 by the drop to 887)
-                    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow && (step.mWhy == "too many steps" || step.mWhy.find("shoot him on the way out of the cover") != std::string::npos))
+                    if (SavesMudokons() && (!mIsAe || mWorld.mBarracks) && mKnow && (step.mWhy == "too many steps" || step.mWhy.find("shoot him on the way out of the cover") != std::string::npos))
                     {
                         const s32 cam = mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
                         bool zHere = false;
@@ -13420,6 +13447,12 @@ void Bot::Think(BaseMap& map)
                         if (zHere && mZStalled.insert({mAbe.mLevel * 1000 + mAbe.mPath, cam}).second)
                         {
                             Log("  the Sligs in the background of this screen are to be burst first");
+                            // (AO: at once, not after the plan in hand has run out of steps a second time: RuptureFarms' path
+                            // 18, the burst of the lone one waited another 9,200 frames, zs_t1)
+                            if (!mIsAe)
+                            {
+                                mKeptPlan.clear();
+                            }
                         }
                     }
                     // (a switch tried for the sake of it under the eye of a Slig that never goes: tried, no more)

@@ -320,6 +320,8 @@ struct BotMemory
 class Bot final : private BotMemory
 {
 public:
+    // The plan sets the switch of a Slig spawner that has not let its Slig out yet
+    static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
     Bot();
     ~Bot();
 

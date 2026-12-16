@@ -15299,6 +15299,13 @@ void Domain::Builder::SligBursts()
         {
             continue;
         }
+        // (AO, saving them: one alone in the background that shoots into the foreground, taken over from a cover in the
+        // foreground, where its shots can't get him as he chants (the chant takes one of either scale: Abe::FindObjectToPossess).
+        // The guide, RuptureFarms: "Before you crouch and roll under the wall you had better chant and explode that tiny Slig
+        // in the background". Without, the rescues past the wall waited by the cover for its back to be turned long enough,
+        // "too many steps" four times, a36.)
+        const SligAt* zSelf = !nav.Input().mIsAe && mSaves && alone && pair == 0 && slig.mHalf ? liveOf(slig) : nullptr;
+        const bool zLone = zSelf && zSelf->mZShoot && !zSelf->mPossessed && !zSelf->mAsleep;
         std::vector<Goap::Fact> orbs;
         for (const Entity& e : world.mEntities)
         {
@@ -15600,7 +15607,7 @@ void Domain::Builder::SligBursts()
         // Slig of the other scale there for the chant to go to first: the chant takes one of either
         // (Abe::FindObjectToPossess; AE's would sooner have one of his scale). Scrabania's path 1: "You are now in the
         // background and can possess the Slig in the foreground".)
-        bool otherScale = world.mTakeOverAcross || zChain;
+        bool otherScale = world.mTakeOverAcross || zChain || zLone;
         for (const Entity& other : world.mEntities)
         {
             otherScale = otherScale && !(other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf != slig.mHalf &&
@@ -15701,8 +15708,10 @@ void Domain::Builder::SligBursts()
                 {
                     continue;
                 }
-                // (the chain: from a cover he stands in, with each of the others nearer to it than this one burst first)
-                if (zChain && (!node.mZCover || node.mHalf))
+                // (the chain: from a cover he stands in, with each of the others nearer to it than this one burst first; and
+                // the lone one in the background from a cover as well, when taken over from the foreground: from its own scale
+                // it is as before, Scrabania temple's path 3, #4006 taken over from 271,1152 to pull the lever of 4009)
+                if ((zChain && (!node.mZCover || node.mHalf)) || (zLone && pass == 1 && !node.mZCover))
                 {
                     regions.erase(d.mRegions[n]);
                     continue;
