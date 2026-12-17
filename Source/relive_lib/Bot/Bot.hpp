@@ -774,6 +774,10 @@ public:
     void SligNeverTurns(u32 sligId);
     // The cell Abe stands in, or -1
     s32 AbeNode() const;
+    // (AO) A moving bomb may meet him where he stands within kMineSaveClear frames, or one whose way isn't known yet can:
+    // no save is taken then
+    bool MineNearSave() const;
+    static const s32 kMineSaveClear = 60;
     void BanEdge(s32 edge);
     // AE, saving them: banned for the Sligs in the background of the screen of cell `at` (ZWatched), and open again once those
     // are gone (Replan)

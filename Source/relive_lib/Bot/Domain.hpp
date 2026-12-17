@@ -78,6 +78,9 @@ static const u32 kRodeOut = 13;
 static const u32 kGameEnded = 14;
 // AE (the Brewery): he has a healing ring from a ring giver (World::mHealing): a chant cures the sick Mudokons in reach and uses it up
 static const u32 kHealing = 15;
+// Never so: an action that needs it is one to spare a Slig another goal needs as it is, and only Bot::PlanSparingWantedSligs
+// plans with it (it takes the need away). AO's take-over that pulls a second lever, not a kennel's (Domain's take-overs).
+static const u32 kSparing = 16;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
@@ -1257,6 +1260,9 @@ struct Domain final
     static std::vector<s32> SligWay(const NavGraph& nav, s32 from, const std::function<bool(s32)>& goal, std::vector<Goap::Fact>* gates, const World* world);
     // The cell a Slig (or one a spawner makes) is on where the map puts it: the floor under it. -1 if none.
     static s32 SligNode(const NavGraph& nav, const Entity& slig);
+    // AO: the cells a Slig taken over walks by from cell from for a take-over with a lever to pull (st.mOther, and on to
+    // st.mLever2): to the cell it pulls the first from, and on to the second's. False with no lever, or no way to it.
+    static bool LeverWalkOfSlig(const NavGraph& nav, const World& world, const DomainStep& st, s32 from, std::vector<s32>& cells);
     // (AE, saving them, the Brewery's Zulag 10) The Sligs of the map, of that scale, on a floor that a Mudokon still to be
     // saved is on (onLine >= 0: that floor only), whose beat goes over more than one screen: "kill the Slig up there (be
     // sure to yell 'Look out!' if he's around Mudokons when you shoot him)". It walks off the screen he would chant at it

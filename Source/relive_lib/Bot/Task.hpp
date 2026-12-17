@@ -515,6 +515,8 @@ private:
     std::unique_ptr<GoToTask> mGo;
     std::vector<u32> mSay;
     bool mSaid = false;
+    // The first word of the code said: the rest go on at once
+    bool mSaying = false;
     s32 mWaits = 0;
     s32 mHellos = 0;
     s32 mHelloAt = -1000;
@@ -873,6 +875,7 @@ public:
 
     // Where a Slig that walks its beat (from x, that way, between those ends) is so many frames on
     static s32 SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 frames);
+    static bool HoistTop(const NavGraph& nav, s32 node);
     // A Slig walks this far in a hundred frames
     static constexpr s32 kPace = 220;
     // The frames from the throw begun until the Slig is to be where the grenade goes off
@@ -1786,6 +1789,10 @@ public:
     // The cell run to along the floor from `from`, by cells each clear as he goes by, where he can stand longest once
     // there before a mine meets him, if that is at least `frames` (else -1), and how long (clear)
     // (rolled: that it is rolled to, under where the mines go by too high for that and not for a run)
+    // AO: the index in `path` of a hoist up that walks along plain floor its way lead to, grabbed facing that way, its foot
+    // four cells or more ahead of abeX (then the walk and a running jump that catches its ledge are one run, no stop under
+    // it), else -1
+    static s32 RunIntoJump(const NavGraph& nav, const std::vector<s32>& path, s32 abeX, bool half);
     static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr, bool* rolled = nullptr);
     // The frames a walk (or run) from one cell to another along its floor takes, about
     static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);
@@ -2059,6 +2066,8 @@ private:
     TaskStep RollStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep RunJumpStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep WalkStep(Bot& bot, const std::string& lastFailed, const Way& way);
+    // (the running jump told of last by WalkStep's run into it)
+    s32 mRunIntoJumpTold = -1;
     TaskStep FallStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep HopStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep ClimbStep(Bot& bot, const std::string& lastFailed, const Way& way);
@@ -2727,6 +2736,11 @@ public:
         return node >= 0 && nav.Nodes()[node].mLow;
     }
     static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells);
+    // Whether he scares a bird portal's doves off standing at the cell to talk: AE's that wait for the chant (World::mPortalsIdle),
+    // AO's by the map (Domain::AoDovesScared), whether its doves are there yet or not (GoNearMud)
+    static bool TalkScaresDoves(const NavInput& in, const World& world, const NavNode& node);
+    // A mine or a UXB on a cell next to it that is still there (not blown up, not turned off): no cell to stand in and talk (GoNearMud)
+    static bool BesideLiveHazard(const NavGraph& nav, const World& world, const NavNode& node);
     static u32 AoHelloBlocker(const World& world, s32 x, s32 y, u32 mudId, bool* alerted = nullptr);
     // AO's Math_Distance
     static s32 AoDistance(s32 x1, s32 y1, s32 x2, s32 y2);

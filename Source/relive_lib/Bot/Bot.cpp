@@ -5004,6 +5004,12 @@ std::string Bot::InputsText() const
     return out;
 }
 
+bool Bot::MineNearSave() const
+{
+    const s32 node = AbeNode();
+    return node >= 0 && GoToTask::MinesClearFor(mKnow->mNav, mBombCycle, node, 0, kMineSaveClear) <= kMineSaveClear;
+}
+
 s32 Bot::AbeNode() const
 {
     if (!mKnow || !mAbe.mValid)
@@ -7409,6 +7415,13 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     {
         return;
     }
+    // (AO: nor where a moving bomb may come onto him before he can get out of its way: every try from such a save dies
+    // there, and six deaths from it go back to the save before. Scrabania's path 9, the ring Mudokon's room, a save 47
+    // frames before the mine came: five deaths from it, back to the path's first save, and the code to give all over again.)
+    if (!mIsAe && mKnow && mBombCycle.Any() && MineNearSave())
+    {
+        return;
+    }
     // (AE, saving them: nor while a task holds them: a death after a save made with Mudokons in tow, or as he stands for a Mudokon
     // with a Slig of the floor awake on his screen, goes back to where it is past mending. Brewery 6's blind lead, 15's ring, nec/f_m10, f_m11)
     if (mIsAe && SavesMudokons())
@@ -9003,6 +9016,8 @@ Goap::Plan Bot::KeptPlan(const Domain& domain, const std::vector<Goap::Action>& 
     {
         Goap::Plan kept;
         Goap::State state = domain.mStart;
+        // (a step had only to spare a Slig, Key::kSparing, was planned that way and holds as one)
+        state.Set(Key::kSparing, 1);
         bool holds = true;
         for (std::size_t i = skip; i < mKeptPlan.size() && holds; i++)
         {
@@ -10872,7 +10887,14 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
     if (again.mFound && !Goap::Planner::Find(Goap::Planner::Apply(start, again, blocked), wantedFor, blocked).mFound &&
         !Goap::Planner::Apply(start, again, blocked).HasAll(wantedFor))
     {
+        // (and the actions had only for this, Key::kSparing, with that need taken away: AO's take-over that pulls the lever
+        // the other goal wants as well as this one's. The Rupture Farms return's path 8: Slig#4003 pulled Lever#2007 (85) for
+        // Mudokon#2006's rescue, and Lever#3003 (46, path 14's door), which only it gets to, was out of reach for good, b91.)
         std::vector<Goap::Action> useful = blocked;
+        for (Goap::Action& a : useful)
+        {
+            a.mPre.erase(std::remove(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kSparing, 1}), a.mPre.end());
+        }
         for (Goap::Action& a : useful)
         {
             bool killsIt = false;

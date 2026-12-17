@@ -5422,6 +5422,9 @@ Domain Domain::Builder::Run()
             }
             const Entity* slig = mWorld.Find(st.mEntity);
             const s32 from = slig ? SligNode(mNav, *slig) : -1;
+            // (with a lever to pull: the cells it walks by to it, and on to the second, KennelZonesWalked)
+            std::vector<s32> walked;
+            const bool walkKnown = from >= 0 && LeverWalkOfSlig(mNav, mWorld, st, from, walked);
             for (std::size_t i = 0; from >= 0 && i < mWorld.mSlogSpawners.size(); i++)
             {
                 const NavFeature* zone = nullptr;
@@ -5429,11 +5432,17 @@ Domain Domain::Builder::Run()
                 {
                     zone = f.mKind == FeatureKind::eSwitchZone && f.mSwitch == mWorld.mSlogSpawners[i][2] && f.mA == 0 ? &f : zone;
                 }
+                const auto inZone = [&](s32 n)
+                {
+                    const NavNode& c = mNav.Nodes()[n];
+                    return c.mX >= zone->mX1 && c.mX <= zone->mX2 && std::abs(c.mY - zone->mY2) <= 40;
+                };
+                // (a lever pull: only where its way to the lever goes over the zone, not wherever it could get to it. The Rupture
+                // Farms return's path 8: Slig#4003 of the upper floor walked down and along the lower one to Lever#2007 (85), the
+                // kennel of 81 on the upper one was never set going, and the plan had taken its floor for open after it: Lever#3003
+                // (46) was Abe's to pull there, and the Slig the only way to it was spent. b91.)
                 std::vector<s32> way;
-                if (zone && mNav.FindPath(from, [&](s32 n)
-                                          { const NavNode& c = mNav.Nodes()[n];
-                                            return c.mX >= zone->mX1 && c.mX <= zone->mX2 && std::abs(c.mY - zone->mY2) <= 40; },
-                                          SligWays(mNav, mWorld, false), way))
+                if (zone && (walkKnown ? std::any_of(walked.begin(), walked.end(), inZone) : mNav.FindPath(from, inZone, SligWays(mNav, mWorld, false), way)))
                 {
                     a.mEffects.push_back({Key::Switch(World::KennelSwitch(i)), 1});
                 }
@@ -6740,6 +6749,9 @@ static bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge&
 static s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine& lure);
 static const Entity* LureSlog(const World& world, u32 id);
 static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity& slig);
+
+// AO: the cost of a Slig taken over to pull one lever and then another that is not a kennel's: dearer than its pull of one (900)
+static const s32 kSligTwoLeversCost = 1300;
 
 // AO: a lever that sets a Slog kennel of more than one Slog going on its own floor, near it: the Rupture Farms return's
 // path 11, the lever of 114 at 2363,337 and the kennel of 99 at 2660, the lever of 113 at 1466,340 and the kennel of 13 at
@@ -16066,6 +16078,41 @@ void Domain::Builder::SligBursts()
                         add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " and then Lever#" + std::to_string(next.mId) + " sw" + std::to_string(next.mSwitch) + " with it",
                             pre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Switch(next.mSwitch), 1}}, 950, both);
                     }
+                    // (AO: and on from any lever to another it can get to after: the Slig taken over is spent with the first pull, and
+                    // where it is the only way to a second lever another goal wants (a door's errand), a plan that pulls the first alone
+                    // leaves that one for good. Only PlanSparingWantedSligs plans with it (Key::kSparing): planned freely, Zulag 3's path 7
+                    // had Slig#8004 pull 132 and 74 for Mudokon#8007, and the chant at 1464,1173 was turned back from by the reflex off a
+                    // floor over and over, st r8a. The Rupture Farms return's path 8: Abe's pull of Lever#2007 (85) given up to the
+                    // Slogs, Slig#4003 pulled it for Mudokon#2006's rescue, and Lever#3003 (46, the door of path 14) was out of reach
+                    // after: back and forth between paths 8 and 4 to the end, b91.)
+                    for (const Entity& next : !nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+                    {
+                        if (next.mKind != EntityKind::eLever || next.mId == lever.mId || next.mGone || next.mSwitch <= 1 || next.mSwitch == lever.mSwitch || next.mHalf != slig.mHalf ||
+                            world.Switch(next.mSwitch) != 0 || (SetsKennel(world, lever) && SetsKennel(world, next)))
+                        {
+                            continue;
+                        }
+                        if (SligUseNode(nav, world, next, use, lever.mSwitch, false, nullptr) < 0)
+                        {
+                            continue;
+                        }
+                        std::vector<Goap::Fact> bothPre = pullPre;
+                        bothPre.push_back({Key::kSparing, 1});
+                        const s32 nextCam = nav.CameraOf(next.CentreX(), next.mY2 - 5);
+                        for (const Entity& slog : world.mAoSlogsAsleep)
+                        {
+                            const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog.mId)), 1};
+                            if (!slog.mGone && slog.mHalf == next.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nextCam && !d.mStart.Has(dead) &&
+                                std::find(bothPre.begin(), bothPre.end(), dead) == bothPre.end())
+                            {
+                                bothPre.push_back(dead);
+                            }
+                        }
+                        DomainStep both = pull;
+                        both.mLever2 = next.mId + 1;
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " and then Lever#" + std::to_string(next.mId) + " sw" + std::to_string(next.mSwitch) + " with it",
+                            bothPre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, {Key::Switch(next.mSwitch), 1}}, kSligTwoLeversCost, both);
+                    }
                     // (and on from the lever to where another Slig is level with it on its screen, and shoot that, a little cheaper
                     // than the pull alone: the Slig taken over is spent either way, and a Slig the plan has no use for dead
                     // now may well be in the way of what comes after, which a plan for the lever alone doesn't see: the
@@ -17664,6 +17711,38 @@ NavGraph::EdgeCost Domain::SligWaysPastWalls(const NavGraph& nav, const World& w
         }
         return base(e);
     };
+}
+
+bool Domain::LeverWalkOfSlig(const NavGraph& nav, const World& world, const DomainStep& st, s32 from, std::vector<s32>& cells)
+{
+    cells.clear();
+    s32 at = from;
+    s32 opened = 0;
+    for (const u32 plusOne : {st.mOther, st.mLever2})
+    {
+        const Entity* lever = plusOne != 0 ? world.Find(plusOne - 1) : nullptr;
+        if (plusOne == 0 || at < 0)
+        {
+            break;
+        }
+        const s32 use = lever && lever->mKind == EntityKind::eLever ? SligUseNode(nav, world, *lever, at, opened, false, nullptr) : -1;
+        std::vector<s32> way;
+        if (use < 0 || (use != at && !nav.FindPath(at, [use](s32 n)
+                                                   { return n == use; },
+                                                   SligWaysPastWalls(nav, world, false, opened), way)))
+        {
+            cells.clear();
+            return false;
+        }
+        cells.push_back(at);
+        for (const s32 e : way)
+        {
+            cells.push_back(nav.Edges()[static_cast<std::size_t>(e)].mTo);
+        }
+        at = use;
+        opened = lever->mSwitch;
+    }
+    return !cells.empty();
 }
 
 s32 Domain::SligUseNode(const NavGraph& nav, const World& world, const Entity& lever, s32 from, s32 openSwitch, bool liveLifts, bool* faceLeft)
@@ -24100,13 +24179,19 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     continue;
                 }
                 // (and thrown down: flat, under an orb the others come back off)
-                for (s32 way = 0; way < 8; way++)
+                // (AO: and crouched, rolled along his floor and off its end down onto the Slig's under it (not from the top of a
+                // hoist, where down is the climb down: GrenadeSligTask). Rupture Farms' path 15, Secret D: Slig#13005 under the boom machine's
+                // ledge of 8722..8795,694, "toss a grenade to the left to blow up the Slig": a standing throw left from that
+                // ledge comes back off the wall of 8670 and goes off on the ledge, by him; crouched at 8757 it rolled off the
+                // ledge's end and went off at 8751 on the floor of 794, and the Slig was dead. Measured.)
+                const bool crouchOk = !in.mIsAe;
+                for (s32 way = 0; way < (crouchOk ? 10 : 8); way++)
                 {
                     GrenadeShot shot;
                     shot.mX = x;
                     shot.mY = line.mY1;
                     shot.mFaceLeft = way % 2 == 1;
-                    shot.mKind = way / 2 == 0 ? ThrowSpot::eLob : way / 2 == 1 ? ThrowSpot::eUp : way / 2 == 2 ? ThrowSpot::eForward : ThrowSpot::eDown;
+                    shot.mKind = way / 2 == 0 ? ThrowSpot::eLob : way / 2 == 1 ? ThrowSpot::eUp : way / 2 == 2 ? ThrowSpot::eForward : way / 2 == 3 ? ThrowSpot::eDown : ThrowSpot::eCrouched;
                     if (offScreen && !above && shot.mFaceLeft != fromRight)
                     {
                         continue;
@@ -24130,7 +24215,9 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     good = good && std::abs(ends[0] - ends[1]) <= 15 && std::abs(ends[2] - ends[1]) <= 15;
                     shot.mLandX = ends[1];
                     // (from a screen above, a floor or more over it: its blast is far under him)
-                    if (!good || (!above && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX) ||
+                    // (AO, crouched: nor off the end of a ledge over the Slig's floor by more than the blast reaches up)
+                    const bool overBlast = shot.mKind == ThrowSpot::eCrouched && (target.mFloorY - line.mY1) * (slig.mHalf ? 2 : 1) > ThrowArc::kGrenadeKillUp;
+                    if (!good || (!above && !overBlast && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX) ||
                         ((offScreen || above) && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15))
                     {
                         continue;
