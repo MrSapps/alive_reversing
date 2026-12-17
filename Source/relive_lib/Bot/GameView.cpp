@@ -1918,8 +1918,10 @@ static void BuildEntities(BinaryPath& path, World& world)
                 }
                 case ReliveTypes::eSligSpawner:
                 {
-                    // Makes its Slig when Abe comes to its screen with the switch on, and again only once that
-                    // one is dead and the switch is set anew (SligSpawner.cpp)
+                    // Makes its Slig when Abe comes to its screen with the switch on (or as it is set while he is
+                    // there). AO never sets the switch back: a Slig of it that dies (health 0) is gone for good (its TLV
+                    // destroyed, mGone), one deleted alive (off the screen, down a shaft) resets the TLV, and it is back
+                    // on every load of its screen while the switch is on (SligSpawner.cpp, ~Slig)
                     const auto& t = static_cast<const relive::Path_Slig&>(tlv);
                     e.mKind = EntityKind::eSlig;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
@@ -4835,6 +4837,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
                 sets(e.mSwitch);
             }
             summary.mMines += e.mKind == EntityKind::eMine ? 1 : 0;
+            summary.mRingGivers += e.mKind == EntityKind::eRingMud && e.mInputs[0] == 1 ? 1 : 0;
         }
         for (auto& cam : path->GetCameras())
         {

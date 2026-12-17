@@ -4,6 +4,7 @@
 #include "NavGraph.hpp"
 #include "World.hpp"
 #include "FlierFlight.hpp"
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <set>
@@ -118,6 +119,12 @@ inline u32 OffDrill(u32 entityId)
 inline u32 Released(u32 entityId)
 {
     return 8000000 + entityId;
+}
+// (AO, saving them) A Mudokon has been led out of the reach of a blast planned by it and told to wait there (Domain's
+// BlastAsides, MudAsideTask)
+inline u32 Aside(u32 entityId)
+{
+    return 9800000 + entityId;
 }
 } // namespace Key
 
@@ -300,6 +307,8 @@ enum class StepKind : u8
     eBlindLedge,    // AE, saving them, FeeCo's path 5 (the Main Lobby, last time): the blind Mudokons mGroup on the ledge at 620 called
                     // down off it, one at a time, over the lift below to the floor at the cell mEdge, for the shaft their way to
                     // the portal falls through (Domain's FeecoBlindLedge, BlindLedgeTask)
+    eMudAside,       // AO, saving them: Mudokon mEntity told to follow, led to the cell mEdge out of the reach of a blast planned by
+                     // it, and told to wait (Domain's BlastAsides, MudAsideTask)
 };
 
 // What a planned action means to the bot
@@ -487,6 +496,15 @@ struct Domain final
     {
         return kind == StepKind::eRescue || kind == StepKind::eBurstSlig || kind == StepKind::eSligLock || kind == StepKind::eSligLever || kind == StepKind::eSligCall ||
                name.find("Take over ") != std::string::npos;
+    }
+    // (AO) A held ring is let go by any chant (Abe::Motion_150_Chant): the plain chants (ShrykullChantWaits) spend it (kRing 0)
+    static void ChantsSpendRing(Domain& d);
+    // (AO) Whether a bomb that goes up at bx,by (its foot) takes what stands at x,y: GroundExplosion's reach (113 either way and
+    // 50 up and down at its biggest, as RingMuds has it for Abe), with `margin` more along the floor
+    static bool InBlast(s32 bx, s32 by, s32 x, s32 y, bool half, s32 margin = 0)
+    {
+        const s32 scale = half ? 2 : 1;
+        return std::abs(bx - x) * scale <= 116 + margin && std::abs(by - y) * scale <= 53;
     }
     // (AO) The cell of a switch zone (an invisible switch) he stands in to set it off: the first with no hazard, else the first
     // with a hazard and a region of its own (its crossings want the hazard gone), or -1
@@ -698,6 +716,11 @@ struct Domain final
     // from (arm) and the cell along that way out of its blast he rolls back to (retreat); or null
     static const Entity* TimedMineFor(const NavGraph& nav, const World& world, const Entity& slig, s32* arm, s32* retreat);
     static s32 SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity& slig, s32* side, s32* aside = nullptr);
+    // AO: a lever's spawner Slig that comes down onto a floor of its screen and walks it off that screen: the cell of another
+    // screen it walks under, on a ledge 60..150 over its floor that it can't get onto, where he chants as it comes (the cheapest
+    // from the lever for him), or -1. side: the lever's side he pulls it from for that (UseTask::FixSide). Not past a security
+    // orb or another Slig awake on that screen.
+    static s32 SpawnWalkOffCell(const NavGraph& nav, const World& world, const Entity& lever, const Entity& slig, s32* side);
     // The open floor in front of a Slig that shoots from the background and keeps to where it is (Slig::Brain_Idle:
     // what it faces on its screen, out of cover, is shot at its z_shoot_delay and the aim after), where that is too
     // wide to run across on foot before it shoots: on its screen, from x1 to x2

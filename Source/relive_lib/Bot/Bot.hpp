@@ -266,6 +266,9 @@ struct BotMemory
     // and a rock out of his hands waited for before stocking up (thought again once it is gone)
     bool mStockWaitOut = false;
     s32 mStockPath = -1;
+    // AO: when the ring was first set out for before leaving a path for one that wants one brought (by (level x 1000 + path) x 1000
+    // + the path it leads to): given up 5000 frames on
+    std::map<s32, s32> mRingFetches;
     s32 mAmbushes = 0;
     s32 mSlogFlees = 0;
     s32 mSlogGuards = 0;
@@ -322,6 +325,9 @@ class Bot final : private BotMemory
 public:
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
+    // (AO) Whether a plan, with the ring's power held, lets it go on a chant for something else (a take-over, a rescue) and
+    // blows nothing up with it (no eRingBlast step)
+    static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     // (AO) The plan's walks along a floor lead to a walk into a zone that lets out a Slig to take over: the index into actions of
     // that step, which goes the walks itself, so that the zone set off on the way still has its Slig taken over; else -1
     static s32 ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph& nav);
@@ -1439,6 +1445,8 @@ private:
     bool mAuto = false;
     // What the current task was planned as, and how often a planned action has failed
     std::string mTaskAction;
+    // AO: the action of the take-over whose run is to the ledge a lever's spawner Slig walks under (no reflex off its floor meanwhile)
+    std::string mWalkOffAction;
     // It is a rescue or a kill: the run goes on without it
     bool mTaskOptional = false;
     // Deaths while at each action

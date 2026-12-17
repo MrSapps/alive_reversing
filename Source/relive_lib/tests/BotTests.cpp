@@ -24619,6 +24619,45 @@ TEST(BotDomain, AnAoShrykullZapTakesTheMovingBombsOfItsScreen)
 
 // AO: a spawner's Slig not let out yet is not zapped (the Rupture Farms return's path 2, Slig#5006 of the alarm zone of 200:
 // "A single Slig will arrive just after the blast")
+TEST(BotDomain, AnAoLeversSpawnerSligThatWalksOffItsScreenIsChantedAtFromALedgeItWalksUnder)
+{
+    // AO: the lever's spawner lets its Slig down onto the floor, and it walks the floor off its screen. Chanted at from the
+    // lever it walked off as the chant took; from the ledge of the next screen it walks under it was his. The Rupture Farms
+    // return's path 7: the lever of 74, Slig#9008 off the lift and along 1274, the ledge of 1464,1173: "Run back to the right
+    // and jump to the ledge where you can chant and possess the Slig".
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 1274, 1700, 1274, 0));
+    in.mLines.push_back(Line(1450, 1173, 1650, 1173, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 1462, 1173, 1486, 1270));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 9004, 290, 1250, 340, 1274));
+    world.mEntities.back().mSwitch = 74;
+    Entity spawner = MakeEntity(EntityKind::eSlig, 9008, 425, 1054, 449, 1078);
+    spawner.mSwitch = 74;
+    world.mEntities.push_back(spawner);
+    s32 side = 0;
+    const s32 ledge = Domain::SpawnWalkOffCell(g, world, world.mEntities[0], world.mEntities[1], &side);
+    ASSERT_GE(ledge, 0);
+    EXPECT_EQ(g.Nodes()[ledge].mY, 1173);
+    EXPECT_EQ(g.CameraOf(g.Nodes()[ledge].mX, 1168), g.CameraOf(1500, 1168));
+    EXPECT_EQ(side, 1);
+    // (not one that starts out after him: it comes down shooting, SpawnLandsOn's)
+    world.mEntities[1].mInputs[0] = 1;
+    EXPECT_LT(Domain::SpawnWalkOffCell(g, world, world.mEntities[0], world.mEntities[1], &side), 0);
+    world.mEntities[1].mInputs[0] = 0;
+    // (nor to a screen another Slig is awake on)
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8003, 1527, 1250, 1551, 1274));
+    EXPECT_LT(Domain::SpawnWalkOffCell(g, world, world.mEntities[0], world.mEntities[1], &side), 0);
+    world.mEntities.back().mGone = true;
+    EXPECT_GE(Domain::SpawnWalkOffCell(g, world, world.mEntities[0], world.mEntities[1], &side), 0);
+}
+
 TEST(BotDomain, AnAoShrykullZapDoesNotTakeASpawnersSligNotOutYet)
 {
     const NavGraph g = AoShrykullGraph();
@@ -24635,4 +24674,107 @@ TEST(BotDomain, AnAoShrykullZapDoesNotTakeASpawnersSligNotOutYet)
     // (once out it is)
     world.mEntities.back().mLive = true;
     EXPECT_FALSE(Domain::ShrykullSpawnerNotOut(world, world.mEntities.back()));
+}
+
+// AO, saving them: a Mudokon a cell from a mine is led out of the reach of its blast and told to wait before it is blown up
+// (the Rupture Farms return's path 16, #6002 by Mine#6022: "Have the Mudokon follow you to the left and tell him to wait")
+TEST(BotDomain, AMudokonByAMineIsLedOutOfItsBlastBeforeItIsBlownUpInAoSaveAll)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 100, 1000, 100, 0));
+    NavFeature mine = Feature(FeatureKind::eHazard, 600, 80, 624, 104);
+    mine.mSwitch = World::HazardSwitch(20);
+    in.mFeatures.push_back(mine);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity m = MakeEntity(EntityKind::eMine, 20, 600, 80, 624, 104);
+    m.mSwitch = World::HazardSwitch(20);
+    world.mEntities.push_back(m);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 9, 563, 60, 587, 100));
+    world.mRocks = 2;
+    const Goap::Fact blown{Key::Switch(World::HazardSwitch(20)), 1};
+    const Domain d = Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr, false, true);
+    const Goap::Action* aside = nullptr;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (d.mSteps[a.mTag].mKind == StepKind::eMudAside)
+        {
+            aside = &a;
+        }
+        if (d.mSteps[a.mTag].mKind == StepKind::eBlow)
+        {
+            EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Aside(9), 1}), a.mPre.end()) << a.mName;
+        }
+    }
+    ASSERT_NE(aside, nullptr) << d.Text();
+    // (led to a cell out of the blast's reach with a margin, on its side of the mine)
+    const NavNode& stage = g.Nodes()[d.mSteps[aside->mTag].mEdge];
+    EXPECT_FALSE(Domain::InBlast(612, 104, stage.mX, stage.mY, false, 75)) << stage.mX;
+    EXPECT_LT(stage.mX, 600);
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {blown}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss << "\n" << d.Text();
+    bool asideFirst = false;
+    for (const s32 k : plan.mSteps)
+    {
+        const StepKind kind = d.mSteps[d.mActions[k].mTag].mKind;
+        asideFirst = asideFirst || kind == StepKind::eMudAside;
+        if (kind == StepKind::eBlow)
+        {
+            break;
+        }
+    }
+    EXPECT_TRUE(asideFirst);
+
+    // A Mudokon out of the blast's reach is no matter
+    world.mEntities.back() = MakeEntity(EntityKind::eMudokon, 9, 263, 60, 287, 100);
+    const Domain far = Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr, false, true);
+    for (const Goap::Action& a : far.mActions)
+    {
+        EXPECT_NE(far.mSteps[a.mTag].mKind, StepKind::eMudAside) << a.mName;
+    }
+}
+
+// AO: any chant lets a held ring go (Abe::Motion_150_Chant), so the plain chants (a rescue, a take-over) use it up; and a ring
+// is brought only into a path with mines and no giver of its own
+TEST(BotDomain, AChantUsesUpAHeldRingInAo)
+{
+    Domain d;
+    d.mStart.Set(Key::kRing, 1);
+    const auto action = [&d](const std::string& name, StepKind kind, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects)
+    {
+        DomainStep step;
+        step.mKind = kind;
+        Goap::Action a;
+        a.mName = name;
+        a.mPre = std::move(pre);
+        a.mEffects = std::move(effects);
+        a.mCost = 100;
+        a.mTag = static_cast<s32>(d.mSteps.size());
+        d.mSteps.push_back(step);
+        d.mActions.push_back(a);
+    };
+    action("Take over Slig#7 and burst it from 100,100", StepKind::eBurstSlig, {{Key::Mud(7), 0}}, {{Key::Mud(7), 2}});
+    action("Blow up the bombs of screen 5 with the ring from 200,100", StepKind::eRingBlast, {{Key::kRing, 1}}, {{Key::kRing, 0}, {Key::Switch(20), 1}});
+    action("Use Lever#3 sw9 on", StepKind::eUse, {}, {{Key::Switch(9), 1}});
+    Domain::ChantsSpendRing(d);
+    EXPECT_NE(std::find(d.mActions[0].mEffects.begin(), d.mActions[0].mEffects.end(), Goap::Fact{Key::kRing, 0}), d.mActions[0].mEffects.end());
+    EXPECT_EQ(d.mActions[2].mEffects.size(), 1u);
+    // (a plan that lets the ring go on the take-over, blowing nothing up, ranks after any that doesn't)
+    const Goap::Plan burst = Goap::Planner::Find(d.mStart, {{Key::Mud(7), 2}}, d.mActions);
+    ASSERT_TRUE(burst.mFound) << burst.mMiss;
+    EXPECT_TRUE(::Bot::Bot::PlanWastesRing(burst, d.mActions, d));
+    const Goap::Plan blast = Goap::Planner::Find(d.mStart, {{Key::Switch(20), 1}, {Key::Mud(7), 2}}, d.mActions);
+    ASSERT_TRUE(blast.mFound) << blast.mMiss;
+    EXPECT_FALSE(::Bot::Bot::PlanWastesRing(blast, d.mActions, d));
+    const Goap::Plan lever = Goap::Planner::Find(d.mStart, {{Key::Switch(9), 1}}, d.mActions);
+    EXPECT_FALSE(::Bot::Bot::PlanWastesRing(lever, d.mActions, d));
+    PathSummary next;
+    EXPECT_FALSE(next.WantsRingBrought());
+    next.mMines = 2;
+    EXPECT_TRUE(next.WantsRingBrought());
+    next.mRingGivers = 1;
+    EXPECT_FALSE(next.WantsRingBrought());
 }

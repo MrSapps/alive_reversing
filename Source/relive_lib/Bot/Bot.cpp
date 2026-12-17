@@ -1363,6 +1363,27 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     }
                     auto use = std::make_unique<UseTask>(entity, value);
                     use->NoLiftWait();
+                    // (one that comes down onto a floor and walks it off the screen: from the lever's side towards a ledge of the screen
+                    // it walks onto, run to at once, and chanted at from there as it comes by under him (Domain::SpawnWalkOffCell).
+                    // The Rupture Farms return's path 7, "Run back to the right and jump to the ledge where you can chant".)
+                    s32 offSide = 0;
+                    const s32 ledge = Domain::SpawnWalkOffCell(mKnow->mNav, mWorld, *thing, spawner, &offSide);
+                    if (ledge >= 0)
+                    {
+                        Log("it walks off its screen: pulled from the side towards the ledge of " + std::to_string(mKnow->mNav.Nodes()[ledge].mX) + "," +
+                            std::to_string(mKnow->mNav.Nodes()[ledge].mY) + ", and chanted at from there as it comes");
+                        use->FixSide(offSide);
+                        take->ComesTo(true);
+                        mWalkOffAction = action.mName;
+                        auto go = std::make_unique<GoToTask>(action.mName, [ledge](s32 n) { return n == ledge; });
+                        // (at once and at a run, as chased: over the gap of the lift it comes down on, not onto it. Waited for and
+                        // walked onto, the lift brought it down facing him and he was shot at 365, a1.)
+                        go->SetChased(true);
+                        const NavGraph* nav = &mKnow->mNav;
+                        go->SetRefuse([nav](s32 n) { return nav->Nodes()[n].mLiftStop >= 0; });
+                        auto then = std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
+                        return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(then));
+                    }
                     // (one that comes down onto him shooting the way it faces, a chasing one's start: from behind it, a cell
                     // along, Domain's SpawnedSligTakeOvers)
                     s32 side = 0;
@@ -1759,6 +1780,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return std::make_unique<SickGroupTask>(step.mGroup, step.mEntity, step.mOther);
         case StepKind::eTrapGather:
             return std::make_unique<TrapGatherTask>(step.mGroup, step.mEdge, static_cast<s32>(step.mOther));
+        case StepKind::eMudAside:
+            return std::make_unique<MudAsideTask>(step.mEntity, step.mEdge);
         case StepKind::eZapPulse:
             return std::make_unique<ZapPulseTask>(step.mEntity, step.mOther, step.mEdge);
         case StepKind::eBlindLedge:
@@ -2653,6 +2676,7 @@ bool Bot::Replan(BaseMap& map)
     }
     bool tookFreed = false;
     bool bestLetsOut = false;
+    bool bestWastesRing = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     const bool keptOn = best.mFound;
 
@@ -3037,9 +3061,14 @@ bool Bot::Replan(BaseMap& map)
         // The Rupture Farms return's path 16: #8005's rescue sets the switch of three chasing Sligs on the only floor west,
         // and the five there and path 15's thirteen were never had. PlanLetsOutSligs)
         const bool letsOut = SavesMudokons() && plan.mFound && PlanLetsOutSligs(plan, actions, mWorld);
+        // (AO, saving them: and a plan that lets a held ring go on a chant for something else, after any that doesn't: it is had
+        // for what only it does. The Rupture Farms return's path 16: brought in for Mine#6022 by #6002, it went on the take-over of
+        // Slig#7012 on the way west, and #6002 and #8005's Shrykull were never had.)
+        const bool wastesRing = !mIsAe && SavesMudokons() && plan.mFound && PlanWastesRing(plan, actions, domain);
         if (plan.mFound && !plan.mSteps.empty() &&
-            (!best.mFound || (bestLetsOut && !letsOut) ||
-             (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))
+            (!best.mFound || (bestWastesRing && !wastesRing) ||
+             (wastesRing == bestWastesRing &&
+              ((bestLetsOut && !letsOut) || (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -3056,6 +3085,7 @@ bool Bot::Replan(BaseMap& map)
             bestFacts = facts;
             tookFreed = freedGoal;
             bestLetsOut = letsOut;
+            bestWastesRing = wastesRing;
             plansFound++;
         }
         else if (!plan.mFound)
@@ -3429,6 +3459,42 @@ bool Bot::Replan(BaseMap& map)
             // is thrown down off the floor's end first, which helps only if that one is lost. "You'll want 2 rocks before you
             // continue": the sack's two. A hop with its rock still lying below gave nothing, and he hopped on for ever.)
             // (and, as a last resort, a plain sack of rocks, with none in hand)
+            // (AO: with no ring, a giver of it here and the way out into a path not yet done that has mines and no giver of its
+            // own: the ring got first, as it is kept over the paths of a level (Abe::VScreenChanged lets it go only between
+            // levels). The Rupture Farms return's path 18 into path 16, the giver of 365 by the way out: "Get some more Spirit
+            // Rings and return to clear that bomb out of the way", Mine#6022 by #6002, which nothing else there clears.)
+            if (!mIsAe && !mWorld.mRing && !mWorld.mShrykull && !endGame.mFound && !rideOut.mFound && mKnow && mLevel.Level() == mAbe.mLevel)
+            {
+                const NavGraph& nav = mKnow->mNav;
+                const DomainStep& last = domain.mSteps[actions[static_cast<std::size_t>(plan.mSteps.back())].mTag];
+                const s32 dest = last.mKind == StepKind::eExit && last.mEdge >= 0 && last.mEdge < static_cast<s32>(nav.Exits().size()) ?
+                                     nav.Input().mFeatures[nav.Exits()[last.mEdge].mFeature].mDestPath : -1;
+                const s32 destLevel = dest >= 0 ? nav.Input().mFeatures[nav.Exits()[last.mEdge].mFeature].mDestLevel : -1;
+                const PathSummary* next = dest >= 0 && dest != mAbe.mPath && (destLevel < 0 || destLevel == mAbe.mLevel) ? mLevel.Summary(dest) : nullptr;
+                const s32 fetchKey = (mAbe.mLevel * 1000 + mAbe.mPath) * 1000 + dest;
+                bool giver = false;
+                for (const Entity& e : mWorld.mEntities)
+                {
+                    giver = giver || (e.mKind == EntityKind::eRingMud && !e.mGone && e.mInputs[0] == 1);
+                }
+                if (giver && next && next->WantsRingBrought() && mLevel.Mudokons(dest) > 0 &&
+                    (mRingFetches.count(fetchKey) == 0 || static_cast<s32>(mAbe.mFrame) - mRingFetches[fetchKey] < 5000))
+                {
+                    const std::vector<Goap::Fact> ringOut{{Key::kRing, 1}, {Key::kExited, 1}};
+                    const Goap::Plan withRing = Goap::Planner::Find(domain.mStart, ringOut, actions);
+                    if (withRing.mFound && withRing.mSteps.size() > plan.mSteps.size() && withRing.mCost <= plan.mCost + 2000)
+                    {
+                        if (mRingFetches.count(fetchKey) == 0)
+                        {
+                            mRingFetches[fetchKey] = static_cast<s32>(mAbe.mFrame);
+                            Log("the ring got before leaving for path " + std::to_string(dest) + ", which has mines and no giver of it");
+                        }
+                        best = withRing;
+                        bestGoal = "Get the ring before leaving";
+                        bestFacts = ringOut;
+                    }
+                }
+            }
             const s32 pathKey = mAbe.mLevel * 1000 + mAbe.mPath;
             if (mStockPath != pathKey)
             {
@@ -4565,7 +4631,7 @@ bool Bot::Replan(BaseMap& map)
     mSaveMissesAtTaskStart = mSaveMisses;
     mTaskBeganAt = static_cast<u32>(mAbe.mFrame);
     mTaskOptional = domain.mSteps[doing->mTag].mKind == StepKind::eRescue || domain.mSteps[doing->mTag].mKind == StepKind::eKill || domain.mSteps[doing->mTag].mKind == StepKind::eSickGather ||
-                    domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup || domain.mSteps[doing->mTag].mKind == StepKind::eTrapGather ||
+                    domain.mSteps[doing->mTag].mKind == StepKind::eSickGroup || domain.mSteps[doing->mTag].mKind == StepKind::eTrapGather || domain.mSteps[doing->mTag].mKind == StepKind::eMudAside ||
                     domain.mSteps[doing->mTag].mKind == StepKind::eZapPulse || domain.mSteps[doing->mTag].mKind == StepKind::eBlindLedge;
     if (!mTask)
     {
@@ -10272,6 +10338,23 @@ s32 Bot::ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::
     return -1;
 }
 
+bool Bot::PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain)
+{
+    if (!plan.mFound || domain.mStart.Get(Key::kRing) != 1)
+    {
+        return false;
+    }
+    for (const s32 k : plan.mSteps)
+    {
+        const Goap::Action& a = actions[static_cast<std::size_t>(k)];
+        if (a.mTag >= 0 && a.mTag < static_cast<s32>(domain.mSteps.size()) && domain.mSteps[a.mTag].mKind == StepKind::eRingBlast)
+        {
+            return false;
+        }
+    }
+    return Goap::Planner::Apply(domain.mStart, plan, actions).Get(Key::kRing) == 0;
+}
+
 bool Bot::PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world)
 {
     for (const s32 step : plan.mSteps)
@@ -12132,7 +12215,10 @@ std::unique_ptr<Task> Bot::MakeFlee()
         const bool luring = mTask && mTask->Name().rfind("Lure Slig#", 0) == 0;
         // (AO: nor while he takes over the Slig a lever has let out onto him, from behind it: its first shots go the other
         // way, and run from, it turned and shot him. Domain's SpawnedSligTakeOvers, the Rupture Farms return's path 4.)
-        const bool spawnTake = !mIsAe && mTaskAction.find(" it lets out and shoot ") != std::string::npos;
+        // (nor while he runs to the ledge a lever's spawner Slig walks under, to take it over from there as it comes: run off
+        // its floor by the reflex, he stood at 465 watching the lift it came down on, and it shot him. The Rupture Farms
+        // return's path 7, Domain::SpawnWalkOffCell.)
+        const bool spawnTake = !mIsAe && (mTaskAction.find(" it lets out and shoot ") != std::string::npos || (!mWalkOffAction.empty() && mTaskAction == mWalkOffAction));
         for (const SligAt& slig : luring || spawnTake ? NoneOf<SligAt>() : mWorld.mSligs)
         {
             // (AO: or one level with him across a gap on his screen, facing him: it shoots across, and the way is off its

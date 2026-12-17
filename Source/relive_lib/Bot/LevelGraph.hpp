@@ -31,6 +31,13 @@ struct PathSummary final
     // AO: its mines, and its sacks that give rocks (Bot::RockReserve)
     s32 mMines = 0;
     s32 mRockSacks = 0;
+    // AO: its Mudokons that give the ring's power (RingMud, mInputs[0] 1)
+    s32 mRingGivers = 0;
+    // AO: whether a ring is worth bringing in: it has mines and no giver of its own (Bot's leave, "Get the ring before leaving")
+    bool WantsRingBrought() const
+    {
+        return mMines > 0 && mRingGivers == 0;
+    }
 };
 
 // The paths of a level and how they lead to each other

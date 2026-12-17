@@ -3654,6 +3654,12 @@ public:
     {
         mTaking = slig;
     }
+    // AO: the Slig to take over comes to his screen by itself (a lever's spawner Slig walking off its own): waited for while it is
+    // about, as AE's that runs off and back (ClearSligTask::Next)
+    void ComesTo(bool on)
+    {
+        mComesTo = on;
+    }
     // AO, saving them: chanted at from a shadow on the Slig's own floor, begun only with its back to him (Domain's "hidden on its floor")
     void OwnFloor(bool on)
     {
@@ -3691,6 +3697,7 @@ private:
     s32 mLiftBack = -1;
     bool mLiftReturning = false;
     u32 mTaking = 0;
+    bool mComesTo = false;
     // (the last Slog on its level it shot at: where, and when it was seen)
     s32 mSlogLastX = 0;
     s32 mSlogLastFrame = -1;
@@ -4303,6 +4310,36 @@ private:
     std::map<u32, s32> mAsked;
     s32 mTries = 0;
     s32 mTalk = 0;
+    s32 mTalkAt = 0;
+    s32 mSettle = 0;
+};
+
+// AO, saving them: Mudokon mMud told to follow, led to the cell mStage out of the reach of a blast planned by it, and told
+// to wait (Domain's BlastAsides, Key::Aside)
+class MudAsideTask final : public Task
+{
+public:
+    MudAsideTask(u32 mud, s32 stage)
+        : mMud(mud)
+        , mStage(stage)
+    {
+    }
+    ~MudAsideTask() override;
+    std::string Name() const override
+    {
+        return "Lead Mudokon#" + std::to_string(mMud) + " out of a blast";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    u32 mMud;
+    s32 mStage;
+    // 0 tell it to follow, 1 lead it there, 2 wait said
+    s32 mPhase = 0;
+    std::unique_ptr<RecruitTask> mRecruit;
+    std::unique_ptr<GoToTask> mGo;
+    s32 mAsked = 0;
+    s32 mTalked = 0;
     s32 mTalkAt = 0;
     s32 mSettle = 0;
 };

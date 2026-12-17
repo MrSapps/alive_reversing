@@ -4853,6 +4853,10 @@ struct Domain::Builder final
     void SligsDeadBeforeRescues();
     void HangDrillSligs();
     void RingMuds();
+    // (AO, saving them) The Mudokons not saved that a blast of these bombs would take: each wanted led out of its reach first
+    // (Key::Aside), and the action that does that, once per Mudokon
+    void BlastAsides(const std::vector<const Entity*>& bombs, std::vector<Goap::Fact>& pre);
+    std::set<u32> mAsideBuilt;
     void PortalScreenChants();
     void FlyingMineRocks();
     void AlarmSligs();
@@ -5489,7 +5493,107 @@ Domain Domain::Builder::Run()
     PenDrops();
     FeecoBlindLedge();
     GasHazards();
+    if (!mNav.Input().mIsAe)
+    {
+        ChantsSpendRing(mD);
+    }
     return mD;
+}
+
+void Domain::ChantsSpendRing(Domain& d)
+{
+    // (AO: Abe::Motion_150_Chant's first state: with the ring's power and no Shrykull's, a chant lets the ring go and the power is
+    // gone, whatever the chant is for. The Rupture Farms return's path 16: come in with the ring for the mine by #6002, the
+    // take-over of Slig#7012 on the way spent it, and the mine stayed.)
+    for (Goap::Action& a : d.mActions)
+    {
+        const StepKind kind = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? d.mSteps[a.mTag].mKind : StepKind::eCross;
+        if (kind == StepKind::eRingBlast || !ShrykullChantWaits(kind, a.mName))
+        {
+            continue;
+        }
+        bool has = false;
+        for (const Goap::Fact& f : a.mEffects)
+        {
+            has = has || f.mKey == Key::kRing;
+        }
+        if (!has)
+        {
+            a.mEffects.push_back({Key::kRing, 0});
+        }
+    }
+}
+
+void Domain::Builder::BlastAsides(const std::vector<const Entity*>& bombs, std::vector<Goap::Fact>& pre)
+{
+    // (AO, saving them: a mine's or a UXB's blast takes a Mudokon by it as it takes Abe. The Rupture Farms return's path 16, #6002
+    // a cell left of Mine#6022: "Have the Mudokon follow you to the left and tell him to wait. Get some more Spirit Rings and
+    // return to clear that bomb out of the way.")
+    const NavGraph& nav = mNav;
+    if (nav.Input().mIsAe || !mSaves)
+    {
+        return;
+    }
+    for (const Entity& mud : mWorld.mEntities)
+    {
+        if (mud.mKind != EntityKind::eMudokon || mud.mGone || mD.mStart.Get(Key::Mud(mud.mId)) != 0)
+        {
+            continue;
+        }
+        const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
+        const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
+        bool hit = false;
+        for (const Entity* b : bombs)
+        {
+            hit = hit || (b->mHalf == mud.mHalf && InBlast(b->CentreX(), b->mY2, mx, my, mud.mHalf));
+        }
+        if (!hit)
+        {
+            continue;
+        }
+        pre.push_back({Key::Aside(mud.mId), 1});
+        if (!mAsideBuilt.insert(mud.mId).second)
+        {
+            continue;
+        }
+        const s32 at = nav.NodeAt(mx, my, mud.mHalf, 20);
+        if (at < 0 || mD.mRegions[at] < 0)
+        {
+            continue;
+        }
+        // Where he leads it: the nearest cell of its floor, in its region, out of the reach of every bomb of the path by a margin
+        // (it stops behind him, a cell or two nearer to where it came from)
+        const s32 cell = NavGraph::GridStep(mud.mHalf);
+        s32 stage = -1;
+        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
+        {
+            const NavNode& c = nav.Nodes()[n];
+            if (c.mLine != nav.Nodes()[at].mLine || mD.mRegions[n] != mD.mRegions[at] || c.mHazard || c.mRide || c.mTrapDoor >= 0 || nav.AtScreenEdge(n))
+            {
+                continue;
+            }
+            bool clear = true;
+            for (const Entity& b : mWorld.mEntities)
+            {
+                const bool bomb = (b.mKind == EntityKind::eMine || b.mKind == EntityKind::eUxb) && !b.mGone && mWorld.Switch(b.mSwitch) == 0;
+                clear = clear && !(bomb && b.mHalf == mud.mHalf && InBlast(b.CentreX(), b.mY2, c.mX, c.mY, mud.mHalf, 3 * cell * (mud.mHalf ? 2 : 1)));
+            }
+            if (clear && (stage < 0 || std::abs(c.mX - mx) < std::abs(nav.Nodes()[stage].mX - mx)))
+            {
+                stage = n;
+            }
+        }
+        if (stage < 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eMudAside;
+        step.mEntity = mud.mId;
+        step.mEdge = stage;
+        add("Lead Mudokon#" + std::to_string(mud.mId) + " out of the blast to " + std::to_string(nav.Nodes()[stage].mX) + "," + std::to_string(nav.Nodes()[stage].mY) + " and have it wait",
+            {regionFact(at), {Key::Mud(mud.mId), 0}, {Key::Aside(mud.mId), 0}}, {{Key::Aside(mud.mId), 1}, regionFact(stage)}, 300, step);
+    }
 }
 
 // AE, saving them, the Brewery: blind Mudokons whose way to their portal goes down over floors of Slogs, with slam doors
@@ -10672,6 +10776,7 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
         {
             pre.push_back({Key::Switch(open.first), open.second});
         }
+        BlastAsides({&entity}, pre);
         std::vector<std::vector<Goap::Fact>>& kept = from[{d.mRegions[spot.mNode], drill ? drill->mId : 0}];
         // (AO only: AE's plans past rows of mines are the ones its runs are made with, and with the others had too its
         // Barracks' path 15 went another way, to die at SligLock#2012)
@@ -16329,6 +16434,95 @@ s32 Domain::SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity&
     return -1;
 }
 
+// AO: Domain.hpp. The Rupture Farms return's path 7: the lever of 74 sends the lift down with Slig#9008 on it, which walks
+// the floor of 1274 off to the right. Chanted at from the lever's floor it walked off the screen as the chant took (lost, and
+// back on every load of its screen while 74 is on). The guide: "flip the lever to lower the elevator. OOPS! A Slig is on that
+// elevator! Run back to the right and jump to the ledge where you can chant and possess the Slig": from the ledge of 1464,1173
+// it was his as it walked by under him, and burst (measured, p7b/m2/c.txt).
+s32 Domain::SpawnWalkOffCell(const NavGraph& nav, const World& world, const Entity& lever, const Entity& slig, s32* side)
+{
+    if (nav.Input().mIsAe || slig.mKind != EntityKind::eSlig || slig.mInputs[0] == 1 || slig.mState == 1)
+    {
+        return -1;
+    }
+    const std::vector<NavNode>& nodes = nav.Nodes();
+    const s32 cam = nav.CameraOf(slig.CentreX(), slig.mY2 - 5);
+    const s32 cell = NavGraph::GridStep(slig.mHalf);
+    s32 land = -1;
+    for (std::size_t n = 0; n < nodes.size(); n++)
+    {
+        if (nodes[n].mHalf == slig.mHalf && std::abs(nodes[n].mX - slig.CentreX()) <= cell && nodes[n].mY > slig.mY2 && (land < 0 || nodes[n].mY < nodes[land].mY))
+        {
+            land = static_cast<s32>(n);
+        }
+    }
+    if (land < 0 || nav.CameraOf(nodes[land].mX, nodes[land].mY - 5) != cam)
+    {
+        return -1;
+    }
+    const NavGraph::EdgeCost sligWays = SligWays(nav, world, false);
+    const NavGraph::EdgeCost abeWays = [](const NavEdge& e) -> s32 { return e.mCost; };
+    s32 best = -1;
+    s32 bestCost = 0;
+    s32 bestSide = 0;
+    std::vector<s32> way;
+    for (std::size_t c = 0; c < nodes.size(); c++)
+    {
+        const NavNode& at = nodes[c];
+        const s32 atCam = nav.CameraOf(at.mX, at.mY - 5);
+        if (at.mHalf != slig.mHalf || atCam == cam || at.mRide || at.mHazard || nav.AtScreenEdge(static_cast<s32>(c)))
+        {
+            continue;
+        }
+        bool watched = false;
+        for (const Entity& e : world.mEntities)
+        {
+            watched = watched || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == atCam) ||
+                      (e.mKind == EntityKind::eSlig && e.mId != slig.mId && !e.mGone && e.mSwitch <= 1 && e.mState != 1 &&
+                       nav.CameraOf(e.mLive ? e.mLiveX : e.CentreX(), (e.mLive ? e.mLiveY : e.mY2) - 5) == atCam);
+        }
+        if (watched)
+        {
+            continue;
+        }
+        // (over a cell of a floor at the height it lands at, that it walks to)
+        s32 under = -1;
+        for (std::size_t u = 0; u < nodes.size() && under < 0; u++)
+        {
+            const NavNode& b = nodes[u];
+            if (b.mHalf == at.mHalf && std::abs(b.mY - nodes[land].mY) <= 10 && b.mY - at.mY >= 60 && b.mY - at.mY <= 150 && std::abs(b.mX - at.mX) <= 4 * cell &&
+                nav.CameraOf(b.mX, b.mY - 5) == atCam)
+            {
+                under = static_cast<s32>(u);
+            }
+        }
+        if (under < 0 || !nav.FindPath(land, under, sligWays, way) || nav.FindPath(land, static_cast<s32>(c), sligWays, way))
+        {
+            continue;
+        }
+        for (s32 s = 1; s >= -1; s -= 2)
+        {
+            const s32 use = UseNode(nav, lever, nullptr, s);
+            s32 cost = 0;
+            if (use < 0 || !nav.FindPath(use, static_cast<s32>(c), abeWays, way, &cost))
+            {
+                continue;
+            }
+            if (best < 0 || cost < bestCost)
+            {
+                best = static_cast<s32>(c);
+                bestCost = cost;
+                bestSide = nodes[use].mX > lever.CentreX() ? 1 : -1;
+            }
+        }
+    }
+    if (best >= 0 && side)
+    {
+        *side = bestSide;
+    }
+    return best;
+}
+
 // AO: a lever that has a spawner over where he pulls it let out a Slig that comes down onto him already shooting the way the
 // spawner faces (Slig::Brain_StartChasing): a cell the other way from under it first, then the chant. Its volley goes past
 // him, and when it sees him after it waits its own delay before it shoots, by which time it is his. Walked to another Slig
@@ -19391,6 +19585,7 @@ void Domain::Builder::RingMuds()
             step.mEdge = cell;
             std::vector<Goap::Fact> needs{regionFact(entries[from.first]), {Key::kRing, 1}};
             needs.insert(needs.end(), started ? starts.begin() : starts.end(), starts.end());
+            BlastAsides(screen.second, needs);
             add("Blow up the bombs of screen " + std::to_string(screen.first) + " with the ring from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY) + (started ? " once they go" : ""),
                 needs, gives, 250, step);
         }
