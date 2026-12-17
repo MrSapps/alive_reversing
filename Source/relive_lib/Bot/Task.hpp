@@ -900,6 +900,8 @@ private:
     s32 mLandX = 0;
     // AO: thrown from the screen before the Slig's (Domain::GrenadeShot::mOffScreen): in onto its screen after the throw
     bool mOffScreen = false;
+    // (the frame it was thrown on)
+    u32 mThrownAt = 0;
     // (from the screen over it: the frames waited before the way down, so that he is in only a little before it goes off)
     s32 mDownWait = 0;
 };
@@ -3506,7 +3508,8 @@ public:
     // shoot, time to burst
     static u32 AsSlig(const SligAt& me, const s32* x);
     // Where the next thing to shoot is: another Slig on its floor, then the Mudokon (if it is to die)
-    static bool Target(const World& world, const SligAt& me, const Entity* mud, s32& x);
+    // (slogs: the Slogs on its level near it too)
+    static bool Target(const World& world, const SligAt& me, const Entity* mud, s32& x, bool slogs = true);
     // Nothing that is to live stands in the way of a shot along the floor at what is at targetX: a Mudokon that
     // has ducked is under it. toDie is the Mudokon that may be hit, or 0
     static bool LevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie);
@@ -3539,6 +3542,9 @@ private:
     // (AO: the frames waited, the lock open, for the Slig a spawner the lock sets going lets out, to shoot it)
     s32 mLockSpawnWait = 0;
     u32 mSetSlog = 0;
+    u32 mLockFirst = 0;
+    bool mLockFirstTried = false;
+    s32 mAlarmLeads = 0;
     s32 mSetPhase = 0;
     // (calls to wake a Slog asleep)
     s32 mWakeCalls = 0;
@@ -3604,6 +3610,11 @@ public:
     void SetSlog(u32 slogPlusOne)
     {
         mSetSlog = slogPlusOne;
+    }
+    // AO: the Slig lock (+ 1) it says the code of first, which lets that Slog out
+    void LockFirst(u32 lockPlusOne)
+    {
+        mLockFirst = lockPlusOne;
     }
     // AE: the mine (its entity + 1) the Slig he takes over is walked onto first, which blows up the two of them (Domain's
     // take-over onto a mine)
@@ -4865,6 +4876,9 @@ public:
     // floor and on the screen it lands on is ahead of it there and walks away
     // (next: AE, saving them: and no flying Slig over the landing)
     static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false, bool shortBeat = false);
+    // Whether a Slig let go at x,y walking left or right would come on into an electric wall's beam: it stops a cell or
+    // two after the key is let go
+    static bool BeamAhead(const NavGraph& nav, s32 x, s32 y, bool half, bool left);
     // On his way along the Slig's floor to where it is taken over from: it is meant to see him and come after
     // (and down on its floor already on his way to where it sees him)
     bool Luring() const
@@ -4876,6 +4890,11 @@ public:
     void Kill(const std::vector<u32>& sligs)
     {
         mKill = sligs;
+    }
+    // AO: the Slogs of its floor not shot: one is to be set on a Slig after (ClearSligTask::LockFirst)
+    void SpareSlogs()
+    {
+        mSpareSlogs = true;
     }
     // The game's number for a Slig that walks (Slig.hpp: Motion_2_Walking)
     static const s32 kSligWalking = 2;
@@ -4889,6 +4908,7 @@ public:
 private:
     // Frames it has spent on other Sligs of its floor
     s32 mShot = 0;
+    bool mSpareSlogs = false;
     // (AE, saving them, the Brewery's Zulag 10: "look out" said to the Mudokons in the way of a shot, and the wait after)
     s32 mLookOuts = 0;
     s32 mLookOutWait = 0;

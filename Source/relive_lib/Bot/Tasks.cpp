@@ -18400,6 +18400,14 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return TaskStep::Do(Prim::Wait(1));
             }
+            // (in late: the Slig is loaded as he comes on, turns to him and shoots some 42 frames after. The fuse is 90 frames
+            // less up to 15 (Grenade.cpp), so in at 40 after the throw he is on some 20 frames later, 15 to 30 before it goes
+            // off. The Rupture Farms return's path 9: in at 38 after the throw for Slig#5004 of 3637, 50 before the blast, the
+            // Slig fired at him and Mudokon#5000 at 3537 between them was shot.)
+            if (abe.mFrame - mThrownAt < 40)
+            {
+                return TaskStep::Do(Prim::Wait(2));
+            }
             const s32 cur = bot.AbeNode();
             const s32 sligCam = nav.CameraOf(slig->CentreX(), slig->mY2 - 5);
             // (from the cell before the last too: along to the last first. The Rupture Farms return's path 7: thrown at Slig#8003
@@ -18470,6 +18478,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     {
         mPhase = 2;
         mWait = 0;
+        mThrownAt = abe.mFrame;
         return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
     }
     TaskStep step;
@@ -24046,6 +24055,17 @@ s32 RecruitTask::AoHelloCell(const NavGraph& nav, const World& world, s32 mudNod
     {
         return -1;
     }
+    // (nor one where he scares a bird portal's doves off, Domain::AoDovesScared: then there is no portal for it to go into until its
+    // screen is come into again. The Rupture Farms return's path 9: "the hello from 3587" to #5000 of 3537, 64 from the left edge of
+    // portal 5003, its doves gone as he spoke, every time he came back onto the screen.)
+    for (const Entity& portal : world.mEntities)
+    {
+        if (portal.mKind == EntityKind::eBirdPortal && !portal.mGone && portal.mHalf == nav.Nodes()[n].mHalf &&
+            Domain::AoDovesScared(nav.Nodes()[n].mX, nav.Nodes()[n].mY, portal.mX1, portal.mY2, portal.mHalf))
+        {
+            return -1;
+        }
+    }
     return n;
 }
 
@@ -24787,7 +24807,7 @@ const SligAt* ClearSligTask::Watcher(const NavGraph& nav, const World& world, s3
     return nullptr;
 }
 
-bool ClearSligTask::Target(const World& world, const SligAt& me, const Entity* mud, s32& x)
+bool ClearSligTask::Target(const World& world, const SligAt& me, const Entity* mud, s32& x, bool slogs)
 {
     for (const SligAt& other : world.mSligs)
     {
@@ -24811,7 +24831,7 @@ bool ClearSligTask::Target(const World& world, const SligAt& me, const Entity* m
     }
     // (and the Slogs on its level near it: Zulag 12, "go left and kill the Slogs", which the Slig lock's doors let
     // out onto its floor)
-    for (const SlogAt& slog : world.mSlogs)
+    for (const SlogAt& slog : slogs ? world.mSlogs : NoneOf<SlogAt>())
     {
         if (!me.mHalf && std::abs(slog.mY - me.mY) <= 45 && std::abs(slog.mX - me.mX) < 600)
         {
@@ -25266,6 +25286,18 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
             }
             if (near || (mSlogLastFrame >= 0 && static_cast<s32>(abe.mFrame) - mSlogLastFrame < 60))
             {
+                // (AO: the Slog set on another and called back, the Slig under a claw whose alarm lets Sligs out: led off that
+                // screen first, away from the Slog that follows it, and shot there. Zulag 3's path 9: "Lead the Slog back to
+                // the right and kill him. Do NOT fire in the Commando room!")
+                if (mSetSlog != 0 && mAlarmLeads < 600 && Domain::OnAlarmCam(nav, world, me->mX, me->mY))
+                {
+                    if (mAlarmLeads++ % 150 == 0)
+                    {
+                        bot.Log("the Slig leads the Slog off the claw's screen before it shoots");
+                    }
+                    const bool away = near ? near->mX < me->mX : mSlogLastX < me->mX;
+                    return TaskStep::Do(Prim::Wait(2, away ? Btn::eRight : Btn::eLeft));
+                }
                 if (mSlogShots == 0)
                 {
                     bot.Log("Slogs on the Slig's level: shot first");
@@ -25394,6 +25426,38 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
                     return TaskStep::Do(Prim::Wait(2));
                 }
             }
+        }
+        // (AO: a Slig lock that shuts away the Slog to set on another: its code said first, and the Slig kept for the Slog
+        // (LockFirst). Zulag 3's path 9: "go to the voice print machine and once again say "hi" and repeat the VPIC to turn
+        // off the energy field. Call the Slog")
+        if (mLockFirst != 0 && !mLockFirstTried)
+        {
+            mLockFirstTried = true;
+            const Entity* lock = world.Find(mLockFirst - 1);
+            if (lock && world.Switch(lock->mSwitch) == 0 && mTaking != 0)
+            {
+                bot.Log("the Slig is his: to SligLock#" + std::to_string(lock->mId) + " for its code first, for the Slog behind it");
+                auto lockTask = std::make_unique<SligLockTask>(lock->mId, mTaking, 0u, bot.AbeNode() >= 0 ? bot.AbeNode() : 0);
+                // (the Slog behind it not shot as it comes onto the lock's screen: it shot the one asleep at 2602)
+                lockTask->SpareSlogs();
+                mLockTask = std::move(lockTask);
+                mLockId = lock->mId;
+            }
+        }
+        if (mLockFirst != 0 && mLockTask)
+        {
+            const Entity* lock = world.Find(mLockId);
+            TaskStep step = TaskStep::Done();
+            if (lock && world.Switch(lock->mSwitch) == 0)
+            {
+                step = mLockTask->Next(bot, lastFailed);
+            }
+            if (step.mKind == TaskStep::Kind::ePrim)
+            {
+                return step;
+            }
+            bot.Log(lock && world.Switch(lock->mSwitch) != 0 ? "the Slig lock is open: on with the Slig" : "the Slig lock was not opened");
+            mLockTask.reset();
         }
         if (mLever != 0 || mShootSlig != 0 || mLiftReturning)
         {
@@ -41441,6 +41505,20 @@ bool SligLockTask::DropClear(const NavGraph& nav, const World& world, s32 x, s32
     return true;
 }
 
+bool SligLockTask::BeamAhead(const NavGraph& nav, s32 x, s32 y, bool half, bool left)
+{
+    // (the stop's cells, and the 45 its speaking stance or turn reaches ahead of it with the beam's 4: Domain::AtSligLock)
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        const s32 ahead = left ? x - f.mX1 : f.mX1 - x;
+        if (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == half && ahead >= 0 && ahead <= 3 * NavGraph::GridStep(half) + 45 && y >= f.mY1 && y <= f.mY2 + 5)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 TaskStep SligLockTask::StepTo(const SligAt& me, s32 x)
 {
     // Walking, it comes to a stop a cell or two after the key is let go: the last bit is single steps, each a
@@ -42248,7 +42326,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         bool target = false;
         // (from as far as it would shoot from: measured there, one that had just come by its gun at 1087 shot
         // the one he had at 889 five frames after it stood)
-        if (mShot < 1500 && ClearSligTask::Target(world, *me, nullptr, targetX) && std::abs(targetX - me->mX) <= 380 && clear(targetX))
+        if (mShot < 1500 && ClearSligTask::Target(world, *me, nullptr, targetX, !mSpareSlogs) && std::abs(targetX - me->mX) <= 380 && clear(targetX))
         {
             target = true;
         }
@@ -42450,6 +42528,12 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         for (const SligAt& s : world.mSligs)
         {
             if (s.mPossessed || s.mHalf != me->mHalf || std::abs(s.mY - me->mY) > 45 || nav.CameraOf(s.mX, s.mY - 5) != cam)
+            {
+                continue;
+            }
+            // (AO: not one it walks past, under a claw whose alarm a shot sets off: Domain::WalkedPast)
+            const Entity* known = s.mId != 0 ? world.Find(s.mId) : nullptr;
+            if (known && Domain::WalkedPast(nav, world, *known, s.mX, s.mY))
             {
                 continue;
             }
@@ -42862,7 +42946,9 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         }
         stopX = nodes[next.mTo].mX;
     }
-    if (mustStop || (pulls && i == way.size()))
+    // (and short of an electric wall it would walk on into, let go at the end: the stop's cell or two. Zulag 3's path 9, the
+    // lock of 2375..2476 by the wall of 2478: walked to 2413 it stopped at 2438 and its turn back touched the beam.)
+    if (mustStop || (pulls && i == way.size()) || (i == way.size() && BeamAhead(nav, stopX, me->mY, me->mHalf, left)))
     {
         return StepTo(*me, stopX);
     }

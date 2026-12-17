@@ -1507,6 +1507,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             take->PullNext(step.mLever2);
             take->ShootFirst(step.mTarget);
             take->SetSlog(step.mSetSlog);
+            take->LockFirst(step.mLockFirst);
             take->WalkOnto(step.mOnto);
             take->Taking(step.mEntity);
             take->OwnFloor(step.mOwnFloor);
@@ -1566,6 +1567,17 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             {
                 std::unique_ptr<ClearSligTask> second = ClearSligTask::Ambush();
                 second->Taking(step.mPair - 1);
+                // (the Slog set on another, Domain's take-over with a Slog to set: by whichever of them is his and lives. Measured
+                // on Zulag 3's path 9, the Sligs of 365 and 415: one shot the other as the chant began, and the one left was the
+                // first task's, burst at once with the lock still shut. The second has nothing left to take then.)
+                if (step.mSetSlog != 0)
+                {
+                    second->ShootFirst(step.mTarget);
+                    second->SetSlog(step.mSetSlog);
+                    second->LockFirst(step.mLockFirst);
+                    return std::make_unique<SequenceTask>(action.mName, std::move(go),
+                                                          std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::make_unique<AnywayTask>(std::move(second))));
+                }
                 return std::make_unique<SequenceTask>(action.mName, std::move(go),
                                                       std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::move(second)));
             }

@@ -2012,7 +2012,21 @@ bool Domain::AtSligLock(const NavGraph& nav, const Entity& lock, s32 node)
 {
     // (SecurityDoor::IsPlayerNear: whoever is controlled, inside its box)
     const NavNode& at = nav.Nodes()[node];
-    return at.mHalf == lock.mHalf && at.mX >= lock.mX1 + 4 && at.mX <= lock.mX2 - 4 && at.mY >= lock.mY1 && at.mY <= lock.mY2;
+    if (at.mHalf != lock.mHalf || at.mX < lock.mX1 + 4 || at.mX > lock.mX2 - 4 || at.mY < lock.mY1 || at.mY > lock.mY2)
+    {
+        return false;
+    }
+    // (not by an electric wall: the Slig's speaking stance reaches 39 ahead of it, and a wall's beam takes whatever
+    // touches the 4 either side of it, ElectricWall::VUpdate. Zulag 3's path 9: the lock of 2375..2476 shuts the wall of
+    // 2478 itself; the Slig said Hi at 2438, facing it, and was fried.)
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == at.mHalf && std::abs(at.mX - f.mX1) <= 45 && at.mY >= f.mY1 && at.mY <= f.mY2 + 5)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 // The naked Sligs and the armed ones on the floor a Slig taken over walks it shoots: the floor by a locker for
@@ -2077,7 +2091,7 @@ std::vector<u32> Domain::SligsMet(const NavGraph& nav, const World& world, s32 f
             continue;
         }
         const s32 node = SligNode(nav, e);
-        if (node >= 0 && on[node])
+        if (node >= 0 && on[node] && !WalkedPast(nav, world, e, e.CentreX(), e.mY2))
         {
             met.push_back(e.mId);
         }
@@ -12841,7 +12855,8 @@ void Domain::Builder::Grenades()
         for (const GrenadeShot& shot : target.mShots)
         {
             const s32 node = slig ? nav.NodeAt(shot.mX, shot.mY, slig->mHalf, 12) : -1;
-            if (node < 0 || !from.insert(d.mRegions[node]).second)
+            // (saving them: not one that gets a Mudokon still to be saved, GrenadeGetsMud)
+            if (node < 0 || (mSaves && GrenadeGetsMud(nav.Input(), world, target, shot, slig->mHalf)) || !from.insert(d.mRegions[node]).second)
             {
                 continue;
             }
@@ -12862,7 +12877,11 @@ void Domain::Builder::Grenades()
             // (AO, from the screen over its own: a way of last resort, a drop in onto its floor after the grenade and back up
             // again; dearer than taking over a Slig to shoot it, which Rupture Farms' path 15 has first)
             const bool above = target.mFloorY - shot.mY > 200;
-            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, above ? 1200 : shot.mHidden ? 400 : 600, toss);
+            // (AO: one that goes off on the screen of a claw whose alarm lets out Sligs sets it off, as the orbs' bursts above:
+            // dear, so that another way wins, but not refused, as the Slig may be in the way of the only one. The Rupture Farms
+            // return's path 4: the grenade for Slig#4004 from 2462 let the claw's Sligs out, and he got away up to 2463,674.)
+            const s32 alarmCost = OnAlarmCam(nav, world, shot.mLandX, target.mFloorY) ? 2000 : 0;
+            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, (above ? 1200 : shot.mHidden ? 400 : 600) + alarmCost, toss);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
@@ -15801,6 +15820,90 @@ void Domain::Builder::SligBursts()
                 step.mEntity = slig.mId;
                 step.mEdge = static_cast<s32>(n);
                 step.mOwnFloor = ownFloorHidden;
+                // (AO: or the Slog set on another Slig it can't shoot, a wall between: "Here boy", along to that one's screen,
+                // "Get 'em", and the Slog called back and shot. Zulag 2's path 10: "possess the Slig and command the Slog
+                // to follow you to the right. Have him attack the other Slig before you kill him and yourself": the Slig of
+                // 2577 past the tunnel of 2426..2501.)
+                // (the Slig that does it: the one taken over, or the second of a pair; who: the take-over's name, and the facts and cost
+                // it has as a burst)
+                const auto setSlogs = [&](const Entity& user, const std::string& who, const std::vector<Goap::Fact>& burstGives, s32 cost)
+                {
+                    const s32 ux = user.mLive ? user.mLiveX : user.CentreX();
+                    const s32 uy = user.mLive ? user.mLiveY : user.mY2;
+                    const s32 setFrom = !nav.Input().mIsAe ? nav.NodeAt(ux, uy, user.mHalf, 30) : -1;
+                    // (AO: and one the map has asleep, woken by the Slig's call)
+                    std::vector<Entity> slogs = setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{};
+                    if (setFrom >= 0 && nav.Input().mSligsPullLevers)
+                    {
+                        slogs.insert(slogs.end(), world.mAoSlogsAsleep.begin(), world.mAoSlogsAsleep.end());
+                    }
+                    for (const Entity& slog : slogs)
+                    {
+                        if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mHalf != user.mHalf || slog.mInputs[3] > slog.mInputs[2])
+                        {
+                            continue;
+                        }
+                        for (const Entity& other : world.mEntities)
+                        {
+                            if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mId == user.mId || other.mGone || other.mSwitch > 1 || other.mHalf != user.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                            {
+                                continue;
+                            }
+                            const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
+                            const s32 ty = other.mLive ? other.mLiveY : other.mY2;
+                            const s32 tcam = nav.CameraOf(tx, ty - 5);
+                            std::vector<s32> way;
+                            if (!nav.FindPath(setFrom, [&nav, ty, tcam](s32 x)
+                                              { const NavNode& c = nav.Nodes()[x];
+                                                return std::abs(c.mY - ty) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
+                                              SligWays(nav, world, false), way))
+                            {
+                                continue;
+                            }
+                            const s32 end = way.empty() ? setFrom : nav.Edges()[way.back()].mTo;
+                            // (or one it mustn't shoot: under a claw whose alarm lets Sligs out, where a Slog's bite is no shot.
+                            // Zulag 3's path 9: "Call the Slog and lead him back to the left where you can NOW have the Slog
+                            // attack the Slig. Lead the Slog back to the right and kill him. Do NOT fire in the Commando room!",
+                            // the Slig of 1503 under the claw of 1348)
+                            const bool alarm = OnAlarmCam(nav, world, tx, ty);
+                            if (!alarm && !WallBetween(nav, nav.Nodes()[end].mX, tx, nav.Nodes()[end].mY, other.mHalf))
+                            {
+                                continue;
+                            }
+                            // (with the Slog shut away behind a Slig lock's gate: the lock's code said with the Slig first, and the
+                            // Slog called through. The same path: "go to the voice print machine and once again say "hi" and repeat
+                            // the VPIC to turn off the energy field. Call the Slog", the lock of 2338 and the Slog asleep at 2602.)
+                            std::vector<Goap::Fact> setGives = burstGives;
+                            setGives.push_back({Key::Mud(other.mId), 2});
+                            setGives.push_back({Key::kSlogLoose, 0});
+                            u32 lockFirst = 0;
+                            const s32 slogAt = nav.NodeAt(slog.mLive ? slog.mLiveX : slog.CentreX(), slog.mLive ? slog.mLiveY : slog.mY2, slog.mHalf, 30);
+                            std::vector<Goap::Fact> gates;
+                            if (slogAt >= 0 && !SligWay(nav, setFrom, [slogAt](s32 n)
+                                                        { return n == slogAt; }, &gates, nullptr).empty())
+                            {
+                                for (const Entity& lock : world.mEntities)
+                                {
+                                    if (lockFirst == 0 && lock.mKind == EntityKind::eSligLock && lock.mSwitch > 1 && world.Switch(lock.mSwitch) == 0 && world.mLockCodes.count(lock.mId) != 0 &&
+                                        lock.mHalf == user.mHalf && std::find(gates.begin(), gates.end(), Goap::Fact{Key::Switch(lock.mSwitch), 1}) != gates.end() &&
+                                        (AtSligLock(nav, lock, setFrom) || !SligWay(nav, setFrom, [&nav, &lock](s32 n)
+                                                                                   { return AtSligLock(nav, lock, n); }, nullptr, &world).empty()))
+                                    {
+                                        lockFirst = lock.mId + 1;
+                                        setGives.push_back({Key::Switch(lock.mSwitch), 1});
+                                    }
+                                }
+                            }
+                            DomainStep set = step;
+                            set.mTarget = other.mId + 1;
+                            set.mSetSlog = slog.mId + 1;
+                            set.mLockFirst = lockFirst;
+                            add(who + (lockFirst != 0 ? ", open SligLock#" + std::to_string(lockFirst - 1) + " with it" : "") + " and set Slog#" + std::to_string(slog.mId) + " on Slig#" +
+                                    std::to_string(other.mId),
+                                pre, setGives, cost, set);
+                        }
+                    }
+                };
                 if (pair != 0)
                 {
                     step.mPair = pair + 1;
@@ -15811,6 +15914,10 @@ void Domain::Builder::SligBursts()
                     }
                     add("Take over Slig#" + std::to_string(slig.mId) + " for Slig#" + std::to_string(pair) + " to shoot, then that one, from " + std::to_string(node.mX) + "," + std::to_string(node.mY), pre,
                         {{Key::Mud(slig.mId), 2}, {Key::Mud(pair), 2}}, 900, step);
+                    // (AO: or the second of the pair sets a Slog on another Slig, as below)
+                    setSlogs(*world.Find(pair), "Take over Slig#" + std::to_string(slig.mId) + " for Slig#" + std::to_string(pair) + " to shoot, then that one, from " + std::to_string(node.mX) + "," +
+                                 std::to_string(node.mY),
+                             {{Key::Mud(slig.mId), 2}, {Key::Mud(pair), 2}}, 1000);
                     continue;
                 }
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + (ownFloorHidden ? ", hidden on its floor" : ""), pre,
@@ -15839,52 +15946,7 @@ void Domain::Builder::SligBursts()
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and walk it onto Mine#" + std::to_string(mine.mId), pre,
                         {{Key::Mud(slig.mId), 2}, {Key::Switch(mine.mSwitch), 1}}, 700, onto);
                 }
-                // (AO: or the Slog set on another Slig it can't shoot, a wall between: "Here boy", along to that one's screen,
-                // "Get 'em", and the Slog called back and shot. Zulag 2's path 10: "possess the Slig and command the Slog
-                // to follow you to the right. Have him attack the other Slig before you kill him and yourself": the Slig of
-                // 2577 past the tunnel of 2426..2501.)
-                const s32 setFrom = !nav.Input().mIsAe ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
-                // (AO: and one the map has asleep, woken by the Slig's call)
-                std::vector<Entity> slogs = setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{};
-                if (setFrom >= 0 && nav.Input().mSligsPullLevers)
-                {
-                    slogs.insert(slogs.end(), world.mAoSlogsAsleep.begin(), world.mAoSlogsAsleep.end());
-                }
-                for (const Entity& slog : slogs)
-                {
-                    if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mHalf != slig.mHalf || slog.mInputs[3] > slog.mInputs[2])
-                    {
-                        continue;
-                    }
-                    for (const Entity& other : world.mEntities)
-                    {
-                        if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
-                        {
-                            continue;
-                        }
-                        const s32 tx = other.mLive ? other.mLiveX : other.CentreX();
-                        const s32 ty = other.mLive ? other.mLiveY : other.mY2;
-                        const s32 tcam = nav.CameraOf(tx, ty - 5);
-                        std::vector<s32> way;
-                        if (!nav.FindPath(setFrom, [&nav, ty, tcam](s32 x)
-                                          { const NavNode& c = nav.Nodes()[x];
-                                            return std::abs(c.mY - ty) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == tcam; },
-                                          SligWays(nav, world, false), way))
-                        {
-                            continue;
-                        }
-                        const s32 end = way.empty() ? setFrom : nav.Edges()[way.back()].mTo;
-                        if (!WallBetween(nav, nav.Nodes()[end].mX, tx, nav.Nodes()[end].mY, other.mHalf))
-                        {
-                            continue;
-                        }
-                        DomainStep set = step;
-                        set.mTarget = other.mId + 1;
-                        set.mSetSlog = slog.mId + 1;
-                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and set Slog#" + std::to_string(slog.mId) + " on Slig#" + std::to_string(other.mId),
-                            pre, {{Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}, {Key::kSlogLoose, 0}}, 700, set);
-                    }
-                }
+                setSlogs(slig, "Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY), {{Key::Mud(slig.mId), 2}}, 700);
                 // (AO: on a floor a Slog is loose on, it shoots that first, ClearSligTask's ambush: the Slog dealt with too.
                 // Zulag 2's path 10: "possess the Slig and command the Slog to follow you", from the hidden ledge of
                 // 1464,216 with the Slog after him below.)
@@ -16148,6 +16210,21 @@ static std::set<s32> AlarmCams(const NavGraph& nav, const World& world)
         }
     }
     return cams;
+}
+
+// AO: Domain.hpp. (Zulag 3's path 9: "On the next screen you can do anything BUT kill this Slig. A team of Commando Sligs
+// is hiding in the ceiling"; Slig#3002 of 1503 under the claw of 1348, shoot_possessed_sligs off, so the Slig taken over
+// for the voice lock two screens on walks by it: shot, the claw's alarm (SecurityClaw::VUpdate, kEventShooting) let the
+// three out and they had it.)
+// AO: Domain.hpp
+bool Domain::OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y)
+{
+    return !nav.Input().mIsAe && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
+}
+
+bool Domain::WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y)
+{
+    return !nav.Input().mIsAe && slig.mInputs[kSligShootsPossessed] == 0 && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
 }
 
 // AO: Domain.hpp. (Rupture Farms return's path 4: the bell of 40 is pulled from its right, at 490, where the Slig lands.)
@@ -19470,7 +19547,10 @@ void Domain::Builder::Orbs()
             sleeper = sleeper || (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && std::abs(slig.mY2 - blastY) <= 120 &&
                 nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == nav.CameraOf(blastX, blastY - 5) && !d.mStart.Has({Key::Mud(slig.mId), 2}));
         }
-        if (sleeper)
+        // (AO: nor on the screen of a claw whose alarm lets out Sligs: the blast is a shot to it (AirExplosion broadcasts
+        // kEventShooting), and the claw sets the alarm off before the blast gets it. The Rupture Farms return's path 9: the
+        // claw of 1348 burst from 1289 to stock up, the three Sligs of its alarm came down and shot him on his way back.)
+        if (sleeper || (!target.mBomb && orb && OnAlarmCam(nav, world, blastX, blastY)))
         {
             continue;
         }
@@ -20570,7 +20650,7 @@ void Domain::Builder::SligLocks()
         {
             // (AO: from the screen next to it too, Zulag 2's start: "possess the Slig. Have him go left until you reach the voice
             // print machine", the Slig of 1342 and the machine of 456)
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf || std::abs(slig.CentreX() - lock.CentreX()) > (nav.Input().mIsAe ? 800 : 1100))
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf || (nav.Input().mIsAe && std::abs(slig.CentreX() - lock.CentreX()) > 800))
             {
                 continue;
             }
@@ -20634,6 +20714,8 @@ void Domain::Builder::SligLocks()
                     continue;
                 }
                 pre.erase(std::remove(pre.begin(), pre.end(), Goap::Fact{Key::Switch(lock.mSwitch), 1}), pre.end());
+                // (and the Slig alive then: not one a plan has shot first, as "take over Slig#A for Slig#B to shoot, then that one")
+                pre.push_back({Key::Mud(slig.mId), 0});
                 std::vector<Goap::Fact> gives{{Key::Switch(lock.mSwitch), 1}};
                 LockersCleared(nav, world, way, pre, gives);
                 for (u32 met : SligsMet(nav, world, start, way, slig.mId))
@@ -23459,6 +23541,40 @@ std::vector<Domain::SleeperMine> Domain::SleeperMines(const World& world)
         }
     }
     return out;
+}
+
+// Domain.hpp
+bool Domain::GrenadeGetsMud(const NavInput& in, const World& world, const GrenadeTarget& target, const GrenadeShot& shot, bool half)
+{
+    // (AirExplosion::DealBlastDamage, its last and widest box, about where the grenade lies on the floor)
+    const s32 scale = half ? 1 : 2;
+    const s32 ey = target.mFloorY - 5;
+    s32 x1 = shot.mLandX - 30 * scale;
+    s32 x2 = shot.mLandX + 30 * scale;
+    s32 y1 = ey - 30 * scale;
+    s32 y2 = ey + 15 * scale;
+    if (!in.mIsAe)
+    {
+        x1 -= ((x1 % 1024) + 1024) % 1024 < 256 ? 656 : 0;
+        x2 += ((x2 % 1024) + 1024) % 1024 > 624 ? 656 : 0;
+        y1 -= ((y1 % 480) + 480) % 480 < 120 ? 240 : 0;
+        y2 += ((y2 % 480) + 480) % 480 > 360 ? 240 : 0;
+    }
+    for (const Entity& mud : world.mEntities)
+    {
+        if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.mHalf != half)
+        {
+            continue;
+        }
+        const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
+        const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
+        // (his box: a Mudokon is some 32 across and 50 tall at full scale)
+        if (mx + 8 * scale >= x1 && mx - 8 * scale <= x2 && my >= y1 && my - 25 * scale <= y2)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav)

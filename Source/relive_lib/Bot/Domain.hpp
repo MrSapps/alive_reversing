@@ -312,6 +312,8 @@ struct DomainStep final
     std::vector<u32> mTargetsAfter;
     // (AO: the Slog to set on mTarget's Slig with the Slig taken over, + 1: "Here boy", then "Get 'em")
     u32 mSetSlog = 0;
+    // (AO, with mSetSlog: the Slig lock + 1 that shuts the Slog away, its code said with the Slig first)
+    u32 mLockFirst = 0;
     // (AO, eBurstSlig: the other Slig of its screen + 1, which shoots it as it is taken over and is taken over next)
     u32 mPair = 0;
     // (AO, saving them: a take-over from a shadow on the Slig's own floor, ClearSligTask waits for its back)
@@ -567,6 +569,10 @@ struct Domain final
         std::vector<GrenadeShot> mShots;
     };
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
+    // A grenade thrown at target from shot gets a Mudokon still to be saved (half: the scale): one in its blast, the box the
+    // game's AirExplosion deals its last damage over (60 either side, 60 up and 30 down at full scale, and AO's widening of
+    // it by a screen's edge)
+    static bool GrenadeGetsMud(const NavInput& in, const World& world, const GrenadeTarget& target, const GrenadeShot& shot, bool half);
     // A Slig the map has asleep with a mine on its floor within its wake distance, that shoots as soon as it sees him
     // (no wait to outrun): the way past it goes over the mine, a hop it hears, so its floor within that distance is
     // gone onto only once it is dead, and the mine's blast is what kills it where the mine is that near. (AO's Stock
@@ -1234,6 +1240,11 @@ struct Domain final
     // The Sligs (entities) a Slig on the cells of a way walks into: those on the same stretches of floor, with
     // no gate or wall between
     static std::vector<u32> SligsMet(const NavGraph& nav, const World& world, s32 from, const std::vector<s32>& way, u32 self);
+    // AO: a Slig that a taken-over one walks past and does not shoot: one that doesn't shoot a Slig taken over, at x,y on
+    // the screen of a claw whose alarm lets Sligs out (a shot there sets it off)
+    static bool WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y);
+    // AO: x,y is on the screen of a claw whose alarm lets Sligs out: a shot there sets it off
+    static bool OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y);
     // The box a flying Slig's track is in: the track lines joined end to end that go by (fx, fy), where the map puts it.
     // ends: the two ends of that track. False with no track there.
     // (join: how far apart the ends of two stretches may be and still be one track)

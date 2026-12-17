@@ -9794,6 +9794,296 @@ TEST(BotSligLock, ALockIsOpenedWithTheSligItsLeverCalls)
     EXPECT_EQ(SligLockAction(Domain::Build(g, unknown, abe, nullptr), 3), nullptr);
 }
 
+// AO, saving them, RuptureFarms' return, Zulag 3: "possess the second Slig and head off to the right ... go to the voice
+// print machine", two screens off. A Slig the map puts there is walked to a lock as far as its way goes, not only from
+// the screen next to it (AE keeps its reach of one screen).
+TEST(BotSligLock, AnAoSligIsWalkedToALockSeveralScreensOff)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 300, 3000, 300, 0));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 300, 280, 324, 304));
+    Entity lock = MakeEntity(EntityKind::eSligLock, 2, 2500, 250, 2575, 304);
+    lock.mSwitch = 20;
+    world.mEntities.push_back(lock);
+    world.mLockCodes[2] = {5, 6, 8};
+    NavGraph ao;
+    ao.Build(in);
+    const s32 abe = ao.NodeAt(600, 300, false);
+    ASSERT_GE(abe, 0);
+    const Domain d = Domain::Build(ao, world, abe, nullptr);
+    const Goap::Action* open = SligLockAction(d, 2);
+    ASSERT_NE(open, nullptr) << d.Text();
+    EXPECT_NE(open->mName.find("with Slig#1 taken over from"), std::string::npos) << open->mName;
+    EXPECT_TRUE(HasFact(open->mEffects, Key::Switch(20), 1));
+    // (with the Slig alive: not after a plan has had it shot)
+    EXPECT_TRUE(HasFact(open->mPre, Key::Mud(1), 0));
+
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_EQ(SligLockAction(Domain::Build(ae, world, ae.NodeAt(600, 300, false), nullptr), 2), nullptr);
+}
+
+// AO, saving them, Zulag 3's path 9: "you can do anything BUT kill this Slig. A team of Commando Sligs is hiding in the
+// ceiling". A Slig that doesn't shoot a Slig taken over, on the screen of a claw whose alarm lets Sligs out, is walked
+// past, not met and shot: a shot there sets the alarm off.
+TEST(BotSligLock, AnAoSligUnderAnAlarmClawIsWalkedPastNotShot)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 300, 3000, 300, 0));
+    NavGraph ao;
+    ao.Build(in);
+    relive::Path_SecurityClaw claw;
+    claw.mAlarmSwitchId = 90;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 1, 1150, 270, 1174, 294));
+    world.mTlvs.push_back(&claw);
+    Entity commando = MakeEntity(EntityKind::eSlig, 2, 1160, 262, 1184, 286);
+    commando.mSwitch = 90;
+    world.mEntities.push_back(commando);
+    world.mTlvs.push_back(nullptr);
+    // (on a cell of the floor, under the claw's screen)
+    s32 gx = -1000;
+    for (const NavNode& n : ao.Nodes())
+    {
+        gx = std::abs(n.mX - 1200) < std::abs(gx - 1200) ? n.mX : gx;
+    }
+    ASSERT_EQ(ao.CameraOf(gx, 295), ao.CameraOf(1150, 270));
+    Entity guard = MakeEntity(EntityKind::eSlig, 3, gx - 12, 280, gx + 12, 300);
+    world.mEntities.push_back(guard);
+    world.mTlvs.push_back(nullptr);
+    const s32 from = ao.NodeAt(300, 300, false);
+    ASSERT_GE(from, 0);
+    const Entity& g = world.mEntities[2];
+    EXPECT_TRUE(Domain::WalkedPast(ao, world, g, g.CentreX(), g.mY2));
+    EXPECT_TRUE(Domain::SligsMet(ao, world, from, {}, 0).empty());
+
+    // One that shoots a Slig taken over is met (and shot)
+    world.mEntities[2].mInputs[Domain::kSligShootsPossessed] = 1;
+    EXPECT_EQ(Domain::SligsMet(ao, world, from, {}, 0), std::vector<u32>{3});
+    world.mEntities[2].mInputs[Domain::kSligShootsPossessed] = 0;
+    // and so is one off the claw's screen
+    EXPECT_FALSE(Domain::WalkedPast(ao, world, g, 2500, g.mY2));
+    // or under a claw whose alarm lets nobody out
+    World quiet = world;
+    quiet.mEntities[1].mGone = true;
+    EXPECT_EQ(Domain::SligsMet(ao, quiet, from, {}, 0), std::vector<u32>{3});
+    // (AE as it was)
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_FALSE(Domain::WalkedPast(ae, world, g, g.CentreX(), g.mY2));
+}
+
+// AO, saving them, Zulag 3's path 9: "go to the voice print machine and once again say "hi" and repeat the VPIC to turn off
+// the energy field. Call the Slog and lead him back to the left where you can NOW have the Slog attack the Slig. Lead the
+// Slog back to the right and kill him. Do NOT fire in the Commando room!" A Slig it mustn't shoot (under a claw whose alarm
+// lets Sligs out) has a Slog set on it by the Slig taken over, a Slog shut away behind a Slig lock's electric wall: the
+// lock's code said with that Slig first. No wall between the two Sligs, and none needed.
+TEST(BotSligLock, AnAoSlogIsLetOutByASligLockAndSetOnASligUnderAnAlarmClaw)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mSligsPullLevers = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 315, 3000, 315, 0));
+    in.mLines.push_back(Line(100, 200, 600, 200, 0));
+    NavFeature wall = Feature(FeatureKind::eBarrier, 2466, 245, 2490, 312);
+    wall.mSwitch = 20;
+    wall.mStartClosed = true;
+    wall.mBeam = true;
+    in.mFeatures.push_back(wall);
+    // (AO's cells are only in 240..615 of each 1024 of a camera: the lock of 2338 and the wall of 2478 as the map has them)
+    NavGraph g;
+    g.Build(in);
+    relive::Path_SecurityClaw claw;
+    claw.mAlarmSwitchId = 90;
+    // (each entity's TLV: Domain looks at some of them)
+    relive::Path_TLV none;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 388, 291, 412, 315));
+    world.mTlvs.push_back(&none);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 6, 1150, 170, 1174, 194));
+    world.mTlvs.push_back(&claw);
+    Entity commando = MakeEntity(EntityKind::eSlig, 2, 1160, 162, 1184, 186);
+    commando.mSwitch = 90;
+    world.mEntities.push_back(commando);
+    world.mTlvs.push_back(&none);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 3, 1388, 291, 1412, 315));
+    world.mTlvs.push_back(&none);
+    Entity lock = MakeEntity(EntityKind::eSligLock, 4, 2300, 260, 2375, 315);
+    lock.mSwitch = 20;
+    world.mEntities.push_back(lock);
+    world.mTlvs.push_back(&none);
+    world.mLockCodes[4] = {5, 6, 8};
+    world.mAoSlogsAsleep.push_back(MakeEntity(EntityKind::eSlog, 5, 2588, 295, 2612, 315));
+    ASSERT_TRUE(Domain::OnAlarmCam(g, world, 1400, 315));
+    ASSERT_FALSE(Domain::OnAlarmCam(g, world, 2340, 315));
+    const auto setAction = [](const Domain& d) -> const Goap::Action*
+    {
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Take over Slig#1 ", 0) == 0 && a.mName.find(" and set Slog#5 on Slig#3") != std::string::npos)
+            {
+                return &a;
+            }
+        }
+        return nullptr;
+    };
+    const Domain d = Domain::Build(g, world, g.NodeAt(300, 200, false), nullptr, false, true);
+    const Goap::Action* set = setAction(d);
+    ASSERT_NE(set, nullptr) << d.Text();
+    EXPECT_NE(set->mName.find(", open SligLock#4 with it"), std::string::npos) << set->mName;
+    EXPECT_EQ(d.mSteps[set->mTag].mLockFirst, 5u);
+    EXPECT_EQ(d.mSteps[set->mTag].mSetSlog, 6u);
+    EXPECT_TRUE(HasFact(set->mEffects, Key::Switch(20), 1));
+    EXPECT_TRUE(HasFact(set->mEffects, Key::Mud(3), 2));
+    // (the claw gone: no alarm, and the Slig there is shot, not set on)
+    World quiet = world;
+    quiet.mEntities[1].mGone = true;
+    EXPECT_FALSE(Domain::OnAlarmCam(g, quiet, 1400, 315));
+    EXPECT_EQ(setAction(Domain::Build(g, quiet, g.NodeAt(300, 200, false), nullptr, false, true)), nullptr);
+    // (the lock open already: the Slog set on it with no lock first)
+    World open = world;
+    open.mSwitches[20] = 1;
+    const Domain od = Domain::Build(g, open, g.NodeAt(300, 200, false), nullptr, false, true);
+    const Goap::Action* plain = setAction(od);
+    ASSERT_NE(plain, nullptr) << od.Text();
+    EXPECT_EQ(od.mSteps[plain->mTag].mLockFirst, 0u);
+    // (two on the screen taken over on: the first shot by the second, and the second sets the Slog on it)
+    World pair = world;
+    pair.mEntities.push_back(MakeEntity(EntityKind::eSlig, 7, 488, 291, 512, 315));
+    pair.mTlvs.push_back(&none);
+    const Domain pd = Domain::Build(g, pair, g.NodeAt(300, 200, false), nullptr, false, true);
+    const Goap::Action* second = setAction(pd);
+    ASSERT_NE(second, nullptr) << pd.Text();
+    EXPECT_NE(second->mName.find(" for Slig#7 to shoot, then that one, from "), std::string::npos) << second->mName;
+    EXPECT_EQ(pd.mSteps[second->mTag].mPair, 8u);
+    EXPECT_EQ(pd.mSteps[second->mTag].mLockFirst, 5u);
+    EXPECT_TRUE(HasFact(second->mEffects, Key::Mud(7), 2));
+}
+
+// AO: a blast on the screen of a claw whose alarm lets out Sligs sets the alarm off (AirExplosion broadcasts kEventShooting,
+// which the claw answers before the blast gets it). Such a claw is not burst with a grenade, and a grenade at a Slig there is
+// dear. The Rupture Farms return's path 9: the claw of 1348 burst to stock up, and the three Sligs of its alarm shot him.
+TEST(BotGrenade, AnAoBlastOnTheScreenOfAClawWithAnAlarmIsNotPlanned)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 315, 3000, 315, 0));
+    NavGraph g;
+    g.Build(in);
+    relive::Path_SecurityClaw claw;
+    claw.mAlarmSwitchId = 90;
+    relive::Path_TLV none;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 6, 1150, 170, 1174, 194));
+    world.mTlvs.push_back(&claw);
+    Entity commando = MakeEntity(EntityKind::eSlig, 2, 1160, 162, 1184, 186);
+    commando.mSwitch = 90;
+    world.mEntities.push_back(commando);
+    world.mTlvs.push_back(&none);
+    // (a blast at the claw, or anywhere on its screen)
+    EXPECT_TRUE(Domain::OnAlarmCam(g, world, 1162, 194));
+    EXPECT_TRUE(Domain::OnAlarmCam(g, world, 1600, 315));
+    // (not on the next screen)
+    EXPECT_FALSE(Domain::OnAlarmCam(g, world, 2300, 315));
+    // (an alarm that lets nothing out, or a claw that is gone, sets nothing off)
+    World empty = world;
+    empty.mEntities[1].mSwitch = 0;
+    EXPECT_FALSE(Domain::OnAlarmCam(g, empty, 1162, 194));
+    World gone = world;
+    gone.mEntities[0].mGone = true;
+    EXPECT_FALSE(Domain::OnAlarmCam(g, gone, 1162, 194));
+    // (AE has no such claw)
+    NavInput ae = in;
+    ae.mIsAe = true;
+    NavGraph gae;
+    gae.Build(ae);
+    EXPECT_FALSE(Domain::OnAlarmCam(gae, world, 1162, 194));
+}
+
+// Saving them: a grenade throw is no good while its blast gets a Mudokon still to be saved. The blast is the box the game's
+// AirExplosion deals its last damage over: 60 either side of where it goes off, 60 up and 30 down at full scale, half that at
+// half scale, and in AO widened by 656 past a screen's edge. Both games.
+TEST(BotGrenade, AThrowWhoseBlastGetsAMudokonToBeSavedIsNoGood)
+{
+    NavInput ao;
+    ao.mIsAe = false;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5004, 3625, 730, 3649, 754));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 5000, 3525, 704, 3549, 754));
+    Domain::GrenadeTarget target;
+    target.mSlig = 5004;
+    target.mFloorY = 754;
+    Domain::GrenadeShot shot;
+    shot.mX = 2663;
+    shot.mY = 756;
+    shot.mOffScreen = true;
+    // (the Rupture Farms return's path 9: off at 3642, the Mudokon at 3537 is 105 away, out of it)
+    shot.mLandX = 3642;
+    EXPECT_FALSE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
+    // (in it: 60 either side)
+    shot.mLandX = 3590;
+    EXPECT_TRUE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
+    // (another scale, or saved already, is nothing to it; at half scale the blast is half as wide)
+    EXPECT_FALSE(Domain::GrenadeGetsMud(ao, world, target, shot, true));
+    world.mEntities[1].mGone = true;
+    EXPECT_FALSE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
+    world.mEntities[1].mGone = false;
+    // (on a floor above, out of its reach)
+    world.mEntities[1] = MakeEntity(EntityKind::eMudokon, 5000, 3525, 584, 3549, 634);
+    EXPECT_FALSE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
+    // (AO: a blast by a screen's right edge reaches 656 further, as the game's does; AE's does not)
+    shot.mLandX = 2620;
+    world.mEntities[1] = MakeEntity(EntityKind::eMudokon, 5000, 3300, 704, 3324, 754);
+    EXPECT_TRUE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
+    NavInput ae = ao;
+    ae.mIsAe = true;
+    EXPECT_FALSE(Domain::GrenadeGetsMud(ae, world, target, shot, false));
+    shot.mLandX = 3290;
+    EXPECT_TRUE(Domain::GrenadeGetsMud(ae, world, target, shot, false));
+}
+
+// Zulag 3's path 9: the lock of 2375..2476 shuts the electric wall of 2478 itself. The Slig said Hi at 2438, facing the
+// wall, and its speaking stance reached the beam: not a cell to say the code from.
+TEST(BotSligLock, TheCodeIsNotSaidByAnElectricWall)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 300, 1000, 300, 0));
+    NavFeature wall = Feature(FeatureKind::eBarrier, 578, 260, 602, 304);
+    wall.mSwitch = 20;
+    wall.mStartClosed = true;
+    wall.mBeam = true;
+    in.mFeatures.push_back(wall);
+    NavGraph g;
+    g.Build(in);
+    const Entity lock = MakeEntity(EntityKind::eSligLock, 1, 475, 250, 576, 304);
+    const s32 far = g.NodeAt(525, 300, false);
+    const s32 near = g.NodeAt(550, 300, false);
+    ASSERT_GE(far, 0);
+    ASSERT_GE(near, 0);
+    EXPECT_TRUE(Domain::AtSligLock(g, lock, far));
+    EXPECT_FALSE(Domain::AtSligLock(g, lock, near));
+    // And walked there it is stopped in single steps, not let go to come on into the beam (going away from it, it is)
+    EXPECT_TRUE(SligLockTask::BeamAhead(g, 525, 300, false, false));
+    EXPECT_FALSE(SligLockTask::BeamAhead(g, 525, 300, false, true));
+    EXPECT_FALSE(SligLockTask::BeamAhead(g, 300, 300, false, false));
+    // (a barrier that is no beam is nothing to it)
+    in.mFeatures[0].mBeam = false;
+    NavGraph plain;
+    plain.Build(in);
+    EXPECT_TRUE(Domain::AtSligLock(plain, lock, plain.NodeAt(550, 300, false)));
+}
+
 TEST(BotSligLock, TheSligSaysHiOnceAndThenTheCodeAPartAtATime)
 {
     const std::vector<s32> code{5, 6, 8};
@@ -21610,6 +21900,39 @@ TEST(BotAoSaves, TheHelloCellWhereItIsTheNearestIsACellHeCanGoTo)
     EXPECT_TRUE(g.FindPath(mudNode, [n](s32 c) { return c == n; }, [&g](const NavEdge& e) -> s32 { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; }, way));
     // the near side, where 5019 is the nearest: none
     EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), 0);
+}
+
+// The Rupture Farms return's path 9: the hello to #5000 of 3537 from 3587, the only side where it is the nearest, was 64 from
+// the left edge of portal 5003 and scared its doves off each time. A hello cell is never one that scares a portal's doves.
+TEST(BotAoSaves, TheHelloCellScaresNoBirdPortalsDoves)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 200, 610, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(AoTalkMud(5002, 400));
+    world.mEntities[0].mLiveY = 200;
+    const s32 mudNode = g.NodeAt(400, 200, false);
+    ASSERT_GE(mudNode, 0);
+    const s32 n = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4);
+    ASSERT_GE(n, 0);
+    // a portal whose left edge is within 75 of that cell: not that one
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 5003, g.Nodes()[n].mX + 64, 150, g.Nodes()[n].mX + 88, 200);
+    world.mEntities.push_back(portal);
+    EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), 0);
+    // (the other side, far from it, is as before)
+    EXPECT_GE(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, -1, 4), 0);
+    // one gone, or of the other scale, is nothing to it
+    world.mEntities[1].mGone = true;
+    EXPECT_EQ(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), n);
+    world.mEntities[1].mGone = false;
+    world.mEntities[1].mHalf = true;
+    EXPECT_EQ(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), n);
 }
 
 // A Slig in the background whose laps are not all as long has no period: how long it can't look his way is told from where it
